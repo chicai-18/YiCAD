@@ -175,6 +175,14 @@ void GsView::release()
     invalidateScene();
     m_timestamps.reset();
     m_pendingTimings.clear();
+    m_grabTarget.reset();
+    m_grabColor.reset();
+    m_grabDepth.reset();
+    m_grabResolve.reset();
+    m_grabReadback.reset();
+    m_grabWidth = m_grabHeight = m_grabSamples = 0;
+    m_frameTimestamps.reset();
+    m_frameTimed = false;
     m_model.reset();
     m_device.reset();
 }
@@ -558,14 +566,111 @@ double GsView::sceneBudget() const
 
 bool GsView::render(RhiSurface& surface, double dpr)
 {
+    return renderFrame(&surface, std::max(surface.width(), 1u), std::max(surface.height(), 1u),
+                       std::max(surface.sampleCount(), 1u), dpr);
+}
+
+bool GsView::ensureGrabTarget(std::uint32_t width, std::uint32_t height, std::uint32_t samples)
+{
+    if (m_grabTarget && m_grabWidth == width && m_grabHeight == height && m_grabSamples == samples)
+    {
+        return true;
+    }
+    RhiDevice& rhi = m_device->rhi();
+    m_grabTarget.reset();
+    RhiTextureDesc color;
+    color.width = width;
+    color.height = height;
+    color.format = RhiFormat::RGBA8Unorm;
+    color.sampleCount = samples;
+    color.usage = samples > 1 ? RhiTextureUsage::ColorTarget : (RhiTextureUsage::ColorTarget | RhiTextureUsage::CopySrc);
+    color.debugName = "gs grab";
+    m_grabColor = rhi.createTexture(color);
+    RhiTextureDesc depth = color;
+    depth.format = RhiFormat::Depth24Stencil8;
+    depth.usage = RhiTextureUsage::DepthStencil;
+    depth.debugName = "gs grab depth";
+    m_grabDepth = rhi.createTexture(depth);
+    if (samples > 1)
+    {
+        RhiTextureDesc resolve = color;
+        resolve.sampleCount = 1;
+        resolve.usage = RhiTextureUsage::ColorTarget | RhiTextureUsage::CopySrc;
+        resolve.debugName = "gs grab resolve";
+        m_grabResolve = rhi.createTexture(resolve);
+    }
+    else
+    {
+        m_grabResolve = m_grabColor;
+    }
+    RhiBufferDesc readback;
+    readback.size = static_cast<std::size_t>(width) * height * 4;
+    readback.usage = RhiBufferUsage::CopyDst;
+    readback.memory = RhiMemory::Readback;
+    readback.debugName = "gs grab readback";
+    m_grabReadback = rhi.createBuffer(readback);
+    if (!m_grabColor || !m_grabDepth || !m_grabResolve || !m_grabReadback)
+    {
+        return false;
+    }
+    RhiRenderTargetDesc target;
+    target.colorAttachments = {m_grabColor};
+    target.depthStencil = m_grabDepth;
+    target.debugName = "gs grab";
+    m_grabTarget = rhi.createRenderTarget(target);
+    m_grabWidth = width;
+    m_grabHeight = height;
+    m_grabSamples = samples;
+    return m_grabTarget != nullptr;
+}
+
+QImage GsView::renderImage(std::uint32_t width, std::uint32_t height, std::uint32_t samples, double dpr)
+{
+    width = std::max(width, 1u);
+    height = std::max(height, 1u);
+    samples = std::max(samples, 1u);
+    if (!ensureDevice() || !ensureGrabTarget(width, height, samples) || !renderFrame(nullptr, width, height, samples, dpr))
+    {
+        return QImage();
+    }
+    QImage image(static_cast<int>(width), static_cast<int>(height), QImage::Format_RGBA8888);
+    const std::span<std::byte> out(reinterpret_cast<std::byte*>(image.bits()), static_cast<std::size_t>(image.sizeInBytes()));
+    if (!m_device->rhi().readBuffer(*m_grabReadback, 0, out))
+    {
+        return QImage();
+    }
+    // GL 渲染结果的第 0 行是画面底部（RhiCaps::framebufferOriginBottomLeft）
+    return m_device->rhi().caps().framebufferOriginBottomLeft ? image.mirrored(false, true) : image;
+}
+
+double GsView::lastFrameGpuMs()
+{
+    if (!m_device || !m_frameTimestamps || !m_frameTimed)
+    {
+        return 0.0;
+    }
+    RhiDevice& rhi = m_device->rhi();
+    rhi.waitIdle();
+    std::array<std::uint64_t, 2> times{};
+    if (!rhi.readTimestamps(*m_frameTimestamps, 0, times) || times[1] < times[0])
+    {
+        return 0.0;
+    }
+    return static_cast<double>(times[1] - times[0]) / 1.0e6;
+}
+
+bool GsView::renderFrame(RhiSurface* surface, std::uint32_t width, std::uint32_t height, std::uint32_t samples,
+                         double dpr)
+{
     if (!ensureDevice())
     {
         return false;
     }
     RhiDevice& rhi = m_device->rhi();
-    const std::uint32_t width = std::max(surface.width(), 1u);
-    const std::uint32_t height = std::max(surface.height(), 1u);
-    const std::uint32_t samples = std::max(surface.sampleCount(), 1u);
+    if (rhi.isDeviceLost())
+    {
+        return false;
+    }
     const double wpp = m_worldPerPixel / std::max(dpr, 1.0e-6);  // 每设备像素的世界长度
     const double eyeX = m_center.x;
     const double eyeY = m_center.y;
@@ -867,7 +972,22 @@ bool GsView::render(RhiSurface& surface, double dpr)
     }
 
     // 3. 录制
-    RhiCommandList& commands = rhi.beginFrame(surface);
+    RhiCommandList& commands = surface ? rhi.beginFrame(*surface) : rhi.beginOffscreenFrame();
+    m_frameTimed = false;
+    if (m_frameTiming && rhi.caps().timestampQueries)
+    {
+        if (!m_frameTimestamps)
+        {
+            RhiQuerySetDesc desc;
+            desc.count = 2;
+            desc.debugName = "gs frame timestamps";
+            m_frameTimestamps = rhi.createQuerySet(desc);
+        }
+        if (m_frameTimestamps)
+        {
+            commands.writeTimestamp(*m_frameTimestamps, 0);
+        }
+    }
     if (drawScene)
     {
         YICAD_SCOPED_TIMER(yicad::counters::scene());
@@ -968,10 +1088,12 @@ bool GsView::render(RhiSurface& surface, double dpr)
         }
     }
 
+    // 叠加通道画到表面；取图时画到离屏目标，多重采样时解析到单采样的图像再读回
     RhiRenderPassDesc pass;
-    pass.target = nullptr;
+    pass.target = surface ? nullptr : m_grabTarget.get();
     RhiColorAttachmentOps ops;
     ops.clearColor = {0.0f, 0.0f, 0.0f, 1.0f};
+    ops.resolveTarget = !surface && samples > 1 ? m_grabResolve.get() : nullptr;
     pass.colorOps = {ops};
     commands.beginRenderPass(pass);
     const RhiPipelinePtr& blit = m_device->pipeline(GsProgram::Blit, GsPipelineVariant::Opaque, samples);
@@ -1005,6 +1127,15 @@ bool GsView::render(RhiSurface& surface, double dpr)
         }
     }
     commands.endRenderPass();
+    if (!surface)
+    {
+        commands.copyTextureToBuffer(*m_grabResolve, *m_grabReadback);
+    }
+    if (m_frameTiming && m_frameTimestamps)
+    {
+        commands.writeTimestamp(*m_frameTimestamps, 1);
+        m_frameTimed = true;
+    }
     rhi.endFrame();
     return true;
 }

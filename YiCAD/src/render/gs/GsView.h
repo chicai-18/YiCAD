@@ -34,6 +34,7 @@
 #include <vector>
 
 #include <QColor>
+#include <QImage>
 
 #include "DmVector.h"
 #include "GiTransform.h"
@@ -125,10 +126,22 @@ public:
     /// @brief 每帧场景最多画多少个顶点（测试用，按顶点数定预算，结果与机器快慢无关）；0 为按实测的 GPU 耗时定
     void setSceneBudget(std::size_t vertices) { m_fixedBudget = vertices; }
 
-    /// @brief 画一帧到表面（在 QOpenGLWidget::paintGL 里调用）
+    /// @brief 画一帧到表面（GL 在 QOpenGLWidget::paintGL 里调用，Vulkan 在窗口要画时调用）
     /// @param dpr 设备像素比：叠加层的逻辑像素乘它
-    /// @return 设备建不成时返回 false，什么也没画
+    /// @return 设备建不成或已丢失时返回 false，什么也没画
     bool render(RhiSurface& surface, double dpr);
+
+    /// @brief 同样画一帧，但画进离屏目标并读回（取图：出图测试、两个后端共用一条路径）
+    /// @param width 宽（设备像素）
+    /// @param height 高（设备像素）
+    /// @param samples 采样数，与画布的表面相同才与屏幕上的一致
+    /// @return 第 0 行在画面顶部的 RGBA8888 图像；设备建不成时为空
+    QImage renderImage(std::uint32_t width, std::uint32_t height, std::uint32_t samples, double dpr);
+
+    /// @brief 量每帧在 GPU 上的耗时（基线采集用）：帧的头尾各写一个时间戳
+    void setFrameTiming(bool on) { m_frameTiming = on; }
+    /// @brief 最近一帧在 GPU 上的耗时（毫秒）：先等 GPU 做完；没量过时为 0。GL 下要在画这一帧的上下文当前时调用
+    double lastFrameGpuMs();
 
     /// @brief 释放 GPU 资源（画布析构、上下文销毁前）
     void release();
@@ -137,6 +150,9 @@ public:
     bool lastFrameRedrewScene() const { return m_lastFrameRedrewScene; }
 
 private:
+    /// @brief render() 与 renderImage() 共用：surface 为空时画进离屏的取图目标
+    bool renderFrame(RhiSurface* surface, std::uint32_t width, std::uint32_t height, std::uint32_t samples, double dpr);
+    bool ensureGrabTarget(std::uint32_t width, std::uint32_t height, std::uint32_t samples);
     struct Pass;
     /// @brief 一张命令表里要画的一段（渐进绘制按分块分的段，第 4.3.10 节）
     struct DrawRange
@@ -247,6 +263,21 @@ private:
     std::uint32_t m_targetWidth = 0;
     std::uint32_t m_targetHeight = 0;
     std::uint32_t m_targetSamples = 0;
+
+    // 取图（renderImage）：离屏的最终目标与读回缓冲
+    RhiTexturePtr m_grabColor;
+    RhiTexturePtr m_grabDepth;
+    RhiTexturePtr m_grabResolve;
+    RhiRenderTargetPtr m_grabTarget;
+    RhiBufferPtr m_grabReadback;
+    std::uint32_t m_grabWidth = 0;
+    std::uint32_t m_grabHeight = 0;
+    std::uint32_t m_grabSamples = 0;
+
+    // 每帧的 GPU 耗时（setFrameTiming）
+    bool m_frameTiming = false;
+    RhiQuerySetPtr m_frameTimestamps;
+    bool m_frameTimed = false;           ///< 最近一帧写了时间戳
 };
 
 #endif // GSVIEW_H

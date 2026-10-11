@@ -21,6 +21,27 @@
 # CMAKE_TOOLCHAIN_FILE, SARIBBON_DIR, and CDT_DIR are set in CMakePresets.json.
 
 # ---------------------------------------------------------------------------
+# Vulkan 后端的依赖（doc/RENDER_PLAN.md 第 4.7.5 节，阶段 9）：volk、Vulkan-Headers 与 VMA，全部来自 Conan
+# ---------------------------------------------------------------------------
+# 构建不需要 Vulkan SDK：volk 在运行时装入显卡驱动带的 vulkan-1.dll，链接期不依赖它；头文件来自 Conan 锁定的
+# vulkan-headers。Qt 6 的 find_package(Qt6 Gui) 会经 FindWrapVulkanHeaders 按环境变量 VULKAN_SDK 去找 SDK 的
+# 头文件并挂到 Qt6::Gui 上，装了 SDK 的机器与没装的机器因此编出不一样的东西。这里在找 Qt 之前用 Conan 的头文件
+# 建好 WrapVulkanHeaders::WrapVulkanHeaders，Qt 的查找脚本见到目标已存在就直接用它，SDK 装没装、是哪个版本都不影响。
+option(YICAD_WITH_VULKAN "编入 RHI 的 Vulkan 后端（src/render/rhi/vulkan/）" ON)
+if(YICAD_WITH_VULKAN)
+    find_package(VulkanHeaders REQUIRED CONFIG)
+    find_package(volk REQUIRED CONFIG)
+    find_package(VulkanMemoryAllocator REQUIRED CONFIG)
+    if(NOT TARGET WrapVulkanHeaders::WrapVulkanHeaders)
+        add_library(WrapVulkanHeaders::WrapVulkanHeaders INTERFACE IMPORTED)
+        target_link_libraries(WrapVulkanHeaders::WrapVulkanHeaders INTERFACE Vulkan::Headers)
+    endif()
+    set(WrapVulkanHeaders_FOUND ON)
+    message(STATUS "  Vulkan backend: volk ${volk_VERSION}, Vulkan-Headers ${VulkanHeaders_VERSION}, "
+                   "VMA ${VulkanMemoryAllocator_VERSION}")
+endif()
+
+# ---------------------------------------------------------------------------
 # Qt 6.8 (not managed by Conan)
 # ---------------------------------------------------------------------------
 # First try default find_package. If not found, try Qt6_DIR environment variable.

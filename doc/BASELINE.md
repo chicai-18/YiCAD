@@ -70,12 +70,12 @@ $env:YICAD_LOG = "render:info"
 
 | 计数器 | 位置 | 对应的指标 |
 |--------|------|----------------|
-| `render.paintGL` | `GuiDocumentView::paintGL` | 稳态帧耗时 |
+| `render.paintGL` | `GuiDocumentView::renderCanvas`（渲染方案阶段 9 之前是 `GuiDocumentView::paintGL`，名字沿用） | 稳态帧耗时 |
 | `render.regen` | `GuiDocumentView::updateDocumentCache`（文档画笔整图重建） | 整图重建的次数与耗时（渲染方案 0.1 步） |
 | `render.regenSelection` | 同上，选择集变化后只重建选中组、夹点与高亮组 | 局部重建的次数与耗时（渲染方案阶段 1） |
 | `render.regenHighlight` | 同上，高亮集变化后只重建高亮组 | 局部重建的次数与耗时（渲染方案阶段 1） |
 | `render.scene` | `GuiDocumentView::drawScene`（场景底图重画：背景、网格、文档的普通组与选中组） | 场景底图的重画次数与耗时（渲染方案阶段 1） |
-| `render.frameAfterHighlight` | `GuiDocumentView::paintGL`，高亮集变化后由 `UIView` 标记下一帧 | 悬停高亮变化后的首帧耗时 |
+| `render.frameAfterHighlight` | `GuiDocumentView::renderCanvas`，高亮集变化后由 `UIView` 标记下一帧 | 悬停高亮变化后的首帧耗时 |
 | `render.frameAfterSelection` | 同上，选择集变化后 | 点选、全选后的首帧耗时 |
 | `render.uploadBytes`（数量） | `opengl::GLFrameStats`：`glBufferData`、图片的 `glTexImage2D`，每帧一个采样 | 每帧上传字节数 |
 | `render.drawCalls`（数量） | `opengl::GLFrameStats`：`glDrawArrays`、`glMultiDrawArrays`，每帧一个采样 | 每帧绘制调用数 |
@@ -105,10 +105,10 @@ $env:YICAD_BENCHMARK_DIR = "$PWD\build\benchmarks"   # 在仓库根执行
 
 1. 经 `DmDocument::readFile()` 打开（`document.open`）；渲染方案阶段 2 起另记显示后首帧的整图重建（`render.regen`）；
 2. 按实体表范围缩放到全图，热身 5 帧后连续画 30 帧（`render.paintGL`、每帧绘制调用与上传字节；
-   渲染方案阶段 1 起另用 `GL_TIME_ELAPSED` 查询量 `paintGL` 的 GPU 耗时）；
+   渲染方案阶段 1 起另用 `GL_TIME_ELAPSED` 查询量 `paintGL` 的 GPU 耗时，阶段 9 起改由 RHI 的时间戳量一帧命令的头尾，两个后端相同）；
    渲染方案阶段 2 起接着通知画布文档已修改（`DmDocumentListener::documentModified`，改动任何实体都会这样）3 次，
    各画一帧，取整图重建的耗时（`render.regen`）；渲染方案阶段 4 起改为要求整图重建（`DmDocument::requestFullRebuild()` 后通知修改，即 REGEN），
-   并另记：每帧平移 1 像素的帧（场景整幅重画，CPU 与 GPU 耗时）、打开图纸前后可用显存之差（`GL_NVX_gpu_memory_info`，只有 NVIDIA 驱动有）、
+   并另记：每帧平移 1 像素的帧（场景整幅重画，CPU 与 GPU 耗时）、打开图纸前后可用显存之差（`GL_NVX_gpu_memory_info`，只有 NVIDIA 驱动有；Vulkan 后端改记 VMA 分配的字节数）、
    在事务里移动 20 条直线各画一帧（图形系统只处理变更集：`render.gsChanges`、`render.gsCompile`）；
    渲染方案阶段 6 起画布每帧画完整幅场景（`GuiDocumentView::setSceneBudget` 不限），上面各行与以前可比；另记按预算渐进绘制的平移
    （预算按实测的 GPU 耗时定，一帧只画预算内的部分，CPU 与 GPU 耗时）与停下后画完整幅用的帧数；
@@ -118,9 +118,13 @@ $env:YICAD_BENCHMARK_DIR = "$PWD\build\benchmarks"   # 在仓库根执行
 5. 框选盖住全部实体（`selection.selectWindow`），画一帧（全选后首帧）；
 6. 从 20 条直线的端点沿直线方向求虚拟交点（`snap.nearestVirtualIntersection`）。
 
-与手工操作的差别：不经过鼠标事件与事件分发；每帧用 `update()` 后处理事件等 `paintGL`
-执行（Qt 6 会把一个刷新周期内的多次 `repaint()` 合并）。耗时都是 CPU 侧的提交耗时，
+与手工操作的差别：不经过鼠标事件与事件分发；每帧用 `redraw()`（渲染方案阶段 9 之前是 `update()`）后处理事件，
+等画布的绘制回调执行（Qt 6 会把一个刷新周期内的多次 `repaint()` 合并）。耗时都是 CPU 侧的提交耗时，
 与程序里的埋点相同，不等 GPU 完成。采集期间不要在别的会话里构建。
+
+渲染方案阶段 9 起测试程序默认用 GL；设 `YICAD_GRAPHICS_BACKEND=vulkan` 在 Vulkan 后端上采集（经系统的 Vulkan 加载器）。
+Vulkan 的帧 CPU 耗时含开头等两帧前那一帧的 fence，GL 的同类等待在 Qt 交换缓冲时、不在计时里：GPU 跟不上的循环（换高亮、点选）里两者不可直接比，
+见第 8.1 节阶段 9。
 
 ### 手工操作步骤（架构演进方案阶段 0 的原始做法，保留备查）
 
@@ -662,18 +666,72 @@ S6（同文档 10.5 节）只拆库、改构建脚本，用例不变；`test_int
   （字形串里每个字形只查一次）之前：大图纸平移 GPU 3.19 与 3.20 ms、显示后首帧的整图重建 1,969 与 1,941 ms、REGEN 2,618 与 2,163 ms。
 - 移动一条直线、换高亮、点选、框选各行与阶段 5 的差在几次采集的波动以内。
 
+#### 阶段 9（Vulkan 后端）
+
+采集日期：2026-10-11，环境同上（驱动版本未变）；代码：`ac5613f` 加渲染方案阶段 9 的改动。同一个程序按 `YICAD_GRAPHICS_BACKEND=gl` 与 `YICAD_GRAPHICS_BACKEND=vulkan`
+（经系统的 Vulkan 加载器，同一块独显）各采集两次，每格是"第一次 / 第二次"，两次相同时只写一个数。
+
+阶段 9 起稳态帧与平移的 GPU 耗时由 RHI 的时间戳量一帧命令的头尾（原先 GL 用 `GL_TIME_ELAPSED` 查询包住 `paintGL`），两个后端同一种量法；
+帧的 CPU 耗时照旧是 `render.paintGL`（画布的绘制回调）。显存占用 GL 照旧是 `GL_NVX_gpu_memory_info` 报告的可用显存之差，Vulkan 是 VMA 分配的字节数
+（含上传用的暂存缓冲），两者量的不是同一个东西，只能各自前后比。每帧绘制调用（2 次）、稳态帧上传（3,680 字节）、换高亮后首帧上传（3,696 字节）
+与各"整图重建次数"（都是 0）两个后端相同，表里略去。
+
+| 指标 | 小图纸 GL | 小图纸 Vulkan | 中图纸 GL | 中图纸 Vulkan | 大图纸 GL | 大图纸 Vulkan |
+|------|-----:|-----:|-----:|-----:|-----:|-----:|
+| 打开文档 `document.open` | 232.3 / 220.6 | 225.1 / 221.9 | 12,009.5 / 11,889.9 | 12,162.1 / 11,963.0 | 135,681.5 / 136,302.7 | 139,137.8 / 137,951.7 |
+| 显示后首帧的整图重建 `render.regen` | 5.67 / 6.68 | 8.46 / 10.24 | 128.30 / 125.51 | 133.02 / 128.60 | 2,724.06 / 2,530.62 | 2,821.25 / 2,737.98 |
+| 稳态帧 `render.paintGL` | 0.41 / 0.33 | 0.37 / 0.38 | 0.21 / 0.40 | 0.36 / 0.38 | 0.68 / 0.73 | 0.86 / 0.68 |
+| 稳态帧 GPU 耗时（RHI 时间戳） | 0.07 | 0.10 | 0.81 / 0.07 | 0.11 | 0.08 / 0.26 | 0.13 / 0.19 |
+| 平移一帧 `render.paintGL`（场景整幅重画） | 0.62 / 0.56 | 0.36 / 0.35 | 0.47 / 0.68 | 0.45 / 0.55 | 2.07 / 1.88 | 2.70 / 1.93 |
+| 平移一帧 GPU 耗时（RHI 时间戳） | 0.27 / 0.26 | 0.20 | 0.91 / 0.52 | 0.47 | 3.04 / 8.33 | 3.35 / 3.16 |
+| 按预算平移一帧 `render.paintGL` | 0.60 / 0.53 | 0.37 / 0.42 | 0.48 / 0.52 | 0.44 / 0.52 | 2.04 / 1.77 | 2.68 / 1.90 |
+| 按预算平移一帧 GPU 耗时 | 0.26 / 0.24 | 0.20 / 0.19 | 0.51 / 0.52 | 0.44 / 0.42 | 2.75 / 3.23 | 2.56 / 2.64 |
+| 显存占用（MB，GL：`GL_NVX_gpu_memory_info`，Vulkan：VMA） | 304.2 / 301.1 | 240.6 | 317.2 / 318.4 | 266.6 | 447.2 / 448.2 | 449.9 |
+| 要求整图重建后的整图重建 `render.regen` | 4.43 / 3.99 | 4.78 / 5.19 | 156.82 / 153.63 | 155.46 / 156.09 | 2,394.37 / 2,427.14 | 2,197.52 / 2,567.59 |
+| 移动一条直线后首帧 `render.paintGL` | 1.00 / 1.16 | 0.88 / 1.04 | 1.32 / 1.27 | 1.43 / 1.34 | 3.51 / 3.10 | 3.30 / 3.44 |
+| 其中处理变更集 `render.gsChanges` | 0.011 / 0.009 | 0.008 / 0.012 | 0.015 | 0.017 / 0.016 | 0.017 / 0.016 | 0.017 |
+| 其中编译分块 `render.gsCompile` | 0.514 / 0.470 | 0.456 / 0.525 | 0.724 / 0.706 | 0.733 / 0.702 | 0.891 / 0.802 | 0.898 / 0.856 |
+| 换高亮后首帧 `render.frameAfterHighlight` | 0.43 / 0.53 | 1.42 / 0.41 | 0.44 / 0.42 | 0.35 / 0.37 | 1.33 / 0.92 | 3.36 / 2.89 |
+| 点选 `snap.catchEntity` | 0.025 / 0.022 | 0.023 | 0.109 / 0.106 | 0.106 | 0.739 / 0.740 | 0.850 / 0.808 |
+| 点选后首帧 `render.frameAfterSelection` | 0.50 / 0.72 | 0.37 / 0.39 | 0.61 / 0.55 | 0.45 / 0.42 | 2.52 / 2.51 | 10.04 / 5.15 |
+| 其中局部重建 `render.regenSelection` | 0.003 | 0.002 | 0.019 | 0.011 | 0.456 / 0.550 | 0.597 / 0.438 |
+| 全选框选 `selection.selectWindow` | 0.40 / 0.38 | 0.38 / 0.40 | 39.47 / 35.16 | 35.73 / 36.92 | 503.24 / 447.03 | 722.10 / 476.76 |
+| 全选后首帧 `render.frameAfterSelection` | 0.96 / 1.82 | 0.71 / 0.93 | 26.50 / 25.45 | 24.89 / 25.76 | 294.97 / 286.50 | 284.57 / 282.51 |
+| 其中局部重建 `render.regenSelection` | 0.28 / 0.41 | 0.23 / 0.31 | 25.50 / 24.43 | 24.01 / 24.96 | 288.93 / 281.45 | 281.67 / 279.63 |
+| 虚拟交点 `snap.nearestVirtualIntersection` | 0.007 | 0.009 / 0.006 | 0.009 | 0.009 | 0.029 / 0.027 | 0.029 |
+
+几点说明：
+
+- **两个后端在本机上大致相当**。打开文档、整图重建、移动直线、点选、框选、全选这些主要花在 CPU 上的行，两个后端的差别都在两次采集的波动以内
+  （例如大图纸 REGEN：GL 2.39 与 2.43 秒，Vulkan 2.20 与 2.57 秒；Vulkan 第一次全选框选的 722 ms 与后端无关，是这一次的波动）。
+  稳态帧、平移、按预算平移的 CPU 与 GPU 耗时也相近。大图纸平移一帧的 GPU 耗时 GL 两次是 3.04 与 8.33 ms，Vulkan 是 3.35 与 3.16 ms；
+  GL 第二次的 8.33 是波动，同一次按预算平移画的内容相同，只用 3.23 ms。
+- **大图纸换高亮、点选后首帧 Vulkan 慢**（约 1 ms 对 3 ms、2.5 ms 对 5～10 ms），原因是计时的边界不同，Vulkan 并没有画得慢。
+  这两组循环里每帧之后不等 GPU，GPU 跟不上时，Vulkan 在下一帧开头等两帧前那一帧的 fence（2 个在途帧），这段等待算在 `render.paintGL` 里；
+  GL 的等待发生在 Qt 交换缓冲时，在计时之外。用临时计时确认过：
+  - Vulkan 大图纸点选的 20 帧里有 10 帧开头各等 10～14 ms，换高亮平均等 2.6 ms；取交换链图像与呈现都不到 0.3 ms。
+  - 改成每帧之后先等 GPU 做完再量：换高亮后首帧 GL 1.27、Vulkan 1.34 ms，点选后首帧 GL 3.23、Vulkan 3.24 ms。
+  - 两个后端点选的头几帧在 GPU 上都要 11～14 ms，之后约 3 ms。像是前面几十帧换高亮很轻、显卡降了频，没有细查。
+  - 同样每帧先等 GPU 时，换高亮的一帧在 GPU 上 GL 约 0.63 ms、Vulkan 约 0.97 ms，差在哪里没有查。
+- **显示后首帧的整图重建**：本阶段 GL 的四次采集（含下一条说的修正之前的两次）在 1.87～2.72 秒之间，Vulkan 两次是 2.82 与 2.74 秒，
+  波动比两个后端的差还大，与阶段 6 的 1.94 秒也看不出可比的差别。小图纸 Vulkan 比 GL 慢 3 ms 左右，没有查。
+- **GL 时间戳修正**：本阶段改基线采集时发现 GL 后端读时间戳的缺陷（`RENDER_PLAN.md` 第 10 节阶段 9）。
+  修正之前的两次 GL 采集里，大图纸平移的 GPU 耗时有一次全部读成 0，所以表中 GL 两列是修正之后重新采集的。
+  Vulkan 的两次在修正之前采集；修正只改 GL 后端，不影响 Vulkan。
+- GL 中图纸稳态帧 GPU 第一次 0.81 ms、大图纸第二次 0.26 ms 是波动；其余各行与阶段 6 的差也在波动以内。
+
 ### 8.2 自动化测试用例数
 
 `<二进制> --gtest_list_tests` 的条目数，含 `DISABLED_`。
 
-| 测试二进制 | 阶段 0 之前（`99c076a`） | 阶段 0 | 阶段 1 | 阶段 2 | 阶段 3 | 阶段 4 | 阶段 5 | 阶段 6 | 阶段 7 | 阶段 8 |
-|------------|------:|------:|------:|------:|------:|------:|------:|------:|------:|------:|
-| `test_math` | 83（1 DISABLED） | 87（1 DISABLED） | 88（1 DISABLED） | 88（1 DISABLED） | 88（1 DISABLED） | 89（1 DISABLED） | 89（1 DISABLED） | 89（1 DISABLED） | 89（1 DISABLED） | 89（1 DISABLED） |
-| `test_geometry` | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） |
-| `test_graphics` | — | — | — | 38（1 DISABLED） | 38（1 DISABLED） | 38（1 DISABLED） | 42（1 DISABLED） | 43 | 57（1 DISABLED） | 57（1 DISABLED） |
-| `test_persistence` | 68 | 68 | 68 | 68 | 68 | 68 | 73 | 73 | 80 | 80 |
-| `test_interaction` | 335 | 336 | 336 | 336 | 336 | 349 | 354 | 354 | 367 | 388 |
-| `test_render` | — | 15 | 23 | 23 | 43 | 48 | 57 | 67 | 69 | 71 |
+| 测试二进制 | 阶段 0 之前（`99c076a`） | 阶段 0 | 阶段 1 | 阶段 2 | 阶段 3 | 阶段 4 | 阶段 5 | 阶段 6 | 阶段 7 | 阶段 8 | 阶段 9 |
+|------------|------:|------:|------:|------:|------:|------:|------:|------:|------:|------:|------:|
+| `test_math` | 83（1 DISABLED） | 87（1 DISABLED） | 88（1 DISABLED） | 88（1 DISABLED） | 88（1 DISABLED） | 89（1 DISABLED） | 89（1 DISABLED） | 89（1 DISABLED） | 89（1 DISABLED） | 89（1 DISABLED） | 89（1 DISABLED） |
+| `test_geometry` | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） | 51（1 DISABLED） |
+| `test_graphics` | — | — | — | 38（1 DISABLED） | 38（1 DISABLED） | 38（1 DISABLED） | 42（1 DISABLED） | 43 | 57（1 DISABLED） | 57（1 DISABLED） | 57（1 DISABLED） |
+| `test_persistence` | 68 | 68 | 68 | 68 | 68 | 68 | 73 | 73 | 80 | 80 | 80 |
+| `test_interaction` | 335 | 336 | 336 | 336 | 336 | 349 | 354 | 354 | 367 | 388 | 388 |
+| `test_render` | — | 15 | 23 | 23 | 43 | 48 | 57 | 67 | 69 | 71 | 76 |
 
 阶段 0 新增：`test_math` 的数量计数器与新计数器 4 个；`test_interaction` 的基线采集 1 个（不设 `YICAD_BENCHMARK_DIR` 时跳过）；
 `test_render`（新）的环境检查 2 个与参考图纸出图比对 13 个（缺 SHX 字体时 `text_shx` 跳过，CI 上就是这样）。
@@ -711,3 +769,9 @@ S6（同文档 10.5 节）只拆库、改构建脚本，用例不变；`test_int
 `test_custom_entity.cpp` 的"另存为 DXF 写出炸开结果"改为照 AutoCAD 写出自定义实体，另加类不在时 DXF 里的读成代理、移动过的代理存 DXF 后补上变换、
 AutoCAD 另存的 `ACAD_PROXY_ENTITY` 读回原实体、别的程序的自定义实体读成代理并原样写回、原数据是 DWG 格式的 `ACAD_PROXY_ENTITY` 另存时写成图形 5 个；
 `test_render` 的插件实体出图 2 个（`test_render_custom.cpp`：按插件的图形画且与它的代理逐像素相同、插件命令改数据后画面跟着变）（`RENDER_PLAN.md` 第 10 节阶段 8）。
+
+阶段 9 新增：`test_render` 的画到 Vulkan 窗口表面 2 个（1 个用例按 GL 的两条上传路径参数化，在 GL 那遍跳过）、环境检查"图形系统的后端与这一遍一致"1 个、
+画布 2 个（`test_render_canvas.cpp`：后端表面跟着图形系统的后端、屏幕上呈现的与取图一致，后者只在设 `YICAD_RENDER_ON_SCREEN=1` 时跑）。
+同一个 `test_render` 程序在 CTest 里另以 `test_render_vulkan` 跑一遍（`YICAD_GRAPHICS_BACKEND=vulkan`，lavapipe），那一遍列出 65 个：
+RHI 一致性的 11 个用例只按 Vulkan 设备跑一次，不按 GL 的两条上传路径各跑一次；参考图纸、增量更新、线型、LOD、自定义实体与 GL 那遍相同，比同一批基准图像（`RENDER_PLAN.md` 第 10 节阶段 9）。
+`test_interaction` 的用例数不变，基线采集改用 `UIView` 与 RHI 的时间戳，能在两个后端上跑。

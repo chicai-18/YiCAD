@@ -60,6 +60,21 @@ enum class GsPipelineVariant : std::uint8_t
     Opaque,    ///< 场景底图贴图：不测深度，不混合
 };
 
+/// @brief RHI 后端
+enum class GsBackend : std::uint8_t
+{
+    OpenGL,
+    Vulkan
+};
+
+/// @brief 用户选的后端（设置项）：自动时先试 Vulkan，建不成退回 GL（RENDER_PLAN.md 第 5 节 9.3 步）
+enum class GsBackendPreference : std::uint8_t
+{
+    Auto,
+    OpenGL,
+    Vulkan
+};
+
 /// @brief 绑定组布局（与着色器清单 shaders.json 的同名布局一一对应）
 enum class GsLayout : std::uint8_t
 {
@@ -71,13 +86,38 @@ enum class GsLayout : std::uint8_t
 };
 
 /// @brief 图形系统的设备，见文件说明
-/// @details 第一个视图在自己的 GL 上下文里初始化时经 acquire() 建立，视图与已上传过数据的模型共同持有；
-///          全部持有者释放后销毁。着色器从 <程序目录>/resources/shaders 读，环境变量 YICAD_SHADER_DIR 可以另指（测试用）
+/// @details 第一次要用时经 acquire() 建立（程序启动时 Main 先建一个并一直持有），视图与已上传过数据的模型共同持有；
+///          全部持有者释放后销毁。着色器从 <程序目录>/resources/shaders 读，环境变量 YICAD_SHADER_DIR 可以另指（测试用）。
+///
+///          后端在建设备时选定（第 5 节 9.3 步）：按 preferredBackend()，自动或 Vulkan 时先建 Vulkan 设备，建不成退回 GL，
+///          原因记在 fallbackReason() 里给状态栏说明。全部视图与模型共用这一个设备，所以画布按 backend() 建对应的表面。
+///          环境变量：YICAD_GRAPHICS_BACKEND（auto、gl、vulkan，优先于设置项）、YICAD_VULKAN_ICD（直接装入这个 Vulkan 驱动，
+///          测试用 lavapipe）、YICAD_VULKAN_DEVICE（只用名字里含它的显卡）、YICAD_VULKAN_VALIDATION=1（开验证层，调试构建默认开）
 class GsDevice : public std::enable_shared_from_this<GsDevice>
 {
 public:
     /// @brief 取进程里的设备，没有就建；建不成（驱动、着色器）时返回空并记日志
     static std::shared_ptr<GsDevice> acquire();
+    /// @brief 进程里已有的设备，没有时为空（不建）
+    static std::shared_ptr<GsDevice> current();
+
+    /// @brief 进程的后端偏好；Main 按设置项设置，没设置时为 OpenGL（测试程序）。下一次建设备时生效
+    static void setPreferredBackend(GsBackendPreference preference);
+    /// @brief 实际按的偏好：环境变量 YICAD_GRAPHICS_BACKEND 优先，否则为 setPreferredBackend() 设的
+    static GsBackendPreference preferredBackend();
+    /// @brief 设置项里存的偏好（DmSettings 的 /Graphics/Backend：auto、opengl、vulkan），没有时为自动
+    static GsBackendPreference savedBackendPreference();
+    /// @brief 写进设置项，下次启动生效
+    static void saveBackendPreference(GsBackendPreference preference);
+    /// @brief 设备丢失（Vulkan 的 VK_ERROR_DEVICE_LOST）时调用一次，参数是说明（第 4.3.12 节的重建没有做，宿主提示重启）
+    static void setDeviceLostHandler(std::function<void(const QString&)> handler);
+    /// @brief 编进了 Vulkan 后端（CMake 选项 YICAD_WITH_VULKAN）
+    static bool vulkanCompiledIn();
+
+    /// @brief 这个设备用的后端
+    GsBackend backend() const { return m_backend; }
+    /// @brief 偏好 Vulkan（或自动）却退回了 GL 时的原因；没有退回时为空
+    const QString& fallbackReason() const { return m_fallbackReason; }
 
     ~GsDevice();
     GsDevice(const GsDevice&) = delete;
@@ -110,7 +150,11 @@ private:
     GsDevice() = default;
     bool initialize();
 
+    bool createVulkan(QString& reason);
+
     std::unique_ptr<RhiDevice> m_rhi;
+    GsBackend m_backend = GsBackend::OpenGL;
+    QString m_fallbackReason;
     std::filesystem::path m_shaderDirectory;
     std::array<RhiBindGroupLayoutPtr, static_cast<std::size_t>(GsLayout::Count)> m_layouts;
     struct Program

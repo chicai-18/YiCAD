@@ -1,10 +1,13 @@
 /// @file test_render_rhi.cpp
 /// @brief RHI 一致性测试（doc/RENDER_PLAN.md 第 5 节 3.4 步）
 ///
-/// 在 Mesa llvmpipe 上检查 RHI 的 GL 实现：缓冲上传与读回（含上传环形缓冲的回绕与扩容）、每种绑定类型、
+/// 在 Mesa 的软件实现上检查 RHI 的两个后端：缓冲上传与读回（含上传环形缓冲的回绕与扩容）、每种绑定类型、
 /// 多重间接绘制配合 baseInstance 的实例属性、裁剪空间校正与左上角原点的视口与裁剪矩形、离屏目标读回、
-/// 多重采样解析、延迟释放，以及画到 QOpenGLWidget 的表面。每个用例在持久映射与非同步映射两条上传路径上各跑一遍，
-/// 结束时要求 GL 调试输出没有报错、全部资源都已销毁。
+/// 多重采样解析、延迟释放，以及画到窗口的表面（GL 的 QOpenGLWidget、Vulkan 的交换链）。
+/// - test_render（GL，llvmpipe）：每个用例在持久映射与非同步映射两条上传路径上各跑一遍，结束时要求 GL 调试输出没有报错；
+/// - test_render_vulkan（Vulkan，lavapipe，阶段 9）：同一组用例换成 Vulkan 设备跑一遍，验证层开着时要求它没有报错
+///   （测试直接装入 lavapipe、不经加载器，验证层只在本机经 SDK 手动跑）。
+/// 结束时都要求全部资源已销毁。
 ///
 /// 着色器在 tests/render/shaders/，构建时经工具链（tools/compile_shaders.py）编译，
 /// 布局头文件 RhiTestShaders.h 是同一次生成的。
@@ -24,9 +27,18 @@
 #include <QImage>
 #include <QOpenGLWidget>
 
+#include <QCoreApplication>
+#include <QWindow>
+
 #include "GLRhiSurface.h"
+#include "GsDevice.h"
 #include "RhiShaderLibrary.h"
 #include "RhiTestShaders.h"
+#ifdef YICAD_WITH_VULKAN
+#include "VulkanRhiDevice.h"
+#include "VulkanRhiResources.h"
+#include "VulkanRhiSurface.h"
+#endif
 
 #ifndef YICAD_RHI_TEST_SHADER_DIR
 #error "test_render 需要 YICAD_RHI_TEST_SHADER_DIR（构建期编译出的测试着色器目录）"
@@ -99,21 +111,73 @@ struct FrameSlots
     std::uint32_t offset(std::size_t slot) const { return static_cast<std::uint32_t>(slot * stride); }
 };
 
-class RhiTest : public ::testing::TestWithParam<bool>
+/// @brief 一种跑法：后端与（GL 的）上传路径
+struct RhiConfig
+{
+    bool vulkan = false;
+    bool persistentMapping = true;
+};
+
+/// @brief 这次运行的跑法：test_render_vulkan（YICAD_GRAPHICS_BACKEND=vulkan）跑 Vulkan，否则 GL 的两条上传路径
+std::vector<RhiConfig> rhiConfigs()
+{
+    if (GsDevice::preferredBackend() == GsBackendPreference::Vulkan)
+    {
+        return {{true, true}};
+    }
+    return {{false, true}, {false, false}};
+}
+
+std::string configName(const ::testing::TestParamInfo<RhiConfig>& info)
+{
+    if (info.param.vulkan)
+    {
+        return "Vulkan";
+    }
+    return info.param.persistentMapping ? "GL_PersistentMapping" : "GL_MapBufferRange";
+}
+
+/// @brief 建测试用的 RHI 设备（上传环形缓冲小一点，用例里才回绕、扩容）
+std::unique_ptr<RhiDevice> createDevice(const RhiConfig& config)
+{
+    constexpr std::size_t kRing = 64u * 1024u;
+    if (config.vulkan)
+    {
+#ifdef YICAD_WITH_VULKAN
+        VulkanRhiDevice::Options options;
+        const QString icd = qEnvironmentVariable("YICAD_VULKAN_ICD");
+        if (icd.compare(QStringLiteral("system"), Qt::CaseInsensitive) != 0)
+        {
+            options.icdLibrary = std::filesystem::path(icd.toStdWString());
+        }
+        options.uploadRingSize = kRing;
+        options.validation = qEnvironmentVariableIntValue("YICAD_VULKAN_VALIDATION") != 0;
+        return VulkanRhiDevice::create(options);
+#else
+        return nullptr;
+#endif
+    }
+    GLRhiDevice::Options options;
+    options.disablePersistentMapping = !config.persistentMapping;
+    options.uploadRingSize = kRing;
+    return GLRhiDevice::create(options);
+}
+
+class RhiTest : public ::testing::TestWithParam<RhiConfig>
 {
 protected:
     void SetUp() override
     {
-        GLRhiDevice::Options options;
-        options.disablePersistentMapping = !GetParam();
-        options.uploadRingSize = 64u * 1024u;  // 小一点，用例里才回绕、扩容
-        device = GLRhiDevice::create(options);
-        ASSERT_TRUE(device) << "建不了 GL 设备（YICAD_LOG=render:debug 看原因）";
-        if (GetParam() && !device->caps().persistentMapping)
+        device = createDevice(GetParam());
+        ASSERT_TRUE(device) << "建不了 RHI 设备（YICAD_LOG=render:debug 看原因）";
+        if (!GetParam().vulkan)
         {
-            GTEST_SKIP() << "驱动没有 ARB_buffer_storage";
+            if (GetParam().persistentMapping && !device->caps().persistentMapping)
+            {
+                GTEST_SKIP() << "驱动没有 ARB_buffer_storage";
+            }
+            ASSERT_EQ(device->caps().persistentMapping, GetParam().persistentMapping);
         }
-        ASSERT_EQ(device->caps().persistentMapping, GetParam());
     }
 
     void TearDown() override
@@ -123,10 +187,21 @@ protected:
             return;
         }
         device->waitIdle();
-        EXPECT_EQ(device->debugErrorCount(), 0u) << "GL 调试输出报告了错误（YICAD_LOG=render:warning 看详情）";
-        EXPECT_EQ(device->pendingReleaseCount(), 0u);
-        EXPECT_EQ(device->liveResourceCount(), 0u) << "用例结束时还有资源没有销毁";
+        const RhiDeviceDiagnostics d = device->diagnostics();
+        EXPECT_EQ(d.debugErrorCount, 0u)
+            << "调试输出（GL 的 KHR_debug、Vulkan 的验证层）报告了错误（YICAD_LOG=render:warning 看详情）";
+        EXPECT_EQ(d.pendingReleaseCount, 0u);
+        EXPECT_EQ(d.liveResourceCount, 0u) << "用例结束时还有资源没有销毁";
         device.reset();
+    }
+
+    bool isGl() const { return !GetParam().vulkan; }
+    RhiDeviceDiagnostics diagnostics() const { return device->diagnostics(); }
+
+    /// @brief GL 读时间戳要在写它的上下文（这里是设备自己的）里；Vulkan 不用
+    std::unique_ptr<GLRhiDevice::ContextGuard> currentContext()
+    {
+        return isGl() ? std::make_unique<GLRhiDevice::ContextGuard>(static_cast<GLRhiDevice&>(*device)) : nullptr;
     }
 
     RhiBufferPtr buffer(std::size_t size, RhiBufferUsage usage, RhiMemory memory = RhiMemory::Device)
@@ -259,13 +334,8 @@ protected:
         return device->caps().framebufferOriginBottomLeft ? image.mirrored(false, true) : image;
     }
 
-    std::unique_ptr<GLRhiDevice> device;
+    std::unique_ptr<RhiDevice> device;
 };
-
-std::string uploadPathName(const ::testing::TestParamInfo<bool>& info)
-{
-    return info.param ? "PersistentMapping" : "MapBufferRange";
-}
 
 /// @brief 在 paintGL 里经 RHI 画的 QOpenGLWidget
 class RhiTestWidget : public QOpenGLWidget
@@ -322,7 +392,7 @@ TEST_P(RhiTest, 上传环形缓冲回绕与扩容)
         commands.copyBuffer(*source, 0, *readback, frame * kChunk, kChunk);
         device->endFrame();
     }
-    EXPECT_EQ(device->uploadRingCapacity(), 64u * 1024u) << "每帧的上传都放得下，不该扩容";
+    EXPECT_EQ(diagnostics().uploadRingCapacity, 64u * 1024u) << "每帧的上传都放得下，不该扩容";
 
     std::vector<std::uint8_t> actual(kChunk * kFrames);
     ASSERT_TRUE(device->readBuffer(*readback, 0, std::as_writable_bytes(std::span(actual))));
@@ -346,7 +416,7 @@ TEST_P(RhiTest, 上传环形缓冲回绕与扩容)
     RhiCommandList& commands = device->beginOffscreenFrame();
     commands.copyBuffer(*bigSource, 0, *bigReadback, 0, big.size());
     device->endFrame();
-    EXPECT_GT(device->uploadRingCapacity(), 64u * 1024u);
+    EXPECT_GT(diagnostics().uploadRingCapacity, 64u * 1024u);
     std::vector<std::uint8_t> bigActual(big.size());
     ASSERT_TRUE(device->readBuffer(*bigReadback, 0, std::as_writable_bytes(std::span(bigActual))));
     EXPECT_EQ(bigActual, big);
@@ -428,7 +498,9 @@ TEST_P(RhiTest, 多重间接绘制按baseInstance读实例属性)
     const Program program = load(RhiTestShaders::records);
     const RhiPipelinePtr pipeline = recordsPipeline(program);
     ASSERT_TRUE(pipeline);
-    const FrameSlots frame = frameSlots(program.layouts[0], {{glm::mat4(1.0f), glm::vec4(1.0f), glm::vec4(0.5f)}});
+    // 投影按 GL 写（恒等），乘本后端的校正：下面按"第 0 行在上"核对的位置两个后端相同
+    const FrameSlots frame =
+        frameSlots(program.layouts[0], {{device->clipSpaceCorrection(), glm::vec4(1.0f), glm::vec4(0.5f)}});
 
     // 上一行三块走 drawIndirect，下一行三块走 drawIndexedIndirect；每条间接参数的 firstInstance 选一条记录
     const std::vector<Placement> placements = {
@@ -562,7 +634,8 @@ TEST_P(RhiTest, 多重采样解析)
         GTEST_SKIP() << "设备不支持 4 重采样";
     }
     const Program program = load(RhiTestShaders::solid);
-    const FrameSlots frame = frameSlots(program.layouts[0], {{glm::mat4(1.0f), glm::vec4(1.0f), glm::vec4(0.0f)}});
+    const FrameSlots frame =
+        frameSlots(program.layouts[0], {{device->clipSpaceCorrection(), glm::vec4(1.0f), glm::vec4(0.0f)}});
     // 斜边穿过整个画面的三角形：多重采样时斜边上有半覆盖的像素
     const RhiBufferPtr triangle = bufferWith(std::vector<glm::vec2>{{-1, -1}, {1, -1}, {-1, 1}}, RhiBufferUsage::Vertex);
 
@@ -610,21 +683,21 @@ TEST_P(RhiTest, 延迟释放)
     RhiBufferPtr source = buffer(data.size(), RhiBufferUsage::CopySrc);
     const RhiBufferPtr readback = buffer(data.size(), RhiBufferUsage::CopyDst, RhiMemory::Readback);
     device->upload(*source, 0, bytes(data));
-    const std::size_t live = device->liveResourceCount();
+    const std::size_t live = diagnostics().liveResourceCount;
 
     // 帧内放掉句柄：本帧还要用它，进延迟释放队列，等本帧在 GPU 上完成才销毁
     RhiCommandList& commands = device->beginOffscreenFrame();
-    const std::uint64_t serial = device->frameSerial();
+    const std::uint64_t serial = diagnostics().frameSerial;
     commands.copyBuffer(*source, 0, *readback, 0, data.size());
     source.reset();
-    EXPECT_EQ(device->pendingReleaseCount(), 1u);
-    EXPECT_EQ(device->liveResourceCount(), live);
-    EXPECT_LT(device->completedFrameSerial(), serial);
+    EXPECT_EQ(diagnostics().pendingReleaseCount, 1u);
+    EXPECT_EQ(diagnostics().liveResourceCount, live);
+    EXPECT_LT(diagnostics().completedFrameSerial, serial);
     device->endFrame();
     device->waitIdle();
-    EXPECT_GE(device->completedFrameSerial(), serial);
-    EXPECT_EQ(device->pendingReleaseCount(), 0u);
-    EXPECT_EQ(device->liveResourceCount(), live - 1);
+    EXPECT_GE(diagnostics().completedFrameSerial, serial);
+    EXPECT_EQ(diagnostics().pendingReleaseCount, 0u);
+    EXPECT_EQ(diagnostics().liveResourceCount, live - 1);
     std::vector<std::uint8_t> actual(data.size());
     ASSERT_TRUE(device->readBuffer(*readback, 0, std::as_writable_bytes(std::span(actual))));
     EXPECT_EQ(actual, data) << "句柄在帧内放掉，复制照样完成";
@@ -637,13 +710,13 @@ TEST_P(RhiTest, 延迟释放)
     desc.entries = {{.binding = 0, .buffer = uniforms, .size = sizeof(FrameConstants)}};
     RhiBindGroupPtr group = device->createBindGroup(desc);
     desc.entries.clear();
-    const std::size_t withGroup = device->liveResourceCount();
+    const std::size_t withGroup = diagnostics().liveResourceCount;
     uniforms.reset();
     device->waitIdle();
-    EXPECT_EQ(device->liveResourceCount(), withGroup);
+    EXPECT_EQ(diagnostics().liveResourceCount, withGroup);
     group.reset();
     device->waitIdle();
-    EXPECT_EQ(device->liveResourceCount(), withGroup - 2);
+    EXPECT_EQ(diagnostics().liveResourceCount, withGroup - 2);
 }
 
 TEST_P(RhiTest, 时间戳查询写在帧里过后不等待地读出)
@@ -657,7 +730,7 @@ TEST_P(RhiTest, 时间戳查询写在帧里过后不等待地读出)
     ASSERT_TRUE(set);
     std::array<std::uint64_t, 2> times{};
     {
-        GLRhiDevice::ContextGuard guard(*device);
+        const auto guard = currentContext();
         EXPECT_FALSE(device->readTimestamps(*set, 0, times)) << "还没写过时读不出";
     }
 
@@ -672,7 +745,7 @@ TEST_P(RhiTest, 时间戳查询写在帧里过后不等待地读出)
     device->endFrame();
     device->waitIdle();
 
-    GLRhiDevice::ContextGuard guard(*device);
+    const auto guard = currentContext();
     ASSERT_TRUE(device->readTimestamps(*set, 0, times)) << "帧在 GPU 上完成后结果可读";
     EXPECT_LE(times[0], times[1]);
     EXPECT_FALSE(device->readTimestamps(*set, 1, times)) << "越界";
@@ -680,6 +753,10 @@ TEST_P(RhiTest, 时间戳查询写在帧里过后不等待地读出)
 
 TEST_P(RhiTest, 画到QOpenGLWidget)
 {
+    if (!isGl())
+    {
+        GTEST_SKIP() << "GL 的表面";
+    }
     // 资源在设备自己的上下文里建，在窗口部件的上下文里用（共享组）；VAO 在部件的上下文里惰性创建
     const Program program = load(RhiTestShaders::solid);
     const RhiPipelinePtr pipeline = solidPipeline(program, 1, RhiFormat::Depth24Stencil8);
@@ -716,10 +793,77 @@ TEST_P(RhiTest, 画到QOpenGLWidget)
     EXPECT_TRUE(pixelIs(image, 61, 61, QColor(0, 0, 255, 255)));
 }
 
+TEST_P(RhiTest, 画到Vulkan窗口表面)
+{
+#ifdef YICAD_WITH_VULKAN
+    if (isGl())
+    {
+        GTEST_SKIP() << "Vulkan 的表面";
+    }
+    // 表面自己的 4 重采样附件、解析图像与交换链（第 4.7.6 节）。窗口露出来时画好的图像经复制呈现到交换链；
+    // 没露出来（CI 的会话里可能这样）时只画进表面自己的附件。两种情况都读回表面画好的单采样图像核对
+    auto& vulkan = static_cast<VulkanRhiDevice&>(*device);
+    const Program program = load(RhiTestShaders::solid);
+    const RhiPipelinePtr pipeline = solidPipeline(program, 4, RhiFormat::Depth24Stencil8);
+    ASSERT_TRUE(pipeline);
+    const FrameSlots frame = frameSlots(program.layouts[0], {{device->clipSpaceCorrection(), {1, 0, 0, 1}, glm::vec4(0.0f)}});
+    const RhiBufferPtr triangle = bufferWith(std::vector<glm::vec2>{{-1, 1}, {0, 1}, {-1, 0}}, RhiBufferUsage::Vertex);
+    const RhiBufferPtr readback = buffer(kSize * kSize * 4, RhiBufferUsage::CopyDst, RhiMemory::Readback);
+
+    QWindow window;
+    window.setSurfaceType(QSurface::VulkanSurface);
+    // 无边框：带标题栏的顶层窗口在 Windows 上有最小宽度，64 像素宽建不出来
+    window.setFlags(Qt::FramelessWindowHint);
+    window.resize(static_cast<int>(kSize), static_cast<int>(kSize));
+    window.show();
+    for (int i = 0; i < 100 && !window.isExposed(); ++i)
+    {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    {
+        VulkanRhiWindowSurface surface(vulkan, window, 4);
+        ASSERT_EQ(surface.width(), kSize);
+        for (int i = 0; i < 3; ++i)
+        {
+            RhiCommandList& commands = device->beginFrame(surface);
+            RhiRenderPassDesc pass;
+            RhiColorAttachmentOps ops;
+            ops.clearColor = {0.0f, 0.0f, 1.0f, 1.0f};
+            pass.colorOps = {ops};
+            commands.beginRenderPass(pass);
+            commands.setPipeline(*pipeline);
+            const std::uint32_t offset[] = {0};
+            commands.setBindGroup(0, *frame.group, offset);
+            const RhiVertexBufferBinding binding[] = {{triangle.get(), 0}};
+            commands.setVertexBuffers(0, binding);
+            commands.draw(3, 1, 0, 0);
+            commands.endRenderPass();
+            device->endFrame();
+        }
+        RhiCommandList& commands = device->beginOffscreenFrame();
+        commands.copyTextureToBuffer(*surface.presentedImage(), *readback);
+        device->endFrame();
+        QImage image(kSize, kSize, QImage::Format_RGBA8888);
+        ASSERT_TRUE(device->readBuffer(*readback, 0, std::span<std::byte>(reinterpret_cast<std::byte*>(image.bits()),
+                                                                          static_cast<std::size_t>(image.sizeInBytes()))));
+        if (device->caps().framebufferOriginBottomLeft)
+        {
+            image = image.mirrored(false, true);
+        }
+        EXPECT_TRUE(pixelIs(image, 2, 2, QColor(255, 0, 0, 255))) << "三角形应在左上角";
+        EXPECT_TRUE(pixelIs(image, 61, 61, QColor(0, 0, 255, 255)));
+        device->waitIdle();
+    }
+#else
+    GTEST_SKIP() << "没有编入 Vulkan 后端";
+#endif
+}
+
 TEST_P(RhiTest, 绑定与着色器不一致时建管线失败)
 {
     Program program = load(RhiTestShaders::records);
-    // 第 1、2 组对调：平铺后纹素缓冲与纹理的纹理单元对不上，按程序反射核对时发现
+    // 第 1、2 组对调：GL 平铺后纹素缓冲与纹理的纹理单元对不上，按程序反射核对时发现；
+    // Vulkan 按 SPIR-V 里的组与绑定核对，第 1 组第 0 项成了纹理采样器，与着色器的纹素缓冲不同
     std::swap(program.layouts[1], program.layouts[2]);
     EXPECT_FALSE(recordsPipeline(program));
 
@@ -730,10 +874,14 @@ TEST_P(RhiTest, 绑定与着色器不一致时建管线失败)
     EXPECT_TRUE(solidPipeline(wider));
 }
 
-INSTANTIATE_TEST_SUITE_P(GL, RhiTest, ::testing::Bool(), uploadPathName);
+INSTANTIATE_TEST_SUITE_P(Rhi, RhiTest, ::testing::ValuesIn(rhiConfigs()), configName);
 
 TEST(RhiDebugOutputTest, GL错误由调试输出计数)
 {
+    if (GsDevice::preferredBackend() == GsBackendPreference::Vulkan)
+    {
+        GTEST_SKIP() << "GL 的调试输出（Vulkan 的验证层只在本机经 SDK 手动跑）";
+    }
     // 每个用例结束时要求 debugErrorCount() 为 0；先确认它真会响（测试进程是调试上下文，见 MesaLoader.cpp）
     const std::unique_ptr<GLRhiDevice> device = GLRhiDevice::create();
     ASSERT_TRUE(device);

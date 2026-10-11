@@ -1,5 +1,5 @@
 /// @file test_render_environment.cpp
-/// @brief 出图测试的前提：本进程的 OpenGL 是 Mesa llvmpipe，且版本够跑现在的着色器
+/// @brief 出图测试的前提：本进程的 OpenGL 是 Mesa llvmpipe（Vulkan 那一遍是 lavapipe），且版本够跑现在的着色器
 ///
 /// 基准图像是 llvmpipe 画的，换成显卡驱动画就会逐像素对不上；这里先把前提查清楚，
 /// 出错时说明怎么补（tools/fetch_mesa.py），而不是让后面每个出图用例各自报一堆像素差。
@@ -17,6 +17,7 @@
 #include <QSurfaceFormat>
 
 #include "GLRhiDevice.h"
+#include "GsDevice.h"
 #include "MesaLoader.h"
 
 namespace
@@ -83,4 +84,27 @@ TEST(RenderEnvironmentTest, 上下文与程序相同_4点3core且共享)
     // 旧渲染器用 glLineWidth 画宽线，forward-compatible 上下文里宽线是错误
     EXPECT_FALSE(info.contextFlags & GL_CONTEXT_FLAG_FORWARD_COMPATIBLE_BIT) << "上下文是 forward-compatible";
     EXPECT_TRUE(GLRhiDevice::checkSupport().ok);
+}
+
+TEST(RenderEnvironmentTest, 图形系统的后端与这一遍一致)
+{
+    // test_render 用 GL（llvmpipe），test_render_vulkan（YICAD_GRAPHICS_BACKEND=vulkan）用 Vulkan（lavapipe，
+    // MesaLoader.cpp 设的 YICAD_VULKAN_ICD），RENDER_PLAN.md 第 5 节 9.4 步。退回 GL 时出图仍会通过，这里要查出来
+    const std::shared_ptr<GsDevice> device = GsDevice::acquire();
+    ASSERT_TRUE(device) << "建不了图形系统的设备";
+    const RhiCaps& caps = device->rhi().caps();
+    if (GsDevice::preferredBackend() == GsBackendPreference::Vulkan)
+    {
+        EXPECT_EQ(device->backend(), GsBackend::Vulkan)
+            << "退回了 OpenGL：" << device->fallbackReason().toStdString()
+            << "。先运行 python tools/fetch_mesa.py（取 lavapipe），见 doc/RENDER_PLAN.md 第 5 节 9.4 步";
+        EXPECT_EQ(caps.backend, "Vulkan");
+    }
+    else
+    {
+        EXPECT_EQ(device->backend(), GsBackend::OpenGL);
+        EXPECT_EQ(caps.backend, "OpenGL");
+    }
+    EXPECT_NE(caps.renderer.find("llvmpipe"), std::string::npos)
+        << "当前实现是 " << caps.renderer << "，基准图像是 Mesa 的软件实现画的";
 }

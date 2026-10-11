@@ -611,8 +611,8 @@ void GLRhiCommandList::writeTimestamp(const RhiQuerySet& set, std::uint32_t inde
     {
         queries.names.resize(set.count());
         glGenQueries(static_cast<GLsizei>(queries.names.size()), queries.names.data());
-        queries.written.assign(set.count(), false);
+        queries.writtenInFrame.assign(set.count(), 0);
     }
     glQueryCounter(queries.names[index], GL_TIMESTAMP);
-    queries.written[index] = true;
+    queries.writtenInFrame[index] = m_device.frameSerial();
 }

@@ -4,37 +4,37 @@
 <context>
     <name>GuiDocumentView</name>
     <message>
-        <location filename="../src/render/view/GuiDocumentView.cpp" line="1001"/>
+        <location filename="../src/render/view/GuiDocumentView.cpp" line="1045"/>
         <source>Endpoint</source>
         <translation>端点</translation>
     </message>
     <message>
-        <location filename="../src/render/view/GuiDocumentView.cpp" line="1002"/>
+        <location filename="../src/render/view/GuiDocumentView.cpp" line="1046"/>
         <source>Center</source>
         <translation>中心</translation>
     </message>
     <message>
-        <location filename="../src/render/view/GuiDocumentView.cpp" line="1003"/>
+        <location filename="../src/render/view/GuiDocumentView.cpp" line="1047"/>
         <source>Middle</source>
         <translation>中点</translation>
     </message>
     <message>
-        <location filename="../src/render/view/GuiDocumentView.cpp" line="1004"/>
+        <location filename="../src/render/view/GuiDocumentView.cpp" line="1048"/>
         <source>Intersection</source>
         <translation>交点</translation>
     </message>
     <message>
-        <location filename="../src/render/view/GuiDocumentView.cpp" line="1005"/>
+        <location filename="../src/render/view/GuiDocumentView.cpp" line="1049"/>
         <source>On Entity</source>
         <translation>最近点</translation>
     </message>
     <message>
-        <location filename="../src/render/view/GuiDocumentView.cpp" line="1006"/>
+        <location filename="../src/render/view/GuiDocumentView.cpp" line="1050"/>
         <source>Subsection</source>
         <translation>节点</translation>
     </message>
     <message>
-        <location filename="../src/render/view/GuiDocumentView.cpp" line="1007"/>
+        <location filename="../src/render/view/GuiDocumentView.cpp" line="1051"/>
         <source>Grid</source>
         <translation>网格</translation>
     </message>
@@ -422,7 +422,7 @@
         <translation>arch e</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="688"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="682"/>
         <source>command</source>
         <translation>命令</translation>
     </message>
@@ -481,7 +481,7 @@
         <translation>其他</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="579"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="573"/>
         <source>select qss file</source>
         <translation>选择qss文件</translation>
     </message>
@@ -526,22 +526,22 @@
         <translation>移动引用点</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1357"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1361"/>
         <source>on all</source>
         <translation>显示所有图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1361"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1365"/>
         <source>unlock all</source>
         <translation>解锁所有图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1365"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1369"/>
         <source>new layer</source>
         <translation>新增图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1373"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1377"/>
         <source>rename layer</source>
         <translation>重命名图层</translation>
     </message>
@@ -551,7 +551,7 @@
         <translation>文字</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1369"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1373"/>
         <source>copy to layer</source>
         <translation>复制实体到指定图层</translation>
     </message>
@@ -587,40 +587,40 @@
         <translation>交点</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="717"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="716"/>
         <source>Closing Drawing</source>
         <translation>关闭画布</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="730"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="729"/>
         <source>Save changes to the following item?
 %1</source>
         <translation>保存对以下项目的更改？</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="569"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="563"/>
         <location filename="../src/shell/ApplicationWindowRibbon.cpp" line="44"/>
         <location filename="../src/shell/ApplicationWindowRibbon.cpp" line="47"/>
         <source>File</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1271"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1275"/>
         <source>open</source>
         <translation>打开文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1267"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1271"/>
         <source>new</source>
         <translation>新建文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1279"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1283"/>
         <source>save</source>
         <translation>保存</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1283"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1287"/>
         <source>save as</source>
         <translation>另存为</translation>
     </message>
@@ -640,14 +640,14 @@
         <translation type="vanished">编辑</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1290"/>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1768"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1294"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1772"/>
         <source>Undo</source>
         <translation>撤销</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1297"/>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1778"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1301"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1782"/>
         <source>Redo</source>
         <translation>重做</translation>
     </message>
@@ -866,23 +866,23 @@
         <translation>未定义错误</translation>
     </message>
     <message>
-        <location filename="../src/shell/Main.cpp" line="115"/>
+        <location filename="../src/shell/Main.cpp" line="122"/>
         <source>The graphics driver provides OpenGL %1.%2 (%3) on %4.</source>
         <translation>显卡驱动在 %4 上提供的是 OpenGL %1.%2（%3）。</translation>
     </message>
     <message>
-        <location filename="../src/shell/Main.cpp" line="119"/>
+        <location filename="../src/shell/Main.cpp" line="126"/>
         <source>No OpenGL context could be created.</source>
         <translation>无法创建 OpenGL 上下文。</translation>
     </message>
     <message>
-        <location filename="../src/shell/Main.cpp" line="120"/>
-        <location filename="../src/shell/Main.cpp" line="149"/>
+        <location filename="../src/shell/Main.cpp" line="127"/>
+        <location filename="../src/shell/Main.cpp" line="156"/>
         <source>YiCAD</source>
         <translation>易CAD</translation>
     </message>
     <message>
-        <location filename="../src/shell/Main.cpp" line="121"/>
+        <location filename="../src/shell/Main.cpp" line="128"/>
         <source>YiCAD requires OpenGL 4.3 (core profile).
 %1
 
@@ -891,6 +891,16 @@ Please update the graphics driver.</source>
 %1
 
 请更新显卡驱动。</translation>
+    </message>
+    <message>
+        <location filename="../src/shell/Main.cpp" line="163"/>
+        <source>Vulkan could not be used (%1). Drawing with OpenGL instead.</source>
+        <translation>无法使用 Vulkan（%1），已改用 OpenGL 绘制。</translation>
+    </message>
+    <message>
+        <location filename="../src/shell/Main.cpp" line="169"/>
+        <source>The graphics device was lost (%1). Drawings can no longer be displayed: save your work and restart YiCAD.</source>
+        <translation>图形设备已丢失（%1），图纸无法再显示：请保存后重启 YiCAD。</translation>
     </message>
     <message>
         <location filename="../src/application/DocumentFileService.cpp" line="364"/>
@@ -1671,43 +1681,43 @@ Please update the graphics driver.</source>
 <context>
     <name>UITabDrawWidget</name>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="603"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="602"/>
         <source>Export as</source>
         <translation>导出为</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="841"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="940"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="840"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="939"/>
         <source>Draft Mode</source>
         <translation>草稿模式</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="920"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="998"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="919"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="997"/>
         <source>Saving drawing...</source>
         <translation>保存文件...</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="920"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="998"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="919"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="997"/>
         <source>Saving drawing: %1</source>
         <translation>保存文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="931"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1009"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="930"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1008"/>
         <source>Saved drawing: %1</source>
         <translation>保存文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="949"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1015"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="948"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1014"/>
         <source>Cannot save the file </source>
         <translation>无法保存文件 </translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="950"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1015"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="949"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1014"/>
         <source> , please check the filename and permissions.</source>
         <translation>，请检查文件名和权限。</translation>
     </message>

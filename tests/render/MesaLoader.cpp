@@ -15,7 +15,11 @@
 /// - QT_ENABLE_HIGHDPI_SCALING=0：与 Main.cpp 相同，否则系统缩放不是 100% 时帧缓冲尺寸随机器而变；
 /// - YICAD_SHADER_DIR：图形系统的着色器从构建目录读（GsDevice），bin/resources/shaders 里的是 cmake --install 复制的。
 /// - YICAD_GL_DEBUG=1：GL 上下文是调试上下文，RHI 一致性测试按 KHR_debug 数 GL 错误；
-/// - Qt::AA_ShareOpenGLContexts 与默认格式 GLRhiDevice::surfaceFormat()（4.3 core）：与 Main.cpp 相同。
+/// - Qt::AA_ShareOpenGLContexts 与默认格式 GLRhiDevice::surfaceFormat()（4.3 core）：与 Main.cpp 相同；
+/// - YICAD_VULKAN_ICD：Vulkan 后端直接装入同一目录里 Mesa 的 lavapipe（vulkan_lvp.dll），不经系统的 Vulkan 加载器
+///   （CI 虚拟机上没有加载器；本机的加载器会找到显卡的驱动），RENDER_PLAN.md 第 5 节 9.4 步。
+///   用哪个后端由 YICAD_GRAPHICS_BACKEND 定（GsDevice 读）：CTest 的 test_render 不设（GL），test_render_vulkan 设为 vulkan；
+/// - QStandardPaths 的测试模式：Vulkan 设备的管线缓存不写进用户的 AppData。
 
 #include "MesaLoader.h"
 
@@ -26,6 +30,7 @@
 
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QStandardPaths>
 #include <QSurfaceFormat>
 #include <QtGlobal>
 
@@ -67,6 +72,7 @@ MesaStatus load()
     // 与 Main.cpp 相同：上下文共享、4.3 core，都要在建 QApplication（yicad_test_main.cpp）之前设置
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
     QSurfaceFormat::setDefaultFormat(GLRhiDevice::surfaceFormat());
+    QStandardPaths::setTestModeEnabled(true);
 
     // YICAD_MESA_DIR 环境变量优先，便于指向别的 Mesa 版本比对
     std::string dir = YICAD_MESA_DIR;
@@ -74,15 +80,17 @@ MesaStatus load()
     {
         dir = qgetenv("YICAD_MESA_DIR").toStdString();
     }
-    status.path = dir + "\\opengl32.dll";
     // LOAD_WITH_ALTERED_SEARCH_PATH 要求反斜杠，CMake 给的是正斜杠
-    for (char& c : status.path)
+    for (char& c : dir)
     {
         if (c == '/')
         {
             c = '\\';
         }
     }
+    status.path = dir + "\\opengl32.dll";
+    status.vulkanDriver = dir + "\\vulkan_lvp.dll";
+    setDefaultEnv("YICAD_VULKAN_ICD", status.vulkanDriver.c_str());
 
 #ifdef _WIN32
     // LOAD_WITH_ALTERED_SEARCH_PATH：它依赖的 libgallium_wgl.dll 从同一目录找

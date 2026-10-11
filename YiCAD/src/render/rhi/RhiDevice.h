@@ -69,8 +69,17 @@ public:
     /// @details GPU 的计时要晚几帧才有结果，调用方隔几帧再读。GL 下查询属于写它的上下文，要在同一个上下文当前时读
     virtual bool readTimestamps(const RhiQuerySet& set, std::uint32_t first, std::span<std::uint64_t> out) = 0;
 
-    /// @brief 把 GL 风格的投影（y 向上、深度 -1..1）变换到本后端裁剪空间（Vulkan 的 y 向下、深度 0..1）
+    /// @brief 把 GL 风格的投影（y 向上、深度 -1..1）变换到本后端裁剪空间
+    /// @details GL 为恒等；Vulkan 只把深度换到 0..1，y 不取反：Vulkan 后端按 GL 的行序存图像（第 0 行是画面底部），
+    ///          两个后端多重采样的采样点相对画面的位置相同（RhiCaps::framebufferOriginBottomLeft）
     virtual const glm::mat4& clipSpaceCorrection() const = 0;
+
+    /// @brief GPU 设备已丢失（Vulkan 的 VK_ERROR_DEVICE_LOST，例如驱动超时恢复）：之后什么也画不出来，
+    ///        帧照常可以开始、结束，录制的命令被丢弃。重建设备（第 4.3.12 节）还没有做，调用方提示用户重启
+    virtual bool isDeviceLost() const = 0;
+
+    /// @brief 诊断计数（测试用）
+    virtual RhiDeviceDiagnostics diagnostics() const = 0;
 };
 
 #endif // RHIDEVICE_H

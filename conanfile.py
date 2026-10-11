@@ -64,6 +64,11 @@ class YiCADRecipe(ConanFile):
         self.requires("glew/2.2.0")
         self.requires("freetype/2.13.3")
         self.requires("opengl/system")
+        # Vulkan 后端（doc/RENDER_PLAN.md 第 4.7.5 节，D4）：volk 在运行时装入 vulkan-1.dll（链接期不依赖它），
+        # 带进 vulkan-headers；VMA 只有头文件。CMake 选项 YICAD_WITH_VULKAN=OFF 时不使用。
+        # 版本与 glslang、spirv-cross 同为 1.4.357.0，不读本机 Vulkan SDK
+        self.requires("volk/1.4.357.0")
+        self.requires("vulkan-memory-allocator/3.3.0")
 
         # ---- Compression / archiving ----
         self.requires("zlib/1.3.1")

@@ -181,6 +181,9 @@ When Conan 2 uses `cmake_layout()`, the CMake toolchain is generated at `build/c
 | [Eigen 3.4](https://eigen.tuxfamily.org/) | Linear algebra | Conan |
 | [GLM 1.0](https://github.com/g-truc/glm) | Graphics math | Conan |
 | [GLEW 2.2](https://glew.sourceforge.net/) | OpenGL extension loading | Conan |
+| [volk 1.4.357.0](https://github.com/zeux/volk) | Vulkan function loading at run time (no link-time dependency on `vulkan-1.dll`); omitted with `-DYICAD_WITH_VULKAN=OFF` | Conan |
+| [Vulkan-Headers 1.4.357.0](https://github.com/KhronosGroup/Vulkan-Headers) | Vulkan API headers (pulled in by volk; the Vulkan SDK is not needed to build) | Conan |
+| [Vulkan Memory Allocator 3.3.0](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator) | GPU memory allocation for the Vulkan backend | Conan |
 | [FreeType 2.13](https://www.freetype.org/) | Font rendering | Conan |
 | [zlib 1.3](https://www.zlib.net/) | Compression | Conan |
 | [minizip-ng 4.0](https://github.com/nmoinvaz/minizip) | ZIP archive | Conan |
@@ -190,7 +193,7 @@ When Conan 2 uses `cmake_layout()`, the CMake toolchain is generated at `build/c
 | [pugixml 1.14](https://pugixml.org/) | XML parsing | Conan |
 | [glslang 1.4.357.0](https://github.com/KhronosGroup/glslang) | Build-time shader compiler (GLSL 450 → SPIR-V); not linked into or shipped with YiCAD | Conan (`tool_requires`) |
 | [SPIRV-Cross 1.4.357.0](https://github.com/KhronosGroup/SPIRV-Cross) | Build-time shader reflection and GLSL 430 generation for the OpenGL backend; not linked into or shipped with YiCAD | Conan (`tool_requires`) |
-| [Mesa 26.2.3](https://github.com/pal1000/mesa-dist-win) (llvmpipe) | Software OpenGL for the render tests (`test_render`) only; not linked into or shipped with YiCAD | `python tools/fetch_mesa.py` (pinned version and SHA-256) |
+| [Mesa 26.2.4](https://github.com/pal1000/mesa-dist-win) (llvmpipe, lavapipe) | Software OpenGL and Vulkan for the render tests (`test_render`, `test_render_vulkan`) only; not linked into or shipped with YiCAD | `python tools/fetch_mesa.py` (pinned version and SHA-256) |
 
 ### ⑥ CMake Configure, Build & Install
 
@@ -407,9 +410,12 @@ Key modifications by YiCAD include:
 ### Third-Party Components
 
 Third-party components are subject to their own licenses. See the [`LICENSE`](LICENSE) file and [`licenses/`](licenses/) directory for details.
-Mesa (mainly MIT; the mesa-dist-win build of llvmpipe also contains LLVM, Apache-2.0 with LLVM
-exceptions) is used only to run `test_render`; it is fetched into the ignored `external/mesa/`
-directory and is neither linked into nor distributed with YiCAD.
+Mesa (mainly MIT; the mesa-dist-win builds of llvmpipe and lavapipe also contain LLVM, Apache-2.0 with LLVM
+exceptions) is used only to run `test_render` and `test_render_vulkan`; it is fetched into the ignored
+`external/mesa/` directory and is neither linked into nor distributed with YiCAD.
+volk (MIT), Vulkan Memory Allocator (MIT) and the Vulkan headers (Apache-2.0 OR MIT, used under MIT) are compiled
+into YiCAD's Vulkan backend; their license texts are in [`licenses/`](licenses/). At run time the Vulkan backend
+uses the `vulkan-1.dll` installed with the graphics driver; without it YiCAD falls back to OpenGL.
 glslang (a combination of BSD-3-Clause, BSD-2-Clause, MIT and Apache-2.0, with parts under GPL-3.0-or-later with the
 Bison exception) and SPIRV-Cross (Apache-2.0), together with their dependencies SPIRV-Tools (Apache-2.0) and
 SPIRV-Headers (MIT), are Conan build-time tools: they compile the shaders during the build and are neither linked

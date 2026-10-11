@@ -1251,17 +1251,24 @@ bool GLRhiDevice::readTimestamps(const RhiQuerySet& set, std::uint32_t first, st
         return false;
     }
     const GLRhiContextState::Queries& queries = it->second;
+    pollCompletedFrames();
     for (std::size_t i = 0; i < out.size(); ++i)
     {
-        if (!queries.written[first + i])
+        const std::uint64_t frame = queries.writtenInFrame[first + i];
+        if (frame == 0)
         {
             return false;
         }
-        GLint available = GL_FALSE;
-        glGetQueryObjectiv(queries.names[first + i], GL_QUERY_RESULT_AVAILABLE, &available);
-        if (available != GL_TRUE)
+        // 写它的帧已经完成（fence 发了信号）时直接读：NVIDIA 的驱动在 fence 之后可能仍报告结果不可用，
+        // 帧耗时较长时尤其如此；GPU 已经走过了，读结果不会久等。帧没完成时只看结果是否已经可用，不等待
+        if (frame > m_completedSerial)
         {
-            return false;
+            GLint available = GL_FALSE;
+            glGetQueryObjectiv(queries.names[first + i], GL_QUERY_RESULT_AVAILABLE, &available);
+            if (available != GL_TRUE)
+            {
+                return false;
+            }
         }
     }
     for (std::size_t i = 0; i < out.size(); ++i)
@@ -1570,6 +1577,18 @@ bool GLRhiDevice::readBuffer(const RhiBuffer& buffer, std::size_t offset, std::s
     glGetBufferSubData(GL_COPY_READ_BUFFER, static_cast<GLintptr>(offset), static_cast<GLsizeiptr>(out.size()),
                        out.data());
     return true;
+}
+
+RhiDeviceDiagnostics GLRhiDevice::diagnostics() const
+{
+    RhiDeviceDiagnostics d;
+    d.frameSerial = m_frameSerial;
+    d.completedFrameSerial = m_completedSerial;
+    d.pendingReleaseCount = m_releaseQueue.size();
+    d.liveResourceCount = m_liveResources;
+    d.debugErrorCount = m_debugErrorCount.load();
+    d.uploadRingCapacity = uploadRingCapacity();
+    return d;
 }
 
 const glm::mat4& GLRhiDevice::clipSpaceCorrection() const

@@ -45,6 +45,7 @@
 #include "ApplicationWindow.h"
 #include "BuiltinExtensions.h"
 #include "GLRhiDevice.h"
+#include "GsDevice.h"
 
 #include "Debug.h"
 #include "ScopedTimer.h"
@@ -107,8 +108,14 @@ int App_Run(int argc, char* argv[])
     settings.endGroup();
     DMSYSTEM->loadTranslation(lang);  // 加载语言包
 
-    // 驱动给不出 4.3 core 上下文时明确提示后退出；不检查的话画布是黑的（RENDER_PLAN.md P15）
-    const GLRhiDevice::Support glSupport = GLRhiDevice::checkSupport();
+    // 图形后端（RENDER_PLAN.md 第 5 节 9.3 步）：按设置项（系统设置里改，重启后生效；环境变量 YICAD_GRAPHICS_BACKEND 优先），
+    // 自动时先试 Vulkan，建不成退回 OpenGL。设备在这里建好并一直持有到退出，全部画布共用
+    GsDevice::setPreferredBackend(GsDevice::savedBackendPreference());
+    std::shared_ptr<GsDevice> graphics = GsDevice::acquire();
+
+    // 用 OpenGL 时，驱动给不出 4.3 core 上下文就明确提示后退出；不检查的话画布是黑的（RENDER_PLAN.md P15）
+    const GLRhiDevice::Support glSupport = !graphics || graphics->backend() == GsBackend::OpenGL
+                                               ? GLRhiDevice::checkSupport() : GLRhiDevice::Support{.ok = true};
     if (!glSupport.ok)
     {
         const QString detail = glSupport.contextCreated
@@ -150,6 +157,19 @@ int App_Run(int argc, char* argv[])
     w.setWindowIcon(QIcon(":/ribbon/logo.png"));
     w.show();
 
+    // Vulkan 建不成、退回了 OpenGL：在状态栏说明（第 5 节 9.3 步）
+    if (graphics && !graphics->fallbackReason().isEmpty())
+    {
+        w.showStatusNotice(QObject::tr("Vulkan could not be used (%1). Drawing with OpenGL instead.")
+                               .arg(graphics->fallbackReason()), 0);
+    }
+    // GPU 设备丢失（驱动超时恢复之类）：重建设备（第 4.3.12 节）还没有做，提示保存后重启
+    GsDevice::setDeviceLostHandler([&w](const QString& detail)
+    {
+        w.showStatusNotice(QObject::tr("The graphics device was lost (%1). Drawings can no longer be displayed: "
+                                       "save your work and restart YiCAD.").arg(detail), 0);
+    });
+
     if (show_splash)
     {
         splash->finish(&w);
@@ -161,6 +181,7 @@ int App_Run(int argc, char* argv[])
     }
 
     const int exitCode = app.exec();
+    GsDevice::setDeviceLostHandler({});
     // 埋点开启（YICAD_PROFILE=1）时退出前汇总一次；输出经 qDebug，在调试器输出窗口里看
     if (yicad::Profiler::isEnabled())
     {

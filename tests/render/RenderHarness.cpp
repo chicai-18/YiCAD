@@ -241,13 +241,19 @@ RenderScene::RenderScene(const RenderRequest& request)
     view.setDocumentHighlightSource(&m_highlight);
     view.setHiddenSource(&m_hidden);
     view.resize(request.width, request.height);
-    // 不显示在屏幕上，但按可见控件走尺寸流程：没有 show() 的 QOpenGLWidget 收不到尺寸事件，
-    // resizeGL 不被调用，画笔的设备尺寸是 0，画不出任何东西
-    view.setAttribute(Qt::WA_DontShowOnScreen);
+    // 不显示在屏幕上，但按可见控件走尺寸流程（尺寸、第一次显示时建后端表面）；取图画进离屏目标再读回（grabFrame），
+    // 不经屏幕，GL 与 Vulkan 两个后端是同一条路径
+    if (request.onScreen)
+    {
+        view.setWindowFlags(Qt::FramelessWindowHint);
+        view.move(40, 40);
+    }
+    else
+    {
+        view.setAttribute(Qt::WA_DontShowOnScreen);
+    }
     view.show();
-
-    // 第一次取图建立 GL 上下文
-    (void)view.grabFramebuffer();
+    (void)view.grabFrame();
     // 按有限实体的范围取景：不用 zoomAuto()，射线与构造线会把实体表的范围撑到无穷大
     DmVector min(false);
     DmVector max(false);
@@ -272,7 +278,7 @@ RenderScene::RenderScene(const RenderRequest& request)
     view.setDraftMode(request.lineWidth);
     // 每帧把场景画完（渐进绘制的预算按实测的 GPU 耗时定，软件渲染慢，会分几帧画；取图只画一帧）
     view.setSceneBudget(std::numeric_limits<std::size_t>::max());
-    (void)view.grabFramebuffer();
+    (void)view.grabFrame();
 }
 
 RenderScene::~RenderScene() = default;
@@ -283,7 +289,7 @@ QImage RenderScene::grab()
     {
         return QImage();
     }
-    return m_view->grabFramebuffer().convertToFormat(QImage::Format_RGB32);
+    return m_view->grabFrame();
 }
 
 QImage renderDrawing(const RenderRequest& request, QString* error)
@@ -297,7 +303,7 @@ QImage renderDrawing(const RenderRequest& request, QString* error)
     QImage image = scene.grab();
     if (image.isNull())
     {
-        *error = QStringLiteral("grabFramebuffer 返回空图像");
+        *error = QStringLiteral("grabFrame 返回空图像");
     }
     return image;
 }

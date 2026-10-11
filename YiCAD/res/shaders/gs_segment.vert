@@ -69,6 +69,26 @@ void main()
 
     vec2 a = toEye(p0.xy);
     vec2 b = toEye(p1.xy);
+    // 画面外很远的部分先裁掉（clipSegmentToGuard）；裁出的端点外扩部分仍在画面外，不会画出圆头
+    vec2 range = clipSegmentToGuard(a, b);
+    if (range.x > range.y)
+    {
+        gl_Position = collapsed();
+        return;
+    }
+    float s0 = p0.z * lengthScale;
+    float s1 = p1.z * lengthScale;
+    if (range.x > 0.0 || range.y < 1.0)
+    {
+        vec2 ca = mix(a, b, range.x);
+        vec2 cb = mix(a, b, range.y);
+        float cs0 = mix(s0, s1, range.x);
+        float cs1 = mix(s0, s1, range.y);
+        a = ca;
+        b = cb;
+        s0 = cs0;
+        s1 = cs1;
+    }
     vec2 d = b - a;
     float len = length(d);
     vec2 dir = len > 0.0 ? d / len : vec2(1.0, 0.0);
@@ -80,8 +100,6 @@ void main()
     float side = positive ? 1.0 : -1.0;
     vec2 eye = base + normal * (side * extent);
 
-    float s0 = p0.z * lengthScale;
-    float s1 = p1.z * lengthScale;
     // 弧长参数沿线性插值；外扩部分按世界长度延伸，片段着色器据此画圆头
     float sLen = s1 - s0;
     float along = atEnd ? s1 + (len > 0.0 ? extent * sLen / len : extent) : s0 - (len > 0.0 ? extent * sLen / len : extent);

@@ -46,6 +46,9 @@ public:
     /// @brief 设置确认后要应用自动保存设置的文档（打开的全部图纸）
     void setDocuments(std::vector<DmDocument*> documents);
 
+    /// @brief 图形后端的下拉框与"正在用的"说明
+    void initGraphicsBackend();
+
     /// @brief 设置并弹出颜色选择对话框
     /// @param [in,out] combo 颜色下拉框，用于读取当前颜色和写入新颜色
     /// @param [in] custom 自定义颜色预设值

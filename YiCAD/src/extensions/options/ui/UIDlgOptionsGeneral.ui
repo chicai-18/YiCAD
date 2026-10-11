@@ -295,6 +295,39 @@
          </layout>
         </widget>
        </item>
+       <item row="5" column="0">
+        <widget class="QGroupBox" name="gbGraphicsBackend">
+         <property name="title">
+          <string>Graphics</string>
+         </property>
+         <layout class="QGridLayout" name="graphicsGridLayout">
+          <item row="0" column="0">
+           <widget class="QLabel" name="lGraphicsBackend">
+            <property name="text">
+             <string>Graphics &amp;backend:</string>
+            </property>
+            <property name="buddy">
+             <cstring>cbGraphicsBackend</cstring>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QComboBox" name="cbGraphicsBackend">
+            <property name="toolTip">
+             <string>Automatic uses Vulkan when the graphics card supports it, otherwise OpenGL. Takes effect after a restart.</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="0" colspan="2">
+           <widget class="QLabel" name="lGraphicsCurrent">
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
       </layout>
      </widget>
      <widget class="QWidget" name="tab_3">

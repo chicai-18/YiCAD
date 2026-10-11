@@ -16,6 +16,7 @@ yicad_add_test(render
     SOURCES
         MesaLoader.cpp
         RenderHarness.cpp
+        test_render_canvas.cpp
         test_render_environment.cpp
         test_render_incremental.cpp
         test_render_linetype.cpp
@@ -26,6 +27,23 @@ yicad_add_test(render
         ../support/SamplePipeEntity.cpp
     LINK YiCadShell
     LABELS "render;unit")
+
+# 同一个测试程序在 Vulkan 后端上再跑一遍（RENDER_PLAN.md 第 5 节 9.4 步）：Mesa 的 lavapipe（软件 Vulkan，
+# tools/fetch_mesa.py 一并取得），不经 Vulkan 加载器直接装入（MesaLoader.cpp 设 YICAD_VULKAN_ICD），
+# 参考图纸与 GL 的比同一批基准图像、同一容差；RHI 一致性测试换成 Vulkan 设备，只有 GL 的用例跳过
+if(YICAD_WITH_VULKAN)
+    add_test(NAME test_render_vulkan COMMAND test_render)
+    set_tests_properties(test_render_vulkan PROPERTIES
+        WORKING_DIRECTORY "$<TARGET_FILE_DIR:test_render>"
+        LABELS "render;unit")
+    if(WIN32 AND YICAD_TEST_DLL_PATH)
+        # 与 yicad_add_test 一样，PATH 里的分号已转义成 \;
+        set_tests_properties(test_render_vulkan PROPERTIES
+            ENVIRONMENT "YICAD_GRAPHICS_BACKEND=vulkan;PATH=${YICAD_TEST_DLL_PATH}")
+    else()
+        set_tests_properties(test_render_vulkan PROPERTIES ENVIRONMENT "YICAD_GRAPHICS_BACKEND=vulkan")
+    endif()
+endif()
 
 # RHI 一致性测试的着色器（shaders/），构建时经工具链编译（RENDER_PLAN.md 第 4.7.4 节）；
 # 布局头文件 RhiTestShaders.h 生成在构建目录里

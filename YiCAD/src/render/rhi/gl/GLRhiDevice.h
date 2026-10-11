@@ -55,7 +55,7 @@ struct GLRhiContextState
     struct Queries
     {
         std::vector<GLuint> names;
-        std::vector<bool> written;
+        std::vector<std::uint64_t> writtenInFrame;   ///< 每个查询最后写在第几帧（0 为没写过）
     };
     std::unordered_map<std::uint64_t, Queries> querySets;     ///< 查询组 id -> 查询对象
     GLuint scratchReadFramebuffer = 0;   ///< 读回、解析时临时挂纹理用
@@ -134,6 +134,9 @@ public:
     bool readBuffer(const RhiBuffer& buffer, std::size_t offset, std::span<std::byte> out) override;
     bool readTimestamps(const RhiQuerySet& set, std::uint32_t first, std::span<std::uint64_t> out) override;
     const glm::mat4& clipSpaceCorrection() const override;
+    /// @brief GL 上下文丢失没有接到这里（第 4.3.12 节没有做），总是 false
+    bool isDeviceLost() const override { return false; }
+    RhiDeviceDiagnostics diagnostics() const override;
 
     // ---- 诊断（测试用） ----
     /// @brief 已开始的帧数；第 n 帧的序号是 n

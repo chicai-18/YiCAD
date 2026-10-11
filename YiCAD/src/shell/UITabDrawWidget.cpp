@@ -563,7 +563,6 @@ void UITabDrawWidget::slotFileExportImage()
 	{
 		auto view = w->getDocumentView();
 		view->setIsDrawCursor(false);
-		view->update();
 
 		// read default settings:
 		DMSETTINGS->beginGroup("/Export");
@@ -875,14 +874,14 @@ bool UITabDrawWidget::slotFileExport(const QString& name, const QString& format,
 
 	bool ret = false;
 
-	// set vars for normal pictures and vectors (svg)
-	QPixmap picture = w->getDocumentView()->grab(w->getDocumentView()->rect());
+	// 按当前视图画一帧取图（画进离屏目标再读回）：Vulkan 的画布是原生窗口，QWidget::grab() 取不到它的内容
+	const QImage picture = w->getDocumentView()->grabFrame();
 
 	// end the picture output
 	if (format.toLower() != "svg")
 	{
 		QImageWriter iio;
-		QImage img = picture.toImage();
+		const QImage& img = picture;
 		iio.setFileName(name);
 		iio.setFormat(format.toLatin1());
 		if (iio.write(img))

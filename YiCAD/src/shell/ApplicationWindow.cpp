@@ -129,13 +129,7 @@ public:
 
     void showPluginMessage(const QString& message) override
     {
-        auto* commandWidget = m_window.getCmdWidget();
-        if (commandWidget != nullptr && m_window.getMDIWindow() != nullptr)
-        {
-            commandWidget->appCmdTempText(message);
-            return;
-        }
-        m_window.statusBar()->showMessage(message, 5000);
+        m_window.showStatusNotice(message);
     }
 
     DmDocument* currentDocument() const noexcept override
@@ -1102,6 +1096,16 @@ std::vector<DmDocument*> ApplicationWindow::getDocuments() const
 UICommandWidget* ApplicationWindow::getCmdWidget() const
 {
 	return m_cmdWin;
+}
+
+void ApplicationWindow::showStatusNotice(const QString& message, int timeoutMs)
+{
+    if (m_cmdWin != nullptr && getMDIWindow() != nullptr)
+    {
+        m_cmdWin->appCmdTempText(message);
+        return;
+    }
+    statusBar()->showMessage(message, timeoutMs);
 }
 
 UIBottomWindow* ApplicationWindow::getBottomWidget() const

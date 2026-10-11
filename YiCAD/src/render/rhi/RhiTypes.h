@@ -514,10 +514,22 @@ struct RhiQuerySetDesc
     std::string debugName;
 };
 
+/// @brief 设备的诊断计数（测试与日志用）
+struct RhiDeviceDiagnostics
+{
+    std::uint64_t frameSerial = 0;           ///< 已开始的帧数；第 n 帧的序号是 n
+    std::uint64_t completedFrameSerial = 0;  ///< 已确认在 GPU 上完成的最大帧序号（只在开始、结束帧与等待时更新）
+    std::size_t pendingReleaseCount = 0;     ///< 等待销毁的资源数
+    std::size_t liveResourceCount = 0;       ///< 还没销毁的资源数（含等待销毁的）
+    std::size_t debugErrorCount = 0;         ///< 调试输出报告的错误数（GL 的 KHR_debug、Vulkan 的验证层；没开时为 0）
+    std::size_t uploadRingCapacity = 0;      ///< 上传环形缓冲当前的大小
+    std::size_t deviceMemoryBytes = 0;       ///< 本设备在显存里分配的字节数；后端不统计时为 0
+};
+
 /// @brief 设备能力。GS 按能力选路径，不靠猜（第 4.7.1 节）
 struct RhiCaps
 {
-    std::string backend;       ///< "OpenGL"
+    std::string backend;       ///< "OpenGL" 或 "Vulkan"
     std::string apiVersion;    ///< 驱动给出的版本串
     std::string renderer;      ///< 显卡（或软件实现）的名字
     std::string vendor;
@@ -545,7 +557,8 @@ struct RhiCaps
 
     bool persistentMapping = false;  ///< 上传环形缓冲用持久映射（GL 的 ARB_buffer_storage）
     bool timestampQueries = false;   ///< 命令列表能写 GPU 时间戳（RhiCommandList::writeTimestamp）
-    /// @brief 渲染结果的第 0 行是画面底部（GL）；读回渲染结果、采样渲染过的纹理时据此翻转（第 4.7.3 节）
+    /// @brief 渲染结果的第 0 行是画面底部；读回渲染结果、采样渲染过的纹理时据此翻转（第 4.7.3 节）。
+    ///        GL 与 Vulkan 后端都为真（Vulkan 照 GL 的行序存，见 RhiDevice::clipSpaceCorrection）
     bool framebufferOriginBottomLeft = false;
 };
 

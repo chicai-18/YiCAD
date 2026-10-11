@@ -22,9 +22,11 @@
 /// - 从 20 条直线的端点沿直线方向求虚拟交点（snap.nearestVirtualIntersection）。
 ///
 /// 除注明 GPU 的一项外，数值是 CPU 侧的提交耗时（与程序里 YICAD_PROFILE=1 的埋点相同，不等 GPU 完成）。
-/// GPU 耗时用 GL_TIME_ELAPSED 查询包住 paintGL 量得（渲染方案阶段 1 加：稳态帧的 CPU 提交与图纸大小无关，
-/// 画整图的开销在 GPU 上）。显存占用用 GL_NVX_gpu_memory_info 量打开图纸前后可用显存之差（渲染方案阶段 4 加；
-/// 只有 NVIDIA 驱动有这个扩展，别的显卡上为 0）。
+/// GPU 耗时用 RHI 的时间戳在一帧的命令头尾量得（渲染方案阶段 1 加：稳态帧的 CPU 提交与图纸大小无关，
+/// 画整图的开销在 GPU 上；阶段 9 起不再用 GL_TIME_ELAPSED 包住 paintGL，两个后端同一个量法）。
+/// 显存占用：GL 用 GL_NVX_gpu_memory_info 量打开图纸前后可用显存之差（渲染方案阶段 4 加；只有 NVIDIA 驱动有这个扩展，
+/// 别的显卡上为 0），Vulkan 取 VMA 统计的本设备分配的字节数（只算本进程，不含驱动自己的）。
+/// 后端按环境变量 YICAD_GRAPHICS_BACKEND（gl、vulkan），默认 GL，与以前各阶段可比。
 /// 结果以表格打印在标准输出，由人抄进 BASELINE.md。
 
 // GLEW 必须先于 Qt 拉入的 gl.h（QOpenGLContext 会带进来）
@@ -51,6 +53,7 @@
 #include "DmDocument.h"
 #include "DmLine.h"
 #include "EntityTable.h"
+#include "GsDevice.h"
 #include "HighlightSet.h"
 #include "ICommandHost.h"
 #include "ScopedTimer.h"
@@ -89,46 +92,6 @@ private:
     bool m_previous;
 };
 
-/// @brief 用 GL_TIME_ELAPSED 查询量每帧 paintGL 在 GPU 上的耗时
-/// @details 只包住 paintGL 发出的命令，不含 QOpenGLWidget 之后的多重采样解析与窗口合成
-class GpuTimedView : public UIView
-{
-public:
-    using UIView::UIView;
-
-    /// @brief 最近一帧 paintGL 的 GPU 耗时（毫秒），等 GPU 完成后返回；还没画过时返回 0
-    double lastFrameGpuMs()
-    {
-        if (m_query == 0)
-        {
-            return 0.0;
-        }
-        makeCurrent();
-        GLuint64 nanoseconds = 0;
-        glGetQueryObjectui64v(m_query, GL_QUERY_RESULT, &nanoseconds);
-        doneCurrent();
-        return static_cast<double>(nanoseconds) / 1.0e6;
-    }
-
-protected:
-    void paintGL() override
-    {
-        if (m_query == 0)
-        {
-            // 第一帧不计时：GLEW 由图形系统在第一帧建设备时初始化，在那之前 glGenQueries 还是空指针
-            UIView::paintGL();
-            glGenQueries(1, &m_query);
-            return;
-        }
-        glBeginQuery(GL_TIME_ELAPSED, m_query);
-        UIView::paintGL();
-        glEndQuery(GL_TIME_ELAPSED);
-    }
-
-private:
-    GLuint m_query = 0;  ///< 计时查询对象，第一帧时在画布的上下文里建
-};
-
 /// @brief 显卡上可用的显存（KB，GL_NVX_gpu_memory_info）；没有这个扩展时为 0
 /// @details 量的是整块显卡，其他进程的分配也算在内；只在同一次运行里前后相减
 long long availableVideoMemoryKb()
@@ -155,7 +118,7 @@ long long availableVideoMemoryKb()
 struct Result
 {
     QString name;
-    std::string renderer;  ///< 画这份图纸的 OpenGL 实现（GL_RENDERER），双显卡的机器上看用的是哪一块
+    std::string renderer;  ///< 画这份图纸的后端与显卡（RhiCaps），双显卡的机器上看用的是哪一块
     int entities = 0;
     double openMs = 0.0;
     double firstRegenMs = 0.0;             ///< 显示后首帧的整图重建
@@ -207,14 +170,14 @@ void waitExposed(QWidget& widget)
     QCoreApplication::processEvents();
 }
 
-/// @brief 画一帧：请求重绘并处理事件，直到 paintGL 真的执行了一次
+/// @brief 画一帧：请求重绘并处理事件，直到画布的绘制回调真的执行了一次
 /// @details 不用 repaint()：Qt 6 在合成窗口上把一个刷新周期内的多次 repaint() 合并成一次
-///          （QWidgetRepaintManager 的节流），连续调用只画一帧。程序里也是 update() 后由事件循环画。
+///          （QWidgetRepaintManager 的节流），连续调用只画一帧。程序里也是 redraw() 后由事件循环画。
 ///          要求埋点开着（靠 render.paintGL 的次数判断画完）。
-void renderFrame(QWidget& widget)
+void renderFrame(GuiDocumentView& view)
 {
     const long long before = yicad::counters::paintGL().count();
-    widget.update();
+    view.redraw();
     QElapsedTimer timer;
     timer.start();
     while (yicad::counters::paintGL().count() == before && timer.elapsed() < 5000)
@@ -263,8 +226,10 @@ Result measure(yicad_test::DxfRuntime& runtime, const QString& path)
     result.openMs = yicad::counters::openDocument().averageMs();
     result.entities = document.getEntityTable()->count();
 
-    const long long memoryBefore = availableVideoMemoryKb();
-    GpuTimedView view(nullptr, Qt::WindowFlags(), &appDocument);
+    const bool vulkan = GsDevice::preferredBackend() == GsBackendPreference::Vulkan;
+    const long long memoryBefore = vulkan ? 0 : availableVideoMemoryKb();
+    UIView view(nullptr, Qt::WindowFlags(), &appDocument);
+    view.setFrameTiming(true);
     // 每帧画完整幅场景（与以前各阶段可比）；按预算渐进绘制另量一行，见下面的平移
     view.setSceneBudget(std::numeric_limits<std::size_t>::max());
     view.resize(kViewWidth, kViewHeight);
@@ -272,9 +237,10 @@ Result measure(yicad_test::DxfRuntime& runtime, const QString& path)
     waitExposed(view);
     renderFrame(view);
     result.firstRegenMs = yicad::counters::regen().averageMs();
-    view.makeCurrent();
-    result.renderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
-    view.doneCurrent();
+    if (const std::shared_ptr<GsDevice> device = GsDevice::current())
+    {
+        result.renderer = device->rhi().caps().backend + " " + device->rhi().caps().renderer;
+    }
     view.zoomAuto();
 
     // 稳态帧
@@ -330,8 +296,16 @@ Result measure(yicad_test::DxfRuntime& runtime, const QString& path)
     }
     result.panBudgetFramesToComplete = framesToComplete + 1;
     view.setSceneBudget(std::numeric_limits<std::size_t>::max());
-    const long long memoryAfter = availableVideoMemoryKb();
-    result.videoMemoryMb = memoryBefore > 0 && memoryAfter > 0 ? (memoryBefore - memoryAfter) / 1024.0 : 0.0;
+    if (vulkan)
+    {
+        const std::shared_ptr<GsDevice> device = GsDevice::current();
+        result.videoMemoryMb = device ? device->rhi().diagnostics().deviceMemoryBytes / (1024.0 * 1024.0) : 0.0;
+    }
+    else
+    {
+        const long long memoryAfter = availableVideoMemoryKb();
+        result.videoMemoryMb = memoryBefore > 0 && memoryAfter > 0 ? (memoryBefore - memoryAfter) / 1024.0 : 0.0;
+    }
 
     // 要求整图重建（REGEN）：图形模型收到 fullRebuild 的变更集时整图重建
     yicad::Profiler::resetAll();
@@ -468,20 +442,20 @@ void print(const std::vector<Result>& results)
         }
         out += "\n";
     };
-    row("OpenGL 渲染器", [](const Result& r) { return r.renderer; });
+    row("后端与显卡", [](const Result& r) { return r.renderer; });
     row("顶层实体数", [](const Result& r) { return std::to_string(r.entities); });
     row("打开文档 `document.open`", [](const Result& r) { return fixed(r.openMs, 1); });
     row("显示后首帧的整图重建 `render.regen`", [](const Result& r) { return fixed(r.firstRegenMs, 2); });
     row("稳态帧 `render.paintGL`", [](const Result& r) { return fixed(r.steadyFrameMs, 2); });
-    row("稳态帧 GPU 耗时（`GL_TIME_ELAPSED`）", [](const Result& r) { return fixed(r.steadyGpuMs, 2); });
+    row("稳态帧 GPU 耗时（RHI 时间戳）", [](const Result& r) { return fixed(r.steadyGpuMs, 2); });
     row("稳态帧绘制调用（次/帧）", [](const Result& r) { return fixed(r.steadyDrawCalls, 0); });
     row("稳态帧上传（字节/帧）", [](const Result& r) { return fixed(r.steadyUploadBytes, 0); });
     row("平移一帧 `render.paintGL`（场景整幅重画）", [](const Result& r) { return fixed(r.panFrameMs, 2); });
-    row("平移一帧 GPU 耗时（`GL_TIME_ELAPSED`）", [](const Result& r) { return fixed(r.panGpuMs, 2); });
+    row("平移一帧 GPU 耗时（RHI 时间戳）", [](const Result& r) { return fixed(r.panGpuMs, 2); });
     row("按预算平移一帧 `render.paintGL`", [](const Result& r) { return fixed(r.panBudgetCpuMs, 2); });
     row("按预算平移一帧 GPU 耗时", [](const Result& r) { return fixed(r.panBudgetGpuMs, 2); });
     row("按预算停下后画完整幅的帧数", [](const Result& r) { return fixed(r.panBudgetFramesToComplete, 0); });
-    row("显存占用（MB，`GL_NVX_gpu_memory_info`）", [](const Result& r) { return fixed(r.videoMemoryMb, 1); });
+    row("显存占用（MB，GL：`GL_NVX_gpu_memory_info`，Vulkan：VMA）", [](const Result& r) { return fixed(r.videoMemoryMb, 1); });
     row("要求整图重建后的整图重建 `render.regen`", [](const Result& r) { return fixed(r.modifiedRegenMs, 2); });
     row("移动一条直线后首帧 `render.paintGL`", [](const Result& r) { return fixed(r.frameAfterModifyMs, 2); });
     row("移动 20 次的整图重建次数", [](const Result& r) { return std::to_string(r.modifyRegens); });

@@ -23,12 +23,11 @@
 #include <algorithm>
 
 #include <QColor>
+#include <QVBoxLayout>
 
 #include "DmBlock.h"
 #include "DmEntityContainer.h"
 #include "EntityTable.h"
-#include "GLRhiDevice.h"
-#include "GLRhiSurface.h"
 #include "GsModel.h"
 #include "GsView.h"
 #include "Math2d.h"
@@ -40,21 +39,30 @@ constexpr int kPreviewSamples = 4;
 }
 
 GuiPreviewWidget::GuiPreviewWidget(QWidget* parent, Qt::WindowFlags f)
-    : QOpenGLWidget(parent, f)
+    : QWidget(parent, f)
     , m_view(std::make_unique<GsView>())
-    , m_surface(std::make_unique<GLRhiWidgetSurface>(*this))
 {
-    // 与程序的其他 GL 上下文同一格式（4.3 core，RENDER_PLAN.md 第 4.7.3 节）
-    QSurfaceFormat format = GLRhiDevice::surfaceFormat();
-    format.setSamples(kPreviewSamples);
-    setFormat(format);
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
 }
 
 GuiPreviewWidget::~GuiPreviewWidget()
 {
-    // 图形系统的资源放进设备的延迟释放队列，不需要当前上下文
+    // 图形系统的资源放进设备的延迟释放队列，不需要当前上下文；表面最后放（它持有设备）
     m_view->release();
+    m_canvas.reset();
     // 容器由使用者负责释放
+}
+
+void GuiPreviewWidget::showEvent(QShowEvent* e)
+{
+    if (!m_canvas)
+    {
+        m_canvas = GuiCanvasSurface::create(*this, *this, kPreviewSamples);
+        layout()->addWidget(m_canvas->widget());
+    }
+    QWidget::showEvent(e);
 }
 
 void GuiPreviewWidget::setContainer(DmEntityContainer* container)
@@ -66,7 +74,7 @@ void GuiPreviewWidget::setContainer(DmEntityContainer* container)
     {
         m_model->invalidate();
     }
-    update();
+    redraw();
 }
 
 void GuiPreviewWidget::setBlock(std::shared_ptr<GsModel> model, const DmBlock* block)
@@ -106,7 +114,7 @@ void GuiPreviewWidget::setBlock(std::shared_ptr<GsModel> model, const DmBlock* b
     }
     m_model = std::move(model);
     m_view->setBlock(m_model, block);
-    update();
+    redraw();
 }
 
 void GuiPreviewWidget::syncContainerModel()
@@ -126,12 +134,15 @@ void GuiPreviewWidget::syncContainerModel()
 void GuiPreviewWidget::zoomAuto()
 {
     m_fit = true;
-    update();
+    redraw();
 }
 
 void GuiPreviewWidget::redraw()
 {
-    update();
+    if (m_canvas)
+    {
+        m_canvas->requestUpdate();
+    }
 }
 
 void GuiPreviewWidget::specifyModified()
@@ -140,7 +151,7 @@ void GuiPreviewWidget::specifyModified()
     {
         m_model->invalidate();
     }
-    update();
+    redraw();
 }
 
 void GuiPreviewWidget::setCamera(const DmVector& center, double worldPerPixel)
@@ -148,7 +159,7 @@ void GuiPreviewWidget::setCamera(const DmVector& center, double worldPerPixel)
     m_fit = false;
     m_center = center;
     m_worldPerPixel = worldPerPixel;
-    update();
+    redraw();
 }
 
 bool GuiPreviewWidget::contentBounds(DmVector& minCorner, DmVector& maxCorner) const
@@ -191,12 +202,7 @@ void GuiPreviewWidget::fitCamera()
     m_worldPerPixel = std::max(sx / width(), sy / height());
 }
 
-void GuiPreviewWidget::initializeGL()
-{
-    // 图形系统在第一次画时建设备与资源
-}
-
-void GuiPreviewWidget::paintGL()
+void GuiPreviewWidget::renderCanvas(RhiSurface& surface, double dpr)
 {
     syncContainerModel();
     if (m_fit)
@@ -208,10 +214,11 @@ void GuiPreviewWidget::paintGL()
     m_view->setStyle(style);
     m_view->setCamera(m_center, m_worldPerPixel);
     m_view->overlay().clear();
-    m_view->render(*m_surface, devicePixelRatioF());
+    m_view->render(surface, dpr);
 }
 
-void GuiPreviewWidget::resizeGL(int, int)
+void GuiPreviewWidget::resizeEvent(QResizeEvent* e)
 {
-    update();
+    QWidget::resizeEvent(e);
+    redraw();
 }

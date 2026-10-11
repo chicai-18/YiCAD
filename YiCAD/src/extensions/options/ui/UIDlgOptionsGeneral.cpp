@@ -33,6 +33,7 @@
 #include "UIDlgCmdsSetting.h"
 #include "DmDocument.h"
 #include "DocumentFileService.h"
+#include "GsDevice.h"
 
 int UIDlgOptionsGeneral::current_tab = 0;
 
@@ -140,7 +141,35 @@ void UIDlgOptionsGeneral::init()
     maximize_checkbox->setChecked(DMSETTINGS->readNumEntry("/Maximize", 0) == 1);
     DMSETTINGS->endGroup();
 
+    initGraphicsBackend();
+
     restartNeeded = false;
+}
+
+void UIDlgOptionsGeneral::initGraphicsBackend()
+{
+    // 图形后端（RENDER_PLAN.md 第 5 节 9.3 步）：存在设置项里，重启后生效
+    cbGraphicsBackend->addItem(tr("Automatic"), static_cast<int>(GsBackendPreference::Auto));
+    cbGraphicsBackend->addItem(QStringLiteral("OpenGL"), static_cast<int>(GsBackendPreference::OpenGL));
+    if (GsDevice::vulkanCompiledIn())
+    {
+        cbGraphicsBackend->addItem(QStringLiteral("Vulkan"), static_cast<int>(GsBackendPreference::Vulkan));
+    }
+    const int saved = cbGraphicsBackend->findData(static_cast<int>(GsDevice::savedBackendPreference()));
+    cbGraphicsBackend->setCurrentIndex(saved >= 0 ? saved : 0);
+
+    // 正在用的后端与显卡；退回过 OpenGL 时一并说明原因
+    QString current;
+    if (const std::shared_ptr<GsDevice> device = GsDevice::current())
+    {
+        const RhiCaps& caps = device->rhi().caps();
+        current = tr("In use: %1 on %2.").arg(QString::fromStdString(caps.backend), QString::fromStdString(caps.renderer));
+        if (!device->fallbackReason().isEmpty())
+        {
+            current += QLatin1Char(' ') + tr("Vulkan could not be used: %1").arg(device->fallbackReason());
+        }
+    }
+    lGraphicsCurrent->setText(current);
 }
 
 void UIDlgOptionsGeneral::initComboBox(QComboBox* cb, const QString& text)
@@ -211,6 +240,14 @@ void UIDlgOptionsGeneral::ok()
         DMSETTINGS->writeEntry("/ShowSplash", cbSplash->isChecked() ? 1 : 0);
         DMSETTINGS->writeEntry("/Maximize", maximize_checkbox->isChecked() ? 1 : 0);
         DMSETTINGS->endGroup();
+
+        // 图形后端重启后生效
+        const auto backend = static_cast<GsBackendPreference>(cbGraphicsBackend->currentData().toInt());
+        if (backend != GsDevice::savedBackendPreference())
+        {
+            GsDevice::saveBackendPreference(backend);
+            setRestartNeeded();
+        }
     }
     else
     {

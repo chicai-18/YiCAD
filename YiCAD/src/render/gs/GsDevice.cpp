@@ -22,15 +22,21 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <optional>
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QStandardPaths>
 
+#include "DmSettings.h"
 #include "GLRhiDevice.h"
 #include "GsShaders.h"
 #include "GsTypes.h"
 #include "RhiShaderLibrary.h"
 #include "YiCadLog.h"
+#ifdef YICAD_WITH_VULKAN
+#include "VulkanRhiDevice.h"
+#endif
 
 #define GS_WARNING YICAD_LOG(yicad::log::render(), yicad::LogLevel::Warning) << "GS："
 
@@ -42,6 +48,40 @@ std::weak_ptr<GsDevice>& instance()
     static std::weak_ptr<GsDevice> device;
     return device;
 }
+
+GsBackendPreference& preferenceSetting()
+{
+    static GsBackendPreference preference = GsBackendPreference::OpenGL;
+    return preference;
+}
+
+std::function<void(const QString&)>& deviceLostHandler()
+{
+    static std::function<void(const QString&)> handler;
+    return handler;
+}
+
+/// @brief 设置项与环境变量里的写法
+std::optional<GsBackendPreference> parsePreference(const QString& text)
+{
+    const QString t = text.trimmed().toLower();
+    if (t == QStringLiteral("auto"))
+    {
+        return GsBackendPreference::Auto;
+    }
+    if (t == QStringLiteral("gl") || t == QStringLiteral("opengl"))
+    {
+        return GsBackendPreference::OpenGL;
+    }
+    if (t == QStringLiteral("vulkan") || t == QStringLiteral("vk"))
+    {
+        return GsBackendPreference::Vulkan;
+    }
+    return std::nullopt;
+}
+
+constexpr const char* kSettingsGroup = "/Graphics";
+constexpr const char* kSettingsKey = "/Backend";
 
 /// @brief 着色器目录：YICAD_SHADER_DIR，否则 <程序目录>/resources/shaders（cmake --install 复制）
 std::filesystem::path defaultShaderDirectory()
@@ -116,6 +156,63 @@ RhiVertexBufferLayout overlayLayout()
 
 }  // namespace
 
+void GsDevice::setPreferredBackend(GsBackendPreference preference)
+{
+    preferenceSetting() = preference;
+}
+
+GsBackendPreference GsDevice::preferredBackend()
+{
+    if (const std::optional<GsBackendPreference> env = parsePreference(qEnvironmentVariable("YICAD_GRAPHICS_BACKEND")))
+    {
+        return *env;
+    }
+    return preferenceSetting();
+}
+
+GsBackendPreference GsDevice::savedBackendPreference()
+{
+    DMSETTINGS->beginGroup(kSettingsGroup);
+    const QString text = DMSETTINGS->readEntry(kSettingsKey, QStringLiteral("auto"));
+    DMSETTINGS->endGroup();
+    return parsePreference(text).value_or(GsBackendPreference::Auto);
+}
+
+void GsDevice::saveBackendPreference(GsBackendPreference preference)
+{
+    QString text = QStringLiteral("auto");
+    if (preference == GsBackendPreference::OpenGL)
+    {
+        text = QStringLiteral("opengl");
+    }
+    else if (preference == GsBackendPreference::Vulkan)
+    {
+        text = QStringLiteral("vulkan");
+    }
+    DMSETTINGS->beginGroup(kSettingsGroup);
+    DMSETTINGS->writeEntry(kSettingsKey, text);
+    DMSETTINGS->endGroup();
+}
+
+void GsDevice::setDeviceLostHandler(std::function<void(const QString&)> handler)
+{
+    deviceLostHandler() = std::move(handler);
+}
+
+bool GsDevice::vulkanCompiledIn()
+{
+#ifdef YICAD_WITH_VULKAN
+    return true;
+#else
+    return false;
+#endif
+}
+
+std::shared_ptr<GsDevice> GsDevice::current()
+{
+    return instance().lock();
+}
+
 std::shared_ptr<GsDevice> GsDevice::acquire()
 {
     std::shared_ptr<GsDevice> device = instance().lock();
@@ -146,15 +243,76 @@ GsDevice::~GsDevice()
     }
 }
 
-bool GsDevice::initialize()
+bool GsDevice::createVulkan(QString& reason)
 {
-    std::unique_ptr<GLRhiDevice> rhi = GLRhiDevice::create();
-    if (!rhi)
+#ifdef YICAD_WITH_VULKAN
+    VulkanRhiDevice::Options options;
+    // 测试直接装入的驱动；写成 system 时经系统的加载器（测试进程默认指向 lavapipe，用真显卡对照时这样写）
+    const QString icd = qEnvironmentVariable("YICAD_VULKAN_ICD");
+    if (!icd.isEmpty() && icd.compare(QStringLiteral("system"), Qt::CaseInsensitive) != 0)
     {
-        GS_WARNING << "建不成 RHI 设备";
+        options.icdLibrary = std::filesystem::path(icd.toStdWString());
+    }
+    options.deviceName = qEnvironmentVariable("YICAD_VULKAN_DEVICE").toStdString();
+#ifndef NDEBUG
+    options.validation = true;
+#else
+    options.validation = qEnvironmentVariableIntValue("YICAD_VULKAN_VALIDATION") != 0;
+#endif
+    // 管线缓存存盘，加快之后启动时建管线（第 4.7.5 节）
+    const QString cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    if (!cache.isEmpty())
+    {
+        options.pipelineCacheFile = std::filesystem::path((cache + QStringLiteral("/vulkan_pipeline_cache.bin")).toStdWString());
+    }
+    std::string error;
+    std::unique_ptr<VulkanRhiDevice> device = VulkanRhiDevice::create(options, &error);
+    if (!device)
+    {
+        reason = QString::fromStdString(error);
         return false;
     }
-    m_rhi = std::move(rhi);
+    device->setDeviceLostHandler([](const std::string& message)
+    {
+        if (deviceLostHandler())
+        {
+            deviceLostHandler()(QString::fromStdString(message));
+        }
+    });
+    m_rhi = std::move(device);
+    m_backend = GsBackend::Vulkan;
+    return true;
+#else
+    reason = QStringLiteral("没有编入 Vulkan 后端（YICAD_WITH_VULKAN=OFF）");
+    return false;
+#endif
+}
+
+bool GsDevice::initialize()
+{
+    // 后端（第 5 节 9.3 步）：自动或 Vulkan 时先建 Vulkan 设备，建不成退回 GL 并记下原因
+    //（没编入 Vulkan 后端时自动就是 GL，不算退回）
+    const GsBackendPreference preference = preferredBackend();
+    if (preference == GsBackendPreference::Vulkan || (preference == GsBackendPreference::Auto && vulkanCompiledIn()))
+    {
+        QString reason;
+        if (!createVulkan(reason))
+        {
+            m_fallbackReason = reason;
+            GS_WARNING << "Vulkan 设备建不成，退回 OpenGL：" << reason.toStdString();
+        }
+    }
+    if (!m_rhi)
+    {
+        std::unique_ptr<GLRhiDevice> rhi = GLRhiDevice::create();
+        if (!rhi)
+        {
+            GS_WARNING << "建不成 RHI 设备";
+            return false;
+        }
+        m_rhi = std::move(rhi);
+        m_backend = GsBackend::OpenGL;
+    }
     m_shaderDirectory = defaultShaderDirectory();
 
     for (std::size_t i = 0; i < m_layouts.size(); ++i)

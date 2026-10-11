@@ -21,18 +21,15 @@
 #ifndef GUIDOCUMENTVIEW_H
 #define GUIDOCUMENTVIEW_H
 
-// GLEW 必须先于任何 gl.h 被包含（见 GL/glew.h 的 #error 保护），且这是整个翻译单元级别的约束：
-// 下面的 <QOpenGLWidget> 经由 Qt 的 qopengl.h 间接拉入系统 GL/gl.h。本文件被很多文件包含，
-// 其中有的随后还包含 GL 后端的头文件（GLRhiSurface.h 等，它们要 glew.h），所以在这里先包含它。
-#include <GL/glew.h>
-
 #include <QColor>
-#include <QOpenGLWidget>
+#include <QImage>
 #include <QString>
+#include <QWidget>
 #include <memory>
 
 #include "DmDocumentListener.h"
 #include "DmRect.h"
+#include "GuiCanvasSurface.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 
@@ -43,7 +40,6 @@ class QLabel;
 class QTimer;
 class DmDocument;
 class DmEntityContainer;
-class GLRhiWidgetSurface;
 class GsModel;
 class GsView;
 class GuiCommandEvent;
@@ -62,10 +58,13 @@ class TimerCounter;
 ///          （没有注入时画布为自己的文档建一个），本画布的 GsView 持有相机、场景底图与每视图的状态；
 ///          预览容器是一个容器模型，画在叠加通道里；原点标记、选择框、光标、捕捉标记每帧填进叠加层。
 ///          相机（画布中心的世界坐标与每像素的世界长度，double）归本类。
+///          本类是画布的宿主（RENDER_PLAN.md 第 4.7.6 节）：普通的 QWidget，接收事件、实现 IDocumentView；
+///          真正画到屏幕上的是铺满它的后端表面（GuiCanvasSurface：GL 是 QOpenGLWidget，Vulkan 是窗口容器），
+///          第一次显示时按图形系统设备的后端建。取图（grabFrame）两个后端都画进离屏目标再读回。
 ///          本类只负责渲染与视图状态，不认识交互层的工具；鼠标、滚轮等输入由派生类 UIView
 ///          （application/view/UIView.h）接收并交给 ViewToolControl 分发，对应 DS 的 HQWidget 与 UIView 之分。
 ///          关联文档时注册为它的监听者，析构时注销，因此必须先于文档析构。
-class GuiDocumentView : public QOpenGLWidget, public IDocumentView, public DmDocumentListener
+class GuiDocumentView : public QWidget, public IDocumentView, public DmDocumentListener, public GuiCanvasHost
 {
     Q_OBJECT
 
@@ -243,6 +242,15 @@ public:
     void setSceneBudget(std::size_t vertices);
     /// @brief 场景底图画完了；没画完（超出这一帧的预算）时画布会接着画下一帧
     bool isSceneComplete() const;
+    /// @brief 按当前的视图画一帧并取图（设备像素，RGB32）：画进离屏目标再读回，两个后端相同；不经屏幕，不必显示。
+    ///        导出图片与出图测试用
+    QImage grabFrame();
+    /// @brief 量每帧在 GPU 上的耗时（基线采集用）
+    void setFrameTiming(bool on);
+    /// @brief 最近一帧在 GPU 上的耗时（毫秒），等 GPU 做完再读；没量过时为 0
+    double lastFrameGpuMs();
+    /// @brief 画布的后端表面已建且是 Vulkan 的（测试用）
+    bool hasVulkanSurface() const;
     bool isCleanUp(void) const override;
 
     DmEntityContainer* getPreviewContainer() override;
@@ -275,10 +283,13 @@ public:
     const QString& getStrDevice() const;
     void setIsDrawCursor(const bool& isDrawCursor) override;
 
+    // ---- GuiCanvasHost ----
+    /// @brief 后端表面要画一帧
+    void renderCanvas(RhiSurface& surface, double dpr) override;
+
 protected:
-    void initializeGL() override;
-    void paintGL() override;
-    void resizeGL(int w, int h) override;
+    /// @brief 第一次显示时建后端表面
+    void showEvent(QShowEvent* e) override;
 
     /// @brief 记录鼠标的世界坐标（绘制十字光标用）；派生类先调用本函数再分发
     void mouseMoveEvent(QMouseEvent* e) override;
@@ -297,6 +308,10 @@ private slots:
     void hideSnapTooltip();
 
 private:
+    /// @brief 建后端表面（第一次显示时）
+    void ensureCanvas();
+    /// @brief 一帧之前：样式、相机、夹点、叠加层交给 GsView
+    void prepareFrame();
     /// @brief 相机改了：重绘并发出 viewChanged（场景底图由 GsView 比对相机后作废）
     void cameraChanged();
     /// @brief 叠加层（原点标记、选择框、光标、捕捉标记）填进 GsView 的动态批次
@@ -338,7 +353,7 @@ private:
     std::shared_ptr<GsModel>            m_gsModel;              ///< 文档模型
     std::unique_ptr<GsModel>            m_gsPreview;            ///< 预览容器的模型
     std::unique_ptr<GsView>             m_gsView;               ///< 本画布的视图
-    std::unique_ptr<GLRhiWidgetSurface> m_gsSurface;            ///< 画到本画布的表面
+    std::unique_ptr<GuiCanvasSurface>   m_canvas;               ///< 后端表面（第一次显示时建）
     const IHiddenSource*                m_pHiddenSource = nullptr; ///< 临时隐藏集
     bool                                m_gsGripsDirty = true;  ///< 选择集或文档变了，下一帧重新取夹点
 

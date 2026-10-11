@@ -417,6 +417,35 @@ vec4 eyeToClip(vec2 eye, float depth)
     return frame.clipCorrection * vec4(eye / halfSize, depth, 1.0);
 }
 
+/// @brief 把线段 [a, b]（相对视点的世界坐标）裁到画面外扩成 4 倍大的方框里，返回保留部分的参数区间 (t0, t1)；
+///        整段在框外时 t0 > t1
+/// @details 放得很大时，长线的端点离画面几十万像素。这样的坐标不保证每个实现都裁得对：Mesa 的 lavapipe
+///          只处理 ±2^19 像素以内的顶点，超出时整条线丢掉（阶段 9 实测，llvmpipe 的 GL 与显卡驱动没有问题）。
+///          先在着色器里裁掉画面外很远的部分，画面里的像素不变（弧长参数沿线性插值，裁出的端点按同一比例取）
+vec2 clipSegmentToGuard(vec2 a, vec2 b)
+{
+    float r = 2.0 * max(frame.viewport.x, frame.viewport.y) * frame.viewport.z;
+    vec2 d = b - a;
+    float t0 = 0.0;
+    float t1 = 1.0;
+    for (int i = 0; i < 2; ++i)
+    {
+        if (abs(d[i]) < 1.0e-30)
+        {
+            if (abs(a[i]) > r)
+            {
+                return vec2(1.0, 0.0);
+            }
+            continue;
+        }
+        float ta = (-r - a[i]) / d[i];
+        float tb = (r - a[i]) / d[i];
+        t0 = max(t0, min(ta, tb));
+        t1 = min(t1, max(ta, tb));
+    }
+    return vec2(t0, t1);
+}
+
 /// @brief 不画：落到裁剪空间外
 vec4 collapsed()
 {

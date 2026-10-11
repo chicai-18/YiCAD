@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-取出图测试（test_render）用的 Mesa 软件 OpenGL（llvmpipe），见 doc/RENDER_PLAN.md 第 7 节 D9。
+取出图测试（test_render）用的 Mesa 软件 OpenGL（llvmpipe）与软件 Vulkan（lavapipe），
+见 doc/RENDER_PLAN.md 第 7 节 D9 与第 5 节 9.4 步。
 
 出图测试要在没有显卡的 CI 虚拟机上跑，而且每次结果必须一样，才能和基准图像比对，
 所以测试一律用 Mesa 的 CPU 实现，本机与 CI 相同。Qt 自带的 opengl32sw.dll 是
@@ -9,10 +10,13 @@ pal1000/mesa-dist-win 的发布包。
 
 版本与校验和写死在下面；升级时与其他依赖一样显式修改（AGENTS.md），并同步 README.md。
 
-只取 OpenGL 用到的两个文件（opengl32.dll 与它依赖的 libgallium_wgl.dll），放到
-external/mesa/x64/（external/ 不入库）。它们不进 build/<cfg>/bin：那个目录会被
-cmake --install 整个装进发布包。test_render 以延迟加载方式链接 opengl32.dll，
-启动时按完整路径装入这里的文件，见 tests/render/MesaLoader.cpp。
+只取用到的文件，放到 external/mesa/x64/（external/ 不入库）：
+- OpenGL：opengl32.dll 与它依赖的 libgallium_wgl.dll。test_render 以延迟加载方式链接 opengl32.dll，
+  启动时按完整路径装入这里的文件，见 tests/render/MesaLoader.cpp；
+- Vulkan：lavapipe 驱动 vulkan_lvp.dll 与它的清单 lvp_icd.x86_64.json。发布包里没有 Vulkan 加载器
+  （vulkan-1.dll 随显卡驱动安装，CI 虚拟机上没有），测试按路径直接装入驱动（环境变量 YICAD_VULKAN_ICD），
+  不经加载器；清单只在本机经加载器跑验证层时用（VK_DRIVER_FILES 指向它）。
+它们不进 build/<cfg>/bin：那个目录会被 cmake --install 整个装进发布包。
 
 解压用 7-Zip（7z.exe）：先找 PATH，再找常见的安装位置。
 
@@ -30,15 +34,15 @@ import sys
 import tempfile
 import urllib.request
 
-MESA_VERSION = '26.2.3'
+MESA_VERSION = '26.2.4'
 ARCHIVE_NAME = 'mesa3d-%s-release-msvc.7z' % MESA_VERSION
 ARCHIVE_URL = ('https://github.com/pal1000/mesa-dist-win/releases/download/%s/%s'
                % (MESA_VERSION, ARCHIVE_NAME))
-ARCHIVE_SIZE = 71063681
-ARCHIVE_SHA256 = '3f3613adb43cfd0f2e665ce2400b130c275f0b3317cb3a05566320a3a67589ed'
+ARCHIVE_SIZE = 70257286
+ARCHIVE_SHA256 = '351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695'
 
-# OpenGL 只需要这两个文件；其余（d3d12、Vulkan、视频编码等）用不到
-FILES = ['opengl32.dll', 'libgallium_wgl.dll']
+# OpenGL 的两个文件与 lavapipe 的驱动、清单；其余（d3d12、zink、视频编码等）用不到
+FILES = ['opengl32.dll', 'libgallium_wgl.dll', 'vulkan_lvp.dll', 'lvp_icd.x86_64.json']
 
 # 解压完成后写入，内容是版本号；版本一致时脚本什么也不做
 STAMP = 'VERSION'
@@ -99,7 +103,7 @@ def extract(seven_zip, archive, out_dir):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(description='取出图测试用的 Mesa 软件 OpenGL')
+    parser = argparse.ArgumentParser(description='取出图测试用的 Mesa 软件 OpenGL 与 Vulkan')
     parser.add_argument('--archive', help='已下载的 %s，不再下载' % ARCHIVE_NAME)
     parser.add_argument('--out-dir', default=None,
                         help='输出目录，默认 external/mesa/x64')

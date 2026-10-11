@@ -135,15 +135,19 @@ jobs:
       # test_render draws reference drawings with Mesa's software OpenGL (llvmpipe)
       # and compares them with committed baseline images; the runner has no GPU,
       # and llvmpipe gives the same pixels on every machine (doc/RENDER_PLAN.md D9).
+      # test_render_vulkan runs the same binary on the Vulkan backend with Mesa's
+      # software Vulkan (lavapipe), loaded directly without a Vulkan loader
+      # (the runner has no vulkan-1.dll; doc/RENDER_PLAN.md stage 9).
       # The Mesa version and checksum are pinned in the script; it extracts only
-      # opengl32.dll and libgallium_wgl.dll to external/mesa/x64 with 7-Zip.
+      # opengl32.dll, libgallium_wgl.dll, vulkan_lvp.dll and lvp_icd.x86_64.json
+      # to external/mesa/x64 with 7-Zip.
       - name: Cache Mesa
         uses: actions/cache@v5
         with:
           path: external/mesa
           key: mesa-${{ hashFiles('tools/fetch_mesa.py') }}
 
-      - name: Fetch Mesa (software OpenGL for test_render)
+      - name: Fetch Mesa (software OpenGL and Vulkan for test_render)
         run: python tools/fetch_mesa.py
 
       - name: Test

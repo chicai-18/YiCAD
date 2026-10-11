@@ -21,28 +21,26 @@
 /// 用图形系统的视图 GsView 画（RENDER_PLAN.md 第 4.8 步），两种内容：
 /// - 块定义（setBlock）：直接画文档图形模型里这个块的共享几何，与画布共用，不克隆实体、不重新编译；
 /// - 实体容器（setContainer）：控件自己的容器模型，内容改了调用 specifyModified() 整体重建。
+/// 与文档画布一样是宿主加后端表面（RENDER_PLAN.md 第 4.7.6 节，GuiCanvasSurface）：后端表面第一次显示时建。
 
 #ifndef GUIPREVIEWWIDGET_H
 #define GUIPREVIEWWIDGET_H
 
-// GLEW 要求先于 gl.h（QOpenGLWidget 会带进来）被包含；本控件的实现里用 GL 后端的表面
-#include <GL/glew.h>
-
 #include <memory>
 
-#include <QOpenGLWidget>
+#include <QWidget>
 
 #include "DmColor.h"
 #include "DmVector.h"
+#include "GuiCanvasSurface.h"
 
 class DmBlock;
 class DmEntityContainer;
-class GLRhiWidgetSurface;
 class GsModel;
 class GsView;
 
 /// @brief 预览控件，见文件说明
-class GuiPreviewWidget : public QOpenGLWidget
+class GuiPreviewWidget : public QWidget, public GuiCanvasHost
 {
 public:
     /// @brief 构造预览控件
@@ -70,9 +68,12 @@ protected:
     /// @brief 相机：控件中心的世界坐标与每个（逻辑）像素的世界长度；设了就不再自动适屏
     void setCamera(const DmVector& center, double worldPerPixel);
 
-    void initializeGL() override;
-    void paintGL() override;
-    void resizeGL(int w, int h) override;
+    // ---- GuiCanvasHost ----
+    void renderCanvas(RhiSurface& surface, double dpr) override;
+    /// @brief 第一次显示时建后端表面
+    void showEvent(QShowEvent* e) override;
+    /// @brief 尺寸变了：适屏时重新取景
+    void resizeEvent(QResizeEvent* e) override;
 
 private:
     /// @brief 容器模式下容器换了（派生类直接改 container）时换模型
@@ -88,7 +89,7 @@ protected:
 
 private:
     std::unique_ptr<GsView>             m_view;
-    std::unique_ptr<GLRhiWidgetSurface> m_surface;
+    std::unique_ptr<GuiCanvasSurface>   m_canvas;           ///< 后端表面（第一次显示时建）
     std::shared_ptr<GsModel>            m_model;            ///< 文档的图形模型（块模式）或容器模型
     const DmEntityContainer*            m_modelContainer = nullptr;  ///< m_model 画的容器（容器模式）
     const DmBlock*                      m_block = nullptr;  ///< 块模式下预览的块

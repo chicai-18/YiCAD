@@ -239,137 +239,167 @@
         <translation>背景颜色：</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="302"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="301"/>
+        <source>Graphics</source>
+        <translation>图形</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="307"/>
+        <source>Graphics &amp;backend:</source>
+        <translation>图形后端(&amp;B)：</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="317"/>
+        <source>Automatic uses Vulkan when the graphics card supports it, otherwise OpenGL. Takes effect after a restart.</source>
+        <translation>自动：显卡支持时用 Vulkan，否则用 OpenGL。重启后生效。</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="335"/>
         <source>&amp;Defaults</source>
         <translation>默认</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="320"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="353"/>
         <source>Program Defaults</source>
         <translation>程序默认值</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="326"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="359"/>
         <source>When set, YunmoshuCAD will automatically generate a backup of your current drawing.</source>
         <translation>设置后，云磨术CAD会自动生成当前图纸的备份。</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="329"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="362"/>
         <source>Auto backup</source>
         <translation>自动备份</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="338"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="371"/>
         <source>Auto save time:</source>
         <translation>自动保存时间：</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="345"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="378"/>
         <source>Time between automatic saving of the document in minutes.</source>
         <translation>以分钟为单位自动保存文档之间的时间。</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="360"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="393"/>
         <source>Inverts zoom direction when using mouse wheel.</source>
         <translation>使用鼠标滚轮时反转缩放方向。</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="363"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="396"/>
         <source>Invert zoom direction</source>
         <translation>反转缩放方向</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="372"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="405"/>
         <source>Commands setting:</source>
         <translation>命令设置：</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="402"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="435"/>
         <source>Defaults for new drawings</source>
         <translation>新图纸的默认单位</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="414"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="447"/>
         <source>&amp;Unit:</source>
         <translation>&amp;单位：</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="427"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="460"/>
         <source>Drawing unit.</source>
         <translation>图纸单元。</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="437"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="470"/>
         <source>&amp;Theme Setting</source>
         <translation>主题设置</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="445"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="478"/>
         <source>Theme:</source>
         <translation>主题：</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="453"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="486"/>
         <source>light</source>
         <translation>明</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="458"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="491"/>
         <source>dark</source>
         <translation>暗</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="471"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="504"/>
         <source>Startup</source>
         <translation>启动</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="477"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="510"/>
         <source>Display loading screen</source>
         <translation>显示加载画面</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.ui" line="484"/>
+        <location filename="../ui/UIDlgOptionsGeneral.ui" line="517"/>
         <source>Start with main window maximized</source>
         <translation>启动程序窗口最大化</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="49"/>
+        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="50"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="50"/>
+        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="51"/>
         <source>OK</source>
         <translation>确定</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="117"/>
+        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="118"/>
         <source>Customize command</source>
         <translation>自定义命令</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="222"/>
+        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="152"/>
+        <source>Automatic</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="166"/>
+        <source>In use: %1 on %2.</source>
+        <translation>正在使用：%1（%2）。</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="169"/>
+        <source>Vulkan could not be used: %1</source>
+        <translation>无法使用 Vulkan：%1</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="259"/>
         <source>Preferences</source>
         <translation>偏好</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="222"/>
+        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="259"/>
         <source>Please restart the application to apply all changes.</source>
         <translation>设置完成，请重新启动应用程序！</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="283"/>
+        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="320"/>
         <source>Modify command table:%1</source>
         <translation>修改命令：%1</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="290"/>
+        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="327"/>
         <source>Clear settings</source>
         <translation>清除设置</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="291"/>
+        <location filename="../ui/UIDlgOptionsGeneral.cpp" line="328"/>
         <source>This will also include custom menus. Continue?</source>
         <translation>还包括自定义菜单。 继续？</translation>
     </message>

@@ -116,6 +116,7 @@ yicad_collect_sources(MODEL
 #   src/render/rhi/      RHI 接口（Rhi*，doc/RENDER_PLAN.md 第 4.7 节）：按 Vulkan 的形状设计的 GPU 抽象，
 #                        以及读入构建期工具链生成的着色器的 RhiShaderLibrary
 #   src/render/rhi/gl/   RHI 的 OpenGL 4.3 core 实现（GLRhi*）
+#   src/render/rhi/vulkan/ RHI 的 Vulkan 1.3 实现（VulkanRhi*，第 4.7.5 节）；CMake 选项 YICAD_WITH_VULKAN 为 OFF 时不编
 #   src/render/gs/       图形系统（Gs*，doc/RENDER_PLAN.md 第 4.3 节）：把实体的 GI 输出编译成 GPU 记录、
 #                        增量更新、分块裁剪、选中与高亮的状态，经 RHI 画出；着色器在 res/shaders/
 #   src/render/view/     画布 GuiDocumentView 及其事件、坐标输入、网格、预览窗 GuiPreviewWidget，
@@ -125,11 +126,11 @@ yicad_collect_sources(MODEL
 #
 # 画布不认识命令与视图工具；装配工具的交互视图 UIView 在 application/view/。
 # 文档经 DmDocumentListener 通知画布与图形模型，Model 不认识本分区。
-yicad_collect_sources(RENDER
-    src/render/rhi
-    src/render/rhi/gl
-    src/render/gs
-    src/render/view)
+set(YICAD_RENDER_DIRS src/render/rhi src/render/rhi/gl src/render/gs src/render/view)
+if(YICAD_WITH_VULKAN)
+    list(APPEND YICAD_RENDER_DIRS src/render/rhi/vulkan)
+endif()
+yicad_collect_sources(RENDER ${YICAD_RENDER_DIRS})
 
 # 对应 YiCadApplication（沿用 DS 的 Application 命名）：扩展赖以运行的机制。
 #   src/application/            命令（IExclusiveCommand/BaseExclusiveCommand/
@@ -518,7 +519,7 @@ yicad_add_shaders(gs_shaders
 add_dependencies(YiCadRender gs_shaders)
 target_include_directories(YiCadRender PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
-# 画布 GuiDocumentView 是 QOpenGLWidget；RHI 的 GL 后端（GLRhi*）直接调 GLEW 与 OpenGL。
+# 画布的 GL 表面是 QOpenGLWidget；RHI 的 GL 后端（GLRhi*）直接调 GLEW 与 OpenGL。
 target_link_libraries(YiCadRender PUBLIC
     YiCadModel Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets)
 if(TARGET GLEW::GLEW)
@@ -526,6 +527,13 @@ if(TARGET GLEW::GLEW)
 endif()
 if(TARGET OpenGL::GL)
     target_link_libraries(YiCadRender PUBLIC OpenGL::GL)
+endif()
+# Vulkan 后端（VulkanRhi*）：volk 按头文件方式用（实现编在 VulkanRhiLoader.cpp 里），不链接 Conan 包里的 volk.lib，
+# 运行时装入 vulkan-1.dll 或测试指定的驱动；VMA 只有头文件。YICAD_WITH_VULKAN 让别的代码知道后端是否编入
+if(YICAD_WITH_VULKAN)
+    target_include_directories(YiCadRender PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/render/rhi/vulkan)
+    target_link_libraries(YiCadRender PUBLIC volk::volk_headers Vulkan::Headers GPUOpen::VulkanMemoryAllocator)
+    target_compile_definitions(YiCadRender PUBLIC YICAD_WITH_VULKAN=1)
 endif()
 
 # ---- YiCadApplication：命令与视图工具机制、扩展框架、交互视图 UIView，只依赖 YiCadRender 及以下 ----

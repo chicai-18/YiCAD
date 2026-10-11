@@ -156,6 +156,11 @@ public:
     /// @return 命令窗口指针
     UICommandWidget* getCmdWidget() const;
 
+    /// @brief 在状态栏给用户一条说明：有打开的图纸时进命令行的提示区，否则进主窗口的状态栏
+    /// @param [in] message 说明
+    /// @param [in] timeoutMs 状态栏里显示多久（毫秒）；0 为一直显示到下一条
+    void showStatusNotice(const QString& message, int timeoutMs = 5000);
+
     /// @brief 获取底部状态栏窗口
     /// @return 底部窗口指针
     UIBottomWindow* getBottomWidget() const;

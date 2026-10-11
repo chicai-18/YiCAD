@@ -2,8 +2,9 @@
 /// @brief 出图测试的公共部分：读参考图纸、离屏画成图像、与基准图像按容差比对
 ///
 /// 画的是程序里的画布 GuiDocumentView（第 4 阶段起经图形系统画），
-/// 经 QOpenGLWidget::grabFramebuffer() 离屏取图，不显示窗口。GL 实现是 MesaLoader.cpp 装入的
-/// Mesa llvmpipe，结果在不同机器上一致，所以基准图像可以入库。
+/// 经 GuiDocumentView::grabFrame() 画进离屏目标再读回，不显示窗口。GL 实现是 MesaLoader.cpp 装入的
+/// Mesa llvmpipe，Vulkan 实现（test_render_vulkan，阶段 9）是 Mesa 的 lavapipe，结果在不同机器上一致，
+/// 所以基准图像可以入库；两个后端比同一批基准图像。
 
 #ifndef YICAD_TEST_RENDER_HARNESS_H
 #define YICAD_TEST_RENDER_HARNESS_H
@@ -52,6 +53,9 @@ struct RenderRequest
     bool selectCircles = false;     ///< 圆与块参照按选中绘制（经 ISelectionSource）
     bool highlightArcs = false;     ///< 圆弧按高亮绘制（经 IHighlightSource）
     RenderRequirement requirement = RenderRequirement::None;
+    /// @brief 显示在屏幕上（无边框，左上角在屏幕的 (40, 40)），画布经它的后端表面真的呈现；
+    ///        核对呈现路径用（test_render_canvas.cpp），出图比对一律不经屏幕
+    bool onScreen = false;
 };
 
 /// @brief 资源是否就位；不就位时 reason 给出跳过的理由

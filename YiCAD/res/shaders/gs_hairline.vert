@@ -51,16 +51,27 @@ void main()
         gl_Position = collapsed();
         return;
     }
-    vec4 p = atEnd ? texelFetch(points, k + 1) : p0;
+    vec4 p1 = texelFetch(points, k + 1);
     float lengthScale = iTranslate.z;
+    // 画面外很远的部分先裁掉（clipSegmentToGuard），这个端点取裁剪后的位置与弧长参数
+    vec2 a = toEye(p0.xy);
+    vec2 b = toEye(p1.xy);
+    vec2 range = clipSegmentToGuard(a, b);
+    if (range.x > range.y)
+    {
+        gl_Position = collapsed();
+        return;
+    }
+    float t = atEnd ? range.y : range.x;
     Stroke stroke = strokeOf(prim, lengthScale, iTranslate.w);
-    vAlong = p.z * lengthScale;
+    // 没裁到的端点原样取（mix 在 t = 1 时不一定精确等于终点）
+    vAlong = (t == 0.0 ? p0.z : (t == 1.0 ? p1.z : mix(p0.z, p1.z, t))) * lengthScale;
     vColor = style.color;
     vLength = stroke.len;
     vStroke = stroke.code;
     vDashScale = stroke.scale;
     vDashParams = stroke.params;
-    vec2 eye = toEye(p.xy);
+    vec2 eye = t == 0.0 ? a : (t == 1.0 ? b : mix(a, b, t));
     if (style.tiny && atEnd)
     {
         // 亚像素的对象画成一个点：短于一个像素的线图元可能一个采样也盖不到，末端至少离起点一个像素

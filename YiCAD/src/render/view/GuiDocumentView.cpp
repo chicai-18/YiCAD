@@ -16,7 +16,7 @@
  */
 
 /// @file GuiDocumentView.cpp
-/// @brief 文档画布类实现，包含 OpenGL 渲染和事件处理
+/// @brief 文档画布类实现：视图状态、相机、叠加层，经图形系统画到后端表面
 
 #include "GuiDocumentView.h"
 
@@ -26,7 +26,7 @@
 #include <QApplication>
 #include <QAction>
 #include <QMouseEvent>
-#include <QOpenGLContext>
+#include <QVBoxLayout>
 #include <QtAlgorithms>
 #include <QNativeGestureEvent>
 #include <QTimer>
@@ -58,8 +58,6 @@
 #include <utility>
 #include "QString"
 #include "RhiFrameStats.h"
-#include "GLRhiDevice.h"
-#include "GLRhiSurface.h"
 #include "GsModel.h"
 #include "GsView.h"
 #include "IHiddenSource.h"
@@ -70,10 +68,12 @@ namespace
 {
 /// @brief 图形模型有还没换上的重新离散（后台在算）时，隔这么久再画一帧（毫秒）
 constexpr int kRefinementPollMs = 30;
+/// @brief 多重采样的采样点数（表面与取图相同）
+constexpr int kMultisampleCount = 4;
 }  // namespace
 
 GuiDocumentView::GuiDocumentView(QWidget* parent, Qt::WindowFlags f, DmDocument* doc)
-    : QOpenGLWidget(parent, f)
+    : QWidget(parent, f)
     , pDocument(nullptr)
     , background(30, 30, 30, 255)
     , gridColor(50, 55, 72, 255)
@@ -113,14 +113,10 @@ GuiDocumentView::GuiDocumentView(QWidget* parent, Qt::WindowFlags f, DmDocument*
     setHighlightColor(QColor(DMSETTINGS->readEntry("/highlight", Colors::HIGHLIGHT)));
     DMSETTINGS->endGroup();
 
-    const int MULTISAMPLE_COUNT = 4;
-    // 与程序的其他 GL 上下文同一格式（4.3 core），否则共享组里的上下文格式不一（RENDER_PLAN.md 第 4.7.3 节）
-    QSurfaceFormat format = GLRhiDevice::surfaceFormat();
-    format.setSamples(MULTISAMPLE_COUNT);    // 设置多重采样的采样点数
-    setFormat(format);
-    // 此处原有一行 glEnable(GL_MULTISAMPLE)，已删除（P12）：构造函数里还没有
-    // current context，该调用不会生效。删除是安全的——GL_MULTISAMPLE 的默认值
-    // 本就是 GL_TRUE，上面 setFormat 请求的 4 重采样已经使多重采样生效。
+    // 后端表面第一次显示时建（ensureCanvas）：那时才定后端、取设备，只构造不显示的画布（单元测试里的对话框）不碰 GPU
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
 
     // 捕捉类型文字提示
     m_snapTooltip = new QLabel(this);
@@ -132,15 +128,14 @@ GuiDocumentView::GuiDocumentView(QWidget* parent, Qt::WindowFlags f, DmDocument*
     m_snapTooltipTimer->setSingleShot(true);
     connect(m_snapTooltipTimer, &QTimer::timeout, this, &GuiDocumentView::hideSnapTooltip);
 
-    // 图形系统：画到本画布的表面与预览容器的模型（文档模型由 AppDocument 注入或第一帧时自建）
-    m_gsSurface = std::make_unique<GLRhiWidgetSurface>(*this);
+    // 图形系统：预览容器的模型（文档模型由 AppDocument 注入或第一帧时自建）
     m_gsPreview = std::make_unique<GsModel>(m_pPreviewEntityContainer);
     m_gsView->setTransient(m_gsPreview.get());
 }
 
 GuiDocumentView::~GuiDocumentView()
 {
-    // 图形系统的资源放进设备的延迟释放队列，不需要当前上下文
+    // 图形系统的资源放进设备的延迟释放队列，不需要当前上下文；表面最后放（它持有设备）
     m_gsView->setTransient(nullptr);
     m_gsView->release();
     m_gsPreview.reset();
@@ -153,6 +148,28 @@ GuiDocumentView::~GuiDocumentView()
         delete m_pPreviewEntityContainer;
         m_pPreviewEntityContainer = nullptr;
     }
+    m_canvas.reset();
+}
+
+void GuiDocumentView::ensureCanvas()
+{
+    if (m_canvas)
+    {
+        return;
+    }
+    m_canvas = GuiCanvasSurface::create(*this, *this, kMultisampleCount);
+    layout()->addWidget(m_canvas->widget());
+}
+
+void GuiDocumentView::showEvent(QShowEvent* e)
+{
+    ensureCanvas();
+    QWidget::showEvent(e);
+}
+
+bool GuiDocumentView::hasVulkanSurface() const
+{
+    return m_canvas && m_canvas->isVulkan();
 }
 
 /// @brief 必须由派生类的析构函数调用
@@ -272,7 +289,10 @@ int GuiDocumentView::getHeight() const
 
 void GuiDocumentView::redraw()
 {
-    update();
+    if (m_canvas)
+    {
+        m_canvas->requestUpdate();
+    }
 }
 
 /// @brief 放大视图
@@ -809,6 +829,7 @@ void GuiDocumentView::setMouseCursor(DM::CursorType c)
 
 void GuiDocumentView::setCursor(const QCursor& cursor)
 {
+    // Vulkan 表面的原生窗口经 CursorChange 跟着设（GuiCanvasSurface）
     QWidget::setCursor(cursor);
 }
 
@@ -923,25 +944,8 @@ bool GuiDocumentView::isCleanUp(void) const
     return m_bIsCleanUp;
 }
 
-void GuiDocumentView::initializeGL()
+void GuiDocumentView::prepareFrame()
 {
-    // 图形系统在第一帧取设备（GsDevice::acquire）；上下文重建时视图的目标与缓冲照常可用（资源在共享组里）
-}
-
-void GuiDocumentView::paintGL()
-{
-    // 帧耗时埋点。默认关闭，开启方式见 ScopedTimer.h；
-    // 此前这里是每帧一次 std::cout，既污染帧耗时又用 system_clock 测时长（P11）。
-    YICAD_SCOPED_TIMER(yicad::counters::paintGL());
-    // 某个变化之后的首帧另记一份，见 setNextFrameCounter()
-    std::optional<yicad::ScopedTimer> nextFrameTimer;
-    yicad::TimerCounter* nextFrameCounter = std::exchange(m_pNextFrameCounter, nullptr);
-    if (nextFrameCounter && yicad::Profiler::isEnabled())
-    {
-        nextFrameTimer.emplace(*nextFrameCounter);
-    }
-    RhiFrameStats::beginFrame();
-
     graphicsModel();  // 没有注入时为自己的文档建一个
 
     GsViewStyle style;
@@ -963,25 +967,65 @@ void GuiDocumentView::paintGL()
         m_gsGripsDirty = false;
     }
     fillOverlay();
-    m_gsView->render(*m_gsSurface, devicePixelRatioF());
+}
 
+void GuiDocumentView::renderCanvas(RhiSurface& surface, double dpr)
+{
+    // 帧耗时埋点（计数器沿用 render.paintGL 的名字，与以前各阶段的基线可比）。默认关闭，开启方式见 ScopedTimer.h；
+    // 此前这里是每帧一次 std::cout，既污染帧耗时又用 system_clock 测时长（P11）。
+    YICAD_SCOPED_TIMER(yicad::counters::paintGL());
+    // 某个变化之后的首帧另记一份，见 setNextFrameCounter()
+    std::optional<yicad::ScopedTimer> nextFrameTimer;
+    yicad::TimerCounter* nextFrameCounter = std::exchange(m_pNextFrameCounter, nullptr);
+    if (nextFrameCounter && yicad::Profiler::isEnabled())
+    {
+        nextFrameTimer.emplace(*nextFrameCounter);
+    }
+    RhiFrameStats::beginFrame();
+    prepareFrame();
+    m_gsView->render(surface, dpr);
     RhiFrameStats::endFrame();
 
     // 场景超出这一帧的预算、只画了一部分（渐进绘制，第 4.3.10 节）：接着画下一帧
     if (!m_gsView->sceneComplete())
     {
-        update();
+        redraw();
     }
     // 曲线在后台重新离散（第 4.3.10 节）：过一会儿再画一帧，换上离散好的结果
     else if (m_gsModel && m_gsModel->refinementPending())
     {
-        QTimer::singleShot(kRefinementPollMs, this, [this]() { update(); });
+        QTimer::singleShot(kRefinementPollMs, this, [this]() { redraw(); });
     }
 }
 
-void GuiDocumentView::resizeGL(int, int)
+QImage GuiDocumentView::grabFrame()
 {
-    // 场景底图按表面尺寸由 GsView 重建
+    prepareFrame();
+    const double dpr = devicePixelRatioF();
+    const QImage image = m_gsView->renderImage(static_cast<std::uint32_t>(std::lround(width() * dpr)),
+                                               static_cast<std::uint32_t>(std::lround(height() * dpr)),
+                                               kMultisampleCount, dpr);
+    return image.convertToFormat(QImage::Format_RGB32);
+}
+
+void GuiDocumentView::setFrameTiming(bool on)
+{
+    m_gsView->setFrameTiming(on);
+}
+
+double GuiDocumentView::lastFrameGpuMs()
+{
+    // GL 的时间戳查询属于画这一帧的上下文（表面的）
+    if (m_canvas)
+    {
+        m_canvas->makeCurrent();
+    }
+    const double ms = m_gsView->lastFrameGpuMs();
+    if (m_canvas)
+    {
+        m_canvas->doneCurrent();
+    }
+    return ms;
 }
 
 void GuiDocumentView::mouseMoveEvent(QMouseEvent* e)

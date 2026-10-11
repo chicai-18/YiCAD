@@ -177,7 +177,7 @@ void MTextEditWidget::updateGeometry()
     double height = m_pDocumentView->toGuiDY(m_leftTop.y - m_rightBottom.y);
     DmVector pos = m_pDocumentView->toGui(m_leftTop);
     setGeometry((int)pos.x, (int)(pos.y), (int)width, (int)height);
-    // 尺寸没变时不会调 resizeGL，比例与位置在这里同步
+    // 尺寸没变时不会调 resizeEvent，比例与位置在这里同步
     syncCamera();
 }
 
@@ -776,7 +776,7 @@ void MTextEditWidget::drawSelectCoverImmediately()
     removeEditCursor(true);
 
 	specifyModified();
-	update();
+	redraw();
 }
 
 void MTextEditWidget::drawCursorOrCoverBySelectStateImmediately()
@@ -1477,8 +1477,9 @@ void MTextEditWidget::keyPressEvent_Escape()
 	m_pContext->emitEscPressed(save);
 }
 
-void MTextEditWidget::resizeGL(int, int)
+void MTextEditWidget::resizeEvent(QResizeEvent* e)
 {
+    GuiPreviewWidget::resizeEvent(e);
     syncCamera();
 }
 
@@ -1701,7 +1702,7 @@ void MTextEditWidget::slotTimerTrigger()
 		//m_pCursor->addEntity(l3);
 	}
 	specifyModified();
-	update();
+	redraw();
 }
 
 void MTextEditWidget::slotFormatChanged()

@@ -2264,3 +2264,154 @@ Mesa 的 Windows 版本从固定版本的发布包下载，工作流里写死版
 
 **验证**：`cmake --build`、`ctest`（7 项全部通过；`test_render` 71 个用例，约 109 秒）、`cmake --install`、启动安装后的程序（窗口出现、10 秒内响应正常后结束进程，DXF 插件按 v4 加载）、`python tools/check_layering.py` 通过；本阶段没有新增界面上要翻译的字符串（插件的提示不经 Qt 翻译）。
 AutoCAD 核对见上。用例数：`test_interaction` 388（+21）、`test_render` 71（+2），其余不变，明细见 `BASELINE.md` 第 8.2 节。
+
+### 阶段 9（2026-10-11 完成）
+
+**开工前的摸底与用户的决定**
+
+- 摸底所见：
+  - ConanCenter 上 `volk/1.4.357.0`（带入 `vulkan-headers/1.4.357.0`，与 glslang、spirv-cross 同一版本）与 `vulkan-memory-allocator/3.3.0` 都有本机配置的预编译包。
+  - 本机 NVIDIA RTX 3070 Ti 与 AMD 集显都支持 Vulkan 1.3；AMD 不支持 D24S8 深度模板格式。
+  - Qt 6.8 的 `find_package(Qt6 Gui)` 经 `FindWrapVulkanHeaders` 按环境变量 `VULKAN_SDK` 找本机 Vulkan SDK 的头文件，挂到 `Qt6::Gui` 上（本机的 CMake 缓存里就有 `D:/VulkanSDK/...`）：
+    装了 SDK 的机器与没装的编出来不一样。用户问到"目标机器没有 Vulkan SDK 怎么办，是不是应该在 CMake 配置里写上"，见下面"9.1"。
+  - mesa-dist-win 的发布包里有 lavapipe（`vulkan_lvp.dll`），但没有 Vulkan 加载器；CI 虚拟机没有显卡，也没有 `vulkan-1.dll`；
+    GitHub Actions 以管理员身份运行，加载器不认 `VK_DRIVER_FILES` 一类指定驱动的环境变量。
+  - 画布在 `QMdiSubWindow` 里，窗口容器因此转成原生窗口；主窗口上浮着的命令行、坐标输入框等是普通子控件。
+- 用户的决定：
+  - "自动"时先试 Vulkan（第 5 节 9.3 步原文"Vulkan 初始化失败自动回退 GL"的读法），建不成退回 GL 并在状态栏说明；
+  - GPU 设备丢失只做最小处理：停止绘制，状态栏提示保存后重启；第 4.3.12 节的重建两个后端一起留到以后；
+  - 测试直接装入 lavapipe（按路径装入驱动、不经加载器，不加依赖，本机与 CI 相同）；验证层只在本机经 SDK 手动跑；
+  - 切换后端重启后生效，设置项放在系统设置的外观页。
+
+**9.1 Vulkan 后端**（`src/render/rhi/vulkan/`：`VulkanRhiDevice`、`VulkanRhiResources`、`VulkanRhiCommandList`、`VulkanRhiSurface`、`VulkanRhiLoader`）
+
+- 依赖与构建（回答用户的问题）：构建不需要 Vulkan SDK。`conanfile.py` 加 `volk/1.4.357.0`、`vulkan-memory-allocator/3.3.0`，`conan.lock` 只增加这三个包（`conan lock add`）；
+  CMake 选项 `YICAD_WITH_VULKAN`（默认开，关掉时不编 `rhi/vulkan/`、不用这些包）。`cmake/dependencies.cmake` 在找 Qt 之前用 Conan 的头文件建好
+  `WrapVulkanHeaders::WrapVulkanHeaders`，Qt 的查找脚本见到目标已存在就直接用它，本机有没有 SDK、是哪个版本都不影响。
+  volk 按头文件方式用（实现编在 `VulkanRhiLoader.cpp`，不链接 Conan 包里的 `volk.lib`），运行时装入显卡驱动带的 `vulkan-1.dll`，链接期不依赖它；没有它的机器上建不成设备、退回 GL。
+- 第 4.7.5 节各条的落法：
+
+| 要点 | 做法 |
+|------|------|
+| 最低 1.3 | 要求动态渲染、synchronization2、`shaderTerminateInvocation`（着色器的 `terminateInvocation`），以及多重间接绘制、`drawIndirectFirstInstance`、按样本着色（`interpolateAtSample`）；挑显卡时独显优先，能呈现到 Win32 窗口（`vkGetPhysicalDeviceWin32PresentationSupportKHR`），环境变量 `YICAD_VULKAN_DEVICE` 可以按名字指定 |
+| volk、VMA | 实例级函数用 volk 的全局指针；设备级函数按设备各取一份函数表（`VulkanRhiDevice::vk()`），进程里有两个设备时不互相覆盖；VMA 的函数经 `vkGetInstanceProcAddr`/`vkGetDeviceProcAddr` 动态取得 |
+| 管线缓存存盘 | `%LOCALAPPDATA%/YiCAD/YiApp/cache/vulkan_pipeline_cache.bin`，建设备时读（文件头的厂商、设备、UUID 对不上不用）、销毁时写 |
+| 2 个在途帧 | 每帧一个命令缓冲与 fence，第 n 帧用第 n % 2 个槽，开始时先等这个槽上一次的帧 |
+| 上传走同一队列 | `upload()` 当场写进持久映射的暂存环形缓冲，复制记在下一次开始的帧的开头；前后各一道屏障（等之前的帧读完、写入对之后的命令可见）。一批里两次写到同一目标的重叠范围时中间另插一道传输到传输的屏障：RHI 约定后上传的覆盖先上传的，Vulkan 的复制命令之间没有屏障时先后不定 |
+| 延迟释放按帧序号 | 同 GL 后端；暂存缓冲扩容后旧的等用它的那一帧完成再放 |
+| 调试构建开验证层 | 调试构建默认开，发布构建设 `YICAD_VULKAN_VALIDATION=1`；要经加载器、本机装了 `VK_LAYER_KHRONOS_validation`；错误计入 `diagnostics().debugErrorCount` |
+| 设备丢失 | 用户的决定：`VK_ERROR_DEVICE_LOST` 时记日志、调一次回调（宿主在状态栏提示保存后重启），之后录制的命令都丢弃，`RhiDevice::isDeviceLost()` 为真时 `GsView` 不画 |
+| 不依赖宽线、几何着色器 | 线宽固定 1，没有几何着色器 |
+
+- 资源与命令：缓冲、纹理经 VMA 分配；绑定组是描述符集（从池里分配，销毁时还回去），纹素缓冲另建缓冲视图，带动态偏移的常量缓冲用 `UNIFORM_BUFFER_DYNAMIC`；
+  管线建时按 SPIR-V 读出着色器用到的每个描述符（组、绑定、类型），与管线布局核对，对不上就失败（GL 后端按程序反射做同样的核对）；
+  不用的组用空的描述符集布局占位。图像布局在录制时跟踪（单线程录制、同一队列按录制的先后执行）：可采样的纹理平时停在着色器只读布局，当附件、复制时转过去、用完转回；
+  附件的加载动作不是 `Load` 时从未定义布局转（不要原内容）。多重采样经动态渲染的解析目标解析。时间戳查询写之前在命令缓冲里重置，读的时候按 `timestampPeriod` 换成纳秒。
+- 行序与裁剪空间：Vulkan 后端按 GL 的行序存图像（第 0 行是画面底部，`RhiCaps::framebufferOriginBottomLeft` 为真），`clipSpaceCorrection()` 只把深度从 -1..1 换到 0..1，y 不取反；
+  视口、裁剪矩形照 GL 后端换算，呈现时复制到交换链图像再上下翻过来。原因：起初按方案第 4.7.2 节的草图让 Vulkan 的 y 取反，出图测试里斜边、圆周上的像素差一个样本
+  （4 重采样的通道差 64）、13 张参考图纸里 11 张超出容差——两个后端的采样点相对画面上下镜像。改成同一行序后采样点位置相同，参考图纸与 GL 的基准图像在容差内一致，
+  程序的窗口截图与 GL 只差十字光标处几个像素（见下面"验证"）。
+- 交换链（`VulkanRhiWindowSurface`）：`VkSurfaceKHR` 按窗口句柄经 `vkCreateWin32SurfaceKHR` 建，不用 `QVulkanInstance`（测试直接装入的驱动没有加载器，Qt 装不进 `vulkan-1.dll`）。
+  表面对 RHI 是 RGBA8、D24S8、4 重采样的目标：帧里画到表面自己的附件，解析到单采样的 RGBA8 图像，`endFrame` 时 `vkCmdBlitImage`（顺带换成交换链的 BGRA8、上下翻转）复制到交换链图像并呈现；
+  交换链的格式因此不进管线。有 MAILBOX 时用它，否则 FIFO。窗口尺寸变了、交换链过期时重建；没露出来（隐藏的页签、最小化）时只画进自己的附件、不呈现。
+  窗口的本地资源销毁之前（`QPlatformSurfaceEvent`）先放掉交换链与 `VkSurfaceKHR`。
+- RHI 接口的补充：`RhiDevice::isDeviceLost()`、`RhiDevice::diagnostics()`（帧序号、等待销毁与还没销毁的资源数、调试输出的错误数、上传环形缓冲的大小、显存分配字节数，测试与基线采集用；GL 设备原有的逐项诊断函数照旧）；
+  `RhiCommandList::writeTimestamp` 明确只能在渲染通道外。
+
+**9.2 视图宿主**（第 4.7.6 节）
+
+- `GuiDocumentView`、`GuiPreviewWidget`（连同派生的多行文字就地编辑器 `MTextEditWidget`）由 `QOpenGLWidget` 改为普通 `QWidget` 宿主，事件、相机、`IDocumentView` 不变；
+  画到屏幕上的是铺满宿主的后端表面 `GuiCanvasSurface`（`render/view/`），第一次显示时按图形系统设备的后端建（只构造不显示的画布，例如单元测试里的对话框，不碰 GPU）：
+  - GL：`QOpenGLWidget`，`paintGL` 里回调宿主；不接收鼠标（`WA_TransparentForMouseEvents`）、不拿焦点，事件直接落在宿主上；
+  - Vulkan：`VulkanSurface` 类型的 `QWindow` 经 `QWidget::createWindowContainer` 嵌入，露出、`requestUpdate()` 时回调宿主。窗口带 `Qt::WindowTransparentForInput` 与
+    `Qt::WindowDoesNotAcceptFocus`：Qt 6.8 的 Windows 平台插件把带这个标志的窗口收到的鼠标、滚轮、离开事件交给不带它的父窗口（查过 `qwindowscontext.cpp`），
+    再按控件分派到容器，容器开着鼠标跟踪、默认不接受，事件传到宿主；窗口不拿键盘焦点，按键与输入法照旧落在宿主（或主窗口）上。
+    平台插件没有转走、仍落到窗口上的鼠标与滚轮（例如数位板合成的）由窗口按宿主的坐标转给宿主；宿主的光标变了跟着设到窗口上。
+- 宿主不再有 `paintGL`：`renderCanvas()` 由表面回调，`redraw()` 请求下一帧（不能对画布调 `QWidget::update()`）。
+- 取图：`GuiDocumentView::grabFrame()` 按当前视图画一帧到离屏目标（同样的 4 重采样）再读回，两个后端同一条路径（`GsView::renderImage`）；出图测试与"导出图片"改用它
+  （原先的 `grabFramebuffer()`、`QWidget::grab()` 取不到 Vulkan 原生窗口的内容）。
+- 基线采集的 GPU 耗时改由 RHI 的时间戳量一帧命令的头尾（`GsView::setFrameTiming`、`GuiDocumentView::lastFrameGpuMs`），不再重写 `paintGL` 包 `GL_TIME_ELAPSED`；计数器沿用 `render.paintGL` 的名字，与以前各阶段可比。
+- 第 4.7.6 节要逐项验证的几处：捕捉提示 `QLabel` 是 `Qt::ToolTip` 顶层窗口，不受影响；命令行、坐标输入框等主窗口上浮着的控件与画布的叠放、右键菜单、滚轮、键盘焦点、
+  多行文字就地编辑的输入法：本机 Vulkan 下启动程序的截图与 GL 相同（只有十字光标跟着鼠标的位置不同，见下面"验证"），交互没有在本会话里操作验证（会话里不能安全地驱动程序的界面），交用户手动核对，见"遗留问题"。
+
+**9.3 后端选择**
+
+- `GsDevice` 建设备时按偏好选后端：自动或 Vulkan 时先建 Vulkan 设备，建不成退回 GL，原因记在 `fallbackReason()`；没编入 Vulkan 后端时自动就是 GL，不算退回。
+  全部画布与模型共用这一个设备，画布按它的后端建表面。偏好：设置项 `/Graphics/Backend`（`auto`、`opengl`、`vulkan`，没有时为自动）；环境变量 `YICAD_GRAPHICS_BACKEND` 优先；测试程序没设时为 GL。
+- `Main.cpp` 在建主窗口之前建好设备并一直持有到退出；用 GL 时才做原来的 OpenGL 4.3 检查（只有 Vulkan 能用的机器不再被它挡住）。退回 GL 时在状态栏说明
+  （"无法使用 Vulkan（原因），已改用 OpenGL 绘制。"）；设备丢失时提示保存后重启。主窗口的状态栏说明抽成 `ApplicationWindow::showStatusNotice()`（有打开的图纸时进命令行的提示区，否则进状态栏），插件消息也改用它。
+- 系统设置的外观页新增"图形"一组：图形后端（自动、OpenGL、Vulkan；没编入时没有 Vulkan 一项）与"正在使用：后端（显卡）"，退回过时附原因；改了提示重启后生效。
+
+**9.4 测试与性能**
+
+- `tools/fetch_mesa.py` 另取 lavapipe 的 `vulkan_lvp.dll` 与清单 `lvp_icd.x86_64.json`。CTest 新增 `test_render_vulkan`：同一个 `test_render` 程序设 `YICAD_GRAPHICS_BACKEND=vulkan` 再跑一遍，
+  `MesaLoader.cpp` 设 `YICAD_VULKAN_ICD` 让 Vulkan 后端按路径直接装入 lavapipe（用户的决定），比同一批基准图像、同一容差；`YICAD_VULKAN_ICD=system` 改经系统的加载器（本机对照显卡、开验证层时用）。
+  `QStandardPaths` 的测试模式让管线缓存不写进用户的 AppData。
+- Mesa 升到 26.2.4：26.2.3 的 lavapipe 在本机一调 `vkFreeMemory` 就破坏堆（`0xC0000374`）。用最小的独立程序复现（只建设备、分配一块内存再释放，与 VMA、本项目的代码无关，经加载器也一样），
+  26.1.8、26.2.4 的 lavapipe 没有这个问题；26.2.4 的 llvmpipe 下 GL 的出图测试全部在原有基准图像的容差内，基准图像不动。版本与校验和同步到 `fetch_mesa.py`、README。
+- RHI 一致性测试按后端参数化：GL 在两条上传路径上各跑一遍，Vulkan 跑一遍；GL 专有的（画到 `QOpenGLWidget`、GL 调试输出计数）在 Vulkan 那遍跳过，新增"画到 Vulkan 窗口表面"
+  （表面的附件、解析与交换链，读回画好的图像）。原来两个用例投影用恒等矩阵、没乘 `clipSpaceCorrection()`，在 Vulkan 上画面倒过来，改成乘它（RHI 的约定本就如此）。
+- 新文件 `test_render_canvas.cpp`：画布的表面跟着设备的后端；`YICAD_RENDER_ON_SCREEN=1` 时把真画布显示在屏幕上，用 `PrintWindow`（`PW_RENDERFULLCONTENT`）取本窗口合成后的内容，
+  与 `grabFrame()` 比对——核对呈现路径（Vulkan 的上下翻转、交换链格式）。要真窗口与桌面合成，CI 上不跑，本机 GL/Vulkan × Mesa/NVIDIA 四种都通过。
+  （起初用屏幕截图，测试窗口被别的程序挡住时截到了别的程序的画面，已删掉那几张输出图并改用只取本窗口的 `PrintWindow`。）
+- 开发中途的问题（都在本阶段解决）：
+  - lavapipe 放大到线的端点离画面约 2^19 像素（524,288）以外时整条线不画（llvmpipe 的 GL、NVIDIA 的 Vulkan 都没有问题），"超长虚线分段"一例在 Vulkan 那遍失败。
+    线段的顶点着色器（细线与四边形）先把线段裁到画面外扩成 4 倍大的方框里（`clipSegmentToGuard`，弧长参数按同一比例取），画面里的像素不变（GL 的基准图像不动），坐标也不再大到离谱；
+  - 起初 Vulkan 按 y 取反的裁剪空间画，采样点上下镜像（见上面"9.1"的行序）；
+  - 基线采集改用 RHI 时间戳后，GL 在 NVIDIA 上大图纸平移的 GPU 耗时有一次全部读成 0：写时间戳的那一帧的 fence 已经发了信号（`waitIdle()` 等过），
+    驱动仍报告帧尾的时间戳不可用（帧头的可用；只在场景整幅重画、帧耗时几毫秒时出现）。GL 后端的 `readTimestamps` 原先只看驱动报告的可用与否，
+    改为记下每个查询写在第几帧，那一帧完成后直接读结果（RHI 的约定是帧完成后可读，`test_render_rhi.cpp` 也这样测；Vulkan 后端本就按帧序号判断）。
+    场景通道的预算估计（第 4.3.10 节，阶段 6）也读这些时间戳，原先遇到这种情况要晚几帧才读到。
+- 性能：见下面"性能"。
+
+**性能**（本机 RTX 3070 Ti，基线采集用例，大图纸 50 万个实体，毫秒，每格两次采集；三份图纸的全表见 `BASELINE.md` 第 8.1 节阶段 9）
+
+| 指标 | GL | Vulkan |
+|------|-----:|-----:|
+| 显示后首帧的整图重建 `render.regen` | 2,724 / 2,531 | 2,821 / 2,738 |
+| 要求整图重建后的整图重建（REGEN） | 2,394 / 2,427 | 2,198 / 2,568 |
+| 稳态帧 `render.paintGL` | 0.68 / 0.73 | 0.86 / 0.68 |
+| 平移一帧 `render.paintGL` | 2.07 / 1.88 | 2.70 / 1.93 |
+| 平移一帧 GPU 耗时 | 3.04 / 8.33 | 3.35 / 3.16 |
+| 按预算平移一帧 GPU 耗时 | 2.75 / 3.23 | 2.56 / 2.64 |
+| 移动一条直线后首帧 | 3.51 / 3.10 | 3.30 / 3.44 |
+| 换高亮后首帧 | 1.33 / 0.92 | 3.36 / 2.89 |
+| 点选后首帧 | 2.52 / 2.51 | 10.04 / 5.15 |
+| 全选后首帧 | 294.97 / 286.50 | 284.57 / 282.51 |
+
+- 两个后端大致相当，各行的差在两次采集的波动以内（GL 平移 GPU 第二次的 8.33 是波动，同一次按预算平移画同样的内容只用 3.23）。
+- 换高亮、点选后首帧 Vulkan 慢，是计时的边界不同。这两组循环里每帧之后不等 GPU，GPU 跟不上时，Vulkan 在下一帧开头等两帧前那一帧的 fence，
+  这段等待算在帧的 CPU 耗时里；GL 的等待发生在 Qt 交换缓冲时，在计时之外。临时计时确认过：取交换链图像与呈现都不到 0.3 ms。
+  每帧先等 GPU 做完再量时，两个后端相同：换高亮 GL 1.27、Vulkan 1.34 ms，点选 GL 3.23、Vulkan 3.24 ms。
+
+**行为变化**
+
+- 默认（"自动"）用 Vulkan：有支持 Vulkan 1.3 的显卡时画布经 Vulkan 画，画面与 GL 相同；没有时照旧用 OpenGL，状态栏说明原因。系统设置里可以改，重启后生效。
+- 不支持 OpenGL 4.3、但支持 Vulkan 1.3 的机器可以运行（原先启动时提示更新驱动后退出）。
+- "导出图片"按当前视图另画一帧取图，不再截画布控件。
+- 放得很大时，画面外很远的线段先在着色器里裁掉；画面里的像素不变。
+
+**与方案的偏差**
+
+- 第 4.7.2 节草图里 `clipSpaceCorrection()` 把 Vulkan 换成 y 向下：实际 Vulkan 后端照 GL 的行序存图像，只换深度（采样点位置与 GL 相同，见上面"9.1"）。
+- 第 4.3.12 节的设备重建没有做（用户的决定），设备丢失只停画、提示重启。
+- 视图宿主不用 `QVulkanInstance`，`VkSurfaceKHR` 按窗口句柄自己建（测试直接装入的驱动没有加载器）。
+- Mesa 由 26.2.3 升到 26.2.4（26.2.3 的 lavapipe 破坏堆），GL 的基准图像不变。
+- 线段在顶点着色器里先裁到画面附近（方案没有，为 lavapipe 的坐标范围与大坐标的精度加的）。
+
+**遗留问题**
+
+- 9.2 要逐项验证的交互（第 4.7.6 节）：Vulkan 下画布上浮着的命令行与坐标输入框的叠放、右键菜单、滚轮、键盘焦点、多行文字就地编辑的输入法，要用户在程序里手动核对。
+  鼠标与滚轮按 Qt 的平台插件转给父窗口的做法查过源码，启动画面与 GL 相同，但没有实际操作过。
+- 启动程序的窗口截图（`PrintWindow`）里看不到主窗口底部浮着的命令行面板，GL、Vulkan 都一样；阶段 8 的程序（`ac5613f`，只有 GL）另编一份截图也一样，不是本阶段引入的，没有追查是取图方式所致还是启动时本就不显示。
+- 圆弧（48 个顶点的环带）没有像线段那样先裁：极大的圆放得很大时，lavapipe 上可能同样整条不画（真显卡没有这个问题）；参考图纸里没有这样的用例。
+- 验证层只在本机经 SDK 跑：整个 `test_render` 在 NVIDIA 上开验证层跑过一遍，没有任何错误与警告；CI 直接装入 lavapipe、不经加载器，没有验证层。
+- Debug 构建没有编译运行过（同前几个阶段）。
+
+**验证**：
+- 构建与测试：`cmake --build`、`ctest`（8 项全部通过；`test_render` 76 个用例约 110 秒，`test_render_vulkan` 65 个约 84 秒）、`python tools/check_layering.py` 通过。
+- 安装后运行：`cmake --install` 后启动安装的程序。"自动"选到 Vulkan（NVIDIA 独显），退出时写出管线缓存；设 `YICAD_GRAPHICS_BACKEND=gl` 时用 GL。两者的窗口截图只有十字光标处的 5 个像素不同。
+- 本机另外跑过：
+  - 整个 `test_render` 在 NVIDIA 上经加载器、开验证层跑（`YICAD_VULKAN_ICD=system`、`YICAD_VULKAN_VALIDATION=1`），验证层没有报任何错误与警告；失败的只有三项要求 Mesa 的环境检查。
+  - `YICAD_RENDER_ON_SCREEN=1` 的画布呈现比对，在 GL/Vulkan × Mesa/NVIDIA 四种组合下都通过。
+- 翻译与用例数：新增界面字符串 8 条，已译成中文。用例数 `test_render` 76（+5），其余不变，明细见 `BASELINE.md` 第 8.2 节。
