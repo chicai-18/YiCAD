@@ -3,7 +3,7 @@
 ///
 /// 分层重组 S3 让文档不再持有视图，改为通知任意多个监听者（doc/LAYER_RESTRUCTURE_PLAN.md
 /// 7.2 节）。覆盖：注册与注销；选择集 SelectionSet 的修改只发自己的 changed()，不通知文档的
-/// 监听者（doc/SELECTION_SET_PLAN.md 第 4 步）；Modification 复制
+/// 监听者（doc/SELECTION_SET_PLAN.md 第 4 步）；DmClipboard::copyFrom 复制
 /// 不改选中状态，也不通知；块编辑进入与退出时收到绘制容器切换；画布 GuiDocumentView 关联文档时注册，
 /// 换文档或析构时注销。
 ///
@@ -25,7 +25,6 @@
 #include "DmLine.h"
 #include "EntityTable.h"
 #include "GuiDocumentView.h"
-#include "Modification.h"
 #include "SelectionSet.h"
 
 namespace
@@ -150,16 +149,15 @@ TEST_F(DocumentListenerFixture, 选择集的各种修改发出changed而不通�
     EXPECT_EQ(listener.redrawCount, 0);
 }
 
-TEST_F(DocumentListenerFixture, Modification复制不改选中状态也不通知)
+TEST_F(DocumentListenerFixture, 剪贴板复制不改选中状态也不通知)
 {
     // 复制接收显式的实体列表，取消选中由调用方决定（doc/SELECTION_SET_PLAN.md 3.1 节）；
-    // 复制到剪贴板不改文档，所以也不通知。
+    // DmClipboard::copyFrom 只克隆实体到剪贴板，不改来源文档，所以也不通知监听者。
     DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
     SelectionSet selection(doc);
     selection.add(line);
 
-    Modification modification(&doc);
-    modification.copy({line}, DmVector(0.0, 0.0), false);
+    DMCLIPBOARD->copyFrom(&doc, {line}, DmVector(0.0, 0.0));
 
     EXPECT_EQ(DMCLIPBOARD->count(), 1u);
     EXPECT_TRUE(selection.contains(line));

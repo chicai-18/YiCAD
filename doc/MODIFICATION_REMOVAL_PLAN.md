@@ -3,7 +3,7 @@
 本文档给出把 `YiCAD/src/model/edit/Modification.{h,cpp}` 彻底拆解并删除 `YiCAD/src/model/edit/` 目录的分步执行方案。它承接分层重组方案（`LAYER_RESTRUCTURE_PLAN.md`）、选择集方案（`SELECTION_SET_PLAN.md`，已把 `Selection` 移出 `model/edit/` 并去掉 `Modification` 对选中状态的读写）与高亮集方案（`HIGHLIGHT_SET_PLAN.md`），消除 Model 层最后一份遗留的“编辑大杂烩”。
 
 > 本方案于 2026-12-31 提出，文中的行号与现状统计基于提交 `1db5714` 实测。
-> 状态：第 0、1、2、3、4 步已完成（2026-12-31），第 5 至 6 步待分会话按序实施。
+> 状态：第 0、1、2、3、4、5 步已完成（2026-12-31），第 6 步待实施。
 >
 > **给后续执行会话的约定**：每个执行会话看不到前序对话记录，**本文件是唯一权威上下文**。每次会话默认只实施用户指定的阶段（未指定时取第 8 节中下一个未完成阶段），严格遵守第 3 节接口契约与第 6 节已定决策（D1–D8），不得擅自把纯几何原语挪进扩展、不得跳过测试或跳过验证。每步完成后独立提交，并回填第 8 节对应小节（完成日期、基线与提交号、执行时定下的细节、改动清单、测试与验证结果），供下一个会话接力。
 
@@ -611,7 +611,37 @@ cmake --install build/Release --config Release
   - `ctest --test-dir build/Release -C Release --output-on-failure`：首次全量跑中 7/8 通过（`test_math`、`test_geometry`、`test_graphics`、`test_persistence`、`test_render`、`test_render_vulkan`、`shader_toolchain`），仅 2 条新测试断言失败；修正测试坐标后重跑 `ctest -R test_interaction -V --output-on-failure` 通过（402/402 执行项通过，2 项基准跳过）。
 
 ### 8.5 第 5 步：清理测试、删除 `Modification` 与 `src/model/edit/`
-- 状态：待实施
+
+- 完成日期：2026-12-31
+- 基线与提交号：基线 `dccda17`，本提交
+- 方案未写、执行时定下的细节：
+  1. 新增 `ModifyFixture.修剪提交后随层实体保留段维持ByLayer并支持撤销重做` 首次运行失败：原因是 `ModifyFixture::addLine()` 未设置所属文档，`target->getDocument()` 为空，导致 `EntityTableModifyCmd::undo()/redo()` 调用 `DmEntity::restoreStream()` 时 `if (doc)` 分支跳过查找，把图层与线型置为 `nullptr`。在测试中为 `target` 补调 `target->setDocument(&doc);` 后通过。
+  2. `YiCAD/CMakeLists.txt` 中同步移除 `src/model/edit` 注释行、`yicad_collect_sources(MODEL ...)` 与 `target_include_directories(YiCadModel PUBLIC ...)` 两处路径，并在 `src/model/algorithm/` 注释末尾补充“曲线裁剪”。
+  3. 未修改任何 `.ts` 翻译文件（7 条撤销译文迁移留待第 6 步）。
+- 改动文件表：
+
+| 位置 | 改法 |
+|------|------|
+| `tests/interaction/test_selection_set.cpp` | 移除 `#include "Modification.h"`；`被撤销修改的实体仍然选中` 改为直接开启 `"Move"` 事务并调用 `startModify` + `line->move(...)` |
+| `tests/interaction/test_document_listener.cpp` | 移除 `#include "Modification.h"` 并更新文件头注释；将 `Modification复制不改选中状态也不通知` 改为 `剪贴板复制不改选中状态也不通知`（调用 `DMCLIPBOARD->copyFrom(...)`） |
+| `tests/interaction/test_modify_commands.cpp` | 补充 `<cmath>` 与 `DmArc.h`；更新两处提及 `Modification` 的旧注释；新增 3 个端到端交互用例：`单点打断直线保留原实体ID并支持撤销重做`、`两点打断圆替换为圆弧并支持撤销重做`、`修剪提交后随层实体保留段维持ByLayer并支持撤销重做`（补调 `target->setDocument(&doc)`） |
+| `YiCAD/src/model/edit/Modification.{h,cpp}` | 删除并移除空目录 `YiCAD/src/model/edit/` |
+| `YiCAD/CMakeLists.txt` | 移除 `src/model/edit` 注释、`yicad_collect_sources` 与 `target_include_directories` 条目；`algorithm/` 注释补充“曲线裁剪” |
+| `YiCAD/src/render/view/IDocumentView.h` | 更新文件头历史说明，移除 `Modification` 字样 |
+| `doc/LAYER_RESTRUCTURE_PLAN.md` | 更新 2.2 节目录树与历史演进说明 |
+| `AGENTS.md` | 移除 `model/` 说明中的 `editing,` 与 `` `edit/`, `` |
+| `doc/MODIFICATION_REMOVAL_PLAN.md` | 更新文首状态并回填本小节 |
+
+- 测试情况：`test_interaction` 共 407 例（45 个测试套），405 例通过，2 例因未设置 `YICAD_BENCHMARK_DIR` 跳过；其中 `ModifyFixture` 39/39 通过（较第 4 步新增 3 例）。
+- 验证结果：
+  - `python tools/check_layering.py`：通过（头文件无重名；`application/view/` 以外不包含 `application/view/`）。
+  - `git grep -n "Modification" YiCAD/src/ tests/`：仅命中无关项（`BlockEditTool::hasModifications`、`FileModificationTime`、`13-ai-assistant.md` 的 `ModificationExecutor`），无 `Modification` 类/头文件/注释残留。
+  - `git grep -n "REMOVED_ENTITY_COLOR" YiCAD/src/model/`：无匹配。
+  - `git grep -n "isTrimmable" YiCAD/ tests/`：无匹配。
+  - `Test-Path YiCAD/src/model/edit`：`False`。
+  - `Select-String -Path YiCAD/CMakeLists.txt -Pattern "src/model/edit"`：无匹配。
+  - `cmake --build --preset Release`：全量自动重配置并构建通过（无新增编译错误或警告）。
+  - `ctest --test-dir build/Release -C Release --output-on-failure`：首次运行中 7/8 通过（`test_math`、`test_geometry`、`test_graphics`、`test_persistence`、`test_render`、`test_render_vulkan`、`shader_toolchain`），仅新用例因缺少 `target->setDocument(&doc)` 失败；修复后重编 `test_interaction` 并重跑 `ctest -R test_interaction --output-on-failure` 通过（1/1，405/405 执行项通过，2 项基准跳过）。
 
 ### 8.6 第 6 步：翻译迁移与全链路验收
 - 状态：待实施

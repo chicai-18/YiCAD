@@ -8,12 +8,14 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <vector>
 
 #include "BaseExclusiveCommand.h"
 #include "CircleData.h"
 #include "CmdManager.h"
+#include "DmArc.h"
 #include "DmBlockReference.h"
 #include "DmCircle.h"
 #include "DmClipboard.h"
@@ -303,7 +305,7 @@ TEST_F(ModifyFixture, 修剪掉一条边界后它不再高亮)
     EXPECT_EQ(ui.lastHint(), QStringLiteral("Select entity to be cut"));
     EXPECT_FALSE(highlight().contains(other));
 
-    // 以水平线为界剪掉竖线的上半段：竖线就地修改（id 不变），Modification::trim 把它移出边界列表。
+    // 以水平线为界剪掉竖线的上半段：竖线就地修改（id 不变），ModifyTrimTool 把它移出边界列表。
     // 原先由修改命令清位，现在工具按边界列表重设高亮集
     click(0, 5);
     EXPECT_NEAR(std::max(vertical->getStartpoint().y, vertical->getEndpoint().y), 0.0, 1e-9);
@@ -668,8 +670,8 @@ TEST_F(ModifyFixture, 粘贴提交时只复制用到的图层并随撤销移除)
     DMCLIPBOARD->clear();
 }
 
-// 删除、移动、复制与剪切的提交把调用方收集的选中实体交给 Modification，操作后的选中状态由
-// 调用方处理（doc/SELECTION_SET_PLAN.md 第 1 步）；下面几例锁定提交后的选中状态与改前一致。
+// 删除、移动、复制与剪切由各自命令收集选中实体并直接提交事务或写入剪贴板，操作后的选中状态由
+// 命令负责（doc/SELECTION_SET_PLAN.md 第 1 步）；下面几例锁定提交后的选中状态与改前一致。
 // 与上一例相同，这里走了事务。
 
 TEST_F(ModifyFixture, 删除提交只删选中实体撤销后恢复为未选中)
@@ -1079,5 +1081,199 @@ TEST_F(ModifyFixture, 延伸提交就地更新几何并支持撤销重做)
     EXPECT_NEAR(target->getEndpoint().x, 5.0, 1e-9);
     doc.getCmdManager()->redo();
     EXPECT_NEAR(target->getEndpoint().x, 10.0, 1e-9);
+    endCommand();
+}
+
+TEST_F(ModifyFixture, 单点打断直线保留原实体ID并支持撤销重做)
+{
+    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    const DmId originalId = line->getId();
+
+    ASSERT_TRUE(start("ext.modify.cut"));
+    click(2, 0);
+    EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify cutting point"));
+    EXPECT_EQ(highlight().entities(), std::vector<DmEntity*>{line});
+
+    click(4, 0);
+    EXPECT_TRUE(bus.hasActiveCommand());
+    EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify entity to cut"));
+    EXPECT_TRUE(highlight().entities().empty());
+    ASSERT_EQ(doc.getEntityTable()->count(), 2);
+    EXPECT_EQ(doc.getEntityTable()->find(originalId), line);
+    EXPECT_FALSE(line->isErased());
+
+    DmLine* second = nullptr;
+    for (DmEntity* ent : *doc.getEntityTable())
+    {
+        if (ent && ent->getId() != originalId)
+        {
+            second = dynamic_cast<DmLine*>(ent);
+        }
+    }
+    ASSERT_NE(second, nullptr);
+    EXPECT_EQ(line->getStartpoint(), DmVector(0.0, 0.0));
+    EXPECT_EQ(line->getEndpoint(), DmVector(4.0, 0.0));
+    EXPECT_EQ(second->getStartpoint(), DmVector(4.0, 0.0));
+    EXPECT_EQ(second->getEndpoint(), DmVector(10.0, 0.0));
+
+    bool hasUndo = false;
+    std::string undoName;
+    bool hasRedo = false;
+    std::string redoName;
+    doc.getCmdManager()->getCmdData(hasUndo, undoName, hasRedo, redoName);
+    EXPECT_TRUE(hasUndo);
+    EXPECT_EQ(undoName, "cut entity");
+
+    doc.getCmdManager()->undo();
+    EXPECT_EQ(doc.getEntityTable()->count(), 1);
+    EXPECT_EQ(doc.getEntityTable()->find(originalId), line);
+    EXPECT_FALSE(line->isErased());
+    EXPECT_TRUE(second->isErased());
+    EXPECT_EQ(line->getStartpoint(), DmVector(0.0, 0.0));
+    EXPECT_EQ(line->getEndpoint(), DmVector(10.0, 0.0));
+
+    doc.getCmdManager()->redo();
+    EXPECT_EQ(doc.getEntityTable()->count(), 2);
+    EXPECT_FALSE(second->isErased());
+    EXPECT_EQ(line->getStartpoint(), DmVector(0.0, 0.0));
+    EXPECT_EQ(line->getEndpoint(), DmVector(4.0, 0.0));
+    EXPECT_EQ(second->getStartpoint(), DmVector(4.0, 0.0));
+    EXPECT_EQ(second->getEndpoint(), DmVector(10.0, 0.0));
+
+    endCommand();
+}
+
+TEST_F(ModifyFixture, 两点打断圆替换为圆弧并支持撤销重做)
+{
+    auto* circle = new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 10.0));
+    circle->calculateBorders();
+    ASSERT_TRUE(doc.getEntityTable()->add_direct(circle));
+    const DmId circleId = circle->getId();
+
+    ASSERT_TRUE(start("ext.modify.cut_2p"));
+    click(10, 0);
+    move(0, 10);
+    EXPECT_GT(previewCount(), 0);
+    EXPECT_TRUE(hidden().isHidden(*circle));
+
+    click(0, 10);
+    EXPECT_FALSE(bus.hasActiveCommand());
+    EXPECT_TRUE(hidden().hiddenEntities().empty());
+    EXPECT_TRUE(circle->isErased());
+    ASSERT_EQ(doc.getEntityTable()->count(), 1);
+
+    DmEntity* replaced = *doc.getEntityTable()->begin();
+    ASSERT_NE(replaced, nullptr);
+    EXPECT_NE(replaced->getId(), circleId);
+    EXPECT_EQ(replaced->getEntityType(), DM::EntityArc);
+    auto* arc = dynamic_cast<DmArc*>(replaced);
+    ASSERT_NE(arc, nullptr);
+    EXPECT_EQ(arc->getCenter(), DmVector(0.0, 0.0));
+    EXPECT_NEAR(arc->getRadius(), 10.0, 1e-9);
+    EXPECT_NEAR(arc->getAngleLength(), 1.5 * M_PI, 1e-9);
+    EXPECT_FALSE(arc->isPointOnEntity(DmVector(10.0 * std::cos(M_PI / 4.0), 10.0 * std::sin(M_PI / 4.0))));
+    EXPECT_TRUE(arc->isPointOnEntity(DmVector(-10.0, 0.0)));
+
+    bool hasUndo = false;
+    std::string undoName;
+    bool hasRedo = false;
+    std::string redoName;
+    doc.getCmdManager()->getCmdData(hasUndo, undoName, hasRedo, redoName);
+    EXPECT_TRUE(hasUndo);
+    EXPECT_EQ(undoName, "cut entity 2P");
+
+    doc.getCmdManager()->undo();
+    EXPECT_EQ(doc.getEntityTable()->count(), 1);
+    EXPECT_FALSE(circle->isErased());
+    EXPECT_EQ(doc.getEntityTable()->find(circleId), circle);
+    EXPECT_TRUE(arc->isErased());
+    EXPECT_NEAR(circle->getRadius(), 10.0, 1e-9);
+
+    doc.getCmdManager()->redo();
+    EXPECT_EQ(doc.getEntityTable()->count(), 1);
+    EXPECT_TRUE(circle->isErased());
+    EXPECT_FALSE(arc->isErased());
+    EXPECT_EQ(*doc.getEntityTable()->begin(), arc);
+}
+
+TEST_F(ModifyFixture, 修剪提交后随层实体保留段维持ByLayer并支持撤销重做)
+{
+    auto* colorLayer = new DmLayer();
+    colorLayer->setDocument(&doc);
+    colorLayer->setData(
+        DmLayerData(QStringLiteral("随层修剪"), DmPen(DmColor(255, 0, 0), DM::Width05, DmLineTypeTable::Continuous), false, false));
+    ASSERT_TRUE(doc.getLayerTable()->add_direct(colorLayer));
+
+    const DmPen byLayerPen(DmColor(DM::FlagByLayer), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer());
+    DmLine* target = addLine(DmVector(0.0, 0.0), DmVector(20.0, 0.0));
+    target->setDocument(&doc);
+    target->setLayer(colorLayer);
+    target->setPen(byLayerPen);
+    const DmId originalId = target->getId();
+
+    DmLine* b1 = addLine(DmVector(5.0, -10.0), DmVector(5.0, 10.0));
+    DmLine* b2 = addLine(DmVector(15.0, -10.0), DmVector(15.0, 10.0));
+
+    auto checkSegments = [&]() {
+        std::vector<DmLine*> segs;
+        for (DmEntity* ent : *doc.getEntityTable())
+        {
+            if (ent == b1 || ent == b2)
+            {
+                continue;
+            }
+            auto* seg = dynamic_cast<DmLine*>(ent);
+            ASSERT_NE(seg, nullptr);
+            EXPECT_EQ(seg->getLayer(false), colorLayer);
+            const DmPen pen = seg->getPen(false);
+            EXPECT_TRUE(pen.getColor().isByLayer());
+            EXPECT_EQ(pen.getWidth(), DM::WidthByLayer);
+            EXPECT_TRUE(DmLineTypeTable::isByLayer(pen.getLineType()));
+            segs.push_back(seg);
+        }
+        ASSERT_EQ(segs.size(), 2u);
+        std::sort(segs.begin(), segs.end(), [](const DmLine* a, const DmLine* b) {
+            return std::min(a->getStartpoint().x, a->getEndpoint().x) <
+                   std::min(b->getStartpoint().x, b->getEndpoint().x);
+        });
+        EXPECT_NEAR(std::min(segs[0]->getStartpoint().x, segs[0]->getEndpoint().x), 0.0, 1e-9);
+        EXPECT_NEAR(std::max(segs[0]->getStartpoint().x, segs[0]->getEndpoint().x), 5.0, 1e-9);
+        EXPECT_NEAR(std::min(segs[1]->getStartpoint().x, segs[1]->getEndpoint().x), 15.0, 1e-9);
+        EXPECT_NEAR(std::max(segs[1]->getStartpoint().x, segs[1]->getEndpoint().x), 20.0, 1e-9);
+    };
+
+    ASSERT_TRUE(start("ext.modify.trim"));
+    click(5, 6);
+    click(15, 6);
+    EXPECT_TRUE(highlight().contains(b1));
+    EXPECT_TRUE(highlight().contains(b2));
+    pressKey(Qt::Key_Enter);
+
+    click(10, 0);
+    ASSERT_EQ(doc.getEntityTable()->count(), 4);
+    EXPECT_EQ(doc.getEntityTable()->find(originalId), target);
+    checkSegments();
+
+    bool hasUndo = false;
+    std::string undoName;
+    bool hasRedo = false;
+    std::string redoName;
+    doc.getCmdManager()->getCmdData(hasUndo, undoName, hasRedo, redoName);
+    EXPECT_TRUE(hasUndo);
+    EXPECT_EQ(undoName, "Trim");
+
+    doc.getCmdManager()->undo();
+    EXPECT_EQ(doc.getEntityTable()->count(), 3);
+    EXPECT_NEAR(std::min(target->getStartpoint().x, target->getEndpoint().x), 0.0, 1e-9);
+    EXPECT_NEAR(std::max(target->getStartpoint().x, target->getEndpoint().x), 20.0, 1e-9);
+    EXPECT_EQ(target->getLayer(false), colorLayer);
+    EXPECT_TRUE(target->getPen(false).getColor().isByLayer());
+    EXPECT_EQ(target->getPen(false).getWidth(), DM::WidthByLayer);
+    EXPECT_TRUE(DmLineTypeTable::isByLayer(target->getPen(false).getLineType()));
+
+    doc.getCmdManager()->redo();
+    ASSERT_EQ(doc.getEntityTable()->count(), 4);
+    checkSegments();
+
     endCommand();
 }

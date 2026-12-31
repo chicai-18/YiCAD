@@ -24,7 +24,6 @@
 #include "DmLayerTable.h"
 #include "DmLine.h"
 #include "EntityTable.h"
-#include "Modification.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
 
@@ -169,8 +168,11 @@ TEST_F(SelectionSetFixture, 被撤销修改的实体仍然选中)
     DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
     selection.add(line);
 
-    Modification modification(&doc);
-    modification.move({line}, DmVector(5.0, 0.0));
+    Transaction t("Move", &doc);
+    t.start();
+    doc.getEntityTable()->startModify(line);
+    line->move(DmVector(5.0, 0.0));
+    t.commit();
     ASSERT_EQ(line->getStartpoint(), DmVector(5.0, 0.0));
     EXPECT_TRUE(selection.contains(line));
 

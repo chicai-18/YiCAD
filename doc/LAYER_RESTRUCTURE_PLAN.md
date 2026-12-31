@@ -117,8 +117,7 @@ YiCAD/src/
 │  ├─ entity_data/      实体数据结构（dimension/、text/）
 │  ├─ table/            符号表、实体表、空间索引
 │  ├─ history/          撤销重做
-│  ├─ edit/             Modification
-│  ├─ algorithm/        求交、面积、闭合区域、三角剖分
+│  ├─ algorithm/        求交、面积、闭合区域、三角剖分、曲线裁剪
 │  └─ io/               原生格式与格式注册表（meta/）
 ├─ render/              YiCadRender
 │  ├─ painter/          绘制抽象
@@ -145,7 +144,7 @@ YiCAD/src/
 
 本方案结束时 `Selection` 在 `model/edit/`（D2）。2026-09-27 按 `SELECTION_SET_PLAN.md` 把它连同选中状态并入
 `application/` 的 `SelectionSet`，并新增 `AppDocument`、`ISelectionSource`；同日按 `HIGHLIGHT_SET_PLAN.md` 把实体上的
-临时高亮移到 `application/` 的 `HighlightSet`，并新增 `IHighlightSource`。上面的目录已按此更新。
+临时高亮移到 `application/` 的 `HighlightSet`，并新增 `IHighlightSource`。2026-12-31 按 `MODIFICATION_REMOVAL_PLAN.md` 将 `Modification` 拆解至实体多态原语、`model/algorithm/CurveTrim`、`DmClipboard`、`application/EditTool` 与各修改/编辑扩展并删除 `model/edit/` 目录。上面的目录已按此更新。
 
 ### 2.3 文件去向
 
