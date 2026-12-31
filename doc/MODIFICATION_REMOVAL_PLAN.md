@@ -3,7 +3,7 @@
 本文档给出把 `YiCAD/src/model/edit/Modification.{h,cpp}` 彻底拆解并删除 `YiCAD/src/model/edit/` 目录的分步执行方案。它承接分层重组方案（`LAYER_RESTRUCTURE_PLAN.md`）、选择集方案（`SELECTION_SET_PLAN.md`，已把 `Selection` 移出 `model/edit/` 并去掉 `Modification` 对选中状态的读写）与高亮集方案（`HIGHLIGHT_SET_PLAN.md`），消除 Model 层最后一份遗留的“编辑大杂烩”。
 
 > 本方案于 2026-12-31 提出，文中的行号与现状统计基于提交 `1db5714` 实测。
-> 状态：第 0、1 步已完成（2026-12-31），第 2 至 6 步待分会话按序实施。
+> 状态：第 0、1、2 步已完成（2026-12-31），第 3 至 6 步待分会话按序实施。
 >
 > **给后续执行会话的约定**：每个执行会话看不到前序对话记录，**本文件是唯一权威上下文**。每次会话默认只实施用户指定的阶段（未指定时取第 8 节中下一个未完成阶段），严格遵守第 3 节接口契约与第 6 节已定决策（D1–D8），不得擅自把纯几何原语挪进扩展、不得跳过测试或跳过验证。每步完成后独立提交，并回填第 8 节对应小节（完成日期、基线与提交号、执行时定下的细节、改动清单、测试与验证结果），供下一个会话接力。
 
@@ -522,7 +522,33 @@ cmake --install build/Release --config Release
   - `ctest --test-dir build/Release -C Release --output-on-failure`：其余 7 个测试集（`test_math`、`test_graphics`、`test_persistence`、`test_interaction`、`test_render`、`test_render_vulkan`、`shader_toolchain`）均通过；`test_geometry` 在修正 `DmPolyline::getLength()` 跨 0° 测试断言后重跑通过（60/60）。
 
 ### 8.2 第 2 步：Model 纯裁剪算法与剪贴板接口
-- 状态：待实施
+
+- 完成日期：2026-12-31
+- 基线与提交号：基线 `1366eb5`，本提交
+- 方案未写、执行时定下的细节：
+  1. `DmDocument::getUnit()` 与 `DmDocument::getVariableInt()` 底层 `DmVariableDict::getInt()` 本身已是 `const`，本次一并补齐 `const` 限定，使 `DmClipboard::copyFrom(const DmDocument*, ...)` 可直接调用 `source->getUnit()`，无需 `const_cast`。
+  2. `CurveTrim::trim()` 对 `sol.distinct()` 经 `KDTree` 重排后开曲线两端点可能落在前两位、导致首次 `splitBetween(intersectPts[0], intersectPts[1], ...)` 失败的情况增加回退：向后寻找首个可用内点 `splitAt` 起切，再对其余交点继续细切。
+  3. `CurveTrim.h` 直接包含 `"DmEntity.h"` 与 `"DmVector.h"`，确保 `CurveTrimResult` 中的 `std::unique_ptr<DmEntity>` 在所有调用处拥有完整类型定义。
+  4. `CurveTrim::trim()` 与 `CurveTrim::breakBetween()` 均未设置 `REMOVED_ENTITY_COLOR`，也未调用 `getPen(true)`；子段画笔与图层由第 1 步各曲线实体 `applySplitSegmentAttributes()` 自动继承 `getPen(false)` / `getLayer(false)`，从根源上保留 `ByLayer` / `ByBlock`。
+  5. 编写单元测试时确认 `DmLayer` 锁定/冻结 API 为 `lock(bool)` / `freeze(bool)`，非 `setLocked` / `setFrozen`。
+- 改动文件表：
+
+| 位置 | 改法 |
+|------|------|
+| `YiCAD/src/model/algorithm/CurveTrim.{h,cpp}` | 新增 `CurveTrimResult` 与无状态 `CurveTrim::trim` / `CurveTrim::breakBetween`（含匿名命名空间 `getIntersectionOfContainer`、端点回退、容器边界与未删侧完整保留、无预览灰、无事务） |
+| `YiCAD/src/model/document/DmDocument.{h,cpp}` | 为 `getUnit()` 与 `getVariableInt()` 补齐 `const` 限定 |
+| `YiCAD/src/model/document/DmClipboard.{h,cpp}` | 新增 `copyFrom(const DmDocument*, const std::vector<DmEntity*>&, const DmVector&)`（清空剪贴板、同步单位、忽略空指针、按 `-ref` 平移克隆放入剪贴板，不改动来源文档） |
+| `YiCAD/src/model/algorithm/Information.{h,cpp}` | 删除无调用者的两个 `isTrimmable` 重载，并同步清理过时注释描述 |
+| `tests/geometry/test_geometry_curve_split.cpp` | 新增 `CurveTrimTest` 5 个用例，覆盖单/多交点修剪、未删侧完整保留、端点回退、容器边界与目标自身/空指针忽略、`ByLayer` 保留与显式颜色不上预览灰、锁定/冻结/隐藏/无效输入拒绝并清空输出、开曲线及闭合圆/椭圆/样条两点打断 |
+| `tests/geometry/test_geometry_document_transfer.cpp` | 移除 `#include "Modification.h"`，改用 `DMCLIPBOARD->copyFrom(...)`，新增 `DmClipboardCopyFrom同步单位并按参考点平移且不修改来源` 用例 |
+
+- 测试情况：`test_geometry` 共 66 例全部通过（8 个测试套，较第 1 步新增 6 例，另有 1 个原有 `DISABLED_` 用例）。
+- 验证结果：
+  - `python tools/check_layering.py`：通过（头文件无重名；`application/view/` 以外不包含 `application/view/`）。
+  - `git grep -n "isTrimmable" YiCAD/ tests/`：无匹配。
+  - `git grep -n "REMOVED_ENTITY_COLOR" YiCAD/src/model/algorithm/`：无匹配。
+  - `cmake --build --preset Release`：全量构建通过（`CONFIGURE_DEPENDS` 自动收集 `CurveTrim.{h,cpp}`，未修改 `Modification.{h,cpp}`、`extensions/`、`EditTool`、`YiCAD/CMakeLists.txt` 或 `.ts`）。
+  - `ctest --test-dir build/Release -C Release --output-on-failure`：8/8 全部通过（`test_math`、`test_geometry`、`test_graphics`、`test_persistence`、`test_interaction`、`test_render`、`test_render_vulkan`、`shader_toolchain`）。
 
 ### 8.3 第 3 步：迁移 `EditTool` 与 `EditCopyCommand`
 - 状态：待实施

@@ -389,7 +389,7 @@ QString DmDocument::getVariableString(const QString& key, const QString& def)
     return m_variableDict.getString(key, def);
 }
 
-int DmDocument::getVariableInt(const QString& key, int def)
+int DmDocument::getVariableInt(const QString& key, int def) const
 {
     return m_variableDict.getInt(key, def);
 }
@@ -429,7 +429,7 @@ void DmDocument::setUnit(DM::Unit u)
 }
 
 // Gets the unit of this document
-DM::Unit DmDocument::getUnit()
+DM::Unit DmDocument::getUnit() const
 {
     return (DM::Unit)getVariableInt("$INSUNITS", 0);
 }

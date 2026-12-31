@@ -26,8 +26,10 @@
 #define DMCLIPBOARD_H
 
 #include <memory>
+#include <vector>
 
 #include "DmDocument.h"
+#include "DmVector.h"
 
 #define DMCLIPBOARD DmClipboard::instance()
 
@@ -55,6 +57,15 @@ public:
     ///          剪贴板文档里的，没有的复制一份进来
     /// @param e 实体指针
     void addEntity(DmEntity* e);
+
+    /// @brief 清空剪贴板，同步来源文档单位，并将指定实体按 -ref 平移克隆后放入剪贴板
+    /// @param source 来源文档；为空时剪贴板单位设为 DM::None
+    /// @param ents 待复制的实体列表（忽略空指针元素）
+    /// @param ref 参考点，每个副本平移 -ref
+    /// @details 纯数据操作：不涉及事务，也不修改或删除来源文档中的实体
+    void copyFrom(const DmDocument* source,
+                  const std::vector<DmEntity*>& ents,
+                  const DmVector& ref);
 
     /// @brief 获取剪贴板中实体数量
     /// @return 实体数量

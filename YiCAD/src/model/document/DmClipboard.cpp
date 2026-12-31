@@ -61,6 +61,26 @@ void DmClipboard::addEntity(DmEntity* e)
     }
 }
 
+void DmClipboard::copyFrom(const DmDocument* source,
+                           const std::vector<DmEntity*>& ents,
+                           const DmVector& ref)
+{
+    clear();
+    m_pDocument->setUnit(source ? source->getUnit() : DM::None);
+    for (DmEntity* e : ents)
+    {
+        if (!e)
+        {
+            continue;
+        }
+        if (DmEntity* c = e->clone())
+        {
+            c->move(-ref);
+            addEntity(c);
+        }
+    }
+}
+
 unsigned DmClipboard::count()
 {
     return m_pDocument->getEntityTable()->count();

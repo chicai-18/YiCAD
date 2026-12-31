@@ -233,7 +233,7 @@ public:
 
     DmVector getVariableVector(const QString& key, const DmVector& def);
     QString getVariableString(const QString& key, const QString& def);
-    int getVariableInt(const QString& key, int def);
+    int getVariableInt(const QString& key, int def) const;
     double getVariableDouble(const QString& key, double def);
 
     void removeVariable(const QString& key);
@@ -252,7 +252,7 @@ public:
 
     /// @brief 获取图纸单位
     /// @return 单位类型
-    DM::Unit getUnit();
+    DM::Unit getUnit() const;
 
     /// @brief 判断网格是否开启
     /// @return 如果网格开启则返回true

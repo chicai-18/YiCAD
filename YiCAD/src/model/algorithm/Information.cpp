@@ -16,7 +16,7 @@
  */
 
 /// @file Information.cpp
-/// @brief 实体信息查询类的实现，包含交点计算、可修剪判断等功能
+/// @brief 实体信息查询类的实现，包含交点计算等功能
 
 #include "Information.h"
 
@@ -82,90 +82,6 @@ bool Information::isDimension(DM::EntityType type)
 	case DM::EntityDimAngular:
 		return true;
 	default:
-		return false;
-	}
-}
-
-/// @brief 判断单个实体是否可修剪
-/// @details 实体必须在文档、多段线或块中才可修剪
-/// @param e 实体指针
-/// @return true 可修剪，false 不可修剪
-bool Information::isTrimmable(DmEntity* e)
-{
-	if (e)
-	{
-		if (e->getParent())
-		{
-			switch (e->getParent()->getEntityType())
-			{
-			case DM::EntityPolyline:
-			case DM::EntityContainer:
-			case DM::EntityBlock:
-				return true;
-			default:
-				return false;
-			}
-		}
-		else
-		{
-			return false;
-		}
-	}
-	else
-	{
-		return false;
-	}
-}
-
-/// @brief 判断两个实体是否可互相修剪
-/// @details 两个实体必须在同一文档、同一多段线或同一块中
-/// @param e1 实体1指针
-/// @param e2 实体2指针
-/// @return true 可互相修剪，false 不可
-bool Information::isTrimmable(DmEntity* e1, DmEntity* e2)
-{
-	if (e1 && e2)
-	{
-		if (e1->getParent() && e2->getParent())
-		{
-			if (e1->getParent()->getEntityType() == DM::EntityPolyline &&
-				e2->getParent()->getEntityType() == DM::EntityPolyline &&
-				e1->getParent() == e2->getParent())
-			{
-				// TODO : polyline不能外部遍历实体
-				//// in the same polyline
-				//DmPolyline* pl = static_cast<DmPolyline*>(e1->getParent());
-				//int idx1 = pl->findEntity(e1);
-				//int idx2 = pl->findEntity(e2);
-				//if (abs(idx1 - idx2) == 1 || abs(idx1 - idx2) == int(pl->count() - 1))
-				//{
-				//	return true;
-				//}
-				//else
-				//{
-				//	return false;
-				//}
-				return false;
-			}
-			else if ((e1->getParent()->getEntityType() == DM::EntityContainer  ||
-				e1->getParent()->getEntityType() == DM::EntityBlock) &&
-				(e2->getParent()->getEntityType() == DM::EntityContainer ||
-					e2->getParent()->getEntityType() == DM::EntityBlock))
-			{
-				return true;
-			}
-			else
-			{
-				return false;
-			}
-		}
-		else
-		{
-			return (e1->getParent() == e2->getParent());
-		}
-	}
-	else
-	{
 		return false;
 	}
 }

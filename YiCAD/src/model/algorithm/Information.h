@@ -16,7 +16,7 @@
  */
 
 /// @file Information.h
-/// @brief 实体信息查询类，提供交点计算、可修剪判断、维度判断等功能
+/// @brief 实体信息查询类，提供交点计算、维度判断等功能
 
 #ifndef INFORMATION_H
 #define INFORMATION_H
@@ -33,7 +33,7 @@ class DmCircle;
 class DmLine;
 
 /// @brief 实体信息查询类
-/// @details 提供交点计算、可修剪判断、维度实体判断等功能
+/// @details 提供交点计算、维度实体判断等功能
 class Information
 {
 public:
@@ -45,17 +45,6 @@ public:
 	/// @param type 实体类型
 	/// @return true 是标注实体，false 不是
 	static bool isDimension(DM::EntityType type);
-
-	/// @brief 判断单个实体是否可修剪
-	/// @param e 实体指针
-	/// @return true 可修剪，false 不可修剪
-	static bool isTrimmable(DmEntity* e);
-
-	/// @brief 判断两个实体是否可互相修剪
-	/// @param e1 实体1指针
-	/// @param e2 实体2指针
-	/// @return true 可互相修剪，false 不可
-	static bool isTrimmable(DmEntity* e1, DmEntity* e2);
 
 	/// @brief 计算两实体的交点
 	/// @details 支持直线、圆、多段线、圆弧、椭圆、椭圆弧、过点样条

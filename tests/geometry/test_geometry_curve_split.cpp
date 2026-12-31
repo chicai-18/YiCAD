@@ -9,10 +9,12 @@
 
 #include "ArcData.h"
 #include "CircleData.h"
+#include "CurveTrim.h"
 #include "DmArc.h"
 #include "DmCircle.h"
 #include "DmDocument.h"
 #include "DmEllipse.h"
+#include "DmEntityContainer.h"
 #include "DmLayer.h"
 #include "DmLine.h"
 #include "DmLineTypeTable.h"
@@ -659,4 +661,331 @@ TEST(CurveSplitTest, 六种曲线copyGeometryFrom更新几何与包围盒并拒�
     EXPECT_FALSE(dstEllipse->copyGeometryFrom(srcCircle));
     EXPECT_FALSE(dstPoly->copyGeometryFrom(srcLine));
     EXPECT_FALSE(dstSpline->copyGeometryFrom(srcLine));
+}
+
+TEST(CurveTrimTest, 单交点与多交点修剪保持未删侧完整并处理端点回退)
+{
+    // 1. 单交点修剪直线
+    DmLine singleTarget(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine singleCut(DmVector(4.0, -5.0), DmVector(4.0, 5.0));
+    std::vector<DmEntity*> singleBounds{ &singleCut };
+    CurveTrimResult result;
+    ASSERT_TRUE(CurveTrim::trim(singleBounds, &singleTarget, DmVector(2.0, 0.0), result));
+    ASSERT_NE(result.removed, nullptr);
+    ASSERT_EQ(result.remaining.size(), 1u);
+    expectPointNear(result.removed->getStartpoint(), DmVector(0.0, 0.0));
+    expectPointNear(result.removed->getEndpoint(), DmVector(4.0, 0.0));
+    expectPointNear(result.remaining[0]->getStartpoint(), DmVector(4.0, 0.0));
+    expectPointNear(result.remaining[0]->getEndpoint(), DmVector(10.0, 0.0));
+
+    // 2. 多交点修剪直线：拾取 (3.5, 0)，未删侧 [5, 10] 不被 x=8 切碎
+    DmLine multiTarget(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine b2(DmVector(2.0, -5.0), DmVector(2.0, 5.0));
+    DmLine b5(DmVector(5.0, -5.0), DmVector(5.0, 5.0));
+    DmLine b8(DmVector(8.0, -5.0), DmVector(8.0, 5.0));
+    std::vector<DmEntity*> multiBounds{ &b2, &b5, &b8 };
+    ASSERT_TRUE(CurveTrim::trim(multiBounds, &multiTarget, DmVector(3.5, 0.0), result));
+    ASSERT_NE(result.removed, nullptr);
+    ASSERT_EQ(result.remaining.size(), 2u);
+    expectPointNear(result.removed->getStartpoint(), DmVector(2.0, 0.0));
+    expectPointNear(result.removed->getEndpoint(), DmVector(5.0, 0.0));
+    EXPECT_NEAR(result.removed->getLength() + sumSegmentLength(result.remaining),
+                multiTarget.getLength(), 1e-6);
+    bool foundLeft = false;
+    bool foundRightWhole = false;
+    for (const auto& seg : result.remaining)
+    {
+        if (seg->getStartpoint().distanceTo(DmVector(0.0, 0.0)) < 1e-4 &&
+            seg->getEndpoint().distanceTo(DmVector(2.0, 0.0)) < 1e-4)
+        {
+            foundLeft = true;
+        }
+        if (seg->getStartpoint().distanceTo(DmVector(5.0, 0.0)) < 1e-4 &&
+            seg->getEndpoint().distanceTo(DmVector(10.0, 0.0)) < 1e-4)
+        {
+            foundRightWhole = true;
+        }
+    }
+    EXPECT_TRUE(foundLeft);
+    EXPECT_TRUE(foundRightWhole);
+
+    // 3. 多交点修剪圆：3 个交点，未删侧保持为 1 段完整圆弧
+    DmCircle circle(nullptr, CircleData(DmVector(0.0, 0.0), 10.0));
+    circle.calculateBorders();
+    DmLine ray0(DmVector(0.0, 0.0), DmVector(15.0, 0.0));
+    DmLine ray90(DmVector(0.0, 0.0), DmVector(0.0, 15.0));
+    DmLine ray180(DmVector(0.0, 0.0), DmVector(-15.0, 0.0));
+    std::vector<DmEntity*> circleBounds{ &ray0, &ray90, &ray180 };
+    const DmVector pickArc(10.0 * std::cos(kPi / 4.0), 10.0 * std::sin(kPi / 4.0));
+    ASSERT_TRUE(CurveTrim::trim(circleBounds, &circle, pickArc, result));
+    ASSERT_NE(result.removed, nullptr);
+    ASSERT_EQ(result.remaining.size(), 1u);
+    EXPECT_EQ(result.removed->getEntityType(), DM::EntityArc);
+    EXPECT_EQ(result.remaining[0]->getEntityType(), DM::EntityArc);
+    EXPECT_NEAR(result.removed->getLength() + result.remaining[0]->getLength(),
+                circle.getLength(), 1e-4);
+
+    // 4. 边界同时含目标起终点与 1 个内部交点：验证回退逻辑不受 distinct() 排序影响
+    DmLine end0(DmVector(0.0, -5.0), DmVector(0.0, 5.0));
+    DmLine end10(DmVector(10.0, -5.0), DmVector(10.0, 5.0));
+    DmLine mid5(DmVector(5.0, -5.0), DmVector(5.0, 5.0));
+    std::vector<DmEntity*> endpointBounds{ &end0, &end10, &mid5 };
+    ASSERT_TRUE(CurveTrim::trim(endpointBounds, &multiTarget, DmVector(2.5, 0.0), result));
+    ASSERT_NE(result.removed, nullptr);
+    ASSERT_EQ(result.remaining.size(), 1u);
+    expectPointNear(result.removed->getStartpoint(), DmVector(0.0, 0.0));
+    expectPointNear(result.removed->getEndpoint(), DmVector(5.0, 0.0));
+    expectPointNear(result.remaining[0]->getStartpoint(), DmVector(5.0, 0.0));
+    expectPointNear(result.remaining[0]->getEndpoint(), DmVector(10.0, 0.0));
+}
+
+TEST(CurveTrimTest, 容器边界及边界列表含目标自身与空指针)
+{
+    DmLine target(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmEntityContainer container(nullptr, true);
+    container.addEntity(new DmLine(DmVector(3.0, -5.0), DmVector(3.0, 5.0)));
+    container.addEntity(new DmLine(DmVector(7.0, -5.0), DmVector(7.0, 5.0)));
+
+    std::vector<DmEntity*> boundaries{ nullptr, &target, &container };
+    CurveTrimResult result;
+    ASSERT_TRUE(CurveTrim::trim(boundaries, &target, DmVector(5.0, 0.0), result));
+    ASSERT_NE(result.removed, nullptr);
+    ASSERT_EQ(result.remaining.size(), 2u);
+    expectPointNear(result.removed->getStartpoint(), DmVector(3.0, 0.0));
+    expectPointNear(result.removed->getEndpoint(), DmVector(7.0, 0.0));
+    EXPECT_NEAR(result.removed->getLength() + sumSegmentLength(result.remaining),
+                target.getLength(), 1e-6);
+}
+
+TEST(CurveTrimTest, 修剪保留随层画笔与显式颜色且不上预览灰)
+{
+    DmDocument doc;
+    doc.initDoc();
+
+    // 随层画笔保留 ByLayer（修复旧 tryTrim 展开 ByLayer 的缺陷）
+    DmLine byLayerLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLayer* layer = attachCustomByLayerStyle(doc, byLayerLine, QStringLiteral("TrimByLayer"));
+    ASSERT_NE(layer, nullptr);
+    DmLine cutter(DmVector(5.0, -5.0), DmVector(5.0, 5.0));
+    std::vector<DmEntity*> bounds{ &cutter };
+    CurveTrimResult result;
+    ASSERT_TRUE(CurveTrim::trim(bounds, &byLayerLine, DmVector(2.0, 0.0), result));
+    ASSERT_NE(result.removed, nullptr);
+    ASSERT_EQ(result.remaining.size(), 1u);
+    expectInheritedByLayerAttributes(result.remaining, layer);
+    EXPECT_EQ(result.removed->getLayer(false), layer);
+    EXPECT_TRUE(result.removed->getPen(false).getColor().isByLayer());
+    EXPECT_EQ(result.removed->getPen(false).getWidth(), DM::WidthByLayer);
+    EXPECT_TRUE(DmLineTypeTable::isByLayer(result.removed->getPen(false).getLineType()));
+
+    // 显式颜色不被改成预览灰 (70, 70, 70)
+    DmLine coloredLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    coloredLine.setPen(DmPen(DmColor(200, 10, 20), DM::Width05, DmLineTypeTable::Continuous));
+    ASSERT_TRUE(CurveTrim::trim(bounds, &coloredLine, DmVector(2.0, 0.0), result));
+    ASSERT_NE(result.removed, nullptr);
+    EXPECT_EQ(result.removed->getPen(false).getColor().red(), 200);
+    EXPECT_EQ(result.removed->getPen(false).getColor().green(), 10);
+    EXPECT_EQ(result.removed->getPen(false).getColor().blue(), 20);
+}
+
+TEST(CurveTrimTest, 修剪拒绝锁定隐藏冻结及无效输入并清空输出)
+{
+    auto resetDirtyResult = [](CurveTrimResult& res) {
+        res.remaining.clear();
+        res.remaining.push_back(std::make_unique<DmLine>(DmVector(1.0, 1.0), DmVector(2.0, 2.0)));
+        res.removed = std::make_unique<DmLine>(DmVector(3.0, 3.0), DmVector(4.0, 4.0));
+    };
+
+    DmDocument doc;
+    doc.initDoc();
+    auto* stateLayer = new DmLayer();
+    stateLayer->setDocument(&doc);
+    stateLayer->setData(DmLayerData(
+        QStringLiteral("TrimStateLayer"),
+        DmPen(DmColor(255, 255, 255), DM::Width05, DmLineTypeTable::Continuous),
+        false, false));
+    ASSERT_TRUE(doc.getLayerTable()->add_direct(stateLayer));
+
+    DmLine target(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    target.setLayer(stateLayer);
+    DmLine cutter(DmVector(5.0, -5.0), DmVector(5.0, 5.0));
+    DmLine disjoint(DmVector(20.0, -5.0), DmVector(20.0, 5.0));
+    std::vector<DmEntity*> bounds{ &cutter };
+    std::vector<DmEntity*> disjointBounds{ &disjoint };
+    CurveTrimResult result;
+
+    // 锁定图层
+    stateLayer->lock(true);
+    resetDirtyResult(result);
+    EXPECT_FALSE(CurveTrim::trim(bounds, &target, DmVector(2.0, 0.0), result));
+    EXPECT_TRUE(result.remaining.empty());
+    EXPECT_EQ(result.removed, nullptr);
+    stateLayer->lock(false);
+
+    // 冻结图层
+    stateLayer->freeze(true);
+    resetDirtyResult(result);
+    EXPECT_FALSE(CurveTrim::trim(bounds, &target, DmVector(2.0, 0.0), result));
+    EXPECT_TRUE(result.remaining.empty());
+    EXPECT_EQ(result.removed, nullptr);
+    stateLayer->freeze(false);
+
+    // 隐藏实体
+    target.setVisible(false);
+    resetDirtyResult(result);
+    EXPECT_FALSE(CurveTrim::trim(bounds, &target, DmVector(2.0, 0.0), result));
+    EXPECT_TRUE(result.remaining.empty());
+    EXPECT_EQ(result.removed, nullptr);
+    target.setVisible(true);
+
+    // 不可打断实体
+    DmPoint point(nullptr, PointData(DmVector(5.0, 0.0)));
+    resetDirtyResult(result);
+    EXPECT_FALSE(CurveTrim::trim(bounds, &point, DmVector(5.0, 0.0), result));
+    EXPECT_TRUE(result.remaining.empty());
+    EXPECT_EQ(result.removed, nullptr);
+
+    // 无交点
+    resetDirtyResult(result);
+    EXPECT_FALSE(CurveTrim::trim(disjointBounds, &target, DmVector(2.0, 0.0), result));
+    EXPECT_TRUE(result.remaining.empty());
+    EXPECT_EQ(result.removed, nullptr);
+
+    // 无效拾取点
+    resetDirtyResult(result);
+    EXPECT_FALSE(CurveTrim::trim(bounds, &target, DmVector(false), result));
+    EXPECT_TRUE(result.remaining.empty());
+    EXPECT_EQ(result.removed, nullptr);
+}
+
+TEST(CurveTrimTest, 两点打断支持开曲线与闭合曲线并保留原画笔)
+{
+    DmDocument doc;
+    doc.initDoc();
+
+    // 1. 开直线正序/反序两内点打断 -> 2 段保留 + 1 段移除
+    DmLine line(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLayer* layer = attachCustomByLayerStyle(doc, line, QStringLiteral("BreakByLayer"));
+    ASSERT_NE(layer, nullptr);
+    CurveTrimResult result;
+    ASSERT_TRUE(CurveTrim::breakBetween(&line, DmVector(3.0, 0.0), DmVector(7.0, 0.0), result));
+    ASSERT_NE(result.removed, nullptr);
+    ASSERT_EQ(result.remaining.size(), 2u);
+    expectPointNear(result.removed->getStartpoint(), DmVector(3.0, 0.0));
+    expectPointNear(result.removed->getEndpoint(), DmVector(7.0, 0.0));
+    expectInheritedByLayerAttributes(result.remaining, layer);
+    EXPECT_TRUE(result.removed->getPen(false).getColor().isByLayer());
+
+    ASSERT_TRUE(CurveTrim::breakBetween(&line, DmVector(7.0, 0.0), DmVector(3.0, 0.0), result));
+    ASSERT_NE(result.removed, nullptr);
+    ASSERT_EQ(result.remaining.size(), 2u);
+    EXPECT_NEAR(result.removed->getLength(), 4.0, 1e-6);
+    EXPECT_NEAR(sumSegmentLength(result.remaining), 6.0, 1e-6);
+
+    // 端点 + 内点打断 -> 1 段保留 + 1 段移除
+    ASSERT_TRUE(CurveTrim::breakBetween(&line, DmVector(0.0, 0.0), DmVector(4.0, 0.0), result));
+    ASSERT_NE(result.removed, nullptr);
+    ASSERT_EQ(result.remaining.size(), 1u);
+    expectPointNear(result.removed->getStartpoint(), DmVector(0.0, 0.0));
+    expectPointNear(result.removed->getEndpoint(), DmVector(4.0, 0.0));
+    expectPointNear(result.remaining[0]->getStartpoint(), DmVector(4.0, 0.0));
+    expectPointNear(result.remaining[0]->getEndpoint(), DmVector(10.0, 0.0));
+
+    // 显式颜色 removed 不改为预览灰
+    DmLine colored(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    colored.setPen(DmPen(DmColor(10, 200, 30), DM::Width05, DmLineTypeTable::Continuous));
+    ASSERT_TRUE(CurveTrim::breakBetween(&colored, DmVector(2.0, 0.0), DmVector(6.0, 0.0), result));
+    ASSERT_NE(result.removed, nullptr);
+    EXPECT_EQ(result.removed->getPen(false).getColor().red(), 10);
+    EXPECT_EQ(result.removed->getPen(false).getColor().green(), 200);
+    EXPECT_EQ(result.removed->getPen(false).getColor().blue(), 30);
+
+    // 2. 闭合圆 -> removed 为 first->second，remaining[0] 为补弧，均为 DmArc
+    DmCircle circle(nullptr, CircleData(DmVector(0.0, 0.0), 10.0));
+    circle.calculateBorders();
+    const DmVector c1(10.0, 0.0);
+    const DmVector c2(0.0, 10.0);
+    ASSERT_TRUE(CurveTrim::breakBetween(&circle, c1, c2, result));
+    ASSERT_NE(result.removed, nullptr);
+    ASSERT_EQ(result.remaining.size(), 1u);
+    EXPECT_EQ(result.removed->getEntityType(), DM::EntityArc);
+    EXPECT_EQ(result.remaining[0]->getEntityType(), DM::EntityArc);
+    expectPointNear(result.removed->getStartpoint(), c1);
+    expectPointNear(result.removed->getEndpoint(), c2);
+    expectPointNear(result.remaining[0]->getStartpoint(), c2);
+    expectPointNear(result.remaining[0]->getEndpoint(), c1);
+
+    // 3. 闭合椭圆 -> removed 为 first->second，remaining[0] 为补段
+    auto closedEllipse = makeEllipse(DmVector(0.0, 0.0), DmVector(10.0, 0.0), 0.5, true);
+    const DmVector e1 = closedEllipse->getEllipsePoint(0.0);
+    const DmVector e2 = closedEllipse->getEllipsePoint(kPi / 2.0);
+    ASSERT_TRUE(CurveTrim::breakBetween(closedEllipse.get(), e1, e2, result));
+    ASSERT_NE(result.removed, nullptr);
+    ASSERT_EQ(result.remaining.size(), 1u);
+    expectPointNear(result.removed->getStartpoint(), e1);
+    expectPointNear(result.removed->getEndpoint(), e2);
+    expectPointNear(result.remaining[0]->getStartpoint(), e2);
+    expectPointNear(result.remaining[0]->getEndpoint(), e1);
+
+    // 4. 闭合样条 -> removed 与 remaining[0] 符合 splitBetween 约定顺序
+    auto closedSpline = makeCubicSpline(
+        { DmVector(0.0, 0.0), DmVector(10.0, 0.0), DmVector(10.0, 10.0), DmVector(0.0, 10.0) }, true);
+    ASSERT_TRUE(closedSpline->isValid());
+    double t1 = 0.0;
+    double t2 = 0.0;
+    closedSpline->getDomainOfDefinition(t1, t2);
+    const DmVector s1 = closedSpline->evaluate(t1 + (t2 - t1) * 0.2);
+    const DmVector s2 = closedSpline->evaluate(t1 + (t2 - t1) * 0.6);
+    std::vector<std::unique_ptr<DmEntity>> rawPieces;
+    ASSERT_TRUE(closedSpline->splitBetween(s1, s2, rawPieces));
+    ASSERT_EQ(rawPieces.size(), 2u);
+    ASSERT_TRUE(CurveTrim::breakBetween(closedSpline.get(), s1, s2, result));
+    ASSERT_NE(result.removed, nullptr);
+    ASSERT_EQ(result.remaining.size(), 1u);
+    expectPointNear(result.removed->getStartpoint(), rawPieces[0]->getStartpoint());
+    expectPointNear(result.removed->getEndpoint(), rawPieces[0]->getEndpoint());
+    expectPointNear(result.remaining[0]->getStartpoint(), rawPieces[1]->getStartpoint());
+    expectPointNear(result.remaining[0]->getEndpoint(), rawPieces[1]->getEndpoint());
+
+    // 5. 拒绝锁定、隐藏、非曲线、无效点、两点重合与离曲线点并清空输出
+    auto resetDirtyResult = [](CurveTrimResult& res) {
+        res.remaining.clear();
+        res.remaining.push_back(std::make_unique<DmLine>(DmVector(1.0, 1.0), DmVector(2.0, 2.0)));
+        res.removed = std::make_unique<DmLine>(DmVector(3.0, 3.0), DmVector(4.0, 4.0));
+    };
+
+    layer->lock(true);
+    resetDirtyResult(result);
+    EXPECT_FALSE(CurveTrim::breakBetween(&line, DmVector(2.0, 0.0), DmVector(6.0, 0.0), result));
+    EXPECT_TRUE(result.remaining.empty());
+    EXPECT_EQ(result.removed, nullptr);
+    layer->lock(false);
+
+    line.setVisible(false);
+    resetDirtyResult(result);
+    EXPECT_FALSE(CurveTrim::breakBetween(&line, DmVector(2.0, 0.0), DmVector(6.0, 0.0), result));
+    EXPECT_TRUE(result.remaining.empty());
+    EXPECT_EQ(result.removed, nullptr);
+    line.setVisible(true);
+
+    DmPoint point(nullptr, PointData(DmVector(5.0, 0.0)));
+    resetDirtyResult(result);
+    EXPECT_FALSE(CurveTrim::breakBetween(&point, DmVector(5.0, 0.0), DmVector(6.0, 0.0), result));
+    EXPECT_TRUE(result.remaining.empty());
+    EXPECT_EQ(result.removed, nullptr);
+
+    resetDirtyResult(result);
+    EXPECT_FALSE(CurveTrim::breakBetween(&line, DmVector(false), DmVector(6.0, 0.0), result));
+    EXPECT_TRUE(result.remaining.empty());
+    EXPECT_EQ(result.removed, nullptr);
+
+    resetDirtyResult(result);
+    EXPECT_FALSE(CurveTrim::breakBetween(&line, DmVector(4.0, 0.0), DmVector(4.0, 0.0), result));
+    EXPECT_TRUE(result.remaining.empty());
+    EXPECT_EQ(result.removed, nullptr);
+
+    resetDirtyResult(result);
+    EXPECT_FALSE(CurveTrim::breakBetween(&line, DmVector(2.0, 5.0), DmVector(6.0, 0.0), result));
+    EXPECT_TRUE(result.remaining.empty());
+    EXPECT_EQ(result.removed, nullptr);
 }
