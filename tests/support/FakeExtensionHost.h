@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "AppEventBus.h"
 #include "CommandRegistry.h"
 #include "IExtensionHost.h"
 #include "UIRibbonRegistry.h"
@@ -36,6 +37,7 @@ public:
     DmDocument* currentDocument() const override { return nullptr; }
     GuiDocumentView* currentDocumentView() const override { return nullptr; }
     IDocumentManager* documentManager() override { return documents; }
+    AppEventBus* eventBus() override { return eventBusOverride; }
 
     bool registerSettingsPage(const QString& id, const QString&, const QString&,
                               std::function<void()>) override
@@ -52,6 +54,8 @@ public:
 
     UIRibbonRegistry ribbon;
     IDocumentManager* documents = nullptr;  ///< documentManager() 的返回值，默认没有
+    AppEventBus events;                     ///< 默认的领域事件总线
+    AppEventBus* eventBusOverride = &events; ///< 置空可模拟未提供事件总线的宿主
     std::vector<QString> settingsPages;
     std::vector<QString> activated;
 

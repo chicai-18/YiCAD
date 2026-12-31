@@ -32,6 +32,7 @@
 
 #include <QString>
 
+class AppEventBus;
 class DmDocument;
 class GuiDocumentView;
 class IDocumentManager;
@@ -59,6 +60,9 @@ public:
 
     /// @brief 宿主管理的打开图纸（见 IExtensionContext::documentManager）。
     virtual IDocumentManager* documentManager() = 0;
+
+    /// @brief 应用级领域事件总线；宿主未提供（如轻量单测）时为 nullptr。
+    virtual AppEventBus* eventBus() { return nullptr; }
 
     /// @brief 在"设置"类目里加一个设置页入口。ID 已由调用方校验。
     /// @return Ribbon 注册表拒绝（如 ID 重复、已冻结）时返回 false。

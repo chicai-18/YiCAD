@@ -68,8 +68,8 @@ TEST_F(BlockFixture, 注册的命令类型与打断方式)
     }
     // 原 ActionBlocksSaveAs 是排他的
     EXPECT_EQ(registry.instantInterrupt("ext.block.save_as"), InstantInterrupt::EndAll);
-    // 宿主撤销/重做后恢复块编辑的钩子不打断任何命令
-    EXPECT_EQ(registry.instantInterrupt("ext.block.reenter_edit"), InstantInterrupt::KeepAll);
+    // 块编辑重入/退出已改由 AppEventBus 订阅，不再注册伪命令
+    EXPECT_FALSE(registry.hasCommand("ext.block.reenter_edit"));
 }
 
 TEST_F(BlockFixture, 原内置ID不再存在)
@@ -201,12 +201,12 @@ TEST_F(BlockFixture, 创建块指定基点后弹出块对话框取消时不建�
 TEST_F(BlockFixture, 没有文档时即时命令什么也不做)
 {
     const CommandRegistry& registry = CommandRegistry::instance();
-    for (const char* id : {"ext.block.delete", "ext.block.save", "ext.block.save_as", "ext.block.import",
-                           "ext.block.reenter_edit"})
+    for (const char* id : {"ext.block.delete", "ext.block.save", "ext.block.save_as", "ext.block.import"})
     {
         EXPECT_TRUE(registry.runInstant(QString::fromLatin1(id), CommandContext{})) << id;
     }
-    // 有文档但不在块编辑中：不进入编辑模式
-    EXPECT_TRUE(registry.runInstant(QStringLiteral("ext.block.reenter_edit"), CommandContext{&doc, &view, &selection}));
+    // 空事件或有文档但不在块编辑中：不进入编辑模式
+    extensionHost.events.publish(DocumentHistoryChangedEvent{});
+    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
     EXPECT_EQ(bus.editMode(), nullptr);
 }

@@ -32,6 +32,7 @@
 
 #include <QString>
 
+#include "AppEventBus.h"
 #include "CommandRegistry.h"
 #include "DmCustomEntityRegistry.h"
 
@@ -123,6 +124,30 @@ public:
     /// @brief 按命令 ID 启动命令（任意已注册命令，不限本扩展）。
     /// @return 命令未注册时返回 false。
     virtual bool activateCommand(const QString& commandId) = 0;
+
+    /// @brief 订阅活动文档切换事件（扩展 Shutdown 后自动退订）。
+    /// @param handler 事件回调
+    /// @return 订阅句柄；宿主无事件总线或回调为空时返回 kInvalidEventSubscriptionId
+    virtual EventSubscriptionId onActiveDocumentChanged(
+        std::function<void(const ActiveDocumentChangedEvent&)> handler) = 0;
+
+    /// @brief 订阅选区变化事件（扩展 Shutdown 后自动退订）。
+    /// @param handler 事件回调
+    /// @return 订阅句柄；宿主无事件总线或回调为空时返回 kInvalidEventSubscriptionId
+    virtual EventSubscriptionId onSelectionChanged(
+        std::function<void(const SelectionChangedEvent&)> handler) = 0;
+
+    /// @brief 订阅文档撤销/重做历史变化事件（扩展 Shutdown 后自动退订）。
+    /// @param handler 事件回调
+    /// @return 订阅句柄；宿主无事件总线或回调为空时返回 kInvalidEventSubscriptionId
+    virtual EventSubscriptionId onDocumentHistoryChanged(
+        std::function<void(const DocumentHistoryChangedEvent&)> handler) = 0;
+
+    /// @brief 订阅文档关闭事件（扩展 Shutdown 后自动退订）。
+    /// @param handler 事件回调
+    /// @return 订阅句柄；宿主无事件总线或回调为空时返回 kInvalidEventSubscriptionId
+    virtual EventSubscriptionId onDocumentClosing(
+        std::function<void(const DocumentClosingEvent&)> handler) = 0;
 };
 
 #endif  // IEXTENSIONCONTEXT_H

@@ -1,0 +1,392 @@
+/// @file test_app_event_bus.cpp
+/// @brief 领域事件总线 AppEventBus 与扩展事件订阅生命周期的单元测试
+///
+/// 覆盖：4 种事件的订阅/发布/字段传递/退订、回调重入安全（退订自身、退订后续、
+/// 新增订阅）、IExtensionContext 订阅并在 ExtensionManager::Shutdown() 后自动退订、
+/// 宿主无总线时的安全降级，以及 TextExtension / BlockExtension 迁移到事件总线后的
+/// 端到端行为（含 ext.block.insert 经 CommandContext::host 触发 EndAll 否决）。
+
+#include <gtest/gtest.h>
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "AppEventBus.h"
+#include "BlockEditCmd.h"
+#include "BlockEditTool.h"
+#include "BlockExtension.h"
+#include "BlockInsertCommand.h"
+#include "CommandRegistry.h"
+#include "DmBlock.h"
+#include "DmBlockTable.h"
+#include "DmLayer.h"
+#include "DmLayerTable.h"
+#include "DmLine.h"
+#include "DmMText.h"
+#include "EntityTable.h"
+#include "ExtensionManager.h"
+#include "IEditMode.h"
+#include "IExtension.h"
+#include "IExtensionContext.h"
+#include "LineData.h"
+#include "MTextData.h"
+#include "TextExtension.h"
+#include "support/CommandTestFixture.h"
+#include "support/FakeExtensionHost.h"
+
+using namespace yicad_test;
+
+namespace
+{
+/// @brief 测试用最小扩展：在 OnRegister 里执行自定义回调
+class EventTestExtension : public IExtension
+{
+public:
+    EventTestExtension(std::string id, std::function<void(IExtensionContext&)> onRegister)
+        : m_id(std::move(id)), m_onRegister(std::move(onRegister))
+    {
+    }
+
+    void OnRegister(IExtensionContext& ctx) override
+    {
+        if (m_onRegister)
+        {
+            m_onRegister(ctx);
+        }
+    }
+
+    std::string_view Id() const override { return m_id; }
+
+private:
+    std::string m_id;
+    std::function<void(IExtensionContext&)> m_onRegister;
+};
+
+/// @brief 测试用编辑模式：按 allowEnd 控制 onEndRequested 返回值
+class StubEditMode : public IEditMode
+{
+public:
+    bool allowEnd = true;
+    int endRequests = 0;
+    bool exited = false;
+
+    bool onEndRequested(CommandEndReason) override
+    {
+        ++endRequests;
+        return allowEnd;
+    }
+
+    void onExit() override { exited = true; }
+    void suspendMode() override {}
+    void resumeMode() override {}
+
+    ViewToolResult mousePressEvent(QMouseEvent*) override { return ViewToolResult::NotHandled; }
+    ViewToolResult mouseReleaseEvent(QMouseEvent*) override { return ViewToolResult::NotHandled; }
+    ViewToolResult mouseMoveEvent(QMouseEvent*) override { return ViewToolResult::NotHandled; }
+    ViewToolResult mouseDoubleClickEvent(QMouseEvent*) override { return ViewToolResult::NotHandled; }
+    ViewToolResult keyPressEvent(QKeyEvent*) override { return ViewToolResult::NotHandled; }
+    ViewToolResult keyReleaseEvent(QKeyEvent*) override { return ViewToolResult::NotHandled; }
+    ViewToolResult coordinateEvent(const DmVector&) override { return ViewToolResult::NotHandled; }
+};
+
+/// @brief 在文档块表里加一个空块
+DmBlock* addEmptyBlock(DmDocument& doc, const QString& name)
+{
+    DmBlockData data;
+    data.name = name;
+    auto* block = new DmBlock(&doc, data);
+    doc.getBlockTable()->add_direct(block);
+    return block;
+}
+
+/// @brief 启动文字扩展与块扩展的命令夹具
+struct AppEventExtensionFixture : CommandFixture
+{
+    FakeExtensionHost extensionHost;
+
+    AppEventExtensionFixture()
+    {
+        ExtensionManager::instance().Register(std::make_unique<TextExtension>());
+        ExtensionManager::instance().Register(std::make_unique<BlockExtension>());
+        ExtensionManager::instance().BootAll(extensionHost);
+    }
+
+    ~AppEventExtensionFixture() override { ExtensionManager::instance().Shutdown(); }
+};
+}  // namespace
+
+TEST(AppEventBusTest, 四种事件订阅发布字段传递与退订)
+{
+    AppEventBus bus;
+    DmDocument doc;
+    SelectionSet selection(doc);
+
+    std::vector<std::string> log;
+    ActiveDocumentChangedEvent lastActive;
+    SelectionChangedEvent lastSelection;
+    DocumentHistoryChangedEvent lastHistory;
+    DocumentClosingEvent lastClosing;
+
+    // 空回调与无效/重复退订必须安全忽略
+    EXPECT_EQ(bus.subscribeActiveDocumentChanged({}), kInvalidEventSubscriptionId);
+    EXPECT_EQ(bus.subscribeSelectionChanged({}), kInvalidEventSubscriptionId);
+    EXPECT_EQ(bus.subscribeDocumentHistoryChanged({}), kInvalidEventSubscriptionId);
+    EXPECT_EQ(bus.subscribeDocumentClosing({}), kInvalidEventSubscriptionId);
+    bus.unsubscribe(kInvalidEventSubscriptionId);
+    bus.unsubscribe(999999);
+
+    const EventSubscriptionId subActive1 = bus.subscribeActiveDocumentChanged(
+        [&](const ActiveDocumentChangedEvent& e)
+        {
+            lastActive = e;
+            log.push_back("active1");
+        });
+    const EventSubscriptionId subActive2 = bus.subscribeActiveDocumentChanged(
+        [&](const ActiveDocumentChangedEvent&) { log.push_back("active2"); });
+    const EventSubscriptionId subSelection = bus.subscribeSelectionChanged(
+        [&](const SelectionChangedEvent& e)
+        {
+            lastSelection = e;
+            log.push_back("selection");
+        });
+    const EventSubscriptionId subHistory = bus.subscribeDocumentHistoryChanged(
+        [&](const DocumentHistoryChangedEvent& e)
+        {
+            lastHistory = e;
+            log.push_back("history");
+        });
+    const EventSubscriptionId subClosing = bus.subscribeDocumentClosing(
+        [&](const DocumentClosingEvent& e)
+        {
+            lastClosing = e;
+            log.push_back("closing");
+        });
+
+    auto* fakeView = reinterpret_cast<IDocumentView*>(0x10);
+    auto* fakeHost = reinterpret_cast<ICommandHost*>(0x20);
+    bus.publish(ActiveDocumentChangedEvent{&doc, fakeView, &selection, fakeHost});
+    bus.publish(SelectionChangedEvent{&doc, fakeView, &selection, fakeHost});
+    bus.publish(DocumentHistoryChangedEvent{&doc, fakeView, &selection, fakeHost});
+    bus.publish(DocumentClosingEvent{&doc});
+
+    EXPECT_EQ(log, (std::vector<std::string>{"active1", "active2", "selection", "history", "closing"}));
+    EXPECT_EQ(lastActive.document, &doc);
+    EXPECT_EQ(lastActive.view, fakeView);
+    EXPECT_EQ(lastActive.selection, &selection);
+    EXPECT_EQ(lastActive.host, fakeHost);
+    EXPECT_EQ(lastSelection.document, &doc);
+    EXPECT_EQ(lastSelection.host, fakeHost);
+    EXPECT_EQ(lastHistory.document, &doc);
+    EXPECT_EQ(lastHistory.selection, &selection);
+    EXPECT_EQ(lastClosing.document, &doc);
+
+    bus.unsubscribe(subActive1);
+    bus.unsubscribe(subActive1);  // 重复退订安全
+    bus.unsubscribe(subSelection);
+    bus.unsubscribe(subHistory);
+    bus.unsubscribe(subClosing);
+    log.clear();
+
+    bus.publish(ActiveDocumentChangedEvent{&doc, fakeView, &selection, fakeHost});
+    bus.publish(SelectionChangedEvent{&doc, fakeView, &selection, fakeHost});
+    bus.publish(DocumentHistoryChangedEvent{&doc, fakeView, &selection, fakeHost});
+    bus.publish(DocumentClosingEvent{&doc});
+    EXPECT_EQ(log, (std::vector<std::string>{"active2"}));
+
+    bus.unsubscribe(subActive2);
+}
+
+TEST(AppEventBusTest, 回调内退订自身后续或新增订阅保持安全)
+{
+    AppEventBus bus;
+    std::vector<std::string> log;
+    EventSubscriptionId selfId = kInvalidEventSubscriptionId;
+    EventSubscriptionId nextId = kInvalidEventSubscriptionId;
+    EventSubscriptionId addedId = kInvalidEventSubscriptionId;
+
+    selfId = bus.subscribeDocumentClosing(
+        [&](const DocumentClosingEvent&)
+        {
+            log.push_back("first");
+            bus.unsubscribe(selfId);
+            bus.unsubscribe(nextId);
+            addedId = bus.subscribeDocumentClosing([&](const DocumentClosingEvent&) { log.push_back("added"); });
+        });
+    nextId = bus.subscribeDocumentClosing([&](const DocumentClosingEvent&) { log.push_back("second"); });
+    bus.subscribeDocumentClosing([&](const DocumentClosingEvent&) { log.push_back("third"); });
+
+    bus.publish(DocumentClosingEvent{nullptr});
+    EXPECT_EQ(log, (std::vector<std::string>{"first", "third"}));
+    EXPECT_NE(addedId, kInvalidEventSubscriptionId);
+
+    log.clear();
+    bus.publish(DocumentClosingEvent{nullptr});
+    EXPECT_EQ(log, (std::vector<std::string>{"third", "added"}));
+}
+
+TEST(AppEventBusTest, 扩展关闭后自动退订全部领域事件)
+{
+    FakeExtensionHost host;
+    int activeHits = 0;
+    int selectionHits = 0;
+    int historyHits = 0;
+    int closingHits = 0;
+
+    auto& manager = ExtensionManager::instance();
+    ASSERT_TRUE(manager.Register(std::make_unique<EventTestExtension>(
+        "ext.evtest",
+        [&](IExtensionContext& ctx)
+        {
+            EXPECT_NE(ctx.onActiveDocumentChanged([&](const ActiveDocumentChangedEvent&) { ++activeHits; }),
+                      kInvalidEventSubscriptionId);
+            EXPECT_NE(ctx.onSelectionChanged([&](const SelectionChangedEvent&) { ++selectionHits; }),
+                      kInvalidEventSubscriptionId);
+            EXPECT_NE(ctx.onDocumentHistoryChanged([&](const DocumentHistoryChangedEvent&) { ++historyHits; }),
+                      kInvalidEventSubscriptionId);
+            EXPECT_NE(ctx.onDocumentClosing([&](const DocumentClosingEvent&) { ++closingHits; }),
+                      kInvalidEventSubscriptionId);
+        })));
+    manager.BootAll(host);
+
+    host.events.publish(ActiveDocumentChangedEvent{});
+    host.events.publish(SelectionChangedEvent{});
+    host.events.publish(DocumentHistoryChangedEvent{});
+    host.events.publish(DocumentClosingEvent{});
+    EXPECT_EQ(activeHits, 1);
+    EXPECT_EQ(selectionHits, 1);
+    EXPECT_EQ(historyHits, 1);
+    EXPECT_EQ(closingHits, 1);
+
+    manager.Shutdown();
+
+    host.events.publish(ActiveDocumentChangedEvent{});
+    host.events.publish(SelectionChangedEvent{});
+    host.events.publish(DocumentHistoryChangedEvent{});
+    host.events.publish(DocumentClosingEvent{});
+    EXPECT_EQ(activeHits, 1);
+    EXPECT_EQ(selectionHits, 1);
+    EXPECT_EQ(historyHits, 1);
+    EXPECT_EQ(closingHits, 1);
+}
+
+TEST(AppEventBusTest, 宿主无事件总线时订阅返回无效句柄且关闭安全)
+{
+    FakeExtensionHost host;
+    host.eventBusOverride = nullptr;
+    auto& manager = ExtensionManager::instance();
+    ASSERT_TRUE(manager.Register(std::make_unique<EventTestExtension>(
+        "ext.nobus",
+        [](IExtensionContext& ctx)
+        {
+            EXPECT_EQ(ctx.onActiveDocumentChanged([](const ActiveDocumentChangedEvent&) {}),
+                      kInvalidEventSubscriptionId);
+            EXPECT_EQ(ctx.onSelectionChanged([](const SelectionChangedEvent&) {}),
+                      kInvalidEventSubscriptionId);
+            EXPECT_EQ(ctx.onDocumentHistoryChanged([](const DocumentHistoryChangedEvent&) {}),
+                      kInvalidEventSubscriptionId);
+            EXPECT_EQ(ctx.onDocumentClosing([](const DocumentClosingEvent&) {}),
+                      kInvalidEventSubscriptionId);
+        })));
+    manager.BootAll(host);
+    manager.Shutdown();
+}
+
+TEST_F(AppEventExtensionFixture, 文字扩展经事件总线响应选区变化)
+{
+    EXPECT_FALSE(CommandRegistry::instance().hasCommand(QStringLiteral("ext.text.selection_changed")));
+
+    auto* mtext = new DmMText(nullptr, MTextData());
+    ASSERT_TRUE(doc.getEntityTable()->add_direct(mtext));
+    selection.add(mtext);
+
+    // 单选多行文字：自动启动属性面板命令
+    extensionHost.events.publish(SelectionChangedEvent{&doc, &view, &selection, &host});
+    EXPECT_EQ(bus.activeCommandId(), QStringLiteral("ext.text.modify_mtext"));
+
+    // 已有活动命令时再次触发不打断
+    IExclusiveCommand* activeBefore = bus.activeCommand();
+    extensionHost.events.publish(SelectionChangedEvent{&doc, &view, &selection, &host});
+    EXPECT_EQ(bus.activeCommand(), activeBefore);
+    endCommand();
+
+    // 跨图层多选：不启动属性面板
+    auto* otherLayer = new DmLayer(QStringLiteral("other_layer"));
+    ASSERT_TRUE(doc.getLayerTable()->add_direct(otherLayer));
+    auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
+    line->setLayer(otherLayer);
+    ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
+    selection.add(line);
+    extensionHost.events.publish(SelectionChangedEvent{&doc, &view, &selection, &host});
+    EXPECT_FALSE(bus.hasActiveCommand());
+
+    // Shutdown 后自动退订，不再启动属性面板
+    selection.remove(line);
+    ExtensionManager::instance().Shutdown();
+    extensionHost.events.publish(SelectionChangedEvent{&doc, &view, &selection, &host});
+    EXPECT_FALSE(bus.hasActiveCommand());
+}
+
+TEST_F(AppEventExtensionFixture, 块扩展经事件总线同步块编辑重入与退出)
+{
+    EXPECT_FALSE(CommandRegistry::instance().hasCommand(QStringLiteral("ext.block.reenter_edit")));
+
+    DmBlock* block = addEmptyBlock(doc, QStringLiteral("DoorBlock"));
+    ASSERT_NE(block, nullptr);
+
+    // 文档进入块编辑：自动进入 BlockEditTool 并恢复块名
+    BlockEditEnterCmd enter(&doc, QStringLiteral("DoorBlock"));
+    enter.execute();
+    ASSERT_EQ(doc.getEditingBlock(), block);
+    ASSERT_EQ(bus.editMode(), nullptr);
+
+    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
+    auto* mode = dynamic_cast<BlockEditTool*>(bus.editMode());
+    ASSERT_NE(mode, nullptr);
+    EXPECT_EQ(mode->blockName(), QStringLiteral("DoorBlock"));
+
+    // 重复发布不重建编辑模式
+    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
+    EXPECT_EQ(bus.editMode(), mode);
+
+    // 文档退出块编辑：自动收起编辑模式
+    BlockEditExitCmd exit(&doc, QStringLiteral("DoorBlock"), false);
+    exit.execute();
+    ASSERT_EQ(doc.getEditingBlock(), nullptr);
+    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
+    EXPECT_EQ(bus.editMode(), nullptr);
+
+    // Shutdown 后自动退订，不再重新进入块编辑
+    ExtensionManager::instance().Shutdown();
+    BlockEditEnterCmd reenter(&doc, QStringLiteral("DoorBlock"));
+    reenter.execute();
+    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
+    EXPECT_EQ(bus.editMode(), nullptr);
+}
+
+TEST_F(AppEventExtensionFixture, 插入块经命令宿主触发EndAll否决检查)
+{
+    auto mode = std::make_unique<StubEditMode>();
+    StubEditMode* rawMode = mode.get();
+    rawMode->allowEnd = false;
+    bus.enterEditMode(std::move(mode));
+    ASSERT_EQ(bus.editMode(), rawMode);
+
+    CommandContext ctx{&doc, &view, &selection};
+    ctx.host = &host;
+
+    // 否决时：工厂返回空，编辑模式保留
+    EXPECT_EQ(CommandRegistry::instance().createCommand(QStringLiteral("ext.block.insert"), ctx), nullptr);
+    EXPECT_EQ(rawMode->endRequests, 1);
+    EXPECT_EQ(bus.editMode(), rawMode);
+    EXPECT_FALSE(rawMode->exited);
+
+    // 同意时：退出编辑模式并返回 BlockInsertCommand
+    rawMode->allowEnd = true;
+    std::unique_ptr<IExclusiveCommand> cmd =
+        CommandRegistry::instance().createCommand(QStringLiteral("ext.block.insert"), ctx);
+    EXPECT_EQ(rawMode->endRequests, 2);
+    EXPECT_EQ(bus.editMode(), nullptr);
+    EXPECT_NE(dynamic_cast<BlockInsertCommand*>(cmd.get()), nullptr);
+}

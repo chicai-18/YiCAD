@@ -302,8 +302,9 @@ private:
 class ApplicationWindowExtensionHost final : public IExtensionHost
 {
 public:
-    ApplicationWindowExtensionHost(UIRibbonRegistry& ribbon, ApplicationWindow& window, IDocumentManager& documents)
-        : m_ribbon(ribbon), m_window(window), m_documents(documents)
+    ApplicationWindowExtensionHost(UIRibbonRegistry& ribbon, ApplicationWindow& window,
+                                   IDocumentManager& documents, AppEventBus& eventBus)
+        : m_ribbon(ribbon), m_window(window), m_documents(documents), m_eventBus(eventBus)
     {
     }
 
@@ -321,6 +322,7 @@ public:
     DmDocument* currentDocument() const override { return m_window.getDocument(); }
     GuiDocumentView* currentDocumentView() const override { return m_window.getDocumentView(); }
     IDocumentManager* documentManager() override { return &m_documents; }
+    AppEventBus* eventBus() override { return &m_eventBus; }
 
     bool registerSettingsPage(const QString& id, const QString& title, const QString& iconPath,
                               std::function<void()> open) override
@@ -348,6 +350,7 @@ private:
     UIRibbonRegistry& m_ribbon;
     ApplicationWindow& m_window;
     IDocumentManager& m_documents;
+    AppEventBus& m_eventBus;
     std::map<std::string, std::unique_ptr<UIRibbonScopedRegistrar>> m_scopedRibbons;
 };
 
@@ -397,7 +400,25 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 	appWindow = this;
 	// 打开的图纸：选项卡的图纸窗口、画笔栏与此后构造的线型框都经它取当前文档
 	m_documentManager = std::make_unique<ApplicationWindowDocumentManager>(*this);
+	m_eventBus = std::make_unique<AppEventBus>();
 	UILineTypeBox::setDocumentManager(m_documentManager.get());
+	// 状态栏选中实体数由领域事件驱动（原 UIActionHandler::slotSecectedChanged）
+	m_selectionChangedSub = m_eventBus->subscribeSelectionChanged(
+		[this](const SelectionChangedEvent& event)
+		{
+			if (HOSTUISERVICE && event.document == getDocument())
+			{
+				HOSTUISERVICE->updateSelectionWidget(event.selection ? event.selection->count() : 0);
+			}
+		});
+	m_activeDocumentChangedSub = m_eventBus->subscribeActiveDocumentChanged(
+		[](const ActiveDocumentChangedEvent& event)
+		{
+			if (HOSTUISERVICE)
+			{
+				HOSTUISERVICE->updateSelectionWidget(event.selection ? event.selection->count() : 0);
+			}
+		});
 	PRINT_COST_START();
 	SAFramelessHelper* helper = framelessHelper();
 	helper->setRubberBandOnResize(false);
@@ -420,7 +441,7 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 	pDialogBackWidget->hide();
 
 	// 绘图区域选项卡
-	m_pTabDrawWidget = new UITabDrawWidget(this, *m_documentManager);
+	m_pTabDrawWidget = new UITabDrawWidget(this, *m_documentManager, *m_eventBus);
 	m_pTabDrawWidget->createTabDrawWidget(m_pDrawingArea, m_pActionHandler, m_pBottomWidget);
 	// 获取当前绘图画布
 	m_pCurrentMdiWin = m_pTabDrawWidget->getCurrentMdiWindow();
@@ -522,7 +543,8 @@ void ApplicationWindow::loadPlugins()
 /// 主计划 7.11 节）：扩展是各自独立的库，主窗口不引用任何扩展。注册顺序即启动顺序、关闭的反序。
 void ApplicationWindow::registerExtensions()
 {
-	m_extensionHost = std::make_unique<ApplicationWindowExtensionHost>(*m_ribbonRegistry, *this, *m_documentManager);
+	m_extensionHost = std::make_unique<ApplicationWindowExtensionHost>(
+		*m_ribbonRegistry, *this, *m_documentManager, *m_eventBus);
 	if (m_extensionRegistrar)
 	{
 		m_extensionRegistrar(ExtensionManager::instance());
@@ -1188,6 +1210,11 @@ ApplicationWindow::~ApplicationWindow()
     /// @brief 先关扩展（会触发 AIExtension::OnShutdown() 等），再关插件，
     /// 最后才删其它全局单例——与下面插件关闭的注释是同一个约束的延伸。
     ExtensionManager::instance().Shutdown();
+    if (m_eventBus)
+    {
+        m_eventBus->unsubscribe(m_selectionChangedSub);
+        m_eventBus->unsubscribe(m_activeDocumentChangedSub);
+    }
 
     /// @brief 必须在任何窗口、文档和全局宿主服务销毁前关闭并卸载插件。
     /// 插件命令先从命令注册表注销：回调只在插件 shutdown 前有效。

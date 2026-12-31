@@ -64,8 +64,8 @@ TEST_F(TextFixture, 注册的命令类型打断方式与别名)
     }
     EXPECT_EQ(registry.kind("ext.text.style"), CommandKind::Instant);
     EXPECT_EQ(registry.instantInterrupt("ext.text.style"), InstantInterrupt::EndUninterruptible);
-    // 宿主在选择变化时运行的监听者不打断任何命令
-    EXPECT_EQ(registry.instantInterrupt("ext.text.selection_changed"), InstantInterrupt::KeepAll);
+    // 选区变化已改由 AppEventBus 订阅，不再注册伪命令
+    EXPECT_FALSE(registry.hasCommand("ext.text.selection_changed"));
     // 别名取原 keyconfig.xml 两组的并集；dhwz 原先按单行文字解析
     EXPECT_EQ(registry.commandForAlias("txt"), QStringLiteral("ext.text.draw"));
     EXPECT_EQ(registry.commandForAlias("dhwz"), QStringLiteral("ext.text.draw"));
@@ -187,10 +187,9 @@ TEST_F(TextFixture, 属性面板不可打断单击取消选中并结束)
 
 TEST_F(TextFixture, 没有视图时选择变化的监听者什么也不做)
 {
-    EXPECT_TRUE(CommandRegistry::instance().runInstant(QStringLiteral("ext.text.selection_changed"), CommandContext{}));
-    // 假视图不是 UIView：不启动属性面板
-    EXPECT_TRUE(CommandRegistry::instance().runInstant(QStringLiteral("ext.text.selection_changed"),
-                                                       CommandContext{&doc, &view, &selection}));
+    extensionHost.events.publish(SelectionChangedEvent{});
+    // 没有命令宿主时不启动属性面板
+    extensionHost.events.publish(SelectionChangedEvent{&doc, &view, &selection, nullptr});
     EXPECT_FALSE(bus.hasActiveCommand());
 }
 

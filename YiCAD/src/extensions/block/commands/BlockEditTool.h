@@ -25,7 +25,8 @@
 /// 进入后本工具常驻在业务栈底部，右键询问是否保存并退出，其余鼠标与按键事件让给
 /// 选择层，块内的点选、框选、拖动与原先一致；模式里启动的命令与旧版 Action 叠在它
 /// 上面，结束后回到块编辑。模式由视图的命令总线持有（ExclusiveCommandBus::enterEditMode），
-/// 由编辑块命令（BlocksEditCommand）进入，撤销/重做后由 UIActionHandler 重新进入或退出。
+/// 由编辑块命令（BlocksEditCommand）进入，撤销/重做后由 BlockExtension 订阅
+/// DocumentHistoryChangedEvent 统一重新进入或退出。
 ///
 /// 退出的三条路：
 ///   - 右键、选项条"完成"：用户选择保存或放弃后退出；

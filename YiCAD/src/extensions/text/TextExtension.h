@@ -23,9 +23,9 @@
 /// （MTextEditWidget 与它的撤销命令）、三个选项条和"绘图/文字"面板里的按钮。文字实体
 /// （DmText、DmMText）、文字样式表与持久化仍在内核。
 ///
-/// 宿主与内核经 ID 使用本扩展：选择层双击多行文字启动它登记的编辑命令
-/// （CommandRegistry::registerEntityEditor）；选择变化时宿主运行
-/// ext.text.selection_changed，单选多行文字时显示属性面板；修改实体属性（与双击单行文字）
+/// 宿主与内核经 ID 与领域事件使用本扩展：选择层双击多行文字启动它登记的编辑命令
+/// （CommandRegistry::registerEntityEditor）；扩展通过 IExtensionContext::onSelectionChanged
+/// 订阅选区变化，单选多行文字时显示属性面板；修改实体属性（与双击单行文字）
 /// 按登记的属性编辑命令（CommandRegistry::registerPropertyEditor）运行单行文字的属性对话框
 /// ext.text.properties，或转到多行文字的属性面板 ext.text.modify_mtext。
 

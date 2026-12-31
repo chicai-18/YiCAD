@@ -24,7 +24,8 @@
 /// 的文档状态与持久化仍在内核。块相关的对话框与选项条在本扩展的 ui/ 里，由命令直接构造
 /// （doc/ARCHITECTURE_EVOLUTION_PLAN.md 9.3 节）；块参照与属性定义的属性对话框见第④批。
 ///
-/// 宿主在撤销/重做使文档回到块编辑状态时按 ID 运行 ext.block.reenter_edit 恢复编辑模式。
+/// 扩展通过 IExtensionContext::onDocumentHistoryChanged 订阅撤销/重做历史变化，
+/// 在文档进入或离开块编辑状态时统一同步视图的块编辑模式。
 
 #ifndef BLOCKEXTENSION_H
 #define BLOCKEXTENSION_H

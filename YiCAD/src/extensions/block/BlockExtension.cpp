@@ -23,6 +23,7 @@
 
 #include <QCoreApplication>
 
+#include "AppEventBus.h"
 #include "BlockEditTool.h"
 #include "BlockFileCommands.h"
 #include "BlockInsertCommand.h"
@@ -35,6 +36,7 @@
 #include "DmDocument.h"
 #include "DmSystem.h"
 #include "ExclusiveCommandBus.h"
+#include "ICommandHost.h"
 #include "IDocumentView.h"
 #include "IExtensionContext.h"
 #include "UIDialogRunner.h"
@@ -42,29 +44,34 @@
 #include "UIDlgInsert.h"
 #include "UIInsertOptions.h"
 #include "UIRibbonRegistry.h"
-#include "UIView.h"
 
 namespace
 {
-/// @brief 撤销/重做使文档回到块编辑状态、视图却没有编辑模式时，恢复块编辑模式
-///        （原在 UIActionHandler::slotCmdStateChanged 里直接构造 BlockEditTool）
-void reenterBlockEdit(const CommandContext& ctx)
+/// @brief 撤销/重做导致文档块编辑状态变化时，统一同步视图的块编辑模式（重入与退出）
+void onDocumentHistoryChanged(const DocumentHistoryChangedEvent& event)
 {
-    if (!ctx.document || !ctx.view)
+    if (!event.document || !event.host)
     {
         return;
     }
-    auto* view = qobject_cast<UIView*>(ctx.view->asQObject());
-    ExclusiveCommandBus* bus = view ? view->commandBus() : nullptr;
-    DmBlock* editingBlock = ctx.document->getEditingBlock();
-    if (!bus || !editingBlock || bus->editMode())
+    ExclusiveCommandBus* bus = event.host->commandBus();
+    if (!bus)
     {
         return;
     }
-    auto mode = std::make_unique<BlockEditTool>(*view);
-    BlockEditTool* blockEdit = mode.get();
-    bus->enterEditMode(std::move(mode));
-    blockEdit->reenter(editingBlock);
+    DmBlock* editingBlock = event.document->getEditingBlock();
+    const bool inBlockEdit = bus->editMode() != nullptr;
+    if (editingBlock && !inBlockEdit)
+    {
+        auto mode = std::make_unique<BlockEditTool>(*event.host);
+        BlockEditTool* blockEdit = mode.get();
+        bus->enterEditMode(std::move(mode));
+        blockEdit->reenter(editingBlock);
+    }
+    else if (!editingBlock && inBlockEdit)
+    {
+        bus->exitEditMode();
+    }
 }
 
 /// @brief 块参照与属性定义的属性对话框（原 UIDialogFactory::requestModifyEntityDialog 的对应分支）；
@@ -132,8 +139,7 @@ void BlockExtension::OnRegister(IExtensionContext& ctx)
         {
             // 原 ActionBlockInsertPrepare 是排他的（isExclusive）：连同块编辑模式一起结束全部命令，
             // 被否决（在块编辑的保存提示里取消）时不启动。交互命令本身只替换当前命令
-            auto* view = c.view ? qobject_cast<UIView*>(c.view->asQObject()) : nullptr;
-            if (view && !view->prepareInstantCommand(InstantInterrupt::EndAll))
+            if (c.host && !c.host->prepareInstantCommand(InstantInterrupt::EndAll))
             {
                 return nullptr;
             }
@@ -197,9 +203,8 @@ void BlockExtension::OnRegister(IExtensionContext& ctx)
             }
         },
         {.description = text(QT_TRANSLATE_NOOP("BlockExtension", "Import Block"))});
-    // 宿主的撤销/重做钩子：不打断任何命令
-    ctx.registerInstantCommand(QStringLiteral("ext.block.reenter_edit"), reenterBlockEdit,
-                               {.instantInterrupt = InstantInterrupt::KeepAll});
+    // 通过领域事件总线同步撤销/重做引起的块编辑重入与退出
+    ctx.onDocumentHistoryChanged(onDocumentHistoryChanged);
     // 属性编辑（"修改实体属性"与选择层双击）：块参照、属性定义的属性对话框，不打断正在运行的命令
     ctx.registerInstantCommand(QStringLiteral("ext.block.properties"), editBlockProperties,
                                {.instantInterrupt = InstantInterrupt::KeepAll});

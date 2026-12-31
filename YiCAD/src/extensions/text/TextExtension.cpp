@@ -26,6 +26,7 @@
 
 #include <QCoreApplication>
 
+#include "AppEventBus.h"
 #include "CommandRegistry.h"
 #include "DmDocument.h"
 #include "DmLayer.h"
@@ -35,6 +36,7 @@
 #include "DrawTextCommand.h"
 #include "ExclusiveCommandBus.h"
 #include "HostUiService.h"
+#include "ICommandHost.h"
 #include "IDocumentView.h"
 #include "IExtensionContext.h"
 #include "DmText.h"
@@ -45,7 +47,6 @@
 #include "UIDlgTextStyle.h"
 #include "UIRibbonRegistry.h"
 #include "UITextOptions.h"
-#include "UIView.h"
 
 namespace
 {
@@ -58,14 +59,13 @@ DmMText* mtextOf(const CommandContext& ctx)
 
 /// @brief 选择变化的监听者（原 ActionSelectedChanged 的多行文字部分）：空闲态选中的实体都在
 ///        同一个图层上、且第一个是多行文字时，显示它的属性面板
-void onSelectionChanged(const CommandContext& ctx)
+void onSelectionChanged(const SelectionChangedEvent& event)
 {
-    if (!ctx.document || !ctx.view || !ctx.selection)
+    if (!event.document || !event.view || !event.selection || !event.host)
     {
         return;
     }
-    auto* view = qobject_cast<UIView*>(ctx.view->asQObject());
-    ExclusiveCommandBus* bus = view ? view->commandBus() : nullptr;
+    ExclusiveCommandBus* bus = event.host->commandBus();
     // 有命令在运行时不打断它（原先把属性面板叠在命令之上）
     if (!bus || bus->hasActiveCommand() || bus->isInCallback())
     {
@@ -74,7 +74,7 @@ void onSelectionChanged(const CommandContext& ctx)
 
     DmLayer* firstLayer = nullptr;
     DmEntity* first = nullptr;
-    for (DmEntity* entity : ctx.selection->entities())
+    for (DmEntity* entity : event.selection->entities())
     {
         if (!first)
         {
@@ -91,10 +91,12 @@ void onSelectionChanged(const CommandContext& ctx)
     {
         return;
     }
-    if (std::unique_ptr<IExclusiveCommand> command = CommandRegistry::instance().createCommand(
-            QStringLiteral("ext.text.modify_mtext"), CommandContext{ctx.document, ctx.view, ctx.selection, nullptr, first}))
+    CommandContext ctx{event.document, event.view, event.selection, nullptr, first};
+    ctx.host = event.host;
+    if (std::unique_ptr<IExclusiveCommand> command =
+            CommandRegistry::instance().createCommand(QStringLiteral("ext.text.modify_mtext"), ctx))
     {
-        view->startCommand(std::move(command));
+        event.host->startCommand(std::move(command));
     }
 }
 
@@ -181,9 +183,8 @@ void TextExtension::OnRegister(IExtensionContext& ctx)
     ctx.registerPropertyEditor(DM::EntityText, QStringLiteral("ext.text.properties"));
     ctx.registerPropertyEditor(DM::EntityMText, QStringLiteral("ext.text.modify_mtext"));
 
-    // 宿主在选择变化时运行；不打断任何命令
-    ctx.registerInstantCommand(QStringLiteral("ext.text.selection_changed"), onSelectionChanged,
-                               {.instantInterrupt = InstantInterrupt::KeepAll});
+    // 通过领域事件总线响应选区变化，不打断正在运行的命令
+    ctx.onSelectionChanged(onSelectionChanged);
 
     // 按钮：宿主占位的"绘图/文字"面板，顺序与迁移前一致
     ctx.ribbon().addAction({.panelId = UIRibbonIds::kPanelDraw2dText,

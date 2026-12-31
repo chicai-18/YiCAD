@@ -27,6 +27,7 @@
 #include "Datamodel.h"
 #include "SAWindowButtonGroup.h"
 
+class AppEventBus;
 class QToolButton;
 class QPushButton;
 class MDIWindow;
@@ -60,7 +61,8 @@ class UITabDrawWidget : public QWidget
 public:
 	/// @param parent 主窗口，选项卡底板与画笔栏挂在它上面
 	/// @param documents 宿主管理的打开图纸，交给图纸窗口与当前画笔栏；必须比本对象活得久
-	UITabDrawWidget(QWidget* parent, const IDocumentManager& documents);
+	/// @param eventBus 应用级领域事件总线，用于发布文档切换、选区变化、历史变化与关闭事件；必须比本对象活得久
+	UITabDrawWidget(QWidget* parent, const IDocumentManager& documents, AppEventBus& eventBus);
 	~UITabDrawWidget();
 
 public:
@@ -171,6 +173,9 @@ private:
 	/// @brief 选项卡清空事件
 	void tabClearEvent();
 
+	/// @brief 当前活动窗口发生变化时向事件总线发布 ActiveDocumentChangedEvent
+	void publishActiveDocumentChanged();
+
 	/// @brief 根据当前选项卡栏宽度重排所有图纸选项卡
 	void layoutTabButtons();
 
@@ -187,7 +192,9 @@ public:
 private:
 	QWidget*									m_pWidget = nullptr;
 	const IDocumentManager&						m_documents;						///< 宿主管理的打开图纸
+	AppEventBus&								m_eventBus;							///< 应用级领域事件总线
 	MDIWindow*									m_currentMdiWindow = nullptr;		///< 当前绘图画布
+	MDIWindow*									m_lastActiveMdiWindow = nullptr;	///< 上次已发布的活动画布，避免重复发事件
 	std::vector<SingleTabDrawDataRibbon*>*		m_pTabDrawList = nullptr;			///< 选项卡和绘图区域集合
 	QWidget*									m_pBackTabDrawWidget = nullptr;		///< 选项卡底板
 	QWidget*									m_pPenWidget = nullptr;				///< 当前画笔栏底板

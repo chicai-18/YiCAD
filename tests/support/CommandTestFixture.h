@@ -122,8 +122,10 @@ struct CommandFixture : ::testing::Test
     /// @brief 按命令 ID 构造并启动命令
     bool start(const char* id)
     {
+        CommandContext ctx{&doc, &view, &selection};
+        ctx.host = &host;
         std::unique_ptr<IExclusiveCommand> command =
-            CommandRegistry::instance().createCommand(QString::fromLatin1(id), CommandContext{&doc, &view, &selection});
+            CommandRegistry::instance().createCommand(QString::fromLatin1(id), ctx);
         EXPECT_NE(command, nullptr) << id;
         return command && bus.start(std::move(command));
     }

@@ -25,6 +25,7 @@
 
 #include <QDebug>
 
+#include "AppEventBus.h"
 #include "CommandRegistry.h"
 #include "ExtensionNamespace.h"
 #include "IExtension.h"
@@ -116,6 +117,47 @@ public:
     }
     bool activateCommand(const QString& commandId) override { return m_host.activateCommand(commandId); }
 
+    EventSubscriptionId onActiveDocumentChanged(
+        std::function<void(const ActiveDocumentChangedEvent&)> handler) override
+    {
+        return subscribeChecked([&](AppEventBus& bus)
+                                { return bus.subscribeActiveDocumentChanged(std::move(handler)); });
+    }
+
+    EventSubscriptionId onSelectionChanged(
+        std::function<void(const SelectionChangedEvent&)> handler) override
+    {
+        return subscribeChecked([&](AppEventBus& bus)
+                                { return bus.subscribeSelectionChanged(std::move(handler)); });
+    }
+
+    EventSubscriptionId onDocumentHistoryChanged(
+        std::function<void(const DocumentHistoryChangedEvent&)> handler) override
+    {
+        return subscribeChecked([&](AppEventBus& bus)
+                                { return bus.subscribeDocumentHistoryChanged(std::move(handler)); });
+    }
+
+    EventSubscriptionId onDocumentClosing(
+        std::function<void(const DocumentClosingEvent&)> handler) override
+    {
+        return subscribeChecked([&](AppEventBus& bus)
+                                { return bus.subscribeDocumentClosing(std::move(handler)); });
+    }
+
+    /// @brief 退订本扩展登记的全部领域事件，在其 OnShutdown 之后调用。
+    void releaseSubscriptions()
+    {
+        if (AppEventBus* bus = m_host.eventBus())
+        {
+            for (EventSubscriptionId id : m_subscriptions)
+            {
+                bus->unsubscribe(id);
+            }
+        }
+        m_subscriptions.clear();
+    }
+
     /// @brief 注销本扩展注册过的全部命令，在其 OnShutdown 之后调用。
     void releaseCommands()
     {
@@ -167,10 +209,28 @@ private:
         return false;
     }
 
+    /// @brief 经宿主事件总线订阅事件并记录句柄，以便扩展关闭时统一退订
+    template <typename Subscribe>
+    EventSubscriptionId subscribeChecked(Subscribe&& doSubscribe)
+    {
+        AppEventBus* bus = m_host.eventBus();
+        if (!bus)
+        {
+            return kInvalidEventSubscriptionId;
+        }
+        const EventSubscriptionId id = doSubscribe(*bus);
+        if (id != kInvalidEventSubscriptionId)
+        {
+            m_subscriptions.push_back(id);
+        }
+        return id;
+    }
+
     IExtensionHost& m_host;
     std::string m_extensionId;
     std::vector<QString> m_commands;
     std::vector<QString> m_entityClasses;
+    std::vector<EventSubscriptionId> m_subscriptions;
 };
 
 ExtensionManager& ExtensionManager::instance()
@@ -247,6 +307,7 @@ void ExtensionManager::Shutdown()
             it->extension->OnShutdown();
             if (it->context)
             {
+                it->context->releaseSubscriptions();
                 it->context->releaseCommands();
                 it->context->releaseEntityClasses();
             }

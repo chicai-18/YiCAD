@@ -92,11 +92,6 @@ public slots:
 
     void slotViewGrid();
 
-    void slotSecectedChanged();
-
-    /// @brief 响应撤销/重做后的块编辑状态变化
-    void slotCmdStateChanged();
-
 private:
     /// @brief 宿主自己处理的内置命令：结束全部命令（edit.kill_all）与捕捉/约束开关
     ///        （snap.*、restrict.*），keyconfig.xml 可以给它们配别名

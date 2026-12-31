@@ -30,10 +30,13 @@
 #include <QMdiSubWindow>
 #include <QRegularExpression>
 
+#include "AppEventBus.h"
+#include "CmdManager.h"
 #include "DmDocument.h"
 #include "GuiDocumentView.h"
 #include "MDIWindow.h"
 #include "UIActionHandler.h"
+#include "UIView.h"
 #include "DmPen.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
@@ -167,10 +170,12 @@ QString extToFormat(const QString& ext)
 }
 }
 
-UITabDrawWidget::UITabDrawWidget(QWidget* parent, const IDocumentManager& documents)
+UITabDrawWidget::UITabDrawWidget(QWidget* parent, const IDocumentManager& documents, AppEventBus& eventBus)
 	: m_pWidget(parent)
 	, m_documents(documents)
+	, m_eventBus(eventBus)
 	, m_currentMdiWindow(nullptr)
+	, m_lastActiveMdiWindow(nullptr)
 	, m_pTabDrawList(new std::vector<SingleTabDrawDataRibbon*>())
 	, m_pBackTabDrawWidget(nullptr)
 	, m_pPenWidget(nullptr)
@@ -213,6 +218,7 @@ QWidget* UITabDrawWidget::createTabDrawWidget(QMdiArea* drawBackWidget, UIAction
 	singleTabDraw->mdiWindow = createMdiWindow();
 	singleTabDraw->isCurrent = true;
 	m_currentMdiWindow = singleTabDraw->mdiWindow;
+	m_lastActiveMdiWindow = m_currentMdiWindow;
 	newTabDraw(singleTabDraw);
 
 	// 新增按钮
@@ -549,16 +555,28 @@ MDIWindow* UITabDrawWidget::createMdiWindow()
 {
 	MDIWindow* w = new MDIWindow(m_documents, m_pDrawBackWidget, Qt::WindowType::Widget);
 	GuiDocumentView* view = w->getDocumentView();
-	connect(view, SIGNAL(selectedChanged()), m_pActionHandler, SLOT(slotSecectedChanged()));
+	DmDocument* document = w->getDocument();
+	SelectionSet* selection = w->getSelection();
+	ICommandHost* host = qobject_cast<UIView*>(view);
+
+	// 每份图纸只连接一次选区与历史信号，统一发布到领域事件总线，避免切页重复连接
+	connect(view, &GuiDocumentView::selectedChanged, this, [this, document, view, selection, host]() {
+		m_eventBus.publish(SelectionChangedEvent{document, view, selection, host});
+	});
     connect(view, SIGNAL(selectedChanged()), ApplicationWindow::getAppWindow(), SLOT(updateLayerTable()));
 	m_pActionHandler->set_view(view);
-	m_pActionHandler->set_document(w->getDocument());
-	m_pActionHandler->set_selection(w->getSelection());
-	DmDocument* document = w->getDocument();
+	m_pActionHandler->set_document(document);
+	m_pActionHandler->set_selection(selection);
 
-    connect(document->getCmdManager(), SIGNAL(cmdChanged()), ApplicationWindow::getAppWindow(), SLOT(updateUndoRedo()));
-    connect(document->getCmdManager(), SIGNAL(layerModified()), ApplicationWindow::getAppWindow(), SLOT(updateLayerTable()));
-    connect(document->getCmdManager(), SIGNAL(activePenModified()), ApplicationWindow::getAppWindow(), SLOT(updateCurrentPenWidget()));
+	if (document && document->getCmdManager())
+	{
+		connect(document->getCmdManager(), &CmdManager::cmdChanged, this, [this, document, view, selection, host]() {
+			m_eventBus.publish(DocumentHistoryChangedEvent{document, view, selection, host});
+		});
+		connect(document->getCmdManager(), SIGNAL(cmdChanged()), ApplicationWindow::getAppWindow(), SLOT(updateUndoRedo()));
+		connect(document->getCmdManager(), SIGNAL(layerModified()), ApplicationWindow::getAppWindow(), SLOT(updateLayerTable()));
+		connect(document->getCmdManager(), SIGNAL(activePenModified()), ApplicationWindow::getAppWindow(), SLOT(updateCurrentPenWidget()));
+	}
 
     return w;
 }
@@ -1121,7 +1139,13 @@ bool UITabDrawWidget::doSave(MDIWindow* w, bool forceSaveAs)
 
 void UITabDrawWidget::doClose(MDIWindow* w, bool activateNext)
 {
+	Q_UNUSED(activateNext);
+	if (!w)
+	{
+		return;
+	}
 	w->getDocumentView()->killAllActionsOnClose();
+	m_eventBus.publish(DocumentClosingEvent{w->getDocument()});
 }
 
 void UITabDrawWidget::setChangeTabDrawArea()
@@ -1142,6 +1166,28 @@ void UITabDrawWidget::tabClearEvent()
 	m_pActionHandler->set_view(nullptr);
 	m_pActionHandler->set_document(nullptr);
 	m_pActionHandler->set_selection(nullptr);
+	publishActiveDocumentChanged();
+}
+
+void UITabDrawWidget::publishActiveDocumentChanged()
+{
+	if (m_currentMdiWindow == m_lastActiveMdiWindow)
+	{
+		return;
+	}
+	m_lastActiveMdiWindow = m_currentMdiWindow;
+	if (!m_currentMdiWindow)
+	{
+		m_eventBus.publish(ActiveDocumentChangedEvent{});
+		return;
+	}
+	GuiDocumentView* view = m_currentMdiWindow->getDocumentView();
+	m_eventBus.publish(ActiveDocumentChangedEvent{
+		m_currentMdiWindow->getDocument(),
+		view,
+		m_currentMdiWindow->getSelection(),
+		qobject_cast<UIView*>(view),
+	});
 }
 
 void UITabDrawWidget::layoutTabButtons()
@@ -1302,4 +1348,5 @@ void UITabDrawWidget::tabChangeEvent()
 		m_pBottomWidget->getWidget()->setEnabled(true);
 		m_pBottomWidget->redrawBottomWidget(m_pActionHandler, m_currentMdiWindow);
 	}
+	publishActiveDocumentChanged();
 }

@@ -21,6 +21,7 @@
 #ifndef APPLICATIONWINDOW_H
 #define APPLICATIONWINDOW_H
 
+#include "AppEventBus.h"
 #include "SARibbonMainWindow.h"
 #include <QColorDialog>
 #include <QScrollBar>
@@ -355,8 +356,14 @@ private:
     // 第一张图纸的文档文件服务与画笔栏在创建选项卡时就要用它。扩展宿主引用它，声明在其前。
     std::unique_ptr<ApplicationWindowDocumentManager> m_documentManager;
 
-    // 进程内扩展的宿主服务（阶段4）；引用 m_ribbonRegistry，声明在其后以先于它析构。
+    // 应用级领域事件总线：先于选项卡与扩展宿主创建，晚于 ExtensionManager::Shutdown() 销毁。
+    std::unique_ptr<AppEventBus>                      m_eventBus;
+
+    // 进程内扩展的宿主服务（阶段4）；引用 m_ribbonRegistry 与 m_eventBus，声明在其后以先于它们析构。
     std::unique_ptr<ApplicationWindowExtensionHost> m_extensionHost;
+
+    EventSubscriptionId                             m_selectionChangedSub = kInvalidEventSubscriptionId;
+    EventSubscriptionId                             m_activeDocumentChangedSub = kInvalidEventSubscriptionId;
 
     /// @brief 新插件运行时；声明顺序保证插件格式与命令最先注销、Manager 随后析构，宿主上下文
     /// 最后析构（析构函数里另按同样的顺序显式释放）。

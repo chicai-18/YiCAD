@@ -28,11 +28,8 @@
 
 #include <utility>
 
-#include "ExclusiveCommandBus.h"
-
-#include "SelectionSet.h"
-
 #include "Debug.h"
+#include "SelectionSet.h"
 #include "DmSettings.h"
 #include "IExclusiveCommand.h"
 #include "MDIWindow.h"
@@ -136,13 +133,15 @@ bool UIActionHandler::runKeyconfigCommand(const QString& commandId, bool fromCom
 void UIActionHandler::activateCommand(const QString& commandId, QObject* source)
 {
 	CommandRegistry& registry = CommandRegistry::instance();
-	const CommandContext ctx{m_pDocument, m_pView, m_pSelection, source ? source : sender()};
+	UIView* view = qobject_cast<UIView*>(m_pView);
+	CommandContext ctx{m_pDocument, m_pView, m_pSelection, source ? source : sender()};
+	ctx.host = view;
 
 	switch (registry.kind(commandId))
 	{
 	case CommandKind::Exclusive:
 		// 交互命令由视图的命令总线运行，没有打开图纸时不启动
-		if (UIView* view = qobject_cast<UIView*>(m_pView))
+		if (view)
 		{
 			if (std::unique_ptr<IExclusiveCommand> command = registry.createCommand(commandId, ctx))
 			{
@@ -153,7 +152,7 @@ void UIActionHandler::activateCommand(const QString& commandId, QObject* source)
 
 	case CommandKind::Instant:
 		// 即时命令不占命令总线，没有打开图纸时也执行（document/view 为空）
-		if (UIView* view = qobject_cast<UIView*>(m_pView))
+		if (view)
 		{
 			if (!view->prepareInstantCommand(registry.instantInterrupt(commandId)))
 			{
@@ -402,45 +401,6 @@ void UIActionHandler::disableRestrictions()
 	slotSetSnaps(s);
 }
 
-void UIActionHandler::slotSecectedChanged()
-{
-	// 原 ActionSelectedChanged：刷新选择计数；单选多行文字时的属性面板归文字扩展
-	if (!m_pDocument)
-	{
-		return;
-	}
-	HOSTUISERVICE->updateSelectionWidget(m_pSelection->count());
-	CommandRegistry::instance().runInstant(QStringLiteral("ext.text.selection_changed"),
-	                                       CommandContext{m_pDocument, m_pView, m_pSelection});
-}
-
-void UIActionHandler::slotCmdStateChanged()
-{
-	if (!m_pDocument || !m_pView)
-		return;
-
-	UIView* view = qobject_cast<UIView*>(m_pView);
-	ExclusiveCommandBus* bus = view ? view->commandBus() : nullptr;
-	if (!bus)
-		return;
-
-	DmBlock* editingBlock = m_pDocument->getEditingBlock();
-	const bool inBlockEdit = bus->editMode() != nullptr;
-
-	if (editingBlock && !inBlockEdit)
-	{
-		// 撤销/重做后重新进入块编辑：文档已处于块编辑，由块扩展恢复编辑模式
-		// （只有块扩展的命令会让文档进入块编辑，没有它时不会走到这里）
-		CommandRegistry::instance().runInstant(QStringLiteral("ext.block.reenter_edit"),
-		                                       CommandContext{m_pDocument, m_pView, m_pSelection});
-	}
-	else if (!editingBlock && inBlockEdit)
-	{
-		// 撤销/重做后退出了块编辑：只收起编辑模式，不再改动文档
-		bus->exitEditMode();
-	}
-}
-
 void UIActionHandler::set_view(GuiDocumentView* pDocumentView)
 {
 	m_pView = pDocumentView;
@@ -452,12 +412,6 @@ void UIActionHandler::set_selection(SelectionSet* selection)
 void UIActionHandler::set_document(DmDocument* doc)
 {
 	m_pDocument = doc;
-	// 连接 cmdChanged 信号，用于处理撤销/重做导致的块编辑重新进入
-	if (m_pDocument && m_pDocument->getCmdManager())
-	{
-		connect(m_pDocument->getCmdManager(), &CmdManager::cmdChanged,
-				this, &UIActionHandler::slotCmdStateChanged);
-	}
 }
 
 void UIActionHandler::setSnapToolBar(UISnapWidget* toolbar)
