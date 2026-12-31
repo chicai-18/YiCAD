@@ -52,6 +52,7 @@ class UIHostUiService;
 
 class CommandDispatcher;
 class CommandLineController;
+class UICommandBinder;
 class UIWindowSize;
 class UIBottomWindow;
 class UITabDrawWidget;
@@ -360,6 +361,9 @@ private:
     // 全局命令路由器与命令行解释器：引用 m_documentManager，须晚于 ExtensionManager::Shutdown() 析构。
     std::unique_ptr<CommandDispatcher>                m_commandDispatcher;
     std::unique_ptr<CommandLineController>            m_commandLineController;
+
+    // 壳层命令绑定器：引用 m_commandDispatcher、m_draftingSettings 与 m_eventBus，声明在其后以先于它们析构。
+    std::unique_ptr<UICommandBinder>                  m_commandBinder;
 
     // Ribbon 注册表、扩展宿主与装配器：引用 m_commandDispatcher 与 m_eventBus，声明在其后以先于它们析构。
     std::unique_ptr<UIRibbonRegistry>                 m_ribbonRegistry;

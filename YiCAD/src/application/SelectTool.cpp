@@ -487,7 +487,7 @@ ViewToolResult SelectTool::mouseDoubleClickEvent(QMouseEvent* e)
         }
         if (registry.kind(editor) == CommandKind::Instant)
         {
-            registry.runInstant(editor, CommandContext{m_pDocument, m_docView, m_selection, nullptr, en, clickPos});
+            registry.runInstant(editor, CommandContext{m_pDocument, m_docView, m_selection, en, clickPos});
         }
         else if (!editor.isEmpty() && m_commandStarter)
         {

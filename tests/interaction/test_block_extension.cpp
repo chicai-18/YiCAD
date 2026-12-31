@@ -177,7 +177,7 @@ TEST_F(BlockFixture, 块参照的属性对话框)
     insert->setDocument(&doc);
     ASSERT_TRUE(doc.getEntityTable()->add_direct(insert));
     EXPECT_TRUE(registry.runInstant(QStringLiteral("ext.block.properties"),
-                                    CommandContext{&doc, &view, &selection, nullptr, insert}));
+                                    CommandContext{&doc, &view, &selection, insert}));
     EXPECT_EQ(dialogs.shown, std::vector<QString>{QStringLiteral("UIDlgInsert")});
 }
 

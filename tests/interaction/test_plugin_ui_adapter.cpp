@@ -263,7 +263,7 @@ TEST(PluginUiAdapterTest, 装配后按钮以大按钮放进面板并按命令ID�
     std::vector<QString> activated;
     SARibbonBar bar;
     UIRibbonManager manager(
-        bar, ribbon, [&activated](const QString& commandId, QObject*) { activated.push_back(commandId); },
+        bar, ribbon, [&activated](const QString& commandId) { activated.push_back(commandId); },
         [] { return UIRibbonContext{}; });
     manager.install();
 

@@ -91,7 +91,7 @@ void onSelectionChanged(const SelectionChangedEvent& event)
     {
         return;
     }
-    CommandContext ctx{event.document, event.view, event.selection, nullptr, first};
+    CommandContext ctx{event.document, event.view, event.selection, first};
     ctx.host = event.host;
     if (std::unique_ptr<IExclusiveCommand> command =
             CommandRegistry::instance().createCommand(QStringLiteral("ext.text.modify_mtext"), ctx))

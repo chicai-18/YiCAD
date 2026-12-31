@@ -30,16 +30,13 @@
 #include <QComboBox>
 #include <QModelIndex>
 
-#include "AppEventBus.h"
-#include "ISnapService.h"
-
 class DmVector;
-class DmDocument;
 class DraftingSettings;
 class MDIWindow;
 class QTableView;
 class QToolButton;
 class QStandardItemModel;
+class UICommandBinder;
 class UISnapWidget;
 
 class UIBottomWindow : public QWidget
@@ -53,7 +50,7 @@ public:
 
 public:
     void createBottomWindow(DraftingSettings& draftingSettings,
-                            AppEventBus& eventBus,
+                            UICommandBinder& commandBinder,
                             CommandActivator activateCommand,
                             MDIWindow* pCurrentMdiWindow);
 
@@ -80,13 +77,7 @@ public:
     /// @brief 刷新状态栏
     void redrawBottomWidget(MDIWindow* pCurrentMdiWindow);
 
-public slots:
-    /// @brief 按给定文档的网格开关刷新网格按钮勾选态（使用 QSignalBlocker 防反馈循环）
-    /// @param document 当前文档，为空时按钮取消勾选
-    void syncGridButton(DmDocument* document);
-
 private slots:
-    void syncOrthogonalButton(const SnapMode& mode);
     void showToolWidget();
     void showComboBoxWidget();
     void slotShowWidth();
@@ -116,8 +107,7 @@ private:
 
     QHBoxLayout*                    m_pHLayout = nullptr;           ///< 水平布局
     DraftingSettings*               m_draftingSettings = nullptr;
-    AppEventBus*                    m_eventBus = nullptr;
-    EventSubscriptionId             m_activeDocumentChangedSub = kInvalidEventSubscriptionId;
+    UICommandBinder*                m_commandBinder = nullptr;
     CommandActivator                m_activateCommand;
     MDIWindow*                      m_pCurrentMdiWindow = nullptr;
     std::map<QString, QToolButton*> m_mapUnitBtn;

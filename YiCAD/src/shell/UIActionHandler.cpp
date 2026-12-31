@@ -61,7 +61,8 @@ void UIActionHandler::activateCommand(const QString& commandId, QObject* source)
 {
 	CommandRegistry& registry = CommandRegistry::instance();
 	UIView* view = qobject_cast<UIView*>(m_pView);
-	CommandContext ctx{m_pDocument, m_pView, m_pSelection, source ? source : sender()};
+	Q_UNUSED(source);
+	CommandContext ctx{m_pDocument, m_pView, m_pSelection};
 	ctx.host = view;
 
 	switch (registry.kind(commandId))

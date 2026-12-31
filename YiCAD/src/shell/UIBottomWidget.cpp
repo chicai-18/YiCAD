@@ -22,6 +22,7 @@
 
 #include <cmath>
 
+#include "UICommandBinder.h"
 #include "UISnapWidget.h"
 #include "DraftingSettings.h"
 #include "DmVector.h"
@@ -33,7 +34,6 @@
 #include <cmath>
 #include <QTableView>
 #include <QHeaderView>
-#include <QSignalBlocker>
 #include <QStandardItemModel>
 #include <QModelIndex>
 #include <QToolButton>
@@ -56,12 +56,6 @@ UIBottomWindow::UIBottomWindow(QWidget* parent)
 
 UIBottomWindow::~UIBottomWindow()
 {
-	if (m_eventBus && m_activeDocumentChangedSub != kInvalidEventSubscriptionId)
-	{
-		m_eventBus->unsubscribe(m_activeDocumentChangedSub);
-		m_activeDocumentChangedSub = kInvalidEventSubscriptionId;
-	}
-
 	for (auto item : m_mapUnitBtn)
 	{
 		delete item.second;
@@ -77,17 +71,12 @@ UIBottomWindow::~UIBottomWindow()
 }
 
 void UIBottomWindow::createBottomWindow(DraftingSettings& draftingSettings,
-                                        AppEventBus& eventBus,
+                                        UICommandBinder& commandBinder,
                                         CommandActivator activateCommand,
                                         MDIWindow* pCurrentMdiWindow)
 {
-	if (m_eventBus && m_activeDocumentChangedSub != kInvalidEventSubscriptionId)
-	{
-		m_eventBus->unsubscribe(m_activeDocumentChangedSub);
-		m_activeDocumentChangedSub = kInvalidEventSubscriptionId;
-	}
 	m_draftingSettings = &draftingSettings;
-	m_eventBus = &eventBus;
+	m_commandBinder = &commandBinder;
 	m_activateCommand = std::move(activateCommand);
 	QWidget* pBottomWidget = new QWidget(m_pWidget);
 	pBottomWidget->setAttribute(Qt::WA_DeleteOnClose);
@@ -139,15 +128,6 @@ void UIBottomWindow::createBottomWindow(DraftingSettings& draftingSettings,
 	createTool();
 	createComboBox(); //unit
 	//createThemeComboBox(); //theme
-
-	connect(m_draftingSettings, &DraftingSettings::snapModeChanged, this, &UIBottomWindow::syncOrthogonalButton);
-	m_activeDocumentChangedSub = m_eventBus->subscribeActiveDocumentChanged(
-		[this](const ActiveDocumentChangedEvent& event)
-		{
-			syncGridButton(event.document);
-		});
-	syncOrthogonalButton(m_draftingSettings->snapMode());
-	syncGridButton(m_pCurrentMdiWindow ? m_pCurrentMdiWindow->getDocument() : nullptr);
 
 	m_pHLayout->addStretch(1);
 	m_pHLayout->addWidget(m_pCoordLabel, 0, Qt::AlignVCenter);
@@ -207,16 +187,10 @@ void UIBottomWindow::createButton()
 	m_pOrthogonalBtn->setChecked(false);
 	m_pOrthogonalBtn->setToolTip(QObject::tr("Orthogonal"));
 	m_pOrthogonalBtn->show();
-	connect(m_pOrthogonalBtn, &QToolButton::clicked, this, [this] {
-		if (m_activateCommand)
-		{
-			m_activateCommand(QStringLiteral("restrict.toggle_orthogonal"));
-		}
-		if (m_draftingSettings)
-		{
-			syncOrthogonalButton(m_draftingSettings->snapMode());
-		}
-	});
+	if (m_commandBinder)
+	{
+		m_commandBinder->bindButton(m_pOrthogonalBtn, QStringLiteral("restrict.toggle_orthogonal"));
+	}
 
 	// 背景网格
 	m_pGridBtn = new QToolButton(m_pWidget);
@@ -229,14 +203,10 @@ void UIBottomWindow::createButton()
 	m_pGridBtn->setChecked(true);
 	m_pGridBtn->setToolTip(QObject::tr("Grid"));
 	m_pGridBtn->show();
-
-	connect(m_pGridBtn, &QToolButton::clicked, this, [this] {
-		if (m_activateCommand)
-		{
-			m_activateCommand(QStringLiteral("view.grid"));
-		}
-		syncGridButton(m_pCurrentMdiWindow ? m_pCurrentMdiWindow->getDocument() : nullptr);
-	});
+	if (m_commandBinder)
+	{
+		m_commandBinder->bindButton(m_pGridBtn, QStringLiteral("view.grid"));
+	}
 
 	// 捕捉模式
 	m_pSnapModeBtn = new QToolButton();
@@ -381,26 +351,6 @@ void UIBottomWindow::createTool()
 	m_pSnapWidget = new UISnapWidget(m_pBottomToolWidget, *m_draftingSettings, m_activateCommand);
 }
 
-void UIBottomWindow::syncOrthogonalButton(const SnapMode& mode)
-{
-	if (!m_pOrthogonalBtn)
-	{
-		return;
-	}
-	const QSignalBlocker blocker(m_pOrthogonalBtn);
-	m_pOrthogonalBtn->setChecked(mode.restriction == DM::RestrictOrthogonal);
-}
-
-void UIBottomWindow::syncGridButton(DmDocument* document)
-{
-	if (!m_pGridBtn)
-	{
-		return;
-	}
-	const QSignalBlocker blocker(m_pGridBtn);
-	m_pGridBtn->setChecked(document ? document->isGridOn() : false);
-}
-
 void UIBottomWindow::showToolWidget()
 {
 	if (m_pBottomToolWidget->isHidden())
@@ -517,7 +467,10 @@ void UIBottomWindow::clearBottomWidget()
 void UIBottomWindow::redrawBottomWidget(MDIWindow* pCurrentMdiWindow)
 {
 	m_pCurrentMdiWindow = pCurrentMdiWindow;
-	syncGridButton(m_pCurrentMdiWindow ? m_pCurrentMdiWindow->getDocument() : nullptr);
+	if (m_commandBinder)
+	{
+		m_commandBinder->refreshAll();
+	}
 }
 
 void UIBottomWindow::slotShowWidth()

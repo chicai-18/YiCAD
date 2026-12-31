@@ -19,14 +19,17 @@
 
 #include "UIRibbonManager.h"
 
+#include <optional>
 #include <utility>
 
 #include <QAction>
 #include <QDebug>
 #include <QGridLayout>
 #include <QIcon>
+#include <QSignalBlocker>
 #include <QToolButton>
 
+#include "CommandDispatcher.h"
 #include "SARibbonBar.h"
 #include "SARibbonButtonGroupWidget.h"
 #include "SARibbonCategory.h"
@@ -39,11 +42,13 @@ constexpr int kRibbonButtonGroupSpacing = 5;
 }  // namespace
 
 UIRibbonManager::UIRibbonManager(SARibbonBar& bar, const UIRibbonRegistry& registry,
-                                 CommandActivator activator, ContextProvider contextProvider)
+                                 CommandActivator activator, ContextProvider contextProvider,
+                                 CommandDispatcher* dispatcher)
     : m_bar(bar)
     , m_registry(registry)
     , m_activator(std::move(activator))
     , m_contextProvider(std::move(contextProvider))
+    , m_dispatcher(dispatcher)
 {
 }
 
@@ -77,11 +82,15 @@ QAction* UIRibbonManager::createAction(const UIRibbonActionDef& def)
     if (!def.commandId.isEmpty())
     {
         QObject::connect(act, &QAction::triggered, act,
-                         [activator = m_activator, commandId = def.commandId, act]()
+                         [activator = m_activator, dispatcher = m_dispatcher, commandId = def.commandId]()
                          {
                              if (activator)
                              {
-                                 activator(commandId, act);
+                                 activator(commandId);
+                             }
+                             else if (dispatcher)
+                             {
+                                 dispatcher->dispatch(commandId);
                              }
                          });
     }
@@ -91,9 +100,9 @@ QAction* UIRibbonManager::createAction(const UIRibbonActionDef& def)
     }
 
     m_actions[def.id] = act;
-    if (def.enableFn)
+    if (def.enableFn || (!def.commandId.isEmpty() && m_dispatcher))
     {
-        m_tracked.push_back({def.enableFn, act});
+        m_tracked.push_back({def.enableFn, def.commandId, act});
     }
     return act;
 }
@@ -133,7 +142,7 @@ void UIRibbonManager::install()
         m_categories[categoryDef.id] = category;
         if (categoryDef.enableFn)
         {
-            m_tracked.push_back({categoryDef.enableFn, category});
+            m_tracked.push_back({categoryDef.enableFn, {}, category});
         }
 
         for (const auto& [panelDef, entries] : panels)
@@ -142,7 +151,7 @@ void UIRibbonManager::install()
             panel->setObjectName(panelDef->id);
             if (panelDef->enableFn)
             {
-                m_tracked.push_back({panelDef->enableFn, panel});
+                m_tracked.push_back({panelDef->enableFn, {}, panel});
             }
 
             // 连续的按钮排进同一个按钮组；遇到自定义控件时先把已有按钮组放进
@@ -192,7 +201,7 @@ void UIRibbonManager::install()
                     panel->addLargeWidget(widget);
                     if (widgetDef.enableFn)
                     {
-                        m_tracked.push_back({widgetDef.enableFn, widget});
+                        m_tracked.push_back({widgetDef.enableFn, {}, widget});
                     }
                 }
             }
@@ -225,14 +234,26 @@ void UIRibbonManager::evaluateActivation()
         {
             continue;
         }
-        const bool enabled = tracked.enableFn(ctx);
+        bool enabled = tracked.enableFn ? tracked.enableFn(ctx) : true;
+        std::optional<bool> checked;
+        if (m_dispatcher && !tracked.commandId.isEmpty())
+        {
+            enabled = enabled && m_dispatcher->canExecute(tracked.commandId);
+            checked = m_dispatcher->isChecked(tracked.commandId);
+        }
         if (auto* widget = qobject_cast<QWidget*>(tracked.target.data()))
         {
             widget->setEnabled(enabled);
         }
         else if (auto* act = qobject_cast<QAction*>(tracked.target.data()))
         {
+            const QSignalBlocker blocker(act);
             act->setEnabled(enabled);
+            if (checked.has_value())
+            {
+                act->setCheckable(true);
+                act->setChecked(*checked);
+            }
         }
     }
 }

@@ -3,10 +3,9 @@
 ///
 /// 覆盖：三个扩展注册的即时命令与打断方式、原内置 ID 不再存在、按钮挂进宿主
 /// 占位的面板、文件命令经宿主管理的打开图纸执行、没有打开的图纸或文档时命令什么也不做、
-/// Shutdown 后命令注销；图层与设置
+/// 图层命令经 CommandArgs 直接驱动与 Document 作用域、Shutdown 后命令注销；图层与设置
 /// 命令弹出各自的对话框（扩展直接构造，经 DialogRecorder 记录并视为取消）；图层下拉框
-/// 每行按钮记着图层名。命令对文档的修改要走事务，默认构造的 DmDocument 走事务会崩溃
-/// （见 CommandTestFixture.h），因此不执行修改。
+/// 改名后动态返回新图层名。
 ///
 /// ExtensionManager 与 CommandRegistry 是进程范围的单例，用例结束前 Shutdown()。
 
@@ -20,15 +19,20 @@
 #include <QToolButton>
 #include <QWidget>
 
+#include "CommandDispatcher.h"
 #include "CommandRegistry.h"
 #include "CustomComboboxItem.h"
 #include "DmDocument.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
+#include "DmLine.h"
+#include "EntityTable.h"
 #include "ExtensionManager.h"
 #include "FileExtension.h"
 #include "LayerExtension.h"
+#include "LineData.h"
 #include "OptionsExtension.h"
+#include "SelectionSet.h"
 #include "UIRibbonRegistry.h"
 #include "support/DialogRecorder.h"
 #include "support/FakeDocumentManager.h"
@@ -194,7 +198,95 @@ TEST(HostExtensionsTest, Shutdown后命令注销)
     }
 }
 
-TEST(LayerComboboxTest, 按钮记着所在行的图层名)
+TEST(HostExtensionsTest, 图层命令经CommandArgs直接驱动且声明Document作用域)
+{
+    HostExtensions extensions;
+    FakeDocumentManager documents;
+    CommandDispatcher dispatcher(&documents);
+    const CommandRegistry& registry = CommandRegistry::instance();
+
+    const char* const kLayerCommands[] = {
+        "ext.layer.activate",   "ext.layer.add",        "ext.layer.rename",   "ext.layer.color",
+        "ext.layer.delete",     "ext.layer.freeze",     "ext.layer.lock",     "ext.layer.print",
+        "ext.layer.freeze_all", "ext.layer.defreeze_all", "ext.layer.lock_all", "ext.layer.unlock_all",
+    };
+
+    for (const char* id : kLayerCommands)
+    {
+        SCOPED_TRACE(id);
+        const QString cmdId = QString::fromLatin1(id);
+        EXPECT_EQ(registry.scope(cmdId), CommandScope::Document);
+        EXPECT_FALSE(registry.recordInHistory(cmdId));
+        EXPECT_FALSE(dispatcher.canExecute(cmdId));
+    }
+
+    DmDocument doc;
+    SelectionSet selection(doc);
+    documents.current = &doc;
+    documents.selections[&doc] = &selection;
+
+    auto* walls = new DmLayer(QStringLiteral("Walls"));
+    walls->setDocument(&doc);
+    ASSERT_TRUE(doc.getLayerTable()->add_direct(walls));
+
+    auto* temp = new DmLayer(QStringLiteral("Temp"));
+    temp->setDocument(&doc);
+    ASSERT_TRUE(doc.getLayerTable()->add_direct(temp));
+
+    auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
+    line->setLayer(walls);
+    ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
+    selection.add(line);
+
+    const CommandArgs wallsArgs{{QStringLiteral("layerName"), QStringLiteral("Walls")}};
+    const CommandArgs tempArgs{{QStringLiteral("layerName"), QStringLiteral("Temp")}};
+
+    // 缺失或不存在的 layerName 安全无副作用
+    EXPECT_EQ(dispatcher.dispatch(QStringLiteral("ext.layer.freeze")), DispatchStatus::Executed);
+    EXPECT_EQ(dispatcher.dispatch(QStringLiteral("ext.layer.freeze"),
+                                  CommandArgs{{QStringLiteral("layerName"), QStringLiteral("Missing")}}),
+              DispatchStatus::Executed);
+    EXPECT_FALSE(walls->isFrozen());
+
+    // freeze 切换冻结态
+    EXPECT_EQ(dispatcher.dispatch(QStringLiteral("ext.layer.freeze"), wallsArgs), DispatchStatus::Executed);
+    EXPECT_TRUE(walls->isFrozen());
+    EXPECT_EQ(dispatcher.dispatch(QStringLiteral("ext.layer.freeze"), wallsArgs), DispatchStatus::Executed);
+    EXPECT_FALSE(walls->isFrozen());
+
+    // print 切换打印态
+    const bool initialPrint = walls->isPrint();
+    EXPECT_EQ(dispatcher.dispatch(QStringLiteral("ext.layer.print"), wallsArgs), DispatchStatus::Executed);
+    EXPECT_EQ(walls->isPrint(), !initialPrint);
+
+    // lock 切换锁定态并取消选中该图层上的实体
+    ASSERT_TRUE(selection.contains(line));
+    EXPECT_EQ(dispatcher.dispatch(QStringLiteral("ext.layer.lock"), wallsArgs), DispatchStatus::Executed);
+    EXPECT_TRUE(walls->isLocked());
+    EXPECT_FALSE(selection.contains(line));
+
+    // 解锁 Walls 后再选中实体，验证 activate 激活目标图层并把选中实体移到该图层
+    EXPECT_EQ(dispatcher.dispatch(QStringLiteral("ext.layer.lock"), wallsArgs), DispatchStatus::Executed);
+    EXPECT_FALSE(walls->isLocked());
+    selection.add(line);
+    ASSERT_TRUE(selection.contains(line));
+    EXPECT_EQ(dispatcher.dispatch(QStringLiteral("ext.layer.activate"), tempArgs), DispatchStatus::Executed);
+    EXPECT_EQ(doc.getLayerTable()->getActive(), temp);
+    EXPECT_EQ(line->getLayer(), temp);
+
+    // 切回 Walls 后 delete 可删除无实体且非当前的 Temp 层
+    ASSERT_EQ(dispatcher.dispatch(QStringLiteral("ext.layer.activate"), wallsArgs), DispatchStatus::Executed);
+    EXPECT_EQ(doc.getLayerTable()->getActive(), walls);
+    EXPECT_EQ(line->getLayer(), walls);
+    ASSERT_NE(doc.getLayerTable()->find(QStringLiteral("Temp")), nullptr);
+    EXPECT_EQ(dispatcher.dispatch(QStringLiteral("ext.layer.delete"), tempArgs), DispatchStatus::Executed);
+    EXPECT_EQ(doc.getLayerTable()->find(QStringLiteral("Temp")), nullptr);
+
+    // 全部图层命令不覆盖 lastCommandId
+    EXPECT_TRUE(dispatcher.lastCommandId().isEmpty());
+}
+
+TEST(LayerComboboxTest, 改名或setByData后动态返回最新图层名)
 {
     QWidget row;
     ComboBoxData data;
@@ -204,25 +296,19 @@ TEST(LayerComboboxTest, 按钮记着所在行的图层名)
     data.btnColor = new QToolButton(&row);
     data.labelName = new QPushButton(&row);
     data.setLayerName(QStringLiteral("墙体"));
-    for (QObject* button : {static_cast<QObject*>(data.btnOn), static_cast<QObject*>(data.btnLock),
-                            static_cast<QObject*>(data.btnPrint), static_cast<QObject*>(data.btnColor),
-                            static_cast<QObject*>(data.labelName)})
-    {
-        EXPECT_EQ(ComboBoxData::layerNameOf(button), QStringLiteral("墙体"));
-    }
+    EXPECT_EQ(data.getLayerName(), QStringLiteral("墙体"));
 
-    // 删除按钮建在图层名之后（宿主的做法）：要再记一次
-    data.btnDelete = new QToolButton(&row);
-    EXPECT_TRUE(ComboBoxData::layerNameOf(data.btnDelete).isEmpty());
-    data.tagButtons();
-    EXPECT_EQ(ComboBoxData::layerNameOf(data.btnDelete), QStringLiteral("墙体"));
-
-    // 改名（下拉框刷新时经 setByData 改名）后各按钮跟着改
+    // 改名后 getLayerName 实时反映新名字（供按钮点击 lambda 动态构造 CommandArgs）
     data.setLayerName(QStringLiteral("门窗"));
-    EXPECT_EQ(ComboBoxData::layerNameOf(data.btnOn), QStringLiteral("门窗"));
-    EXPECT_EQ(ComboBoxData::layerNameOf(data.btnDelete), QStringLiteral("门窗"));
+    EXPECT_EQ(data.getLayerName(), QStringLiteral("门窗"));
 
-    // 不是图层行的对象
-    EXPECT_TRUE(ComboBoxData::layerNameOf(nullptr).isEmpty());
-    EXPECT_TRUE(ComboBoxData::layerNameOf(&row).isEmpty());
+    ComboBoxData updated;
+    updated.btnOn = new QToolButton(&row);
+    updated.btnLock = new QToolButton(&row);
+    updated.btnPrint = new QToolButton(&row);
+    updated.btnColor = new QToolButton(&row);
+    updated.labelName = new QPushButton(&row);
+    updated.setLayerName(QStringLiteral("标注"));
+    data.setByData(&updated);
+    EXPECT_EQ(data.getLayerName(), QStringLiteral("标注"));
 }

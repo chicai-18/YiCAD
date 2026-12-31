@@ -53,7 +53,6 @@ struct CommandRequest
     QString commandId;                  ///< 命令 ID
     CommandArgs args;                   ///< 结构化参数包
     ICommandHost* targetHost = nullptr; ///< 目标命令宿主；为空时取 IDocumentManager 当前活动上下文
-    QObject* sender = nullptr;          ///< Step 4 过渡期透传给 CommandContext::sender，Step 5 移除
 };
 
 /// @brief 应用级全局命令路由器（零 QWidget / 零 UIView.h 依赖）
@@ -78,9 +77,8 @@ public:
     /// @brief 便捷派发接口
     /// @param commandId 命令 ID
     /// @param args 结构化参数包
-    /// @param sender 过渡期触发源对象（Step 5 移除）
     /// @return 派发结果状态
-    DispatchStatus dispatch(const QString& commandId, CommandArgs args = {}, QObject* sender = nullptr);
+    DispatchStatus dispatch(const QString& commandId, CommandArgs args = {});
 
     /// @brief 查询命令在当前或指定宿主上下文下是否可执行
     /// @param commandId 命令 ID

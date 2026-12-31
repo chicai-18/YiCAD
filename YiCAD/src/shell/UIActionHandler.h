@@ -41,7 +41,7 @@ public:
     /// @details 按注册类型分派（CommandRegistry::kind）：交互命令交给视图的命令总线；
     /// 即时命令直接执行。
     /// @param commandId CommandRegistry 里注册的命令 ID
-    /// @param source 触发源，透传为 CommandContext::sender；为空时取 Qt 的 sender()
+    /// @param source 过渡期保留的触发源参数（已不再使用，Step 6 随本类一并删除）
     void activateCommand(const QString& commandId, QObject* source = nullptr);
 
     void setMDIWindow(MDIWindow* m);

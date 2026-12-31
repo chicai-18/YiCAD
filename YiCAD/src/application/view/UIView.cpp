@@ -120,7 +120,7 @@ UIView::UIView(QWidget* parent, Qt::WindowFlags fl, AppDocument* doc)
         m_pSelectTool->setCommandStarter([this](const QString& commandId, DmEntity* entity, const DmVector& point)
         {
             std::unique_ptr<IExclusiveCommand> command = CommandRegistry::instance().createCommand(
-                commandId, CommandContext{getDocument(), this, m_pSelection, nullptr, entity, point});
+                commandId, CommandContext{getDocument(), this, m_pSelection, entity, point});
             return command && startCommand(std::move(command));
         });
     }

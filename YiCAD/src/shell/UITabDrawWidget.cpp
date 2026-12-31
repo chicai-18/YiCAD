@@ -233,10 +233,10 @@ QWidget* UITabDrawWidget::createTabDrawWidget(QMdiArea* drawBackWidget, CommandD
 	newDraw->setFocusPolicy(Qt::NoFocus);
 	newDraw->setIcon(QIcon(":/ribbon/tabbar/new.svg"));
 	newDraw->setIconSize(QSize(13, 13));
-	connect(newDraw, &QToolButton::clicked, this, [this, newDraw]() {
+	connect(newDraw, &QToolButton::clicked, this, [this]() {
 		if (m_commandDispatcher)
 		{
-			m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.file.new"), .sender = newDraw});
+			m_commandDispatcher->dispatch(QStringLiteral("ext.file.new"));
 		}
 	});
 

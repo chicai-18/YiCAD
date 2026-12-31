@@ -75,6 +75,7 @@
 #include "UIBottomWidget.h"
 #include "CommandDispatcher.h"
 #include "CommandLineController.h"
+#include "UICommandBinder.h"
 #include "UICommandWidget.h"
 #include "UIHostUiService.h"
 #include "UICurrentActivePen.h"
@@ -409,6 +410,16 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 	m_commandDispatcher = std::make_unique<CommandDispatcher>(m_documentManager.get());
 	m_commandLineController =
 		std::make_unique<CommandLineController>(*m_commandDispatcher, m_documentManager.get(), COMMANDS);
+	m_commandBinder =
+		std::make_unique<UICommandBinder>(*m_commandDispatcher, m_draftingSettings.get(), m_eventBus.get());
+	connect(m_commandBinder.get(), &UICommandBinder::refreshed, this,
+		[this]()
+		{
+			if (m_ribbonManager)
+			{
+				m_ribbonManager->evaluateActivation();
+			}
+		});
 	connect(m_draftingSettings.get(), &DraftingSettings::snapModeChanged, this,
 		[this](const SnapMode& mode)
 		{
@@ -418,14 +429,6 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 				{
 					view->setDefaultSnapMode(mode);
 				}
-			}
-		});
-	connect(m_commandDispatcher.get(), &CommandDispatcher::commandDispatched, this,
-		[this](const QString& commandId, DispatchStatus)
-		{
-			if (commandId == QLatin1String("view.grid") && m_pBottomWidget)
-			{
-				m_pBottomWidget->syncGridButton(getDocument());
 			}
 		});
 	UILineTypeBox::setDocumentManager(m_documentManager.get());
@@ -476,7 +479,7 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 	// 底部状态栏
 	m_pBottomWidget->createBottomWindow(
 		*m_draftingSettings,
-		*m_eventBus,
+		*m_commandBinder,
 		[this](const QString& commandId) { m_commandDispatcher->dispatch(commandId); },
 		m_pCurrentMdiWin);
 	m_pHostUiService->setBottomWidget(m_pBottomWidget);
@@ -513,12 +516,12 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 	m_ribbonRegistry->finalize();
 	m_ribbonManager = std::make_unique<UIRibbonManager>(
 		*m_pRibbon, *m_ribbonRegistry,
-		[this](const QString& commandId, QObject* source)
-		{
-			m_commandDispatcher->dispatch(CommandRequest{.commandId = commandId, .sender = source});
-		},
-		[this]() { return UIRibbonContext{getDocument()}; });
+		[this](const QString& commandId) { m_commandDispatcher->dispatch(commandId); },
+		[this]() { return UIRibbonContext{getDocument()}; },
+		m_commandDispatcher.get());
 	m_ribbonManager->install();
+	// createQuickAccessBar 早于扩展注册，安装完成后统一刷新一次以同步初始启用态与勾选态。
+	m_commandBinder->refreshAll();
 	// 扩展与插件命令的别名在上面才注册，补全列表要重建一次。
 	m_cmdWin->refreshCompleter();
 	PRINT_COST("register ribbon, extensions and plugins");
@@ -1241,6 +1244,8 @@ ApplicationWindow::~ApplicationWindow()
         m_eventBus->unsubscribe(m_selectionChangedSub);
         m_eventBus->unsubscribe(m_activeDocumentChangedSub);
     }
+    // 须在子控件和 Ribbon 管理器销毁前释放绑定器，避免析构期间触发刷新。
+    m_commandBinder.reset();
 
     /// @brief 必须在任何窗口、文档和全局宿主服务销毁前关闭并卸载插件。
     /// 插件命令先从命令注册表注销：回调只在插件 shutdown 前有效。
@@ -1349,45 +1354,31 @@ ApplicationWindow* ApplicationWindow::getAppWindow()
 void ApplicationWindow::createQuickAccessBar(SARibbonQuickAccessBar* quickAccessBar)
 {
 	auto actNew = createAction(QObject::tr("new"), ":/ribbon/file/new.svg", "new-quickbar");
-	connect(actNew, &QAction::triggered, this, [this, actNew]() {
-		m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.file.new"), .sender = actNew});
-	});
+	m_commandBinder->bindAction(actNew, QStringLiteral("ext.file.new"));
 	quickAccessBar->addAction(actNew);																		// 新建
 
 	auto actOpen = createAction(QObject::tr("open"), ":/ribbon/file/open.svg", "open-quickbar");
-	connect(actOpen, &QAction::triggered, this, [this, actOpen]() {
-		m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.file.open"), .sender = actOpen});
-	});
+	m_commandBinder->bindAction(actOpen, QStringLiteral("ext.file.open"));
 	quickAccessBar->addAction(actOpen);																		// 打开
 
 	auto actSave = createAction(QObject::tr("save"), ":/ribbon/file/save.svg", "save-quickbar");
-	connect(actSave, &QAction::triggered, this, [this, actSave]() {
-		m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.file.save"), .sender = actSave});
-	});
+	m_commandBinder->bindAction(actSave, QStringLiteral("ext.file.save"));
 	quickAccessBar->addAction(actSave);																		// 保存
 
 	auto actSaveas = createAction(QObject::tr("save as"), ":/ribbon/file/save_as.svg", "saveas-quickbar");
-	connect(actSaveas, &QAction::triggered, this, [this, actSaveas]() {
-		m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.file.save_as"), .sender = actSaveas});
-	});
+	m_commandBinder->bindAction(actSaveas, QStringLiteral("ext.file.save_as"));
 	quickAccessBar->addAction(actSaveas);																	// 另存为
 	quickAccessBar->addSeparator();																			// 分割条
 
 	// undo/redo
 	// 撤销
 	m_pActUndo = createAction(QObject::tr("Undo"), ":/ribbon/undo.svg");
-	connect(m_pActUndo, &QAction::triggered, this, [this]() {
-		m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.edit.undo"), .sender = m_pActUndo});
-	});
-    m_pActUndo->setEnabled(false);
+	m_commandBinder->bindAction(m_pActUndo, QStringLiteral("ext.edit.undo"));
 	quickAccessBar->addAction(m_pActUndo);																	// 回退
 
 	// 重做
 	m_pActRedo = createAction(QObject::tr("Redo"), ":/ribbon/redo.svg");
-	connect(m_pActRedo, &QAction::triggered, this, [this]() {
-		m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.edit.redo"), .sender = m_pActRedo});
-	});
-    m_pActRedo->setEnabled(false);
+	m_commandBinder->bindAction(m_pActRedo, QStringLiteral("ext.edit.redo"));
 	quickAccessBar->addAction(m_pActRedo);																	// 重做
 	quickAccessBar->addSeparator();                                                                         // 分割条
 	//QMenu* m = new QMenu("Recent Files", this);                                                        // 历史文件 todo: 暂时屏蔽
@@ -1446,33 +1437,23 @@ QWidget* ApplicationWindow::createLayerTable(QWidget* parent)
 
 	// 打开所有图层
 	m_pActOnOff = createAction(QObject::tr("on all"), ":/ribbon/layer/layer_all_visible.svg");
-	connect(m_pActOnOff, &QAction::triggered, this, [this]() {
-		m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.layer.defreeze_all"), .sender = m_pActOnOff});
-	});
+	m_commandBinder->bindAction(m_pActOnOff, QStringLiteral("ext.layer.defreeze_all"));
 	
 	// 解锁所有图层
 	m_pActLock = createAction(QObject::tr("unlock all"), ":/ribbon/layer/layer_all_unlock.svg");
-	connect(m_pActLock, &QAction::triggered, this, [this]() {
-		m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.layer.unlock_all"), .sender = m_pActLock});
-	});
+	m_commandBinder->bindAction(m_pActLock, QStringLiteral("ext.layer.unlock_all"));
 	
 	// 新增图层
 	QAction* actNewLayer = createAction(QObject::tr("new layer"), ":/ribbon/layer/add_layer.svg");
-	connect(actNewLayer, &QAction::triggered, this, [this, actNewLayer]() {
-		m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.layer.add"), .sender = actNewLayer});
-	});
+	m_commandBinder->bindAction(actNewLayer, QStringLiteral("ext.layer.add"));
 
 	//复制实体到图层
 	QAction* actCopyLayer = createAction(QObject::tr("copy to layer"), ":/ribbon/layer/copy_entity_to_layer.svg");
-	connect(actCopyLayer, &QAction::triggered, this, [this, actCopyLayer]() {
-		m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.modify.copy_to_layer"), .sender = actCopyLayer});
-	});
+	m_commandBinder->bindAction(actCopyLayer, QStringLiteral("ext.modify.copy_to_layer"));
 
 	// 修改图层
 	QAction* actRenameLayer = createAction(QObject::tr("rename layer"), ":/ribbon/layer/rename_layer.svg");
-	connect(actRenameLayer, &QAction::triggered, this, [this, actRenameLayer]() {
-		m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.layer.rename"), .sender = actRenameLayer});
-	});
+	m_commandBinder->bindAction(actRenameLayer, QStringLiteral("ext.layer.rename"));
 
 	// 下面这排使用 Ribbon 按钮控件，但用自定义等分布局，确保图标尽量铺满且整行平铺。
 	QWidget* layerActionRow = new QWidget(allGroup);
@@ -1534,33 +1515,37 @@ ComboBoxData* ApplicationWindow::initLayerComboboxItem(DmLayer* layer, QWidget* 
 	auto docView = m_pCurrentMdiWin->getDocumentView();
 	auto document = m_pCurrentMdiWin->getDocument();
 	ComboBoxData* data = new ComboBoxData();
-	// 显示、隐藏
+	// 显示、隐藏（点击时实时读取 data->getLayerName()，防止图层重命名或 setByData 刷新后参数过期）
 	data->btnOn = new QToolButton(parent);
 	data->setIsOn(!layer->isFrozen());
-	connect(data->btnOn, &QAbstractButton::clicked, this, [this, source = data->btnOn]() {
-		m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.layer.freeze"), .sender = source});
+	connect(data->btnOn, &QAbstractButton::clicked, this, [this, data]() {
+		m_commandDispatcher->dispatch(
+			QStringLiteral("ext.layer.freeze"), CommandArgs{{QStringLiteral("layerName"), data->getLayerName()}});
 	});
 
 	// 锁定、解锁
 	data->btnLock = new QToolButton(parent);		
 	data->setIsLock(layer->isLocked());
-	connect(data->btnLock, &QAbstractButton::clicked, this, [this, source = data->btnLock]() {
-		m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.layer.lock"), .sender = source});
+	connect(data->btnLock, &QAbstractButton::clicked, this, [this, data]() {
+		m_commandDispatcher->dispatch(
+			QStringLiteral("ext.layer.lock"), CommandArgs{{QStringLiteral("layerName"), data->getLayerName()}});
 	});
 
 	// 打印、不打印
 	data->btnPrint = new QToolButton(parent);
 	data->setIsPrint(layer->isPrint());
-	connect(data->btnPrint, &QAbstractButton::clicked, this, [this, source = data->btnPrint]() {
-		m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.layer.print"), .sender = source});
+	connect(data->btnPrint, &QAbstractButton::clicked, this, [this, data]() {
+		m_commandDispatcher->dispatch(
+			QStringLiteral("ext.layer.print"), CommandArgs{{QStringLiteral("layerName"), data->getLayerName()}});
 	});
 
 	// 颜色
 	data->btnColor = new QToolButton(parent);
 	DmColor layerColor = layer->getPen().getColor();
 	data->setColor(QColor(layerColor.red(), layerColor.green(), layerColor.blue(), layerColor.alpha()));
-	connect(data->btnColor, &QAbstractButton::clicked, this, [this, source = data->btnColor]() {
-		m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.layer.color"), .sender = source});
+	connect(data->btnColor, &QAbstractButton::clicked, this, [this, data]() {
+		m_commandDispatcher->dispatch(
+			QStringLiteral("ext.layer.color"), CommandArgs{{QStringLiteral("layerName"), data->getLayerName()}});
 	});
 
 	// 名字
@@ -1581,8 +1566,9 @@ ComboBoxData* ApplicationWindow::initLayerComboboxItem(DmLayer* layer, QWidget* 
 	}
 	else
 	{
-		connect(data->labelName, &QAbstractButton::clicked, this, [this, source = data->labelName]() {
-			m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.layer.activate"), .sender = source});
+		connect(data->labelName, &QAbstractButton::clicked, this, [this, data]() {
+			m_commandDispatcher->dispatch(
+				QStringLiteral("ext.layer.activate"), CommandArgs{{QStringLiteral("layerName"), data->getLayerName()}});
 		});
 	}
 
@@ -1591,11 +1577,10 @@ ComboBoxData* ApplicationWindow::initLayerComboboxItem(DmLayer* layer, QWidget* 
 	{
 		data->btnDelete = new QToolButton(parent);
 		data->btnDelete->setIcon(QIcon(":/ribbon/layer/delete_layer.svg"));
-		connect(data->btnDelete, &QAbstractButton::clicked, this, [this, source = data->btnDelete]() {
-			m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.layer.delete"), .sender = source});
+		connect(data->btnDelete, &QAbstractButton::clicked, this, [this, data]() {
+			m_commandDispatcher->dispatch(
+				QStringLiteral("ext.layer.delete"), CommandArgs{{QStringLiteral("layerName"), data->getLayerName()}});
 		});
-		// 删除按钮建在图层名之后，补记图层名（图层命令由按钮找到所在的图层）
-		data->tagButtons();
 	}
 	else
 	{
@@ -1666,17 +1651,8 @@ int ApplicationWindow::countLine(QPoint p, int width)
 
 void ApplicationWindow::enableButtons(const bool enable)
 {
-	// Ribbon 按钮的可用状态由 m_ribbonManager 按注册时声明的可用条件重算
-	// （见 slotsTabChangeEvent），这里只处理 Ribbon 之外的控件。
-	m_pActRedo->setEnabled(enable);
-	m_pActUndo->setEnabled(enable);
-	for (auto act : ribbonBar()->quickAccessBar()->actions())
-	{
-		if (act->objectName() == "save-quickbar" || act->objectName() == "saveas-quickbar")
-		{
-			act->setEnabled(enable);
-		}
-	}
+	// Ribbon 与快速访问栏按钮的可用状态由 m_ribbonManager / m_commandBinder 按命令元数据重算
+	// （见 slotsTabChangeEvent），这里只处理画笔栏、命令框和状态栏。
 
 	//当前画笔
 	if (nullptr != m_pTabDrawWidget)
@@ -1866,6 +1842,18 @@ void ApplicationWindow::updateUndoRedo()
 {
     if (nullptr == m_pCurrentMdiWin)
     {
+        if (m_pActUndo)
+        {
+            m_pActUndo->setText(QObject::tr("Undo"));
+        }
+        if (m_pActRedo)
+        {
+            m_pActRedo->setText(QObject::tr("Redo"));
+        }
+        if (m_commandBinder)
+        {
+            m_commandBinder->refreshAll();
+        }
         return;
     }
 
@@ -1875,24 +1863,16 @@ void ApplicationWindow::updateUndoRedo()
     bool hasRedo = false;
     std::string redoName;
     document->getCmdData(hasUndo, undoName, hasRedo, redoName);
-    if (hasUndo)
+    if (m_pActUndo)
     {
-        m_pActUndo->setEnabled(true);
-        m_pActUndo->setText(QObject::tr("Undo") + ": " + QString::fromStdString(undoName));
+        m_pActUndo->setText(hasUndo ? (QObject::tr("Undo") + ": " + QString::fromStdString(undoName)) : QString());
     }
-    else
+    if (m_pActRedo)
     {
-        m_pActUndo->setEnabled(false);
-        m_pActUndo->setText("");
+        m_pActRedo->setText(hasRedo ? (QObject::tr("Redo") + ": " + QString::fromStdString(redoName)) : QString());
     }
-    if (hasRedo)
+    if (m_commandBinder)
     {
-        m_pActRedo->setEnabled(true);
-        m_pActRedo->setText(QObject::tr("Redo") + ": " + QString::fromStdString(redoName));
-    }
-    else
-    {
-        m_pActRedo->setEnabled(false);
-        m_pActRedo->setText("");
+        m_commandBinder->refreshAll();
     }
 }

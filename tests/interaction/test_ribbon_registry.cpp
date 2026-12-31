@@ -16,6 +16,7 @@
 
 #include <QAction>
 
+#include "CommandDispatcher.h"
 #include "CommandRegistry.h"
 #include "DmDocument.h"
 #include "SARibbonBar.h"
@@ -32,6 +33,21 @@ void registerNullCommand(const char* id)
         CommandRegistry::instance().registerInstantCommand(id, [](const CommandContext&) {});
     }
 }
+
+/// @brief RAII 注销测试命令，避免污染全局 CommandRegistry
+class ScopedRibbonCommand
+{
+public:
+    ScopedRibbonCommand(const QString& id, InstantCommand action, CommandInfo info = {})
+        : m_id(id)
+    {
+        EXPECT_TRUE(CommandRegistry::instance().registerInstantCommand(m_id, std::move(action), std::move(info)));
+    }
+    ~ScopedRibbonCommand() { CommandRegistry::instance().unregisterCommand(m_id); }
+
+private:
+    QString m_id;
+};
 }  // namespace
 
 TEST(RibbonRegistryTest, 重复ID被拒绝)
@@ -138,15 +154,10 @@ TEST(RibbonManagerTest, 装配类目与按钮并按命令ID启动)
     r.finalize();
 
     std::vector<QString> activated;
-    std::vector<QObject*> sources;
     SARibbonBar bar;
     UIRibbonManager manager(
         bar, r,
-        [&](const QString& commandId, QObject* source)
-        {
-            activated.push_back(commandId);
-            sources.push_back(source);
-        },
+        [&](const QString& commandId) { activated.push_back(commandId); },
         [] { return UIRibbonContext{}; });
     manager.install();
 
@@ -160,7 +171,6 @@ TEST(RibbonManagerTest, 装配类目与按钮并按命令ID启动)
     ASSERT_NE(btn, nullptr);
     btn->trigger();
     EXPECT_EQ(activated, (std::vector<QString>{"test.rm.cmd"}));
-    EXPECT_EQ(sources, (std::vector<QObject*>{btn}));
 
     QAction* fn = manager.action("test.fn");
     ASSERT_NE(fn, nullptr);
@@ -197,4 +207,83 @@ TEST(RibbonManagerTest, 按上下文重算可用状态)
     manager.evaluateActivation();
     EXPECT_FALSE(manager.action("test.ctx.doc")->isEnabled());
     EXPECT_TRUE(manager.action("test.ctx.always")->isEnabled());
+}
+
+TEST(RibbonManagerTest, 联动CommandDispatcher的可用性与勾选态)
+{
+    bool cmdAllowed = false;
+    bool checkedState = false;
+    int toggleRuns = 0;
+
+    ScopedRibbonCommand guard(
+        QStringLiteral("test.rm.toggle"),
+        [&](const CommandContext&)
+        {
+            ++toggleRuns;
+            checkedState = !checkedState;
+        },
+        {
+            .canExecute = [&](const CommandQueryContext&) { return cmdAllowed; },
+            .isChecked = [&](const CommandQueryContext&) -> std::optional<bool> { return checkedState; },
+        });
+
+    UIRibbonRegistry r;
+    const UIRibbonEnableFn documentOpen = UIRibbonCondition::requireAll(UIRibbonRequires::DocumentOpen);
+    ASSERT_TRUE(r.addCategory({.id = "test.disp.cat", .title = "Disp"}));
+    ASSERT_TRUE(r.addPanel({.id = "test.disp.p", .categoryId = "test.disp.cat", .title = "P"}));
+    ASSERT_TRUE(r.addAction({.id = "test.disp.btn",
+                             .panelId = "test.disp.p",
+                             .text = "Toggle",
+                             .commandId = "test.rm.toggle",
+                             .enableFn = documentOpen}));
+    r.finalize();
+
+    DmDocument doc;
+    DmDocument* current = nullptr;
+    CommandDispatcher dispatcher;
+    SARibbonBar bar;
+    // 传入空 activator，验证自动回退经 CommandDispatcher 派发
+    UIRibbonManager manager(
+        bar, r, {}, [&current] { return UIRibbonContext{current}; }, &dispatcher);
+    manager.install();
+
+    QAction* act = manager.action("test.disp.btn");
+    ASSERT_NE(act, nullptr);
+    int toggledSignals = 0;
+    QObject::connect(act, &QAction::toggled, [&]() { ++toggledSignals; });
+
+    // enableFn=false, canExecute=false
+    EXPECT_FALSE(act->isEnabled());
+    EXPECT_TRUE(act->isCheckable());
+    EXPECT_FALSE(act->isChecked());
+
+    // enableFn=true, canExecute=false -> 仍禁用
+    current = &doc;
+    manager.evaluateActivation();
+    EXPECT_FALSE(act->isEnabled());
+
+    // enableFn=false, canExecute=true -> 仍禁用
+    current = nullptr;
+    cmdAllowed = true;
+    manager.evaluateActivation();
+    EXPECT_FALSE(act->isEnabled());
+
+    // enableFn=true, canExecute=true -> 启用
+    current = &doc;
+    manager.evaluateActivation();
+    EXPECT_TRUE(act->isEnabled());
+
+    // 触发经 dispatcher 回退执行并更新勾选态；evaluateActivation 使用 QSignalBlocker 不产生重入 toggled
+    act->trigger();
+    EXPECT_EQ(toggleRuns, 1);
+    EXPECT_TRUE(checkedState);
+    const int toggledBeforeEval = toggledSignals;
+    checkedState = false;
+    manager.evaluateActivation();
+    EXPECT_FALSE(act->isChecked());
+    EXPECT_EQ(toggledSignals, toggledBeforeEval);
+    checkedState = true;
+    manager.evaluateActivation();
+    EXPECT_TRUE(act->isChecked());
+    EXPECT_EQ(toggledSignals, toggledBeforeEval);
 }

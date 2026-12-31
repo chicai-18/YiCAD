@@ -23,8 +23,8 @@
 /// @brief 图层命令，取代原 ActionLayersActivate/Add/Color/Delete/Freeze/FreezeAll/Lock/
 ///        LockAll/Print/Rename
 ///
-/// 逐行按钮触发的命令（激活、颜色、删除、显示/隐藏、锁定、打印）由按钮上记的图层名
-/// 找到图层；没有按钮（如从命令行启动）时什么也不做，与原 Action 一致。
+/// 逐行按钮触发的命令（激活、颜色、删除、显示/隐藏、锁定、打印）通过 CommandArgs 中的
+/// layerName 参数找到目标图层；未提供或图层不存在时什么也不做。
 
 #include "LayerExtension.h"
 
@@ -37,7 +37,6 @@
 #include <QRegularExpression>
 
 #include "CommandRegistry.h"
-#include "CustomComboboxItem.h"
 #include "DmBlock.h"
 #include "DmBlockTable.h"
 #include "DmColor.h"
@@ -75,12 +74,15 @@ public:
         Transaction t(tr("Activate Layer").toStdString(), doc);
         t.start();
         doc->getLayerTable()->activate(layer);
-        for (DmEntity* entity : allowedForProxies(ctx.selection->entities(), DmProxyFlags::LayerChange))
+        if (ctx.selection)
         {
-            // 只改顶层实体的图层：子实体绘制时取到的画笔随之改变（非随层的不变）
-            if (entity->getLayer() != layer)
+            for (DmEntity* entity : allowedForProxies(ctx.selection->entities(), DmProxyFlags::LayerChange))
             {
-                entity->setLayer(layer);
+                // 只改顶层实体的图层：子实体绘制时取到的画笔随之改变（非随层的不变）
+                if (entity->getLayer() != layer)
+                {
+                    entity->setLayer(layer);
+                }
             }
         }
         t.commit();
@@ -218,11 +220,14 @@ public:
         layer->lock(!layer->isLocked());
         t.commit();
 
-        for (DmEntity* entity : ctx.selection->entities())
+        if (ctx.selection)
         {
-            if (entity->getLayer() == layer)
+            for (DmEntity* entity : ctx.selection->entities())
             {
-                ctx.selection->remove(entity);
+                if (entity->getLayer() == layer)
+                {
+                    ctx.selection->remove(entity);
+                }
             }
         }
     }
@@ -267,7 +272,7 @@ public:
         {
             return;
         }
-        if (locked)
+        if (locked && ctx.selection)
         {
             ctx.selection->clear();
         }
@@ -316,14 +321,14 @@ private:
         return newName;
     }
 
-    /// @brief 触发命令的按钮所在行的图层；没有文档、不是图层行的按钮或图层已不存在时返回空
+    /// @brief 按 CommandArgs 中的 layerName 查找目标图层；没有文档、未传参或图层不存在时返回空
     static DmLayer* layerOf(const CommandContext& ctx)
     {
         if (!ctx.document)
         {
             return nullptr;
         }
-        const QString name = ComboBoxData::layerNameOf(ctx.sender);
+        const QString name = ctx.args.string(QStringLiteral("layerName"));
         return name.isEmpty() ? nullptr : ctx.document->getLayerTable()->find(name);
     }
 
@@ -375,23 +380,25 @@ void LayerExtension::OnRegister(IExtensionContext& ctx)
 
     // 上下文有效到 OnShutdown 返回，命令在那之后才注销（IExtension.h 的契约）
     IExtensionContext* context = &ctx;
-    ctx.registerInstantCommand(QStringLiteral("ext.layer.activate"), &LayerCommands::activate, {});
+    const CommandInfo layerCmdInfo{.scope = CommandScope::Document, .recordInHistory = false};
+    ctx.registerInstantCommand(QStringLiteral("ext.layer.activate"), &LayerCommands::activate, layerCmdInfo);
     ctx.registerInstantCommand(QStringLiteral("ext.layer.add"),
-                               [context](const CommandContext& c) { LayerCommands::add(c, context->mainWindow()); }, {});
+                               [context](const CommandContext& c) { LayerCommands::add(c, context->mainWindow()); },
+                               layerCmdInfo);
     ctx.registerInstantCommand(QStringLiteral("ext.layer.rename"),
                                [context](const CommandContext& c) { LayerCommands::rename(c, context->mainWindow()); },
-                               {});
-    ctx.registerInstantCommand(QStringLiteral("ext.layer.color"), &LayerCommands::color, {});
-    ctx.registerInstantCommand(QStringLiteral("ext.layer.delete"), &LayerCommands::remove, {});
-    ctx.registerInstantCommand(QStringLiteral("ext.layer.freeze"), &LayerCommands::freeze, {});
-    ctx.registerInstantCommand(QStringLiteral("ext.layer.lock"), &LayerCommands::lock, {});
-    ctx.registerInstantCommand(QStringLiteral("ext.layer.print"), &LayerCommands::print, {});
+                               layerCmdInfo);
+    ctx.registerInstantCommand(QStringLiteral("ext.layer.color"), &LayerCommands::color, layerCmdInfo);
+    ctx.registerInstantCommand(QStringLiteral("ext.layer.delete"), &LayerCommands::remove, layerCmdInfo);
+    ctx.registerInstantCommand(QStringLiteral("ext.layer.freeze"), &LayerCommands::freeze, layerCmdInfo);
+    ctx.registerInstantCommand(QStringLiteral("ext.layer.lock"), &LayerCommands::lock, layerCmdInfo);
+    ctx.registerInstantCommand(QStringLiteral("ext.layer.print"), &LayerCommands::print, layerCmdInfo);
     ctx.registerInstantCommand(QStringLiteral("ext.layer.freeze_all"),
-                               [](const CommandContext& c) { LayerCommands::freezeAll(c, true); }, {});
+                               [](const CommandContext& c) { LayerCommands::freezeAll(c, true); }, layerCmdInfo);
     ctx.registerInstantCommand(QStringLiteral("ext.layer.defreeze_all"),
-                               [](const CommandContext& c) { LayerCommands::freezeAll(c, false); }, {});
+                               [](const CommandContext& c) { LayerCommands::freezeAll(c, false); }, layerCmdInfo);
     ctx.registerInstantCommand(QStringLiteral("ext.layer.lock_all"),
-                               [](const CommandContext& c) { LayerCommands::lockAll(c, true); }, {});
+                               [](const CommandContext& c) { LayerCommands::lockAll(c, true); }, layerCmdInfo);
     ctx.registerInstantCommand(QStringLiteral("ext.layer.unlock_all"),
-                               [](const CommandContext& c) { LayerCommands::lockAll(c, false); }, {});
+                               [](const CommandContext& c) { LayerCommands::lockAll(c, false); }, layerCmdInfo);
 }

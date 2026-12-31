@@ -31,6 +31,7 @@
 
 #include "UIRibbonRegistry.h"
 
+class CommandDispatcher;
 class QAction;
 class QObject;
 class QWidget;
@@ -41,19 +42,26 @@ class SARibbonCategory;
 class UIRibbonManager
 {
 public:
-    /// @brief 按命令 ID 启动命令；source 是被点击的 QAction。
-    using CommandActivator = std::function<void(const QString& commandId, QObject* source)>;
+    /// @brief 按命令 ID 启动命令。
+    using CommandActivator = std::function<void(const QString& commandId)>;
     /// @brief 构造当前上下文快照。
     using ContextProvider = std::function<UIRibbonContext()>;
 
+    /// @brief 构造 Ribbon 装配器
+    /// @param bar 目标 Ribbon 栏
+    /// @param registry 已登记的 Ribbon 定义注册表
+    /// @param activator 命令激活回调；为空且提供了 dispatcher 时直接经 dispatcher 派发
+    /// @param contextProvider 当前上下文快照提供者
+    /// @param dispatcher 可选的全局命令路由器，用于联动 canExecute 与 isChecked
     UIRibbonManager(SARibbonBar& bar, const UIRibbonRegistry& registry,
-                    CommandActivator activator, ContextProvider contextProvider);
+                    CommandActivator activator, ContextProvider contextProvider,
+                    CommandDispatcher* dispatcher = nullptr);
 
     /// @brief 按注册表创建类目、面板、按钮与控件。注册表必须已 finalize；
     /// 没有任何条目的面板不装配。只能调用一次。
     void install();
 
-    /// @brief 按当前上下文重算类目、面板、按钮与控件的可用状态。
+    /// @brief 按当前上下文重算类目、面板、按钮与控件的可用状态及勾选状态。
     void evaluateActivation();
 
     /// @brief 按 ID 查找已装配的类目；未找到返回 nullptr。
@@ -72,6 +80,7 @@ private:
     struct Tracked
     {
         UIRibbonEnableFn enableFn;
+        QString commandId;         ///< 关联的命令 ID（用于联动 CommandDispatcher）
         QPointer<QObject> target;  ///< QWidget 或 QAction
     };
 
@@ -79,6 +88,7 @@ private:
     const UIRibbonRegistry& m_registry;
     CommandActivator m_activator;
     ContextProvider m_contextProvider;
+    QPointer<CommandDispatcher> m_dispatcher;
     bool m_installed = false;
 
     std::map<QString, SARibbonCategory*> m_categories;

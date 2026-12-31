@@ -91,7 +91,6 @@ DispatchStatus CommandDispatcher::dispatch(const CommandRequest& request)
     ctx.document = qctx.document;
     ctx.view = qctx.view;
     ctx.selection = qctx.selection;
-    ctx.sender = request.sender;
     ctx.args = request.args;
     ctx.host = qctx.host;
 
@@ -154,12 +153,11 @@ DispatchStatus CommandDispatcher::dispatch(const CommandRequest& request)
     return DispatchStatus::NotFound;
 }
 
-DispatchStatus CommandDispatcher::dispatch(const QString& commandId, CommandArgs args, QObject* sender)
+DispatchStatus CommandDispatcher::dispatch(const QString& commandId, CommandArgs args)
 {
     CommandRequest request;
     request.commandId = commandId;
     request.args = std::move(args);
-    request.sender = sender;
     return dispatch(request);
 }
 

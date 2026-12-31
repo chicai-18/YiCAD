@@ -182,7 +182,6 @@ TEST(CommandDispatcherTest, 覆盖全部即时派发状态参数透传信号与�
     ScopedCommandRegistration reg;
     int runs = 0;
     int noHistRuns = 0;
-    QObject* receivedSender = nullptr;
     QString receivedLayer;
     bool customAllowed = false;
     std::optional<bool> checked = false;
@@ -192,7 +191,6 @@ TEST(CommandDispatcherTest, 覆盖全部即时派发状态参数透传信号与�
         [&](const CommandContext& ctx)
         {
             ++runs;
-            receivedSender = ctx.sender;
             receivedLayer = ctx.args.string(QStringLiteral("layerName"));
         },
         {
@@ -230,17 +228,15 @@ TEST(CommandDispatcherTest, 覆盖全部即时派发状态参数透传信号与�
     EXPECT_EQ(dispatcher.dispatch(QStringLiteral("test.disp.guarded")), DispatchStatus::Disabled);
     EXPECT_EQ(stateChanges, 0);
 
-    // 3. Executed + 参数 + sender + 信号 + lastCommandId
-    QObject source;
+    // 3. Executed + 参数 + 信号 + lastCommandId
     CommandArgs args{{QStringLiteral("layerName"), QStringLiteral("Walls")}};
     EXPECT_TRUE(dispatcher.canExecute(QStringLiteral("test.disp.instant")));
     EXPECT_EQ(dispatcher.isChecked(QStringLiteral("test.disp.instant")), std::optional<bool>(false));
     checked = true;
     EXPECT_EQ(dispatcher.isChecked(QStringLiteral("test.disp.instant")), std::optional<bool>(true));
 
-    EXPECT_EQ(dispatcher.dispatch(QStringLiteral("test.disp.instant"), args, &source), DispatchStatus::Executed);
+    EXPECT_EQ(dispatcher.dispatch(QStringLiteral("test.disp.instant"), args), DispatchStatus::Executed);
     EXPECT_EQ(runs, 1);
-    EXPECT_EQ(receivedSender, &source);
     EXPECT_EQ(receivedLayer, QStringLiteral("Walls"));
     EXPECT_EQ(dispatcher.lastCommandId(), QStringLiteral("test.disp.instant"));
     ASSERT_EQ(dispatched.size(), 1u);

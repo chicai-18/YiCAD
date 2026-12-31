@@ -21,8 +21,7 @@
 /// 业务工具化第三步第⑤批（doc/COMMAND_TOOL_MIGRATION_PLAN.md 5.2 节）：图层的
 /// 激活、新建、改名、删除、颜色、显示/隐藏、锁定、打印与全部显示/解锁等即时命令。
 /// "图层"面板（图层下拉框与其下一排按钮）仍由宿主构造，按钮按 ID 启动这里的命令；
-/// 下拉框每行按钮上记有图层名（ComboBoxData::tagButtons），命令由触发它的按钮
-/// 找到要操作的图层，不访问主窗口。
+/// 逐行按钮通过 CommandArgs 中的 layerName 参数指定目标图层，不访问主窗口。
 
 #ifndef LAYEREXTENSION_H
 #define LAYEREXTENSION_H

@@ -119,7 +119,7 @@ TEST_F(TextFixture, 登记单行文字的属性对话框与多行文字的属性
     auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
     ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
     EXPECT_TRUE(registry.runInstant(QStringLiteral("ext.text.properties"),
-                                    CommandContext{&doc, &view, &selection, nullptr, line}));
+                                    CommandContext{&doc, &view, &selection, line}));
     EXPECT_TRUE(dialogs.shown.empty());
 }
 
@@ -158,12 +158,12 @@ TEST_F(TextFixture, 编辑与属性面板命令只接受多行文字)
     {
         SCOPED_TRACE(id);
         EXPECT_EQ(registry.createCommand(id, CommandContext{&doc, &view, &selection}), nullptr);
-        EXPECT_EQ(registry.createCommand(id, CommandContext{&doc, &view, &selection, nullptr, line.get()}), nullptr);
+        EXPECT_EQ(registry.createCommand(id, CommandContext{&doc, &view, &selection, line.get()}), nullptr);
     }
     // 编辑命令构造时要复制文字，默认构造的 DmMText 没有样式复制不了，这里只看属性面板
     auto text = std::make_unique<DmMText>(nullptr, MTextData());
     EXPECT_NE(registry.createCommand(QStringLiteral("ext.text.modify_mtext"),
-                                     CommandContext{&doc, &view, &selection, nullptr, text.get()}),
+                                     CommandContext{&doc, &view, &selection, text.get()}),
               nullptr);
 }
 
@@ -175,7 +175,7 @@ TEST_F(TextFixture, 属性面板不可打断单击取消选中并结束)
     selection.add(text);
     ASSERT_TRUE(selection.contains(text));
     std::unique_ptr<IExclusiveCommand> command = CommandRegistry::instance().createCommand(
-        QStringLiteral("ext.text.modify_mtext"), CommandContext{&doc, &view, &selection, nullptr, text});
+        QStringLiteral("ext.text.modify_mtext"), CommandContext{&doc, &view, &selection, text});
     ASSERT_NE(command, nullptr);
     EXPECT_TRUE(command->isUninterruptible());
     ASSERT_TRUE(bus.start(std::move(command)));
