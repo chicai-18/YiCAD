@@ -27,7 +27,10 @@
 #define GUIPREVIEWWIDGET_H
 
 #include <memory>
+#include <vector>
 
+#include <QImage>
+#include <QSize>
 #include <QWidget>
 
 #include "DmColor.h"
@@ -56,6 +59,28 @@ public:
     /// @param model 文档的图形模型，块的几何从它取；为空时（没有画布的场合）控件为这个块建自己的模型
     /// @param block 块定义；为空时什么也不画
     void setBlock(std::shared_ptr<GsModel> model, const DmBlock* block);
+
+    /// @brief 离屏渲染单个块定义的缩略图（不创建原生窗口表面，适合块列表网格）
+    /// @param model 文档的图形模型；为空时内部创建临时模型
+    /// @param block 块定义；为空时仅绘制背景色
+    /// @param size 逻辑像素尺寸
+    /// @param dpr 设备像素比
+    /// @param background 背景色
+    /// @return 渲染结果图像（失败或尺寸无效时为空图像）
+    static QImage renderBlockPreview(std::shared_ptr<GsModel> model, const DmBlock* block, const QSize& size,
+                                     double dpr = 1.0, const DmColor& background = DmColor(30, 30, 30, 255));
+
+    /// @brief 批量离屏渲染多个块定义的缩略图（复用单个 GsView 与离屏目标）
+    /// @param model 文档的图形模型；为空时内部创建临时模型
+    /// @param blocks 待渲染的块定义列表
+    /// @param size 逻辑像素尺寸
+    /// @param dpr 设备像素比
+    /// @param background 背景色
+    /// @return 与 blocks 等长的缩略图列表（失败或尺寸无效的项为空图像）
+    static std::vector<QImage> renderBlockPreviews(std::shared_ptr<GsModel> model,
+                                                   const std::vector<const DmBlock*>& blocks, const QSize& size,
+                                                   double dpr = 1.0,
+                                                   const DmColor& background = DmColor(30, 30, 30, 255));
 
     /// @brief 适屏显示：内容居中、铺满控件；之后控件尺寸或内容变了也保持适屏
     void zoomAuto();

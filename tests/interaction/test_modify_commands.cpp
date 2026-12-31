@@ -16,7 +16,9 @@
 #include "DmEntityContainer.h"
 #include "CircleData.h"
 #include "DmArc.h"
+#include "DmBlock.h"
 #include "DmBlockReference.h"
+#include "DmBlockTable.h"
 #include "DmCircle.h"
 #include "DmClipboard.h"
 #include "DmDimLinear.h"
@@ -25,10 +27,14 @@
 #include "DmEllipse.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
+#include "DmLeader.h"
 #include "DmLine.h"
 #include "DmLineTypeTable.h"
+#include "DmMText.h"
 #include "DmPolyline.h"
 #include "DmProxyEntity.h"
+#include "DmText.h"
+#include "DmTextStyleTable.h"
 #include "EllipseData.h"
 #include "GiStream.h"
 #include "LineData.h"
@@ -36,6 +42,7 @@
 #include "ModifyRoundCommand.h"
 #include "ModifySingleOffsetCommand.h"
 #include "PolylineData.h"
+#include "Transaction.h"
 #include "support/CommandTestFixture.h"
 
 using namespace yicad_test;
@@ -1275,4 +1282,174 @@ TEST_F(ModifyFixture, 修剪提交后随层实体保留段维持ByLayer并支持
     checkSegments();
 
     endCommand();
+}
+
+TEST_F(ModifyFixture, 复制嵌套块参照正常提交并支持撤销重做)
+{
+    auto* block1 = new DmBlock(&doc, DmBlockData(QStringLiteral("1"), DmVector(0.0, 0.0), false));
+    doc.getBlockTable()->add_direct(block1);
+    auto* circle = new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 10.0));
+    circle->setDocument(&doc);
+    ASSERT_TRUE(block1->getEntityTable().add_direct(circle));
+
+    auto* block2 = new DmBlock(&doc, DmBlockData(QStringLiteral("2"), DmVector(0.0, 0.0), false));
+    doc.getBlockTable()->add_direct(block2);
+    auto* nestedRef = new DmBlockReference(
+        nullptr,
+        DmBlockReferenceData(QStringLiteral("1"), DmVector(0.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1,
+                             DmVector(0.0, 0.0)));
+    nestedRef->setDocument(&doc);
+    nestedRef->update();
+    ASSERT_TRUE(block2->getEntityTable().add_direct(nestedRef));
+
+    auto* line = new DmLine(nullptr, LineData(DmVector(0.0, 0.0), DmVector(20.0, 0.0)));
+    line->setDocument(&doc);
+    ASSERT_TRUE(block2->getEntityTable().add_direct(line));
+
+    auto* origRef = new DmBlockReference(
+        nullptr,
+        DmBlockReferenceData(QStringLiteral("2"), DmVector(0.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1,
+                             DmVector(0.0, 0.0)));
+    origRef->setDocument(&doc);
+    origRef->update();
+    ASSERT_TRUE(doc.activeSpace()->add_direct(origRef));
+    const DmId origId = origRef->getId();
+    ASSERT_TRUE(origId.isValid());
+    ASSERT_EQ(doc.activeSpace()->count(), 1);
+
+    doc.undoManager().resetVerifyViolations();
+    selection.add(origRef);
+    ASSERT_TRUE(start("ext.modify.copy"));
+    ASSERT_TRUE(typeText(QStringLiteral("1")));
+    click(0.0, 0.0);
+    click(50.0, 30.0);
+
+    ASSERT_EQ(doc.activeSpace()->count(), 2);
+    std::vector<DmBlockReference*> refs;
+    for (DmEntity* ent : *doc.activeSpace())
+    {
+        if (auto* br = dynamic_cast<DmBlockReference*>(ent))
+        {
+            refs.push_back(br);
+        }
+    }
+    ASSERT_EQ(refs.size(), 2u);
+    DmBlockReference* copiedRef = refs[0] == origRef ? refs[1] : refs[0];
+    EXPECT_TRUE(copiedRef->getId().isValid());
+    EXPECT_NE(copiedRef->getId(), origId);
+    EXPECT_NEAR(copiedRef->getInsertionPoint().x, 50.0, 1e-9);
+    EXPECT_NEAR(copiedRef->getInsertionPoint().y, 30.0, 1e-9);
+
+    bool hasUndo = false;
+    std::string undoName;
+    bool hasRedo = false;
+    std::string redoName;
+    doc.getCmdData(hasUndo, undoName, hasRedo, redoName);
+    EXPECT_TRUE(hasUndo);
+    EXPECT_EQ(undoName, "Copy");
+
+    doc.undo();
+    EXPECT_EQ(doc.activeSpace()->count(), 1);
+    EXPECT_FALSE(origRef->isErased());
+    EXPECT_TRUE(copiedRef->isErased());
+
+    doc.redo();
+    EXPECT_EQ(doc.activeSpace()->count(), 2);
+    EXPECT_FALSE(origRef->isErased());
+    EXPECT_FALSE(copiedRef->isErased());
+
+    endCommand();
+    EXPECT_EQ(doc.undoManager().verifyViolations(), 0u);
+}
+
+TEST_F(ModifyFixture, 克隆复杂实体重置对象ID与删除标记且镜像不冲突)
+{
+    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("CloneBlk"), DmVector(0.0, 0.0), false));
+    doc.getBlockTable()->add_direct(block);
+    auto* blkLine = new DmLine(nullptr, LineData(DmVector(0.0, 0.0), DmVector(5.0, 0.0)));
+    blkLine->setDocument(&doc);
+    ASSERT_TRUE(block->getEntityTable().add_direct(blkLine));
+
+    auto* ref = new DmBlockReference(
+        nullptr,
+        DmBlockReferenceData(QStringLiteral("CloneBlk"), DmVector(10.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1,
+                             DmVector(0.0, 0.0)));
+    ref->setDocument(&doc);
+    ref->update();
+    ASSERT_TRUE(doc.activeSpace()->add_direct(ref));
+
+    DmTextStyle* ts = doc.getTextStyleTable()->getActive();
+    TextData td(DmVector(0.0, 0.0), 2.5, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+                QStringLiteral("Hi"), ts, 0.0);
+    auto* text = new DmText(nullptr, td);
+    text->setDocument(&doc);
+    ASSERT_TRUE(doc.activeSpace()->add_direct(text));
+
+    MTextData mtd(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 3.0, 20.0,
+                  QStringLiteral("Multi"), ts, 0.0);
+    auto* mtext = new DmMText(nullptr, mtd);
+    mtext->setDocument(&doc);
+    ASSERT_TRUE(doc.activeSpace()->add_direct(mtext));
+
+    DmDimensionStyle* ds = doc.getDimStyleTable()->getActive();
+    const DmDimensionData dimData(DmVector(0.0, 5.0), DmVector(5.0, 5.0),
+                                  EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter,
+                                  1.0, QStringLiteral("<>"), 0.0, ds);
+    auto* dim = new DmDimLinear(nullptr, dimData, DmDimLinearData(DmVector(0.0, 0.0), DmVector(5.0, 0.0)));
+    dim->setDocument(&doc);
+    ASSERT_TRUE(doc.activeSpace()->add_direct(dim));
+
+    DmLeaderData leaderData;
+    leaderData.pStyle = ds;
+    leaderData.vertextes = {DmVector(0.0, 0.0), DmVector(5.0, 5.0)};
+    auto* leader = new DmLeader(nullptr, leaderData);
+    leader->setDocument(&doc);
+    ASSERT_TRUE(doc.activeSpace()->add_direct(leader));
+
+    const std::vector<DmEntity*> entities{ref, text, mtext, dim, leader};
+    for (DmEntity* src : entities)
+    {
+        ASSERT_TRUE(src->getId().isValid());
+        std::unique_ptr<DmEntity> copy(src->clone());
+        ASSERT_NE(copy, nullptr);
+        EXPECT_FALSE(copy->getId().isValid());
+        EXPECT_EQ(copy->ownerTable(), nullptr);
+        EXPECT_FALSE(copy->isErased());
+    }
+
+    // 镜像（保留原对象）同样走 clone() -> add()
+    doc.undoManager().resetVerifyViolations();
+    const unsigned beforeCount = doc.activeSpace()->count();
+    selection.add(ref);
+    ASSERT_TRUE(start("ext.modify.mirror"));
+    ASSERT_TRUE(typeText(QStringLiteral("y")));
+    click(0.0, 0.0);
+    click(0.0, 10.0);
+    EXPECT_FALSE(bus.hasActiveCommand());
+    EXPECT_EQ(doc.activeSpace()->count(), beforeCount + 1);
+    DmBlockReference* mirroredRef = nullptr;
+    for (DmEntity* ent : *doc.activeSpace())
+    {
+        if (auto* br = dynamic_cast<DmBlockReference*>(ent); br && br != ref)
+        {
+            mirroredRef = br;
+            break;
+        }
+    }
+    ASSERT_NE(mirroredRef, nullptr);
+    EXPECT_TRUE(mirroredRef->getId().isValid());
+    EXPECT_NE(mirroredRef->getId(), ref->getId());
+
+    DmEntity* clonedRef = ref->clone();
+    clonedRef->move(DmVector(20.0, 0.0));
+    {
+        Transaction tx("Add cloned ref", &doc);
+        tx.start();
+        doc.activeSpace()->add(clonedRef);
+        tx.commit();
+    }
+    EXPECT_EQ(doc.activeSpace()->count(), beforeCount + 2);
+    EXPECT_TRUE(clonedRef->getId().isValid());
+    EXPECT_NE(clonedRef->getId(), ref->getId());
+    EXPECT_EQ(doc.undoManager().verifyViolations(), 0u);
 }

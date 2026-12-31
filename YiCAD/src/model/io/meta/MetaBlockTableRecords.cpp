@@ -115,6 +115,7 @@ void MetaBlockTableRecordsContainer::saveStream(OutputStream& wrt) const
 void MetaBlockTableRecordsContainer::restoreStream(InputStream& rdr)
 {
 	int num = 0;
+	std::vector<DmBlock*> loadedBlocks;
 	while (!rdr.end())
 	{
 		if (num >= m_Count)
@@ -127,8 +128,34 @@ void MetaBlockTableRecordsContainer::restoreStream(InputStream& rdr)
 		iBlock->setDocument(m_pDocument);
 		iBlock->restoreStream(rdr, m_revs);
 		m_pDocument->getBlockTable()->add_direct(iBlock);
+		loadedBlocks.push_back(iBlock);
 
 		num++;
+	}
+
+	// 块定义可能乱序存储，全部入表后再补刷引用缺失或包围盒无效的嵌套块参照
+	for (DmBlock* blk : loadedBlocks)
+	{
+		if (!blk)
+		{
+			continue;
+		}
+		for (DmEntity* e : blk->getEntityTable())
+		{
+			if (!e || e->getEntityType() != DM::EntityBlockReference)
+			{
+				continue;
+			}
+			auto* ref = static_cast<DmBlockReference*>(e);
+			const DmVector lo = ref->getMin();
+			const DmVector hi = ref->getMax();
+			const bool invalidBounds = !lo.valid || !hi.valid || hi.x < lo.x || hi.y < lo.y;
+			if (!ref->getBlockForInsert() || invalidBounds)
+			{
+				ref->setBlock(nullptr);
+				ref->update();
+			}
+		}
 	}
 }
 

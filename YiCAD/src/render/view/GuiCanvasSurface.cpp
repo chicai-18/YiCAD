@@ -146,6 +146,12 @@ protected:
         case QEvent::UpdateRequest:
             render();
             return true;
+        case QEvent::Resize:
+            if (isExposed() && width() > 0 && height() > 0)
+            {
+                requestUpdate();
+            }
+            break;
         case QEvent::PlatformSurface:
             if (static_cast<QPlatformSurfaceEvent*>(event)->surfaceEventType()
                 == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed)

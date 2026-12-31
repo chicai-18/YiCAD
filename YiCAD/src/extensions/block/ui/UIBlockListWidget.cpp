@@ -20,16 +20,13 @@
 
 #include "UIBlockListWidget.h"
 
-#include <QScrollBar>
-#include <QBoxLayout>
 #include <QLabel>
-#include <QVBoxLayout>
-#include <QHBoxLayout>
-#include <QToolButton>
-#include <QListWidget>
+#include <QPixmap>
 #include <QScrollArea>
+#include <QVBoxLayout>
 
 #include <algorithm>
+#include <vector>
 
 #include "DmBlock.h"
 #include "DmBlockTable.h"
@@ -46,14 +43,17 @@ namespace
     constexpr int BACK_WIDGET_WIDTH = 300;
     constexpr int BACK_WIDGET_INITIAL_HEIGHT = 600;
     constexpr int COL_COUNT = 2;
+    const QColor PREVIEW_BACKGROUND(30, 30, 30);
 }
 
 ModelWidget::ModelWidget(QWidget* parent)
+    : QWidget(parent)
 {
 }
 
 void ModelWidget::mouseReleaseEvent(QMouseEvent* ev)
 {
+    Q_UNUSED(ev);
     emit clicked();
 }
 
@@ -61,8 +61,17 @@ UIBlockListWidget::UIBlockListWidget(std::function<void(DmBlock*)> onChosen, QWi
     : QWidget(parent, f)
     , m_pBlockList(nullptr)
     , m_onChosen(std::move(onChosen))
-    , m_pBackWidget(new QWidget(parent))
+    , m_pScrollArea(new QScrollArea(this))
+    , m_pBackWidget(nullptr)
 {
+    Q_UNUSED(name);
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    m_pScrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff); // 屏蔽滑动条
+    m_pScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_pScrollArea->setFrameShape(QFrame::NoFrame);
+    layout->addWidget(m_pScrollArea);
 }
 
 UIBlockListWidget::~UIBlockListWidget()
@@ -83,36 +92,49 @@ DmBlockTable* UIBlockListWidget::getBlockTable()
 
 void UIBlockListWidget::update()
 {
-    m_pBackWidget->close();
-    m_pBackWidget = new QWidget(this);
+    // QScrollArea::setWidget() 会接管并自动销毁旧的内部控件，避免重复创建滚动区造成泄漏
+    m_pBackWidget = new QWidget();
     m_pBackWidget->resize(BACK_WIDGET_WIDTH, BACK_WIDGET_INITIAL_HEIGHT);
-    QScrollArea* scrollArea = new QScrollArea(this);
-    scrollArea->setWidget(m_pBackWidget);
-    scrollArea->resize(BACK_WIDGET_WIDTH, BACK_WIDGET_INITIAL_HEIGHT);
-    scrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff); // 屏蔽滑动条
-    scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scrollArea->show();
-    m_pBackWidget->show();
+    m_pScrollArea->setWidget(m_pBackWidget);
+    if (!m_pBlockList)
+    {
+        return;
+    }
 
-    int num = 0;
+    std::vector<DmBlock*> visibleBlocks;
+    std::vector<const DmBlock*> previewBlocks;
     for (auto block : *m_pBlockList)
     {
+        if (!block || block->isErased())
+        {
+            continue;
+        }
+        const QString blockName = block->getName();
         // 过滤匿名块
-        std::wstring::size_type idx = block->getName().toStdWString().find(L"*");
-        if (idx != std::wstring::npos)
+        if (blockName.contains(QLatin1Char('*')))
         {
             continue;
         }
-
         // 过滤以 _ 开头的内部块（如标注箭头块）
-        auto strChar = block->getName().toStdWString().substr(0, 1);
-        if (strChar == L"_")
+        if (blockName.startsWith(QLatin1Char('_')))
         {
             continue;
         }
+        visibleBlocks.push_back(block);
+        previewBlocks.push_back(block);
+    }
 
+    // 批量离屏渲染块缩略图，避免在 QScrollArea 中嵌入多个原生窗口表面
+    const double dpr = devicePixelRatioF() > 0.0 ? devicePixelRatioF() : 1.0;
+    const std::vector<QImage> thumbnails = GuiPreviewWidget::renderBlockPreviews(
+        m_graphics, previewBlocks, QSize(PREVIEW_WIDGET_WIDTH, PREVIEW_WIDGET_HEIGHT), dpr);
+
+    int num = 0;
+    for (std::size_t i = 0; i < visibleBlocks.size(); ++i)
+    {
+        DmBlock* block = visibleBlocks[i];
         ModelWidget* pan = new ModelWidget(m_pBackWidget);
-        pan->setParent(m_pBackWidget);
+        pan->setObjectName(QStringLiteral("blockItem_%1").arg(block->getName()));
         pan->resize(PREVIEW_PANEL_SIZE, PREVIEW_PANEL_SIZE);
         pan->show();
 
@@ -125,13 +147,21 @@ void UIBlockListWidget::update()
             pan->move(PREVIEW_PANEL_SIZE, ((num - 1) / COL_COUNT) * PREVIEW_PANEL_SIZE);
         }
 
-        // 预览框
-        GuiPreviewWidget* preview = new GuiPreviewWidget(pan);
+        // 预览缩略图
+        auto* preview = new QLabel(pan);
+        preview->setObjectName(QStringLiteral("blockPreview_%1").arg(block->getName()));
         preview->resize(PREVIEW_WIDGET_WIDTH, PREVIEW_WIDGET_HEIGHT);
         preview->move(PANEL_SPACING, 0);
-        // 直接画文档图形模型里的块几何（RENDER_PLAN.md 第 4.8 步），不再克隆块里的实体
-        preview->setBlock(m_graphics, block);
-        preview->zoomAuto();
+        if (i < thumbnails.size() && !thumbnails[i].isNull())
+        {
+            preview->setPixmap(QPixmap::fromImage(thumbnails[i]));
+        }
+        else
+        {
+            QPixmap fallback(PREVIEW_WIDGET_WIDTH, PREVIEW_WIDGET_HEIGHT);
+            fallback.fill(PREVIEW_BACKGROUND);
+            preview->setPixmap(fallback);
+        }
         preview->show();
 
         // 标题

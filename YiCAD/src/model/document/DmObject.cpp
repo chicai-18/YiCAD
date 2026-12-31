@@ -47,11 +47,11 @@ struct DmObjectMemento final : IDmMemento
 
 DmObject::DmObject(const DmObject& other)
     : DmFlags(other)
-    , m_ulID(other.m_ulID)
+    , m_ulID()
     , m_pDocument(other.m_pDocument)
     , m_ownerTable(nullptr)
-    , m_bIsErased(other.m_bIsErased)
-    , m_revision(other.m_revision)
+    , m_bIsErased(false)
+    , m_revision(0)
 {
 }
 

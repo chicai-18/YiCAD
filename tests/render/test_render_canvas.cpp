@@ -13,6 +13,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QImage>
+#include <QTemporaryDir>
 #include <QWindow>
 
 #ifdef _WIN32
@@ -22,8 +23,19 @@
 #include <windows.h>
 #endif
 
+#include "DmBlock.h"
+#include "DmBlockReference.h"
+#include "DmBlockTable.h"
+#include "DmCircle.h"
+#include "DmDocument.h"
+#include "DmLayerTable.h"
+#include "DmLine.h"
+#include "DmLineTypeTable.h"
+#include "DmPolyline.h"
 #include "GsDevice.h"
+#include "GsModel.h"
 #include "GuiDocumentView.h"
+#include "GuiPreviewWidget.h"
 #include "RenderHarness.h"
 
 using namespace yicad_test;
@@ -110,4 +122,127 @@ TEST(RenderCanvasTest, 屏幕上呈现的与取图一致)
     ASSERT_EQ(onScreen.size(), grabbed.size());
     // 呈现与取图是同一个 GsView、同样的采样数：上下翻转错了、交换链格式换错了颜色通道都会大面积对不上
     expectSameImage(QStringLiteral("canvas_on_screen"), grabbed, onScreen);
+}
+
+TEST(RenderCanvasTest, 嵌套块批量离屏缩略图与保存重读后均包含前景几何)
+{
+    auto buildDoc = [](DmDocument& doc)
+    {
+        doc.initDoc();
+        DmLayer* layer0 = doc.getLayerTable()->find(QStringLiteral("0"));
+        const DmPen byLayerPen(DmColor(DM::FlagByLayer), DM::WidthByLayer,
+                               doc.getLineTypeTable()->getLineTypeByLayer());
+
+        auto* block1 = new DmBlock(&doc, DmBlockData(QStringLiteral("1"), DmVector(0.0, 0.0), false));
+        doc.getBlockTable()->add_direct(block1);
+
+        std::vector<double> lineWeights(8, 0.0);
+        auto* poly = new DmPolyline(
+            nullptr,
+            PolylineData({DmVector(-60.0, -40.0), DmVector(60.0, -40.0), DmVector(60.0, 40.0), DmVector(-60.0, 40.0)},
+                         {0.0, 0.0, 0.0, 0.0}, lineWeights, true));
+        poly->setDocument(&doc);
+        poly->setLayer(layer0);
+        poly->setPen(byLayerPen);
+        poly->update();
+        ASSERT_TRUE(block1->getEntityTable().add_direct(poly));
+
+        auto* circle = new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 50.0));
+        circle->setDocument(&doc);
+        circle->setLayer(layer0);
+        circle->setPen(byLayerPen);
+        circle->update();
+        ASSERT_TRUE(block1->getEntityTable().add_direct(circle));
+
+        auto* block2 = new DmBlock(&doc, DmBlockData(QStringLiteral("2"), DmVector(0.0, 0.0), false));
+        doc.getBlockTable()->add_direct(block2);
+
+        auto* nestedRef = new DmBlockReference(
+            nullptr,
+            DmBlockReferenceData(QStringLiteral("1"), DmVector(-20.0, -5.0), DmVector(1.0, 1.0), 0.0, 1, 1,
+                                 DmVector(0.0, 0.0)));
+        nestedRef->setDocument(&doc);
+        nestedRef->setLayer(layer0);
+        nestedRef->setPen(byLayerPen);
+        nestedRef->update();
+        ASSERT_TRUE(block2->getEntityTable().add_direct(nestedRef));
+
+        auto* line1 = new DmLine(nullptr, LineData(DmVector(-30.0, 30.0), DmVector(-45.0, -10.0)));
+        line1->setDocument(&doc);
+        line1->setLayer(layer0);
+        line1->setPen(byLayerPen);
+        line1->update();
+        ASSERT_TRUE(block2->getEntityTable().add_direct(line1));
+
+        auto* line2 = new DmLine(nullptr, LineData(DmVector(-45.0, -10.0), DmVector(0.0, 0.0)));
+        line2->setDocument(&doc);
+        line2->setLayer(layer0);
+        line2->setPen(byLayerPen);
+        line2->update();
+        ASSERT_TRUE(block2->getEntityTable().add_direct(line2));
+
+        auto* topRef = new DmBlockReference(
+            nullptr,
+            DmBlockReferenceData(QStringLiteral("2"), DmVector(0.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1,
+                                 DmVector(0.0, 0.0)));
+        topRef->setDocument(&doc);
+        topRef->setLayer(layer0);
+        topRef->setPen(byLayerPen);
+        topRef->update();
+        ASSERT_TRUE(doc.modelSpace()->add_direct(topRef));
+    };
+
+    auto verifyPreviews = [](DmDocument& doc)
+    {
+        auto model = std::make_shared<GsModel>(doc);
+        DmBlock* b1 = doc.getBlockTable()->find(QStringLiteral("1"));
+        DmBlock* b2 = doc.getBlockTable()->find(QStringLiteral("2"));
+        ASSERT_NE(b1, nullptr);
+        ASSERT_NE(b2, nullptr);
+
+        const QSize thumbSize(140, 125);
+        const std::vector<QImage> images =
+            GuiPreviewWidget::renderBlockPreviews(model, {b1, b2}, thumbSize, 1.0, DmColor(30, 30, 30, 255));
+        ASSERT_EQ(images.size(), 2u);
+
+        for (std::size_t i = 0; i < images.size(); ++i)
+        {
+            const QImage& img = images[i];
+            ASSERT_FALSE(img.isNull()) << "block index " << i;
+            EXPECT_EQ(img.size(), thumbSize) << "block index " << i;
+            int bgCount = 0;
+            int fgCount = 0;
+            for (int y = 0; y < img.height(); ++y)
+            {
+                for (int x = 0; x < img.width(); ++x)
+                {
+                    const QColor c = img.pixelColor(x, y);
+                    if (c.red() == 30 && c.green() == 30 && c.blue() == 30)
+                    {
+                        ++bgCount;
+                    }
+                    else if (c.red() > 100 && c.green() > 100 && c.blue() > 100)
+                    {
+                        ++fgCount;
+                    }
+                }
+            }
+            EXPECT_GT(bgCount, 10000) << "block index " << i;
+            EXPECT_GT(fgCount, 500) << "block index " << i;
+        }
+    };
+
+    DmDocument doc;
+    buildDoc(doc);
+    verifyPreviews(doc);
+
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString ycdPath = tempDir.filePath(QStringLiteral("nested_blocks.ycd"));
+    ASSERT_TRUE(doc.writeFile(ycdPath, DOCDEFAULTFORMAT).ok());
+
+    DmDocument reloaded;
+    reloaded.initDoc();
+    ASSERT_TRUE(reloaded.readNativeFile(ycdPath).ok());
+    verifyPreviews(reloaded);
 }

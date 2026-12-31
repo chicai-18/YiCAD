@@ -21,6 +21,7 @@
 #include "GuiPreviewWidget.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include <QColor>
 #include <QVBoxLayout>
@@ -36,6 +37,61 @@ namespace
 {
 /// @brief 与画布相同的多重采样数（图形系统按表面的采样数画场景）
 constexpr int kPreviewSamples = 4;
+
+/// @brief 计算块定义在定义坐标系下的有效包围盒
+bool computeBlockBounds(const DmBlock* block, DmVector& minCorner, DmVector& maxCorner)
+{
+    if (!block)
+    {
+        return false;
+    }
+    bool hasBounds = false;
+    for (DmEntity* e : block->getEntityTable())
+    {
+        if (!e || e->isErased() || !e->isVisible())
+        {
+            continue;
+        }
+        const DmVector lo = e->getMin();
+        const DmVector hi = e->getMax();
+        if (!lo.valid || !hi.valid || hi.x < lo.x || hi.y < lo.y)
+        {
+            continue;
+        }
+        if (!hasBounds)
+        {
+            minCorner = lo;
+            maxCorner = hi;
+            hasBounds = true;
+        }
+        else
+        {
+            minCorner = DmVector(std::min(minCorner.x, lo.x), std::min(minCorner.y, lo.y));
+            maxCorner = DmVector(std::max(maxCorner.x, hi.x), std::max(maxCorner.y, hi.y));
+        }
+    }
+    return hasBounds;
+}
+
+/// @brief 根据包围盒与控件逻辑像素尺寸计算适屏相机参数
+bool computeFitCamera(const DmVector& lo, const DmVector& hi, int width, int height,
+                      DmVector& center, double& worldPerPixel)
+{
+    if (width <= 0 || height <= 0)
+    {
+        return false;
+    }
+    const double sx = std::max(hi.x - lo.x, 0.0);
+    const double sy = std::max(hi.y - lo.y, 0.0);
+    if (sx <= DM_TOLERANCE && sy <= DM_TOLERANCE)
+    {
+        return false;
+    }
+    // 与原先相同：内容恰好铺满控件，不留边
+    center = (lo + hi) / 2.0;
+    worldPerPixel = std::max(sx / width, sy / height);
+    return true;
+}
 }
 
 GuiPreviewWidget::GuiPreviewWidget(QWidget* parent, Qt::WindowFlags f)
@@ -61,6 +117,8 @@ void GuiPreviewWidget::showEvent(QShowEvent* e)
     {
         m_canvas = GuiCanvasSurface::create(*this, *this, kPreviewSamples);
         layout()->addWidget(m_canvas->widget());
+        m_canvas->widget()->show();
+        redraw();
     }
     QWidget::showEvent(e);
 }
@@ -82,31 +140,7 @@ void GuiPreviewWidget::setBlock(std::shared_ptr<GsModel> model, const DmBlock* b
     container = nullptr;
     m_modelContainer = nullptr;
     m_block = block;
-    m_hasBlockBounds = false;
-    if (block)
-    {
-        // 块的包围框：定义坐标，适屏用
-        for (DmEntity* e : block->getEntityTable())
-        {
-            if (!e || e->isErased() || !e->isVisible())
-            {
-                continue;
-            }
-            const DmVector lo = e->getMin();
-            const DmVector hi = e->getMax();
-            if (!m_hasBlockBounds)
-            {
-                m_blockMin = lo;
-                m_blockMax = hi;
-                m_hasBlockBounds = true;
-            }
-            else
-            {
-                m_blockMin = DmVector(std::min(m_blockMin.x, lo.x), std::min(m_blockMin.y, lo.y));
-                m_blockMax = DmVector(std::max(m_blockMax.x, hi.x), std::max(m_blockMax.y, hi.y));
-            }
-        }
-    }
+    m_hasBlockBounds = computeBlockBounds(block, m_blockMin, m_blockMax);
     if (!model && block)
     {
         // 没有文档的图形模型：为这个块建一个只有它的模型（块的共享几何在其中编译）
@@ -115,6 +149,64 @@ void GuiPreviewWidget::setBlock(std::shared_ptr<GsModel> model, const DmBlock* b
     m_model = std::move(model);
     m_view->setBlock(m_model, block);
     redraw();
+}
+
+QImage GuiPreviewWidget::renderBlockPreview(std::shared_ptr<GsModel> model, const DmBlock* block,
+                                            const QSize& size, double dpr, const DmColor& background)
+{
+    const std::vector<QImage> images =
+        renderBlockPreviews(std::move(model), {block}, size, dpr, background);
+    return images.empty() ? QImage() : images.front();
+}
+
+std::vector<QImage> GuiPreviewWidget::renderBlockPreviews(std::shared_ptr<GsModel> model,
+                                                          const std::vector<const DmBlock*>& blocks,
+                                                          const QSize& size, double dpr,
+                                                          const DmColor& background)
+{
+    std::vector<QImage> results(blocks.size());
+    if (blocks.empty() || size.width() <= 0 || size.height() <= 0)
+    {
+        return results;
+    }
+
+    const double effectiveDpr = dpr > 0.0 ? dpr : 1.0;
+    const auto pixelW = static_cast<std::uint32_t>(std::max(1L, std::lround(size.width() * effectiveDpr)));
+    const auto pixelH = static_cast<std::uint32_t>(std::max(1L, std::lround(size.height() * effectiveDpr)));
+
+    if (!model)
+    {
+        model = std::make_shared<GsModel>(static_cast<const DmEntityContainer*>(nullptr));
+    }
+
+    GsViewStyle style;
+    style.background = QColor(background.red(), background.green(), background.blue(), background.alpha());
+
+    GsView view;
+    for (std::size_t i = 0; i < blocks.size(); ++i)
+    {
+        const DmBlock* block = blocks[i];
+        DmVector center(0.0, 0.0);
+        double worldPerPixel = 1.0;
+        DmVector lo;
+        DmVector hi;
+        if (computeBlockBounds(block, lo, hi))
+        {
+            computeFitCamera(lo, hi, size.width(), size.height(), center, worldPerPixel);
+        }
+        view.setBlock(model, block);
+        view.setStyle(style);
+        view.setCamera(center, worldPerPixel);
+        view.overlay().clear();
+        QImage image = view.renderImage(pixelW, pixelH, kPreviewSamples, effectiveDpr);
+        if (!image.isNull())
+        {
+            image.setDevicePixelRatio(effectiveDpr);
+        }
+        results[i] = std::move(image);
+    }
+    view.release();
+    return results;
 }
 
 void GuiPreviewWidget::syncContainerModel()
@@ -181,25 +273,13 @@ bool GuiPreviewWidget::contentBounds(DmVector& minCorner, DmVector& maxCorner) c
 
 void GuiPreviewWidget::fitCamera()
 {
-    if (width() <= 0 || height() <= 0)
-    {
-        return;
-    }
     DmVector lo;
     DmVector hi;
     if (!contentBounds(lo, hi))
     {
         return;
     }
-    const double sx = std::max(hi.x - lo.x, 0.0);
-    const double sy = std::max(hi.y - lo.y, 0.0);
-    if (sx <= DM_TOLERANCE && sy <= DM_TOLERANCE)
-    {
-        return;
-    }
-    // 与原先相同：内容恰好铺满控件，不留边
-    m_center = (lo + hi) / 2.0;
-    m_worldPerPixel = std::max(sx / width(), sy / height());
+    computeFitCamera(lo, hi, width(), height(), m_center, m_worldPerPixel);
 }
 
 void GuiPreviewWidget::renderCanvas(RhiSurface& surface, double dpr)

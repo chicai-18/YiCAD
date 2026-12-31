@@ -263,10 +263,8 @@ void DmBlockReference::update()
                 {
                     continue;
                 }
-                if (e->getEntityType() == DM::EntityBlockReference && data.updateMode != DM::PreviewUpdate)
-                {
-                    static_cast<DmBlockReference*>(e)->update();
-                }
+                // e 属于块定义实体表，不能在刷新外层块参照时原地 update()（会在活动事务外递增修订号并触发写屏障）；
+                // 下方对克隆出的嵌套块参照 ne 已经无条件调用 ne->update()。
                 DmEntity* ne = nullptr;
                 // todo : 此处代码会导致椭圆绘制反向,后面确实不需要可以删掉
                 constexpr double ARC_TO_ELLIPSE_EPSILON = 1.0e-6;

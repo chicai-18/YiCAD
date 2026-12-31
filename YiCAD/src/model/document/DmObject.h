@@ -42,7 +42,8 @@ class DmObject : public DmFlags
 
 public:
     DmObject() = default;
-    /// @brief 拷贝构造：新对象不继承原对象的所属表指针（clone 后由目标表绑定）
+    /// @brief 拷贝构造：新对象不继承原对象的 ID、所属表指针、删除标记与修订号
+    /// @details 加入目标表时由目标表重新分配唯一 ID 并绑定 ownerTable()
     DmObject(const DmObject& other);
     /// @brief 拷贝赋值：保留目标对象自身所属表指针
     DmObject& operator=(const DmObject& other);

@@ -30,6 +30,7 @@
 class DmBlock;
 class DmBlockTable;
 class GsModel;
+class QScrollArea;
 
 /// @class ModelWidget
 /// @brief 块预览子控件，响应点击事件
@@ -88,7 +89,8 @@ private:
     DmBlockTable*       m_pBlockList;                                           ///< 块表指针
     std::shared_ptr<GsModel> m_graphics;                                        ///< 文档的图形模型
     std::function<void(DmBlock*)> m_onChosen;                                   ///< 点了一个块之后的回调
-    QWidget*            m_pBackWidget;                                          ///< 背景控件
+    QScrollArea*        m_pScrollArea;                                          ///< 滚动容器
+    QWidget*            m_pBackWidget;                                          ///< 网格背景控件
 };
 
 #endif

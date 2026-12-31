@@ -13,6 +13,7 @@
 
 #include <QCoreApplication>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPointer>
 #include <QWidget>
 
@@ -28,6 +29,7 @@
 #include "Math2d.h"
 #include "Transaction.h"
 #include "UIBlockEditOptions.h"
+#include "UIBlockListWidget.h"
 #include "UIRibbonRegistry.h"
 #include "support/CommandTestFixture.h"
 #include "support/FakeExtensionHost.h"
@@ -456,4 +458,41 @@ TEST_F(BlockFixture, 视图关闭时安全丢弃嵌套块编辑栈)
     EXPECT_FALSE(doc.isModified());
 
     HostUiService::instance()->setService(&ui);
+}
+
+TEST_F(BlockFixture, 块列表控件生成缩略图并支持选择嵌套块)
+{
+    DmBlock* block1 = addBlock(QStringLiteral("1"));
+    auto* line1 = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(20, 0)));
+    line1->setDocument(&doc);
+    ASSERT_TRUE(block1->getEntityTable().add_direct(line1));
+
+    DmBlock* block2 = addBlock(QStringLiteral("2"));
+    auto* nested = new DmBlockReference(
+        nullptr,
+        DmBlockReferenceData(QStringLiteral("1"), DmVector(5, 5), DmVector(1, 1), 0.0, 1, 1, DmVector(0, 0)));
+    nested->setDocument(&doc);
+    nested->update();
+    ASSERT_TRUE(block2->getEntityTable().add_direct(nested));
+
+    DmBlock* chosen = nullptr;
+    QWidget host;
+    UIBlockListWidget list([&](DmBlock* blk) { chosen = blk; }, &host);
+    list.resize(300, 600);
+    list.setBlockList(doc.getBlockTable(), nullptr);
+
+    const QList<ModelWidget*> items = list.findChildren<ModelWidget*>();
+    ASSERT_EQ(items.size(), 2);
+    auto* item2 = list.findChild<ModelWidget*>(QStringLiteral("blockItem_2"));
+    ASSERT_NE(item2, nullptr);
+    auto* preview2 = list.findChild<QLabel*>(QStringLiteral("blockPreview_2"));
+    ASSERT_NE(preview2, nullptr);
+    EXPECT_FALSE(preview2->pixmap().isNull());
+    EXPECT_EQ(preview2->pixmap().deviceIndependentSize().toSize(), QSize(140, 125));
+
+    QMouseEvent release(QEvent::MouseButtonRelease, QPointF(10, 10), QPointF(10, 10), Qt::LeftButton, Qt::NoButton,
+                        Qt::NoModifier);
+    QCoreApplication::sendEvent(item2, &release);
+    EXPECT_EQ(chosen, block2);
+    EXPECT_EQ(doc.getBlockTable()->getActive(), block2);
 }
