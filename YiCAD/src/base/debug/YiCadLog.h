@@ -123,6 +123,8 @@ LogCategory& selection();
 LogCategory& persistence();
 /// @brief 插件加载与宿主 API
 LogCategory& plugin();
+/// @brief 数据模型与 Undo/Redo 历史系统
+LogCategory& model();
 }  // namespace log
 
 /// @brief 按 YICAD_LOG 环境变量配置全部已注册分类。

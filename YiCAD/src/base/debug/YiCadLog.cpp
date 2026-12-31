@@ -178,6 +178,12 @@ LogCategory& plugin()
     static LogCategory category("plugin");
     return category;
 }
+
+LogCategory& model()
+{
+    static LogCategory category("model");
+    return category;
+}
 }  // namespace log
 
 // ---------------------------------------------------------------------------
@@ -192,6 +198,7 @@ void configureLoggingFromEnvironment()
     log::selection();
     log::persistence();
     log::plugin();
+    log::model();
 
     const char* spec = std::getenv("YICAD_LOG");
     if (spec == nullptr || *spec == '\0')

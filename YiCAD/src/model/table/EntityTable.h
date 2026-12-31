@@ -99,7 +99,7 @@ public:
 
     /// @brief 本表所属的块定义；为空表示文档的模型空间。块定义构造时设置
     void setOwnerBlock(const DmBlock* block) { m_ownerBlock = block; }
-    const DmBlock* ownerBlock() const { return m_ownerBlock; }
+    const DmBlock* ownerBlock() const override { return m_ownerBlock; }
 
     /// @brief 向文档的变更跟踪器登记实体增、删、改（RENDER_PLAN.md 第 4.3.6 节）；没有文档时什么也不做
     void touch(DmEntity* e);

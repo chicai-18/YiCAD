@@ -351,6 +351,7 @@ TEST(YiCadLogTest, 内置分类都已注册且命名稳定)
     EXPECT_STREQ(yicad::log::selection().name(), "selection");
     EXPECT_STREQ(yicad::log::persistence().name(), "persistence");
     EXPECT_STREQ(yicad::log::plugin().name(), "plugin");
+    EXPECT_STREQ(yicad::log::model().name(), "model");
 }
 
 TEST(ScopedTimerTest, 渲染方案阶段4的计数器都已注册)

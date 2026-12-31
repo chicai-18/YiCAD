@@ -72,14 +72,27 @@ public:
     bool allowEnd = true;
     int endRequests = 0;
     bool exited = false;
+    int* endRequestsOut = nullptr;
+    bool* exitedOut = nullptr;
 
     bool onEndRequested(CommandEndReason) override
     {
         ++endRequests;
+        if (endRequestsOut)
+        {
+            *endRequestsOut = endRequests;
+        }
         return allowEnd;
     }
 
-    void onExit() override { exited = true; }
+    void onExit() override
+    {
+        exited = true;
+        if (exitedOut)
+        {
+            *exitedOut = true;
+        }
+    }
     void suspendMode() override {}
     void resumeMode() override {}
 
@@ -371,8 +384,12 @@ TEST_F(AppEventExtensionFixture, 插入块经声明式EndAll触发否决检查)
     EXPECT_EQ(CommandRegistry::instance().exclusiveInterrupt(QStringLiteral("ext.block.insert")),
               ExclusiveInterrupt::EndAll);
 
+    int endRequests = 0;
+    bool exited = false;
     auto mode = std::make_unique<StubEditMode>();
     StubEditMode* rawMode = mode.get();
+    rawMode->endRequestsOut = &endRequests;
+    rawMode->exitedOut = &exited;
     rawMode->allowEnd = false;
     bus.enterEditMode(std::move(mode));
     ASSERT_EQ(bus.editMode(), rawMode);
@@ -384,15 +401,16 @@ TEST_F(AppEventExtensionFixture, 插入块经声明式EndAll触发否决检查)
 
     // 否决时：返回 BlockedByInterrupt，编辑模式保留且未启动插入块命令
     EXPECT_EQ(dispatcher.dispatch(request), DispatchStatus::BlockedByInterrupt);
-    EXPECT_EQ(rawMode->endRequests, 1);
+    EXPECT_EQ(endRequests, 1);
     EXPECT_EQ(bus.editMode(), rawMode);
-    EXPECT_FALSE(rawMode->exited);
+    EXPECT_FALSE(exited);
     EXPECT_FALSE(bus.hasActiveCommand());
 
-    // 同意时：退出编辑模式并启动 BlockInsertCommand
+    // 同意时：退出编辑模式并启动 BlockInsertCommand（此后 rawMode 已销毁，改用栈变量断言）
     rawMode->allowEnd = true;
     EXPECT_EQ(dispatcher.dispatch(request), DispatchStatus::Started);
-    EXPECT_EQ(rawMode->endRequests, 2);
+    EXPECT_EQ(endRequests, 2);
+    EXPECT_TRUE(exited);
     EXPECT_EQ(bus.editMode(), nullptr);
     EXPECT_EQ(bus.activeCommandId(), QStringLiteral("ext.block.insert"));
     EXPECT_NE(dynamic_cast<BlockInsertCommand*>(bus.activeCommand()), nullptr);

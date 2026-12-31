@@ -30,6 +30,7 @@
 #include "DmObject.h"
 #include "Cmd.h"
 
+class DmBlock;
 class DmDocument;
 
 /// @brief 纳入统一 Undo/Redo 引擎管理的对象表种类
@@ -83,6 +84,9 @@ public:
 
     /// @brief 返回本表所属对象种类，供依赖传播器收集变更摘要
     virtual DmTableKind tableKind() const = 0;
+
+    /// @brief 若本表属于某个块定义的实体表则返回所属块定义，否则返回 nullptr
+    virtual const DmBlock* ownerBlock() const { return nullptr; }
 
 protected:
     DmDocument* m_pDoc = nullptr; ///< 关联的文档指针
