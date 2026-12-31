@@ -20,12 +20,14 @@
 #include "DmDimLinear.h"
 #include "DmDimensionStyleTable.h"
 #include "DmDocumentListener.h"
+#include "DmEllipse.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
 #include "DmLine.h"
 #include "DmLineTypeTable.h"
 #include "DmPolyline.h"
 #include "DmProxyEntity.h"
+#include "EllipseData.h"
 #include "GiStream.h"
 #include "LineData.h"
 #include "ModifyBevelCommand.h"
@@ -865,4 +867,217 @@ TEST_F(ModifyFixture, 剪切支持撤销重做且仅含不可剪切代理时不�
     }
     EXPECT_TRUE(hasProxyMsg);
     DMCLIPBOARD->clear();
+}
+
+TEST_F(ModifyFixture, 删除与移动撤销名称正确且仅含受限代理时不提交空事务)
+{
+    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    selection.add(line);
+
+    ASSERT_TRUE(start("ext.modify.move"));
+    typeCoordinate(0.0, 0.0);
+    typeCoordinate(5.0, 5.0);
+    EXPECT_FALSE(bus.hasActiveCommand());
+
+    bool hasUndo = false;
+    std::string undoName;
+    bool hasRedo = false;
+    std::string redoName;
+    doc.getCmdManager()->getCmdData(hasUndo, undoName, hasRedo, redoName);
+    EXPECT_TRUE(hasUndo);
+    EXPECT_EQ(undoName, "Move");
+    EXPECT_EQ(line->getStartpoint(), DmVector(15.0, 15.0));
+
+    doc.getCmdManager()->undo();
+    EXPECT_EQ(line->getStartpoint(), DmVector(10.0, 10.0));
+    doc.getCmdManager()->redo();
+    EXPECT_EQ(line->getStartpoint(), DmVector(15.0, 15.0));
+
+    selection.add(line);
+    ASSERT_TRUE(start("ext.modify.delete"));
+    pressKey(Qt::Key_Enter);
+    EXPECT_FALSE(bus.hasActiveCommand());
+    EXPECT_TRUE(line->isErased());
+
+    doc.getCmdManager()->getCmdData(hasUndo, undoName, hasRedo, redoName);
+    EXPECT_TRUE(hasUndo);
+    EXPECT_EQ(undoName, "Delete Entities");
+
+    doc.getCmdManager()->undo();
+    EXPECT_FALSE(line->isErased());
+    doc.getCmdManager()->redo();
+    EXPECT_TRUE(line->isErased());
+
+    DmLine source(DmVector(0.0, 0.0), DmVector(40.0, 0.0));
+    auto* proxy = new DmProxyEntity(QStringLiteral("ext.sample.Pipe"), DmProxyFlags::None);
+    proxy->setDocument(&doc);
+    proxy->setProxyGraphics(GiStreamRecorder::record(source, GiRegenType::ProxyGraphics));
+    proxy->update();
+    ASSERT_TRUE(doc.getEntityTable()->add_direct(proxy));
+
+    const size_t undoBefore = doc.getCmdManager()->getUndoCount();
+    selection.clear();
+    selection.add(proxy);
+    ASSERT_TRUE(start("ext.modify.move"));
+    typeCoordinate(0.0, 0.0);
+    typeCoordinate(5.0, 5.0);
+    EXPECT_FALSE(bus.hasActiveCommand());
+    EXPECT_TRUE(proxy->transform().isIdentity());
+    EXPECT_EQ(doc.getCmdManager()->getUndoCount(), undoBefore);
+
+    selection.clear();
+    selection.add(proxy);
+    ASSERT_TRUE(start("ext.modify.delete"));
+    pressKey(Qt::Key_Enter);
+    EXPECT_FALSE(bus.hasActiveCommand());
+    EXPECT_FALSE(proxy->isErased());
+    EXPECT_EQ(doc.getCmdManager()->getUndoCount(), undoBefore);
+}
+
+TEST_F(ModifyFixture, 单点打断第一步拒绝圆闭合椭圆与锁定实体)
+{
+    auto* circle = new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 10.0));
+    circle->calculateBorders();
+    ASSERT_TRUE(doc.getEntityTable()->add_direct(circle));
+
+    auto* ellipse = new DmEllipse(
+        nullptr,
+        EllipseData(DmVector(50.0, 0.0), DmVector(10.0, 0.0), DmVector(0.0, 0.0, 1.0), 0.5, true, 0.0, 2.0 * M_PI));
+    ellipse->calculateBorders();
+    ASSERT_TRUE(doc.getEntityTable()->add_direct(ellipse));
+
+    auto* lockedLayer = new DmLayer();
+    lockedLayer->setDocument(&doc);
+    lockedLayer->setData(
+        DmLayerData(QStringLiteral("锁定层"), DmPen(DmColor(255, 0, 0), DM::Width05, DmLineTypeTable::Continuous), false, false));
+    lockedLayer->lock(true);
+    ASSERT_TRUE(doc.getLayerTable()->add_direct(lockedLayer));
+
+    DmLine* lockedLine = addLine(DmVector(0.0, 30.0), DmVector(20.0, 30.0));
+    lockedLine->setLayer(lockedLayer);
+
+    ASSERT_TRUE(start("ext.modify.cut"));
+
+    ui.messages.clear();
+    click(10, 0);
+    EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify entity to cut"));
+    EXPECT_TRUE(highlight().entities().empty());
+    ASSERT_FALSE(ui.messages.empty());
+    EXPECT_EQ(ui.messages.back(), QStringLiteral("Entity must be a line, arc, ellipse or polyline."));
+
+    // 避开椭圆长轴点（y0 == 0 时既有 DmEllipse::getNearestPointOnEntity 的四次方程首项为 0）
+    ui.messages.clear();
+    click(50, 5);
+    EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify entity to cut"));
+    EXPECT_TRUE(highlight().entities().empty());
+    ASSERT_FALSE(ui.messages.empty());
+    EXPECT_EQ(ui.messages.back(), QStringLiteral("Entity must be a line, arc, ellipse or polyline."));
+
+    ui.messages.clear();
+    click(10, 30);
+    EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify entity to cut"));
+    EXPECT_TRUE(highlight().entities().empty());
+    ASSERT_FALSE(ui.messages.empty());
+    EXPECT_EQ(ui.messages.back(), QStringLiteral("Entity must be a line, arc, ellipse or polyline."));
+
+    endCommand();
+}
+
+TEST_F(ModifyFixture, 修剪与两点打断预览以灰色标出待删段且保留段维持原属性)
+{
+    auto* colorLayer = new DmLayer();
+    colorLayer->setDocument(&doc);
+    colorLayer->setData(
+        DmLayerData(QStringLiteral("随层测试"), DmPen(DmColor(255, 0, 0), DM::Width05, DmLineTypeTable::Continuous), false, false));
+    ASSERT_TRUE(doc.getLayerTable()->add_direct(colorLayer));
+
+    const DmPen byLayerPen(DmColor(DM::FlagByLayer), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer());
+    DmLine* target = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    target->setLayer(colorLayer);
+    target->setPen(byLayerPen);
+
+    DmLine* b1 = addLine(DmVector(2.0, -5.0), DmVector(2.0, 5.0));
+    DmLine* b2 = addLine(DmVector(8.0, -5.0), DmVector(8.0, 5.0));
+
+    auto checkPreviewPens = [colorLayer](DmEntityContainer* container) {
+        ASSERT_NE(container, nullptr);
+        ASSERT_EQ(container->size(), 3);
+        int removedCount = 0;
+        int remainingCount = 0;
+        for (DmEntity* seg : *container)
+        {
+            ASSERT_NE(seg, nullptr);
+            EXPECT_EQ(seg->getLayer(false), colorLayer);
+            const DmPen pen = seg->getPen(false);
+            if (!pen.getColor().isByLayer() && pen.getColor() == DmColor(70, 70, 70))
+            {
+                ++removedCount;
+                EXPECT_EQ(pen.getWidth(), DM::WidthByLayer);
+                EXPECT_TRUE(DmLineTypeTable::isByLayer(pen.getLineType()));
+            }
+            else
+            {
+                ++remainingCount;
+                EXPECT_TRUE(pen.getColor().isByLayer());
+                EXPECT_EQ(pen.getWidth(), DM::WidthByLayer);
+                EXPECT_TRUE(DmLineTypeTable::isByLayer(pen.getLineType()));
+            }
+        }
+        EXPECT_EQ(removedCount, 1);
+        EXPECT_EQ(remainingCount, 2);
+    };
+
+    {
+        SCOPED_TRACE("trim");
+        ASSERT_TRUE(start("ext.modify.trim"));
+        click(2, 3);
+        click(8, 3);
+        EXPECT_TRUE(highlight().contains(b1));
+        EXPECT_TRUE(highlight().contains(b2));
+        pressKey(Qt::Key_Enter);
+        move(5, 0);
+        checkPreviewPens(view.getPreviewContainer());
+        endCommand();
+    }
+
+    DmLine* cutTarget = addLine(DmVector(0.0, 30.0), DmVector(10.0, 30.0));
+    cutTarget->setLayer(colorLayer);
+    cutTarget->setPen(byLayerPen);
+
+    {
+        SCOPED_TRACE("cut_2p");
+        ASSERT_TRUE(start("ext.modify.cut_2p"));
+        click(3, 30);
+        move(7, 30);
+        checkPreviewPens(view.getPreviewContainer());
+        endCommand();
+    }
+}
+
+TEST_F(ModifyFixture, 延伸提交就地更新几何并支持撤销重做)
+{
+    DmLine* boundary = addLine(DmVector(10.0, -10.0), DmVector(10.0, 10.0));
+    DmLine* target = addLine(DmVector(0.0, 0.0), DmVector(5.0, 0.0));
+    const DmId originalId = target->getId();
+    selection.add(boundary);
+
+    ASSERT_TRUE(start("ext.modify.extend"));
+    click(4, 0);
+    EXPECT_EQ(target->getId(), originalId);
+    EXPECT_EQ(doc.getEntityTable()->find(originalId), target);
+    EXPECT_NEAR(target->getEndpoint().x, 10.0, 1e-9);
+
+    bool hasUndo = false;
+    std::string undoName;
+    bool hasRedo = false;
+    std::string redoName;
+    doc.getCmdManager()->getCmdData(hasUndo, undoName, hasRedo, redoName);
+    EXPECT_TRUE(hasUndo);
+    EXPECT_EQ(undoName, "extend entity");
+
+    doc.getCmdManager()->undo();
+    EXPECT_NEAR(target->getEndpoint().x, 5.0, 1e-9);
+    doc.getCmdManager()->redo();
+    EXPECT_NEAR(target->getEndpoint().x, 10.0, 1e-9);
+    endCommand();
 }

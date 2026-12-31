@@ -30,6 +30,8 @@
 #ifndef MODIFYDELETECOMMAND_H
 #define MODIFYDELETECOMMAND_H
 
+#include <QCoreApplication>
+
 #include "SelectFirstCommand.h"
 
 class DmDocument;
@@ -39,6 +41,8 @@ class SelectionSet;
 /// @brief 删除命令
 class ModifyDeleteCommand : public SelectFirstCommand
 {
+    Q_DECLARE_TR_FUNCTIONS(ModifyDeleteCommand)
+
 public:
     ModifyDeleteCommand();
 

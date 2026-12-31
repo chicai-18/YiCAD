@@ -51,7 +51,6 @@
 #include "ISnapService.h"
 #include "Information.h"
 #include "Math2d.h"
-#include "Modification.h"
 #include "PlaceCommand.h"
 #include "SelectionSet.h"
 #include "Tools.h"
@@ -200,7 +199,7 @@ void ModifyExtendTool::trigger()
             Transaction t(ModifyExtendCommand::tr("extend entity").toStdString(), document());
             t.start();
             document()->getEntityTable()->startModify(m_entToTrim);
-            Modification::updateEntityData(m_entToTrim, extendEnt);
+            (void)m_entToTrim->copyGeometryFrom(*extendEnt);
             delete extendEnt;
             extendEnt = nullptr;
             t.commit();

@@ -37,7 +37,6 @@
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Math2d.h"
-#include "Modification.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
 

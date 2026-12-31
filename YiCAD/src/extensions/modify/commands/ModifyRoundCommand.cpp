@@ -43,7 +43,7 @@
 #include "ISnapService.h"
 #include "Information.h"
 #include "Math2d.h"
-#include "Modification.h"
+#include "ModifySplitHelpers.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
 
@@ -354,7 +354,7 @@ void ModifyRoundTool::onMouseMove(QMouseEvent* e)
             m_points.coord2 = setmousePoint(mouse, entity2);
 
             m_command.preview().clear();
-            if (entity1 && entity2 && entity2 != entity1 && !entity2->isContainer() && !isEndPt && Modification::isCutableEntity(entity1) && Modification::isCutableEntity(entity2))
+            if (entity1 && entity2 && entity2 != entity1 && !entity2->isContainer() && !isEndPt && isEditableSplitEntity(entity1) && isEditableSplitEntity(entity2))
             {
                 auto pe1 = dynamic_cast<DmAtomicEntity*>(entity1);
                 auto pe2 = dynamic_cast<DmAtomicEntity*>(entity2);
@@ -417,7 +417,7 @@ void ModifyRoundTool::onMouseRelease(QMouseEvent* e)
             {
                 entity1 = se;
                 m_points.coord1 = setmousePoint(mouse, entity1);
-                if (entity1 && !entity1->isContainer() && !isEndPt && Modification::isCutableEntity(entity1))
+                if (entity1 && !entity1->isContainer() && !isEndPt && isEditableSplitEntity(entity1))
                 {
                     // 没有先移动光标就点的（提交后接着点），悬停时没有高亮它
                     command().highlight()->add(entity1);
@@ -430,7 +430,7 @@ void ModifyRoundTool::onMouseRelease(QMouseEvent* e)
             {
                 entity2 = se;
                 m_points.coord2 = setmousePoint(mouse, entity2);
-                if (entity2 && entity2 != entity1 && !entity2->isContainer() && !isEndPt && Modification::isCutableEntity(entity2))
+                if (entity2 && entity2 != entity1 && !entity2->isContainer() && !isEndPt && isEditableSplitEntity(entity2))
                 {
                     trigger();
                 }

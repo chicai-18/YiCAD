@@ -34,14 +34,14 @@
 
 #include "BasePlaceTool.h"
 #include "CommandPreview.h"
+#include "CurveTrim.h"
 #include "ModifyCommands.h"
-#include "DmEntityContainer.h"
+#include "ModifySplitHelpers.h"
 #include "HostUiService.h"
 #include "HiddenSet.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
-#include "Modification.h"
 #include "PlaceCommand.h"
 
 namespace
@@ -127,17 +127,20 @@ private:
 /// 修剪点由 m_trimPt 指定。
 void ModifyTrimTool::trigger()
 {
-    if ((m_seleltedEnts.size() > 0) && (m_entToTrim != nullptr))
+    if (!m_seleltedEnts.empty() && m_entToTrim != nullptr)
     {
-        Modification m(document());
-        bool res = m.trim(m_seleltedEnts, m_entToTrim, m_trimPt);
-
-        if (res)
+        CurveTrimResult result;
+        if (CurveTrim::trim(m_seleltedEnts, m_entToTrim, m_trimPt, result))
         {
+            commitSplitReplacement(document(),
+                                   ModifyTrimCommand::tr("Trim").toStdString(),
+                                   m_entToTrim,
+                                   result.remaining);
+            std::erase(m_seleltedEnts, m_entToTrim);
             m_entToTrim = nullptr;
             m_trimPt = {};
             m_entUnderCursor = nullptr;
-            // 被修剪掉的边界已由 Modification::trim 移出边界列表
+            // 被修剪掉的边界已移出边界列表，重新同步高亮集
             highlightLimitingEntities();
         }
 
@@ -185,33 +188,25 @@ void ModifyTrimTool::onMouseMove(QMouseEvent* e)
 
             if (nullptr != m_entUnderCursor)
             {
-                std::vector<DmEntity*> remainEnts;
-                DmEntity* deleteEnt = nullptr;
-                std::vector<DmEntity*> selectedEntsCopy = m_seleltedEnts;
-                auto it = std::find(selectedEntsCopy.begin(), selectedEntsCopy.end(), m_entUnderCursor);
-
-                if (it != selectedEntsCopy.end())
-                {
-                    // 鼠标下的实体是剪切实体
-                    selectedEntsCopy.erase(it);
-                }
-
                 DmVector pointOnEnt = m_entUnderCursor->getNearestPointOnEntity(mouse);
-                bool isDel = Modification::tryTrim(selectedEntsCopy, m_entUnderCursor, pointOnEnt, remainEnts, deleteEnt);
-
-                if (isDel)
+                CurveTrimResult result;
+                if (CurveTrim::trim(m_seleltedEnts, m_entUnderCursor, pointOnEnt, result))
                 {
                     // 原实体换成修剪后的预览
                     command().hidden()->add(m_entUnderCursor);
 
-                    if (deleteEnt)
+                    if (result.removed)
                     {
-                        m_command.preview().entities().getEntityContainer()->addEntity(deleteEnt);
+                        applyRemovedPreviewPen(*result.removed, *m_entUnderCursor);
+                        m_command.preview().entities().addEntity(result.removed.release());
                     }
 
-                    for (auto e : remainEnts)
+                    for (auto& seg : result.remaining)
                     {
-                        m_command.preview().entities().getEntityContainer()->addEntity(e);
+                        if (seg)
+                        {
+                            m_command.preview().entities().addEntity(seg.release());
+                        }
                     }
                 }
             }

@@ -33,9 +33,9 @@
 #include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
-#include "Modification.h"
 #include "ProxyPermissions.h"
 #include "SelectionSet.h"
+#include "Transaction.h"
 
 namespace
 {
@@ -183,8 +183,22 @@ void ModifyMoveCommand::clearPreview()
 void ModifyMoveCommand::commitMove(const DmVector& reference, const DmVector& target)
 {
     const std::vector<DmEntity*> ents = allowedForProxies(selection()->entities(), DmProxyFlags::Transform);
-    Modification m(document());
-    m.move(ents, target - reference);
+    if (document() && !ents.empty())
+    {
+        const DmVector offset = target - reference;
+        Transaction t(tr("Move").toStdString(), document());
+        t.start();
+        EntityTable* entTable = document()->getEntityTable();
+        for (DmEntity* e : ents)
+        {
+            if (e)
+            {
+                entTable->startModify(e);
+                e->move(offset);
+            }
+        }
+        t.commit();
+    }
     // 移动之后取消选中
     selection()->clear();
 

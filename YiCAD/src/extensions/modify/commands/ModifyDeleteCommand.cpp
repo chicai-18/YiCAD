@@ -25,12 +25,13 @@
 
 #include "ModifyCommands.h"
 #include "DmDocument.h"
+#include "DmEntity.h"
 #include "EntityTable.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
-#include "Modification.h"
 #include "ProxyPermissions.h"
 #include "SelectionSet.h"
+#include "Transaction.h"
 
 ModifyDeleteCommand::ModifyDeleteCommand()
     : SelectFirstCommand(SelectionEntry::Always)
@@ -45,8 +46,20 @@ void ModifyDeleteCommand::deleteSelection(DmDocument* doc, SelectionSet* selecti
     }
     // 不允许删除的代理留在图里
     const std::vector<DmEntity*> ents = allowedForProxies(selection->entities(), DmProxyFlags::Erase);
-    Modification m(doc);
-    m.remove(ents);
+    if (!ents.empty())
+    {
+        Transaction t(tr("Delete Entities").toStdString(), doc);
+        t.start();
+        EntityTable* table = doc->getEntityTable();
+        for (DmEntity* e : ents)
+        {
+            if (e)
+            {
+                table->remove(e->getId());
+            }
+        }
+        t.commit();
+    }
     HOSTUISERVICE->updateSelectionWidget(selection->count());
 }
 

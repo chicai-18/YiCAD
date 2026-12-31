@@ -3,7 +3,7 @@
 本文档给出把 `YiCAD/src/model/edit/Modification.{h,cpp}` 彻底拆解并删除 `YiCAD/src/model/edit/` 目录的分步执行方案。它承接分层重组方案（`LAYER_RESTRUCTURE_PLAN.md`）、选择集方案（`SELECTION_SET_PLAN.md`，已把 `Selection` 移出 `model/edit/` 并去掉 `Modification` 对选中状态的读写）与高亮集方案（`HIGHLIGHT_SET_PLAN.md`），消除 Model 层最后一份遗留的“编辑大杂烩”。
 
 > 本方案于 2026-12-31 提出，文中的行号与现状统计基于提交 `1db5714` 实测。
-> 状态：第 0、1、2、3 步已完成（2026-12-31），第 4 至 6 步待分会话按序实施。
+> 状态：第 0、1、2、3、4 步已完成（2026-12-31），第 5 至 6 步待分会话按序实施。
 >
 > **给后续执行会话的约定**：每个执行会话看不到前序对话记录，**本文件是唯一权威上下文**。每次会话默认只实施用户指定的阶段（未指定时取第 8 节中下一个未完成阶段），严格遵守第 3 节接口契约与第 6 节已定决策（D1–D8），不得擅自把纯几何原语挪进扩展、不得跳过测试或跳过验证。每步完成后独立提交，并回填第 8 节对应小节（完成日期、基线与提交号、执行时定下的细节、改动清单、测试与验证结果），供下一个会话接力。
 
@@ -577,7 +577,38 @@ cmake --install build/Release --config Release
   - `ctest --test-dir build/Release -C Release --output-on-failure`：8/8 全部通过（`test_math`、`test_geometry`、`test_graphics`、`test_persistence`、`test_interaction`、`test_render`、`test_render_vulkan`、`shader_toolchain`）。
 
 ### 8.4 第 4 步：迁移 `extensions/modify/` 全部调用方
-- 状态：待实施
+
+- 完成日期：2026-12-31
+- 基线与提交号：基线 `c92d50a`，本提交
+- 方案未写、执行时定下的细节：
+  1. 在 `ModifySplitHelpers.h` 中统一放置 `kRemovedPreviewColor(70, 70, 70)`、`isEditableSplitEntity`、`isEditableSplitAtPointEntity`、`applyRemovedPreviewPen` 与 `commitSplitReplacement`；`commitSplitReplacement` 严格保证先判断类型匹配并调用 `table->startModify(target)`，再调用 `target->copyGeometryFrom(*remaining.front())`，确保 Undo 拍下修改前几何快照。
+  2. `ModifyDeleteCommand` 头文件补充 `#include <QCoreApplication>` 与 `Q_DECLARE_TR_FUNCTIONS(ModifyDeleteCommand)`；`ModifyDeleteCommand::deleteSelection()` 与 `ModifyMoveCommand::commitMove()` 在 `allowedForProxies()` 过滤结果为空时跳过事务，避免提交空事务。
+  3. `ModifyTrimTool` 与 `ModifyCut2PTool` 预览均通过 `m_command.preview().entities().addEntity(...)` 添加（同步触发 `specifyPreviewModified()`），并在提交成功后分别调用 `commitSplitReplacement` 与 `std::erase(m_seleltedEnts, m_entToTrim)`；`ModifyTrimCommand.cpp` 原先引用 `Modification::trim` 的注释已同步改写，顺手移除了不再使用的 `#include "DmEntityContainer.h"`。
+  4. `ModifyCutTool::trigger()` 与 `onMouseRelease()` 均统一经 `isEditableSplitAtPointEntity()` 校验编辑态与几何能力，第二步直接调用 `cutEntity->splitAt()`；`ModifyCut2PTool` 预览与提交统一调用 `CurveTrim::breakBetween()`；`ModifyBevelCommand` 与 `ModifyRoundCommand` 的 6 处 `Modification::isCutableEntity()` 替换为 `isEditableSplitEntity()`；`ModifyExtendCommand` 改用 `copyGeometryFrom()` 并移除未再使用的 `Modification.h`；`ModifyRotateCommand` 删去未使用的 `#include "Modification.h"`。
+  5. 编写单测时遇到并记录既有问题：`DmEllipse::getNearestPointOnEntity()` 在椭圆长轴点（`y0 == 0`）上构造的四次方程首项 `a_ = -C = b * y0 = 0`，`QuarticEquation::Ferrari()` 除以首项产生 `NaN` 导致无法拾取；本步未超范围修改 `model/` 或 `base/`，测试改为拾取 `(50, 5)` 覆盖闭合椭圆被第一步拒绝的逻辑。另在 `修剪与两点打断预览以灰色标出待删段且保留段维持原属性` 中为两点打断单独放置不与边界重合的 `ByLayer` 直线，避免 `Snapper::catchEntity()` 的 `<=` 比较优先命中边界线。
+  6. 严格遵守第 4 步边界：未删除/修改 `Modification.{h,cpp}`、`YiCAD/src/model/edit/`、`YiCAD/CMakeLists.txt`、`.ts` 文件、`test_selection_set.cpp`、`test_document_listener.cpp` 及 `test_modify_commands.cpp` 中原有的 `Modification` 旧注释。
+- 改动文件表：
+
+| 位置 | 改法 |
+|------|------|
+| `YiCAD/src/extensions/modify/commands/ModifySplitHelpers.h` | 新增 `modify` 扩展内部辅助头文件：预览灰 `kRemovedPreviewColor`、编辑态校验（`isEditableSplitEntity` / `isEditableSplitAtPointEntity`）、`applyRemovedPreviewPen`、`commitSplitReplacement`（`startModify` 在 `copyGeometryFrom` 之前） |
+| `YiCAD/src/extensions/modify/commands/ModifyDeleteCommand.{h,cpp}` | 新增 `Q_DECLARE_TR_FUNCTIONS(ModifyDeleteCommand)`；移除 `Modification.h`，过滤结果非空时开 `"Delete Entities"` 事务移除实体 |
+| `YiCAD/src/extensions/modify/commands/ModifyMoveCommand.cpp` | 移除 `Modification.h`，过滤结果非空时开 `"Move"` 事务执行 `startModify` + `move` |
+| `YiCAD/src/extensions/modify/commands/ModifyRotateCommand.cpp` | 删除未使用的 `#include "Modification.h"` |
+| `YiCAD/src/extensions/modify/commands/ModifyExtendCommand.cpp` | 移除 `Modification.h`，将 `Modification::updateEntityData` 替换为 `copyGeometryFrom` |
+| `YiCAD/src/extensions/modify/commands/ModifyBevelCommand.cpp` | 移除 `Modification.h`，改用 `ModifySplitHelpers.h` 的 `isEditableSplitEntity`（3 处） |
+| `YiCAD/src/extensions/modify/commands/ModifyRoundCommand.cpp` | 移除 `Modification.h`，改用 `ModifySplitHelpers.h` 的 `isEditableSplitEntity`（3 处） |
+| `YiCAD/src/extensions/modify/commands/ModifyTrimCommand.cpp` | 移除 `Modification.h` 与无用的 `DmEntityContainer.h`，改用 `CurveTrim::trim`、`applyRemovedPreviewPen`、`commitSplitReplacement`（事务名 `"Trim"`）与 `std::erase` |
+| `YiCAD/src/extensions/modify/commands/ModifyCutCommands.cpp` | 移除 `Modification.h` 与无用的 `DmEntityContainer.h`，删除 `ModifyCutTool::entityTrimmable`；单点打断改用 `isEditableSplitAtPointEntity` + `splitAt`（事务名 `"cut entity"`），两点打断改用 `isEditableSplitEntity` + `CurveTrim::breakBetween` + `applyRemovedPreviewPen`（事务名 `"cut entity 2P"`） |
+| `tests/interaction/test_modify_commands.cpp` | 新增 4 个用例：删除与移动撤销名称及受限代理跳过空事务、单点打断第一步拒绝圆/闭合椭圆/锁定实体、修剪与两点打断预览灰标待删段且保留 `ByLayer`、延伸就地更新几何并支持撤销重做（未改动旧注释） |
+| `doc/MODIFICATION_REMOVAL_PLAN.md` | 更新文首状态并回填本小节 |
+
+- 测试情况：`test_interaction` 共 404 例（45 个测试套），402 例通过，2 例因未设置 `YICAD_BENCHMARK_DIR` 跳过；其中 `ModifyFixture` 36/36 通过（较第 3 步新增 4 例）。
+- 验证结果：
+  - `git grep -n "Modification" YiCAD/src/extensions/modify/`：无匹配。
+  - `python tools/check_layering.py`：通过（头文件无重名；`application/view/` 以外不包含 `application/view/`）。
+  - `cmake --build --preset Release`：全量构建通过，无新增编译警告（`YiCAD.exe` 与各插件/测试二进制均编译链接成功；修正新测试中 `DmEntityContainer::size()` 及拾取坐标后重编 `test_interaction` 通过）。
+  - `ctest --test-dir build/Release -C Release --output-on-failure`：首次全量跑中 7/8 通过（`test_math`、`test_geometry`、`test_graphics`、`test_persistence`、`test_render`、`test_render_vulkan`、`shader_toolchain`），仅 2 条新测试断言失败；修正测试坐标后重跑 `ctest -R test_interaction -V --output-on-failure` 通过（402/402 执行项通过，2 项基准跳过）。
 
 ### 8.5 第 5 步：清理测试、删除 `Modification` 与 `src/model/edit/`
 - 状态：待实施

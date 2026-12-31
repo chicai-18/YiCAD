@@ -32,16 +32,16 @@
 
 #include "BasePlaceTool.h"
 #include "CommandPreview.h"
+#include "CurveTrim.h"
 #include "ModifyCommands.h"
+#include "ModifySplitHelpers.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 #include "EntityTable.h"
 #include "HostUiService.h"
 #include "HiddenSet.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
-#include "Modification.h"
 #include "PlaceCommand.h"
 #include "SelectionSet.h"
 
@@ -111,16 +111,20 @@ private:
         {
             command().highlight()->clear();
 
-            Modification m(document());
-            m.cut(cutCoord, cutEntity);
+            std::vector<std::unique_ptr<DmEntity>> segs;
+            if (isEditableSplitAtPointEntity(cutEntity) && cutEntity->splitAt(cutCoord, segs) && !segs.empty())
+            {
+                commitSplitReplacement(document(),
+                                       ModifyCutCommand::tr("cut entity").toStdString(),
+                                       cutEntity,
+                                       segs);
+            }
 
             cutEntity = nullptr;
             cutCoord = DmVector(false);
             setStatus(ChooseCutEntity);
         }
     }
-
-    bool entityTrimmable(DmEntity* e) const;
 
     ModifyCutCommand& m_command;
     DmEntity* cutEntity = nullptr; ///< 当前选中的实体
@@ -175,8 +179,14 @@ private:
             command().hidden()->remove(cutEntity);
             view()->redraw();
 
-            Modification m(document());
-            m.cut2P(firstCoord, secondCoord, cutEntity);
+            CurveTrimResult result;
+            if (CurveTrim::breakBetween(cutEntity, firstCoord, secondCoord, result))
+            {
+                commitSplitReplacement(document(),
+                                       ModifyCut2PCommand::tr("cut entity 2P").toStdString(),
+                                       cutEntity,
+                                       result.remaining);
+            }
 
             cutEntity = nullptr;
             firstCoord = DmVector(false);
@@ -192,24 +202,6 @@ private:
     DmVector firstCoord;           ///< 第一点
     DmVector secondCoord;          ///< 第二点
 };
-
-/// @brief 判断实体是否可裁剪（支持直线、圆弧、椭圆、多段线、样条曲线）。
-/// @param e 待检查的实体指针。
-/// @return 若实体类型可裁剪则返回 true。
-bool ModifyCutTool::entityTrimmable(DmEntity* e) const
-{
-    switch (e->getEntityType())
-    {
-    case DM::EntityArc:
-    case DM::EntityEllipse:
-    case DM::EntityLine:
-    case DM::EntityPolyline:
-    case DM::EntitySpline:
-        return true;
-    default:
-        return false;
-    }
-}
 
 /// @brief 处理鼠标移动事件。
 /// @param e 鼠标事件对象。
@@ -244,7 +236,7 @@ void ModifyCutTool::onMouseRelease(QMouseEvent* e)
             {
                 HOSTUISERVICE->commandMessage(ModifyCutCommand::tr("No Entity found."));
             }
-            else if (entityTrimmable(cutEntity))
+            else if (isEditableSplitAtPointEntity(cutEntity))
             {
                 command().highlight()->add(cutEntity);
                 setStatus(SetCutCoord);
@@ -322,15 +314,20 @@ void ModifyCut2PTool::onMouseMove(QMouseEvent* e)
         command().hidden()->remove(cutEntity);
         m_command.preview().clear();
         secondCoord = cutEntity->getNearestPointOnEntity(pt);
-        std::vector<DmEntity*> remainEnts;
-        DmEntity* deleteEnt = nullptr;
-        const bool res = Modification::tryCut2P(firstCoord, secondCoord, cutEntity, remainEnts, deleteEnt);
-        if (res)
+        CurveTrimResult result;
+        if (CurveTrim::breakBetween(cutEntity, firstCoord, secondCoord, result))
         {
-            m_command.preview().entities().getEntityContainer()->addEntity(deleteEnt);
-            for (const auto& e : remainEnts)
+            if (result.removed)
             {
-                m_command.preview().entities().getEntityContainer()->addEntity(e);
+                applyRemovedPreviewPen(*result.removed, *cutEntity);
+                m_command.preview().entities().addEntity(result.removed.release());
+            }
+            for (auto& seg : result.remaining)
+            {
+                if (seg)
+                {
+                    m_command.preview().entities().addEntity(seg.release());
+                }
             }
             // 原实体换成打断后的预览（视图的临时隐藏集，RENDER_PLAN.md 第 4.3.9 节）
             command().hidden()->add(cutEntity);
@@ -357,7 +354,7 @@ void ModifyCut2PTool::onMouseRelease(QMouseEvent* e)
             {
                 HOSTUISERVICE->commandMessage(ModifyCut2PCommand::tr("No Entity found."));
             }
-            else if (Modification::isCutableEntity(cutEntity))
+            else if (isEditableSplitEntity(cutEntity))
             {
                 view()->redraw();
                 setStatus(SetCutCoord);
