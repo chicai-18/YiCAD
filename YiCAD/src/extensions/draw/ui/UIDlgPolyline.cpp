@@ -68,7 +68,7 @@ void UIDlgPolyline::updatePolyline()
 {
     Transaction t(tr("Modify polyline").toStdString(), m_pPolyline->getDocument());
     t.start();
-    m_pPolyline->getDocument()->getEntityTable()->startModify(m_pPolyline);
+    m_pPolyline->getDocument()->activeSpace()->startModify(m_pPolyline);
     m_pPolyline->setClosed(cbClosed->isChecked());
     m_pPolyline->setPen(wPen->getPen());
     m_pPolyline->setLineTypeScale(wPen->getLineTypeScale());

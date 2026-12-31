@@ -119,7 +119,7 @@ struct PluginEntityTest : ::testing::Test
     static std::vector<DmCustomEntity*> customEntities(DmDocument& document)
     {
         std::vector<DmCustomEntity*> result;
-        for (DmEntity* e : *document.getEntityTable())
+        for (DmEntity* e : *document.activeSpace())
         {
             if (!e->isErased() && e->getEntityType() == DM::EntityCustom)
             {
@@ -374,11 +374,11 @@ TEST_F(PluginEntityTest, 只读枚举交出开放多段线且不中断)
         nullptr, PolylineData({DmVector(0, 0), DmVector(10, 0), DmVector(10, 10)}, {0.5, 0.0}, widths, false));
     polyline->setDocument(&doc);
     polyline->update();
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(polyline));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(polyline));
     auto* line = new DmLine(nullptr, LineData(DmVector(0, 20), DmVector(10, 20)));
     line->setDocument(&doc);
     line->update();
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line));
 
     yicad::plugin::Host host(runtime.host().api());
     const auto document = host.document(runtime.host().documentHandle(&doc));

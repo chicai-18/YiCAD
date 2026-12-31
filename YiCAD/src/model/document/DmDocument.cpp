@@ -229,12 +229,13 @@ DmLineTypeTable* DmDocument::getLineTypeTable()
 
 void DmDocument::searchEntities(const DmVector& min, const DmVector& max, std::vector<DmEntity*>& ents, bool onlyVisible /*=true*/, bool searchSubEnts/* = true*/)
 {
-    getEntityTable()->searchEntities(min, max, ents, onlyVisible, searchSubEnts);
+    activeSpace()->searchEntities(min, max, ents, onlyVisible, searchSubEnts);
 }
 
 void DmDocument::specifyModifiedEntity(DmEntity* modifiedEnt)
 {
-    getEntityTable()->notifyEntityModified(modifiedEnt);
+    EntityTable* table = modifiedEnt ? dynamic_cast<EntityTable*>(modifiedEnt->ownerTable()) : nullptr;
+    (table ? table : activeSpace())->notifyEntityModified(modifiedEnt);
     notifyDocumentModified();
 }
 
@@ -371,11 +372,9 @@ void DmDocument::notifyHistoryChanged()
 void DmDocument::notifyActiveSpaceChanged()
 {
     DmBlock* currentBlock = activeEditBlock();
-    DmEntityContainer* container = activeSpace()->getEntityContainer();
     const auto listeners = m_listeners;
     for (DmDocumentListener* listener : listeners)
     {
-        listener->paintContainerChanged(container);
         listener->activeSpaceChanged(currentBlock);
     }
 }
@@ -737,7 +736,6 @@ void DmDocument::getCmdData(bool& hasUndo, std::string& undoName, bool& hasRedo,
 
 void DmDocument::regenerate()
 {
-    activeSpace()->updateContainer();
     notifyDocumentModified();
     requestRedraw();
 }

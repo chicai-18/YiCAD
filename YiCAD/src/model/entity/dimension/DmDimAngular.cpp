@@ -29,6 +29,7 @@
 
 #include "DmArc.h"
 #include "DmLine.h"
+#include "DmEntityContainer.h"
 #include "DmDocument.h"
 #include "Information.h"
 #include "DmSolid.h"

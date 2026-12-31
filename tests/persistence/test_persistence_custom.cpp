@@ -78,7 +78,7 @@ struct CustomEntityPersistence : ::testing::Test
             doc.getLayerTable()->add_direct(layer);
         }
         auto* pipe = new SamplePipeEntity(vertices, diameter);
-        addTo(*doc.getEntityTable(), doc, pipe, layer,
+        addTo(*doc.modelSpace(), doc, pipe, layer,
               DmPen(DmColor(255, 0, 0), DM::Width09, doc.getLineTypeTable()->getLineTypeByLayer()));
         pipe->setLineTypeScale(2.0);
         return pipe;
@@ -121,7 +121,7 @@ TEST_F(CustomEntityPersistence, 类注册时读回原实体)
 
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(importFrom(restored, file));
-    auto* back = onlyCustom<SamplePipeEntity>(*restored.getEntityTable());
+    auto* back = onlyCustom<SamplePipeEntity>(*restored.modelSpace());
     ASSERT_NE(back, nullptr) << "读回的不是原实体";
     ASSERT_EQ(back->vertices().size(), 3u);
     for (std::size_t i = 0; i < 3; ++i)
@@ -160,7 +160,7 @@ TEST_F(CustomEntityPersistence, 类没注册时读成代理再存盘不丢扩展
     {
         DmDocument proxies;
         ASSERT_NO_FATAL_FAILURE(importFrom(proxies, first));
-        auto* proxy = onlyCustom<DmProxyEntity>(*proxies.getEntityTable());
+        auto* proxy = onlyCustom<DmProxyEntity>(*proxies.modelSpace());
         ASSERT_NE(proxy, nullptr);
         EXPECT_TRUE(proxy->isProxy());
         EXPECT_EQ(proxy->className(), QStringLiteral("ext.sample.Pipe"));
@@ -180,7 +180,7 @@ TEST_F(CustomEntityPersistence, 类没注册时读成代理再存盘不丢扩展
     SamplePipeRegistration registration;
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(importFrom(restored, second));
-    auto* back = onlyCustom<SamplePipeEntity>(*restored.getEntityTable());
+    auto* back = onlyCustom<SamplePipeEntity>(*restored.modelSpace());
     ASSERT_NE(back, nullptr);
     ASSERT_EQ(back->vertices().size(), 2u);
     expectNear(back->vertices()[1], DmVector(10, 0));
@@ -201,7 +201,7 @@ TEST_F(CustomEntityPersistence, 代理被变换过扩展回来后原实体补上
     {
         DmDocument proxies;
         ASSERT_NO_FATAL_FAILURE(importFrom(proxies, first));
-        auto* proxy = onlyCustom<DmProxyEntity>(*proxies.getEntityTable());
+        auto* proxy = onlyCustom<DmProxyEntity>(*proxies.modelSpace());
         ASSERT_NE(proxy, nullptr);
         const DmVector minBefore = proxy->getMin();
         // 允许变换：记下累计变换，图形跟着动（包围框随之移动），数据不动
@@ -216,7 +216,7 @@ TEST_F(CustomEntityPersistence, 代理被变换过扩展回来后原实体补上
     SamplePipeRegistration registration;
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(importFrom(restored, moved));
-    auto* back = onlyCustom<SamplePipeEntity>(*restored.getEntityTable());
+    auto* back = onlyCustom<SamplePipeEntity>(*restored.modelSpace());
     ASSERT_NE(back, nullptr);
     ASSERT_EQ(back->vertices().size(), 2u);
     // 先绕原点转 90°，再右移 100
@@ -235,7 +235,7 @@ TEST_F(CustomEntityPersistence, 代理不允许变换时移动不起作用)
     }
     DmDocument proxies;
     ASSERT_NO_FATAL_FAILURE(importFrom(proxies, file));
-    auto* proxy = onlyCustom<DmProxyEntity>(*proxies.getEntityTable());
+    auto* proxy = onlyCustom<DmProxyEntity>(*proxies.modelSpace());
     ASSERT_NE(proxy, nullptr);
     const DmVector minBefore = proxy->getMin();
     proxy->move(DmVector(100, 0));
@@ -263,7 +263,7 @@ TEST_F(CustomEntityPersistence, 数据版本比程序新时读成代理)
     SamplePipeRegistration registration;
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(importFrom(restored, file));
-    auto* proxy = onlyCustom<DmProxyEntity>(*restored.getEntityTable());
+    auto* proxy = onlyCustom<DmProxyEntity>(*restored.modelSpace());
     ASSERT_NE(proxy, nullptr);
     EXPECT_EQ(proxy->classVersion(), 2u);
     EXPECT_FALSE(proxy->proxyGraphics().isEmpty());

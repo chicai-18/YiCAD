@@ -22,6 +22,8 @@
 #include "CommandDispatcher.h"
 #include "CommandRegistry.h"
 #include "CustomComboboxItem.h"
+#include "DmBlock.h"
+#include "DmBlockTable.h"
 #include "DmDocument.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
@@ -235,7 +237,7 @@ TEST(HostExtensionsTest, 图层命令经CommandArgs直接驱动且声明Document
 
     auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
     line->setLayer(walls);
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     selection.add(line);
 
     const CommandArgs wallsArgs{{QStringLiteral("layerName"), QStringLiteral("Walls")}};
@@ -311,4 +313,40 @@ TEST(LayerComboboxTest, 改名或setByData后动态返回最新图层名)
     updated.setLayerName(QStringLiteral("标注"));
     data.setByData(&updated);
     EXPECT_EQ(data.getLayerName(), QStringLiteral("标注"));
+}
+
+TEST(HostExtensionsTest, 块编辑期间删除图层仍检查模型空间引用)
+{
+    HostExtensions extensions;
+    DialogRecorder dialogs;
+    FakeDocumentManager documents;
+    CommandDispatcher dispatcher(&documents);
+
+    DmDocument doc;
+    SelectionSet selection(doc);
+    documents.current = &doc;
+    documents.selections[&doc] = &selection;
+
+    auto* usedLayer = new DmLayer(QStringLiteral("UsedInModel"));
+    usedLayer->setDocument(&doc);
+    ASSERT_TRUE(doc.getLayerTable()->add_direct(usedLayer));
+
+    auto* modelLine = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
+    modelLine->setDocument(&doc);
+    modelLine->setLayer(usedLayer);
+    ASSERT_TRUE(doc.modelSpace()->add_direct(modelLine));
+
+    DmBlockData blkData;
+    blkData.name = QStringLiteral("EmptyBlock");
+    auto* block = new DmBlock(&doc, blkData);
+    doc.getBlockTable()->add_direct(block);
+
+    // 进入不含 UsedInModel 实体的块编辑会话后，仍须拒绝删除该图层
+    ASSERT_TRUE(doc.beginBlockEdit(block));
+    EXPECT_EQ(doc.activeSpace(), &block->getEntityTable());
+    const CommandArgs args{{QStringLiteral("layerName"), QStringLiteral("UsedInModel")}};
+    EXPECT_EQ(dispatcher.dispatch(QStringLiteral("ext.layer.delete"), args), DispatchStatus::Executed);
+    EXPECT_NE(doc.getLayerTable()->find(QStringLiteral("UsedInModel")), nullptr);
+    EXPECT_EQ(dialogs.shown, std::vector<QString>{QStringLiteral("QMessageBox")});
+    ASSERT_TRUE(doc.discardBlockEdit());
 }

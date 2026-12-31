@@ -107,7 +107,7 @@ void DimAlignedTool::trigger()
 
     Transaction t(DimAlignedCommand::tr("Add dimension aligned").toStdString(), document());
     t.start();
-    document()->getEntityTable()->add(dim);
+    document()->activeSpace()->add(dim);
     t.commit();
 
     DmVector rz = view()->getRelativeZero();

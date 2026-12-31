@@ -41,7 +41,7 @@ DmLine* addLine(DmDocument& doc, const DmVector& a, const DmVector& b)
     auto* line = new DmLine(a, b);
     line->setDocument(&doc);
     line->calculateBorders();
-    EXPECT_TRUE(doc.getEntityTable()->add_direct(line));
+    EXPECT_TRUE(doc.activeSpace()->add_direct(line));
     return line;
 }
 
@@ -125,7 +125,7 @@ TEST_F(HighlightSetFixture, 只接受当前实体表里的实体)
     std::vector<double> weights(4, 0.0);
     auto* poly = new DmPolyline(nullptr, PolylineData(pts, std::vector<double>(2, 0.0), weights, false));
     poly->update();
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(poly));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(poly));
     const std::list<DmEntity*> segments = poly->getSubEntities();
     ASSERT_FALSE(segments.empty());
     highlight.add(segments.front());
@@ -179,7 +179,7 @@ TEST_F(HighlightSetFixture, 已删除与不可见的实体不交出)
     // 高亮集不监听文档，已删除的实体留在集合里，查询时过滤
     Transaction t("Delete", &doc);
     t.start();
-    doc.getEntityTable()->remove(erased);
+    doc.activeSpace()->remove(erased);
     t.commit();
     ASSERT_TRUE(erased->isErased());
     hidden->setVisible(false);
@@ -225,7 +225,7 @@ TEST_F(HighlightSetFixture, 实体被实体表释放后查询不出错)
     highlight.add(other);
 
     // 撤销栈清理时实体表真正释放实体，不经文档通知；集合里留下的是 id，不是悬空的指针
-    ASSERT_TRUE(doc.getEntityTable()->remove_direct(line));
+    ASSERT_TRUE(doc.activeSpace()->remove_direct(line));
     EXPECT_EQ(highlight.entities(), std::vector<DmEntity*>{other});
     EXPECT_EQ(highlight.highlightedEntities(), std::vector<DmEntity*>{other});
     EXPECT_TRUE(highlight.contains(other));

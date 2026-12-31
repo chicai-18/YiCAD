@@ -150,7 +150,7 @@ bool BlocksCreateCommand::createBlock(const DmVector& referencePoint)
         DmEntity* clonedEntity = entity->clone();
         clonedEntity->move(-referencePoint);
         block->getEntityTable().add_direct(clonedEntity);
-        document()->getEntityTable()->remove(entity);
+        document()->activeSpace()->remove(entity);
     }
 
     // 通过块表添加块（走命令系统）
@@ -182,10 +182,9 @@ bool BlocksCreateCommand::createBlock(const DmVector& referencePoint)
     ref->setDocument(document());
     ref->addAttributes(attrs);
     ref->update();
-    document()->getEntityTable()->add(ref);
+    document()->activeSpace()->add(ref);
 
     tg.commit();
-    document()->regenerate();
 
     view()->redraw();
     finish();

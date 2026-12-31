@@ -100,7 +100,7 @@ bool writeBytes(const QString& path, const std::string& bytes)
 std::vector<DmText*> texts(DmDocument& document)
 {
     std::vector<DmText*> result;
-    for (DmEntity* entity : *document.getEntityTable())
+    for (DmEntity* entity : *document.modelSpace())
     {
         if (auto* text = dynamic_cast<DmText*>(entity))
         {
@@ -193,7 +193,7 @@ TEST(DxfEncodingTest, 打开DXF不写入撤销栈且失败时回滚原状)
 
     DmDocument failedDoc;
     EXPECT_FALSE(runtime.readFile(failedDoc, broken));
-    EXPECT_EQ(failedDoc.getEntityTable()->count(), 0);
+    EXPECT_EQ(failedDoc.modelSpace()->count(), 0);
     EXPECT_EQ(failedDoc.getLayerTable()->find(QStringLiteral("TEMP_ROLLBACK_LAYER")), nullptr);
     EXPECT_EQ(failedDoc.undoManager().undoCount(), 0u);
 }
@@ -308,7 +308,7 @@ TEST(DxfEncodingTest, 基准图纸逐类型完整导入)
         ASSERT_TRUE(runtime.importFile(document, path));
 
         std::map<DM::EntityType, int> imported;
-        for (DmEntity* entity : *document.getEntityTable())
+        for (DmEntity* entity : *document.modelSpace())
         {
             ++imported[entity->getEntityType()];
         }

@@ -1007,7 +1007,7 @@ void CloudLineCommand::commitCloudLine(DmPolyline* polyline, const QString& tran
 {
     Transaction t(transactionName.toStdString(), document());
     t.start();
-    document()->getEntityTable()->add(polyline);
+    document()->activeSpace()->add(polyline);
     t.commit();
 }
 

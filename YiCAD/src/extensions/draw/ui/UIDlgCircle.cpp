@@ -78,7 +78,7 @@ void UIDlgCircle::updateCircle()
 {
     Transaction t(tr("Modify circle").toStdString(), m_pCircle->getDocument());
     t.start();
-    m_pCircle->getDocument()->getEntityTable()->startModify(m_pCircle);
+    m_pCircle->getDocument()->activeSpace()->startModify(m_pCircle);
     m_pCircle->setCenter(DmVector(Math2d::eval(leCenterX->text()), Math2d::eval(leCenterY->text())));
     m_pCircle->setRadius(Math2d::eval(leRadius->text()));
     m_pCircle->setPen(wPen->getPen());

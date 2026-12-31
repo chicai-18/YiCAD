@@ -79,7 +79,7 @@ void editDimensionText(const CommandContext& ctx)
 
     Transaction t(QCoreApplication::translate("DimExtension", "Modify dimension").toStdString(), dim->getDocument());
     t.start();
-    dim->getDocument()->getEntityTable()->startModify(dim);
+    dim->getDocument()->activeSpace()->startModify(dim);
     dim->setLabel(dlg.textValue());
     dim->update();
     t.commit();

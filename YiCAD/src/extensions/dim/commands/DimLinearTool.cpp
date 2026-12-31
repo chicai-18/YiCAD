@@ -114,7 +114,7 @@ void DimLinearTool::trigger()
 
     Transaction t(DimLinearCommand::tr("Add dimension linear").toStdString(), document());
     t.start();
-    document()->getEntityTable()->add(dim);
+    document()->activeSpace()->add(dim);
     t.commit();
 
     DmVector rz = view()->getRelativeZero();

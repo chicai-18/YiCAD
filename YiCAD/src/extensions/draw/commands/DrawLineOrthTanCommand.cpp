@@ -65,7 +65,7 @@ public:
         t.start();
         DmEntity* newEntity = new DmLine(nullptr, data);
         newEntity->setDocument(document());
-        document()->getEntityTable()->add(newEntity);
+        document()->activeSpace()->add(newEntity);
         t.commit();
     }
 

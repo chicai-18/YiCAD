@@ -161,7 +161,7 @@ struct SelectFirstFixture : ::testing::Test
     {
         auto* line = new DmLine(a, b);
         line->calculateBorders();
-        EXPECT_TRUE(doc.getEntityTable()->add_direct(line));
+        EXPECT_TRUE(doc.activeSpace()->add_direct(line));
         return line;
     }
 
@@ -169,7 +169,7 @@ struct SelectFirstFixture : ::testing::Test
     {
         auto* circle = new DmCircle(nullptr, CircleData(center, radius));
         circle->calculateBorders();
-        EXPECT_TRUE(doc.getEntityTable()->add_direct(circle));
+        EXPECT_TRUE(doc.activeSpace()->add_direct(circle));
         return circle;
     }
 

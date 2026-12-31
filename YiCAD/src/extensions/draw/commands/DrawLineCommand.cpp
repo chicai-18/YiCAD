@@ -518,7 +518,7 @@ void DrawLineCommand::commitLine(const LineData& data)
     t.start();
     DmLine* line = new DmLine(nullptr, data);
     line->setDocument(document());
-    document()->getEntityTable()->add(line);
+    document()->activeSpace()->add(line);
     t.commit();
 }
 

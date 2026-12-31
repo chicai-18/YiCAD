@@ -65,7 +65,7 @@ public:
         pipe->update();
         Transaction t("Create Pipe", document());
         t.start();
-        document()->getEntityTable()->add(pipe);
+        document()->activeSpace()->add(pipe);
         t.commit();
     }
 

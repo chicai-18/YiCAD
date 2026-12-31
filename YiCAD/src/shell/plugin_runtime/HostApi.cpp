@@ -19,6 +19,7 @@
 #include "DmDimDiametric.h"
 #include "DmDimLinear.h"
 #include "DmDimRadial.h"
+#include "DmEntityContainer.h"
 #include "DmDocument.h"
 #include "DmEllipse.h"
 #include "DmEntity.h"
@@ -707,7 +708,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::documentAddLine(
         }
 
         auto* document = instance->resolveDocument(documentHandle);
-        auto* table = document == nullptr ? nullptr : document->getEntityTable();
+        auto* table = document == nullptr ? nullptr : document->activeSpace();
         if (table == nullptr)
         {
             return YICAD_FAILURE;
@@ -764,7 +765,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::documentAddCircle(
         }
 
         auto* document = instance->resolveDocument(documentHandle);
-        auto* table = document == nullptr ? nullptr : document->getEntityTable();
+        auto* table = document == nullptr ? nullptr : document->activeSpace();
         if (table == nullptr)
         {
             return YICAD_FAILURE;
@@ -1015,7 +1016,7 @@ HostApi::documentCreateEntityIterator(
         auto* document = instance == nullptr
             ? nullptr
             : instance->resolveDocument(documentHandle);
-        auto* table = document == nullptr ? nullptr : document->getEntityTable();
+        auto* table = document == nullptr ? nullptr : document->activeSpace();
         if (table == nullptr)
         {
             return nullptr;
@@ -1515,7 +1516,7 @@ YiCadEntityIteratorHandle YICAD_PLUGIN_CALL HostApi::readEntities(
         };
         if (blockHandle == nullptr)
         {
-            append(*document->getDocumentEntityTable());
+            append(*document->modelSpace());
         }
         else
         {
@@ -2074,7 +2075,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginImport(
         record->bulkFileImport = (document == instance->m_bulkFileImportDocument);
         if (record->bulkFileImport)
         {
-            if (auto* modelTable = document->getEntityTable())
+            if (auto* modelTable = document->modelSpace())
             {
                 record->initialModelEntityCount = modelTable->count();
             }
@@ -4500,7 +4501,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createAttribute(
         insert->addAttributes({attribute.get()});
         attribute.release();
         auto* table = container->modelSpace
-            ? session->document->getEntityTable()
+            ? session->document->modelSpace()
             : &container->block->getEntityTable();
         table->notifyEntityModified(insert);
         instance->clearImportError();
@@ -5426,7 +5427,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::transactionCreateCustomEntity(
             return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_ARGUMENT,
                 "实体类读不了这段数据");
         }
-        EntityTable* table = document->getEntityTable();
+        EntityTable* table = document->activeSpace();
         DmEntity* raw = entity.get();
         table->add(raw);
         entity.release();
@@ -5770,7 +5771,7 @@ void HostApi::insertImportEntity(
         return;
     }
     auto* table = container->modelSpace
-        ? session->document->getEntityTable()
+        ? session->document->modelSpace()
         : &container->block->getEntityTable();
     if (session->bulkFileImport)
     {
@@ -5829,7 +5830,7 @@ DmEntity* HostApi::resolveEntityHandle(
             EntityTable* owner = nullptr;
             if (record->owner == nullptr)
             {
-                owner = record->document->getDocumentEntityTable();
+                owner = record->document->modelSpace();
             }
             else
             {
@@ -6025,7 +6026,7 @@ void HostApi::rollbackImportSession(ImportSessionRecord* record) noexcept
     {
         if (record->bulkFileImport)
         {
-            EntityTable* modelTable = record->document->getEntityTable();
+            EntityTable* modelTable = record->document->modelSpace();
             if (modelTable != nullptr)
             {
                 if (record->initialModelEntityCount == 0)

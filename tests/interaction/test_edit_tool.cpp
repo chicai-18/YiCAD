@@ -96,7 +96,7 @@ struct EditToolFixture : ::testing::Test
     {
         auto* line = new DmLine(a, b);
         line->calculateBorders();
-        EXPECT_TRUE(doc.getEntityTable()->add_direct(line));
+        EXPECT_TRUE(doc.activeSpace()->add_direct(line));
         if (selected)
         {
             selection.add(line);
@@ -115,7 +115,7 @@ struct EditToolFixture : ::testing::Test
         proxy->setDocument(&doc);
         proxy->setProxyGraphics(GiStreamRecorder::record(source, GiRegenType::ProxyGraphics));
         proxy->update();
-        EXPECT_TRUE(doc.getEntityTable()->add_direct(proxy));
+        EXPECT_TRUE(doc.activeSpace()->add_direct(proxy));
         if (selected)
         {
             selection.add(proxy);

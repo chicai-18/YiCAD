@@ -267,7 +267,7 @@ void ModifyCopyCommand::commitCopy(const DmVector& reference, const DmVector& ta
     reportSkippedProxies(skipped);
     Transaction t(tr("Copy").toStdString(), document());
     t.start();
-    auto entTable = document()->getEntityTable();
+    auto entTable = document()->activeSpace();
     for (auto e : cloneSelection(target - reference))
     {
         entTable->add(e);

@@ -192,7 +192,7 @@ void renderFrame(GuiDocumentView& view)
 std::vector<DmLine*> sampleLines(DmDocument& document, int wanted)
 {
     std::vector<DmLine*> all;
-    for (DmEntity* entity : *document.getEntityTable())
+    for (DmEntity* entity : *document.activeSpace())
     {
         if (auto* line = dynamic_cast<DmLine*>(entity))
         {
@@ -226,7 +226,7 @@ Result measure(yicad_test::DxfRuntime& runtime, const QString& path)
     yicad::Profiler::resetAll();
     EXPECT_TRUE(runtime.readFile(document, path)) << path.toStdString();
     result.openMs = yicad::counters::openDocument().averageMs();
-    result.entities = document.getEntityTable()->count();
+    result.entities = document.activeSpace()->count();
 
     const bool vulkan = GsDevice::preferredBackend() == GsBackendPreference::Vulkan;
     const long long memoryBefore = vulkan ? 0 : availableVideoMemoryKb();
@@ -331,7 +331,7 @@ Result measure(yicad_test::DxfRuntime& runtime, const QString& path)
         {
             Transaction t("benchmark move", &document);
             t.start();
-            document.getEntityTable()->startModify(line);
+            document.activeSpace()->startModify(line);
             line->move(DmVector(1.0, 0.0));
             line->update();
             t.commit();
@@ -386,9 +386,14 @@ Result measure(yicad_test::DxfRuntime& runtime, const QString& path)
         // 全选：框选盖住全部实体
         selection.clear();
         renderFrame(view);
-        document.getEntityTable()->updateContainer();
-        const DmVector min = document.getEntityTable()->getEntityContainer()->getMin();
-        const DmVector max = document.getEntityTable()->getEntityContainer()->getMax();
+        DmVector min;
+        DmVector max;
+        const bool hasBounds = document.activeSpace()->getSearchBounds(min, max);
+        EXPECT_TRUE(hasBounds);
+        if (!hasBounds)
+        {
+            return result;
+        }
         const DmVector margin = (max - min) * 0.01 + DmVector(1.0, 1.0);
         yicad::Profiler::resetAll();
         selection.selectWindow(min - margin, max + margin);
@@ -408,7 +413,7 @@ Result measure(yicad_test::DxfRuntime& runtime, const QString& path)
             const DmVector end = line->getEndpoint();
             const double angle = std::atan2(end.y - start.y, end.x - start.x);
             double dist = 0.0;
-            document.getEntityTable()->getNearestVirtualIntersection(end, angle, &dist);
+            document.activeSpace()->getNearestVirtualIntersection(end, angle, &dist);
         }
         result.virtualIntersectionMs = yicad::counters::nearestVirtualIntersection().averageMs();
 

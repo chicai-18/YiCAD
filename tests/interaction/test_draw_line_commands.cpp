@@ -358,7 +358,7 @@ TEST_F(DrawLineFixture, 两圆公切线第二步结束命令不崩溃)
     // 原 ActionDrawLineTangent2::finish 在选中第一个圆、还没选中第二个时解引用空指针
     auto* circle = new DmCircle(nullptr, CircleData(DmVector(0, 0), 5.0));
     circle->calculateBorders();
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(circle));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(circle));
 
     ASSERT_TRUE(start("ext.draw.line_tangent2"));
     click(5, 0);

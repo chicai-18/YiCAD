@@ -149,7 +149,7 @@ void ModifyMTextCommand::setHeight(double height)
     }
     Transaction t(tr("Modify MText").toStdString(), document());
     t.start();
-    document()->getEntityTable()->startModify(m_pMText);
+    document()->activeSpace()->startModify(m_pMText);
     m_pMText->setCharHeight(height);
     updateContentIfEmpty(m_pMText);
     t.commit();
@@ -168,7 +168,7 @@ void ModifyMTextCommand::setStyle(DmTextStyle* textStyle)
     }
     Transaction t(tr("Modify MText").toStdString(), document());
     t.start();
-    document()->getEntityTable()->startModify(m_pMText);
+    document()->activeSpace()->startModify(m_pMText);
     m_pMText->setTextStyle(textStyle);
     updateContentIfEmpty(m_pMText);
     t.commit();
@@ -187,7 +187,7 @@ void ModifyMTextCommand::setLineSpaceFatctor(double factor)
     }
     Transaction t(tr("Modify MText").toStdString(), document());
     t.start();
-    document()->getEntityTable()->startModify(m_pMText);
+    document()->activeSpace()->startModify(m_pMText);
     m_pMText->setLineSpacingFactor(factor);
     updateContentIfEmpty(m_pMText);
     t.commit();
@@ -206,7 +206,7 @@ void ModifyMTextCommand::setAngle(double angle)
     }
     Transaction t(tr("Modify MText").toStdString(), document());
     t.start();
-    document()->getEntityTable()->startModify(m_pMText);
+    document()->activeSpace()->startModify(m_pMText);
     m_pMText->setAngle(angle);
     updateContentIfEmpty(m_pMText);
     t.commit();
@@ -225,7 +225,7 @@ void ModifyMTextCommand::setLineSpace(double lineSpace)
     }
     Transaction t(tr("Modify MText").toStdString(), document());
     t.start();
-    document()->getEntityTable()->startModify(m_pMText);
+    document()->activeSpace()->startModify(m_pMText);
     m_pMText->setLineSpace(lineSpace);
     updateContentIfEmpty(m_pMText);
     t.commit();

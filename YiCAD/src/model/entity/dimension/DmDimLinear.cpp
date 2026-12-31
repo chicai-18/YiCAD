@@ -29,6 +29,7 @@
 #include "DmConstructionLine.h"
 #include "DmMText.h"
 #include "DmSolid.h"
+#include "DmEntityContainer.h"
 #include "DmDocument.h"
 #include "DmBlockReference.h" 
 #include "Math2d.h"

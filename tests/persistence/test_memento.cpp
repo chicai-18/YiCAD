@@ -110,7 +110,6 @@ public:
 
     void documentModified() override {}
     void redrawRequested() override {}
-    void paintContainerChanged(DmEntityContainer*) override {}
     void entitiesChanged(const DmChangeSet& changes) override
     {
         changeSets.push_back(changes);

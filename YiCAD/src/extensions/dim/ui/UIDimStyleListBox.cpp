@@ -28,6 +28,7 @@
 #include <QMessageBox>
 #include <QInputDialog>
 #include "DmDimension.h"
+#include "DmLeader.h"
 #include "Transaction.h"
 
 UIDimStyleListBox::UIDimStyleListBox(QWidget* parent /*= nullptr*/)
@@ -104,21 +105,38 @@ int UIDimStyleListBox::indexOf(DmDimensionStyle* t)
 
 bool UIDimStyleListBox::canRemoveDimStyle(DmDimensionStyle* style)
 {
-    // 判断是否存在采用该标注样式的标注
-    auto entTable = m_pDocument->getEntityTable();
+    // 全空间检查是否存在采用该标注样式的标注或引线（模型空间 + 所有未删除块定义）
     bool found = false;
-    for (auto& entity : *entTable)
+    m_pDocument->forEachEntityTable([&](EntityTable& entTable)
     {
-        DmDimension* dim = dynamic_cast<DmDimension*>(entity);
-        if (dim != nullptr)
+        if (found)
         {
-            if (dim->getStyle() == style)
+            return;
+        }
+        for (DmEntity* entity : entTable)
+        {
+            if (!entity || entity->isErased())
             {
-                found = true;
-                break;
+                continue;
+            }
+            if (auto* dim = dynamic_cast<DmDimension*>(entity))
+            {
+                if (dim->getStyle() == style)
+                {
+                    found = true;
+                    break;
+                }
+            }
+            else if (auto* leader = dynamic_cast<DmLeader*>(entity))
+            {
+                if (leader->getDataRef().pStyle == style)
+                {
+                    found = true;
+                    break;
+                }
             }
         }
-    }
+    });
     return !found;
 }
 

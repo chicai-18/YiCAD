@@ -110,7 +110,7 @@ void DimRadialTool::trigger()
         newEntity->update();
         Transaction t(DimRadialCommand::tr("Add dimension radial").toStdString(), document());
         t.start();
-        document()->getEntityTable()->add(newEntity);
+        document()->activeSpace()->add(newEntity);
         t.commit();
 
         DmVector rz = view()->getRelativeZero();

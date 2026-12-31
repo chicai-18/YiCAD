@@ -40,7 +40,7 @@ struct SelectionSetFixture : ::testing::Test
         line->setDocument(&doc);
         line->setLayer(QStringLiteral("0"));
         line->calculateBorders();
-        EXPECT_TRUE(doc.getEntityTable()->add_direct(line));
+        EXPECT_TRUE(doc.activeSpace()->add_direct(line));
         return line;
     }
 };
@@ -147,7 +147,7 @@ TEST_F(SelectionSetFixture, 已删除的实体掉出选择集撤销删除后回�
 
     Transaction t("Delete", &doc);
     t.start();
-    doc.getEntityTable()->remove(line);
+    doc.activeSpace()->remove(line);
     t.commit();
     ASSERT_TRUE(line->isErased());
     // 提交时文档通知修改，选择集剔除已删除的实体并通知一次
@@ -168,7 +168,7 @@ TEST_F(SelectionSetFixture, 被撤销修改的实体仍然选中)
 
     Transaction t("Move", &doc);
     t.start();
-    doc.getEntityTable()->startModify(line);
+    doc.activeSpace()->startModify(line);
     line->move(DmVector(5.0, 0.0));
     t.commit();
     ASSERT_EQ(line->getStartpoint(), DmVector(5.0, 0.0));
@@ -187,7 +187,7 @@ TEST_F(SelectionSetFixture, 实体释放后不留悬空记录)
     selection.add(line);
 
     // 撤销栈清理时实体表真正释放实体，不经文档通知
-    ASSERT_TRUE(doc.getEntityTable()->remove_direct(line));
+    ASSERT_TRUE(doc.activeSpace()->remove_direct(line));
     EXPECT_EQ(selection.count(), 0);
     EXPECT_TRUE(selection.isEmpty());
     EXPECT_TRUE(selection.entities().empty());
@@ -223,7 +223,7 @@ TEST_F(SelectionSetFixture, 进出块编辑时清空)
     EXPECT_FALSE(selection.contains(line));
     EXPECT_EQ(changed, 3);
 
-    // commitBlockEdit 同样清空选区，且 activeSpaceChanged 与 paintContainerChanged 不重复发 changed()
+    // commitBlockEdit 同样清空选区，仅发一次 changed()
     selection.add(line);
     ASSERT_EQ(changed, 4);
     ASSERT_TRUE(doc.beginBlockEdit(block));

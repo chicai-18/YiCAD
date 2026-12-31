@@ -788,6 +788,7 @@ void DmUndoManager::resetWithoutDestroy()
     m_scopes.clear();
     m_bulkDepth = 0;
     m_isReplaying = false;
+    m_verifyViolations = 0;
 
     auto root = std::make_unique<UndoScope>();
     root->name = "Root";
@@ -834,6 +835,7 @@ bool DmUndoManager::verifyObjectRecorded(const DmObject* obj) const
     {
         return true;
     }
+    ++m_verifyViolations;
     YICAD_LOG(yicad::log::model(), yicad::LogLevel::Warning)
         << "写屏障检测到未登记到活动事务的对象修改: class="
         << obj->getTypeId().getName()

@@ -55,7 +55,7 @@ struct DimensionDocumentFixture : ::testing::Test
     {
         entity->setDocument(&doc);
         entity->update();
-        EXPECT_TRUE(doc.getEntityTable()->add_direct(entity));
+        EXPECT_TRUE(doc.activeSpace()->add_direct(entity));
         return entity;
     }
 

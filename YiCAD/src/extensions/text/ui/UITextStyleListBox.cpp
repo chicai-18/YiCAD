@@ -26,6 +26,8 @@
 #include <QMessageBox>
 #include "DmTextStyleTable.h"
 #include "DmDocument.h"
+#include "DmAttribute.h"
+#include "DmBlockReference.h"
 #include "DmText.h"
 #include "DmMText.h"
 #include "Transaction.h"
@@ -271,30 +273,56 @@ QAction* UITextStyleListBox::getActionDelete() const
 bool UITextStyleListBox::canRemoveTextStyle(DmTextStyle* style)
 {
     bool found = false;
-    auto entTable = m_pDocument->getEntityTable();
-    //检索文字是否使用
-    for (auto it = entTable->begin(); it != entTable->end(); ++it)
+    // 全空间检索文字、属性定义、多行文字及块参照属性是否使用该文字样式
+    m_pDocument->forEachEntityTable([&](const EntityTable& entTable)
     {
-        DmEntity* entity = *it;
-        if (entity->getEntityType() == DM::EntityText)
+        if (found)
         {
-            DmText* text = dynamic_cast<DmText*>(entity);
-            if (style == text->getStyle())
+            return;
+        }
+        for (const DmEntity* entity : entTable)
+        {
+            if (!entity || entity->isErased())
             {
-                found = true;
-                break;
+                continue;
+            }
+            const DM::EntityType type = entity->getEntityType();
+            if (type == DM::EntityText || type == DM::EntityAttribute || type == DM::EntityAttributeDefinition)
+            {
+                const auto* text = static_cast<const DmText*>(entity);
+                if (style == text->getStyle())
+                {
+                    found = true;
+                    break;
+                }
+            }
+            else if (type == DM::EntityMText)
+            {
+                const auto* mtext = static_cast<const DmMText*>(entity);
+                if (style == mtext->getStyle())
+                {
+                    found = true;
+                    break;
+                }
+            }
+            else if (type == DM::EntityBlockReference)
+            {
+                const auto* ref = static_cast<const DmBlockReference*>(entity);
+                for (const DmAttribute* attr : ref->getAttributes())
+                {
+                    if (attr && !attr->isErased() && attr->getStyle() == style)
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if (found)
+                {
+                    break;
+                }
             }
         }
-        else if (entity->getEntityType() == DM::EntityMText)
-        {
-            DmMText* mtext = dynamic_cast<DmMText*>(entity);
-            if (style == mtext->getStyle())
-            {
-                found = true;
-                break;
-            }
-        }
-    }
+    });
 
     //检索标注样式是否使用
     if (!found)

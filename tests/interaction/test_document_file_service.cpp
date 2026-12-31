@@ -173,7 +173,7 @@ TEST_F(DocumentSavePolicy, 另存为后能打开且不算修改)
     ASSERT_TRUE(DocumentFileService(reopened).open(file));
     EXPECT_EQ(reopened.getFilename(), file);
     EXPECT_FALSE(reopened.isModified());
-    EXPECT_NE(first<DmLine>(*reopened.getEntityTable(), DM::EntityLine), nullptr);
+    EXPECT_NE(first<DmLine>(*reopened.modelSpace(), DM::EntityLine), nullptr);
     EXPECT_NE(reopened.getBlockTable()->find(kBlockName), nullptr);
     EXPECT_TRUE(host.warnings.isEmpty());
     EXPECT_EQ(host.confirmCount, 0);

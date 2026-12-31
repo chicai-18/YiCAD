@@ -123,7 +123,7 @@ TEST_F(TextFixture, 登记单行文字的属性对话框与多行文字的属性
 
     // 不是单行文字时什么也不做（属性定义也是 DmText，归块扩展）
     auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     EXPECT_TRUE(registry.runInstant(QStringLiteral("ext.text.properties"),
                                     CommandContext{&doc, &view, &selection, line}));
     EXPECT_TRUE(dialogs.shown.empty());
@@ -177,7 +177,7 @@ TEST_F(TextFixture, 属性面板不可打断单击取消选中并结束)
 {
     // 选择集只记当前实体表里的实体，文字要先放进表（表持有它）
     auto* text = new DmMText(nullptr, MTextData());
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(text));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(text));
     selection.add(text);
     ASSERT_TRUE(selection.contains(text));
     std::unique_ptr<IExclusiveCommand> command = CommandRegistry::instance().createCommand(
@@ -203,7 +203,7 @@ TEST_F(SelectEditorFixture, 选择层双击优先启动编辑命令没有时运�
 {
     auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
     line->calculateBorders();
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line));
 
     std::vector<StartRecord> started;
     selectTool.setCommandStarter([&started](const QString& id, DmEntity* entity, const DmVector& point)

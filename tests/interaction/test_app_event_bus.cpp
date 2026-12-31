@@ -315,7 +315,7 @@ TEST_F(AppEventExtensionFixture, 文字扩展经事件总线响应选区变化)
     EXPECT_FALSE(CommandRegistry::instance().hasCommand(QStringLiteral("ext.text.selection_changed")));
 
     auto* mtext = new DmMText(nullptr, MTextData());
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(mtext));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(mtext));
     selection.add(mtext);
 
     // 单选多行文字：自动启动属性面板命令
@@ -333,7 +333,7 @@ TEST_F(AppEventExtensionFixture, 文字扩展经事件总线响应选区变化)
     ASSERT_TRUE(doc.getLayerTable()->add_direct(otherLayer));
     auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
     line->setLayer(otherLayer);
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     selection.add(line);
     extensionHost.events.publish(SelectionChangedEvent{&doc, &view, &selection, &host});
     EXPECT_FALSE(bus.hasActiveCommand());

@@ -32,6 +32,7 @@
 #include "DmSettings.h"
 #include "DmOverlayEntity.h"
 #include "GuiCoordinateEvent.h"
+#include "DmEntityContainer.h"
 #include "DmDocument.h"
 #include "DmPen.h"
 #include "Debug.h"
@@ -840,7 +841,7 @@ DmVector Snapper::snapToAngle(const DmVector& currentCoord, const DmVector& refe
     // 若开启实体捕捉，在角度锁定方向上查找与最近实体的虚拟交点
     if (this->snapMode.snapOnEntity)
     {
-        DmVector t = pDocument->getEntityTable()->getNearestVirtualIntersection(res, angle, nullptr);
+        DmVector t = pDocument->activeSpace()->getNearestVirtualIntersection(res, angle, nullptr);
         m_pImpData->snapSpot = t;
         snapPoint(m_pImpData->snapSpot, true);
         return t;

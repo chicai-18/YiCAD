@@ -252,10 +252,24 @@ void SpacialSearchTree::update(DmEntity* entity)
     auto it = m_searchTreeBoundingBoxes.find(entity);
     if (it == m_searchTreeBoundingBoxes.end())
     {
+        if (!entity->isErased())
+        {
+            insert(entity);
+        }
+        return;
+    }
+    if (entity->isErased())
+    {
+        remove(entity);
         return;
     }
     DmVector newMin = entity->getMin();
     DmVector newMax = entity->getMax();
+    if (!isValidBoundingBox(newMin, newMax))
+    {
+        remove(entity);
+        return;
+    }
     double newMinD[2] = { newMin.x, newMin.y };
     double newMaxD[2] = { newMax.x, newMax.y };
     SearchTreeBoundingBox newBox(newMin, newMax);

@@ -570,7 +570,7 @@ void DrawPolylineCommand::addPolyline(DmPolyline* polyline)
     // 事务名沿用原 ActionDrawPolyline 的"Add cloud line"
     Transaction t(tr("Add cloud line").toStdString(), document());
     t.start();
-    document()->getEntityTable()->add(polyline);
+    document()->activeSpace()->add(polyline);
     t.commit();
 }
 
@@ -581,7 +581,7 @@ void DrawPolylineCommand::updatePolyline(DmPolyline* polyline)
 
 void DrawPolylineCommand::removePolyline(DmPolyline* polyline)
 {
-    document()->getEntityTable()->remove_direct(polyline);
+    document()->activeSpace()->remove_direct(polyline);
 }
 
 ExclusiveCommandFactory DrawCommands::polyline()

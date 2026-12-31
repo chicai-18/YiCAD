@@ -200,7 +200,7 @@ inline void buildSample(DmDocument& doc)
                                     AttributeDefinitionData(kAttributeTag, QStringLiteral("输入规格"))),
           layer0);
 
-    EntityTable& model = *doc.getEntityTable();
+    EntityTable& model = *doc.modelSpace();
 
     // 基本曲线
     addTo(model, doc, new DmLine(DmVector(1.5, -2.25), DmVector(30.75, 41.125)), outline,

@@ -72,7 +72,7 @@ T* addEntity(DmDocument& document, T* entity, const DmColor& color)
     pen.setColor(color);
     entity->setPen(pen);
     entity->update();
-    inTransaction(document, [&]() { document.getEntityTable()->add(entity); });
+    inTransaction(document, [&]() { document.activeSpace()->add(entity); });
     return entity;
 }
 
@@ -155,7 +155,7 @@ TEST(RenderLodTest, 小字在字高不足阈值时画成跨整个字形串的细
     // 第一行单行文字字高 0.5；改成两头各一个 I、中间一串空格：画字形时中间是空的，画细条时中间连着
     auto* text = static_cast<DmText*>(texts.front());
     inTransaction(document, [&]() {
-        document.getEntityTable()->startModify(text);
+        document.activeSpace()->startModify(text);
         text->setText(QStringLiteral("I                I"));
         text->update();
         // 挪离原点：原点标记画在叠加层里，会盖住画面中心
@@ -388,7 +388,7 @@ void addManyEntities(DmDocument& document)
             }
             e->setDocument(&document);
             e->update();
-            document.getEntityTable()->add(e);
+            document.activeSpace()->add(e);
         }
     });
 }

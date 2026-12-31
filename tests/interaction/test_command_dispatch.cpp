@@ -409,7 +409,7 @@ TEST(CommandDispatcherTest, 撤销重做与文件命令声明式元数据)
     {
         Transaction tx("AddLine", &doc);
         tx.start();
-        doc.getEntityTable()->add(line);
+        doc.activeSpace()->add(line);
         tx.commit();
     }
     EXPECT_TRUE(dispatcher.canExecute(QStringLiteral("ext.edit.undo")));
@@ -546,7 +546,7 @@ TEST_F(CommandFixture, CommandLineController完整解析流水线)
 
     // 5. edit.kill_all 经命令行结束活动命令并清空选择集
     auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     selection.add(line);
     EXPECT_EQ(cli.submit(QStringLiteral("clikill")), CommandLineOutcome::Dispatched);
     EXPECT_FALSE(bus.hasActiveCommand());

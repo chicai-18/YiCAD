@@ -178,6 +178,6 @@ void DrawHatchCommand::commitAt(const DmVector& pos)
     auto* hatch = new DmHatch(nullptr, d);
     hatch->setDocument(document());
     hatch->update();
-    document()->getEntityTable()->add(hatch);
+    document()->activeSpace()->add(hatch);
     t.commit();
 }

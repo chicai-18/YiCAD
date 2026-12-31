@@ -352,8 +352,6 @@ void BlockFileCommands::importBlocks(DmDocument* doc, QWidget* parent)
     t.commit();
 
     QApplication::restoreOverrideCursor();
-
-    doc->regenerate();
 }
 
 void BlockFileCommands::repointEntityStyles(DmDocument* doc, DmEntity* entity)

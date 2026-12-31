@@ -91,7 +91,7 @@ void UIDlgEllipse::updateEllipse()
 
     Transaction t(tr("Modify ellipse").toStdString(), m_pEllipse->getDocument());
     t.start();
-    m_pEllipse->getDocument()->getEntityTable()->startModify(m_pEllipse);
+    m_pEllipse->getDocument()->activeSpace()->startModify(m_pEllipse);
     m_pEllipse->setCenter(DmVector(Math2d::eval(leCenterX->text()), Math2d::eval(leCenterY->text())));
     DmVector v = DmVector::polar(Math2d::eval(leMajor->text()), Math2d::deg2rad(Math2d::eval(leRotation->text())));
     m_pEllipse->setMajorP(v);

@@ -130,7 +130,7 @@ void UIDlgInsert::updateInsert()
 {
     Transaction t(tr("Modify block reference").toStdString(), m_pInsert->getDocument());
     t.start();
-    m_pInsert->getDocument()->getEntityTable()->startModify(m_pInsert);
+    m_pInsert->getDocument()->activeSpace()->startModify(m_pInsert);
     DmVector oldInsertPt = m_pInsert->getInsertionPoint();
     DmVector oldScale = m_pInsert->getScale();
     double oldAngle = m_pInsert->getAngle();

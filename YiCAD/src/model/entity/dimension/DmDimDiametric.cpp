@@ -26,6 +26,7 @@
 #include "DmDimDiametric.h"
 #include "DmMText.h"
 #include "DmSolid.h"
+#include "DmEntityContainer.h"
 #include "DmDocument.h"
 #include "DmLine.h"
 #include "DmBlockReference.h"

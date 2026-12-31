@@ -351,7 +351,7 @@ void DrawArcCommand::commitArc(const ArcData& data)
     {
         arc->setClockwise(!arc->isClockwise());
     }
-    document()->getEntityTable()->add(arc);
+    document()->activeSpace()->add(arc);
     t.commit();
     view()->moveRelativeZero(arc->getCenter());
 }
@@ -389,7 +389,7 @@ public:
         t.start();
         DmArc* arc = new DmArc(nullptr, data);
         arc->setDocument(document());
-        document()->getEntityTable()->add(arc);
+        document()->activeSpace()->add(arc);
         t.commit();
         view()->moveRelativeZero(arc->getEndpoint());
     }

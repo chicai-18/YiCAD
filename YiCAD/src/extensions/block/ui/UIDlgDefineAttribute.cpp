@@ -124,7 +124,7 @@ void UIDlgDefineAttribute::updateAttributeDefinition()
     {
         t = std::make_shared<Transaction>(tr("Modify attribute definition").toStdString(), m_pAttrDef->getDocument());
         t->start();
-        m_pAttrDef->getDocument()->getEntityTable()->startModify(m_pAttrDef);
+        m_pAttrDef->getDocument()->activeSpace()->startModify(m_pAttrDef);
     }
 
     //修改文字的对齐方式时，alignment的位置需要调整

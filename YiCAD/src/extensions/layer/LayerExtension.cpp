@@ -182,7 +182,9 @@ public:
         if (!canRemove(ctx.document, layer))
         {
             const QString text = tr("The layer: %1 can not be remove. The following layers can not be removed: \n1. \"0\" layer; \n2. current layer; \n3. layer contains entities");
-            QMessageBox::information(nullptr, QObject::tr("Tips"), text.arg(layer->getName()));
+            // 经 UIDialogRunner 运行，使无头单测可通过 DialogRecorder 拦截而不阻塞 CI
+            QMessageBox box(QMessageBox::Information, QObject::tr("Tips"), text.arg(layer->getName()), QMessageBox::Ok);
+            UIDialogRunner::exec(box);
             return;
         }
         Transaction t(tr("Delete Layer").toStdString(), ctx.document);
@@ -339,7 +341,7 @@ private:
         {
             return false;
         }
-        for (DmEntity* entity : *doc->getEntityTable())
+        for (DmEntity* entity : *doc->modelSpace())
         {
             if (entity->getLayer() == layer)
             {

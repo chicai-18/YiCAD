@@ -191,7 +191,7 @@ void ModifyRotateCommand::commitRotate(const DmVector& center, double angle)
 {
     Transaction t(tr("Rotate").toStdString(), document());
     t.start();
-    auto entTable = document()->getEntityTable();
+    auto entTable = document()->activeSpace();
     for (auto e : allowedForProxies(selection()->entities(), DmProxyFlags::Transform))
     {
         selection()->remove(e);

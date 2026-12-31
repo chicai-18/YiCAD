@@ -66,14 +66,14 @@ struct EmptyScene
     {
         DmDocument& document = scene.document();
         std::vector<DmEntity*> all;
-        for (DmEntity* e : *document.getEntityTable())
+        for (DmEntity* e : *document.activeSpace())
         {
             all.push_back(e);
         }
         inTransaction(document, [&]() {
             for (DmEntity* e : all)
             {
-                document.getEntityTable()->remove(e);
+                document.activeSpace()->remove(e);
             }
         });
         scene.view().setView(DmVector(60.0, 20.0), 0.25);
@@ -81,12 +81,12 @@ struct EmptyScene
 
     void add(DmEntity* entity)
     {
-        inTransaction(scene.document(), [&]() { scene.document().getEntityTable()->add(entity); });
+        inTransaction(scene.document(), [&]() { scene.document().activeSpace()->add(entity); });
     }
 
     void remove(DmEntity* entity)
     {
-        inTransaction(scene.document(), [&]() { scene.document().getEntityTable()->remove(entity); });
+        inTransaction(scene.document(), [&]() { scene.document().activeSpace()->remove(entity); });
     }
 
     /// @brief 一段管道：绿色（箭头自己是红色）
@@ -122,7 +122,7 @@ bool runDemoCommand(DmDocument& document, const char* command)
 /// @brief 文档里的插件实体
 DmPluginEntity* firstPluginEntity(DmDocument& document)
 {
-    for (DmEntity* e : *document.getEntityTable())
+    for (DmEntity* e : *document.activeSpace())
     {
         if (auto* pipe = dynamic_cast<DmPluginEntity*>(e))
         {
@@ -181,7 +181,7 @@ TEST(RenderCustomTest, 允许变换的代理移动后与同样移动的原实体
     DmProxyEntity* proxy = s.makeProxy(*pipe, DmProxyFlags::Transform);
     s.add(pipe);
     inTransaction(s.scene.document(), [&]() {
-        s.scene.document().getEntityTable()->startModify(pipe);
+        s.scene.document().activeSpace()->startModify(pipe);
         pipe->rotate(DmVector(50, 0), DmVector(0.5));
         pipe->move(DmVector(0, 20));
     });
@@ -190,7 +190,7 @@ TEST(RenderCustomTest, 允许变换的代理移动后与同样移动的原实体
     s.remove(pipe);
     s.add(proxy);
     inTransaction(s.scene.document(), [&]() {
-        s.scene.document().getEntityTable()->startModify(proxy);
+        s.scene.document().activeSpace()->startModify(proxy);
         proxy->rotate(DmVector(50, 0), DmVector(0.5));
         proxy->move(DmVector(0, 20));
     });

@@ -27,6 +27,7 @@
 #include "DmSystem.h"
 #include "DmSettings.h"
 #include "DmFont.h"
+#include "DmEntityContainer.h"
 #include "DmDocument.h"
 #include "Math2d.h"
 #include "DmFontList.h"

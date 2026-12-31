@@ -19,7 +19,7 @@
 /// @brief 文档监听接口：文档经它通知关心自身变化的对象（如画布）
 ///
 /// 分层重组 S3 取代 DmDocument 原先持有的视图指针：Model 不再认识视图，
-/// 一份文档可以有任意多个监听者。documentModified、redrawRequested、paintContainerChanged
+/// 一份文档可以有任意多个监听者。documentModified、redrawRequested、activeSpaceChanged
 /// 与原先对视图的调用一一对应，见 doc/LAYER_RESTRUCTURE_PLAN.md 7.2 节；entitiesChanged 是渲染方案
 /// 第 4 阶段加的按对象的通知。
 
@@ -27,7 +27,6 @@
 #define DMDOCUMENTLISTENER_H
 
 class DmBlock;
-class DmEntityContainer;
 struct DmChangeSet;
 
 /// @brief 文档监听者
@@ -50,16 +49,11 @@ public:
     /// @brief 请求重绘
     virtual void redrawRequested() = 0;
 
-    /// @brief 要绘制的实体容器已切换（进入或退出块编辑，过渡兼容）
-    /// @details 已被 activeSpaceChanged() 取代，待阶段 5 淘汰 updateContainer() 后移除
-    /// @param container 此后要绘制的实体容器
-    virtual void paintContainerChanged(DmEntityContainer* container) { (void)container; }
-
     /// @brief Undo/Redo 历史栈或当前事务状态变化（替代原 CmdManager::cmdChanged 信号）
     virtual void historyChanged() {}
 
     /// @brief 活跃编辑空间切换（进入或退出块编辑；nullptr 表示回到模型空间）
-    /// @details 图形系统、视图与选择集的主回调；过渡期仍与 paintContainerChanged() 并行通知
+    /// @details 图形系统、视图与选择集的主回调
     virtual void activeSpaceChanged(DmBlock* editingBlock) { (void)editingBlock; }
 };
 

@@ -56,7 +56,7 @@ public:
         t.start();
         DmPoint* point = new DmPoint(nullptr, PointData(pos));
         point->setDocument(document());
-        document()->getEntityTable()->add(point);
+        document()->activeSpace()->add(point);
         t.commit();
         view()->moveRelativeZero(pos);
     }

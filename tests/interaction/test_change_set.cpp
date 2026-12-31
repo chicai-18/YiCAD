@@ -39,7 +39,6 @@ struct ChangeRecorder : DmDocumentListener
 
     void documentModified() override { order.push_back('m'); }
     void redrawRequested() override {}
-    void paintContainerChanged(DmEntityContainer*) override {}
     void historyChanged() override { ++historyChangedCount; }
     void entitiesChanged(const DmChangeSet& c) override
     {
@@ -92,7 +91,7 @@ TEST(ChangeSet, 没有监听者时不记录但修订号照样递增)
     auto* line = new DmLine(DmVector(0.0, 0.0), DmVector(1.0, 0.0));
     line->setDocument(&doc);
     const std::uint64_t before = line->revision();
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     EXPECT_GT(line->revision(), before);
     EXPECT_FALSE(doc.changeTracker().hasPendingChanges());
 }
@@ -100,7 +99,7 @@ TEST(ChangeSet, 没有监听者时不记录但修订号照样递增)
 TEST_F(ChangeSetFixture, 不走命令的添加在通知修改时交出且先于documentModified)
 {
     DmLine* line = makeLine(0.0);
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     EXPECT_TRUE(doc.changeTracker().isPending(line));
     EXPECT_TRUE(recorder.changes.empty()) << "登记后不立即交出";
 
@@ -122,7 +121,7 @@ TEST_F(ChangeSetFixture, 事务的提交撤销重做都交出改动的实体)
     {
         Transaction t("Add", &doc);
         t.start();
-        doc.getEntityTable()->add(line);
+        doc.activeSpace()->add(line);
         t.commit();
     }
     ASSERT_FALSE(recorder.changes.empty());
@@ -143,7 +142,7 @@ TEST_F(ChangeSetFixture, 事务的提交撤销重做都交出改动的实体)
 TEST_F(ChangeSetFixture, 修改与删除经事务登记修改递增修订号)
 {
     DmLine* line = makeLine(0.0);
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     doc.flushChanges();
     recorder.changes.clear();
 
@@ -151,7 +150,7 @@ TEST_F(ChangeSetFixture, 修改与删除经事务登记修改递增修订号)
     {
         Transaction t("Move", &doc);
         t.start();
-        doc.getEntityTable()->startModify(line);
+        doc.activeSpace()->startModify(line);
         line->move(DmVector(0.0, 5.0));
         t.commit();
     }
@@ -162,7 +161,7 @@ TEST_F(ChangeSetFixture, 修改与删除经事务登记修改递增修订号)
     {
         Transaction t("Delete", &doc);
         t.start();
-        doc.getEntityTable()->remove(line);
+        doc.activeSpace()->remove(line);
         t.commit();
     }
     EXPECT_TRUE(contains(recorder.touched(), line));
@@ -177,10 +176,10 @@ TEST_F(ChangeSetFixture, 回滚交出被撤回的实体)
     {
         Transaction t("Add", &doc);
         t.start();
-        doc.getEntityTable()->add(added);
+        doc.activeSpace()->add(added);
         t.rollback();
     }
-    EXPECT_EQ(doc.getEntityTable()->count(), 0);
+    EXPECT_EQ(doc.activeSpace()->count(), 0);
     EXPECT_FALSE(contains(recorder.touched(), added));
     bool foundDestroyed = false;
     for (const DmChangeSet& cs : recorder.changes)
@@ -195,18 +194,18 @@ TEST_F(ChangeSetFixture, 回滚交出被撤回的实体)
 
     // 2. 对已有实体执行删除/修改后回滚：实体存活并还原状态，且登记到 touched()
     DmLine* existing = makeLine(1.0);
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(existing));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(existing));
     doc.flushChanges();
     recorder.changes.clear();
     {
         Transaction t("ModifyAndRemove", &doc);
         t.start();
-        doc.getEntityTable()->startModify(existing);
+        doc.activeSpace()->startModify(existing);
         existing->move(DmVector(5.0, 0.0));
-        doc.getEntityTable()->remove(existing);
+        doc.activeSpace()->remove(existing);
         t.rollback();
     }
-    EXPECT_EQ(doc.getEntityTable()->count(), 1);
+    EXPECT_EQ(doc.activeSpace()->count(), 1);
     EXPECT_FALSE(existing->isErased());
     EXPECT_DOUBLE_EQ(existing->getStartpoint().x, 0.0);
     EXPECT_TRUE(contains(recorder.touched(), existing));
@@ -215,9 +214,9 @@ TEST_F(ChangeSetFixture, 回滚交出被撤回的实体)
 TEST_F(ChangeSetFixture, 释放的实体只给地址且作废之前的登记)
 {
     DmLine* line = makeLine(0.0);
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     const void* address = line;
-    doc.getEntityTable()->remove_direct(line);  // 释放
+    doc.activeSpace()->remove_direct(line);  // 释放
     doc.flushChanges();
 
     ASSERT_EQ(recorder.changes.size(), 1u);
@@ -291,7 +290,7 @@ TEST_F(ChangeSetFixture, 读盘交出全部重建而不逐个列出实体)
             auto* line = new DmLine(DmVector(0.0, i), DmVector(1.0, i));
             line->setDocument(&source);
             line->setLayer(QStringLiteral("0"));
-            ASSERT_TRUE(source.getEntityTable()->add_direct(line));
+            ASSERT_TRUE(source.activeSpace()->add_direct(line));
         }
         FilterOcdIO filter;
         ASSERT_TRUE(filter.fileExport(source, file, QString()));
@@ -301,7 +300,7 @@ TEST_F(ChangeSetFixture, 读盘交出全部重建而不逐个列出实体)
     ASSERT_EQ(recorder.changes.size(), 1u);
     EXPECT_TRUE(recorder.changes[0].fullRebuild);
     EXPECT_TRUE(recorder.changes[0].entities.empty());
-    EXPECT_EQ(doc.getEntityTable()->count(), 3);
+    EXPECT_EQ(doc.activeSpace()->count(), 3);
 }
 
 TEST_F(ChangeSetFixture, 文档变量的修改登记)

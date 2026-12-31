@@ -21,7 +21,7 @@
 #include "ContextResolver.h"
 
 #include "Datamodel.h"       // DM::EntityType
-#include "DmDocument.h"      // DmDocument, getEntityTable()
+#include "DmDocument.h"      // DmDocument, activeSpace()
 #include "DmEntity.h"        // DmEntity, getId(), getEntityType()
 #include "EntityTable.h"     // EntityTable, iterator
 #include "SelectionSet.h"    // SelectionSet::entities()
@@ -249,7 +249,7 @@ ResolvedSelection ContextResolver::resolveLastCreated(
             // 查文档确认实体仍然存在
             DmEntity* e = nullptr;
             if (m_doc) {
-                EntityTable* table = m_doc->getEntityTable();
+                EntityTable* table = m_doc->activeSpace();
                 if (table) {
                     e = table->find(id);
                 }
@@ -290,7 +290,7 @@ ResolvedSelection ContextResolver::resolveLastCreated(
         QVector<ResolvedEntityRef> entities;
 
         if (m_doc) {
-            EntityTable* table = m_doc->getEntityTable();
+            EntityTable* table = m_doc->activeSpace();
             if (table) {
                 DmEntity* lastEntity = nullptr;
                 for (auto e : *table) {
@@ -393,7 +393,7 @@ QVector<ResolvedEntityRef> ContextResolver::collectAllVisibleEntities() const
     if (!m_doc)
         return entities;
 
-    EntityTable* table = m_doc->getEntityTable();
+    EntityTable* table = m_doc->activeSpace();
     if (!table)
         return entities;
 

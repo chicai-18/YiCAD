@@ -31,7 +31,6 @@
 
 #include <QString>
 
-#include "DmEntityContainer.h"
 #include "DmBlock.h"
 #include "EntityTable.h"
 #include "DmBlockTable.h"
@@ -127,12 +126,6 @@ public:
         }
     }
 
-    /// @brief 过渡兼容：转发到 activeSpace()（阶段 5 审计收口完毕后逐步淘汰）
-    EntityTable* getEntityTable() { return activeSpace(); }
-
-    /// @brief 过渡兼容：转发到 modelSpace()
-    EntityTable* getDocumentEntityTable() { return modelSpace(); }
-
     /// @brief 获取图层表
     /// @return 图层表指针
     DmLayerTable* getLayerTable();
@@ -215,7 +208,7 @@ public:
     /// @param redoName 输出：重做操作名称
     void getCmdData(bool& hasUndo, std::string& undoName, bool& hasRedo, std::string& redoName) const;
 
-    /// @brief 重新生成视图
+    /// @brief 刷新视图：刷出待处理变更、通知文档内容已修改并请求重绘（不再全量重建实体容器）
     void regenerate();
 
     /// @brief 获取文档保存路径
@@ -383,7 +376,7 @@ private:
     /// @brief 通知监听者 Undo/Redo 历史栈或事务状态变化
     void notifyHistoryChanged();
 
-    /// @brief 通知监听者活跃编辑空间与绘制容器变化
+    /// @brief 通知监听者活跃编辑空间切换
     void notifyActiveSpaceChanged();
 
     DmLineTypeTable*                    m_LineTypeTable = nullptr; ///< 线型表

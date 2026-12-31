@@ -25,7 +25,6 @@
 #include <vector>
 #include "DmId.h"
 #include "DmConstructionLine.h"
-#include "DmEntityContainer.h"
 #include "Information.h"
 #include "SpacialSearchTree.h"
 #include "TableBase.h"
@@ -72,10 +71,6 @@ public:
     /// @brief 查找从指定坐标沿指定角度方向延伸的虚拟构造线与最近实体的交点
     DmVector getNearestVirtualIntersection(const DmVector& coord, const double& angle, double* dist);
 
-    /// @brief 更新实体容器（用于渲染）
-    void updateContainer();
-    /// @brief 获取实体容器
-    DmEntityContainer* getEntityContainer() {return &m_entContainer;}
     /// @brief 搜索包围框与指定区域有重叠的实体
     void searchEntities(const DmVector& min, const DmVector& max, std::vector<DmEntity*>& ents, bool onlyVisible = true, bool searchSubEnts = true);
     /// @brief 完全落在矩形内的顶层实体（窗选），不改任何状态
@@ -111,7 +106,6 @@ private:
     std::vector<DmEntity*> entitiesInRect(const DmVector& corner1, const DmVector& corner2,
         bool crossing, const std::list<DM::EntityType>& types);
 protected:
-    DmEntityContainer m_entContainer;           ///< 用于渲染的实体容器（对实体没有控制权）
     std::unordered_map<DmId, DmEntity*> m_entMap;    ///< 所有实体字典（含已删除）
     std::vector<DmEntity*> m_ents;                  ///< 所有实体列表
 private:

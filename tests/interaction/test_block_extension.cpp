@@ -230,7 +230,7 @@ TEST_F(BlockFixture, 块参照的属性对话框)
     auto* insert = new DmBlockReference(nullptr, DmBlockReferenceData(block->getName(), DmVector(0, 0), DmVector(1, 1),
                                                                       0.0, 1, 1, DmVector(0, 0)));
     insert->setDocument(&doc);
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(insert));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(insert));
     EXPECT_TRUE(registry.runInstant(QStringLiteral("ext.block.properties"),
                                     CommandContext{&doc, &view, &selection, insert}));
     EXPECT_EQ(dialogs.shown, std::vector<QString>{QStringLiteral("UIDlgInsert")});
@@ -240,7 +240,7 @@ TEST_F(BlockFixture, 创建块指定基点后弹出块对话框取消时不建�
 {
     auto* line = new DmLine(DmVector(0, 0), DmVector(10, 0));
     line->calculateBorders();
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     selection.add(line);
     const unsigned blocks = doc.getBlockTable()->count();
 

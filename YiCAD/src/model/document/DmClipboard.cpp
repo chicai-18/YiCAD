@@ -56,8 +56,7 @@ void DmClipboard::addEntity(DmEntity* e)
     {
         DmDocumentTransfer transfer(*m_pDocument, DmDocumentTransfer::Missing::AddDirect);
         e->transferTo(transfer);
-        m_pDocument->getEntityTable()->add_direct(e);
-        m_pDocument->getEntityTable()->updateContainer();
+        m_pDocument->modelSpace()->add_direct(e);
     }
 }
 
@@ -83,7 +82,7 @@ void DmClipboard::copyFrom(const DmDocument* source,
 
 unsigned DmClipboard::count()
 {
-    return m_pDocument->getEntityTable()->count();
+    return m_pDocument->modelSpace()->count();
 }
 
 DmDocument* DmClipboard::getDocument()

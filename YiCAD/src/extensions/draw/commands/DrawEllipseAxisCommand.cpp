@@ -80,7 +80,7 @@ public:
         }
         Transaction t(tr("Add ellipse").toStdString(), document());
         t.start();
-        document()->getEntityTable()->add(ellipse);
+        document()->activeSpace()->add(ellipse);
         t.commit();
     }
 

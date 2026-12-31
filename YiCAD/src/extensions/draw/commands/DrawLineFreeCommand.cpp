@@ -75,7 +75,7 @@ public:
             DmEntity* ent = polyline.clone();
             ent->update();
             ent->setDocument(document());
-            document()->getEntityTable()->add(ent);
+            document()->activeSpace()->add(ent);
             t.commit();
         }
     }

@@ -35,6 +35,39 @@ using yicad_test::RenderRequest;
 using yicad_test::RenderScene;
 using yicad_test::visibleEntitiesOfType;
 
+/// @brief 作用域内临时设置环境变量，析构时恢复原状（原本未设置时清除而非留空）
+class ScopedEnvVar
+{
+public:
+    ScopedEnvVar(const char* name, const char* value)
+        : m_name(name)
+        , m_wasSet(qEnvironmentVariableIsSet(name))
+        , m_previous(m_wasSet ? qgetenv(name) : QByteArray())
+    {
+        qputenv(m_name, value);
+    }
+
+    ~ScopedEnvVar()
+    {
+        if (m_wasSet)
+        {
+            qputenv(m_name, m_previous);
+        }
+        else
+        {
+            qunsetenv(m_name);
+        }
+    }
+
+    ScopedEnvVar(const ScopedEnvVar&) = delete;
+    ScopedEnvVar& operator=(const ScopedEnvVar&) = delete;
+
+private:
+    const char* m_name;
+    bool m_wasSet;
+    QByteArray m_previous;
+};
+
 /// @brief 在作用域内开启埋点，退出时恢复
 class ProfilerOn
 {
@@ -260,10 +293,12 @@ TEST(RenderIncrementalTest, 网格线落在两列像素正中间时也画)
 TEST(RenderIncrementalTest, 修改实体只处理变更集且与整图重建的图一致)
 {
     ProfilerOn profiler;
+    ScopedEnvVar gsVerify("YICAD_GS_VERIFY", "1");
+    ScopedEnvVar undoVerify("YICAD_UNDO_VERIFY", "1");
     RenderScene scene(request("entities.dxf"));
     ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
     DmDocument& document = scene.document();
-    EntityTable& table = *document.getEntityTable();
+    EntityTable& table = *document.activeSpace();
     const std::vector<DmEntity*> lines = visibleEntitiesOfType(document, {DM::EntityLine});
     const std::vector<DmEntity*> circles = visibleEntitiesOfType(document, {DM::EntityCircle});
     ASSERT_FALSE(lines.empty());
@@ -282,6 +317,8 @@ TEST(RenderIncrementalTest, 修改实体只处理变更集且与整图重建的�
     EXPECT_GE(done.changes, 1);
     EXPECT_EQ(done.scene, 1);
     yicad_test::expectSameImage(QStringLiteral("incremental_modify"), fullRebuild(scene), moved);
+    EXPECT_EQ(scene.view().graphicsModel()->verifyMismatches(), 0u);
+    EXPECT_EQ(document.undoManager().verifyViolations(), 0u);
 
     // 删除一个圆，撤销，重做
     before = Counts::now();
@@ -289,15 +326,21 @@ TEST(RenderIncrementalTest, 修改实体只处理变更集且与整图重建的�
     const QImage erased = scene.grab();
     EXPECT_EQ(Counts::now().since(before).regen, 0);
     yicad_test::expectSameImage(QStringLiteral("incremental_erase"), fullRebuild(scene), erased);
+    EXPECT_EQ(scene.view().graphicsModel()->verifyMismatches(), 0u);
+    EXPECT_EQ(document.undoManager().verifyViolations(), 0u);
 
     document.undo();
     const QImage undone = scene.grab();
     yicad_test::expectSameImage(QStringLiteral("incremental_undo"), fullRebuild(scene), undone);
     yicad_test::expectSameImage(QStringLiteral("incremental_undo_moved"), moved, undone);
+    EXPECT_EQ(scene.view().graphicsModel()->verifyMismatches(), 0u);
+    EXPECT_EQ(document.undoManager().verifyViolations(), 0u);
 
     document.redo();
     const QImage redone = scene.grab();
     yicad_test::expectSameImage(QStringLiteral("incremental_redo"), erased, redone);
+    EXPECT_EQ(scene.view().graphicsModel()->verifyMismatches(), 0u);
+    EXPECT_EQ(document.undoManager().verifyViolations(), 0u);
 
     // 加一条直线
     before = Counts::now();
@@ -308,6 +351,11 @@ TEST(RenderIncrementalTest, 修改实体只处理变更集且与整图重建的�
     const QImage added = scene.grab();
     EXPECT_EQ(Counts::now().since(before).regen, 0);
     yicad_test::expectSameImage(QStringLiteral("incremental_add"), fullRebuild(scene), added);
+    // 补抓多帧，确保 kVerifyBatch=64 的抽查覆盖全部实体槽位
+    (void)scene.grab();
+    (void)scene.grab();
+    EXPECT_EQ(scene.view().graphicsModel()->verifyMismatches(), 0u);
+    EXPECT_EQ(document.undoManager().verifyViolations(), 0u);
 }
 
 TEST(RenderIncrementalTest, 重新编译时复用图片纹理)
@@ -358,7 +406,7 @@ TEST(RenderIncrementalTest, 临时隐藏的实体不画且不重新编译)
     inTransaction(scene.document(), [&]() {
         for (DmEntity* arc : arcs)
         {
-            scene.document().getEntityTable()->remove(arc);
+            scene.document().activeSpace()->remove(arc);
         }
     });
     yicad_test::expectSameImage(QStringLiteral("incremental_hidden"), fullRebuild(scene), hidden);
@@ -421,7 +469,7 @@ TEST(RenderIncrementalTest, 高亮集很大时改走状态位图)
         for (int i = 0; i < 1200; ++i)
         {
             auto* line = new DmLine(nullptr, DmVector(i * 0.05, -5.0), DmVector(i * 0.05, -4.0));
-            document.getEntityTable()->add(line);
+            document.activeSpace()->add(line);
             lines.push_back(line);
         }
     });
@@ -441,34 +489,38 @@ TEST(RenderIncrementalTest, 高亮集很大时改走状态位图)
 TEST(RenderIncrementalTest, 抽查修订号找得到没有登记的修改)
 {
     // YICAD_GS_VERIFY=1：每帧抽查节点的修订号，实体改了却没有登记变更时报告（RENDER_PLAN.md 第 4.3.6 节）
-    const QByteArray previous = qgetenv("YICAD_GS_VERIFY");
-    qputenv("YICAD_GS_VERIFY", "1");
-    {
-        RenderScene scene(request("entities.dxf"));
-        ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
-        DmDocument& document = scene.document();
-        const std::vector<DmEntity*> lines = visibleEntitiesOfType(document, {DM::EntityLine});
-        const std::vector<DmEntity*> circles = visibleEntitiesOfType(document, {DM::EntityCircle});
-        ASSERT_FALSE(lines.empty());
-        ASSERT_FALSE(circles.empty());
-        const std::shared_ptr<GsModel> model = scene.view().graphicsModel();
+    // YICAD_UNDO_VERIFY=1：活动事务内改对象却没有登记到事务时报告写屏障违规
+    ScopedEnvVar gsVerify("YICAD_GS_VERIFY", "1");
+    ScopedEnvVar undoVerify("YICAD_UNDO_VERIFY", "1");
+    RenderScene scene(request("entities.dxf"));
+    ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
+    DmDocument& document = scene.document();
+    const std::vector<DmEntity*> lines = visibleEntitiesOfType(document, {DM::EntityLine});
+    const std::vector<DmEntity*> circles = visibleEntitiesOfType(document, {DM::EntityCircle});
+    ASSERT_FALSE(lines.empty());
+    ASSERT_FALSE(circles.empty());
+    const std::shared_ptr<GsModel> model = scene.view().graphicsModel();
 
-        // 经事务的修改都登记了
-        inTransaction(document, [&]() {
-            document.getEntityTable()->startModify(lines.front());
-            lines.front()->move(DmVector(1.0, 0.0));
-            lines.front()->update();
-        });
-        (void)scene.grab();
-        (void)scene.grab();
-        EXPECT_EQ(model->verifyMismatches(), 0u);
+    // 经事务的修改、撤销、重做都已登记
+    inTransaction(document, [&]() {
+        document.activeSpace()->startModify(lines.front());
+        lines.front()->move(DmVector(1.0, 0.0));
+        lines.front()->update();
+    });
+    document.undo();
+    document.redo();
+    (void)scene.grab();
+    (void)scene.grab();
+    EXPECT_EQ(model->verifyMismatches(), 0u);
+    EXPECT_EQ(document.undoManager().verifyViolations(), 0u);
 
-        // 绕过事务直接改：抽查到
+    // 在活动事务内故意漏调 startModify 直接改：写屏障与 GS 修订号校验同时捕获
+    inTransaction(document, [&]() {
         circles.front()->move(DmVector(1.0, 0.0));
         circles.front()->update();
-        (void)scene.grab();
-        (void)scene.grab();
-        EXPECT_GE(model->verifyMismatches(), 1u);
-    }
-    qputenv("YICAD_GS_VERIFY", previous);
+    });
+    (void)scene.grab();
+    (void)scene.grab();
+    EXPECT_GE(document.undoManager().verifyViolations(), 1u);
+    EXPECT_GE(model->verifyMismatches(), 1u);
 }

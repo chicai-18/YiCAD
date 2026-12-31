@@ -35,6 +35,7 @@
 #include "DmDimension.h"
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
+#include "DmEntityContainer.h"
 #include "DmDocument.h"
 #include "DmDocumentTransfer.h"
 #include "DmDimensionStyle.h"

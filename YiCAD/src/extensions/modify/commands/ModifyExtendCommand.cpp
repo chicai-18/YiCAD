@@ -198,7 +198,7 @@ void ModifyExtendTool::trigger()
         {
             Transaction t(ModifyExtendCommand::tr("extend entity").toStdString(), document());
             t.start();
-            document()->getEntityTable()->startModify(m_entToTrim);
+            document()->activeSpace()->startModify(m_entToTrim);
             (void)m_entToTrim->copyGeometryFrom(*extendEnt);
             delete extendEnt;
             extendEnt = nullptr;

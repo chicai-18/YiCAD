@@ -349,10 +349,12 @@ void GuiDocumentView::zoomAuto()
         }
         double sx = 0.0;
         double sy = 0.0;
-        pDocument->getEntityTable()->updateContainer();
-        auto container = pDocument->getEntityTable()->getEntityContainer();
-        DmVector max = container->getMax();
-        DmVector min = container->getMin();
+        DmVector min;
+        DmVector max;
+        if (!pDocument->activeSpace()->getSearchBounds(min, max))
+        {
+            return;
+        }
         DmVector center = (max + min) / 2.0;
         auto const dV = max - min;
         sx = std::max(dV.x, 0.);

@@ -155,7 +155,7 @@ struct DxfLinetypeImport : ::testing::Test
 
 TEST_F(DxfLinetypeImport, BYLAYER线型导入为线型表里的随层记录)
 {
-    auto* line = firstOf<DmLine>(*document.getEntityTable(), DM::EntityLine);
+    auto* line = firstOf<DmLine>(*document.modelSpace(), DM::EntityLine);
     ASSERT_NE(line, nullptr);
     EXPECT_EQ(line->getPen(false).getLineType(), document.getLineTypeTable()->find(LineType::ByLayer));
 }
@@ -174,7 +174,7 @@ TEST_F(DxfLinetypeImport, 块里BYBLOCK线型导入为线型表里的随块记�
 
 TEST_F(DxfLinetypeImport, 块里随块线型的实体取块参照的线型)
 {
-    auto* insert = firstOf<DmBlockReference>(*document.getEntityTable(), DM::EntityBlockReference);
+    auto* insert = firstOf<DmBlockReference>(*document.modelSpace(), DM::EntityBlockReference);
     ASSERT_NE(insert, nullptr);
     const std::list<DmEntity*> subs = insert->getSubEntities();
     ASSERT_FALSE(subs.empty());
@@ -186,8 +186,8 @@ TEST_F(DxfLinetypeImport, 块里随块线型的实体取块参照的线型)
 TEST_F(DxfLinetypeImport, 实体线型比例经组码48导出后读回不变)
 {
     // R12 的源图纸没有组码 48（R13 起才有），读入后为缺省值 1；导出为 AC1027，块参照、块里的实体都写出组码 48
-    auto* line = firstOf<DmLine>(*document.getEntityTable(), DM::EntityLine);
-    auto* insert = firstOf<DmBlockReference>(*document.getEntityTable(), DM::EntityBlockReference);
+    auto* line = firstOf<DmLine>(*document.modelSpace(), DM::EntityLine);
+    auto* insert = firstOf<DmBlockReference>(*document.modelSpace(), DM::EntityBlockReference);
     DmBlock* block = document.getBlockTable()->find(QStringLiteral("B"));
     ASSERT_NE(line, nullptr);
     ASSERT_NE(insert, nullptr);
@@ -203,8 +203,8 @@ TEST_F(DxfLinetypeImport, 实体线型比例经组码48导出后读回不变)
     ASSERT_TRUE(runtime.exportFile(document, exported));
     DmDocument reread;
     ASSERT_TRUE(runtime.importFile(reread, exported));
-    auto* rereadLine = firstOf<DmLine>(*reread.getEntityTable(), DM::EntityLine);
-    auto* rereadInsert = firstOf<DmBlockReference>(*reread.getEntityTable(), DM::EntityBlockReference);
+    auto* rereadLine = firstOf<DmLine>(*reread.modelSpace(), DM::EntityLine);
+    auto* rereadInsert = firstOf<DmBlockReference>(*reread.modelSpace(), DM::EntityBlockReference);
     DmBlock* rereadBlock = reread.getBlockTable()->find(QStringLiteral("B"));
     ASSERT_NE(rereadLine, nullptr);
     ASSERT_NE(rereadInsert, nullptr);

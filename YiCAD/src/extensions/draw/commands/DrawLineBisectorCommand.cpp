@@ -31,6 +31,7 @@
 #include "CommandPreview.h"
 #include "DrawCommands.h"
 #include "Commands.h"
+#include "DmEntityContainer.h"
 #include "DmDocument.h"
 #include "DmLine.h"
 #include "EntityTable.h"
@@ -383,7 +384,7 @@ void DrawLineBisectorCommand::commitBisectors(const DmVector& coord1, const DmVe
     t.start();
     for (auto line : createBisectors(nullptr, document(), coord1, coord2, m_length, m_number, line1, line2))
     {
-        document()->getEntityTable()->add(line);
+        document()->activeSpace()->add(line);
     }
     t.commit();
 }

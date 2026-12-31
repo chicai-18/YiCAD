@@ -50,7 +50,7 @@ void ModifyDeleteCommand::deleteSelection(DmDocument* doc, SelectionSet* selecti
     {
         Transaction t(tr("Delete Entities").toStdString(), doc);
         t.start();
-        EntityTable* table = doc->getEntityTable();
+        EntityTable* table = doc->activeSpace();
         for (DmEntity* e : ents)
         {
             if (e)

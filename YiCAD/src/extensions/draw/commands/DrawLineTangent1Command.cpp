@@ -65,7 +65,7 @@ public:
         newEntity->setDocument(document());
         Transaction t(tr("Create line tangent").toStdString(), document());
         t.start();
-        document()->getEntityTable()->add(newEntity);
+        document()->activeSpace()->add(newEntity);
         t.commit();
     }
 

@@ -111,7 +111,7 @@ void DimAngularTool::trigger()
 
         Transaction t(DimAngularCommand::tr("Add dimension angular").toStdString(), document());
         t.start();
-        document()->getEntityTable()->add(newEntity);
+        document()->activeSpace()->add(newEntity);
         t.commit();
 
         DmVector rz{view()->getRelativeZero()};

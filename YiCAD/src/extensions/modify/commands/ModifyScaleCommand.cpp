@@ -210,7 +210,7 @@ void ModifyScaleCommand::commitScale(const DmVector& reference, double factor)
     Transaction t(tr("Scale").toStdString(), document());
     t.start();
 
-    auto table = document()->getEntityTable();
+    auto table = document()->activeSpace();
     DmVector scaleVec(factor, factor);
     for (auto e : allowedForProxies(selection()->entities(), DmProxyFlags::Transform))
     {

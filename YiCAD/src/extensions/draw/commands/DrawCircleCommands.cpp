@@ -71,7 +71,7 @@ public:
         t.start();
         DmCircle* circle = new DmCircle(nullptr, data);
         circle->setDocument(document());
-        document()->getEntityTable()->add(circle);
+        document()->activeSpace()->add(circle);
         t.commit();
         return circle;
     }

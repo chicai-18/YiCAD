@@ -168,7 +168,7 @@ void UIDlgText::updateText()
     {
         t = std::make_shared<Transaction>(tr("Modify text").toStdString(), m_pText->getDocument());
         t->start();
-        m_pText->getDocument()->getEntityTable()->startModify(m_pText);
+        m_pText->getDocument()->activeSpace()->startModify(m_pText);
     }
 
     // 修改文字的对齐方式时，alignment的位置需要调整

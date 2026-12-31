@@ -33,6 +33,7 @@
 #include "DmCharTemplate.h"
 #include "DmTextStyle.h"
 #include "DmPen.h"
+#include "DmEntityContainer.h"
 #include "DmDocument.h"
 #include "DmDocumentTransfer.h"
 #include "Math2d.h"

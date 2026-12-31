@@ -30,6 +30,7 @@
 #include "DmLine.h"
 #include "DmSolid.h"
 #include "DmBlockReference.h"
+#include "DmEntityContainer.h"
 #include "DmDocument.h"
 #include "DmDocumentTransfer.h"
 #include "Math2d.h"

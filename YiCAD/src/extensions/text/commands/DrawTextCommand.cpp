@@ -317,6 +317,6 @@ void DrawTextCommand::commit()
     auto* text = new DmText(nullptr, *m_data);
     text->setDocument(document());
     text->update();
-    document()->getEntityTable()->add(text);
+    document()->activeSpace()->add(text);
     t.commit();
 }

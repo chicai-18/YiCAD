@@ -213,7 +213,7 @@ TEST_F(OcdDocumentWrite, 样本文档构造完整)
     // 先确认样本本身是想要的样子，否则后面的比对没有意义
     DmDocument doc;
     ASSERT_NO_FATAL_FAILURE(build(doc));
-    EXPECT_EQ(countByType(*doc.getEntityTable()), kModelSpaceCounts);
+    EXPECT_EQ(countByType(*doc.modelSpace()), kModelSpaceCounts);
     EXPECT_EQ(doc.getLayerTable()->count(), 3u);
     EXPECT_EQ(doc.getBlockTable()->count(), static_cast<unsigned int>(kArrowBlocks + 1));
     DmBlock* block = doc.getBlockTable()->find(kBlockName);
@@ -408,7 +408,7 @@ TEST_F(OcdDocumentRoundTrip, 基本曲线的几何不变)
     DmDocument original;
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
-    const EntityTable& model = *restored.getEntityTable();
+    const EntityTable& model = *restored.modelSpace();
 
     auto* line = first<DmLine>(model, DM::EntityLine);
     ASSERT_NE(line, nullptr);
@@ -459,11 +459,11 @@ TEST_F(OcdDocumentRoundTrip, 点射线与构造线不变)
     DmDocument original;
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
-    std::map<DM::EntityType, int> counts = countByType(*restored.getEntityTable());
+    std::map<DM::EntityType, int> counts = countByType(*restored.modelSpace());
     EXPECT_EQ(counts[DM::EntityPoint], 1);
     EXPECT_EQ(counts[DM::EntityRay], 1);
     EXPECT_EQ(counts[DM::EntityXline], 1);
-    const EntityTable& model = *restored.getEntityTable();
+    const EntityTable& model = *restored.modelSpace();
 
     auto* point = first<DmPoint>(model, DM::EntityPoint);
     ASSERT_NE(point, nullptr);
@@ -489,7 +489,7 @@ TEST_F(OcdDocumentRoundTrip, 各类实体数量与类型不变)
     DmDocument original;
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
-    EXPECT_EQ(countByType(*restored.getEntityTable()), kModelSpaceCounts);
+    EXPECT_EQ(countByType(*restored.modelSpace()), kModelSpaceCounts);
 }
 
 TEST_F(OcdDocumentRoundTrip, 实体的图层与画笔不变)
@@ -497,7 +497,7 @@ TEST_F(OcdDocumentRoundTrip, 实体的图层与画笔不变)
     DmDocument original;
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
-    const EntityTable& model = *restored.getEntityTable();
+    const EntityTable& model = *restored.modelSpace();
 
     auto* line = first<DmLine>(model, DM::EntityLine);
     ASSERT_NE(line, nullptr);
@@ -572,7 +572,7 @@ TEST_F(OcdDocumentRoundTrip, 随层线型读回后仍取图层的线型)
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
 
     // 样本里圆的线型随层，所在的轮廓层的线型是自定义线型
-    auto* circle = first<DmCircle>(*restored.getEntityTable(), DM::EntityCircle);
+    auto* circle = first<DmCircle>(*restored.modelSpace(), DM::EntityCircle);
     ASSERT_NE(circle, nullptr);
     ASSERT_NE(circle->getLayer(), nullptr);
     ASSERT_EQ(circle->getLayer()->getName(), kLayerOutline);
@@ -595,7 +595,7 @@ TEST_F(OcdDocumentRoundTrip, 块里随块线型读回后仍取块参照的线型
     addTo(block->getEntityTable(), original, new DmLine(DmVector(0.0, 5.0), DmVector(5.0, 5.0)),
           original.getLayerTable()->find(QStringLiteral("0")),
           DmPen(DmColor(DM::FlagByBlock), DM::WidthByBlock, byBlock));
-    auto* insert = first<DmBlockReference>(*original.getEntityTable(), DM::EntityBlockReference);
+    auto* insert = first<DmBlockReference>(*original.modelSpace(), DM::EntityBlockReference);
     ASSERT_NE(insert, nullptr);
     DmPen insertPen = insert->getPen(false);
     insertPen.setLineType(lineType);
@@ -620,7 +620,7 @@ TEST_F(OcdDocumentRoundTrip, 块里随块线型读回后仍取块参照的线型
     ASSERT_NO_FATAL_FAILURE(exportTo(original, file));
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(importFrom(restored, file));
-    auto* restoredInsert = first<DmBlockReference>(*restored.getEntityTable(), DM::EntityBlockReference);
+    auto* restoredInsert = first<DmBlockReference>(*restored.modelSpace(), DM::EntityBlockReference);
     ASSERT_NE(restoredInsert, nullptr);
     EXPECT_EQ(lineTypeOfByBlockLine(*restoredInsert), kLineTypeName) << "读回后";
 }
@@ -629,7 +629,7 @@ TEST_F(OcdDocumentRoundTrip, 实体线型比例与文档变量不变)
 {
     DmDocument original;
     ASSERT_NO_FATAL_FAILURE(build(original));
-    auto* line = first<DmLine>(*original.getEntityTable(), DM::EntityLine);
+    auto* line = first<DmLine>(*original.modelSpace(), DM::EntityLine);
     ASSERT_NE(line, nullptr);
     line->setLineTypeScale(0.25);
     // 全部文档变量都存（同 DXF 的 HEADER 段），四种类型各一个；字符串含要转义的字符
@@ -644,10 +644,10 @@ TEST_F(OcdDocumentRoundTrip, 实体线型比例与文档变量不变)
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(importFrom(restored, file));
 
-    auto* restoredLine = first<DmLine>(*restored.getEntityTable(), DM::EntityLine);
+    auto* restoredLine = first<DmLine>(*restored.modelSpace(), DM::EntityLine);
     ASSERT_NE(restoredLine, nullptr);
     EXPECT_DOUBLE_EQ(restoredLine->getLineTypeScale(), 0.25);
-    auto* circle = first<DmCircle>(*restored.getEntityTable(), DM::EntityCircle);
+    auto* circle = first<DmCircle>(*restored.modelSpace(), DM::EntityCircle);
     ASSERT_NE(circle, nullptr);
     EXPECT_DOUBLE_EQ(circle->getLineTypeScale(), 1.0);
 
@@ -672,7 +672,7 @@ TEST_F(OcdDocumentRoundTrip, 文字与多行文字不变)
     DmDocument original;
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
-    const EntityTable& model = *restored.getEntityTable();
+    const EntityTable& model = *restored.modelSpace();
 
     auto* text = first<DmText>(model, DM::EntityText);
     ASSERT_NE(text, nullptr);
@@ -695,8 +695,8 @@ TEST_F(OcdDocumentRoundTrip, 标注与引线不变)
     DmDocument original;
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
-    const EntityTable& before = *original.getEntityTable();
-    const EntityTable& model = *restored.getEntityTable();
+    const EntityTable& before = *original.modelSpace();
+    const EntityTable& model = *restored.modelSpace();
 
     auto* linear = first<DmDimLinear>(model, DM::EntityDimLinear);
     ASSERT_NE(linear, nullptr);
@@ -758,7 +758,7 @@ TEST_F(OcdDocumentRoundTrip, 填充不变)
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
 
-    auto* hatch = first<DmHatch>(*restored.getEntityTable(), DM::EntityHatch);
+    auto* hatch = first<DmHatch>(*restored.modelSpace(), DM::EntityHatch);
     ASSERT_NE(hatch, nullptr);
     EXPECT_TRUE(hatch->isSolid());
     // 边界是 20×15 的矩形
@@ -782,7 +782,7 @@ TEST_F(OcdDocumentRoundTrip, 块定义与块引用不变)
     EXPECT_EQ(definitions.front()->getTag(), kAttributeTag);
     EXPECT_EQ(definitions.front()->getPrompt(), QStringLiteral("输入规格"));
 
-    auto* insert = first<DmBlockReference>(*restored.getEntityTable(), DM::EntityBlockReference);
+    auto* insert = first<DmBlockReference>(*restored.modelSpace(), DM::EntityBlockReference);
     ASSERT_NE(insert, nullptr);
     EXPECT_EQ(insert->getName(), kBlockName);
     EXPECT_EQ(insert->getBlockForInsert(), block) << "块引用没有指向读回文档里的块";
@@ -925,7 +925,7 @@ TEST_F(OcdDocumentRoundTrip, 中文路径往返)
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored, QStringLiteral("图纸 副本.ycd")));
     EXPECT_NE(restored.getLayerTable()->find(kLayerOutline), nullptr);
     EXPECT_NE(restored.getBlockTable()->find(kBlockName), nullptr);
-    auto* text = first<DmText>(*restored.getEntityTable(), DM::EntityText);
+    auto* text = first<DmText>(*restored.modelSpace(), DM::EntityText);
     ASSERT_NE(text, nullptr);
     EXPECT_EQ(text->getText(), kTextValue);
 }
@@ -940,7 +940,7 @@ TEST_F(OcdDocumentRoundTrip, 写出读回再写出保持稳定)
     ASSERT_NO_FATAL_FAILURE(exportTo(once, again));
     DmDocument twice;
     ASSERT_NO_FATAL_FAILURE(importFrom(twice, again));
-    EXPECT_EQ(countByType(*twice.getEntityTable()), kModelSpaceCounts);
+    EXPECT_EQ(countByType(*twice.modelSpace()), kModelSpaceCounts);
     EXPECT_EQ(twice.getLayerTable()->count(), original.getLayerTable()->count());
     EXPECT_EQ(twice.getBlockTable()->count(), original.getBlockTable()->count());
     DmBlock* block = twice.getBlockTable()->find(kBlockName);
@@ -979,7 +979,7 @@ TEST_F(OcdDocumentRoundTrip, 默认条目按文件里的属性读回)
     EXPECT_EQ(restoredLayer0->getPen().getColor().green(), 255);
     EXPECT_EQ(restoredLayer0->getPen().getColor().red(), 0);
     EXPECT_TRUE(restoredLayer0->isLocked());
-    auto* point = first<DmPoint>(*restored.getEntityTable(), DM::EntityPoint);
+    auto* point = first<DmPoint>(*restored.modelSpace(), DM::EntityPoint);
     ASSERT_NE(point, nullptr);
     EXPECT_EQ(point->getLayer(false), restoredLayer0) << "样本里的点在 \"0\" 图层上";
 
@@ -1050,7 +1050,7 @@ TEST_F(OcdDocumentRoundTrip, 读进已有内容的文档时以文件为准)
                                                                   DmLineTypeTable::Continuous),
                                    false, false));
     ASSERT_TRUE(simple.getLayerTable()->add_direct(onlyLayer));
-    addTo(*simple.getEntityTable(), simple, new DmLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0)), onlyLayer);
+    addTo(*simple.modelSpace(), simple, new DmLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0)), onlyLayer);
     const QString simpleFile = path(QStringLiteral("simple.ycd"));
     ASSERT_NO_FATAL_FAILURE(exportTo(simple, simpleFile));
 
@@ -1059,7 +1059,7 @@ TEST_F(OcdDocumentRoundTrip, 读进已有内容的文档时以文件为准)
     const DmId hiddenId = doc.getLayerTable()->find(kLayerHidden)->getId();
     ASSERT_NO_FATAL_FAILURE(importFrom(doc, simpleFile));
 
-    EXPECT_EQ(countByType(*doc.getEntityTable()), (std::map<DM::EntityType, int>{{DM::EntityLine, 1}}));
+    EXPECT_EQ(countByType(*doc.modelSpace()), (std::map<DM::EntityType, int>{{DM::EntityLine, 1}}));
     EXPECT_EQ(doc.getLayerTable()->count(), 2u);
     EXPECT_EQ(doc.getLayerTable()->find(kLayerOutline), nullptr);
     EXPECT_EQ(doc.findObject(hiddenId), nullptr) << "清掉的图层应已注销 id";
@@ -1067,7 +1067,7 @@ TEST_F(OcdDocumentRoundTrip, 读进已有内容的文档时以文件为准)
     EXPECT_EQ(doc.getDimStyleTable()->find(kDimStyleName), nullptr);
     EXPECT_EQ(doc.getBlockTable()->find(kBlockName), nullptr);
     EXPECT_EQ(doc.getBlockTable()->count(), static_cast<unsigned int>(kArrowBlocks));
-    auto* line = first<DmLine>(*doc.getEntityTable(), DM::EntityLine);
+    auto* line = first<DmLine>(*doc.modelSpace(), DM::EntityLine);
     ASSERT_NE(line, nullptr);
     EXPECT_EQ(line->getLayer(false), doc.getLayerTable()->find(QStringLiteral("唯一")));
     ASSERT_NE(doc.getLayerTable()->getActive(), nullptr);
@@ -1093,7 +1093,7 @@ TEST_F(OcdDocumentErrorPath, 空文件读失败并带回原因)
     EXPECT_EQ(result.status, DmFileStatus::Failed);
     // OneException 自己保存消息、覆盖 std::exception::what()，按 std::exception 捕获也能取到
     EXPECT_EQ(result.message, QStringLiteral("Invalid file"));
-    EXPECT_EQ(doc.getEntityTable()->count(), 0);
+    EXPECT_EQ(doc.modelSpace()->count(), 0);
 }
 
 TEST_F(OcdDocumentErrorPath, 不是压缩包的文件读失败)
@@ -1104,7 +1104,7 @@ TEST_F(OcdDocumentErrorPath, 不是压缩包的文件读失败)
     const DmFileResult result = doc.readFile(file);
     EXPECT_EQ(result.status, DmFileStatus::Failed);
     EXPECT_FALSE(result.message.isEmpty());
-    EXPECT_EQ(doc.getEntityTable()->count(), 0);
+    EXPECT_EQ(doc.modelSpace()->count(), 0);
 }
 
 TEST_F(OcdDocumentErrorPath, 截断的文件读失败)
@@ -1165,7 +1165,7 @@ TEST_F(DocumentReadWrite, 不起界面写出再读回整份文档)
     ASSERT_TRUE(read.ok()) << read.message.toStdString();
     EXPECT_TRUE(restored.getFilename().isEmpty()) << "readFile 不改文件名";
     EXPECT_FALSE(restored.isModified());
-    EXPECT_EQ(countByType(*restored.getEntityTable()), kModelSpaceCounts);
+    EXPECT_EQ(countByType(*restored.modelSpace()), kModelSpaceCounts);
     EXPECT_NE(restored.getBlockTable()->find(kBlockName), nullptr);
 }
 

@@ -72,7 +72,7 @@ void SplineCommand::commitSpline(DmSpline* spline, const QString& transactionNam
 {
     Transaction t(transactionName.toStdString(), document());
     t.start();
-    document()->getEntityTable()->add(spline);
+    document()->activeSpace()->add(spline);
     t.commit();
 }
 

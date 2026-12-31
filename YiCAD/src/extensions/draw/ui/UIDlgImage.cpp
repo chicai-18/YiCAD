@@ -133,7 +133,7 @@ void UIDlgImage::updateImage()
 {
     Transaction t(tr("Modify image").toStdString(), m_pImage->getDocument());
     t.start();
-    m_pImage->getDocument()->getEntityTable()->startModify(m_pImage);
+    m_pImage->getDocument()->activeSpace()->startModify(m_pImage);
     m_pImage->setPen(wPen->getPen());
     m_pImage->setLineTypeScale(wPen->getLineTypeScale());
     m_pImage->setLayer(cbLayer->currentText());

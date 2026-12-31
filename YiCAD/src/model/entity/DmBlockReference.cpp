@@ -32,6 +32,7 @@
 #include "DmCircle.h"
 #include "DmEllipse.h"
 #include "DmBlock.h"
+#include "DmEntityContainer.h"
 #include "DmDocument.h"
 #include "DmDocumentTransfer.h"
 #include "DmLayer.h"

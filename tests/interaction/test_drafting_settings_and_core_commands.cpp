@@ -289,7 +289,7 @@ TEST_F(CommandFixture, edit_kill_all遵循作用域并在被否决时保留选�
     EXPECT_TRUE(registry.runInstant(id, CommandContext{}));
 
     auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     selection.add(line);
 
     auto command = std::make_unique<VetoableCommand>();

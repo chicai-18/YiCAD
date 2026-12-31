@@ -112,7 +112,7 @@ void DimDiametricTool::trigger()
 
         Transaction t(DimDiametricCommand::tr("Add dimension diametric").toStdString(), document());
         t.start();
-        document()->getEntityTable()->add(newEntity);
+        document()->activeSpace()->add(newEntity);
         t.commit();
 
         DmVector rz = view()->getRelativeZero();

@@ -38,7 +38,7 @@ bool ModifyReverseCommand::onSelectionReady()
 {
     Transaction t(tr("Reverse").toStdString(), document());
     t.start();
-    auto table = document()->getEntityTable();
+    auto table = document()->activeSpace();
     int count = 0;
     for (auto ent : selection()->entities())
     {

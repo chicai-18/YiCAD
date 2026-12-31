@@ -229,7 +229,7 @@ void CopyToLayerCommand::commitCopy(const DmVector& basePoint, const DmVector& e
         t.start();
         for (DmEntity* ent : vec)
         {
-            document()->getEntityTable()->add(ent);
+            document()->activeSpace()->add(ent);
             view()->redraw();
         }
         t.commit();

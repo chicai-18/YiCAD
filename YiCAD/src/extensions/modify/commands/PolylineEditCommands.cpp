@@ -244,7 +244,7 @@ void PolylineAddTool::trigger()
 
         Transaction t(PolylineAddCommand::tr("Add polyline point").toStdString(), document());
         t.start();
-        document()->getEntityTable()->startModify(addPoly);
+        document()->activeSpace()->startModify(addPoly);
         addPoly->setData(PolylineData(vertexs, bulges, weights, dataRef.getIsClosed()));
         addPoly->update();
         t.commit();
@@ -448,7 +448,7 @@ void PolylineAppendTool::trigger()
 
     Transaction t(PolylineAppendCommand::tr("Append polyline point").toStdString(), document());
     t.start();
-    document()->getEntityTable()->startModify(originalPolyline);
+    document()->activeSpace()->startModify(originalPolyline);
     originalPolyline->setData(data);
     originalPolyline->update();
     t.commit();
@@ -640,7 +640,7 @@ void PolylineDelTool::trigger()
         DmPolyline* poly = static_cast<DmPolyline*>(delEntity);
         Transaction t(PolylineDelCommand::tr("Append polyline point").toStdString(), document());
         t.start();
-        document()->getEntityTable()->startModify(poly);
+        document()->activeSpace()->startModify(poly);
 
         int vCount = poly->getVertexCount();
         if (vCount > 2)

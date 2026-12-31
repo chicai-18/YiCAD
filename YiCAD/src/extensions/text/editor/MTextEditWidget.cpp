@@ -38,6 +38,7 @@
 #include "DmChar.h"
 #include "DmMTextParagraph.h"
 #include "DmMTextLine.h"
+#include "DmEntityContainer.h"
 #include "DmDocument.h"
 #include "DmFont.h"
 #include "DmFontList.h"

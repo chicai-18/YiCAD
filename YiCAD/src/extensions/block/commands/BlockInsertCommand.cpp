@@ -579,7 +579,7 @@ void BlockInsertCommand::commitInsert(const DmVector& pos)
     ref->addAttributes(attrs);
     ref->setDocument(document());
     ref->update();
-    document()->getEntityTable()->add(ref);
+    document()->activeSpace()->add(ref);
     t.commit();
 
     view()->redraw();

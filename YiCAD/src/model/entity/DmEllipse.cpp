@@ -27,6 +27,7 @@
 
 #include "DmCircle.h"
 #include "DmLine.h"
+#include "DmEntityContainer.h"
 #include "DmDocument.h"
 #include "DmMemento.h"
 #include "Information.h"

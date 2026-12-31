@@ -73,7 +73,7 @@ void UIDlgPoint::updatePoint()
 {
     Transaction t(tr("Modify point").toStdString(), m_pPoint->getDocument());
     t.start();
-    m_pPoint->getDocument()->getEntityTable()->startModify(m_pPoint);
+    m_pPoint->getDocument()->activeSpace()->startModify(m_pPoint);
     m_pPoint->setPos(DmVector(Math2d::eval(lePosX->text()), Math2d::eval(lePosY->text())));
     m_pPoint->setPen(wPen->getPen());
     m_pPoint->setLineTypeScale(wPen->getLineTypeScale());

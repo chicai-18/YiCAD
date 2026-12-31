@@ -104,7 +104,7 @@ void DimBaselineTool::trigger()
 
     Transaction t(DimBaselineCommand::tr("Add dimension baseline").toStdString(), document());
     t.start();
-    document()->getEntityTable()->add(newEnt);
+    document()->activeSpace()->add(newEnt);
     t.commit();
 
     DmVector rz = view()->getRelativeZero();

@@ -228,7 +228,7 @@ void ModifyMirrorCommand::commitMirror(const DmVector& axisPoint1, const DmVecto
 {
     Transaction t(tr("mirror").toStdString(), document());
     t.start();
-    auto entTable = document()->getEntityTable();
+    auto entTable = document()->activeSpace();
 
     std::vector<DmEntity*> addEnts;
     // 保留原对象时是复制再镜像，代理要允许复制与变换

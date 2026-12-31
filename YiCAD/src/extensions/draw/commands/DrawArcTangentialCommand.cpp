@@ -332,7 +332,7 @@ void DrawArcTangentialCommand::commitArc(const ArcData& data)
     t.start();
     DmArc* arc = new DmArc(nullptr, data);
     arc->setDocument(document());
-    document()->getEntityTable()->add(arc);
+    document()->activeSpace()->add(arc);
     t.commit();
     view()->moveRelativeZero(arc->getCenter());
 }

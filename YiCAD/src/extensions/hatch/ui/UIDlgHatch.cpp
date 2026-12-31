@@ -30,6 +30,7 @@
 #include "DmPattern.h"
 #include "Math2d.h"
 #include "Transaction.h"
+#include "DmEntityContainer.h"
 #include "DmDocument.h"
 
 UIDlgHatch::UIDlgHatch(QWidget* parent, bool modal, Qt::WindowFlags fl)
@@ -119,7 +120,7 @@ void UIDlgHatch::updateHatch()
     {
         t = std::make_shared<Transaction>(tr("Modify hatch").toStdString(), m_pHatch->getDocument());
         t->start();
-        m_pHatch->getDocument()->getEntityTable()->startModify(m_pHatch);
+        m_pHatch->getDocument()->activeSpace()->startModify(m_pHatch);
     }
     m_pHatch->setSolid(cbSolid->isChecked());
     m_pHatch->setScale(Math2d::eval(leScale->text()));

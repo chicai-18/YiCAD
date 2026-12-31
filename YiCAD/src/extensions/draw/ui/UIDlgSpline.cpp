@@ -79,7 +79,7 @@ void UIDlgSpline::updateSpline()
 {
     Transaction t(tr("Modify spline").toStdString(), m_pSpline->getDocument());
     t.start();
-    m_pSpline->getDocument()->getEntityTable()->startModify(m_pSpline);
+    m_pSpline->getDocument()->activeSpace()->startModify(m_pSpline);
 
     int k = m_pSpline->getDegree(); // TODO: 阶数暂不支持修改
     bool closeChanged = cbClosed->isChecked() != m_pSpline->isClosed();

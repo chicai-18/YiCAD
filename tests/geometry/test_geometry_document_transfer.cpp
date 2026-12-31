@@ -51,7 +51,7 @@ void copySampleToClipboard()
 
     // 复制接收显式的实体列表，隐藏线图层冻结、锁定也照样复制
     std::vector<DmEntity*> all;
-    for (DmEntity* e : *source.getEntityTable())
+    for (DmEntity* e : *source.modelSpace())
     {
         all.push_back(e);
     }
@@ -63,18 +63,18 @@ void copySampleToClipboard()
 void pasteInto(DmDocument& target, DmDocumentTransfer::Missing missing)
 {
     DmDocumentTransfer transfer(target, missing);
-    for (DmEntity* src : *DMCLIPBOARD->getDocument()->getEntityTable())
+    for (DmEntity* src : *DMCLIPBOARD->getDocument()->modelSpace())
     {
         DmEntity* e = src->clone();
         e->resetId();
         e->transferTo(transfer);
         if (missing == DmDocumentTransfer::Missing::AddWithUndo)
         {
-            target.getEntityTable()->add(e);
+            target.modelSpace()->add(e);
         }
         else
         {
-            EXPECT_TRUE(target.getEntityTable()->add_direct(e));
+            EXPECT_TRUE(target.modelSpace()->add_direct(e));
         }
     }
 }
@@ -90,7 +90,7 @@ TEST_F(DocumentTransfer, 复制到剪贴板的实体与来源图纸无关)
 {
     ASSERT_NO_FATAL_FAILURE(copySampleToClipboard());  // 来源图纸已关闭
     DmDocument* clip = DMCLIPBOARD->getDocument();
-    const EntityTable& table = *clip->getEntityTable();
+    const EntityTable& table = *clip->modelSpace();
     EXPECT_EQ(countByType(table), kModelSpaceCounts);
     for (DmEntity* e : table)
     {
@@ -185,7 +185,7 @@ TEST_F(DocumentTransfer, 粘贴时同名条目用目标文档的缺的才复制)
     ASSERT_TRUE(target.getLayerTable()->add_direct(outline));
 
     ASSERT_NO_FATAL_FAILURE(pasteInto(target, DmDocumentTransfer::Missing::AddDirect));
-    const EntityTable& table = *target.getEntityTable();
+    const EntityTable& table = *target.modelSpace();
     EXPECT_EQ(countByType(table), kModelSpaceCounts);
 
     // 同名图层用目标文档的，不改动它
@@ -252,7 +252,7 @@ TEST_F(DocumentTransfer, 粘贴预览不改动目标文档)
 
     DmDocumentTransfer transfer(target, DmDocumentTransfer::Missing::KeepSource);
     std::vector<std::unique_ptr<DmEntity>> previews;
-    for (DmEntity* src : *clip->getEntityTable())
+    for (DmEntity* src : *clip->modelSpace())
     {
         previews.emplace_back(src->clone());
         previews.back()->transferTo(transfer);
@@ -301,7 +301,7 @@ TEST_F(DocumentTransfer, 粘贴复制进来的条目随事务撤销)
     ASSERT_NO_FATAL_FAILURE(pasteInto(target, DmDocumentTransfer::Missing::AddWithUndo));
     t.commit();
 
-    EXPECT_EQ(countByType(*target.getEntityTable()), kModelSpaceCounts);
+    EXPECT_EQ(countByType(*target.modelSpace()), kModelSpaceCounts);
     EXPECT_NE(target.getLayerTable()->find(kLayerHidden), nullptr);
     EXPECT_NE(target.getLineTypeTable()->find(kLineTypeName), nullptr);
     EXPECT_NE(target.getTextStyleTable()->find(kTextStyleName), nullptr);
@@ -309,7 +309,7 @@ TEST_F(DocumentTransfer, 粘贴复制进来的条目随事务撤销)
     EXPECT_NE(target.getBlockTable()->find(kBlockName), nullptr);
 
     target.undo();
-    EXPECT_EQ(target.getEntityTable()->count(), 0);
+    EXPECT_EQ(target.modelSpace()->count(), 0);
     EXPECT_EQ(target.getLayerTable()->find(kLayerOutline), nullptr);
     EXPECT_EQ(target.getLayerTable()->find(kLayerHidden), nullptr);
     EXPECT_EQ(target.getLineTypeTable()->find(kLineTypeName), nullptr);
@@ -324,7 +324,7 @@ TEST_F(DocumentTransfer, DmClipboardCopyFrom同步单位并按参考点平移且
     source.setUnit(DM::Millimeter);
     auto* line = new DmLine(DmVector(15.0, 25.0), DmVector(35.0, 45.0));
     line->setDocument(&source);
-    ASSERT_TRUE(source.getEntityTable()->add_direct(line));
+    ASSERT_TRUE(source.modelSpace()->add_direct(line));
 
     std::vector<DmEntity*> ents{ nullptr, line };
     DMCLIPBOARD->copyFrom(&source, ents, DmVector(10.0, 20.0));
@@ -332,9 +332,9 @@ TEST_F(DocumentTransfer, DmClipboardCopyFrom同步单位并按参考点平移且
     DmDocument* clip = DMCLIPBOARD->getDocument();
     ASSERT_NE(clip, nullptr);
     EXPECT_EQ(clip->getUnit(), DM::Millimeter);
-    ASSERT_EQ(clip->getEntityTable()->count(), 1u);
+    ASSERT_EQ(clip->modelSpace()->count(), 1u);
 
-    auto* copiedLine = first<DmLine>(*clip->getEntityTable(), DM::EntityLine);
+    auto* copiedLine = first<DmLine>(*clip->modelSpace(), DM::EntityLine);
     ASSERT_NE(copiedLine, nullptr);
     EXPECT_NEAR(copiedLine->getStartpoint().x, 5.0, 1e-6);
     EXPECT_NEAR(copiedLine->getStartpoint().y, 5.0, 1e-6);
@@ -342,7 +342,7 @@ TEST_F(DocumentTransfer, DmClipboardCopyFrom同步单位并按参考点平移且
     EXPECT_NEAR(copiedLine->getEndpoint().y, 25.0, 1e-6);
 
     // 来源文档与原实体保持不变
-    EXPECT_EQ(source.getEntityTable()->count(), 1u);
+    EXPECT_EQ(source.modelSpace()->count(), 1u);
     EXPECT_NEAR(line->getStartpoint().x, 15.0, 1e-6);
     EXPECT_NEAR(line->getStartpoint().y, 25.0, 1e-6);
     EXPECT_NEAR(line->getEndpoint().x, 35.0, 1e-6);

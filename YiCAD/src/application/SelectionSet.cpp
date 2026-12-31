@@ -85,7 +85,7 @@ void SelectionSet::selectWindow(const DmVector& corner1, const DmVector& corner2
     YICAD_SCOPED_TIMER(yicad::counters::selectWindow());
 
     // 几何判断由实体表的矩形查询完成，命中的都是当前实体表里可见、未删除的实体
-    EntityTable* table = m_document.getEntityTable();
+    EntityTable* table = m_document.activeSpace();
     const std::vector<DmEntity*> hits =
         cross ? table->entitiesCrossingRect(corner1, corner2, types) : table->entitiesInsideRect(corner1, corner2, types);
     for (auto e : hits)
@@ -104,7 +104,7 @@ void SelectionSet::selectWindow(const DmVector& corner1, const DmVector& corner2
 
 void SelectionSet::selectLayer(const QString& layerName, bool select)
 {
-    for (auto e : *m_document.getEntityTable())
+    for (auto e : *m_document.activeSpace())
     {
         if (!e->isVisible() || e->isLocked())
         {
@@ -128,7 +128,7 @@ void SelectionSet::selectLayer(const QString& layerName, bool select)
 
 void SelectionSet::selectAll()
 {
-    for (auto e : *m_document.getEntityTable())
+    for (auto e : *m_document.activeSpace())
     {
         if (e->isVisible() && !e->isLocked())
         {
@@ -178,7 +178,7 @@ std::vector<DmEntity*> SelectionSet::entities() const
         return selected;
     }
     // 实体表的迭代跳过已删除的实体
-    for (auto e : *m_document.getEntityTable())
+    for (auto e : *m_document.activeSpace())
     {
         if (e->isVisible() && m_ids.find(e->getId()) != m_ids.end())
         {
@@ -248,7 +248,7 @@ bool SelectionSet::hasMoreThan(std::size_t count) const
 
 void SelectionSet::documentModified()
 {
-    EntityTable* table = m_document.getEntityTable();
+    EntityTable* table = m_document.activeSpace();
     const size_t before = m_ids.size();
     for (auto it = m_ids.begin(); it != m_ids.end();)
     {
@@ -282,11 +282,11 @@ bool SelectionSet::canAdd(const DmEntity* entity) const
     }
     // 预览里的实体、克隆出来还没加入实体表的实体 id 都无效（"0"），不能记录，否则它们会彼此算作选中
     const DmId id = entity->getId();
-    return id.isValid() && m_document.getEntityTable()->find(id) == entity;
+    return id.isValid() && m_document.activeSpace()->find(id) == entity;
 }
 
 DmEntity* SelectionSet::findVisible(const DmId& id) const
 {
-    DmEntity* e = m_document.getEntityTable()->find(id);
+    DmEntity* e = m_document.activeSpace()->find(id);
     return (e && !e->isErased() && e->isVisible()) ? e : nullptr;
 }

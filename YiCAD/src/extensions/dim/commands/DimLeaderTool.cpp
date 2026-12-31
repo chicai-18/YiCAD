@@ -129,7 +129,7 @@ void DimLeaderTool::trigger()
 
         Transaction t(DimLeaderCommand::tr("Add leader").toStdString(), document());
         t.start();
-        document()->getEntityTable()->add(leader);
+        document()->activeSpace()->add(leader);
 
         // 追加文字
         DmMText* mtext = nullptr;
@@ -159,7 +159,7 @@ void DimLeaderTool::trigger()
                 mtext->move(lastPt
                             + DmVector(-textSize.x - height / 2.0, 0.0));
             }
-            document()->getEntityTable()->add(mtext);
+            document()->activeSpace()->add(mtext);
         }
         t.commit();
 

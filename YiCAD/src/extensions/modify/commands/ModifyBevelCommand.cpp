@@ -238,7 +238,7 @@ void ModifyBevelTool::trigger()
     Transaction t(ModifyBevelCommand::tr("Bevel").toStdString(), document());
     t.start();
 
-    auto entTable = document()->getEntityTable();
+    auto entTable = document()->activeSpace();
 
     if (trim)
     {

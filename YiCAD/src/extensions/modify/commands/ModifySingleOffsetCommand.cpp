@@ -71,7 +71,7 @@ void ModifySingleOffsetCommand::commitOffset(DmEntity* original, const DmVector&
     }
     else
     {
-        document()->getEntityTable()->add(ec);
+        document()->activeSpace()->add(ec);
     }
 
     t.commit();

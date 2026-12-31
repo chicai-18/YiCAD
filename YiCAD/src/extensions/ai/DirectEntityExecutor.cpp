@@ -158,7 +158,7 @@ ExecutorResult DirectEntityExecutor::executeCompound(const ParsedCommand& cmd)
         }
 
         entity->setDocument(m_doc);
-        m_doc->getEntityTable()->add(entity);
+        m_doc->activeSpace()->add(entity);
 
         EntityCreateResult ecr;
         ecr.entityId   = entity->getId();
@@ -589,7 +589,7 @@ void DirectEntityExecutor::finalizeEntity(DmEntity*          entity,
 
     entity->setDocument(m_doc);       // 设置文档、活动图层、活动画笔
     entity->update();
-    m_doc->getEntityTable()->add(entity);  // add 自动创建 EntityTableAddCmd，纳入 Undo/Redo
+    m_doc->activeSpace()->add(entity);  // add 自动经 DmUndoManager 记录，纳入 Undo/Redo
 
     t.commit();
     // -----------------------------------------------------------

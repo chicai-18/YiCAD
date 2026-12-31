@@ -221,7 +221,7 @@ void ModifyRoundTool::trigger()
     Transaction t(ModifyRoundCommand::tr("Round").toStdString(), document());
     t.start();
 
-    auto entTable = document()->getEntityTable();
+    auto entTable = document()->activeSpace();
 
     if (trim)
     {

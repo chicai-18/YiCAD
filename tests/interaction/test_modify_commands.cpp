@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "BaseExclusiveCommand.h"
+#include "DmEntityContainer.h"
 #include "CircleData.h"
 #include "DmArc.h"
 #include "DmBlockReference.h"
@@ -87,7 +88,7 @@ struct ModifyFixture : BuiltinCommandFixture
     {
         auto* line = new DmLine(nullptr, LineData(p1, p2));
         line->calculateBorders();
-        EXPECT_TRUE(doc.getEntityTable()->add_direct(line));
+        EXPECT_TRUE(doc.activeSpace()->add_direct(line));
         return line;
     }
 
@@ -98,7 +99,7 @@ struct ModifyFixture : BuiltinCommandFixture
         std::vector<double> weights(segments * 2, 0.0);
         auto* poly = new DmPolyline(nullptr, PolylineData(pts, bulges, weights, closed));
         poly->update(); // 由顶点生成各段子实体，拾取按子实体计算距离
-        EXPECT_TRUE(doc.getEntityTable()->add_direct(poly));
+        EXPECT_TRUE(doc.activeSpace()->add_direct(poly));
         return poly;
     }
 };
@@ -210,7 +211,7 @@ TEST_F(ModifyFixture, 圆角提交后取消全部高亮)
     EXPECT_TRUE(highlight().contains(second));
 
     click(0, 5);
-    EXPECT_EQ(doc.getEntityTable()->count(), 3);  // 加了一段圆弧，两条线不变
+    EXPECT_EQ(doc.activeSpace()->count(), 3);  // 加了一段圆弧，两条线不变
     EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify first entity"));
     EXPECT_TRUE(highlight().entities().empty());
     endCommand();
@@ -308,7 +309,7 @@ TEST_F(ModifyFixture, 修剪掉一条边界后它不再高亮)
     // 原先由修改命令清位，现在工具按边界列表重设高亮集
     click(0, 5);
     EXPECT_NEAR(std::max(vertical->getStartpoint().y, vertical->getEndpoint().y), 0.0, 1e-9);
-    EXPECT_EQ(doc.getEntityTable()->find(vertical->getId()), vertical);
+    EXPECT_EQ(doc.activeSpace()->find(vertical->getId()), vertical);
     EXPECT_FALSE(highlight().contains(vertical));
     EXPECT_TRUE(highlight().contains(horizontal));
     EXPECT_TRUE(bus.hasActiveCommand());
@@ -502,7 +503,7 @@ TEST_F(ModifyFixture, 修改实体属性选中实体并弹出对话框)
     DmLine* line = addLine(DmVector(0, 0), DmVector(10, 0));
     auto* circle = new DmCircle(nullptr, CircleData(DmVector(50, 0), 5));
     circle->calculateBorders();
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(circle));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(circle));
 
     ASSERT_TRUE(start("ext.modify.entity"));
     click(5, 0);
@@ -581,7 +582,7 @@ TEST_F(ModifyFixture, 粘贴别的图纸复制来的标注时标注改归本文�
                                     DmDimLinearData(DmVector(0.0, 0.0), DmVector(20.0, 0.0)));
         dim->setDocument(&source);
         dim->update();
-        ASSERT_TRUE(source.getEntityTable()->add_direct(dim));
+        ASSERT_TRUE(source.activeSpace()->add_direct(dim));
         DMCLIPBOARD->clear();
         DMCLIPBOARD->addEntity(dim->clone());
     }  // 来源图纸在粘贴之前关闭
@@ -643,7 +644,7 @@ TEST_F(ModifyFixture, 粘贴提交时只复制用到的图层并随撤销移除)
         auto* line = new DmLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
         line->setDocument(&source);
         line->setLayer(used);
-        ASSERT_TRUE(source.getEntityTable()->add_direct(line));
+        ASSERT_TRUE(source.activeSpace()->add_direct(line));
         DMCLIPBOARD->clear();
         DMCLIPBOARD->addEntity(line->clone());
     }
@@ -652,19 +653,19 @@ TEST_F(ModifyFixture, 粘贴提交时只复制用到的图层并随撤销移除)
     typeCoordinate(5, 5);
     EXPECT_FALSE(bus.hasActiveCommand());
 
-    ASSERT_EQ(doc.getEntityTable()->count(), 1);
+    ASSERT_EQ(doc.activeSpace()->count(), 1);
     DmLayer* pastedLayer = doc.getLayerTable()->find(QStringLiteral("用到"));
     ASSERT_NE(pastedLayer, nullptr);
     EXPECT_EQ(pastedLayer->getPen().getColor().red(), 255);
     EXPECT_EQ(doc.getLayerTable()->find(QStringLiteral("没用到")), nullptr);
-    DmEntity* pasted = *doc.getEntityTable()->begin();
+    DmEntity* pasted = *doc.activeSpace()->begin();
     EXPECT_EQ(pasted->getDocument(), &doc);
     EXPECT_EQ(pasted->getLayer(false), pastedLayer);
     EXPECT_NEAR(pasted->getStartpoint().x, 5.0, 1e-9);
     EXPECT_NEAR(pasted->getStartpoint().y, 5.0, 1e-9);
 
     doc.undo();
-    EXPECT_EQ(doc.getEntityTable()->count(), 0);
+    EXPECT_EQ(doc.activeSpace()->count(), 0);
     EXPECT_EQ(doc.getLayerTable()->find(QStringLiteral("用到")), nullptr);
     DMCLIPBOARD->clear();
 }
@@ -787,7 +788,6 @@ TEST_F(ModifyFixture, 复制到剪贴板后取消选中并通知视图剪切还�
         int modified = 0;
         void documentModified() override { ++modified; }
         void redrawRequested() override {}
-        void paintContainerChanged(DmEntityContainer*) override {}
     } counter;
     int changed = 0;
     const QMetaObject::Connection connection =
@@ -809,7 +809,7 @@ TEST_F(ModifyFixture, 复制到剪贴板后取消选中并通知视图剪切还�
     EXPECT_FALSE(bus.hasActiveCommand());
     EXPECT_EQ(DMCLIPBOARD->count(), 1u);
     EXPECT_TRUE(line->isErased());
-    EXPECT_EQ(doc.getEntityTable()->count(), 1);
+    EXPECT_EQ(doc.activeSpace()->count(), 1);
     DMCLIPBOARD->clear();
 }
 
@@ -844,7 +844,7 @@ TEST_F(ModifyFixture, 剪切支持撤销重做且仅含不可剪切代理时不�
     proxy->setDocument(&doc);
     proxy->setProxyGraphics(GiStreamRecorder::record(source, GiRegenType::ProxyGraphics));
     proxy->update();
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(proxy));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(proxy));
     selection.clear();
     selection.add(proxy);
 
@@ -914,7 +914,7 @@ TEST_F(ModifyFixture, 删除与移动撤销名称正确且仅含受限代理时�
     proxy->setDocument(&doc);
     proxy->setProxyGraphics(GiStreamRecorder::record(source, GiRegenType::ProxyGraphics));
     proxy->update();
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(proxy));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(proxy));
 
     const size_t undoBefore = doc.undoManager().undoCount();
     selection.clear();
@@ -939,13 +939,13 @@ TEST_F(ModifyFixture, 单点打断第一步拒绝圆闭合椭圆与锁定实体)
 {
     auto* circle = new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 10.0));
     circle->calculateBorders();
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(circle));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(circle));
 
     auto* ellipse = new DmEllipse(
         nullptr,
         EllipseData(DmVector(50.0, 0.0), DmVector(10.0, 0.0), DmVector(0.0, 0.0, 1.0), 0.5, true, 0.0, 2.0 * M_PI));
     ellipse->calculateBorders();
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(ellipse));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(ellipse));
 
     auto* lockedLayer = new DmLayer();
     lockedLayer->setDocument(&doc);
@@ -1065,7 +1065,7 @@ TEST_F(ModifyFixture, 延伸提交就地更新几何并支持撤销重做)
     ASSERT_TRUE(start("ext.modify.extend"));
     click(4, 0);
     EXPECT_EQ(target->getId(), originalId);
-    EXPECT_EQ(doc.getEntityTable()->find(originalId), target);
+    EXPECT_EQ(doc.activeSpace()->find(originalId), target);
     EXPECT_NEAR(target->getEndpoint().x, 10.0, 1e-9);
 
     bool hasUndo = false;
@@ -1097,12 +1097,12 @@ TEST_F(ModifyFixture, 单点打断直线保留原实体ID并支持撤销重做)
     EXPECT_TRUE(bus.hasActiveCommand());
     EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify entity to cut"));
     EXPECT_TRUE(highlight().entities().empty());
-    ASSERT_EQ(doc.getEntityTable()->count(), 2);
-    EXPECT_EQ(doc.getEntityTable()->find(originalId), line);
+    ASSERT_EQ(doc.activeSpace()->count(), 2);
+    EXPECT_EQ(doc.activeSpace()->find(originalId), line);
     EXPECT_FALSE(line->isErased());
 
     DmLine* second = nullptr;
-    for (DmEntity* ent : *doc.getEntityTable())
+    for (DmEntity* ent : *doc.activeSpace())
     {
         if (ent && ent->getId() != originalId)
         {
@@ -1124,15 +1124,15 @@ TEST_F(ModifyFixture, 单点打断直线保留原实体ID并支持撤销重做)
     EXPECT_EQ(undoName, "cut entity");
 
     doc.undo();
-    EXPECT_EQ(doc.getEntityTable()->count(), 1);
-    EXPECT_EQ(doc.getEntityTable()->find(originalId), line);
+    EXPECT_EQ(doc.activeSpace()->count(), 1);
+    EXPECT_EQ(doc.activeSpace()->find(originalId), line);
     EXPECT_FALSE(line->isErased());
     EXPECT_TRUE(second->isErased());
     EXPECT_EQ(line->getStartpoint(), DmVector(0.0, 0.0));
     EXPECT_EQ(line->getEndpoint(), DmVector(10.0, 0.0));
 
     doc.redo();
-    EXPECT_EQ(doc.getEntityTable()->count(), 2);
+    EXPECT_EQ(doc.activeSpace()->count(), 2);
     EXPECT_FALSE(second->isErased());
     EXPECT_EQ(line->getStartpoint(), DmVector(0.0, 0.0));
     EXPECT_EQ(line->getEndpoint(), DmVector(4.0, 0.0));
@@ -1146,7 +1146,7 @@ TEST_F(ModifyFixture, 两点打断圆替换为圆弧并支持撤销重做)
 {
     auto* circle = new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 10.0));
     circle->calculateBorders();
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(circle));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(circle));
     const DmId circleId = circle->getId();
 
     ASSERT_TRUE(start("ext.modify.cut_2p"));
@@ -1159,9 +1159,9 @@ TEST_F(ModifyFixture, 两点打断圆替换为圆弧并支持撤销重做)
     EXPECT_FALSE(bus.hasActiveCommand());
     EXPECT_TRUE(hidden().hiddenEntities().empty());
     EXPECT_TRUE(circle->isErased());
-    ASSERT_EQ(doc.getEntityTable()->count(), 1);
+    ASSERT_EQ(doc.activeSpace()->count(), 1);
 
-    DmEntity* replaced = *doc.getEntityTable()->begin();
+    DmEntity* replaced = *doc.activeSpace()->begin();
     ASSERT_NE(replaced, nullptr);
     EXPECT_NE(replaced->getId(), circleId);
     EXPECT_EQ(replaced->getEntityType(), DM::EntityArc);
@@ -1182,17 +1182,17 @@ TEST_F(ModifyFixture, 两点打断圆替换为圆弧并支持撤销重做)
     EXPECT_EQ(undoName, "cut entity 2P");
 
     doc.undo();
-    EXPECT_EQ(doc.getEntityTable()->count(), 1);
+    EXPECT_EQ(doc.activeSpace()->count(), 1);
     EXPECT_FALSE(circle->isErased());
-    EXPECT_EQ(doc.getEntityTable()->find(circleId), circle);
+    EXPECT_EQ(doc.activeSpace()->find(circleId), circle);
     EXPECT_TRUE(arc->isErased());
     EXPECT_NEAR(circle->getRadius(), 10.0, 1e-9);
 
     doc.redo();
-    EXPECT_EQ(doc.getEntityTable()->count(), 1);
+    EXPECT_EQ(doc.activeSpace()->count(), 1);
     EXPECT_TRUE(circle->isErased());
     EXPECT_FALSE(arc->isErased());
-    EXPECT_EQ(*doc.getEntityTable()->begin(), arc);
+    EXPECT_EQ(*doc.activeSpace()->begin(), arc);
 }
 
 TEST_F(ModifyFixture, 修剪提交后随层实体保留段维持ByLayer并支持撤销重做)
@@ -1215,7 +1215,7 @@ TEST_F(ModifyFixture, 修剪提交后随层实体保留段维持ByLayer并支持
 
     auto checkSegments = [&]() {
         std::vector<DmLine*> segs;
-        for (DmEntity* ent : *doc.getEntityTable())
+        for (DmEntity* ent : *doc.activeSpace())
         {
             if (ent == b1 || ent == b2)
             {
@@ -1249,8 +1249,8 @@ TEST_F(ModifyFixture, 修剪提交后随层实体保留段维持ByLayer并支持
     pressKey(Qt::Key_Enter);
 
     click(10, 0);
-    ASSERT_EQ(doc.getEntityTable()->count(), 4);
-    EXPECT_EQ(doc.getEntityTable()->find(originalId), target);
+    ASSERT_EQ(doc.activeSpace()->count(), 4);
+    EXPECT_EQ(doc.activeSpace()->find(originalId), target);
     checkSegments();
 
     bool hasUndo = false;
@@ -1262,7 +1262,7 @@ TEST_F(ModifyFixture, 修剪提交后随层实体保留段维持ByLayer并支持
     EXPECT_EQ(undoName, "Trim");
 
     doc.undo();
-    EXPECT_EQ(doc.getEntityTable()->count(), 3);
+    EXPECT_EQ(doc.activeSpace()->count(), 3);
     EXPECT_NEAR(std::min(target->getStartpoint().x, target->getEndpoint().x), 0.0, 1e-9);
     EXPECT_NEAR(std::max(target->getStartpoint().x, target->getEndpoint().x), 20.0, 1e-9);
     EXPECT_EQ(target->getLayer(false), colorLayer);
@@ -1271,7 +1271,7 @@ TEST_F(ModifyFixture, 修剪提交后随层实体保留段维持ByLayer并支持
     EXPECT_TRUE(DmLineTypeTable::isByLayer(target->getPen(false).getLineType()));
 
     doc.redo();
-    ASSERT_EQ(doc.getEntityTable()->count(), 4);
+    ASSERT_EQ(doc.activeSpace()->count(), 4);
     checkSegments();
 
     endCommand();

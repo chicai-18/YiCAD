@@ -72,7 +72,7 @@ public:
         t.start();
         Entity* entity = new Entity(nullptr, data);
         entity->setDocument(document());
-        document()->getEntityTable()->add(entity);
+        document()->activeSpace()->add(entity);
         t.commit();
         view()->moveRelativeZero(data.getBasePoint());
     }

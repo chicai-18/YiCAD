@@ -85,7 +85,7 @@ TEST(CommandBinderTest, 绑定撤销重做动作并随领域事件自动刷新)
     {
         Transaction tx("AddLine", &doc);
         tx.start();
-        doc.getEntityTable()->add(line);
+        doc.activeSpace()->add(line);
         tx.commit();
     }
     eventBus.publish(DocumentHistoryChangedEvent{.document = &doc});

@@ -188,7 +188,7 @@ void ModifyMoveCommand::commitMove(const DmVector& reference, const DmVector& ta
         const DmVector offset = target - reference;
         Transaction t(tr("Move").toStdString(), document());
         t.start();
-        EntityTable* entTable = document()->getEntityTable();
+        EntityTable* entTable = document()->activeSpace();
         for (DmEntity* e : ents)
         {
             if (e)

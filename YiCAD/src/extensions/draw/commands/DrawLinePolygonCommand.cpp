@@ -241,7 +241,7 @@ void LinePolygonCommand::commitPolygon(const DmVector& center, const DmVector& p
         t.start();
         for (auto line : lines)
         {
-            document()->getEntityTable()->add(line);
+            document()->activeSpace()->add(line);
         }
         t.commit();
     }

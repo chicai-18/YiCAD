@@ -21,6 +21,7 @@
 #include "EntityTable.h"
 #include "ScopedTimer.h"
 #include "DmDocument.h"
+#include "DmEntityContainer.h"
 #include "DmIdManager.h"
 #include "DmSolid.h"
 #include "DmTriangle.h"
@@ -128,10 +129,7 @@ bool crossesWindow(DmEntity* e, const DmVector& v1, const DmVector& v2)
 }
 }
 
-EntityTable::EntityTable()
-{
-    m_entContainer.setOwner(false);//m_entContainer没有控制权
-}
+EntityTable::EntityTable() = default;
 
 EntityTable::~EntityTable()
 {
@@ -330,19 +328,6 @@ int EntityTable::getFirstValidIndex() const
     return firstValidIdx;
 }
 
-/// @brief 更新实体容器
-void EntityTable::updateContainer()
-{
-    m_entContainer.clear();
-    for (auto obj : m_ents)
-    {
-        if (!obj->isErased())
-        {
-            m_entContainer.addEntity(obj);
-        }
-    }
-}
-
 /// @brief 直接删除实体
 bool EntityTable::remove_direct(DmEntity *obj)
 {
@@ -389,7 +374,6 @@ void EntityTable::clear_direct()
         delete obj;
     }
     m_ents.clear();
-    m_entContainer.clear();
     m_liveCount = 0;
 }
 

@@ -161,7 +161,7 @@ void UICurrentActivePen::slotSelectChanged()
 
     Transaction t2(tr("Modify current selected entities").toStdString(), doc);
     t2.start();
-    EntityTable* entityTable = doc->getEntityTable();
+    EntityTable* entityTable = doc->activeSpace();
 	for (auto e : allowedForProxies(selection->entities(), operation))
 	{
         entityTable->startModify(e);

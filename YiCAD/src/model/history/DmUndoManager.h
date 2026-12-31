@@ -259,6 +259,12 @@ public:
     void setVerifyOverride(std::optional<bool> enabled) { m_verifyOverride = enabled; }
     bool isVerifyEnabled() const;
 
+    /// @brief YICAD_UNDO_VERIFY=1 时检测到的"未登记到活动事务的对象修改"累计次数
+    std::uint64_t verifyViolations() const { return m_verifyViolations; }
+
+    /// @brief 清零写屏障违规计数
+    void resetVerifyViolations() { m_verifyViolations = 0; }
+
     /// @brief 显式覆盖 YICAD_UNDO_STRICT 开关（std::nullopt 恢复读环境变量）
     void setStrictOverride(std::optional<bool> enabled) { m_strictOverride = enabled; }
     bool isStrictEnabled() const;
@@ -329,6 +335,7 @@ private:
     bool m_envStrict = false;
     std::optional<bool> m_verifyOverride;
     std::optional<bool> m_strictOverride;
+    mutable std::uint64_t m_verifyViolations = 0;
 };
 
 #endif // DMUNDOMANAGER_H

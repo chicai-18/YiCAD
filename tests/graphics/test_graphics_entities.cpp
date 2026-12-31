@@ -535,7 +535,7 @@ TEST(GiEntityTest, 块参照的属性按各自的属性嵌套绘制)
 {
     DmDocument doc;
     yicad_test::buildSample(doc);
-    auto* insert = yicad_test::first<DmBlockReference>(*doc.getEntityTable(), DM::EntityBlockReference);
+    auto* insert = yicad_test::first<DmBlockReference>(*doc.modelSpace(), DM::EntityBlockReference);
     ASSERT_NE(insert, nullptr);
     const std::string text = giDumpGeometry(*insert);
     EXPECT_EQ(text.rfind("drawShared " + yicad_test::kBlockName.toStdString() + " ", 0), 0u) << text;
@@ -550,7 +550,7 @@ TEST(GiEntityTest, 标注与引线的各部分以它为父实体嵌套绘制)
     for (DM::EntityType type : { DM::EntityDimLinear, DM::EntityDimAligned, DM::EntityDimAngular,
                                  DM::EntityDimRadial, DM::EntityDimDiametric, DM::EntityDimLeader })
     {
-        const DmEntity* e = yicad_test::first<DmEntity>(*doc.getEntityTable(), type);
+        const DmEntity* e = yicad_test::first<DmEntity>(*doc.modelSpace(), type);
         ASSERT_NE(e, nullptr) << type;
         const std::string text = giDumpGeometry(*e);
         // 顶层全是嵌套段：尺寸线、界线、箭头、文字容器
@@ -572,7 +572,7 @@ TEST(GiEntityTest, 样本文档的实体都有输出)
 {
     DmDocument doc;
     yicad_test::buildSample(doc);
-    for (const DmEntity* e : *doc.getEntityTable())
+    for (const DmEntity* e : *doc.modelSpace())
     {
         const std::string text = giDumpGeometry(*e);
         EXPECT_FALSE(text.empty()) << "实体类型 " << e->getEntityType();
@@ -583,7 +583,7 @@ TEST(GiEntityTest, 样本文档的实体经GI流记录后重放与直接绘制�
 {
     DmDocument doc;
     yicad_test::buildSample(doc);
-    for (const DmEntity* e : *doc.getEntityTable())
+    for (const DmEntity* e : *doc.modelSpace())
     {
         const GiStream stream = GiStreamRecorder::record(*e);
         EXPECT_EQ(giDump(GiStreamDrawable(stream)), giDump(*e)) << "实体类型 " << e->getEntityType();

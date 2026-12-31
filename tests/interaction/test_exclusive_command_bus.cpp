@@ -192,7 +192,7 @@ struct BusFixture : ::testing::Test
     {
         auto* line = new DmLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
         line->calculateBorders();
-        ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
+        ASSERT_TRUE(doc.activeSpace()->add_direct(line));
         selection.add(line);
     }
 

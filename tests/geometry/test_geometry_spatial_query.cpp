@@ -49,7 +49,7 @@ DmLine* addLine(DmDocument& doc, const DmVector& a, const DmVector& b)
 {
     auto* line = new DmLine(a, b);
     line->calculateBorders();
-    EXPECT_TRUE(doc.getEntityTable()->add_direct(line));
+    EXPECT_TRUE(doc.activeSpace()->add_direct(line));
     return line;
 }
 
@@ -57,7 +57,7 @@ DmCircle* addCircle(DmDocument& doc, const DmVector& center, double radius)
 {
     auto* circle = new DmCircle(nullptr, CircleData(center, radius));
     circle->calculateBorders();
-    EXPECT_TRUE(doc.getEntityTable()->add_direct(circle));
+    EXPECT_TRUE(doc.activeSpace()->add_direct(circle));
     return circle;
 }
 
@@ -65,7 +65,7 @@ DmArc* addArc(DmDocument& doc, const DmVector& center, double radius, double sta
 {
     auto* arc = new DmArc(nullptr, ArcData(center, DmVector(0.0, 0.0, 1.0), radius, startAngle, endAngle));
     arc->calculateBorders();
-    EXPECT_TRUE(doc.getEntityTable()->add_direct(arc));
+    EXPECT_TRUE(doc.activeSpace()->add_direct(arc));
     return arc;
 }
 
@@ -96,10 +96,24 @@ bool crossWindowHit(DmEntity* e, const DmVector& v1, const DmVector& v2)
     return false;
 }
 
-/// @brief 原实现：对渲染容器全量求最近实体，再与构造线求交（调用前须 updateContainer）
-DmVector bruteForceVirtualIntersection(EntityTable* table, const DmVector& coord, double angle)
+/// @brief 将实体表中的未删除实体填入临时容器（不接管所有权）
+void fillContainer(EntityTable* table, DmEntityContainer& out)
 {
-    DmEntity* nearest = table->getEntityContainer()->getNearestEntity(coord, nullptr, DM::ResolveAllButTextImage);
+    out.setOwner(false);
+    out.clear();
+    for (DmEntity* e : *table)
+    {
+        if (e && !e->isErased())
+        {
+            out.addEntity(e);
+        }
+    }
+}
+
+/// @brief 原实现：对临时容器全量求最近实体，再与构造线求交
+DmVector bruteForceVirtualIntersection(const DmEntityContainer& container, const DmVector& coord, double angle)
+{
+    DmEntity* nearest = container.getNearestEntity(coord, nullptr, DM::ResolveAllButTextImage);
     if (!nearest)
     {
         return coord;
@@ -129,7 +143,7 @@ TEST(SpatialQueryTest, 窗选只取完全落在矩形内的实体)
     addLine(doc, DmVector(1.0, 1.0), DmVector(10.0, 1.0));      // 跨出矩形
     addLine(doc, DmVector(100.0, 100.0), DmVector(101.0, 101.0));  // 远离矩形
 
-    EXPECT_EQ(hitSet(doc.getEntityTable()->entitiesInsideRect(DmVector(0.0, 0.0), DmVector(5.0, 5.0))),
+    EXPECT_EQ(hitSet(doc.activeSpace()->entitiesInsideRect(DmVector(0.0, 0.0), DmVector(5.0, 5.0))),
         std::set<DmEntity*>{inside});
 }
 
@@ -142,7 +156,7 @@ TEST(SpatialQueryTest, 交叉选按几何相交而非包围盒重叠判定)
     addLine(doc, DmVector(4.0, 10.0), DmVector(10.0, 4.0));
     addLine(doc, DmVector(100.0, 100.0), DmVector(101.0, 101.0));
 
-    EXPECT_EQ(hitSet(doc.getEntityTable()->entitiesCrossingRect(DmVector(5.0, 5.0), DmVector(0.0, 0.0))),
+    EXPECT_EQ(hitSet(doc.activeSpace()->entitiesCrossingRect(DmVector(5.0, 5.0), DmVector(0.0, 0.0))),
         (std::set<DmEntity*>{inside, crossing}));
 }
 
@@ -153,7 +167,7 @@ TEST(SpatialQueryTest, 矩形查询跳过不可见实体)
     DmLine* hidden = addLine(doc, DmVector(2.0, 2.0), DmVector(3.0, 3.0));
     hidden->setVisible(false);
 
-    EntityTable* table = doc.getEntityTable();
+    EntityTable* table = doc.activeSpace();
     EXPECT_EQ(hitSet(table->entitiesInsideRect(DmVector(0.0, 0.0), DmVector(5.0, 5.0))),
         std::set<DmEntity*>{visible});
     EXPECT_EQ(hitSet(table->entitiesCrossingRect(DmVector(0.0, 0.0), DmVector(5.0, 5.0))),
@@ -169,7 +183,7 @@ TEST(SpatialQueryTest, 矩形查询按类型过滤并跳过已删除实体)
     DmLine* erased = addLine(doc, DmVector(2.0, 1.0), DmVector(3.0, 2.0));
     erased->setErased(true);
 
-    EntityTable* table = doc.getEntityTable();
+    EntityTable* table = doc.activeSpace();
     const DmVector origin(0.0, 0.0);
     const std::list<DM::EntityType> linesOnly{DM::EntityLine};
 
@@ -190,7 +204,7 @@ TEST(SpatialQueryTest, 盖住全部实体的框选与局部框选结果一致)
     // 矩形盖住全部实体的包围框时矩形查询改为顺序遍历实体表，
     // 两条路径对每个实体的判断相同。
     DmDocument doc;
-    EntityTable* table = doc.getEntityTable();
+    EntityTable* table = doc.activeSpace();
     DmVector allMin, allMax;
     EXPECT_FALSE(table->getSearchBounds(allMin, allMax));
 
@@ -243,7 +257,7 @@ TEST(SpatialQueryTest, 重复插入同一实体只更新不重复)
 TEST(SpatialQueryTest, 虚拟交点的最近实体不限搜索半径)
 {
     DmDocument doc;
-    EntityTable* table = doc.getEntityTable();
+    EntityTable* table = doc.activeSpace();
 
     // 空表：原样返回查询点。
     expectPoint(table->getNearestVirtualIntersection(DmVector(0.0, 0.0), kPi / 2.0, nullptr), 0.0, 0.0);
@@ -262,7 +276,7 @@ TEST(SpatialQueryTest, 虚拟交点的最近实体不限搜索半径)
 TEST(SpatialQueryTest, 虚拟交点按精确距离而非包围盒距离取最近)
 {
     DmDocument doc;
-    EntityTable* table = doc.getEntityTable();
+    EntityTable* table = doc.activeSpace();
 
     // 对角线 y=x 的包围盒包含查询点 (50,-40)（包围盒距离为 0），精确距离约 63.6；
     // 短线 (45,-50)-(55,-20) 精确距离约 1.6。水平构造线与两者的交点分别是
@@ -276,7 +290,7 @@ TEST(SpatialQueryTest, 虚拟交点按精确距离而非包围盒距离取最近
 TEST(SpatialQueryTest, 虚拟交点跳过不可见实体)
 {
     DmDocument doc;
-    EntityTable* table = doc.getEntityTable();
+    EntityTable* table = doc.activeSpace();
 
     // 最近的 y=x+5 不可见，取次近的 y=x+20。
     DmLine* hidden = addLine(doc, DmVector(-10.0, -5.0), DmVector(10.0, 15.0));
@@ -293,16 +307,17 @@ TEST(SpatialQueryTest, 圆心在包围盒外的圆弧不再凭圆心成为最近
     // 的圆心可能落在包围盒之外，这时凭圆心算出的距离不再被考虑。点选
     // （Snapper::catchEntity）早已按包围盒取候选，对这类圆心同样不可达。
     DmDocument doc;
-    EntityTable* table = doc.getEntityTable();
+    EntityTable* table = doc.activeSpace();
 
     // 圆心在原点、半径 100、80°~100° 的圆弧，包围盒在 y≈98.5~100。
     addArc(doc, DmVector(0.0, 0.0), 100.0, 80.0 * kPi / 180.0, 100.0 * kPi / 180.0);
     addLine(doc, DmVector(-50.0, -30.0), DmVector(50.0, 70.0));
-    table->updateContainer();
+    DmEntityContainer container;
+    fillContainer(table, container);
 
     // 原实现：圆弧凭圆心（距离 0）成为最近实体，而它的包围盒与查询点处的
     // 构造线不相交，求不出交点，返回查询点本身。
-    expectPoint(bruteForceVirtualIntersection(table, DmVector(0.0, 0.0), kPi / 2.0), 0.0, 0.0);
+    expectPoint(bruteForceVirtualIntersection(container, DmVector(0.0, 0.0), kPi / 2.0), 0.0, 0.0);
     // 现实现：取精确距离约 14 的 y=x+20，交于 (0,20)。
     expectPoint(table->getNearestVirtualIntersection(DmVector(0.0, 0.0), kPi / 2.0, nullptr), 0.0, 20.0);
 }
@@ -310,7 +325,7 @@ TEST(SpatialQueryTest, 圆心在包围盒外的圆弧不再凭圆心成为最近
 TEST(SpatialQueryTest, 随机图纸上与原全量扫描结果一致)
 {
     DmDocument doc;
-    EntityTable* table = doc.getEntityTable();
+    EntityTable* table = doc.activeSpace();
     std::vector<DmEntity*> all;
 
     std::mt19937 rng(20260924);
@@ -349,10 +364,11 @@ TEST(SpatialQueryTest, 随机图纸上与原全量扫描结果一致)
             all.push_back(line);
         }
     }
-    // 原实现读的是渲染容器，要先按实体表刷新一次。
-    table->updateContainer();
+    // 原实现读的是临时实体容器，按实体表填入一次。
+    DmEntityContainer container;
+    fillContainer(table, container);
 
-    // 最近邻本身：在同样的实体上建一棵树，与渲染容器上的全量求最近逐一比对。
+    // 最近邻本身：在同样的实体上建一棵树，与临时容器上的全量求最近逐一比对。
     SpacialSearchTree tree;
     for (auto e : all)
     {
@@ -361,7 +377,7 @@ TEST(SpatialQueryTest, 随机图纸上与原全量扫描结果一致)
     for (int i = 0; i < 300; ++i)
     {
         DmVector q = randomPoint();
-        DmEntity* expected = table->getEntityContainer()->getNearestEntity(q, nullptr, DM::ResolveAllButTextImage);
+        DmEntity* expected = container.getNearestEntity(q, nullptr, DM::ResolveAllButTextImage);
         const DmEntity* actual = tree.nearest(q, [&q](DmEntity* e)
         {
             DmEntity* sub = nullptr;
@@ -380,7 +396,7 @@ TEST(SpatialQueryTest, 随机图纸上与原全量扫描结果一致)
         double jy = jitter(rng);
         DmVector q = line->getStartpoint() + (line->getEndpoint() - line->getStartpoint()) * t + DmVector(jx, jy);
         double a = angle(rng);
-        DmVector expected = bruteForceVirtualIntersection(table, q, a);
+        DmVector expected = bruteForceVirtualIntersection(container, q, a);
         DmVector actual = table->getNearestVirtualIntersection(q, a, nullptr);
         EXPECT_NEAR(actual.x, expected.x, 1e-9) << "query " << i;
         EXPECT_NEAR(actual.y, expected.y, 1e-9) << "query " << i;
@@ -416,4 +432,48 @@ TEST(SpatialQueryTest, 随机图纸上与原全量扫描结果一致)
         std::vector<DmEntity*> hits = cross ? table->entitiesCrossingRect(v1, v2) : table->entitiesInsideRect(v1, v2);
         EXPECT_EQ(hitSet(hits), expected) << "window " << i << (cross ? " cross" : " window");
     }
+}
+
+TEST(SpatialQueryTest, 空间搜索树在移动或无效包围盒恢复后同步getSearchBounds)
+{
+    DmDocument doc;
+    EntityTable* table = doc.activeSpace();
+    DmVector allMin;
+    DmVector allMax;
+    EXPECT_FALSE(table->getSearchBounds(allMin, allMax));
+
+    // 加入时包围盒有效，随后移动并经 notifyEntityModified 更新
+    DmLine* line = addLine(doc, DmVector(0.0, 0.0), DmVector(10.0, 5.0));
+    ASSERT_TRUE(table->getSearchBounds(allMin, allMax));
+    expectPoint(allMin, 0.0, 0.0);
+    expectPoint(allMax, 10.0, 5.0);
+
+    line->move(DmVector(20.0, -3.0));
+    line->update();
+    table->notifyEntityModified(line);
+    ASSERT_TRUE(table->getSearchBounds(allMin, allMax));
+    expectPoint(allMin, 20.0, -3.0);
+    expectPoint(allMax, 30.0, 2.0);
+
+    // 初始包围盒无效的实体加入时不进树，后续变为有效后经 notifyEntityModified 自动补入
+    auto* deferred = new DmLine(DmVector(100.0, 200.0), DmVector(110.0, 210.0));
+    deferred->setDocument(&doc);
+    deferred->resetBorders();
+    ASSERT_TRUE(table->add_direct(deferred));
+    ASSERT_TRUE(table->getSearchBounds(allMin, allMax));
+    expectPoint(allMin, 20.0, -3.0);
+    expectPoint(allMax, 30.0, 2.0);
+
+    deferred->calculateBorders();
+    table->notifyEntityModified(deferred);
+    ASSERT_TRUE(table->getSearchBounds(allMin, allMax));
+    expectPoint(allMin, 20.0, -3.0);
+    expectPoint(allMax, 110.0, 210.0);
+
+    // 包围盒重新失效后自动移出空间树，不污染总范围
+    deferred->resetBorders();
+    table->notifyEntityModified(deferred);
+    ASSERT_TRUE(table->getSearchBounds(allMin, allMax));
+    expectPoint(allMin, 20.0, -3.0);
+    expectPoint(allMax, 30.0, 2.0);
 }

@@ -250,7 +250,7 @@ void DefineAttributesCommand::commit()
     auto* text = new DmAttributeDefinition(nullptr, *m_textData, *m_attrData);
     text->setDocument(document());
     text->update();
-    document()->getEntityTable()->add(text);
+    document()->activeSpace()->add(text);
     t.commit();
     finish();
 }

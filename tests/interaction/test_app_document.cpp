@@ -47,7 +47,7 @@ TEST(AppDocumentTest, 选择集选的是持有的文档里的实体)
     AppDocument app(documents);
     auto* line = new DmLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
     line->calculateBorders();
-    ASSERT_TRUE(app.document().getEntityTable()->add_direct(line));
+    ASSERT_TRUE(app.document().activeSpace()->add_direct(line));
 
     app.selection().selectAll();
     EXPECT_EQ(app.selection().entities(), std::vector<DmEntity*>{line});

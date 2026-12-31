@@ -76,7 +76,7 @@ void UIDlgLine::updateLine()
 {
     Transaction t(tr("Modify line").toStdString(), m_pLine->getDocument());
     t.start();
-    m_pLine->getDocument()->getEntityTable()->startModify(m_pLine);
+    m_pLine->getDocument()->activeSpace()->startModify(m_pLine);
     m_pLine->setStartpoint(DmVector(Math2d::eval(leStartX->text()), Math2d::eval(leStartY->text())));
     m_pLine->setEndpoint(DmVector(Math2d::eval(leEndX->text()), Math2d::eval(leEndY->text())));
     m_pLine->setPen(wPen->getPen());

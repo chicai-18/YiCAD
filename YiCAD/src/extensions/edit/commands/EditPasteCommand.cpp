@@ -60,9 +60,14 @@ public:
     {
         preview().clear();
         DmDocument* clipDoc = DMCLIPBOARD->getDocument();
-        clipDoc->getEntityTable()->updateContainer();
         Preview& entities = preview().entities();
-        entities.addAllFrom(*clipDoc->getEntityTable()->getEntityContainer());
+        for (DmEntity* src : *clipDoc->modelSpace())
+        {
+            if (src && !src->isErased())
+            {
+                entities.addCloneOf(src);
+            }
+        }
         if (document())
         {
             DmDocumentTransfer transfer(*document(), DmDocumentTransfer::Missing::KeepSource);
@@ -92,12 +97,12 @@ public:
 
         Transaction t(tr("Paste").toStdString(), document());
         t.start();
-        auto entTable = document()->getEntityTable();
+        auto entTable = document()->activeSpace();
         DmDocument* clipDoc = DMCLIPBOARD->getDocument();
         double factor = DmUnits::convert(1.0, clipDoc->getUnit(), document()->getUnit());
         // 同名的图层、样式与块用本文档的，不改动它们；本文档没有的，只把粘贴的实体用到的复制进来，随事务撤销
         DmDocumentTransfer transfer(*document(), DmDocumentTransfer::Missing::AddWithUndo);
-        for (auto src : *clipDoc->getEntityTable())
+        for (auto src : *clipDoc->modelSpace())
         {
             if (!src || src->isErased())
             {

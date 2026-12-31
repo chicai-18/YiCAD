@@ -123,7 +123,7 @@ DmLine* addLine(DmDocument& document, const DmVector& a, const DmVector& b, DmLi
     DmPen pen = line->getPen(false);
     pen.setLineType(lineType);
     line->setPen(pen);
-    inTransaction(document, [&]() { document.getEntityTable()->add(line); });
+    inTransaction(document, [&]() { document.activeSpace()->add(line); });
     return line;
 }
 
@@ -186,7 +186,7 @@ void addCircle(DmDocument& document, const DmVector& center, double radius, DmLi
     DmPen pen = circle->getPen(false);
     pen.setLineType(lineType);
     circle->setPen(pen);
-    inTransaction(document, [&]() { document.getEntityTable()->add(circle); });
+    inTransaction(document, [&]() { document.activeSpace()->add(circle); });
 }
 
 /// @brief 画面中心、半径 radius（像素）的圆上空白的段数；圆没有画出来时为 -1
@@ -439,7 +439,7 @@ TEST(RenderLinetypeTest, 实体线型为线型表里的随层记录时按图层�
                 layer->setData(DmLayerData(QStringLiteral("L_") + lineType->getLineTypeName(), layerPen, false, false));
                 ASSERT_TRUE(document.getLayerTable()->add_direct(layer));
             }
-            document.getEntityTable()->startModify(e);
+            document.activeSpace()->startModify(e);
             e->setLayer(layer);
             pen.setLineType(byLayer);
             e->setPen(pen);
@@ -486,7 +486,7 @@ TEST(RenderLinetypeTest, 块里实体线型为线型表里的随块记录时按�
                 continue;
             }
             DmPen pen = insert->getPen(false);
-            document.getEntityTable()->startModify(insert);
+            document.activeSpace()->startModify(insert);
             pen.setLineType(dashed);
             insert->setPen(pen);
             insert->update();
@@ -511,14 +511,14 @@ DmHatch* addPatternHatchWithCutDashes(DmDocument& document, DmPattern& pattern, 
     hatch->setDocument(&document);
     hatch->update();
     inTransaction(document, [&]() {
-        document.getEntityTable()->add(hatch);
+        document.activeSpace()->add(hatch);
         for (DmEntity* dash : hatch->getSubEntities())
         {
             DmEntity* copy = dash->clone();
             copy->setParent(nullptr);
             copy->setDocument(&document);
             copy->move(DmVector(0.0, 10.0));
-            document.getEntityTable()->add(copy);
+            document.activeSpace()->add(copy);
         }
     });
     return hatch;

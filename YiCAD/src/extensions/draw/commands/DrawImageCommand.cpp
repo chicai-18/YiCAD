@@ -374,7 +374,7 @@ void DrawImageCommand::commitImage(const DmVector& insertionPoint)
         DmImage* img = new DmImage(nullptr, m_image->data);
         img->setDocument(document());
         img->update();
-        document()->getEntityTable()->add(img);
+        document()->activeSpace()->add(img);
         t.commit();
     }
     view()->redraw();

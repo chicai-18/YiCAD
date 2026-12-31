@@ -86,7 +86,7 @@ void UIDlgArc::updateArc()
 {
     Transaction t(tr("Modify arc").toStdString(), arc->getDocument());
     t.start();
-    arc->getDocument()->getEntityTable()->startModify(arc);
+    arc->getDocument()->activeSpace()->startModify(arc);
     arc->setCenter(DmVector(Math2d::eval(leCenterX->text()), Math2d::eval(leCenterY->text())));
     arc->setRadius(Math2d::eval(leRadius->text()));
     arc->setStartAngle(Math2d::deg2rad(Math2d::eval(leAngle1->text())));

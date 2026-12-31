@@ -21,6 +21,7 @@
 #include "UIDlgDimensionStyle.h"
 
 #include "DmDimensionStyle.h"
+#include "DmEntityContainer.h"
 #include "DmDocument.h"
 #include "DmTextStyleTable.h"
 #include "DmLine.h"

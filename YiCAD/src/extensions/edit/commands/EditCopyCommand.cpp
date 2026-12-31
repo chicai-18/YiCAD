@@ -122,7 +122,7 @@ void EditCopyCommand::commitCopy(const DmVector& referencePoint)
     {
         Transaction t(tr("Cut").toStdString(), document());
         t.start();
-        auto* entTable = document()->getEntityTable();
+        auto* entTable = document()->activeSpace();
         for (DmEntity* e : ents)
         {
             if (e)

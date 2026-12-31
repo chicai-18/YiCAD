@@ -69,7 +69,7 @@ bool ModifyExplodeCommand::onSelectionReady()
 /// @return 分解成功返回true，否则返回false
 bool ModifyExplodeCommand::explode(const bool remove)
 {
-    auto entTable = document()->getEntityTable();
+    auto entTable = document()->activeSpace();
 
     std::vector<DmEntity*> toExplode;
     for (auto e : selection()->entities())

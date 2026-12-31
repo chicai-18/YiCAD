@@ -30,6 +30,7 @@
 #include "CommandPreview.h"
 #include "DrawCommands.h"
 #include "Commands.h"
+#include "DmEntityContainer.h"
 #include "DmDocument.h"
 #include "DmPolyline.h"
 #include "EntityTable.h"
@@ -85,7 +86,7 @@ public:
         polyline->update();
         Transaction t(tr("Create line rectangle").toStdString(), document());
         t.start();
-        document()->getEntityTable()->add(polyline);
+        document()->activeSpace()->add(polyline);
         t.commit();
         view()->moveRelativeZero(corner2);
     }

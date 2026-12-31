@@ -187,7 +187,7 @@ bool ListHidden::isHidden(const DmEntity& entity) const
 std::vector<DmEntity*> visibleEntitiesOfType(DmDocument& document, std::initializer_list<DM::EntityType> types)
 {
     std::vector<DmEntity*> found;
-    for (DmEntity* entity : *document.getEntityTable())
+    for (DmEntity* entity : *document.activeSpace())
     {
         if (entity->isVisible() && std::find(types.begin(), types.end(), entity->getEntityType()) != types.end())
         {
@@ -257,7 +257,7 @@ RenderScene::RenderScene(const RenderRequest& request)
     // 按有限实体的范围取景：不用 zoomAuto()，射线与构造线会把实体表的范围撑到无穷大
     DmVector min(false);
     DmVector max(false);
-    for (DmEntity* entity : *m_document->getEntityTable())
+    for (DmEntity* entity : *m_document->activeSpace())
     {
         if (!entity->isVisible() || entity->getEntityType() == DM::EntityRay ||
             entity->getEntityType() == DM::EntityXline)

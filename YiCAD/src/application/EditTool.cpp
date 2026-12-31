@@ -267,7 +267,7 @@ void EditTool::commit(QMouseEvent* e)
     {
         Transaction t(tr("move ref").toStdString(), m_pDocument);
         t.start();
-        auto* entTable = m_pDocument->getEntityTable();
+        auto* entTable = m_pDocument->activeSpace();
         for (DmEntity* ent : ents)
         {
             entTable->startModify(ent);

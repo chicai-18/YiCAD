@@ -198,7 +198,7 @@ TEST_F(DrawCurveFixture, 内切椭圆已选的线高亮预览里只有椭圆)
     {
         auto* line = new DmLine(nullptr, LineData(a, b));
         line->calculateBorders();
-        EXPECT_TRUE(doc.getEntityTable()->add_direct(line));
+        EXPECT_TRUE(doc.activeSpace()->add_direct(line));
         return line;
     };
     DmLine* bottom = addLine(DmVector(-5, 0), DmVector(15, 0));

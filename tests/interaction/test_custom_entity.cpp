@@ -83,7 +83,7 @@ struct CustomEntityFixture : CommandFixture
         auto* pipe = new SamplePipeEntity({DmVector(0, 0), DmVector(100, 0)}, 20.0);
         pipe->setDocument(&doc);
         pipe->update();
-        EXPECT_TRUE(doc.getEntityTable()->add_direct(pipe));
+        EXPECT_TRUE(doc.activeSpace()->add_direct(pipe));
         return pipe;
     }
 
@@ -95,7 +95,7 @@ struct CustomEntityFixture : CommandFixture
         proxy->setDocument(&doc);
         proxy->setProxyGraphics(source.proxyGraphics());
         proxy->update();
-        EXPECT_TRUE(doc.getEntityTable()->add_direct(proxy));
+        EXPECT_TRUE(doc.activeSpace()->add_direct(proxy));
         return proxy;
     }
 
@@ -117,7 +117,7 @@ struct CustomEntityFixture : CommandFixture
     std::map<DM::EntityType, int> liveTypes()
     {
         std::map<DM::EntityType, int> counts;
-        for (DmEntity* e : *doc.getEntityTable())
+        for (DmEntity* e : *doc.activeSpace())
         {
             if (!e->isErased())
             {
@@ -215,7 +215,7 @@ TEST_F(CustomEntityFixture, 命令创建管道并可撤销重做)
     EXPECT_EQ(previewCount(), 0);
 
     SamplePipeEntity* pipe = nullptr;
-    for (DmEntity* e : *doc.getEntityTable())
+    for (DmEntity* e : *doc.activeSpace())
     {
         pipe = dynamic_cast<SamplePipeEntity*>(e);
     }
@@ -244,7 +244,7 @@ TEST_F(CustomEntityFixture, 捕捉端点圆心与交点)
     auto* line = new DmLine(DmVector(60, -30), DmVector(60, 30));
     line->setDocument(&doc);
     line->calculateBorders();
-    ASSERT_TRUE(doc.getEntityTable()->add_direct(line));
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     snapOnly(&SnapMode::snapIntersection);
     const DmVector hit = snapAt(61, 9);
     EXPECT_NEAR(hit.x, 60.0, 1e-9);
@@ -257,7 +257,7 @@ TEST_F(CustomEntityFixture, 点选与交叉选)
     click(30, 10);
     EXPECT_TRUE(selection.contains(pipe)) << "点在边线上选中整个管道";
 
-    EntityTable* table = doc.getEntityTable();
+    EntityTable* table = doc.activeSpace();
     auto crossing = table->entitiesCrossingRect(DmVector(20, 5), DmVector(30, 15), {});
     EXPECT_EQ(crossing.size(), 1u) << "交叉选：矩形只与一条边线相交";
     EXPECT_TRUE(table->entitiesInsideRect(DmVector(20, 5), DmVector(30, 15), {}).empty());
@@ -382,7 +382,7 @@ namespace
 std::map<DM::EntityType, int> countTypes(DmDocument& document)
 {
     std::map<DM::EntityType, int> counts;
-    for (DmEntity* e : *document.getEntityTable())
+    for (DmEntity* e : *document.activeSpace())
     {
         ++counts[e->getEntityType()];
     }
@@ -392,7 +392,7 @@ std::map<DM::EntityType, int> countTypes(DmDocument& document)
 /// @brief 文档模型空间里第一个自定义实体
 DmCustomEntity* firstCustom(DmDocument& document)
 {
-    for (DmEntity* e : *document.getEntityTable())
+    for (DmEntity* e : *document.activeSpace())
     {
         if (e->getEntityType() == DM::EntityCustom)
         {
