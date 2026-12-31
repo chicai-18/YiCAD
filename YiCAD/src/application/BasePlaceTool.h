@@ -119,8 +119,8 @@ protected:
     virtual void onCoordinate(const DmVector&) {}
     /// @brief 命令行文本；使用后 accept() 该事件
     virtual void onCommand(GuiCommandEvent*) {}
-    /// @brief 双击；默认什么也不做
-    virtual void onMouseDoubleClick(QMouseEvent*) {}
+    /// @brief 双击；默认拦截不再下传，需要放行给选择层时返回 NotHandled
+    virtual ViewToolResult onMouseDoubleClick(QMouseEvent*) { return ViewToolResult::Handled; }
     /// @brief 按键；默认不接受
     virtual void onKeyPress(QKeyEvent* e);
     /// @brief 按键释放；默认不接受

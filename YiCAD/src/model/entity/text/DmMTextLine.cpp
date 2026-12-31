@@ -244,7 +244,7 @@ void DmMTextLine::locateChar(const DmVector& pos, const bool force, DmChar*& pre
         if (force)
         {
             preChar = getLastChar(false);
-            postChar = getLastChar(true);
+            postChar = hasLineFeed() ? getLastChar(true) : nullptr;
         }
     }
 }

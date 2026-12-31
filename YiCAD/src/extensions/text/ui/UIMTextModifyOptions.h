@@ -41,6 +41,9 @@ public:
 	/// @param c 多行文字属性面板命令
 	virtual void setCommand(ModifyMTextCommand* c);
 
+	/// @brief 解除与命令对象的关联，防止面板延迟销毁期间访问悬空指针
+	void detachCommand();
+
 	/// @brief 初始化控件连接和数据
 	void init();
 

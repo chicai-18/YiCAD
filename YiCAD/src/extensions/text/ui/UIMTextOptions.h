@@ -44,6 +44,9 @@ public:
 	/// @param c 多行文字命令
 	virtual void setCommand(DrawMTextCommand* c);
 
+	/// @brief 解除与命令和上下文的绑定，防止选项条延迟销毁期间访问悬空指针
+	void detach();
+
 	/// @brief 初始化控件连接和数据
 	void init();
 

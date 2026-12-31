@@ -50,6 +50,8 @@ public:
     };
     MTextEditWidget(DmMText* mtext, GuiDocumentView* docView, DrawMTextCommand* command, QWidget* parent = nullptr, Qt::WindowFlags fl = Qt::WindowFlags());
     virtual ~MTextEditWidget();
+    /// @brief 解除与文档文字、命令及上下文的绑定（关闭与析构前调用，幂等）
+    void detach();
     /// @brief 创建（格式刷）光标
     QCursor* createSvgCursor(const QString& svgPath, const QSize& size, const QPoint& hotSpot);
     void setCornersForNew(const DmVector& leftTop, const DmVector& rightBottom);

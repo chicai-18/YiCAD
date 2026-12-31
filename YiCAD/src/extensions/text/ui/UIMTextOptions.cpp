@@ -43,6 +43,10 @@ UIMTextOptions::UIMTextOptions(QWidget* parent, Qt::WindowFlags fl)
 
 void UIMTextOptions::slotEditLineEditingFinished()
 {
+	if (!command || !context)
+	{
+		return;
+	}
 	if (sender() == leHeight)
 	{
 		double height = leHeight->text().toDouble();
@@ -145,9 +149,19 @@ void UIMTextOptions::init()
 	cbStyle->setChangeQueryFunc(queryChangeItem);
 }
 
+void UIMTextOptions::detach()
+{
+	if (context)
+	{
+		disconnect(context, nullptr, this, nullptr);
+	}
+	command = nullptr;
+	context = nullptr;
+}
+
 void UIMTextOptions::updateUIFromData()
 {
-	if (!m_isDlgShow)
+	if (!m_isDlgShow || !command || !context)
 	{
 		return;
 	}
@@ -202,7 +216,7 @@ void UIMTextOptions::showEvent(QShowEvent* ev)
 
 void UIMTextOptions::leaveEvent(QEvent* event)
 {
-	if (nullptr == command)
+	if (!command)
 	{
 		return;
 	}
@@ -211,6 +225,10 @@ void UIMTextOptions::leaveEvent(QEvent* event)
 
 void UIMTextOptions::slotStyleChanged()
 {
+	if (!command || !context)
+	{
+		return;
+	}
 	auto style = cbStyle->getStyle();
 	context->setCurTextStyle(style);
 	auto dataPtr = style->getDataConstPtr();
@@ -250,6 +268,10 @@ void UIMTextOptions::slotStyleChanged()
 
 void UIMTextOptions::slotCboFontChanged(const QString& font)
 {
+	if (!command || !context)
+	{
+		return;
+	}
 	context->setCurFontFamilyName(font);
 	if (!m_isDlgShow)
 	{
@@ -269,7 +291,7 @@ void UIMTextOptions::slotCboFontChanged(const QString& font)
 
 void UIMTextOptions::slotColorChanged(const DmColor& color)
 {
-	if (!m_isDlgShow)
+	if (!m_isDlgShow || !command || !context)
 	{
 		return;
 	}
@@ -284,7 +306,7 @@ void UIMTextOptions::slotColorChanged(const DmColor& color)
 
 void UIMTextOptions::slotCboSymbolActivated(const QString& symbol)
 {
-	if (!m_isDlgShow)
+	if (!m_isDlgShow || !command || !context)
 	{
 		return;
 	}
@@ -293,7 +315,7 @@ void UIMTextOptions::slotCboSymbolActivated(const QString& symbol)
 
 void UIMTextOptions::slotBtnToggled(bool checked)
 {
-	if (!m_isDlgShow)
+	if (!m_isDlgShow || !command || !context)
 	{
 		return;
 	}
@@ -376,7 +398,7 @@ void UIMTextOptions::slotBtnToggled(bool checked)
 
 void UIMTextOptions::slotJustifyChanged(const QString& text)
 {
-	if (!m_isDlgShow)
+	if (!m_isDlgShow || !command || !context)
 	{
 		return;
 	}
@@ -384,7 +406,6 @@ void UIMTextOptions::slotJustifyChanged(const QString& text)
 	{
 		return;
 	}
-	MTextEditContext* context = command->getContext();
 	EMTextMode curMode = translateStringToJustify(text);
 	context->setJustification(curMode);
 	context->emitUiJustificationChanged();
@@ -394,7 +415,7 @@ void UIMTextOptions::slotJustifyChanged(const QString& text)
 
 void UIMTextOptions::slotParaAlignmentChanged(const QString& text)
 {
-	if (!m_isDlgShow)
+	if (!m_isDlgShow || !command || !context)
 	{
 		return;
 	}
@@ -402,7 +423,6 @@ void UIMTextOptions::slotParaAlignmentChanged(const QString& text)
 	{
 		return;
 	}
-	MTextEditContext* context = command->getContext();
 	DmMTextParagraph::Alignment align = translateStringToAlignment(text);
 	context->setParaAlignment(align);
 	context->emitUiParaAlignmentChanged();
@@ -424,7 +444,7 @@ void UIMTextOptions::slotCaseChange()
 
 void UIMTextOptions::slotSpinBoxValueChanged(double d)
 {
-	if (!m_isDlgShow)
+	if (!m_isDlgShow || !command || !context)
 	{
 		return;
 	}
@@ -432,7 +452,6 @@ void UIMTextOptions::slotSpinBoxValueChanged(double d)
 	{
 		return;
 	}
-	MTextEditContext* context = command->getContext();
 	if (sender() == dsbOblique)
 	{
 		if (d >= 0.0 && d < 90.0)

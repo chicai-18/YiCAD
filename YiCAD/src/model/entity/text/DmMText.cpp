@@ -208,10 +208,29 @@ void DmMText::rotateEntities(const DmVector& center, const double& angle)
 int DmMText::getSelectCharCount(const DmChar* preCharBegin, const DmChar* postCharBegin,
     const DmChar* preCharEnd, const DmChar* postCharEnd)
 {
-    int index1, index2;
+    int index1 = -1;
+    int index2 = -1;
     locateCharIndex(preCharBegin, postCharBegin, index1);
     locateCharIndex(preCharEnd, postCharEnd, index2);
-    return index2 - index1;
+    if (index1 < 0)
+    {
+        return 0;
+    }
+    const bool hasTrailingEmptyPara = !paragraphs.empty() && last() && last()->getCharsCount(true) == 0;
+    if (index2 < 0 && preCharEnd == nullptr && postCharEnd == nullptr
+        && size() >= 2 && hasTrailingEmptyPara)
+    {
+        int totalChars = 0;
+        for (const auto* para : paragraphs)
+        {
+            if (para)
+            {
+                totalChars += para->getCharsCount(true);
+            }
+        }
+        index2 = totalChars;
+    }
+    return index2 > index1 ? (index2 - index1) : 0;
 }
 
 int DmMText::indexOf(const DmChar* ch) const
@@ -797,6 +816,7 @@ void DmMText::getPreviousChar(const DmChar* preChar, const DmChar* postChar,
             return;
         }
         newPreChar = preLastLine->charAt(preLastLine->size() - 2);
+        newPostChar = preLastLine->last();
         return;
     }
     // 一行行首
@@ -1038,14 +1058,23 @@ DmEntityContainer* DmMText::getSelectedCover(const DmChar* preCharBegin,
     // 从起始字符生成选择高亮
     std::unique_ptr<DmEntityContainer> cover(std::make_unique<DmEntityContainer>(nullptr));
     DmMTextLine* startLine = static_cast<DmMTextLine*>(startChar->getParent());
-    DmMTextParagraph* startPara = static_cast<DmMTextParagraph*>(startLine->getParent());
+    DmMTextParagraph* startPara = startLine ? static_cast<DmMTextParagraph*>(startLine->getParent()) : nullptr;
+    DmMTextLine* endLine = static_cast<DmMTextLine*>(endChar->getParent());
+    DmMTextParagraph* endPara = endLine ? static_cast<DmMTextParagraph*>(endLine->getParent()) : nullptr;
+    if (!startLine || !startPara || !endLine || !endPara)
+    {
+        return nullptr;
+    }
     int startLineIdx = startPara->findLine(startLine);
     int startParaIdx = findPara(startPara);
-    // 未选择到空行
-    DmMTextLine* endLine = static_cast<DmMTextLine*>(endChar->getParent());
-    DmMTextParagraph* endPara = static_cast<DmMTextParagraph*>(endLine->getParent());
     int endLineIdx = endPara->findLine(endLine);
     int endParaIdx = findPara(endPara);
+    if (startParaIdx < 0 || endParaIdx < 0
+        || startParaIdx > endParaIdx
+        || (startParaIdx == endParaIdx && startLineIdx > endLineIdx))
+    {
+        return nullptr;
+    }
 
     // 仅选择一行的部分文字
     DmSolid* solid = nullptr;
@@ -1061,12 +1090,13 @@ DmEntityContainer* DmMText::getSelectedCover(const DmChar* preCharBegin,
     else
     {
         DmMTextLine* curLine = startLine;
-        DmMTextParagraph* curPara = static_cast<DmMTextParagraph*>(curLine->getParent());
-        int curLineIdx = curPara->findLine(curLine);
-        int curParaIdx = findPara(curPara);
+        DmMTextParagraph* curPara = startPara;
+        int curLineIdx = startLineIdx;
+        int curParaIdx = startParaIdx;
         bool isStart = false;
-        while (curLine != endLine)
+        while (curLine && curLine != endLine)
         {
+            solid = nullptr;
             // 第一行遮罩从起始字符到最后
             if (!isStart)
             {
@@ -1095,6 +1125,11 @@ DmEntityContainer* DmMText::getSelectedCover(const DmChar* preCharBegin,
             if (nullptr == curLine)
             {
                 curPara = getPostParagraph(curParaIdx);
+                if (!curPara)
+                {
+                    curLine = nullptr;
+                    break;
+                }
                 curParaIdx++;
                 curLine = static_cast<DmMTextLine*>(curPara->first());
                 curLineIdx = 0;
@@ -1105,11 +1140,14 @@ DmEntityContainer* DmMText::getSelectedCover(const DmChar* preCharBegin,
             }
         }
         // 最后一行遮罩为行首到终止字符
-        solid = getSelectedCoverOfLine(static_cast<DmChar*>(curLine->first()), endChar);
-        if (solid)
+        if (curLine == endLine && curLine && !curLine->isEmpty())
         {
-            solid->setParent(cover.get());
-            cover->addEntity(solid);
+            solid = getSelectedCoverOfLine(static_cast<DmChar*>(curLine->first()), endChar);
+            if (solid)
+            {
+                solid->setParent(cover.get());
+                cover->addEntity(solid);
+            }
         }
     }
     if (cover->isEmpty())
@@ -1151,86 +1189,57 @@ void DmMText::getOrderedPos(const DmChar* preCharBegin, const DmChar* postCharBe
     const DmChar*& preCharBeginNew, const DmChar*& postCharBeginNew,
     const DmChar*& preCharEndNew, const DmChar*& postCharEndNew)
 {
-    // 确定文字前后顺序
+    // 确定文字前后顺序（按全局光标缝隙索引比较，避免跨行/段首反选误判）
     preCharBeginNew = nullptr;
     postCharBeginNew = nullptr;
     preCharEndNew = nullptr;
     postCharEndNew = nullptr;
-    if (nullptr == preCharBegin && nullptr == postCharBegin)
+
+    int totalChars = 0;
+    for (const auto* para : paragraphs)
+    {
+        if (para)
+        {
+            totalChars += para->getCharsCount(true);
+        }
+    }
+    const bool hasTrailingEmptyPara = !paragraphs.empty() && last() && last()->getCharsCount(true) == 0;
+
+    auto gapIndexOf = [this, totalChars, hasTrailingEmptyPara](const DmChar* pre, const DmChar* post) -> int
+    {
+        if (pre == nullptr && post == nullptr)
+        {
+            return (size() >= 2 && hasTrailingEmptyPara) ? totalChars : -1;
+        }
+        if (pre != nullptr)
+        {
+            const int raw = indexOf(pre);
+            return raw < 0 ? -1 : raw + 1;
+        }
+        const int raw = indexOf(post);
+        return raw < 0 ? -1 : raw;
+    };
+
+    const int beginGap = gapIndexOf(preCharBegin, postCharBegin);
+    const int endGap = gapIndexOf(preCharEnd, postCharEnd);
+    if (beginGap < 0 || endGap < 0 || beginGap == endGap)
+    {
+        return;
+    }
+
+    if (beginGap > endGap)
     {
         preCharBeginNew = preCharEnd;
         postCharBeginNew = postCharEnd;
-    }
-    else if (nullptr == preCharEnd && nullptr == postCharEnd)
-    {
-        preCharBeginNew = preCharBegin;
-        postCharBeginNew = postCharBegin;
+        preCharEndNew = preCharBegin;
+        postCharEndNew = postCharBegin;
     }
     else
     {
-        DmChar* beginChar = nullptr;
-        if (nullptr == preCharBegin)
-        {
-            beginChar = const_cast<DmChar*>(postCharBegin);
-        }
-        else
-        {
-            beginChar = const_cast<DmChar*>(preCharBegin);
-        }
-        DmMTextLine* beginLine = static_cast<DmMTextLine*>(beginChar->getParent());
-        DmMTextParagraph* beginPara = static_cast<DmMTextParagraph*>(beginLine->getParent());
-        int beginParaIdx = findPara(beginPara);
-        int beginLineIdx = beginPara->findLine(beginLine);
-        int beginCharIdx = beginLine->findChar(beginChar);
-
-        DmChar* endChar = nullptr;
-        if (nullptr == preCharEnd)
-        {
-            endChar = const_cast<DmChar*>(postCharEnd);
-        }
-        else
-        {
-            endChar = const_cast<DmChar*>(preCharEnd);
-        }
-        DmMTextLine* endLine = static_cast<DmMTextLine*>(endChar->getParent());
-        DmMTextParagraph* endPara = static_cast<DmMTextParagraph*>(endLine->getParent());
-        int endParaIdx = findPara(endPara);
-        int endLineIdx = endPara->findLine(endLine);
-        int endCharIdx = endLine->findChar(endChar);
-
-        bool reverse = false;
-        if (beginParaIdx == endParaIdx)
-        {
-            if (beginLineIdx == endLineIdx)
-            {
-                if (beginCharIdx > endCharIdx)
-                {
-                    reverse = true;
-                }
-            }
-            else if (beginLineIdx > endLineIdx)
-            {
-                reverse = true;
-            }
-        }
-        else if (beginParaIdx > endParaIdx)
-        {
-            reverse = true;
-        }
-        if (reverse)
-        {
-            preCharBeginNew = preCharEnd;
-            postCharBeginNew = postCharEnd;
-            preCharEndNew = preCharBegin;
-            postCharEndNew = postCharBegin;
-        }
-        else
-        {
-            preCharBeginNew = preCharBegin;
-            postCharBeginNew = postCharBegin;
-            preCharEndNew = preCharEnd;
-            postCharEndNew = postCharEnd;
-        }
+        preCharBeginNew = preCharBegin;
+        postCharBeginNew = postCharBegin;
+        preCharEndNew = preCharEnd;
+        postCharEndNew = postCharEnd;
     }
 }
 
@@ -1238,8 +1247,10 @@ void DmMText::getStartEndCharByOrderedPos(DmChar*& startChar, DmChar*& endChar,
     const DmChar* preCharBeginNew, const DmChar* postCharBeginNew,
     const DmChar* preCharEndNew, const DmChar* postCharEndNew)
 {
-    // 查找起始文字
     startChar = nullptr;
+    endChar = nullptr;
+
+    // 查找起始文字
     // 啥也没选中
     if (nullptr == preCharBeginNew && nullptr == postCharBeginNew)
     {
@@ -1249,7 +1260,11 @@ void DmMText::getStartEndCharByOrderedPos(DmChar*& startChar, DmChar*& endChar,
     else if (nullptr == postCharBeginNew)
     {
         DmMTextLine* curLine = static_cast<DmMTextLine*>(preCharBeginNew->getParent());
-        DmMTextParagraph* curPara = static_cast<DmMTextParagraph*>(curLine->getParent());
+        DmMTextParagraph* curPara = curLine ? static_cast<DmMTextParagraph*>(curLine->getParent()) : nullptr;
+        if (!curLine || !curPara)
+        {
+            return;
+        }
         auto postLine = curPara->getPostLine(curLine);
         if (nullptr == postLine)
         {
@@ -1259,7 +1274,7 @@ void DmMText::getStartEndCharByOrderedPos(DmChar*& startChar, DmChar*& endChar,
                 return;
             }
             auto postParaFirstLine = static_cast<DmMTextLine*>(postPara->first());
-            if (postParaFirstLine->isEmpty())
+            if (!postParaFirstLine || postParaFirstLine->isEmpty())
             {
                 return;
             }
@@ -1267,6 +1282,10 @@ void DmMText::getStartEndCharByOrderedPos(DmChar*& startChar, DmChar*& endChar,
         }
         else
         {
+            if (postLine->isEmpty())
+            {
+                return;
+            }
             startChar = static_cast<DmChar*>(postLine->first());
         }
     }
@@ -1276,42 +1295,83 @@ void DmMText::getStartEndCharByOrderedPos(DmChar*& startChar, DmChar*& endChar,
     }
 
     // 查找终止文字
-    endChar = nullptr;
     // 最后的空行
     if (nullptr == preCharEndNew && nullptr == postCharEndNew)
     {
+        if (size() < 2 || !last() || last()->getCharsCount(true) != 0)
+        {
+            startChar = nullptr;
+            endChar = nullptr;
+            return;
+        }
         DmMTextParagraph* lastPrePara = paraAt(size() - 2);
-        DmMTextLine* lastPreParaLastLine = static_cast<DmMTextLine*>(lastPrePara->last());
+        DmMTextLine* lastPreParaLastLine = lastPrePara ? static_cast<DmMTextLine*>(lastPrePara->last()) : nullptr;
+        if (!lastPreParaLastLine || lastPreParaLastLine->isEmpty())
+        {
+            startChar = nullptr;
+            endChar = nullptr;
+            return;
+        }
         endChar = static_cast<DmChar*>(lastPreParaLastLine->last());
     }
     // 行的起始
     else if (nullptr == preCharEndNew)
     {
         DmMTextLine* curLine = static_cast<DmMTextLine*>(postCharEndNew->getParent());
-        DmMTextParagraph* curPara = static_cast<DmMTextParagraph*>(curLine->getParent());
+        DmMTextParagraph* curPara = curLine ? static_cast<DmMTextParagraph*>(curLine->getParent()) : nullptr;
+        if (!curLine || !curPara)
+        {
+            startChar = nullptr;
+            endChar = nullptr;
+            return;
+        }
         DmMTextLine* preLine = curPara->getPreLine(curLine);
         if (nullptr == preLine)
         {
             auto prePara = getPreParagraph(curPara);
             if (nullptr == prePara)
             {
+                startChar = nullptr;
+                endChar = nullptr;
                 return;
             }
             auto preParaLastLine = static_cast<DmMTextLine*>(prePara->last());
-            if (preParaLastLine->isEmpty())
+            if (!preParaLastLine || preParaLastLine->isEmpty())
             {
+                startChar = nullptr;
+                endChar = nullptr;
                 return;
             }
             endChar = static_cast<DmChar*>(preParaLastLine->last());
         }
         else
         {
+            if (preLine->isEmpty())
+            {
+                startChar = nullptr;
+                endChar = nullptr;
+                return;
+            }
             endChar = static_cast<DmChar*>(preLine->last());
         }
     }
     else
     {
         endChar = const_cast<DmChar*>(preCharEndNew);
+    }
+
+    if (!startChar || !endChar)
+    {
+        startChar = nullptr;
+        endChar = nullptr;
+        return;
+    }
+    const int sIdx = indexOf(startChar);
+    const int eIdx = indexOf(endChar);
+    if (sIdx < 0 || eIdx < 0 || sIdx > eIdx)
+    {
+        startChar = nullptr;
+        endChar = nullptr;
     }
 }
 

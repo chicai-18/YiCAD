@@ -30,6 +30,7 @@
 #include <QPainter>
 #include <QRectF>
 #include <QTimer>
+#include <QPointer>
 
 #include "DmColor.h"
 #include "DmLine.h"
@@ -109,21 +110,65 @@ MTextEditWidget::MTextEditWidget(DmMText* mtext, GuiDocumentView* docView, DrawM
 
 MTextEditWidget::~MTextEditWidget()
 {
-    if (m_timer.get())
+    detach();
+    delete container;
+    container = nullptr;
+}
+
+void MTextEditWidget::detach()
+{
+    if (m_timer)
     {
         m_timer->stop();
     }
+    if (m_pDocumentView)
+    {
+        disconnect(m_pDocumentView, nullptr, this, nullptr);
+    }
+    if (m_pContext)
+    {
+        disconnect(m_pContext, nullptr, this, nullptr);
+    }
+    disconnect(&m_cmdManager, nullptr, this, nullptr);
+
     if (m_pCursor)
     {
+        if (container)
+        {
+            container->removeEntity(m_pCursor);
+        }
         delete m_pCursor;
         m_pCursor = nullptr;
     }
     if (m_pSelectCover)
     {
+        if (container)
+        {
+            container->removeEntity(m_pSelectCover);
+        }
         delete m_pSelectCover;
         m_pSelectCover = nullptr;
     }
-    delete container;
+    if (container && m_pMText)
+    {
+        container->removeEntity(m_pMText);
+    }
+    // 解除预览模型对容器的引用，避免编辑文字先被销毁/重建时渲染侧悬空
+    setContainer(nullptr);
+
+    // 必须在 m_pEditingText 析构或 update() 重建段落之前释放内部命令栈
+    m_cmdManager.clearRedo();
+    m_cmdManager.clearUndo();
+
+    m_pMText = nullptr;
+    m_pCommand = nullptr;
+    m_pContext = nullptr;
+    m_cursorPreChar = nullptr;
+    m_cursorPostChar = nullptr;
+    m_selectBeginPreChar = nullptr;
+    m_selectBeginPostChar = nullptr;
+    m_selectEndPreChar = nullptr;
+    m_selectEndPostChar = nullptr;
 }
 
 QCursor* MTextEditWidget::createSvgCursor(const QString& svgPath, const QSize& size, const QPoint& hotSpot)
@@ -818,15 +863,14 @@ void MTextEditWidget::removeSelectCover()
 	if (m_pSelectCover)
 	{
 		container->removeEntity(m_pSelectCover);
-        delete m_pSelectCover;
+		delete m_pSelectCover;
 		m_pSelectCover = nullptr;
-
-		//重置选择的实体
-		m_selectBeginPreChar = nullptr;
-		m_selectBeginPostChar = nullptr;
-		m_selectEndPreChar = nullptr;
-		m_selectEndPostChar = nullptr;
 	}
+	// 无论遮罩是否存在，都清空选区端点，避免残留半初始化或失效的字符指针
+	m_selectBeginPreChar = nullptr;
+	m_selectBeginPostChar = nullptr;
+	m_selectEndPreChar = nullptr;
+	m_selectEndPostChar = nullptr;
 }
 
 void MTextEditWidget::deleteSelected()
@@ -843,8 +887,13 @@ void MTextEditWidget::deleteSelected()
     const DmChar* postCharEndNew = nullptr;
     m_pMText->getOrderedPos(m_selectBeginPreChar, m_selectBeginPostChar, m_selectEndPreChar, m_selectEndPostChar, preCharBeginNew, postCharBeginNew, preCharEndNew, postCharEndNew);
     int charCount = m_pMText->getSelectCharCount(preCharBeginNew, postCharBeginNew, preCharEndNew, postCharEndNew);
-    int startIdx;
+    int startIdx = -1;
     m_pMText->locateCharIndex(preCharBeginNew, postCharBeginNew, startIdx);
+    if (startIdx < 0 || charCount <= 0)
+    {
+        removeSelectCover();
+        return;
+    }
 
 //    MTextEdit_SetSelectBeginEndToNull_Cmd* setSelectBeginEndToNullCmd= new MTextEdit_SetSelectBeginEndToNull_Cmd(m_pMText, this);
 //    m_cmdManager.addAndExecuteCmd(setSelectBeginEndToNullCmd);
@@ -853,16 +902,13 @@ void MTextEditWidget::deleteSelected()
     MTextEdit_RemoveParasAndCharsCmd* cmd = new MTextEdit_RemoveParasAndCharsCmd(m_pMText, startIdx, charCount);
     m_cmdManager.addAndExecuteCmd(cmd);
 
-    auto tempPreChar = const_cast<DmChar*>(preCharBeginNew);
-    auto tempPostChar = const_cast<DmChar*>(postCharEndNew);
-    int tempIndex;
-    m_pMText->locateCharIndex(m_cursorPreChar, m_cursorPostChar, tempIndex);
+    DmChar* tempPreChar = nullptr;
+    DmChar* tempPostChar = nullptr;
+    m_pMText->locateByIndex(startIdx, tempPreChar, tempPostChar);
     auto precharChangeCmd = new EntityChangeCmd<MTextEditWidget,DmChar*,&MTextEditWidget::m_cursorPreChar>(this, tempPreChar, m_cursorPreChar);
     m_cmdManager.addAndExecuteCmd(precharChangeCmd);
     auto postcharChangeCmd = new EntityChangeCmd<MTextEditWidget,DmChar*,&MTextEditWidget::m_cursorPostChar>(this, tempPostChar, m_cursorPostChar);
     m_cmdManager.addAndExecuteCmd(postcharChangeCmd);
-//    auto cursorIndexChangeCmd = new EntityChangeCmd<MTextEditWidget,int,&MTextEditWidget::m_cursorIdx>(this, tempIndex, m_cursorIdx);
-//    m_cmdManager.addAndExecuteCmd(cursorIndexChangeCmd);
 
 	//删除选择遮罩
 	removeSelectCover();
@@ -918,6 +964,10 @@ void MTextEditWidget::wheelEvent(QWheelEvent* e)
 
 void MTextEditWidget::mouseReleaseEvent(QMouseEvent* e)
 {
+	if (!m_pMText || !m_pContext)
+	{
+		return;
+	}
 	if (getStatus() == Status::Resizing)
 	{
 		setStatus(Status::Normal);
@@ -932,6 +982,10 @@ void MTextEditWidget::mouseReleaseEvent(QMouseEvent* e)
 			m_pMText->updateTextPosition();
             m_cmdManager.done();
 		}
+		if (!hasSelectedChar())
+		{
+			removeSelectCover();
+		}
 
 		drawCursorOrCoverBySelectStateImmediately();
 		setStatus(Status::Normal);
@@ -940,6 +994,10 @@ void MTextEditWidget::mouseReleaseEvent(QMouseEvent* e)
 
 void MTextEditWidget::mousePressEvent(QMouseEvent* e)
 {
+	if (!m_pMText || !m_pContext)
+	{
+		return;
+	}
 	//当鼠标在本窗体外点击时，不响应（非模态）
 	Position pos = getPosition(e->pos().x(), e->pos().y());
 	if (pos == Position::Other)
@@ -948,6 +1006,7 @@ void MTextEditWidget::mousePressEvent(QMouseEvent* e)
 		setEditCursorPos(e->pos().x(), e->pos().y());
         removeSelectCover();
 		setSelectBegin();
+		setSelectEnd();
 		setStatus(Status::Selecting);
 	}
 	else
@@ -960,6 +1019,10 @@ void MTextEditWidget::mousePressEvent(QMouseEvent* e)
 
 void MTextEditWidget::mouseMoveEvent(QMouseEvent* e)
 {
+	if (!m_pMText || !m_pContext)
+	{
+		return;
+	}
 	Position pos = getPosition(e->pos().x(), e->pos().y());
 	QRect oldGeometry = geometry();
 	if (getStatus() == Status::Normal)
@@ -981,6 +1044,10 @@ void MTextEditWidget::mouseMoveEvent(QMouseEvent* e)
 
 void MTextEditWidget::keyPressEvent(QKeyEvent* e)
 {
+	if (!m_pMText || !m_pContext)
+	{
+		return;
+	}
 	QString key = e->text();
 	if (e->matches(QKeySequence::Cut))
 	{
@@ -1056,6 +1123,10 @@ void MTextEditWidget::keyPressEvent(QKeyEvent* e)
 
 void MTextEditWidget::inputMethodEvent(QInputMethodEvent* e)
 {
+	if (!m_pMText || !m_pContext)
+	{
+		return;
+	}
 	QString commitStr = e->commitString();
 	//QString preStr = e->preeditString();
 	//auto attrs = e->attributes();
@@ -1084,13 +1155,19 @@ void MTextEditWidget::keyPressEvent_Undo()
     {
         return;
     }
+    removeSelectCover();
     m_cmdManager.undo();
     m_pMText->updateTextPosition();
 
     //undo有时候有resize操作，导致重绘，这与后面的drawEditCursorImmediately绘制操作可能会合并，导致后面的显示无效，
     // 所以调用QCoreApplication::processEvents()。
     // 在deepseek中问“有时候设置窗体大小后，会自动重绘，但是如果紧接着改变绘制实体，再update()，重绘没有效果，这是什么原因”
+    QPointer<MTextEditWidget> self(this);
     QCoreApplication::processEvents();
+    if (!self || !m_pMText || !m_pContext)
+    {
+        return;
+    }
     setEditCursorPos(true);
     drawEditCursorImmediately(true);
     drawSelectCoverImmediately();
@@ -1105,10 +1182,16 @@ void MTextEditWidget::keyPressEvent_Redo()
     {
         return;
     }
+    removeSelectCover();
     m_cmdManager.redo();
     m_pMText->updateTextPosition();
 
+    QPointer<MTextEditWidget> self(this);
     QCoreApplication::processEvents();
+    if (!self || !m_pMText || !m_pContext)
+    {
+        return;
+    }
     setEditCursorPos(true);
     drawEditCursorImmediately(true);
     drawSelectCoverImmediately();
@@ -1161,7 +1244,14 @@ void MTextEditWidget::keyPressEvent_Paste()
 
     //粘贴
     m_cmdManager.start("paste");
-	deleteSelected();
+    if (hasSelectedChar())
+    {
+        deleteSelected();
+    }
+    else
+    {
+        removeSelectCover();
+    }
 	setEditCursorPos();
 
 	//在指定位置插入内容
@@ -1271,12 +1361,41 @@ void MTextEditWidget::keyPressEvent_Delete()
 	}
 	else
 	{
-		DmChar* newPreChar = nullptr;
-		DmChar* newPostChar = nullptr;
-		m_pMText->del(m_cursorPreChar, m_cursorPostChar, newPreChar, newPostChar);
-		m_cursorPreChar = newPreChar;
-		m_cursorPostChar = newPostChar;
-//        m_pMText->locateCharIndex(m_cursorPreChar, m_cursorPostChar, m_cursorIdx);
+        removeSelectCover();
+        DmChar* targetChar = m_cursorPostChar;
+        if (!targetChar && m_cursorPreChar)
+        {
+            auto* curLine = static_cast<DmMTextLine*>(m_cursorPreChar->getParent());
+            auto* curPara = curLine ? static_cast<DmMTextParagraph*>(curLine->getParent()) : nullptr;
+            if (curPara)
+            {
+                const int preIdx = curPara->indexOf(m_cursorPreChar);
+                if (preIdx >= 0)
+                {
+                    targetChar = curPara->getChar(preIdx + 1);
+                }
+            }
+        }
+        if (!targetChar)
+        {
+            return;
+        }
+        const int targetIdx = m_pMText->indexOf(targetChar);
+        if (targetIdx < 0)
+        {
+            return;
+        }
+        m_cmdManager.start("delete");
+        MTextEdit_RemoveParasAndCharsCmd* cmd = new MTextEdit_RemoveParasAndCharsCmd(m_pMText, targetIdx, 1);
+        m_cmdManager.addAndExecuteCmd(cmd);
+        DmChar* newPreChar = nullptr;
+        DmChar* newPostChar = nullptr;
+        m_pMText->locateByIndex(targetIdx, newPreChar, newPostChar);
+        auto precharChangeCmd = new EntityChangeCmd<MTextEditWidget,DmChar*,&MTextEditWidget::m_cursorPreChar>(this, newPreChar, m_cursorPreChar);
+        m_cmdManager.addAndExecuteCmd(precharChangeCmd);
+        auto postcharChangeCmd = new EntityChangeCmd<MTextEditWidget,DmChar*,&MTextEditWidget::m_cursorPostChar>(this, newPostChar, m_cursorPostChar);
+        m_cmdManager.addAndExecuteCmd(postcharChangeCmd);
+        m_cmdManager.done();
 	}
 	m_pMText->updateTextPosition();
 	setEditCursorPos();
@@ -1292,6 +1411,7 @@ void MTextEditWidget::keyPressEvent_Backspace()
 	}
 	else
 	{
+        removeSelectCover();
 		DmChar* newPreChar = nullptr;
 		DmChar* newPostChar = nullptr;
         bool postPreCharChanged = false;
@@ -1321,7 +1441,8 @@ void MTextEditWidget::keyPressEvent_Backspace()
             }
             else{
                 // 前一个段落有换行及其他文字
-                newPreChar = preLastLine->charAt(preLastLine->size() - 2);//（换行符不会独立成一行）
+                const int preCount = preLastPara->getCharsCount(true);
+                newPreChar = preCount >= 2 ? preLastPara->getChar(preCount - 2) : nullptr;
                 MTextEdit_RemoveParaCmd* removeParaCmd = new MTextEdit_RemoveParaCmd(m_pMText, m_pMText->size() - 1);
                 m_cmdManager.addAndExecuteCmd(removeParaCmd);
                 MTextEdit_RemoveNewLineCharCmd* removeNewLineCharCmd = new MTextEdit_RemoveNewLineCharCmd(m_pMText, m_pMText->last());
@@ -1357,27 +1478,23 @@ void MTextEditWidget::keyPressEvent_Backspace()
                 {
                     newPostChar = postChar;
                     newPreChar = preChar;
-                    MTextEdit_RemoveParaCmd* removeParaCmd = new MTextEdit_RemoveParaCmd(m_pMText, m_pMText->size() - 2);
+                    MTextEdit_RemoveParaCmd* removeParaCmd = new MTextEdit_RemoveParaCmd(m_pMText, m_pMText->findPara(prePara));
                     m_cmdManager.addAndExecuteCmd(removeParaCmd);
                 }
-                //前一个段落不只有换行，删除本段落，内容合并到前一段落
+                //前一个段落不只有换行，转移当前段落字符到前一段落后删除空段落
                 else
                 {
-                    DmMTextLine* preLastLine = prePara->last();
                     MTextEdit_RemoveNewLineCharCmd* removeNewLineCharCmd = new MTextEdit_RemoveNewLineCharCmd(m_pMText, prePara);
                     m_cmdManager.addAndExecuteCmd(removeNewLineCharCmd);
-                    if (preLastLine->size() == 0)//前一个段落只有换行
+                    const int preRemain = prePara->getCharsCount(true);
+                    newPreChar = preRemain > 0 ? prePara->getChar(preRemain - 1) : nullptr;
+                    const int curCharCount = curPara->getCharsCount(true);
+                    if (curCharCount > 0)
                     {
-                        newPreChar = nullptr;
+                        MTextEdit_MoveCharsCmd* moveCharsCmd = new MTextEdit_MoveCharsCmd(
+                            m_pMText, curPara, 0, curCharCount, prePara, prePara->getCharsCount(true));
+                        m_cmdManager.addAndExecuteCmd(moveCharsCmd);
                     }
-                    else
-                    {
-                        newPreChar = preLastLine->last();
-                    }
-                    std::vector<DmChar*> temp;
-                    curPara->getCharsByRange(0, curPara->getCharsCount(true), temp);
-                    MTextEdit_AddCharsCmd* addCharsCmd = new MTextEdit_AddCharsCmd(m_pMText, prePara, temp, prePara->getCharsCount(true));
-                    m_cmdManager.addAndExecuteCmd(addCharsCmd);
                     MTextEdit_RemoveParaCmd* removeParaCmd = new MTextEdit_RemoveParaCmd(m_pMText, m_pMText->findPara(curPara));
                     m_cmdManager.addAndExecuteCmd(removeParaCmd);
                     newPostChar = postChar;
@@ -1553,17 +1670,10 @@ void MTextEditWidget::setEditCursorPos(const int x, const int y, const bool init
 	// 不是初始化时, 如果光标点位的字符不变，不更新选项
 	else
 	{
-		if (tempPreChar == m_cursorPreChar && tempPostChar == m_cursorPostChar)
-		{
-			setEditCursorPos(false);
-		}
-		else
-		{
-			setEditCursorPos(true);
-		}
+		const bool changed = (tempPreChar != m_cursorPreChar || tempPostChar != m_cursorPostChar);
 		m_cursorPreChar = tempPreChar;
 		m_cursorPostChar = tempPostChar;
-//        m_pMText->locateCharIndex(m_cursorPreChar, m_cursorPostChar, m_cursorIdx);
+		setEditCursorPos(changed);
 	}
 	
 }
@@ -1574,6 +1684,10 @@ void MTextEditWidget::setEditCursorPos(const bool& updateToOption /*= true*/)
 	if (m_cursorPreChar == nullptr && m_cursorPostChar == nullptr)
 	{
 		DmMTextParagraph* lastPara = m_pMText->paraAt(m_pMText->size() - 1);
+		if (!lastPara)
+		{
+			return;
+		}
 		DmVector startPos = lastPara->getStartPosition();
 		double height = m_pContext->getCurCharHeight();
 		m_currentCursorPos = startPos + DmVector(0.0, -1.0) * height /*+ DmVector(1.0, 0.0) * 0.1 * height*/;
@@ -1654,6 +1768,10 @@ void MTextEditWidget::setSelectEnd()
 
 void MTextEditWidget::slotTimerTrigger()
 {
+	if (!m_pMText || !m_pContext || !container)
+	{
+		return;
+	}
 	//删除原来的光标
 	if (m_pCursor)
 	{
@@ -1708,7 +1826,7 @@ void MTextEditWidget::slotTimerTrigger()
 
 void MTextEditWidget::slotFormatChanged()
 {
-    if (!hasSelectedChar())
+    if (!m_pMText || !m_pContext || !hasSelectedChar())
     {
         return;
     }
@@ -1721,11 +1839,19 @@ void MTextEditWidget::slotFormatChanged()
 
 void MTextEditWidget::slotViewChanged()
 {
+	if (!m_pMText || !m_pContext)
+	{
+		return;
+	}
 	updateGeometry();
 }
 
 void MTextEditWidget::slotTextStyleChanged()
 {
+    if (!m_pMText || !m_pContext)
+    {
+        return;
+    }
     int idx;
     m_pMText->locateCharIndex(m_cursorPreChar, m_cursorPostChar, idx);
     DmChar* oldPreChar = m_cursorPreChar;
@@ -1756,6 +1882,10 @@ void MTextEditWidget::slotTextStyleChanged()
 
 void MTextEditWidget::slotJustificationChanged()
 {
+    if (!m_pMText || !m_pContext)
+    {
+        return;
+    }
     m_cmdManager.start("Change text justification");
     MTextEdit_ModifyJustificationCmd* cmd = new MTextEdit_ModifyJustificationCmd(m_pMText, m_pContext->getJustification());
     m_cmdManager.addAndExecuteCmd(cmd);
@@ -1775,6 +1905,10 @@ void MTextEditWidget::slotJustificationChanged()
 
 void MTextEditWidget::slotParaAlignmentChanged()
 {
+	if (!m_pMText || !m_pContext)
+	{
+		return;
+	}
 	// 设置选择段落或当前段落的对齐方式
 	std::vector<DmMTextParagraph*> paras;
 	bool hasSelect = hasSelectedChar();
@@ -1813,11 +1947,19 @@ void MTextEditWidget::slotParaAlignmentChanged()
 
 void MTextEditWidget::slotAddSymbol(const QString& symbol)
 {
+	if (!m_pMText || !m_pContext)
+	{
+		return;
+	}
 	insertTextAtCursor(symbol);
 }
 
 void MTextEditWidget::slotMatch()
 {
+	if (!m_pMText || !m_pContext)
+	{
+		return;
+	}
 	//进入格式刷状态
 	if (m_pContext->getIsMatching())
 	{
@@ -1835,16 +1977,28 @@ void MTextEditWidget::slotMatch()
 
 void MTextEditWidget::slotUndo()
 {
+    if (!m_pMText || !m_pContext)
+    {
+        return;
+    }
     keyPressEvent_Undo();
 }
 
 void MTextEditWidget::slotRedo()
 {
+    if (!m_pMText || !m_pContext)
+    {
+        return;
+    }
     keyPressEvent_Redo();
 }
 
 void MTextEditWidget::slotCmdChanged()
 {
+    if (!m_pContext)
+    {
+        return;
+    }
     bool hasUndo=false;
     bool hasRedo=false;
     m_cmdManager.getCmdData(hasUndo, hasRedo);

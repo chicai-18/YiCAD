@@ -84,10 +84,14 @@ public:
     void setEditing() { setStatus(Editing); }
     bool isEditing() const { return status() == Editing; }
 
-    /// @brief 编辑时用系统箭头光标（十字光标由命令关掉）
+    /// @brief 编辑时保持直接设置的系统箭头光标（返回 nullopt 避免仲裁覆盖），拉框时用十字光标
     std::optional<DM::CursorType> getCursor() const override
     {
-        return status() == Editing ? DM::ArrowCursor : DM::CadCursor;
+        if (status() == Editing)
+        {
+            return std::nullopt;
+        }
+        return DM::CadCursor;
     }
 
 protected:
@@ -112,9 +116,14 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        if (status() == DrawingBoundingBox && m_first.valid)
+        if (status() != DrawingBoundingBox)
         {
-            m_command.previewBox(m_first, snapper()->snapPoint(e));
+            return;
+        }
+        const DmVector mouse = snapper()->snapPoint(e);
+        if (m_first.valid)
+        {
+            m_command.previewBox(m_first, mouse);
         }
     }
 
@@ -369,6 +378,8 @@ void DrawMTextCommand::commit()
             DmTransaction t(tr("Create MText").toStdString(), document());
             t.start();
             m_pEditingText->updateContent();
+            // 先解除编辑框和选项条对 m_pEditingText 的绑定，再调用 update() 重建段落
+            freeUI();
             m_pEditingText->update();
             document()->activeSpace()->add(m_pEditingText);
             t.commit();
@@ -380,8 +391,10 @@ void DrawMTextCommand::commit()
             DmTransaction t(tr("Modify MText").toStdString(), document());
             t.start();
             m_pEditingText->updateContent();
+            const MTextData editedData = m_pEditingText->getData();
+            freeUI();
             t.modify(m_pOriginText);
-            m_pOriginText->setData(m_pEditingText->getData());
+            m_pOriginText->setData(editedData);
             if (selection())
             {
                 selection()->remove(m_pOriginText);
@@ -394,11 +407,16 @@ void DrawMTextCommand::commit()
     }
     else
     {
+        freeUI();
         // 文字为空：修改时删除原文字，新建时什么也不做
         if (m_isModify)
         {
             DmTransaction t(tr("Delete MText").toStdString(), document());
             t.start();
+            if (selection())
+            {
+                selection()->remove(m_pOriginText);
+            }
             document()->activeSpace()->remove(m_pOriginText);
             t.commit();
         }
@@ -411,13 +429,7 @@ void DrawMTextCommand::commit()
 
 void DrawMTextCommand::cancel()
 {
-    if (m_isModify && m_pOriginText)
-    {
-        if (HiddenSet* hiddenSet = hidden())
-        {
-            hiddenSet->remove(m_pOriginText);
-        }
-    }
+    freeUI();
     delete m_pEditingText;
     m_pEditingText = nullptr;
     m_done = true;
@@ -486,12 +498,17 @@ void DrawMTextCommand::freeUI()
     const bool hadUi = m_pEditWidget || m_pOptionBack;
     if (m_pEditWidget)
     {
-        // 编辑框设了 WA_DeleteOnClose，关闭即释放（直接删除不行）
+        // 先解除绑定与内部命令栈，再关闭（WA_DeleteOnClose 会在事件循环中释放）
+        m_pEditWidget->detach();
         m_pEditWidget->close();
         m_pEditWidget.clear();
     }
     if (m_pOptionBack)
     {
+        if (auto* options = m_pOptionBack->findChild<UIMTextOptions*>())
+        {
+            options->detach();
+        }
         m_pOptionBack->close();
         m_pOptionBack->deleteLater();
         m_pOptionBack.clear();

@@ -126,8 +126,7 @@ ViewToolResult BasePlaceTool::mouseMoveEvent(QMouseEvent* e)
 
 ViewToolResult BasePlaceTool::mouseDoubleClickEvent(QMouseEvent* e)
 {
-    onMouseDoubleClick(e);
-    return ViewToolResult::Handled;
+    return onMouseDoubleClick(e);
 }
 
 ViewToolResult BasePlaceTool::keyPressEvent(QKeyEvent* e)

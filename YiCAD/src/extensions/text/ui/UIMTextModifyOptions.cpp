@@ -37,6 +37,11 @@ void UIMTextModifyOptions::setCommand(ModifyMTextCommand* c)
 	init();
 }
 
+void UIMTextModifyOptions::detachCommand()
+{
+	command = nullptr;
+}
+
 void UIMTextModifyOptions::init()
 {
 	// 文字样式
@@ -76,7 +81,7 @@ void UIMTextModifyOptions::languageChange()
 
 void UIMTextModifyOptions::slotEditLineEditingFinished()
 {
-	if (!m_isDlgShow)
+	if (!m_isDlgShow || !command)
 	{
 		return;
 	}
@@ -117,7 +122,7 @@ void UIMTextModifyOptions::slotEditLineEditingFinished()
 
 void UIMTextModifyOptions::slotStyleChanged()
 {
-	if (!m_isDlgShow)
+	if (!m_isDlgShow || !command)
 	{
 		return;
 	}

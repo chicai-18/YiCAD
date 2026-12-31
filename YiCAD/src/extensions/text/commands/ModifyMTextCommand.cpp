@@ -71,7 +71,12 @@ protected:
 
     void onMouseRelease(QMouseEvent*) override { m_command.deselectAndFinish(); }
 
-    void onMouseDoubleClick(QMouseEvent*) override { m_command.deselectAndFinish(); }
+    /// @brief 取消选中并结束本命令，随后放行双击事件给选择层启动就地编辑
+    ViewToolResult onMouseDoubleClick(QMouseEvent*) override
+    {
+        m_command.deselectAndFinish();
+        return ViewToolResult::NotHandled;
+    }
 
     void onFinish() override { m_command.closePanel(); }
 
@@ -105,8 +110,8 @@ bool ModifyMTextCommand::onStarted()
     }
     m_optionBack = new QWidget(canvas->window());
     m_optionBack->setObjectName("mTextModifyOptionBackWidget");
-    auto* options = new UIMTextModifyOptions(m_optionBack);
-    options->setCommand(this);
+    m_options = new UIMTextModifyOptions(m_optionBack);
+    m_options->setCommand(this);
     m_optionBack->setGeometry(OPTION_PANEL_X, OPTION_PANEL_Y, OPTION_PANEL_WIDTH, OPTION_PANEL_HEIGHT);
     m_optionBack->show();
     return true;
@@ -125,6 +130,11 @@ void ModifyMTextCommand::deselectAndFinish()
 
 void ModifyMTextCommand::closePanel()
 {
+    if (m_options)
+    {
+        m_options->detachCommand();
+        m_options.clear();
+    }
     if (m_optionBack)
     {
         m_optionBack->close();

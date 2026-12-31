@@ -100,6 +100,43 @@ protected:
     int m_iRemoveCount;                     ///< 删除字符数
 };
 
+/// @brief 在两个段落之间转移字符所有权（字符始终归属于唯一段落，本命令不释放字符）
+class MTextEdit_MoveCharsCmd : public ICmd
+{
+public:
+    /// @brief 构造跨段落字符转移命令
+    /// @param mtext 多行文字对象
+    /// @param srcPara 源段落
+    /// @param srcIdx 源段落内的起始字符索引
+    /// @param count 待转移字符数
+    /// @param dstPara 目标段落
+    /// @param dstIdx 目标段落内的插入字符索引
+    MTextEdit_MoveCharsCmd(DmMText* mtext, DmMTextParagraph* srcPara, int srcIdx, int count,
+                           DmMTextParagraph* dstPara, int dstIdx)
+        : m_pMText(mtext)
+        , m_srcPara(srcPara)
+        , m_dstPara(dstPara)
+        , m_srcIdx(srcIdx)
+        , m_dstIdx(dstIdx)
+        , m_count(count)
+    {
+    }
+
+    void execute() override;
+    void undo() override;
+    void redo() override;
+    void clear() override;
+
+protected:
+    DmMText* m_pMText = nullptr;            ///< 多行文字对象
+    DmMTextParagraph* m_srcPara = nullptr;  ///< 源段落
+    DmMTextParagraph* m_dstPara = nullptr;  ///< 目标段落
+    int m_srcIdx = 0;                       ///< 源段落起始索引
+    int m_dstIdx = 0;                       ///< 目标段落插入索引
+    int m_count = 0;                        ///< 请求转移字符数
+    int m_movedCount = 0;                   ///< 实际转移字符数
+};
+
 /// @brief 删除指定个数的字符，如果整个段落文字都删除了，删除该段落
 class MTextEdit_RemoveParasAndCharsCmd : public ICmd
 {

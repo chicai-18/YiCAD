@@ -37,6 +37,7 @@ class DmDocument;
 class DmMText;
 class DmTextStyle;
 class QWidget;
+class UIMTextModifyOptions;
 
 /// @brief 多行文字属性面板命令；交互由 ModifyMTextTool 驱动
 class ModifyMTextCommand : public PlaceCommand
@@ -84,8 +85,9 @@ private:
     /// @brief 文字内容为空时按属性重新生成内容（原 updateContentIfEmpty）
     static void updateContentIfEmpty(DmMText* text);
 
-    DmMText* m_pMText = nullptr;      ///< 要修改的多行文字
-    QPointer<QWidget> m_optionBack;   ///< 属性面板的底板
+    DmMText* m_pMText = nullptr;                      ///< 要修改的多行文字
+    QPointer<QWidget> m_optionBack;                   ///< 属性面板的底板
+    QPointer<UIMTextModifyOptions> m_options;         ///< 属性面板控件
 };
 
 #endif  // MODIFYMTEXTCOMMAND_H

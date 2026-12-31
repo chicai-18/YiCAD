@@ -230,6 +230,7 @@ int DmMTextParagraph::indexOf(const DmChar* c) const
             }
         }
     }
+    return -1;
 }
 
 void DmMTextParagraph::insertChars(int index, const std::vector<DmChar*>& charsToInsert)
@@ -387,7 +388,7 @@ void DmMTextParagraph::removeChars(int index, int count, std::vector<DmChar*>& o
     }
     if (endLineIdx == -1)
     {
-        endLineIdx = i;
+        endLineIdx = static_cast<int>(lines.size()) - 1;
     }
 
     // 删除空行。如果仅剩空行，保留
@@ -402,7 +403,7 @@ void DmMTextParagraph::removeChars(int index, int count, std::vector<DmChar*>& o
     if (indices.size() == lines.size())
     {
         // 留下最后的空行
-        for (int k = indices.size() - 2; k >= 0; k--)
+        for (int k = static_cast<int>(indices.size()) - 2; k >= 0; k--)
         {
             int idx = indices.at(k);
             delete lines.at(idx);
@@ -414,14 +415,11 @@ void DmMTextParagraph::removeChars(int index, int count, std::vector<DmChar*>& o
     }
     else
     {
-        for (int k = indices.size() - 1; k >= 0; k--)
+        for (int k = static_cast<int>(indices.size()) - 1; k >= 0; k--)
         {
             int idx = indices.at(k);
             delete lines.at(idx);
-        }
-        if ((int)indices.size() > 0)
-        {
-            lines.erase(lines.begin() + indices.front(), lines.begin() + indices.back() + 1);
+            lines.erase(lines.begin() + idx);
         }
     }
 }
@@ -703,13 +701,17 @@ void DmMTextParagraph::clearWithoutDelChars()
 
 bool DmMTextParagraph::appendLineFeed(DmChar* newLineChar)
 {
-    // 已经有换行符，不能再添加
-    if (hasLineFeed())
+    // 已经有换行符或参数为空，不能再添加
+    if (!newLineChar || hasLineFeed())
     {
         return false;
     }
 
     DmMTextLine* lastLine = lineAt(size() - 1);
+    if (!lastLine)
+    {
+        return false;
+    }
     newLineChar->setParent(lastLine);
     newLineChar->setPosition(lastLine->getLeftTop() + DmVector(lastLine->getWidth(), -lastLine->getHeight()));
     lastLine->addChar(newLineChar);
@@ -728,11 +730,16 @@ bool DmMTextParagraph::removeLineFeed(DmChar*& removedNewLineChar)
     removedNewLineChar->setParent(nullptr);
     std::vector<DmChar*> nouse;
     lastLine->removeChars(lastLine->size() - 1, 1, nouse);
+    return true;
 }
 
 bool DmMTextParagraph::hasLineFeed() const
 {
     DmMTextLine* lastLine = lineAt(size() - 1);
+    if (!lastLine)
+    {
+        return false;
+    }
 
     DmChar* lastChar = lastLine->getLastChar(true);
     if (lastChar != nullptr && lastChar->isNewLine())
