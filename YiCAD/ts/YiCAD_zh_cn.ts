@@ -2,6 +2,14 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="zh_CN">
 <context>
+    <name>EditTool</name>
+    <message>
+        <location filename="../src/application/EditTool.cpp" line="268"/>
+        <source>move ref</source>
+        <translation>移动引用点</translation>
+    </message>
+</context>
+<context>
     <name>GuiDocumentView</name>
     <message>
         <location filename="../src/render/view/GuiDocumentView.cpp" line="1045"/>
@@ -496,36 +504,6 @@
         <translation>正交</translation>
     </message>
     <message>
-        <location filename="../src/model/edit/Modification.cpp" line="79"/>
-        <source>Delete Entities</source>
-        <translation>删除实体</translation>
-    </message>
-    <message>
-        <location filename="../src/model/edit/Modification.cpp" line="399"/>
-        <source>Move</source>
-        <translation>移动</translation>
-    </message>
-    <message>
-        <location filename="../src/model/edit/Modification.cpp" line="443"/>
-        <source>Trim</source>
-        <translation>修剪</translation>
-    </message>
-    <message>
-        <location filename="../src/model/edit/Modification.cpp" line="682"/>
-        <source>cut entity</source>
-        <translation>单点打断</translation>
-    </message>
-    <message>
-        <location filename="../src/model/edit/Modification.cpp" line="767"/>
-        <source>cut entity 2P</source>
-        <translation>2点打断</translation>
-    </message>
-    <message>
-        <location filename="../src/model/edit/Modification.cpp" line="1237"/>
-        <source>move ref</source>
-        <translation>移动引用点</translation>
-    </message>
-    <message>
         <location filename="../src/shell/ApplicationWindow.cpp" line="1359"/>
         <source>on all</source>
         <translation>显示所有图层</translation>
@@ -650,11 +628,6 @@
         <location filename="../src/shell/ApplicationWindow.cpp" line="1780"/>
         <source>Redo</source>
         <translation>重做</translation>
-    </message>
-    <message>
-        <location filename="../src/model/edit/Modification.cpp" line="109"/>
-        <source>Cut</source>
-        <translation>剪切</translation>
     </message>
     <message>
         <source>View</source>
@@ -908,67 +881,67 @@ Please update the graphics driver.</source>
         <translation>提示</translation>
     </message>
     <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="225"/>
+        <location filename="../src/model/entity/text/DmFontList.cpp" line="264"/>
         <source>Bold Italic</source>
         <translation>粗斜体</translation>
     </message>
     <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="229"/>
+        <location filename="../src/model/entity/text/DmFontList.cpp" line="268"/>
         <source>Bold</source>
         <translation>粗体</translation>
     </message>
     <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="233"/>
+        <location filename="../src/model/entity/text/DmFontList.cpp" line="272"/>
         <source>Italic</source>
         <translation>斜体</translation>
     </message>
     <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="237"/>
+        <location filename="../src/model/entity/text/DmFontList.cpp" line="276"/>
         <source>Regular</source>
         <translation>常规</translation>
     </message>
     <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="376"/>
+        <location filename="../src/model/entity/text/DmFontList.cpp" line="415"/>
         <source>SimSun</source>
         <translation>宋体</translation>
     </message>
     <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="377"/>
+        <location filename="../src/model/entity/text/DmFontList.cpp" line="416"/>
         <source>NSimSun</source>
         <translation>新宋体</translation>
     </message>
     <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="378"/>
+        <location filename="../src/model/entity/text/DmFontList.cpp" line="417"/>
         <source>Microsoft YaHei</source>
         <translation>微软雅黑</translation>
     </message>
     <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="379"/>
+        <location filename="../src/model/entity/text/DmFontList.cpp" line="418"/>
         <source>Microsoft YaHei UI</source>
         <translation>微软雅黑</translation>
     </message>
     <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="380"/>
+        <location filename="../src/model/entity/text/DmFontList.cpp" line="419"/>
         <source>Microsoft YaHei Light</source>
         <translation>微软雅黑 Light</translation>
     </message>
     <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="381"/>
+        <location filename="../src/model/entity/text/DmFontList.cpp" line="420"/>
         <source>KaiTi</source>
         <translation>楷体</translation>
     </message>
     <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="382"/>
+        <location filename="../src/model/entity/text/DmFontList.cpp" line="421"/>
         <source>FangSong</source>
         <translation>仿宋</translation>
     </message>
     <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="383"/>
+        <location filename="../src/model/entity/text/DmFontList.cpp" line="422"/>
         <source>DengXian</source>
         <translation>等线</translation>
     </message>
     <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="384"/>
+        <location filename="../src/model/entity/text/DmFontList.cpp" line="423"/>
         <source>SimHei</source>
         <translation>黑体</translation>
     </message>

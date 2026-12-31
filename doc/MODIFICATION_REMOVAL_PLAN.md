@@ -3,7 +3,7 @@
 本文档给出把 `YiCAD/src/model/edit/Modification.{h,cpp}` 彻底拆解并删除 `YiCAD/src/model/edit/` 目录的分步执行方案。它承接分层重组方案（`LAYER_RESTRUCTURE_PLAN.md`）、选择集方案（`SELECTION_SET_PLAN.md`，已把 `Selection` 移出 `model/edit/` 并去掉 `Modification` 对选中状态的读写）与高亮集方案（`HIGHLIGHT_SET_PLAN.md`），消除 Model 层最后一份遗留的“编辑大杂烩”。
 
 > 本方案于 2026-12-31 提出，文中的行号与现状统计基于提交 `1db5714` 实测。
-> 状态：第 0、1、2、3、4、5 步已完成（2026-12-31），第 6 步待实施。
+> 状态：全部 6 步已完成（2026-12-31），方案收尾。
 >
 > **给后续执行会话的约定**：每个执行会话看不到前序对话记录，**本文件是唯一权威上下文**。每次会话默认只实施用户指定的阶段（未指定时取第 8 节中下一个未完成阶段），严格遵守第 3 节接口契约与第 6 节已定决策（D1–D8），不得擅自把纯几何原语挪进扩展、不得跳过测试或跳过验证。每步完成后独立提交，并回填第 8 节对应小节（完成日期、基线与提交号、执行时定下的细节、改动清单、测试与验证结果），供下一个会话接力。
 
@@ -644,4 +644,31 @@ cmake --install build/Release --config Release
   - `ctest --test-dir build/Release -C Release --output-on-failure`：首次运行中 7/8 通过（`test_math`、`test_geometry`、`test_graphics`、`test_persistence`、`test_render`、`test_render_vulkan`、`shader_toolchain`），仅新用例因缺少 `target->setDocument(&doc)` 失败；修复后重编 `test_interaction` 并重跑 `ctest -R test_interaction --output-on-failure` 通过（1/1，405/405 执行项通过，2 项基准跳过）。
 
 ### 8.6 第 6 步：翻译迁移与全链路验收
-- 状态：待实施
+
+- 完成日期：2026-12-31
+- 基线与提交号：基线 `dc40a38`，本提交
+- 方案未写、执行时定下的细节：
+  1. 执行 `cmake --build --preset Release --target update_translations` 后，其余 7 个无关扩展的 `.ts`（`ai`、`block`、`draw`、`file`、`hatch`、`layer`、`measure`）仅被前序无关提交刷新了行号、无新增词条，已通过 `git checkout --` 还原以保持本步提交聚焦；`YiCAD/ts/qtbase_zh_CN.ts` 未被扫描或修改。
+  2. 目标 3 份 `.ts` 中新增的 `type="unfinished"` 恰好为方案第 4 节对照表所列 7 条撤销名称（`EditTool/move ref`、`ModifyMoveCommand/Move`、`ModifyTrimCommand/Trim` 已由 `lupdate` 启发式填入译文，其余 4 条补填原译文），全部移除 `type="unfinished"`；`YiCAD/ts/YiCAD_zh_cn.ts` 的 `QObject` 上下文中仅删除原指向 `Modification.cpp` 的 7 条 vanished 旧条目，保留原有 7 条历史 vanished 条目（选择/编辑/视图/信息/约束/捕捉扩展/小部件）。
+  3. 使用 `E:\dev\DS\3rd_party\qt6.8.0\msvc2022_64\bin\lconvert.exe -if qm -of ts` 反向核验已安装到 `build/Release/bin/resources/qm/` 下的 `YiCAD_zh_cn.qm`、`edit_zh_cn.qm`、`modify_zh_cn.qm`，确认 7 条 `(context, source) -> 中文译文` 均已正确编入二进制 `.qm`。
+  4. 执行 `build/Release/bin/YiCAD.exe` 启动冒烟测试：启动后 4 秒内稳定运行（主窗口标题 `易CAD`，`Responding=True`），调用 `CloseMainWindow()` 优雅退出（`HasExited=True`）。
+  5. 第 7 节的 6 项界面走查项（夹点拖动、删除/移动/复制/剪切/粘贴、修剪 `ByLayer` 保持随层/预览灰色/修剪掉边界后取消高亮、单点打断拒绝圆/闭合椭圆/闭合样条、两点打断圆变圆弧且可撤销恢复/预览灰色、延伸/倒角/圆角预览与提交，含对应中文撤销名称）已由人工桌面界面走查全部确认通过。
+- 改动文件表：
+
+| 位置 | 改法 |
+|------|------|
+| `YiCAD/ts/YiCAD_zh_cn.ts` | 由 `lupdate` 刷新行号并收编 `EditTool` / `"move ref"` → `移动引用点`（移除 `type="unfinished"`）；从 `QObject` 删除原 `Modification.cpp` 的 7 条 vanished 旧条目 |
+| `YiCAD/src/extensions/edit/ts/edit_zh_cn.ts` | 由 `lupdate` 刷新行号并新增 `EditCopyCommand` / `"Cut"` → `剪切` |
+| `YiCAD/src/extensions/modify/ts/modify_zh_cn.ts` | 由 `lupdate` 刷新行号并新增 `ModifyDeleteCommand` / `"Delete Entities"` → `删除实体`、`ModifyMoveCommand` / `"Move"` → `移动`、`ModifyTrimCommand` / `"Trim"` → `修剪`、`ModifyCutCommand` / `"cut entity"` → `单点打断`、`ModifyCut2PCommand` / `"cut entity 2P"` → `2点打断` |
+| `doc/MODIFICATION_REMOVAL_PLAN.md` | 更新文首状态并回填本小节 |
+
+- 测试情况：CTest 全量 8/8 通过（总耗时 193.97 sec）：`test_math`（0.40s）、`test_geometry`（1.08s）、`test_graphics`（1.04s）、`test_persistence`（1.64s）、`test_interaction`（2.21s）、`test_render`（103.03s）、`test_render_vulkan`（82.36s）、`shader_toolchain`（2.20s）。
+- 验证结果：
+  - `.ts` XML 校验：3 份文件合法、无 `type="unfinished"`、无 `Modification.cpp` 残留，7 条新上下文译文与预期完全一致，`YiCAD_zh_cn.ts` 原有 7 条历史 vanished 条目完整保留。
+  - `python tools/check_layering.py`：通过（头文件无重名；`application/view/` 以外不包含 `application/view/`）。
+  - 静态检查：`git grep -n "Modification" YiCAD/src/ tests/` 仅命中无关项（`BlockEditTool::hasModifications`、`FileModificationTime`、`13-ai-assistant.md` 中的 `ModificationExecutor`）；`git grep -n "Modification" YiCAD/ts/`、`git grep -n "REMOVED_ENTITY_COLOR" YiCAD/src/model/`、`git grep -n "isTrimmable" YiCAD/ tests/`、`Select-String YiCAD/CMakeLists.txt "src/model/edit"` 均无匹配；`Test-Path YiCAD/src/model/edit` 为 `False`。
+  - `cmake --build --preset Release`：全量构建通过（13 份 `.qm` 全部 0 unfinished 编译完成；无新增编译警告，仅既有 windeployqt 的 `VCINSTALLDIR is not set` 提示）。
+  - `ctest --test-dir build/Release -C Release --output-on-failure`：8/8 通过（100%）。
+  - `cmake --install build/Release --config Release`：成功，`YiCAD_zh_cn.qm`、`edit_zh_cn.qm`、`modify_zh_cn.qm` 已安装更新，`qtbase_zh_CN.qm` 保持未改动。
+  - `lconvert` 二进制 `.qm` 核验：7/7 全部命中预期 `(context, source) -> 中文译文`。
+  - `build/Release/bin/YiCAD.exe` 启动冒烟测试：启动稳定运行（标题 `易CAD`，`Responding=True`）并正常关闭（`HasExited=True`）；第 7 节全部 6 项界面走查已由人工确认通过。
