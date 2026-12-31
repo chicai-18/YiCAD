@@ -25,15 +25,20 @@
 #ifndef ICOMMANDHOST_H
 #define ICOMMANDHOST_H
 
+#include <memory>
+
 #include "ISnapService.h"
 
 class DmDocument;
 class ExclusiveCommandBus;
+class GuiCommandEvent;
 class HiddenSet;
 class HighlightSet;
 class IDocumentView;
+class IExclusiveCommand;
 class SelectionSet;
 class ViewToolControl;
+enum class InstantInterrupt;
 
 /// @brief 命令的宿主
 class ICommandHost
@@ -61,6 +66,21 @@ public:
     virtual void beginSelectionPhase(const EntityTypeList& entityTypes) = 0;
     /// @brief 选择层退出选择阶段
     virtual void endSelectionPhase() = 0;
+
+    /// @brief 在本视图命令总线上启动交互命令（先请当前命令让位，被否决时返回 false）
+    virtual bool startCommand(std::unique_ptr<IExclusiveCommand> command) = 0;
+
+    /// @brief 即时命令执行前按打断策略处理本视图活动命令与编辑模式
+    virtual bool prepareInstantCommand(InstantInterrupt interrupt) = 0;
+
+    /// @brief 将命令行输入投递给当前活动命令或编辑模式
+    virtual void commandEvent(GuiCommandEvent* e) = 0;
+
+    /// @brief 相当于右键/回退，交给活动命令或编辑模式
+    virtual void back() = 0;
+
+    /// @brief 结束本视图全部活动命令与编辑模式并复位空闲工具；被否决时返回 false
+    virtual bool killAllActions() = 0;
 };
 
 #endif // ICOMMANDHOST_H

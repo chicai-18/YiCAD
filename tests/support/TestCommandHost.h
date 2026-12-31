@@ -8,15 +8,24 @@
 #ifndef YICAD_TEST_TEST_COMMAND_HOST_H
 #define YICAD_TEST_TEST_COMMAND_HOST_H
 
+#include <memory>
+#include <utility>
+
+#include <QMouseEvent>
 #include <QObject>
 
+#include "CommandRegistry.h"
 #include "DmDocument.h"
 #include "EditTool.h"
 #include "ExclusiveCommandBus.h"
+#include "GuiCommandEvent.h"
+#include "GuiCoordinateInput.h"
 #include "HiddenSet.h"
 #include "HighlightSet.h"
+#include "HostUiService.h"
 #include "ICommandHost.h"
 #include "IDocumentView.h"
+#include "IExclusiveCommand.h"
 #include "SelectTool.h"
 #include "SelectionSet.h"
 #include "ViewToolControl.h"
@@ -68,7 +77,104 @@ public:
     }
     void endSelectionPhase() override { m_selectTool.endSelectionPhase(); }
 
+    bool startCommand(std::unique_ptr<IExclusiveCommand> command) override
+    {
+        return m_bus && m_bus->start(std::move(command));
+    }
+
+    bool prepareInstantCommand(InstantInterrupt interrupt) override
+    {
+        switch (interrupt)
+        {
+        case InstantInterrupt::KeepAll:
+            return true;
+
+        case InstantInterrupt::EndAll:
+            if (m_bus && !m_bus->endAll(CommandEndReason::Replaced))
+            {
+                return false;
+            }
+            resetIdleTools();
+            return true;
+
+        case InstantInterrupt::EndUninterruptible:
+            if (m_bus && !m_bus->isInCallback() && m_bus->activeCommand() &&
+                m_bus->activeCommand()->isUninterruptible() &&
+                !m_bus->endCommand(CommandEndReason::Replaced))
+            {
+                return false;
+            }
+            break;
+        }
+        return true;
+    }
+
+    void commandEvent(GuiCommandEvent* e) override
+    {
+        if (!hasBusinessOnBus() || !e || e->isAccepted())
+        {
+            return;
+        }
+
+        ExclusiveCommandBus::DispatchScope scope(m_bus);
+        const GuiCoordinateInput input = GuiCoordinateInput::parse(e->getCommand(), m_view.getRelativeZero());
+        switch (input.status)
+        {
+        case GuiCoordinateInput::Status::Ok:
+            m_control.coordinateEvent(input.position);
+            e->accept();
+            break;
+        case GuiCoordinateInput::Status::SyntaxError:
+            if (HOSTUISERVICE)
+            {
+                HOSTUISERVICE->commandMessage(QStringLiteral("Expression Syntax Error"));
+            }
+            e->accept();
+            break;
+        case GuiCoordinateInput::Status::NotCoordinate:
+            m_control.commandEvent(e);
+            break;
+        }
+    }
+
+    void back() override
+    {
+        if (!hasBusinessOnBus())
+        {
+            return;
+        }
+        QMouseEvent e(QEvent::MouseButtonRelease, QPointF(0, 0), QPointF(0, 0),
+                      Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+        ExclusiveCommandBus::DispatchScope scope(m_bus);
+        m_control.mouseReleaseEvent(&e);
+    }
+
+    bool killAllActions() override
+    {
+        if (m_bus && !m_bus->endAll(CommandEndReason::Cancelled))
+        {
+            return false;
+        }
+        resetIdleTools();
+        return true;
+    }
+
 private:
+    /// @brief 命令总线上是否有活动命令或编辑模式
+    bool hasBusinessOnBus() const
+    {
+        return m_bus && (m_bus->hasActiveCommand() || m_bus->editMode());
+    }
+
+    /// @brief 结束全部命令后复位夹点编辑工具与选择层（与 UIView::resetIdleTools() 相同）
+    void resetIdleTools()
+    {
+        if (m_editTool)
+        {
+            m_editTool->cancel();
+        }
+        m_selectTool.init();
+    }
     /// @brief 同 UIView::onCommandStarting()
     void onCommandStarting()
     {

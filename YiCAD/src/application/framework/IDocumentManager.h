@@ -34,6 +34,7 @@
 
 class DmDocument;
 class GuiDocumentView;
+class ICommandHost;
 class SelectionSet;
 
 /// @brief 宿主管理的打开图纸，见文件说明
@@ -47,6 +48,16 @@ public:
 
     /// @brief 当前活动文档的视图；无打开文档时为 nullptr
     virtual GuiDocumentView* currentDocumentView() const = 0;
+
+    /// @brief 当前活动视图的命令宿主；无打开文档或视图不支持交互时为 nullptr
+    virtual ICommandHost* currentCommandHost() const { return nullptr; }
+
+    /// @brief 指定视图对应的命令宿主；为空或不支持交互时返回 nullptr
+    /// @param view 文档视图
+    virtual ICommandHost* commandHost(const GuiDocumentView* view) const { return nullptr; }
+
+    /// @brief 当前活动文档的选择集（便捷查询）；无打开文档时返回 nullptr
+    SelectionSet* currentSelection() const { return selection(currentDocument()); }
 
     /// @brief 全部打开的文档，按标签页顺序
     virtual std::vector<DmDocument*> documents() const = 0;

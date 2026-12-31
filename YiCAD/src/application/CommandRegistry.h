@@ -42,18 +42,21 @@
 #ifndef COMMANDREGISTRY_H
 #define COMMANDREGISTRY_H
 
+#include "CommandArgs.h"
 #include "Datamodel.h"
 #include "DmVector.h"
 
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 
 #include <QString>
 #include <QStringList>
 
 class DmDocument;
 class DmEntity;
+class ICommandHost;
 class IDocumentView;
 class IExclusiveCommand;
 class SelectionSet;
@@ -76,6 +79,8 @@ struct CommandContext
     QObject* sender = nullptr;
     DmEntity* entity = nullptr;
     DmVector point{false};
+    CommandArgs args;
+    ICommandHost* host = nullptr;
 };
 
 /// @brief 交互命令工厂：构造一个新的命令实例；返回空表示本次不启动
@@ -117,6 +122,30 @@ enum class CommandKind
 using ExclusiveCommandOptionsFactory =
     std::function<QWidget*(QWidget* parent, IExclusiveCommand* command, bool update)>;
 
+/// @brief 命令执行所需的作用域前置条件
+enum class CommandScope
+{
+    Application, ///< 无需打开文档即可执行（如新建、打开、捕捉/约束开关、系统设置）
+    Document,    ///< 需要当前有活动文档（如保存、撤销/重做、图层操作、网格开关）
+    View         ///< 需要当前有活动交互视图（如全部交互命令、edit.kill_all、缩放）
+};
+
+/// @brief 交互命令启动前的打断策略
+enum class ExclusiveInterrupt
+{
+    ReplaceActive, ///< 默认：仅由命令总线替换当前活动命令，不影响编辑模式
+    EndAll         ///< 启动前先经 prepareInstantCommand(EndAll) 结束活动命令与编辑模式
+};
+
+/// @brief 查询命令可用性与勾选状态所需的只读上下文
+struct CommandQueryContext
+{
+    DmDocument* document = nullptr;
+    IDocumentView* view = nullptr;
+    SelectionSet* selection = nullptr;
+    ICommandHost* host = nullptr;
+};
+
 /// @brief 命令的附加信息。
 struct CommandInfo
 {
@@ -131,6 +160,16 @@ struct CommandInfo
     int commandOptionsHeight = 23;
     /// @brief 即时命令执行前如何处理正在运行的命令；只对即时命令有效。
     InstantInterrupt instantInterrupt = InstantInterrupt::EndUninterruptible;
+    /// @brief 命令所需作用域；未指定时交互命令默认 View，即时命令默认 Application。
+    std::optional<CommandScope> scope;
+    /// @brief 交互命令启动前的打断策略；只对交互命令有效。
+    ExclusiveInterrupt exclusiveInterrupt = ExclusiveInterrupt::ReplaceActive;
+    /// @brief 额外可用性判定（作用域检查通过后调用）；为空时仅按作用域判定。
+    std::function<bool(const CommandQueryContext&)> canExecute;
+    /// @brief 切换型命令的勾选状态查询；为空或返回 std::nullopt 表示非切换型命令。
+    std::function<std::optional<bool>(const CommandQueryContext&)> isChecked;
+    /// @brief 执行成功后是否记入最近命令历史（供重复执行）。
+    bool recordInHistory = true;
 };
 
 /// @brief 命令注册表，以字符串 ID 为键。
@@ -204,6 +243,24 @@ public:
 
     /// @brief 即时命令执行前如何处理正在运行的命令；未注册时返回默认值。
     InstantInterrupt instantInterrupt(const QString& id) const;
+
+    /// @brief 命令的有效作用域；未指定时交互命令默认 View，即时命令或未注册默认 Application。
+    CommandScope scope(const QString& id) const;
+
+    /// @brief 交互命令启动前的打断策略；未注册时返回默认 ReplaceActive。
+    ExclusiveInterrupt exclusiveInterrupt(const QString& id) const;
+
+    /// @brief 在给定查询上下文下命令是否可执行；未注册或不满足作用域/自定义条件时返回 false。
+    bool canExecute(const QString& id, const CommandQueryContext& qctx) const;
+
+    /// @brief 在给定查询上下文下命令的勾选状态；未注册或非切换型命令时返回 std::nullopt。
+    std::optional<bool> isChecked(const QString& id, const CommandQueryContext& qctx) const;
+
+    /// @brief 命令执行成功后是否记入最近命令历史；未注册时返回 false。
+    bool recordInHistory(const QString& id) const;
+
+    /// @brief 全部已注册命令的 ID 列表。
+    QStringList allCommandIds() const;
 
     /// @brief 按字符串 ID 构造交互命令，并把 id 记到命令上；未注册、不是交互
     /// 命令或工厂返回空时返回空。

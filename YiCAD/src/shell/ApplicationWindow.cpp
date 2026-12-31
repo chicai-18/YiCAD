@@ -88,6 +88,7 @@
 
 #include "MDIWindow.h"
 #include "GuiDocumentView.h"
+#include "UIView.h"
 #include "DmSettings.h"
 #include "DmDocument.h"
 #include "DmLayer.h"
@@ -183,6 +184,34 @@ public:
     {
         MDIWindow* window = currentWindow();
         return window ? window->getDocumentView() : nullptr;
+    }
+
+    ICommandHost* currentCommandHost() const override
+    {
+        return qobject_cast<UIView*>(currentDocumentView());
+    }
+
+    ICommandHost* commandHost(const GuiDocumentView* view) const override
+    {
+        if (!view)
+        {
+            return nullptr;
+        }
+        if (GuiDocumentView* current = currentDocumentView(); current == view)
+        {
+            return qobject_cast<UIView*>(current);
+        }
+        if (UITabDrawWidget* tabs = m_window.getTabDrawWidget())
+        {
+            for (GuiDocumentView* openView : tabs->getDocumentViews())
+            {
+                if (openView == view)
+                {
+                    return qobject_cast<UIView*>(openView);
+                }
+            }
+        }
+        return nullptr;
     }
 
     std::vector<DmDocument*> documents() const override

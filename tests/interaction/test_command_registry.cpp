@@ -18,12 +18,16 @@
 #include <utility>
 
 #include "BaseExclusiveCommand.h"
+#include "CommandArgs.h"
 #include "CommandRegistry.h"
 #include "DmDocument.h"
 #include "DmPoint.h"
 #include "EntityTable.h"
+#include "ICommandHost.h"
+#include "SelectionSet.h"
 #include "UIActionHandler.h"
 #include "support/CommandExtensions.h"
+#include "support/FakeDocumentManager.h"
 #include "support/FakeDocumentView.h"
 
 namespace
@@ -242,4 +246,277 @@ TEST(CommandRegistryTest, 属性编辑命令接受即时命令与交互命令且
     registry.unregisterCommand("test.cr.props_panel");
     EXPECT_TRUE(registry.propertyEditor(DM::EntityArc).isEmpty());
     EXPECT_TRUE(registry.propertyEditor(DM::EntityCircle).isEmpty());
+}
+
+namespace
+{
+/// @brief 仅用于测试作用域与宿主透传的轻量 ICommandHost 桩
+class DummyCommandHost final : public ICommandHost
+{
+public:
+    DmDocument* document() override { return nullptr; }
+    SelectionSet* selection() override { return nullptr; }
+    HighlightSet* highlight() override { return nullptr; }
+    HiddenSet* hidden() override { return nullptr; }
+    IDocumentView* view() override { return nullptr; }
+    ViewToolControl* viewToolControl() override { return nullptr; }
+    ExclusiveCommandBus* commandBus() override { return nullptr; }
+    void beginSelectionPhase(const EntityTypeList&) override {}
+    void endSelectionPhase() override {}
+    bool startCommand(std::unique_ptr<IExclusiveCommand>) override { return false; }
+    bool prepareInstantCommand(InstantInterrupt) override { return true; }
+    void commandEvent(GuiCommandEvent*) override {}
+    void back() override {}
+    bool killAllActions() override { return true; }
+};
+
+/// @brief 仅实现纯虚方法的最小 IDocumentManager 桩，用来验证基类默认实现
+class MinimalDocumentManager final : public IDocumentManager
+{
+public:
+    DmDocument* doc = nullptr;
+    SelectionSet* sel = nullptr;
+
+    DmDocument* currentDocument() const override { return doc; }
+    GuiDocumentView* currentDocumentView() const override { return nullptr; }
+    std::vector<DmDocument*> documents() const override { return {}; }
+    std::vector<GuiDocumentView*> documentViews() const override { return {}; }
+    SelectionSet* selection(const DmDocument* document) const override { return document == doc ? sel : nullptr; }
+    void newDocument() override {}
+    void openDocument() override {}
+    void saveDocument() override {}
+    void saveDocumentAs() override {}
+    void exportImage() override {}
+    QString untitledDocumentName(const DmDocument*) const override { return {}; }
+};
+}  // namespace
+
+TEST(CommandRegistryTest, CommandArgs读写默认值与空串区分)
+{
+    CommandArgs empty;
+    EXPECT_TRUE(empty.isEmpty());
+    EXPECT_FALSE(empty.contains(QStringLiteral("layerName")));
+    EXPECT_EQ(empty.string(QStringLiteral("layerName"), QStringLiteral("fallback")), QStringLiteral("fallback"));
+    EXPECT_TRUE(empty.boolean(QStringLiteral("flag"), true));
+    EXPECT_EQ(empty.integer(QStringLiteral("count"), 7), 7);
+    EXPECT_DOUBLE_EQ(empty.number(QStringLiteral("scale"), 1.5), 1.5);
+    EXPECT_FALSE(empty.value(QStringLiteral("missing")).isValid());
+
+    CommandArgs args{
+        {QStringLiteral("layerName"), QStringLiteral("0")},
+        {QStringLiteral("emptyStr"), QStringLiteral("")},
+        {QStringLiteral("invalid"), QVariant{}},
+        {QStringLiteral("flag"), true},
+        {QStringLiteral("count"), 42},
+        {QStringLiteral("badInt"), QStringLiteral("abc")},
+        {QStringLiteral("scale"), 2.25},
+        {QStringLiteral("badNum"), QStringLiteral("xyz")},
+    };
+    EXPECT_FALSE(args.isEmpty());
+    EXPECT_TRUE(args.contains(QStringLiteral("layerName")));
+    EXPECT_EQ(args.string(QStringLiteral("layerName")), QStringLiteral("0"));
+    // 显式空串不是 null，应原样返回 "" 而非默认值
+    EXPECT_EQ(args.string(QStringLiteral("emptyStr"), QStringLiteral("fallback")), QStringLiteral(""));
+    EXPECT_EQ(args.string(QStringLiteral("invalid"), QStringLiteral("fallback")), QStringLiteral("fallback"));
+    EXPECT_TRUE(args.boolean(QStringLiteral("flag"), false));
+    EXPECT_FALSE(args.boolean(QStringLiteral("invalid"), false));
+    EXPECT_EQ(args.integer(QStringLiteral("count"), -1), 42);
+    EXPECT_EQ(args.integer(QStringLiteral("badInt"), -1), -1);
+    EXPECT_EQ(args.integer(QStringLiteral("invalid"), -1), -1);
+    EXPECT_DOUBLE_EQ(args.number(QStringLiteral("scale"), -1.0), 2.25);
+    EXPECT_DOUBLE_EQ(args.number(QStringLiteral("badNum"), -1.0), -1.0);
+
+    // 链式 set 与覆写
+    args.set(QStringLiteral("layerName"), QStringLiteral("Walls")).set(QStringLiteral("extra"), 9);
+    EXPECT_EQ(args.string(QStringLiteral("layerName")), QStringLiteral("Walls"));
+    EXPECT_EQ(args.integer(QStringLiteral("extra")), 9);
+}
+
+TEST(CommandRegistryTest, 默认作用域打断策略历史标记与命令列表)
+{
+    CommandRegistry& registry = CommandRegistry::instance();
+    const QString exclDefault = QStringLiteral("test.cr.meta_excl_default");
+    const QString exclEndAll = QStringLiteral("test.cr.meta_excl_endall");
+    const QString instDefault = QStringLiteral("test.cr.meta_inst_default");
+    const QString missing = QStringLiteral("test.cr.meta_missing");
+
+    ASSERT_TRUE(registry.registerExclusiveCommand(exclDefault, testCommandFactory()));
+    ASSERT_TRUE(registry.registerExclusiveCommand(
+        exclEndAll, testCommandFactory(),
+        {.scope = CommandScope::Document, .exclusiveInterrupt = ExclusiveInterrupt::EndAll, .recordInHistory = false}));
+    ASSERT_TRUE(registry.registerInstantCommand(instDefault, [](const CommandContext&) {}));
+
+    // 默认作用域：Exclusive -> View，Instant -> Application
+    EXPECT_EQ(registry.scope(exclDefault), CommandScope::View);
+    EXPECT_EQ(registry.scope(instDefault), CommandScope::Application);
+    EXPECT_EQ(registry.scope(exclEndAll), CommandScope::Document);
+    EXPECT_EQ(registry.scope(missing), CommandScope::Application);
+
+    // 交互命令打断策略
+    EXPECT_EQ(registry.exclusiveInterrupt(exclDefault), ExclusiveInterrupt::ReplaceActive);
+    EXPECT_EQ(registry.exclusiveInterrupt(exclEndAll), ExclusiveInterrupt::EndAll);
+    EXPECT_EQ(registry.exclusiveInterrupt(missing), ExclusiveInterrupt::ReplaceActive);
+
+    // 历史记录标记
+    EXPECT_TRUE(registry.recordInHistory(exclDefault));
+    EXPECT_TRUE(registry.recordInHistory(instDefault));
+    EXPECT_FALSE(registry.recordInHistory(exclEndAll));
+    EXPECT_FALSE(registry.recordInHistory(missing));
+
+    // allCommandIds 随注册/注销同步变化
+    const QStringList afterRegister = registry.allCommandIds();
+    EXPECT_TRUE(afterRegister.contains(exclDefault));
+    EXPECT_TRUE(afterRegister.contains(exclEndAll));
+    EXPECT_TRUE(afterRegister.contains(instDefault));
+
+    EXPECT_TRUE(registry.unregisterCommand(exclEndAll));
+    EXPECT_FALSE(registry.allCommandIds().contains(exclEndAll));
+    EXPECT_TRUE(registry.unregisterCommand(exclDefault));
+    EXPECT_TRUE(registry.unregisterCommand(instDefault));
+}
+
+TEST(CommandRegistryTest, 作用域与自定义可用性及勾选状态判定)
+{
+    CommandRegistry& registry = CommandRegistry::instance();
+    DmDocument doc;
+    DummyCommandHost host;
+
+    int appChecks = 0;
+    int docChecks = 0;
+    int viewChecks = 0;
+    bool docAllowed = false;
+    bool viewAllowed = true;
+    std::optional<bool> checkedState = false;
+
+    const QString idApp = QStringLiteral("test.cr.query_app");
+    const QString idDoc = QStringLiteral("test.cr.query_doc");
+    const QString idView = QStringLiteral("test.cr.query_view");
+    const QString idMissing = QStringLiteral("test.cr.query_missing");
+
+    ASSERT_TRUE(registry.registerInstantCommand(
+        idApp, [](const CommandContext&) {},
+        {
+            .canExecute = [&appChecks](const CommandQueryContext&) { ++appChecks; return true; },
+            .isChecked = [&checkedState](const CommandQueryContext&) { return checkedState; },
+        }));
+    ASSERT_TRUE(registry.registerInstantCommand(
+        idDoc, [](const CommandContext&) {},
+        {
+            .scope = CommandScope::Document,
+            .canExecute = [&docChecks, &docAllowed](const CommandQueryContext&) { ++docChecks; return docAllowed; },
+        }));
+    ASSERT_TRUE(registry.registerExclusiveCommand(
+        idView, testCommandFactory(),
+        {
+            .canExecute = [&viewChecks, &viewAllowed](const CommandQueryContext&) { ++viewChecks; return viewAllowed; },
+        }));
+
+    CommandQueryContext emptyCtx{};
+    CommandQueryContext docOnlyCtx{.document = &doc};
+    CommandQueryContext docAndHostCtx{.document = &doc, .host = &host};
+
+    // 未注册命令
+    EXPECT_FALSE(registry.canExecute(idMissing, docAndHostCtx));
+    EXPECT_FALSE(registry.isChecked(idMissing, docAndHostCtx).has_value());
+
+    // Application 作用域在全空上下文即可执行
+    EXPECT_TRUE(registry.canExecute(idApp, emptyCtx));
+    EXPECT_EQ(appChecks, 1);
+
+    // Document 作用域缺 document 时不触发自定义回调
+    EXPECT_FALSE(registry.canExecute(idDoc, emptyCtx));
+    EXPECT_EQ(docChecks, 0);
+    EXPECT_FALSE(registry.canExecute(idDoc, docOnlyCtx));
+    EXPECT_EQ(docChecks, 1);
+    docAllowed = true;
+    EXPECT_TRUE(registry.canExecute(idDoc, docOnlyCtx));
+    EXPECT_EQ(docChecks, 2);
+
+    // View 作用域仅提供 document 缺 host 时不触发自定义回调
+    EXPECT_FALSE(registry.canExecute(idView, docOnlyCtx));
+    EXPECT_EQ(viewChecks, 0);
+    EXPECT_TRUE(registry.canExecute(idView, docAndHostCtx));
+    EXPECT_EQ(viewChecks, 1);
+    viewAllowed = false;
+    EXPECT_FALSE(registry.canExecute(idView, docAndHostCtx));
+    EXPECT_EQ(viewChecks, 2);
+
+    // isChecked 返回 true / false / std::nullopt
+    EXPECT_EQ(registry.isChecked(idApp, emptyCtx), std::optional<bool>(false));
+    checkedState = true;
+    EXPECT_EQ(registry.isChecked(idApp, emptyCtx), std::optional<bool>(true));
+    checkedState = std::nullopt;
+    EXPECT_FALSE(registry.isChecked(idApp, emptyCtx).has_value());
+    EXPECT_FALSE(registry.isChecked(idDoc, docOnlyCtx).has_value());
+
+    EXPECT_TRUE(registry.unregisterCommand(idApp));
+    EXPECT_TRUE(registry.unregisterCommand(idDoc));
+    EXPECT_TRUE(registry.unregisterCommand(idView));
+}
+
+TEST(CommandRegistryTest, CommandContext透传args与host)
+{
+    CommandRegistry& registry = CommandRegistry::instance();
+    DummyCommandHost host;
+
+    QString instantLayer;
+    ICommandHost* instantHost = nullptr;
+    QString exclusiveLayer;
+    ICommandHost* exclusiveHost = nullptr;
+
+    const QString idInst = QStringLiteral("test.cr.ctx_inst");
+    const QString idExcl = QStringLiteral("test.cr.ctx_excl");
+
+    ASSERT_TRUE(registry.registerInstantCommand(idInst, [&](const CommandContext& c)
+    {
+        instantLayer = c.args.string(QStringLiteral("layerName"));
+        instantHost = c.host;
+    }));
+    ASSERT_TRUE(registry.registerExclusiveCommand(
+        idExcl,
+        [&](const CommandContext& c) -> std::unique_ptr<IExclusiveCommand>
+        {
+            exclusiveLayer = c.args.string(QStringLiteral("layerName"));
+            exclusiveHost = c.host;
+            return std::make_unique<TestCommand>();
+        }));
+
+    CommandContext ctx{};
+    ctx.args = CommandArgs{{QStringLiteral("layerName"), QStringLiteral("Dims")}};
+    ctx.host = &host;
+
+    EXPECT_TRUE(registry.runInstant(idInst, ctx));
+    EXPECT_EQ(instantLayer, QStringLiteral("Dims"));
+    EXPECT_EQ(instantHost, &host);
+
+    std::unique_ptr<IExclusiveCommand> cmd = registry.createCommand(idExcl, ctx);
+    ASSERT_NE(cmd, nullptr);
+    EXPECT_EQ(exclusiveLayer, QStringLiteral("Dims"));
+    EXPECT_EQ(exclusiveHost, &host);
+
+    EXPECT_TRUE(registry.unregisterCommand(idInst));
+    EXPECT_TRUE(registry.unregisterCommand(idExcl));
+}
+
+TEST(CommandRegistryTest, DocumentManager宿主查询默认实现与替身)
+{
+    DmDocument doc;
+    SelectionSet selection{doc};
+    DummyCommandHost host;
+
+    MinimalDocumentManager minimal;
+    EXPECT_EQ(minimal.currentCommandHost(), nullptr);
+    EXPECT_EQ(minimal.commandHost(nullptr), nullptr);
+    EXPECT_EQ(minimal.currentSelection(), nullptr);
+    minimal.doc = &doc;
+    minimal.sel = &selection;
+    EXPECT_EQ(minimal.currentSelection(), &selection);
+
+    yicad_test::FakeDocumentManager fake;
+    fake.current = &doc;
+    fake.selections[&doc] = &selection;
+    fake.currentHost = &host;
+    EXPECT_EQ(fake.currentSelection(), &selection);
+    EXPECT_EQ(fake.currentCommandHost(), &host);
+    EXPECT_EQ(fake.commandHost(nullptr), nullptr);
 }

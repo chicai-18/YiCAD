@@ -84,7 +84,7 @@ public:
     /// @details 交给命令总线：它先按 5.1 节请当前命令让位（被否决时丢弃新命令），再激活新命令。
     /// @param command 新命令，视图接管所有权
     /// @return 新命令已激活（包括激活期间就已完成的）时返回 true
-    bool startCommand(std::unique_ptr<IExclusiveCommand> command);
+    bool startCommand(std::unique_ptr<IExclusiveCommand> command) override;
 
     /// @brief 即时命令执行前调用
     /// @param interrupt EndUninterruptible 时结束不可打断的命令
@@ -92,7 +92,7 @@ public:
     ///        EndAll 时先征求命令与编辑模式同意，再结束全部命令，并复位选择层
     ///        （原排他 Action 启动时的做法）
     /// @return 可以执行时返回 true；EndAll 被否决或处在 5.1 节的回调中时返回 false
-    bool prepareInstantCommand(InstantInterrupt interrupt = InstantInterrupt::EndUninterruptible);
+    bool prepareInstantCommand(InstantInterrupt interrupt = InstantInterrupt::EndUninterruptible) override;
 
     /// @brief 命令总线；没有文档时为空
     ExclusiveCommandBus* commandBus() override { return m_pCommandBus.get(); }

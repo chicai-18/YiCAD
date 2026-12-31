@@ -263,6 +263,76 @@ InstantInterrupt CommandRegistry::instantInterrupt(const QString& id) const
     return it == m_commands.end() ? InstantInterrupt::EndUninterruptible : it->second.info.instantInterrupt;
 }
 
+CommandScope CommandRegistry::scope(const QString& id) const
+{
+    auto it = m_commands.find(id);
+    if (it == m_commands.end())
+    {
+        return CommandScope::Application;
+    }
+    if (it->second.info.scope.has_value())
+    {
+        return *it->second.info.scope;
+    }
+    return it->second.kind == CommandKind::Exclusive ? CommandScope::View : CommandScope::Application;
+}
+
+ExclusiveInterrupt CommandRegistry::exclusiveInterrupt(const QString& id) const
+{
+    auto it = m_commands.find(id);
+    return it == m_commands.end() ? ExclusiveInterrupt::ReplaceActive : it->second.info.exclusiveInterrupt;
+}
+
+bool CommandRegistry::canExecute(const QString& id, const CommandQueryContext& qctx) const
+{
+    auto it = m_commands.find(id);
+    if (it == m_commands.end())
+    {
+        return false;
+    }
+    const CommandScope effectiveScope = it->second.info.scope.has_value()
+                                            ? *it->second.info.scope
+                                            : (it->second.kind == CommandKind::Exclusive ? CommandScope::View
+                                                                                         : CommandScope::Application);
+    if (effectiveScope == CommandScope::Document && !qctx.document)
+    {
+        return false;
+    }
+    if (effectiveScope == CommandScope::View && (!qctx.document || !qctx.host))
+    {
+        return false;
+    }
+    return it->second.info.canExecute ? it->second.info.canExecute(qctx) : true;
+}
+
+std::optional<bool> CommandRegistry::isChecked(const QString& id, const CommandQueryContext& qctx) const
+{
+    auto it = m_commands.find(id);
+    if (it == m_commands.end() || !it->second.info.isChecked)
+    {
+        return std::nullopt;
+    }
+    return it->second.info.isChecked(qctx);
+}
+
+bool CommandRegistry::recordInHistory(const QString& id) const
+{
+    auto it = m_commands.find(id);
+    return it == m_commands.end() ? false : it->second.info.recordInHistory;
+}
+
+QStringList CommandRegistry::allCommandIds() const
+{
+    QStringList out;
+    out.reserve(static_cast<int>(m_commands.size()));
+    for (const auto& [id, entry] : m_commands)
+    {
+        (void)entry;
+        out.append(id);
+    }
+    return out;
+}
+
 std::unique_ptr<IExclusiveCommand> CommandRegistry::createCommand(const QString& id, const CommandContext& ctx) const
 {
     auto it = m_commands.find(id);

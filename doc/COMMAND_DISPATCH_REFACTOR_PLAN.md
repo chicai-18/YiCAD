@@ -679,7 +679,15 @@ ctest --test-dir build/Release -C Release --output-on-failure
 
 > 每完成一步后，在此追加：日期、对应提交摘要、与原方案的偏差/补充、验证命令及结果。
 
-- **Step 1**：待执行
+- **Step 1**：已完成（2026-12-31）
+  - **实现摘要**：
+    - `YiCAD/src/application/ICommandHost.h`：新增 `startCommand`、`prepareInstantCommand`、`commandEvent`、`back`、`killAllActions` 5 个纯虚方法（仅前向声明 `GuiCommandEvent`、`IExclusiveCommand`、`enum class InstantInterrupt`）；`YiCAD/src/application/view/UIView.h` 将 `startCommand` 与 `prepareInstantCommand` 标为 `override`（保留后者默认参数）。
+    - `YiCAD/src/application/framework/IDocumentManager.h`：新增带默认实现的 `currentCommandHost()`、`commandHost(const GuiDocumentView*)` 及便捷方法 `currentSelection()`；`YiCAD/src/shell/ApplicationWindow.cpp` 在 `ApplicationWindowDocumentManager` 中实现两个宿主查询。
+    - 新建 `YiCAD/src/application/CommandArgs.h`：纯 Qt Core 键值参数包，支持 `string`/`boolean`/`integer`/`number` 及显式空串与无效 `QVariant` 区分。
+    - `YiCAD/src/application/CommandRegistry.h/.cpp`：新增 `CommandScope`、`ExclusiveInterrupt`、`CommandQueryContext`；在 `CommandContext` 末尾追加 `args`、`host`（保留 `sender`），在 `CommandInfo` 末尾追加 `scope`、`exclusiveInterrupt`、`canExecute`、`isChecked`、`recordInHistory`（保持现有位置聚合初始化兼容）；新增 `scope()`、`exclusiveInterrupt()`、`canExecute()`、`isChecked()`、`recordInHistory()`、`allCommandIds()`。
+    - `tests/interaction/test_command_registry.cpp`：新增 5 组单元测试（`CommandArgs` 读写/默认值/空串区分、默认作用域与元信息及 `allCommandIds()`、作用域与自定义 `canExecute`/`isChecked`、`CommandContext` 透传 `args`/`host`、`IDocumentManager` 宿主查询默认实现与替身）。
+  - **偏差与补充**：同步在 `tests/support/TestCommandHost.h` 实现新增的 5 个 `ICommandHost` 纯虚方法（与 `UIView.cpp` 一致），并在 `tests/support/FakeDocumentManager.h` 补充 `currentHost`/`hosts` 字段与两个宿主查询重写。
+  - **验证结果**：`python tools/check_layering.py` 通过；`cmake --build --preset Release` 通过（零错误）；`ctest --test-dir build/Release -C Release --output-on-failure` 8/8 全部通过（194.28s，`test_interaction` 410 个用例含新增 5 个 `CommandRegistryTest` 用例全通过）。`Debug` 预设因本机 `build/conan-debug` 缺 `VulkanHeaders`（且 `build/Debug` 为 CMake 4.1 缓存，与 PATH 中的 CMake 3.26 不一致）未构建，已跳过（未改动 `build/Debug` 与 `build/conan-debug`）。
 - **Step 2**：待执行
 - **Step 3**：待执行
 - **Step 4**：待执行
