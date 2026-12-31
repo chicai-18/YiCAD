@@ -31,8 +31,10 @@
 #include <QRegularExpression>
 
 #include "AppEventBus.h"
+#include "ApplicationWindow.h"
 #include "CmdManager.h"
 #include "DmDocument.h"
+#include "DraftingSettings.h"
 #include "GuiDocumentView.h"
 #include "MDIWindow.h"
 #include "UIActionHandler.h"
@@ -170,10 +172,12 @@ QString extToFormat(const QString& ext)
 }
 }
 
-UITabDrawWidget::UITabDrawWidget(QWidget* parent, const IDocumentManager& documents, AppEventBus& eventBus)
+UITabDrawWidget::UITabDrawWidget(QWidget* parent, const IDocumentManager& documents, AppEventBus& eventBus,
+                                 const DraftingSettings& draftingSettings)
 	: m_pWidget(parent)
 	, m_documents(documents)
 	, m_eventBus(eventBus)
+	, m_draftingSettings(draftingSettings)
 	, m_currentMdiWindow(nullptr)
 	, m_lastActiveMdiWindow(nullptr)
 	, m_pTabDrawList(new std::vector<SingleTabDrawDataRibbon*>())
@@ -411,7 +415,6 @@ void UITabDrawWidget::newTabDraw(SingleTabDrawDataRibbon* newTab)
 			// 刷新stylesheet
 			updateTabStyleSheet(tabData);
 		}
-		m_pActionHandler->slotSetSnaps(m_pBottomWidget->getSnapToolBar()->getSnaps());
 	});
 	newTab->textBtn = textBtn;
 	textBtn->installEventFilter(this);
@@ -555,6 +558,10 @@ MDIWindow* UITabDrawWidget::createMdiWindow()
 {
 	MDIWindow* w = new MDIWindow(m_documents, m_pDrawBackWidget, Qt::WindowType::Widget);
 	GuiDocumentView* view = w->getDocumentView();
+	if (view)
+	{
+		view->setDefaultSnapMode(m_draftingSettings.snapMode());
+	}
 	DmDocument* document = w->getDocument();
 	SelectionSet* selection = w->getSelection();
 	ICommandHost* host = qobject_cast<UIView*>(view);
@@ -635,7 +642,6 @@ void UITabDrawWidget::slotFileNew(const QString& fileName)
 	newTabDraw(addSingleTabDraw);
 	tabChangeEvent();
 	m_currentMdiWindow->show();
-	m_pActionHandler->slotSetSnaps(m_pBottomWidget->getSnapToolBar()->getSnaps());
 	m_pCurrentActivePen->setPen(m_currentMdiWindow->getDocument());
 }
 
@@ -668,8 +674,6 @@ void UITabDrawWidget::slotFileOpen()
  	QString fileName = dlg.getOpenFile();
 	slotFileOpen(fileName);
 	tabChangeEvent();
-	// 原先由两个调用方（打开命令与快速访问栏）各自在之后同步
-	m_pActionHandler->slotSetSnaps(m_pBottomWidget->getSnapToolBar()->getSnaps());
 }
 
 void UITabDrawWidget::slotFileExportImage()
@@ -884,7 +888,6 @@ void UITabDrawWidget::slotFileOpen(const QString& fileName)
 					updateTabStyleSheet(td);
 				}
 				setChangeTabDrawArea();
-				m_pActionHandler->slotSetSnaps(m_pBottomWidget->getSnapToolBar()->getSnaps());
 				QApplication::restoreOverrideCursor();
 				return;
 			}
@@ -1346,7 +1349,7 @@ void UITabDrawWidget::tabChangeEvent()
 	{
 		// 底部状态栏取消置灰
 		m_pBottomWidget->getWidget()->setEnabled(true);
-		m_pBottomWidget->redrawBottomWidget(m_pActionHandler, m_currentMdiWindow);
+		m_pBottomWidget->redrawBottomWidget(m_currentMdiWindow);
 	}
 	publishActiveDocumentChanged();
 }

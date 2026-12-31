@@ -32,6 +32,7 @@ yicad_add_test(interaction
         test_select_first_commands.cpp
         test_extension_manager.cpp
         test_app_event_bus.cpp
+        test_drafting_settings_and_core_commands.cpp
         test_host_extensions.cpp
         test_block_extension.cpp
         test_text_extension.cpp

@@ -58,6 +58,8 @@ class UICommandWidget;
 class ApplicationPluginHostContext;
 class ApplicationWindowDocumentManager;
 class ApplicationWindowExtensionHost;
+class CoreCommandsScope;
+class DraftingSettings;
 class ExtensionManager;
 class UIRibbonManager;
 class UIRibbonRegistrar;
@@ -358,6 +360,11 @@ private:
 
     // 应用级领域事件总线：先于选项卡与扩展宿主创建，晚于 ExtensionManager::Shutdown() 销毁。
     std::unique_ptr<AppEventBus>                      m_eventBus;
+
+    // 捕捉与正交/方向约束的单一真值，及 14 条宿主内置命令的 RAII 注册守卫：
+    // CoreCommandsScope 引用 m_draftingSettings 与 m_documentManager，必须先于它们析构。
+    std::unique_ptr<DraftingSettings>                 m_draftingSettings;
+    std::unique_ptr<CoreCommandsScope>                m_coreCommands;
 
     // 进程内扩展的宿主服务（阶段4）；引用 m_ribbonRegistry 与 m_eventBus，声明在其后以先于它们析构。
     std::unique_ptr<ApplicationWindowExtensionHost> m_extensionHost;

@@ -28,6 +28,7 @@
 #include "SAWindowButtonGroup.h"
 
 class AppEventBus;
+class DraftingSettings;
 class QToolButton;
 class QPushButton;
 class MDIWindow;
@@ -62,7 +63,9 @@ public:
 	/// @param parent 主窗口，选项卡底板与画笔栏挂在它上面
 	/// @param documents 宿主管理的打开图纸，交给图纸窗口与当前画笔栏；必须比本对象活得久
 	/// @param eventBus 应用级领域事件总线，用于发布文档切换、选区变化、历史变化与关闭事件；必须比本对象活得久
-	UITabDrawWidget(QWidget* parent, const IDocumentManager& documents, AppEventBus& eventBus);
+	/// @param draftingSettings 全局捕捉与约束设置，用于新建视图同步默认捕捉模式；必须比本对象活得久
+	UITabDrawWidget(QWidget* parent, const IDocumentManager& documents, AppEventBus& eventBus,
+	                const DraftingSettings& draftingSettings);
 	~UITabDrawWidget();
 
 public:
@@ -127,7 +130,7 @@ public:
 	/// @brief 设置当前选项卡名字和提示
 	void soltSetDrawingTabName(const QString& fileName);
 
-	/// @brief 选择并打开图纸，然后按捕捉工具栏同步新视图的捕捉设置
+	/// @brief 选择并打开图纸
 	void slotFileOpen();
 
 	/// @brief 导出图片
@@ -193,6 +196,7 @@ private:
 	QWidget*									m_pWidget = nullptr;
 	const IDocumentManager&						m_documents;						///< 宿主管理的打开图纸
 	AppEventBus&								m_eventBus;							///< 应用级领域事件总线
+	const DraftingSettings&						m_draftingSettings;					///< 全局捕捉与约束设置
 	MDIWindow*									m_currentMdiWindow = nullptr;		///< 当前绘图画布
 	MDIWindow*									m_lastActiveMdiWindow = nullptr;	///< 上次已发布的活动画布，避免重复发事件
 	std::vector<SingleTabDrawDataRibbon*>*		m_pTabDrawList = nullptr;			///< 选项卡和绘图区域集合

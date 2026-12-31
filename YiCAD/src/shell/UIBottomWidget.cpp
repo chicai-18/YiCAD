@@ -23,23 +23,24 @@
 #include <cmath>
 
 #include "UISnapWidget.h"
+#include "DraftingSettings.h"
 #include "DmVector.h"
 #include "DmDocument.h"
 #include "MDIWindow.h"
 #include "DmSettings.h"
 #include "GuiDocumentView.h"
 #include "QByteArray"
-#include "HostUiService.h"
 #include <cmath>
 #include <QTableView>
 #include <QHeaderView>
+#include <QSignalBlocker>
 #include <QStandardItemModel>
 #include <QModelIndex>
 #include <QToolButton>
+#include <utility>
 
 UIBottomWindow::UIBottomWindow(QWidget* parent)
-	: m_pActionHandler(nullptr)
-	, m_pWidget(parent)
+	: m_pWidget(parent)
 	, m_pCurrentMdiWindow(nullptr)
 	, m_pBottomWidget(nullptr)
 	, m_pBottomToolWidget(nullptr)
@@ -55,6 +56,12 @@ UIBottomWindow::UIBottomWindow(QWidget* parent)
 
 UIBottomWindow::~UIBottomWindow()
 {
+	if (m_eventBus && m_activeDocumentChangedSub != kInvalidEventSubscriptionId)
+	{
+		m_eventBus->unsubscribe(m_activeDocumentChangedSub);
+		m_activeDocumentChangedSub = kInvalidEventSubscriptionId;
+	}
+
 	for (auto item : m_mapUnitBtn)
 	{
 		delete item.second;
@@ -69,8 +76,19 @@ UIBottomWindow::~UIBottomWindow()
 	}
 }
 
-void UIBottomWindow::createBottomWindow(UIActionHandler* pActionHandler, MDIWindow* pCurrentMdiWindow)
+void UIBottomWindow::createBottomWindow(DraftingSettings& draftingSettings,
+                                        AppEventBus& eventBus,
+                                        CommandActivator activateCommand,
+                                        MDIWindow* pCurrentMdiWindow)
 {
+	if (m_eventBus && m_activeDocumentChangedSub != kInvalidEventSubscriptionId)
+	{
+		m_eventBus->unsubscribe(m_activeDocumentChangedSub);
+		m_activeDocumentChangedSub = kInvalidEventSubscriptionId;
+	}
+	m_draftingSettings = &draftingSettings;
+	m_eventBus = &eventBus;
+	m_activateCommand = std::move(activateCommand);
 	QWidget* pBottomWidget = new QWidget(m_pWidget);
 	pBottomWidget->setAttribute(Qt::WA_DeleteOnClose);
 	pBottomWidget->show();
@@ -108,7 +126,6 @@ void UIBottomWindow::createBottomWindow(UIActionHandler* pActionHandler, MDIWind
 
 	m_pHLayout = new QHBoxLayout(pBottomWidget);
 
-	m_pActionHandler = pActionHandler;
 	m_pCurrentMdiWindow = pCurrentMdiWindow;
 	m_pBottomWidget = pBottomWidget;
 	m_pViewportWidget = pViewportWidget;
@@ -122,6 +139,15 @@ void UIBottomWindow::createBottomWindow(UIActionHandler* pActionHandler, MDIWind
 	createTool();
 	createComboBox(); //unit
 	//createThemeComboBox(); //theme
+
+	connect(m_draftingSettings, &DraftingSettings::snapModeChanged, this, &UIBottomWindow::syncOrthogonalButton);
+	m_activeDocumentChangedSub = m_eventBus->subscribeActiveDocumentChanged(
+		[this](const ActiveDocumentChangedEvent& event)
+		{
+			syncGridButton(event.document);
+		});
+	syncOrthogonalButton(m_draftingSettings->snapMode());
+	syncGridButton(m_pCurrentMdiWindow ? m_pCurrentMdiWindow->getDocument() : nullptr);
 
 	m_pHLayout->addStretch(1);
 	m_pHLayout->addWidget(m_pCoordLabel, 0, Qt::AlignVCenter);
@@ -181,18 +207,14 @@ void UIBottomWindow::createButton()
 	m_pOrthogonalBtn->setChecked(false);
 	m_pOrthogonalBtn->setToolTip(QObject::tr("Orthogonal"));
 	m_pOrthogonalBtn->show();
-	connect(m_pOrthogonalBtn, &QPushButton::clicked, m_pActionHandler, [this] {
-		if (m_pOrthogonalBtn->isChecked())
+	connect(m_pOrthogonalBtn, &QToolButton::clicked, this, [this] {
+		if (m_activateCommand)
 		{
-			m_pOrthogonalBtn->setChecked(true);
-			HOSTUISERVICE->commandMessage(tr("orthogonal: open"));
-			m_pActionHandler->slotRestrictOrthogonal();
+			m_activateCommand(QStringLiteral("restrict.toggle_orthogonal"));
 		}
-		else
+		if (m_draftingSettings)
 		{
-			m_pOrthogonalBtn->setChecked(false);
-			HOSTUISERVICE->commandMessage(tr("orthogonal: close"));
-			m_pActionHandler->slotRestrictNothing();
+			syncOrthogonalButton(m_draftingSettings->snapMode());
 		}
 	});
 
@@ -208,7 +230,13 @@ void UIBottomWindow::createButton()
 	m_pGridBtn->setToolTip(QObject::tr("Grid"));
 	m_pGridBtn->show();
 
-	connect(m_pGridBtn, SIGNAL(clicked()), m_pActionHandler, SLOT(slotViewGrid()));
+	connect(m_pGridBtn, &QToolButton::clicked, this, [this] {
+		if (m_activateCommand)
+		{
+			m_activateCommand(QStringLiteral("view.grid"));
+		}
+		syncGridButton(m_pCurrentMdiWindow ? m_pCurrentMdiWindow->getDocument() : nullptr);
+	});
 
 	// 捕捉模式
 	m_pSnapModeBtn = new QToolButton();
@@ -350,7 +378,27 @@ void UIBottomWindow::createComboBox()
 
 void UIBottomWindow::createTool()
 {
-	m_pSnapWidget = new UISnapWidget(m_pBottomToolWidget, m_pActionHandler);
+	m_pSnapWidget = new UISnapWidget(m_pBottomToolWidget, *m_draftingSettings, m_activateCommand);
+}
+
+void UIBottomWindow::syncOrthogonalButton(const SnapMode& mode)
+{
+	if (!m_pOrthogonalBtn)
+	{
+		return;
+	}
+	const QSignalBlocker blocker(m_pOrthogonalBtn);
+	m_pOrthogonalBtn->setChecked(mode.restriction == DM::RestrictOrthogonal);
+}
+
+void UIBottomWindow::syncGridButton(DmDocument* document)
+{
+	if (!m_pGridBtn)
+	{
+		return;
+	}
+	const QSignalBlocker blocker(m_pGridBtn);
+	m_pGridBtn->setChecked(document ? document->isGridOn() : false);
 }
 
 void UIBottomWindow::showToolWidget()
@@ -466,10 +514,10 @@ void UIBottomWindow::clearBottomWidget()
 	}
 }
 
-void UIBottomWindow::redrawBottomWidget(UIActionHandler* pActionHandler, MDIWindow* pCurrentMdiWindow)
+void UIBottomWindow::redrawBottomWidget(MDIWindow* pCurrentMdiWindow)
 {
-	m_pActionHandler = pActionHandler;
 	m_pCurrentMdiWindow = pCurrentMdiWindow;
+	syncGridButton(m_pCurrentMdiWindow ? m_pCurrentMdiWindow->getDocument() : nullptr);
 }
 
 void UIBottomWindow::slotShowWidth()

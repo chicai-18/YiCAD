@@ -18,6 +18,8 @@
 #include "BaseExclusiveCommand.h"
 #include "CommandRegistry.h"
 #include "Commands.h"
+#include "CoreCommands.h"
+#include "DraftingSettings.h"
 #include "UIActionHandler.h"
 
 TEST(CommandDispatchTest, activateCommand按ID执行并透传触发源)
@@ -89,14 +91,33 @@ TEST(CommandDispatchTest, keyconfig认领但没有实现的命令按已识别处
     EXPECT_FALSE(CommandRegistry::instance().hasCommand("test.dispatch.unregistered"));
 }
 
-TEST(CommandDispatchTest, 结束全部命令是宿主处理的内置命令)
+TEST(CommandDispatchTest, 结束全部命令已正规注册在命令注册表)
 {
-    // 原 DM::ActionEditKillAllActions：不进注册表，没有视图时什么也不做
+    DraftingSettings draftingSettings(false);
+    CoreCommandsScope coreCommands(draftingSettings);
     COMMANDS->loadFromData({CommandKeys{"edit.kill_all", "", {"tdkillall"}}}, false);
 
     UIActionHandler handler(nullptr);
-    EXPECT_FALSE(CommandRegistry::instance().hasCommand("edit.kill_all"));
+    EXPECT_TRUE(CommandRegistry::instance().hasCommand("edit.kill_all"));
+    EXPECT_EQ(CommandRegistry::instance().kind("edit.kill_all"), CommandKind::Instant);
     EXPECT_TRUE(handler.keycode("tdkillall"));
+}
+
+TEST(CommandDispatchTest, 自由捕捉开关经keycode和命令行均可切换)
+{
+    DraftingSettings draftingSettings(false);
+    CoreCommandsScope coreCommands(draftingSettings);
+    COMMANDS->loadFromData({CommandKeys{"snap.free", "", {"tdsnapfree"}}}, false);
+
+    UIActionHandler handler(nullptr);
+    EXPECT_TRUE(draftingSettings.snapMode().snapFree);
+    EXPECT_TRUE(handler.keycode("tdsnapfree"));
+    EXPECT_FALSE(draftingSettings.snapMode().snapFree);
+
+    // 命令行路径：无视图时 command() 直接返回 false；直接通过 runKeyconfigCommand
+    // 验证的问题留到 Step 4 CommandLineController，此处仅确认注册表命令经 activateCommand 一致切换
+    handler.activateCommand(QStringLiteral("snap.free"));
+    EXPECT_TRUE(draftingSettings.snapMode().snapFree);
 }
 
 TEST(CommandDispatchTest, 没有视图时即时命令照常执行交互命令不启动)

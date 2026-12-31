@@ -2,6 +2,19 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="zh_CN">
 <context>
+    <name>CoreCommands</name>
+    <message>
+        <location filename="../src/application/CoreCommands.cpp" line="177"/>
+        <source>orthogonal: open</source>
+        <translation>正交：打开</translation>
+    </message>
+    <message>
+        <location filename="../src/application/CoreCommands.cpp" line="178"/>
+        <source>orthogonal: close</source>
+        <translation>正交：关闭</translation>
+    </message>
+</context>
+<context>
     <name>EditTool</name>
     <message>
         <location filename="../src/application/EditTool.cpp" line="268"/>
@@ -68,32 +81,32 @@
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="208"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="230"/>
         <source>Grid</source>
         <translation>网格</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="219"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="247"/>
         <source>Snap</source>
         <translation>捕捉模式</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="230"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="258"/>
         <source>show width</source>
         <translation>线宽</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="239"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="267"/>
         <source>Unit</source>
         <translation>单位</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="512"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="560"/>
         <source>Light</source>
         <translation>明</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="508"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="556"/>
         <source>Dark</source>
         <translation>暗</translation>
     </message>
@@ -124,8 +137,8 @@
     <message>
         <location filename="../src/model/document/DmUnits.cpp" line="133"/>
         <location filename="../src/model/document/DmUnits.cpp" line="192"/>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="285"/>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="372"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="313"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="420"/>
         <source>Millimeter</source>
         <translation>毫米</translation>
     </message>
@@ -430,7 +443,7 @@
         <translation>arch e</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="680"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="756"/>
         <source>command</source>
         <translation>命令</translation>
     </message>
@@ -489,7 +502,7 @@
         <translation>其他</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="571"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="647"/>
         <source>select qss file</source>
         <translation>选择qss文件</translation>
     </message>
@@ -499,27 +512,27 @@
         <translation>导出</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="182"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="208"/>
         <source>Orthogonal</source>
         <translation>正交</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1359"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1440"/>
         <source>on all</source>
         <translation>显示所有图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1363"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1444"/>
         <source>unlock all</source>
         <translation>解锁所有图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1367"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1448"/>
         <source>new layer</source>
         <translation>新增图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1375"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1456"/>
         <source>rename layer</source>
         <translation>重命名图层</translation>
     </message>
@@ -529,76 +542,76 @@
         <translation>文字</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1371"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1452"/>
         <source>copy to layer</source>
         <translation>复制实体到指定图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/UISnapWidget.cpp" line="48"/>
+        <location filename="../src/shell/UISnapWidget.cpp" line="65"/>
         <source>SnapGrid</source>
         <translation>栅格交点</translation>
     </message>
     <message>
-        <location filename="../src/shell/UISnapWidget.cpp" line="76"/>
-        <location filename="../src/shell/UISnapWidget.cpp" line="89"/>
+        <location filename="../src/shell/UISnapWidget.cpp" line="91"/>
+        <location filename="../src/shell/UISnapWidget.cpp" line="104"/>
         <source>SnapEnd</source>
         <translation>端点</translation>
     </message>
     <message>
-        <location filename="../src/shell/UISnapWidget.cpp" line="106"/>
+        <location filename="../src/shell/UISnapWidget.cpp" line="120"/>
         <source>SnapEntity</source>
         <translation>最近点</translation>
     </message>
     <message>
-        <location filename="../src/shell/UISnapWidget.cpp" line="136"/>
+        <location filename="../src/shell/UISnapWidget.cpp" line="149"/>
         <source>SnapCenter</source>
         <translation>圆心</translation>
     </message>
     <message>
-        <location filename="../src/shell/UISnapWidget.cpp" line="165"/>
+        <location filename="../src/shell/UISnapWidget.cpp" line="178"/>
         <source>SnapMiddle</source>
         <translation>中点</translation>
     </message>
     <message>
-        <location filename="../src/shell/UISnapWidget.cpp" line="194"/>
+        <location filename="../src/shell/UISnapWidget.cpp" line="207"/>
         <source>SnapIntersection</source>
         <translation>交点</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="815"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="837"/>
         <source>Closing Drawing</source>
         <translation>关闭画布</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="828"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="850"/>
         <source>Save changes to the following item?
 %1</source>
         <translation>保存对以下项目的更改？</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="561"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="637"/>
         <location filename="../src/shell/ApplicationWindowRibbon.cpp" line="44"/>
         <location filename="../src/shell/ApplicationWindowRibbon.cpp" line="47"/>
         <source>File</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1273"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1354"/>
         <source>open</source>
         <translation>打开文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1269"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1350"/>
         <source>new</source>
         <translation>新建文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1281"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1362"/>
         <source>save</source>
         <translation>保存</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1285"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1366"/>
         <source>save as</source>
         <translation>另存为</translation>
     </message>
@@ -618,14 +631,14 @@
         <translation type="vanished">编辑</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1292"/>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1770"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1373"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1851"/>
         <source>Undo</source>
         <translation>撤销</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1299"/>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1780"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1380"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1861"/>
         <source>Redo</source>
         <translation>重做</translation>
     </message>
@@ -680,112 +693,112 @@
         <translation>无法备份文件：%1！</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="77"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="82"/>
         <source>Windows Bitmap</source>
         <translation>BMP</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="93"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="98"/>
         <source>Portable Bit Map</source>
         <translation>PBM</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="97"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="102"/>
         <source>Portable Grey Map</source>
         <translation>PGM</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="105"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="110"/>
         <source>Portable Pixel Map</source>
         <translation>PPM</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="109"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="114"/>
         <source>X Bitmap Format</source>
         <translation>XBM</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="113"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="118"/>
         <source>X Pixel Map</source>
         <translation>XPM</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="81"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="86"/>
         <source>Joint Photo document Experts Group</source>
         <translation>JPEG 图像格式</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="85"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="90"/>
         <source>Documents Interchange Format</source>
         <translation>文档交换格式</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="89"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="94"/>
         <source>Multiple-image Network Documents</source>
         <translation>多图像网络文档</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="101"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="106"/>
         <source>Portable Network Document</source>
         <translation>便携式网络图形</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="117"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="122"/>
         <source>Scalable Vector Documents</source>
         <translation>可缩放矢量图形</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="121"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="126"/>
         <source>SGI Black &amp; White</source>
         <translation>BW</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="125"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="130"/>
         <source>Encapsulated PostScript</source>
         <translation>EPS</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="129"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="134"/>
         <source>Encapsulated PostScript Format</source>
         <translation>EPSF</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="133"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="138"/>
         <source>Encapsulated PostScript Interchange</source>
         <translation>EPSI</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="137"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="142"/>
         <source>Windows Icon</source>
         <translation>ICO</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="141"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="146"/>
         <source>JPEG 2000</source>
         <translation>JPEG 2000</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="145"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="150"/>
         <source>ZSoft Paintbrush</source>
         <translation>PCX</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="149"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="154"/>
         <source>PC Paint</source>
         <translation>PIC</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="153"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="158"/>
         <source>SGI-Bilddatei</source>
         <translation>SGI-Bilddatei</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="157"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="162"/>
         <source>Targa Image File</source>
         <translation>TGA</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="161"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="166"/>
         <source>Tagged Image File Format</source>
         <translation>TIF/TIFF</translation>
     </message>
@@ -1018,7 +1031,7 @@ Please update the graphics driver.</source>
 <context>
     <name>UIActionHandler</name>
     <message>
-        <location filename="../src/shell/UIActionHandler.cpp" line="241"/>
+        <location filename="../src/shell/UIActionHandler.cpp" line="159"/>
         <source>escape</source>
         <comment>escape, go back from action steps</comment>
         <translation>取消</translation>
@@ -1027,25 +1040,15 @@ Please update the graphics driver.</source>
 <context>
     <name>UIBottomWindow</name>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="149"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="175"/>
         <source>0.0000 , 0.0000</source>
         <translation>0.0000 , 0.0000</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="156"/>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="447"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="182"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="495"/>
         <source>number:</source>
         <translation>已选实体数:</translation>
-    </message>
-    <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="188"/>
-        <source>orthogonal: open</source>
-        <translation>正交：打开</translation>
-    </message>
-    <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="194"/>
-        <source>orthogonal: close</source>
-        <translation>正交：关闭</translation>
     </message>
 </context>
 <context>
@@ -1402,27 +1405,27 @@ Please update the graphics driver.</source>
 <context>
     <name>UISnapWidget</name>
     <message>
-        <location filename="../src/shell/UISnapWidget.cpp" line="61"/>
+        <location filename="../src/shell/UISnapWidget.cpp" line="77"/>
         <source>SnapGrid</source>
         <translation>网格点</translation>
     </message>
     <message>
-        <location filename="../src/shell/UISnapWidget.cpp" line="119"/>
+        <location filename="../src/shell/UISnapWidget.cpp" line="133"/>
         <source>SnapEntity</source>
         <translation>范围</translation>
     </message>
     <message>
-        <location filename="../src/shell/UISnapWidget.cpp" line="149"/>
+        <location filename="../src/shell/UISnapWidget.cpp" line="162"/>
         <source>SnapCenter</source>
         <translation>圆心</translation>
     </message>
     <message>
-        <location filename="../src/shell/UISnapWidget.cpp" line="178"/>
+        <location filename="../src/shell/UISnapWidget.cpp" line="191"/>
         <source>SnapMiddle</source>
         <translation>中点</translation>
     </message>
     <message>
-        <location filename="../src/shell/UISnapWidget.cpp" line="207"/>
+        <location filename="../src/shell/UISnapWidget.cpp" line="220"/>
         <source>SnapIntersection</source>
         <translation>交点</translation>
     </message>
@@ -1430,43 +1433,43 @@ Please update the graphics driver.</source>
 <context>
     <name>UITabDrawWidget</name>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="701"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="723"/>
         <source>Export as</source>
         <translation>导出为</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="939"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1038"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="960"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1059"/>
         <source>Draft Mode</source>
         <translation>草稿模式</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1018"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1096"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1039"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1117"/>
         <source>Saving drawing...</source>
         <translation>保存文件...</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1018"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1096"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1039"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1117"/>
         <source>Saving drawing: %1</source>
         <translation>保存文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1029"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1107"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1050"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1128"/>
         <source>Saved drawing: %1</source>
         <translation>保存文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1047"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1113"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1068"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1134"/>
         <source>Cannot save the file </source>
         <translation>无法保存文件 </translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1048"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1113"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1069"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1134"/>
         <source> , please check the filename and permissions.</source>
         <translation>，请检查文件名和权限。</translation>
     </message>

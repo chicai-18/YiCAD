@@ -18,24 +18,17 @@
 /// @file UIActionHandler.cpp
 /// @brief 核心动作分发器，负责根据命令类型创建和管理所有CAD操作动作（绘图、修改、标注、捕捉等）
 
-#include <cmath>
 #include "UIActionHandler.h"
-#include "UISnapWidget.h"
-#include "HostUiService.h"
 #include "GuiCommandEvent.h"
 #include "Commands.h"
 #include "CommandRegistry.h"
 
 #include <utility>
 
-#include "Debug.h"
-#include "SelectionSet.h"
 #include "DmSettings.h"
 #include "IExclusiveCommand.h"
 #include "MDIWindow.h"
-#include "QMdiArea"
 #include "GuiDocumentView.h"
-#include "UICurrentActivePen.h"
 #include "UIView.h"
 
 UIActionHandler::UIActionHandler(QObject* parent)
@@ -54,75 +47,9 @@ void UIActionHandler::killAllActions()
 }
 
 
-void UIActionHandler::slotEditKillAllActions()
+bool UIActionHandler::runKeyconfigCommand(const QString& commandId)
 {
-	// 结束全部命令并清空选择（原 ActionEditKillAllActions）；它只作用于视图与选择集，
-	// 由宿主自己处理，不进 CommandRegistry
-	if (m_pView)
-	{
-		// 被命令否决时（迁移计划 5.1 节）命令继续，选择集也不清空
-		if (!m_pView->killAllActions())
-		{
-			return;
-		}
-
-		m_pSelection->clear();
-		HOSTUISERVICE->updateSelectionWidget(m_pSelection->count());
-	}
-}
-
-bool UIActionHandler::runBuiltinCommand(const QString& commandId, bool fromCommandLine)
-{
-	// keyconfig.xml 可以给它们配别名：原先是 DM::ActionEditKillAllActions 与
-	// ActionSnap*/ActionRestrict* 这些枚举值，由本类的 switch 特判
-	struct Builtin
-	{
-		const char* id;
-		void (UIActionHandler::*slot)();
-	};
-	static const Builtin builtins[] = {
-		{"edit.kill_all", &UIActionHandler::slotEditKillAllActions},
-		{"snap.free", &UIActionHandler::slotSnapFree},
-		{"snap.grid", &UIActionHandler::slotSnapGrid},
-		{"snap.endpoint", &UIActionHandler::slotSnapEndpoint},
-		{"snap.on_entity", &UIActionHandler::slotSnapOnEntity},
-		{"snap.center", &UIActionHandler::slotSnapCenter},
-		{"snap.middle", &UIActionHandler::slotSnapMiddle},
-		{"snap.intersection", &UIActionHandler::slotSnapIntersection},
-		{"restrict.nothing", &UIActionHandler::slotRestrictNothing},
-		{"restrict.orthogonal", &UIActionHandler::slotRestrictOrthogonal},
-		{"restrict.horizontal", &UIActionHandler::slotRestrictHorizontal},
-		{"restrict.vertical", &UIActionHandler::slotRestrictVertical},
-	};
-	for (const Builtin& builtin : builtins)
-	{
-		if (commandId != QLatin1String(builtin.id))
-		{
-			continue;
-		}
-		// 与原先一致（既有缺陷）：命令行输入的自由捕捉开关被识别但不起作用，原
-		// commandLineActions() 漏了 ActionSnapFree；按键编码（keycode()）照常切换
-		if (!(fromCommandLine && commandId == QLatin1String("snap.free")))
-		{
-			(this->*builtin.slot)();
-		}
-		return true;
-	}
-	return false;
-}
-
-bool UIActionHandler::runKeyconfigCommand(const QString& commandId, bool fromCommandLine)
-{
-	if (commandId.isEmpty())
-	{
-		return false;
-	}
-	if (runBuiltinCommand(commandId, fromCommandLine))
-	{
-		return true;
-	}
-	// keyconfig.xml 认领了、但没有注册的命令（如对应的扩展没有加载）不在这里处理
-	if (!CommandRegistry::instance().hasCommand(commandId))
+	if (commandId.isEmpty() || !CommandRegistry::instance().hasCommand(commandId))
 	{
 		return false;
 	}
@@ -159,23 +86,15 @@ void UIActionHandler::activateCommand(const QString& commandId, QObject* source)
 				return;
 			}
 		}
-		registry.runInstant(commandId, ctx);
+		if (registry.runInstant(commandId, ctx))
+		{
+			emit commandActivated(commandId);
+		}
 		return;
 
 	case CommandKind::None:
 		return;
 	}
-}
-
-//get snap mode from snap toolbar
-SnapMode UIActionHandler::getSnaps()
-{
-	if (m_pSnapToolbar)
-	{
-		return m_pSnapToolbar->getSnaps();
-	}
-	//return a free snap mode
-	return SnapMode();
 }
 
 
@@ -194,7 +113,7 @@ bool UIActionHandler::keycode(const QString& code)
 
 	// keycode for new action:
 	const QString configured = COMMANDS->keycodeToCommand(code);
-	if (runKeyconfigCommand(configured, false))
+	if (runKeyconfigCommand(configured))
 	{
 		return true;
 	}
@@ -230,7 +149,7 @@ bool UIActionHandler::command(const QString& cmd)
 	{
 		if (DMSETTINGS->readNumEntry("/Keyboard/ToggleFreeSnapOnSpace", true))
 		{
-			slotSnapFree();
+			activateCommand(QStringLiteral("snap.free"));
 		}
 		return true;
 	}
@@ -257,7 +176,7 @@ bool UIActionHandler::command(const QString& cmd)
 		// 没有实现的条目。插件命令原先经外部命令执行器排在最后，接入注册表后
 		// 与扩展命令同级（主计划 7.11 节）。
 		const QString configured = COMMANDS->cmdToCommand(cmd);
-		if (runKeyconfigCommand(configured, true))
+		if (runKeyconfigCommand(configured))
 		{
 			return true;
 		}
@@ -290,117 +209,6 @@ void UIActionHandler::slotEditUndo()
 	activateCommand(QStringLiteral("ext.edit.undo"));
 }
 
-void UIActionHandler::slotSetSnaps(SnapMode const& s) 
-{
-	if (m_pSnapToolbar) 
-	{
-		m_pSnapToolbar->setSnaps(s);
-	}
-	if (m_pView) 
-	{
-		m_pView->setDefaultSnapMode(s);
-	}
-}
-
-void UIActionHandler::slotSnapFree() 
-{
-	SnapMode s = getSnaps();
-	s.snapFree = !s.snapFree;
-	slotSetSnaps(s);
-}
-
-void UIActionHandler::slotSnapGrid() 
-{
-	SnapMode s = getSnaps();
-	s.snapGrid = !s.snapGrid;
-	slotSetSnaps(s);
-}
-
-void UIActionHandler::slotSnapEndpoint() 
-{
-	SnapMode s = getSnaps();
-	s.snapEndpoint = !s.snapEndpoint;
-
-	slotSetSnaps(s);
-}
-
-void UIActionHandler::slotSnapOnEntity() 
-{
-	SnapMode s = getSnaps();
-	s.snapOnEntity = !s.snapOnEntity;
-
-	slotSetSnaps(s);
-}
-
-void UIActionHandler::slotSnapCenter() 
-{
-	SnapMode s = getSnaps();
-	s.snapCenter = !s.snapCenter;
-	slotSetSnaps(s);
-}
-
-void UIActionHandler::slotSnapMiddle() 
-{
-	SnapMode s = getSnaps();
-	s.snapMiddle = !s.snapMiddle;
-
-	slotSetSnaps(s);
-}
-
-void UIActionHandler::slotSnapIntersection() 
-{
-	SnapMode s = getSnaps();
-	s.snapIntersection = !s.snapIntersection;
-
-	slotSetSnaps(s);
-}
-
-void UIActionHandler::disableSnaps() 
-{
-	slotSetSnaps(SnapMode());
-}
-
-void UIActionHandler::slotRestrictNothing() 
-{
-	SnapMode s = getSnaps();
-	s.restriction = DM::RestrictNothing;
-	slotSetSnaps(s);
-}
-
-void UIActionHandler::slotRestrictOrthogonal() 
-{
-	SnapMode s = getSnaps();
-	s.restriction = DM::RestrictOrthogonal;
-	slotSetSnaps(s);
-}
-
-void UIActionHandler::slotRestrictHorizontal() 
-{
-	SnapMode s = getSnaps();
-	s.restriction = DM::RestrictHorizontal;
-	slotSetSnaps(s);
-}
-
-void UIActionHandler::slotRestrictVertical() 
-{
-	SnapMode s = getSnaps();
-	s.restriction = DM::RestrictVertical;
-	slotSetSnaps(s);
-}
-
-// find snap restriction from menu
-DM::SnapRestriction UIActionHandler::getSnapRestriction() 
-{
-	return getSnaps().restriction;
-}
-
-void UIActionHandler::disableRestrictions() 
-{
-	SnapMode s = getSnaps();
-	s.restriction = DM::RestrictNothing;
-	slotSetSnaps(s);
-}
-
 void UIActionHandler::set_view(GuiDocumentView* pDocumentView)
 {
 	m_pView = pDocumentView;
@@ -414,74 +222,14 @@ void UIActionHandler::set_document(DmDocument* doc)
 	m_pDocument = doc;
 }
 
-void UIActionHandler::setSnapToolBar(UISnapWidget* toolbar)
-{
-	m_pSnapToolbar = toolbar;
-}
-
 void UIActionHandler::setMDIWindow(MDIWindow* m)
 {
 	m_pMdiWin = m;
 }
 
-void UIActionHandler::setMdiArea(QMdiArea* m)
-{
-	m_pDrawingArea = m;
-}
-
 void UIActionHandler::setUITabDrawWidget(UITabDrawWidget* tabDrawWidget)
 {
 	m_pTabDrawWidget = tabDrawWidget;
-}
-
-void UIActionHandler::slotViewGrid()
-{
-	MDIWindow* m = m_pTabDrawWidget->getCurrentMdiWindow();
-	if (m)
-	{
-		DmDocument* g = m->getDocument();
-		bool toggle = g->isGridOn();
-		if (g)
-		{
-			g->setGridOn(!toggle);
-		}
-	}
-
-	updateGrids();
-	redrawAll();
-}
-
-void UIActionHandler::redrawAll()
-{
-	if (m_pDrawingArea)
-	{
-		MDIWindow* m = m_pTabDrawWidget->getCurrentMdiWindow();
-		GuiDocumentView* gv = m->getDocumentView();
-		if (gv)
-		{
-			gv->redraw();
-		}
-	}
-}
-
-void UIActionHandler::updateGrids()
-{
-	if (m_pDrawingArea)
-	{
-		QList<QMdiSubWindow*> windows = m_pDrawingArea->subWindowList();
-		for (int i = 0; i < windows.size(); ++i)
-		{
-			MDIWindow* m = qobject_cast<MDIWindow*>(windows.at(i));
-			if (m)
-			{
-				GuiDocumentView* gv = m->getDocumentView();
-				if (gv)
-				{
-					gv->redraw();
-				}
-			}
-		}
-	}
 }
 
 

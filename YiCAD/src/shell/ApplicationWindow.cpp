@@ -80,6 +80,8 @@
 #include "UILineTypeBox.h"
 
 #include "CommandRegistry.h"
+#include "CoreCommands.h"
+#include "DraftingSettings.h"
 #include "ExtensionManager.h"
 #include "IDocumentManager.h"
 #include "IExtensionHost.h"
@@ -401,6 +403,27 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 	// 打开的图纸：选项卡的图纸窗口、画笔栏与此后构造的线型框都经它取当前文档
 	m_documentManager = std::make_unique<ApplicationWindowDocumentManager>(*this);
 	m_eventBus = std::make_unique<AppEventBus>();
+	m_draftingSettings = std::make_unique<DraftingSettings>(true);
+	m_coreCommands = std::make_unique<CoreCommandsScope>(*m_draftingSettings, m_documentManager.get());
+	connect(m_draftingSettings.get(), &DraftingSettings::snapModeChanged, this,
+		[this](const SnapMode& mode)
+		{
+			for (GuiDocumentView* view : m_documentManager->documentViews())
+			{
+				if (view)
+				{
+					view->setDefaultSnapMode(mode);
+				}
+			}
+		});
+	connect(m_pActionHandler, &UIActionHandler::commandActivated, this,
+		[this](const QString& commandId)
+		{
+			if (commandId == QLatin1String("view.grid") && m_pBottomWidget)
+			{
+				m_pBottomWidget->syncGridButton(getDocument());
+			}
+		});
 	UILineTypeBox::setDocumentManager(m_documentManager.get());
 	// 状态栏选中实体数由领域事件驱动（原 UIActionHandler::slotSecectedChanged）
 	m_selectionChangedSub = m_eventBus->subscribeSelectionChanged(
@@ -441,20 +464,22 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 	pDialogBackWidget->hide();
 
 	// 绘图区域选项卡
-	m_pTabDrawWidget = new UITabDrawWidget(this, *m_documentManager, *m_eventBus);
+	m_pTabDrawWidget = new UITabDrawWidget(this, *m_documentManager, *m_eventBus, *m_draftingSettings);
 	m_pTabDrawWidget->createTabDrawWidget(m_pDrawingArea, m_pActionHandler, m_pBottomWidget);
 	// 获取当前绘图画布
 	m_pCurrentMdiWin = m_pTabDrawWidget->getCurrentMdiWindow();
 
 	// ===========================ActionHandler参数设置======================
-	m_pActionHandler->setMdiArea(m_pDrawingArea);
 	m_pActionHandler->setMDIWindow(m_pCurrentMdiWin);
 	m_pActionHandler->setUITabDrawWidget(m_pTabDrawWidget);
 	
 	// 底部状态栏
-	m_pBottomWidget->createBottomWindow(m_pActionHandler, m_pCurrentMdiWin);
+	m_pBottomWidget->createBottomWindow(
+		*m_draftingSettings,
+		*m_eventBus,
+		[this](const QString& commandId) { m_pActionHandler->activateCommand(commandId); },
+		m_pCurrentMdiWin);
 	m_pHostUiService->setBottomWidget(m_pBottomWidget);
-	m_pActionHandler->setSnapToolBar(m_pBottomWidget->getSnapToolBar());
 
 	// Command窗口
 	m_cmdWin = new UICommandWidget(this, m_pTabDrawWidget);
