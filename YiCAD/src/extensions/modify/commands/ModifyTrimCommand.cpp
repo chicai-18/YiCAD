@@ -36,7 +36,7 @@
 #include "CommandPreview.h"
 #include "ModifyCommands.h"
 #include "DmEntityContainer.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "HiddenSet.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
@@ -279,15 +279,15 @@ void ModifyTrimTool::updateHints()
     switch (status())
     {
         case ChooseLimitEntity:
-            GUIDIALOGFACTORY->updateMouseWidget(ModifyTrimCommand::tr("Select entitys"), ModifyTrimCommand::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(ModifyTrimCommand::tr("Select entitys"), ModifyTrimCommand::tr("Back"));
             break;
 
         case ChooseTrimEntity:
-            GUIDIALOGFACTORY->updateMouseWidget(ModifyTrimCommand::tr("Select entity to be cut"), ModifyTrimCommand::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(ModifyTrimCommand::tr("Select entity to be cut"), ModifyTrimCommand::tr("Back"));
             break;
 
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
     }
 }

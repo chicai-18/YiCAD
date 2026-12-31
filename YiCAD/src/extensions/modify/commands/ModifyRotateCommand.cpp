@@ -33,7 +33,7 @@
 #include "DmDocument.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Math2d.h"
@@ -69,14 +69,14 @@ protected:
         switch (status())
         {
         case SetCenterPoint:
-            GUIDIALOGFACTORY->updateMouseWidget(ModifyRotateCommand::tr("Specify rotation center"),
+            HOSTUISERVICE->updateMouseWidget(ModifyRotateCommand::tr("Specify rotation center"),
                                                 ModifyRotateCommand::tr("Back"));
             break;
         case SetAngle:
-            GUIDIALOGFACTORY->updateMouseWidget(ModifyRotateCommand::tr("Input angle"), ModifyRotateCommand::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(ModifyRotateCommand::tr("Input angle"), ModifyRotateCommand::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -147,7 +147,7 @@ protected:
         }
         else
         {
-            GUIDIALOGFACTORY->updateMouseWidget(ModifyRotateCommand::tr("Input invalid"),
+            HOSTUISERVICE->updateMouseWidget(ModifyRotateCommand::tr("Input invalid"),
                                                 ModifyRotateCommand::tr("Back"));
         }
         e->accept();
@@ -204,7 +204,7 @@ void ModifyRotateCommand::commitRotate(const DmVector& center, double angle)
         }
     }
     t.commit();
-    GUIDIALOGFACTORY->updateSelectionWidget(selection()->count());
+    HOSTUISERVICE->updateSelectionWidget(selection()->count());
     finish();
 }
 

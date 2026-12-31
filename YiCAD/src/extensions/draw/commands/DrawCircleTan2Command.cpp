@@ -36,7 +36,7 @@
 #include "DmDocument.h"
 #include "DmPoint.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -81,19 +81,19 @@ protected:
         switch (status())
         {
         case SetCircle1:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCircleTan2Command::tr("Specify the first line/arc/circle"),
+            HOSTUISERVICE->updateMouseWidget(DrawCircleTan2Command::tr("Specify the first line/arc/circle"),
                                                 DrawCircleTan2Command::tr("Cancel"));
             break;
         case SetCircle2:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCircleTan2Command::tr("Specify the second line/arc/circle"),
+            HOSTUISERVICE->updateMouseWidget(DrawCircleTan2Command::tr("Specify the second line/arc/circle"),
                                                 DrawCircleTan2Command::tr("Back"));
             break;
         case SetCenter:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCircleTan2Command::tr("Select the center of the tangent circle"),
+            HOSTUISERVICE->updateMouseWidget(DrawCircleTan2Command::tr("Select the center of the tangent circle"),
                                                 DrawCircleTan2Command::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }

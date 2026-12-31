@@ -38,7 +38,7 @@
 #include "DmDocument.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Math2d.h"
@@ -132,7 +132,7 @@ protected:
     {
         if (Commands::checkCommand("help", e->getCommand().toLower()))
         {
-            GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands());
+            HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands());
         }
     }
 };
@@ -160,15 +160,15 @@ protected:
         switch (status())
         {
         case SetCenter:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCircleCommand::tr("Specify center"),
+            HOSTUISERVICE->updateMouseWidget(DrawCircleCommand::tr("Specify center"),
                                                 DrawCircleCommand::tr("Cancel"));
             break;
         case SetRadius:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCircleCommand::tr("Specify point on circle"),
+            HOSTUISERVICE->updateMouseWidget(DrawCircleCommand::tr("Specify point on circle"),
                                                 DrawCircleCommand::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -235,7 +235,7 @@ protected:
         if (Commands::checkCommand("help", c))
         {
             // 与原 Action 一致：列出命令后不接受
-            GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands());
+            HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands());
             return;
         }
         if (status() != SetRadius)
@@ -252,7 +252,7 @@ protected:
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(DrawCircleCommand::tr("Not a valid expression"));
+            HOSTUISERVICE->commandMessage(DrawCircleCommand::tr("Not a valid expression"));
         }
     }
 
@@ -305,15 +305,15 @@ protected:
         switch (status())
         {
         case SetPoint1:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCircle2PCommand::tr("Specify first point"),
+            HOSTUISERVICE->updateMouseWidget(DrawCircle2PCommand::tr("Specify first point"),
                                                 DrawCircle2PCommand::tr("Cancel"));
             break;
         case SetPoint2:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCircle2PCommand::tr("Specify second point"),
+            HOSTUISERVICE->updateMouseWidget(DrawCircle2PCommand::tr("Specify second point"),
                                                 DrawCircle2PCommand::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -446,7 +446,7 @@ private:
         }
         else
         {
-            GUIDIALOGFACTORY->requestWarningDialog(DrawCircle2PCommand::tr("Invalid Circle data."));
+            HOSTUISERVICE->requestWarningDialog(DrawCircle2PCommand::tr("Invalid Circle data."));
         }
     }
 
@@ -481,19 +481,19 @@ protected:
         switch (status())
         {
         case SetPoint1:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCircle3PCommand::tr("Specify first point"),
+            HOSTUISERVICE->updateMouseWidget(DrawCircle3PCommand::tr("Specify first point"),
                                                 DrawCircle3PCommand::tr("Cancel"));
             break;
         case SetPoint2:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCircle3PCommand::tr("Specify second point"),
+            HOSTUISERVICE->updateMouseWidget(DrawCircle3PCommand::tr("Specify second point"),
                                                 DrawCircle3PCommand::tr("Back"));
             break;
         case SetPoint3:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCircle3PCommand::tr("Specify third point"),
+            HOSTUISERVICE->updateMouseWidget(DrawCircle3PCommand::tr("Specify third point"),
                                                 DrawCircle3PCommand::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -601,7 +601,7 @@ private:
         }
         else
         {
-            GUIDIALOGFACTORY->requestWarningDialog(DrawCircle3PCommand::tr("Invalid circle data."));
+            HOSTUISERVICE->requestWarningDialog(DrawCircle3PCommand::tr("Invalid circle data."));
         }
     }
 

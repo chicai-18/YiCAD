@@ -32,7 +32,7 @@
 #include "DmBlockReference.h"
 #include "DmDocument.h"
 #include "ExclusiveCommandBus.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "ICommandHost.h"
 #include "SelectionSet.h"
 
@@ -49,7 +49,7 @@ bool BlocksEditCommand::onSelectionReady()
     }
     if (!selectedRef)
     {
-        GUIDIALOGFACTORY->commandMessage(tr("No block reference selected. Command cancelled."));
+        HOSTUISERVICE->commandMessage(tr("No block reference selected. Command cancelled."));
         return false;
     }
 

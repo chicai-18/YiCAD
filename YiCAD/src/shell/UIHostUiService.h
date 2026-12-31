@@ -15,16 +15,16 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-/// @file UIDialogFactory.h
-/// @brief GuiDialogFactoryInterface 的 Qt 实现：通用提示、选项条的摆放、状态栏与命令行反馈
+/// @file UIHostUiService.h
+/// @brief IHostUiService 的 Qt 实现：通用提示、选项条的摆放、状态栏与命令行反馈
 ///
 /// 业务对话框不在这里：由扩展直接构造（doc/ARCHITECTURE_EVOLUTION_PLAN.md 9.3 节）。
 
-#ifndef UIDIALOGFACTORY_H
-#define UIDIALOGFACTORY_H
+#ifndef UIHOSTUISERVICE_H
+#define UIHOSTUISERVICE_H
 #include <QPointer>
 #include "CommandRegistry.h"
-#include "GuiDialogFactoryInterface.h"
+#include "IHostUiService.h"
 
 class UISnapMiddleOptions;
 class QWidget;
@@ -33,20 +33,18 @@ class UIBottomWindow;
 class UICommandWidget;
 class DmVector;
 
-#define UIDIALOGFACTORY (GuiDialogFactory::instance()->getFactoryObject())
-
-/// @brief GuiDialogFactoryInterface 的 Qt 实现，由主窗口创建并装进 GuiDialogFactory
-class UIDialogFactory: public GuiDialogFactoryInterface
+/// @brief IHostUiService 的 Qt 实现，由主窗口创建并装进 HostUiService
+class UIHostUiService : public IHostUiService
 {
 public:
-	UIDialogFactory(QWidget* parent, QWidget* ow);
-	~UIDialogFactory() override;
+	UIHostUiService(QWidget* parent, QWidget* ow);
+	~UIHostUiService() override;
 public:
-	// Links this dialog factory to a coordinate widget.
-	void setBottomWidget(UIBottomWindow* bw) override;
+	/// @brief 绑定底部状态栏控件
+	void setBottomWidget(UIBottomWindow* bw);
 
-	// Links this dialog factory to a command widget.
-	void setCommandWidget(UICommandWidget* command) override;
+	/// @brief 绑定命令行控件
+	void setCommandWidget(UICommandWidget* command);
 
 	void requestWarningDialog(const QString& warning) override;
 	bool requestConfirmDialog(const QString& title, const QString& message) override;
@@ -76,8 +74,6 @@ public:
 	/// @brief 更新选中的实体数量
 	void updateSelectionWidget(int num) override;
 	void commandMessage(const QString& message) override;
-
-	static QString extToFormat(const QString& ext);
 
 protected:
 	QWidget*						parent = nullptr;						///< Pointer to the widget which can host dialogs

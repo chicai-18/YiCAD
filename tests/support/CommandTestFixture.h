@@ -26,8 +26,8 @@
 #include "EntityTable.h"
 #include "ExclusiveCommandBus.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
-#include "GuiDialogFactoryAdapter.h"
+#include "HostUiService.h"
+#include "HostUiServiceAdapter.h"
 #include "HiddenSet.h"
 #include "HighlightSet.h"
 #include "IExclusiveCommand.h"
@@ -59,7 +59,7 @@ struct OptionsRequest
 };
 
 /// @brief 记录提示、命令行消息、选项条与对话框的对话框工厂
-class UiRecorder : public GuiDialogFactoryAdapter
+class UiRecorder : public HostUiServiceAdapter
 {
 public:
     std::vector<std::pair<QString, QString>> hints;
@@ -81,7 +81,7 @@ public:
     QString lastRightHint() const { return hints.empty() ? QString() : hints.back().second; }
 };
 
-/// @brief 与 UIView 相同的装配；UiRecorder 在用例期间装进 GUIDIALOGFACTORY，
+/// @brief 与 UIView 相同的装配；UiRecorder 在用例期间装进 HOSTUISERVICE，
 ///        DialogRecorder 记录扩展经 UIDialogRunner 弹出的对话框（一律视为取消）
 struct CommandFixture : ::testing::Test
 {
@@ -101,7 +101,7 @@ struct CommandFixture : ::testing::Test
 
     CommandFixture()
     {
-        GuiDialogFactory::instance()->setFactoryObject(&ui);
+        HostUiService::instance()->setService(&ui);
         control.setNavigationTool(&panTool);
         control.setSelectionTool(&selectTool);
         // 夹点编辑工具没有命令时在业务栈上，随命令启停移出、放回（与 UIView 相同）
@@ -117,7 +117,7 @@ struct CommandFixture : ::testing::Test
                                                              : SelectTool::Overlay::None;
                                    });
     }
-    ~CommandFixture() override { GuiDialogFactory::instance()->setFactoryObject(nullptr); }
+    ~CommandFixture() override { HostUiService::instance()->setService(nullptr); }
 
     /// @brief 按命令 ID 构造并启动命令
     bool start(const char* id)

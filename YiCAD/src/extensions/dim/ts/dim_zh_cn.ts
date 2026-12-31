@@ -4,38 +4,38 @@
 <context>
     <name>DimAlignedCommand</name>
     <message>
-        <location filename="../commands/DimAlignedTool.cpp" line="109"/>
+        <location filename="../commands/DimAlignedTool.cpp" line="108"/>
         <source>Add dimension aligned</source>
         <translation>对齐标注</translation>
     </message>
     <message>
-        <location filename="../commands/DimAlignedTool.cpp" line="293"/>
+        <location filename="../commands/DimAlignedTool.cpp" line="291"/>
         <source>Specify first extension line origin</source>
         <translation>指定第一条尺寸界线原点</translation>
     </message>
     <message>
-        <location filename="../commands/DimAlignedTool.cpp" line="293"/>
+        <location filename="../commands/DimAlignedTool.cpp" line="291"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../commands/DimAlignedTool.cpp" line="298"/>
+        <location filename="../commands/DimAlignedTool.cpp" line="296"/>
         <source>Specify second extension line origin</source>
         <translation>指定第二条尺寸界线原点</translation>
     </message>
     <message>
-        <location filename="../commands/DimAlignedTool.cpp" line="298"/>
-        <location filename="../commands/DimAlignedTool.cpp" line="303"/>
+        <location filename="../commands/DimAlignedTool.cpp" line="296"/>
+        <location filename="../commands/DimAlignedTool.cpp" line="301"/>
         <source>Back</source>
         <translation>返回</translation>
     </message>
     <message>
-        <location filename="../commands/DimAlignedTool.cpp" line="303"/>
+        <location filename="../commands/DimAlignedTool.cpp" line="301"/>
         <source>Specify dimension line location</source>
         <translation>指定标注线位置</translation>
     </message>
     <message>
-        <location filename="../commands/DimAlignedTool.cpp" line="308"/>
+        <location filename="../commands/DimAlignedTool.cpp" line="306"/>
         <source>Enter dimension text:</source>
         <translation>输入标注文本：</translation>
     </message>
@@ -43,34 +43,34 @@
 <context>
     <name>DimAngularCommand</name>
     <message>
-        <location filename="../commands/DimAngularTool.cpp" line="113"/>
+        <location filename="../commands/DimAngularTool.cpp" line="112"/>
         <source>Add dimension angular</source>
         <translation>角度标注</translation>
     </message>
     <message>
-        <location filename="../commands/DimAngularTool.cpp" line="280"/>
+        <location filename="../commands/DimAngularTool.cpp" line="278"/>
         <source>Select first line</source>
         <translation>选择第一条线</translation>
     </message>
     <message>
-        <location filename="../commands/DimAngularTool.cpp" line="280"/>
-        <location filename="../commands/DimAngularTool.cpp" line="285"/>
-        <location filename="../commands/DimAngularTool.cpp" line="290"/>
+        <location filename="../commands/DimAngularTool.cpp" line="278"/>
+        <location filename="../commands/DimAngularTool.cpp" line="283"/>
+        <location filename="../commands/DimAngularTool.cpp" line="288"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../commands/DimAngularTool.cpp" line="285"/>
+        <location filename="../commands/DimAngularTool.cpp" line="283"/>
         <source>Select second line</source>
         <translation>选择第二条线</translation>
     </message>
     <message>
-        <location filename="../commands/DimAngularTool.cpp" line="290"/>
+        <location filename="../commands/DimAngularTool.cpp" line="288"/>
         <source>Specify dimension arc line location</source>
         <translation>指定标注弧线位置</translation>
     </message>
     <message>
-        <location filename="../commands/DimAngularTool.cpp" line="295"/>
+        <location filename="../commands/DimAngularTool.cpp" line="293"/>
         <source>Enter dimension text:</source>
         <translation>输入标注文本：</translation>
     </message>
@@ -247,48 +247,48 @@
 <context>
     <name>DimLinearCommand</name>
     <message>
-        <location filename="../commands/DimLinearTool.cpp" line="114"/>
+        <location filename="../commands/DimLinearTool.cpp" line="115"/>
         <source>Add dimension linear</source>
         <translation>线性标注</translation>
     </message>
     <message>
-        <location filename="../commands/DimLinearTool.cpp" line="297"/>
+        <location filename="../commands/DimLinearTool.cpp" line="298"/>
         <source>Not a valid expression</source>
         <translation>不是有效表达</translation>
     </message>
     <message>
-        <location filename="../commands/DimLinearTool.cpp" line="347"/>
+        <location filename="../commands/DimLinearTool.cpp" line="348"/>
         <source>Specify first extension line origin</source>
         <translation>指定第一条尺寸界线原点</translation>
     </message>
     <message>
-        <location filename="../commands/DimLinearTool.cpp" line="347"/>
+        <location filename="../commands/DimLinearTool.cpp" line="348"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../commands/DimLinearTool.cpp" line="350"/>
+        <location filename="../commands/DimLinearTool.cpp" line="351"/>
         <source>Specify second extension line origin</source>
         <translation>指定第二条尺寸界线原点</translation>
     </message>
     <message>
-        <location filename="../commands/DimLinearTool.cpp" line="350"/>
-        <location filename="../commands/DimLinearTool.cpp" line="353"/>
+        <location filename="../commands/DimLinearTool.cpp" line="351"/>
+        <location filename="../commands/DimLinearTool.cpp" line="354"/>
         <source>Back</source>
         <translation>返回</translation>
     </message>
     <message>
-        <location filename="../commands/DimLinearTool.cpp" line="353"/>
+        <location filename="../commands/DimLinearTool.cpp" line="354"/>
         <source>Specify dimension line location</source>
         <translation>指定标注线位置</translation>
     </message>
     <message>
-        <location filename="../commands/DimLinearTool.cpp" line="356"/>
+        <location filename="../commands/DimLinearTool.cpp" line="357"/>
         <source>Enter dimension text:</source>
         <translation>输入标注文本：</translation>
     </message>
     <message>
-        <location filename="../commands/DimLinearTool.cpp" line="359"/>
+        <location filename="../commands/DimLinearTool.cpp" line="360"/>
         <source>Enter dimension line angle:</source>
         <translation>输入标注线角度：</translation>
     </message>
@@ -330,6 +330,104 @@
         <location filename="../commands/DimRadialTool.cpp" line="316"/>
         <source>Enter dimension text:</source>
         <translation>输入标注文本：</translation>
+    </message>
+</context>
+<context>
+    <name>UIArrowBox</name>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="44"/>
+        <source>Closed filled</source>
+        <translation>实心闭合</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="45"/>
+        <source>Closed blank</source>
+        <translation>空心闭合</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="46"/>
+        <source>Closed</source>
+        <translation>闭合</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="47"/>
+        <source>Dot</source>
+        <translation>点</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="48"/>
+        <source>Architectural tick</source>
+        <translation>建筑标记</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="49"/>
+        <source>Oblique</source>
+        <translation>倾斜</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="50"/>
+        <source>Open</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="51"/>
+        <source>Origin indicator</source>
+        <translation>指示原点</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="52"/>
+        <source>Origin indicator2</source>
+        <translation>指示原点2</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="53"/>
+        <source>Right angle</source>
+        <translation>直角</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="54"/>
+        <source>Open30</source>
+        <translation>30度角</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="55"/>
+        <source>Dot small</source>
+        <translation>小点</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="56"/>
+        <source>Dot blank</source>
+        <translation>空心点</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="57"/>
+        <source>Dot small blank</source>
+        <translation>空心小点</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="58"/>
+        <source>Box</source>
+        <translation>方框</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="59"/>
+        <source>Box filled</source>
+        <translation>实心方框</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="60"/>
+        <source>Datum triangle</source>
+        <translation>基准三角形</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="61"/>
+        <source>Datum triangle filled</source>
+        <translation>实心基准三角形</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIArrowBox.cpp" line="62"/>
+        <source>Integral</source>
+        <translation>积分</translation>
     </message>
 </context>
 <context>
@@ -791,12 +889,12 @@
         <translation>弧度</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgDimensionStyle.cpp" line="307"/>
+        <location filename="../ui/UIDlgDimensionStyle.cpp" line="302"/>
         <source>Modify dimension style</source>
         <translation>修改标注样式</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgDimensionStyle.cpp" line="317"/>
+        <location filename="../ui/UIDlgDimensionStyle.cpp" line="312"/>
         <source>Add dimension style</source>
         <translation>添加标注样式</translation>
     </message>

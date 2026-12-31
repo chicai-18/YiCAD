@@ -31,8 +31,8 @@
 #include "EditTool.h"
 #include "EntityTable.h"
 #include "ExclusiveCommandBus.h"
-#include "GuiDialogFactory.h"
-#include "GuiDialogFactoryAdapter.h"
+#include "HostUiService.h"
+#include "HostUiServiceAdapter.h"
 #include "GuiCommandEvent.h"
 #include "IExclusiveCommand.h"
 #include "ModifyCopyCommand.h"
@@ -54,7 +54,7 @@ QMouseEvent makeMouse(QEvent::Type type, int x, int y, Qt::MouseButton button,
 }
 
 /// @brief 记录提示、命令行消息与选择计数的对话框工厂
-class UiRecorder : public GuiDialogFactoryAdapter
+class UiRecorder : public HostUiServiceAdapter
 {
 public:
     std::vector<std::pair<QString, QString>> hints;
@@ -101,7 +101,7 @@ const FirstStep kPlaceToolCommands[] = {
     {"ext.block.create", "Specify reference point"},
 };
 
-/// @brief 与 UIView 相同的装配；UiRecorder 在用例期间装进 GUIDIALOGFACTORY
+/// @brief 与 UIView 相同的装配；UiRecorder 在用例期间装进 HOSTUISERVICE
 struct SelectFirstFixture : ::testing::Test
 {
     UiRecorder ui;
@@ -125,7 +125,7 @@ struct SelectFirstFixture : ::testing::Test
         yicad_test::registerCommandExtensions();
         ExtensionManager::instance().Register(std::make_unique<BlockExtension>());
         ExtensionManager::instance().BootAll(extensionHost);
-        GuiDialogFactory::instance()->setFactoryObject(&ui);
+        HostUiService::instance()->setService(&ui);
         control.setNavigationTool(&panTool);
         control.setSelectionTool(&selectTool);
         // 夹点编辑工具没有命令时在业务栈上，随命令启停移出、放回（与 UIView 相同）
@@ -145,7 +145,7 @@ struct SelectFirstFixture : ::testing::Test
     {
         // 注销扩展的命令；已构造的命令与编辑模式照旧由总线析构时结束
         ExtensionManager::instance().Shutdown();
-        GuiDialogFactory::instance()->setFactoryObject(nullptr);
+        HostUiService::instance()->setService(nullptr);
     }
 
     /// @brief 按命令 ID 构造并启动命令

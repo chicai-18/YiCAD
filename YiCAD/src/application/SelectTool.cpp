@@ -27,7 +27,7 @@
 
 #include "CommandRegistry.h"
 #include "DmMText.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "PanZoomTool.h"
@@ -176,7 +176,7 @@ DmEntity* SelectTool::pickAt(int guiX, int guiY)
     if (en)
     {
         m_selection->toggle(en);
-        GUIDIALOGFACTORY->updateSelectionWidget(m_selection->count());
+        HOSTUISERVICE->updateSelectionWidget(m_selection->count());
     }
     return en;
 }
@@ -190,7 +190,7 @@ void SelectTool::notifySelectionChanged()
 {
     if (inSelectionPhase())
     {
-        GUIDIALOGFACTORY->updateSelectionWidget(m_selection->count());
+        HOSTUISERVICE->updateSelectionWidget(m_selection->count());
     }
     else
     {
@@ -208,13 +208,13 @@ void SelectTool::updateButtonHints() const
         switch (m_status)
         {
         case Neutral:
-            GUIDIALOGFACTORY->updateMouseWidget(tr("Click and drag for the selection window"), tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(tr("Click and drag for the selection window"), tr("Cancel"));
             break;
         case SetCorner2:
-            GUIDIALOGFACTORY->updateMouseWidget(tr("Choose second edge"), tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(tr("Choose second edge"), tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
         return;
@@ -226,13 +226,13 @@ void SelectTool::updateButtonHints() const
     switch (m_status)
     {
     case Neutral:
-        GUIDIALOGFACTORY->updateMouseWidget();
+        HOSTUISERVICE->updateMouseWidget();
         break;
     case SetCorner2:
-        // GUIDIALOGFACTORY->updateMouseWidget(tr("Choose second edge"), tr("Back"));
+        // HOSTUISERVICE->updateMouseWidget(tr("Choose second edge"), tr("Back"));
         break;
     default:
-        GUIDIALOGFACTORY->updateMouseWidget();
+        HOSTUISERVICE->updateMouseWidget();
         break;
     }
 }
@@ -319,7 +319,7 @@ ViewToolResult SelectTool::mouseMoveEvent(QMouseEvent* e)
     DmVector mouse = m_docView->toGraph(e->pos().x(), e->pos().y());
     DmVector relMouse = mouse - m_docView->getRelativeZero();
 
-    GUIDIALOGFACTORY->updateCoordinateWidget(mouse, relMouse);
+    HOSTUISERVICE->updateCoordinateWidget(mouse, relMouse);
 
     switch (m_status)
     {

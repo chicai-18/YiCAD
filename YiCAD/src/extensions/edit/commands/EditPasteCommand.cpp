@@ -37,7 +37,7 @@
 #include "DmEntityContainer.h"
 #include "DmUnits.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "PlaceCommand.h"
@@ -114,7 +114,7 @@ public:
             entTable->add(clone);
         }
         t.commit();
-        GUIDIALOGFACTORY->updateSelectionWidget(selection()->count());
+        HOSTUISERVICE->updateSelectionWidget(selection()->count());
         finish();
     }
 
@@ -139,12 +139,12 @@ protected:
     {
         if (status() == 0)
         {
-            GUIDIALOGFACTORY->updateMouseWidget(EditPasteCommand::tr("Set reference point"),
+            HOSTUISERVICE->updateMouseWidget(EditPasteCommand::tr("Set reference point"),
                                                 EditPasteCommand::tr("Cancel"));
         }
         else
         {
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
         }
     }
 

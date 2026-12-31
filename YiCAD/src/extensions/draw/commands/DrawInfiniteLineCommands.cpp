@@ -39,7 +39,7 @@
 #include "DmXline.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "PlaceCommand.h"
@@ -116,10 +116,10 @@ protected:
         switch (status())
         {
         case SetBasePoint:
-            GUIDIALOGFACTORY->updateMouseWidget(m_command.firstPointHint(), m_command.cancelHint());
+            HOSTUISERVICE->updateMouseWidget(m_command.firstPointHint(), m_command.cancelHint());
             break;
         case SetDir:
-            GUIDIALOGFACTORY->updateMouseWidget(m_command.directionHint(), m_command.backHint());
+            HOSTUISERVICE->updateMouseWidget(m_command.directionHint(), m_command.backHint());
             break;
         default:
             break;
@@ -181,7 +181,7 @@ protected:
         if (m_command.listsHelp() && status() == SetBasePoint
             && Commands::checkCommand("help", e->getCommand().toLower()))
         {
-            GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands());
+            HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands());
         }
     }
 

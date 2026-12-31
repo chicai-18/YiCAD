@@ -36,7 +36,7 @@
 #include "DmLine.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -298,7 +298,7 @@ void ModifyBevelTool::trigger()
     entity2 = nullptr;
     setStatus(SetEntity1);
 
-    GUIDIALOGFACTORY->updateSelectionWidget(command().selection()->count());
+    HOSTUISERVICE->updateSelectionWidget(command().selection()->count());
 }
 
 DmVector ModifyBevelTool::setmousePoint(const DmVector& m_p, DmEntity* e)
@@ -475,7 +475,7 @@ void ModifyBevelTool::onCommand(GuiCommandEvent* e)
 
     if (Commands::checkCommand("help", c))
     {
-        GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands() + availableCommands().join(", "));
+        HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands() + availableCommands().join(", "));
         return;
     }
 
@@ -516,7 +516,7 @@ void ModifyBevelTool::onCommand(GuiCommandEvent* e)
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(ModifyBevelCommand::tr("Not a valid expression"));
+            HOSTUISERVICE->commandMessage(ModifyBevelCommand::tr("Not a valid expression"));
         }
         m_command.refreshOptions();
         setStatus(lastStatus);
@@ -534,7 +534,7 @@ void ModifyBevelTool::onCommand(GuiCommandEvent* e)
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(ModifyBevelCommand::tr("Not a valid expression"));
+            HOSTUISERVICE->commandMessage(ModifyBevelCommand::tr("Not a valid expression"));
         }
         m_command.refreshOptions();
         setStatus(lastStatus);
@@ -551,23 +551,23 @@ void ModifyBevelTool::updateHints()
     switch (status())
     {
     case SetEntity1:
-        GUIDIALOGFACTORY->updateMouseWidget(ModifyBevelCommand::tr("Specify first entity"), ModifyBevelCommand::tr("Back"));
+        HOSTUISERVICE->updateMouseWidget(ModifyBevelCommand::tr("Specify first entity"), ModifyBevelCommand::tr("Back"));
         break;
 
     case SetEntity2:
-        GUIDIALOGFACTORY->updateMouseWidget(ModifyBevelCommand::tr("Specify second entity"), ModifyBevelCommand::tr("Back"));
+        HOSTUISERVICE->updateMouseWidget(ModifyBevelCommand::tr("Specify second entity"), ModifyBevelCommand::tr("Back"));
         break;
 
     case SetLength1:
-        GUIDIALOGFACTORY->updateMouseWidget(ModifyBevelCommand::tr("Enter length 1:"), ModifyBevelCommand::tr("Cancel"));
+        HOSTUISERVICE->updateMouseWidget(ModifyBevelCommand::tr("Enter length 1:"), ModifyBevelCommand::tr("Cancel"));
         break;
 
     case SetLength2:
-        GUIDIALOGFACTORY->updateMouseWidget(ModifyBevelCommand::tr("Enter length 2:"), ModifyBevelCommand::tr("Cancel"));
+        HOSTUISERVICE->updateMouseWidget(ModifyBevelCommand::tr("Enter length 2:"), ModifyBevelCommand::tr("Cancel"));
         break;
 
     default:
-        GUIDIALOGFACTORY->updateMouseWidget();
+        HOSTUISERVICE->updateMouseWidget();
         break;
     }
 }

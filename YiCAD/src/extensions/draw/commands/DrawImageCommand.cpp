@@ -44,7 +44,7 @@
 #include "DmUnits.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Math2d.h"
@@ -148,20 +148,20 @@ protected:
         switch (status())
         {
         case SetTargetPoint:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawImageCommand::tr("Specify reference point"),
+            HOSTUISERVICE->updateMouseWidget(DrawImageCommand::tr("Specify reference point"),
                                                 DrawImageCommand::tr("Cancel"));
             break;
         case SetAngle:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawImageCommand::tr("Enter angle:"), "");
+            HOSTUISERVICE->updateMouseWidget(DrawImageCommand::tr("Enter angle:"), "");
             break;
         case SetFactor:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawImageCommand::tr("Enter factor:"), "");
+            HOSTUISERVICE->updateMouseWidget(DrawImageCommand::tr("Enter factor:"), "");
             break;
         case SetDPI:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawImageCommand::tr("Enter dpi:"), "");
+            HOSTUISERVICE->updateMouseWidget(DrawImageCommand::tr("Enter dpi:"), "");
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -197,7 +197,7 @@ protected:
         if (Commands::checkCommand("help", c))
         {
             // 与原 Action 一致：列出命令后不接受
-            GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands() + availableCommands().join(", "));
+            HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands() + availableCommands().join(", "));
             return;
         }
 
@@ -242,7 +242,7 @@ protected:
             }
             else
             {
-                GUIDIALOGFACTORY->commandMessage(DrawImageCommand::tr("Not a valid expression"));
+                HOSTUISERVICE->commandMessage(DrawImageCommand::tr("Not a valid expression"));
             }
             // 与原 Action 一致：数值不接受
             m_command.refreshOptions();

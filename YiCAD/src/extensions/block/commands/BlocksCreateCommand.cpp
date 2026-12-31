@@ -30,7 +30,7 @@
 #include "DmBlockReference.h"
 #include "DmDocument.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "ProxyPermissions.h"
@@ -65,11 +65,11 @@ protected:
         switch (status())
         {
         case SetReferencePoint:
-            GUIDIALOGFACTORY->updateMouseWidget(BlocksCreateCommand::tr("Specify reference point"),
+            HOSTUISERVICE->updateMouseWidget(BlocksCreateCommand::tr("Specify reference point"),
                                                 BlocksCreateCommand::tr("Cancel"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }

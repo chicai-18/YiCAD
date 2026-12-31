@@ -15,10 +15,10 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-/// @file UIDialogFactory.cpp
-/// @brief GuiDialogFactoryInterface 的 Qt 实现
+/// @file UIHostUiService.cpp
+/// @brief IHostUiService 的 Qt 实现
 
-#include "UIDialogFactory.h"
+#include "UIHostUiService.h"
 
 #include <QMessageBox>
 #include <QString>
@@ -29,47 +29,47 @@
 #include "UICommandWidget.h"
 #include "UISnapMiddleOptions.h"
 
-/// @brief Constructor
-/// @param parent Pointer to parent widget which can host dialogs.
-/// @param ow Pointer to widget that can host option widgets.
-UIDialogFactory::UIDialogFactory(QWidget* parent, QWidget* ow)
-	: GuiDialogFactoryInterface()
+/// @brief 构造函数
+/// @param parent 用于挂载提示对话框的父窗口
+/// @param ow 用于挂载命令/编辑模式/捕捉选项条的容器控件
+UIHostUiService::UIHostUiService(QWidget* parent, QWidget* ow)
+	: IHostUiService()
 	, parent(parent)
 {
 	setOptionWidget(ow);
 }
 
-UIDialogFactory::~UIDialogFactory()
+UIHostUiService::~UIHostUiService()
 {
 }
 
-void UIDialogFactory::setBottomWidget(UIBottomWindow* bw)
+void UIHostUiService::setBottomWidget(UIBottomWindow* bw)
 {
 	bottomWidget = bw;
 }
 
-void UIDialogFactory::setCommandWidget(UICommandWidget* command)
+void UIHostUiService::setCommandWidget(UICommandWidget* command)
 {
 	m_pCommandWidget = command;
 }
 
-void UIDialogFactory::setOptionWidget(QWidget* ow)
+void UIHostUiService::setOptionWidget(QWidget* ow)
 {
 	optionWidget = ow;
 }
 
 // Shows a message dialog.
-void UIDialogFactory::requestWarningDialog(const QString& warning)
+void UIHostUiService::requestWarningDialog(const QString& warning)
 {
 	QMessageBox::information(parent, QMessageBox::tr("Warning"), warning, QMessageBox::Ok);
 }
 
-bool UIDialogFactory::requestConfirmDialog(const QString& title, const QString& message)
+bool UIHostUiService::requestConfirmDialog(const QString& title, const QString& message)
 {
 	return QMessageBox::critical(parent, title, message, QMessageBox::Ok, QMessageBox::Cancel) == QMessageBox::Ok;
 }
 
-DialogAnswer UIDialogFactory::requestYesNoCancelDialog(const QString& title, const QString& message)
+DialogAnswer UIHostUiService::requestYesNoCancelDialog(const QString& title, const QString& message)
 {
 	// 父窗口为空，与原块编辑 Action 里的 QMessageBox::question 一致
 	switch (QMessageBox::question(nullptr, title, message, QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel))
@@ -83,7 +83,7 @@ DialogAnswer UIDialogFactory::requestYesNoCancelDialog(const QString& title, con
 	}
 }
 
-void UIDialogFactory::requestCommandOptions(IExclusiveCommand* command, bool on, bool update)
+void UIHostUiService::requestCommandOptions(IExclusiveCommand* command, bool on, bool update)
 {
 	if (!command)
 	{
@@ -99,12 +99,12 @@ void UIDialogFactory::requestCommandOptions(IExclusiveCommand* command, bool on,
 	}
 }
 
-void UIDialogFactory::requestEditModeOptions(const std::function<QWidget*(QWidget*)>& build, bool on)
+void UIHostUiService::requestEditModeOptions(const std::function<QWidget*(QWidget*)>& build, bool on)
 {
 	showOptions(m_pEditModeOptions, build, on);
 }
 
-void UIDialogFactory::showOptions(QPointer<QWidget>& slot, const std::function<QWidget*(QWidget*)>& build, bool on,
+void UIHostUiService::showOptions(QPointer<QWidget>& slot, const std::function<QWidget*(QWidget*)>& build, bool on,
                                   int height)
 {
 	if (!optionWidget)
@@ -129,7 +129,7 @@ void UIDialogFactory::showOptions(QPointer<QWidget>& slot, const std::function<Q
 }
 
 // Shows a widget for 'snap to equidistant middle points ' options.
-void UIDialogFactory::requestSnapMiddleOptions(int& middlePoints, bool on)
+void UIHostUiService::requestSnapMiddleOptions(int& middlePoints, bool on)
 {
 	if (!on)
 	{
@@ -161,7 +161,7 @@ void UIDialogFactory::requestSnapMiddleOptions(int& middlePoints, bool on)
 
 
 // Called whenever the mouse position changed.
-void UIDialogFactory::updateCoordinateWidget(const DmVector& abs, const DmVector& rel, bool updateFormat)
+void UIHostUiService::updateCoordinateWidget(const DmVector& abs, const DmVector& rel, bool updateFormat)
 {
 	if (bottomWidget)
 	{
@@ -169,7 +169,7 @@ void UIDialogFactory::updateCoordinateWidget(const DmVector& abs, const DmVector
 	}
 }
 
-void UIDialogFactory::updateMouseWidget(const QString& left, const QString& right)
+void UIHostUiService::updateMouseWidget(const QString& left, const QString& right)
 {
 	if (m_pCommandWidget)
 	{
@@ -177,7 +177,7 @@ void UIDialogFactory::updateMouseWidget(const QString& left, const QString& righ
 	}
 }
 
-void UIDialogFactory::updateSelectionWidget(int num)
+void UIHostUiService::updateSelectionWidget(int num)
 {
 	if (bottomWidget)
 	{
@@ -186,112 +186,11 @@ void UIDialogFactory::updateSelectionWidget(int num)
 }
 
 // Called when an action needs to communicate 'message' to the user.
-void UIDialogFactory::commandMessage(const QString& message)
+void UIHostUiService::commandMessage(const QString& message)
 {
 	if (m_pCommandWidget)
 	{
 		m_pCommandWidget->appCmdTempText(message);
-	}
-}
-
-/// @brief Converts an extension to a format description.  e.g. "PNG" to "Portable Network Document"
-/// @param [in ] ext Extension
-/// @return Format description
-QString UIDialogFactory::extToFormat(const QString& ext)
-{
-	QString e = ext.toLower();
-
-	if (e == "bmp")
-	{
-		return QObject::tr("Windows Bitmap");
-	}
-	else if (e == "jpeg" || e == "jpg")
-	{
-		return QObject::tr("Joint Photo document Experts Group");
-	}
-	else if (e == "gif")
-	{
-		return QObject::tr("Documents Interchange Format");
-	}
-	else if (e == "mng")
-	{
-		return QObject::tr("Multiple-image Network Documents");
-	}
-	else if (e == "pbm")
-	{
-		return QObject::tr("Portable Bit Map");
-	}
-	else if (e == "pgm")
-	{
-		return QObject::tr("Portable Grey Map");
-	}
-	else if (e == "png")
-	{
-		return QObject::tr("Portable Network Document");
-	}
-	else if (e == "ppm")
-	{
-		return QObject::tr("Portable Pixel Map");
-	}
-	else if (e == "xbm")
-	{
-		return QObject::tr("X Bitmap Format");
-	}
-	else if (e == "xpm")
-	{
-		return QObject::tr("X Pixel Map");
-	}
-	else if (e == "svg")
-	{
-		return QObject::tr("Scalable Vector Documents");
-	}
-	else if (e == "bw")
-	{
-		return QObject::tr("SGI Black & White");
-	}
-	else if (e == "eps")
-	{
-		return QObject::tr("Encapsulated PostScript");
-	}
-	else if (e == "epsf")
-	{
-		return QObject::tr("Encapsulated PostScript Format");
-	}
-	else if (e == "epsi")
-	{
-		return QObject::tr("Encapsulated PostScript Interchange");
-	}
-	else if (e == "ico")
-	{
-		return QObject::tr("Windows Icon");
-	}
-	else if (e == "jp2")
-	{
-		return QObject::tr("JPEG 2000");
-	}
-	else if (e == "pcx")
-	{
-		return QObject::tr("ZSoft Paintbrush");
-	}
-	else if (e == "pic")
-	{
-		return QObject::tr("PC Paint");
-	}
-	else if (e == "rgb" || e == "rgba" || e == "sgi")
-	{
-		return QObject::tr("SGI-Bilddatei");
-	}
-	else if (e == "tga")
-	{
-		return QObject::tr("Targa Image File");
-	}
-	else if (e == "tif" || e == "tiff")
-	{
-		return QObject::tr("Tagged Image File Format");
-	}
-	else
-	{
-		return ext.toUpper();
 	}
 }
 

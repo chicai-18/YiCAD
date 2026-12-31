@@ -28,7 +28,7 @@
 #include "CommandRegistry.h"
 #include "DmSettings.h"
 #include "DmSystem.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "GuiDocumentView.h"
 #include "IDocumentManager.h"
 #include "IDocumentView.h"
@@ -88,7 +88,7 @@ void openDrawingOptions(IExtensionContext& ctx, const CommandContext& cmd)
         dlg.setDocument(cmd.document);
         UIDialogRunner::exec(dlg);
     }
-    GUIDIALOGFACTORY->updateCoordinateWidget(DmVector(0.0, 0.0), DmVector(0.0, 0.0), true);
+    HOSTUISERVICE->updateCoordinateWidget(DmVector(0.0, 0.0), DmVector(0.0, 0.0), true);
     if (cmd.view)
     {
         cmd.view->redraw();

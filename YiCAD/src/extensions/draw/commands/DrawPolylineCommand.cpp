@@ -41,7 +41,7 @@
 #include "EntityTable.h"
 #include "GeometryMethods.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Math2d.h"
@@ -88,7 +88,7 @@ public:
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(
+            HOSTUISERVICE->commandMessage(
                 DrawPolylineCommand::tr("Cannot close sequence of lines: Not enough entities defined yet."));
         }
     }
@@ -133,7 +133,7 @@ public:
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(DrawPolylineCommand::tr("Cannot undo: Not enough entities defined yet."));
+            HOSTUISERVICE->commandMessage(DrawPolylineCommand::tr("Cannot undo: Not enough entities defined yet."));
         }
     }
 
@@ -143,7 +143,7 @@ protected:
         switch (status())
         {
         case SetStartpoint:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawPolylineCommand::tr("Specify first point"),
+            HOSTUISERVICE->updateMouseWidget(DrawPolylineCommand::tr("Specify first point"),
                                                 DrawPolylineCommand::tr("Cancel"));
             break;
         case SetNextPoint:
@@ -161,18 +161,18 @@ protected:
 
             if (m_history.size() >= 2)
             {
-                GUIDIALOGFACTORY->updateMouseWidget(DrawPolylineCommand::tr("Specify next point or [%1]").arg(msg),
+                HOSTUISERVICE->updateMouseWidget(DrawPolylineCommand::tr("Specify next point or [%1]").arg(msg),
                                                     DrawPolylineCommand::tr("Back"));
             }
             else
             {
-                GUIDIALOGFACTORY->updateMouseWidget(DrawPolylineCommand::tr("Specify next point"),
+                HOSTUISERVICE->updateMouseWidget(DrawPolylineCommand::tr("Specify next point"),
                                                     DrawPolylineCommand::tr("Back"));
             }
             break;
         }
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -264,7 +264,7 @@ protected:
             if (Commands::checkCommand("help", c))
             {
                 // 与原 ActionDrawPolyline 一致：列出命令后不接受
-                GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands()
+                HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands()
                                                  + availableCommands().join(", "));
                 return;
             }

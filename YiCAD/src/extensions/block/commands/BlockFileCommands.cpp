@@ -43,7 +43,7 @@
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
 #include "DocumentFileService.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "Transaction.h"
 #include "UIBlockDelete.h"
 #include "UIBlockSaveAs.h"
@@ -146,7 +146,7 @@ void BlockFileCommands::saveActiveBlock(DmDocument* doc, QWidget* parent)
     auto activeBlock = blockTable->getActive();
     if (!activeBlock)
     {
-        GUIDIALOGFACTORY->commandMessage(
+        HOSTUISERVICE->commandMessage(
             tr("No block activated to save"));
         return;
     }

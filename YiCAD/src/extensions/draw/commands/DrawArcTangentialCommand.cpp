@@ -37,7 +37,7 @@
 #include "EntityTable.h"
 #include "GeometryMethods.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Math2d.h"
@@ -81,15 +81,15 @@ protected:
         switch (status())
         {
         case SetBaseEntity:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawArcTangentialCommand::tr("Specify base entity"),
+            HOSTUISERVICE->updateMouseWidget(DrawArcTangentialCommand::tr("Specify base entity"),
                                                 DrawArcTangentialCommand::tr("Cancel"));
             break;
         case SetEndAngle:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawArcTangentialCommand::tr("Specify end point"),
+            HOSTUISERVICE->updateMouseWidget(DrawArcTangentialCommand::tr("Specify end point"),
                                                 DrawArcTangentialCommand::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -131,7 +131,7 @@ protected:
                 }
                 else
                 {
-                    GUIDIALOGFACTORY->commandMessage(
+                    HOSTUISERVICE->commandMessage(
                         DrawArcTangentialCommand::tr("This type does not support tangent arcs!"));
                 }
                 break;
@@ -164,7 +164,7 @@ protected:
         if (Commands::checkCommand("help", e->getCommand().toLower()))
         {
             // 与原 Action 一致：列出命令后不接受
-            GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands());
+            HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands());
         }
     }
 
@@ -259,7 +259,7 @@ private:
         prepareArc();
         if (!m_command.arc().getData().isValid())
         {
-            GUIDIALOGFACTORY->commandMessage(DrawArcTangentialCommand::tr("Invalid input!"));
+            HOSTUISERVICE->commandMessage(DrawArcTangentialCommand::tr("Invalid input!"));
         }
         else
         {

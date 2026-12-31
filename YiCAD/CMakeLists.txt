@@ -141,8 +141,8 @@ yicad_collect_sources(RENDER ${YICAD_RENDER_DIRS})
 #                               AppDocument（持有文档、存盘策略与选择集）、文档的选择集
 #                               SelectionSet、视图的高亮集 HighlightSet、文档的存盘策略
 #                               DocumentFileService（自动保存、备份、打开失败的处理）、
-#                               宿主服务接口 GuiDialogFactoryInterface（实现在 shell/ 的
-#                               UIDialogFactory）
+#                               宿主界面服务接口 IHostUiService（实现在 shell/ 的
+#                               UIHostUiService）
 #   src/application/framework/  进程内扩展框架（IExtension/IExtensionContext/
 #                               IExtensionHost/ExtensionManager），对应 DS 的
 #                               Application/Framework/；宿主管理的打开图纸 IDocumentManager
@@ -161,7 +161,7 @@ yicad_collect_sources(APPLICATION
 # UIFileDialog。forms/ 是 Qt Designer 表单对应的对话框，ribbon/ 是 Ribbon 注册表
 # UIRibbonRegistry，内置类目与扩展共用。
 #
-# 本分区看不到 SHELL 的头文件。要取当前文档的控件（UICurrentActivePen、UILineTypeBox）经
+# 本分区看不到 SHELL 的头文件。要取当前文档的控件（UILineTypeBox）经
 # 宿主注入的 IDocumentManager 取；管理图纸与主窗口的部件在 SHELL（分层重组 S5）。
 # 预编译头 YiCadPch.h 也在这里：由 YiCadUi 编译，YiCadShell、扩展与可执行目标复用。
 yicad_collect_sources(UI
@@ -174,7 +174,7 @@ yicad_collect_sources(UI
 #                              IDocumentManager 实现）、图纸选项卡 UITabDrawWidget、图纸窗口
 #                              MDIWindow、状态栏 UIBottomWidget 与捕捉工具栏 UISnapWidget、
 #                              命令行 UICommandWidget、命令分派 UIActionHandler、宿主服务实现
-#                              UIDialogFactory、Ribbon 装配器 UIRibbonManager、只有壳层用的表单
+#                              UIHostUiService、Ribbon 装配器 UIRibbonManager、只有壳层用的表单
 #                              （UIExitDialog、UISnapMiddleOptions），以及只编进可执行目标的
 #                              Main.cpp 与扩展注册表 BuiltinExtensions.cpp（见下方）
 #   src/shell/plugin_runtime/  C ABI 插件运行时。PluginUiAdapter 把插件命令与按钮登记进

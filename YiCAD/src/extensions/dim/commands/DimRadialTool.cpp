@@ -38,7 +38,7 @@
 #include "DmEntityContainer.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Preview.h"
@@ -94,7 +94,7 @@ void DimRadialTool::reset()
     entity     = nullptr;
     *pos       = {};
     lastStatus = SetEntity;
-    //GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
+    //HOSTUISERVICE->requestCommandOptions(&m_command, true, true);
 }
 
 void DimRadialTool::trigger()
@@ -196,7 +196,7 @@ void DimRadialTool::onMouseRelease(QMouseEvent* e)
                     }
                     else
                     {
-                        GUIDIALOGFACTORY->commandMessage(
+                        HOSTUISERVICE->commandMessage(
                                     DimRadialCommand::tr("Not a circle or arc entity"));
                     }
                 }
@@ -241,7 +241,7 @@ void DimRadialTool::onCommand(GuiCommandEvent* e)
 
     if (Commands::checkCommand("help", c))
     {
-        GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands() + availableCommands().join(", "));
+        HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands() + availableCommands().join(", "));
         return;
     }
 
@@ -249,7 +249,7 @@ void DimRadialTool::onCommand(GuiCommandEvent* e)
     if (status() == SetText)
     {
         setText(c);
-        //GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
+        //HOSTUISERVICE->requestCommandOptions(&m_command, true, true);
         view()->enableCoordinateInput();
         setStatus(lastStatus);
         return;
@@ -278,7 +278,7 @@ void DimRadialTool::onCommand(GuiCommandEvent* e)
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(DimRadialCommand::tr("Not a valid expression"));
+            HOSTUISERVICE->commandMessage(DimRadialCommand::tr("Not a valid expression"));
         }
         return;
     }
@@ -307,16 +307,16 @@ void DimRadialTool::updateHints()
     switch (status())
     {
         case SetEntity:
-            GUIDIALOGFACTORY->updateMouseWidget(DimRadialCommand::tr("Select arc or circle entity"), DimRadialCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(DimRadialCommand::tr("Select arc or circle entity"), DimRadialCommand::tr("Cancel"));
             break;
         case SetPos:
-            GUIDIALOGFACTORY->updateMouseWidget(DimRadialCommand::tr("Specify dimension line position or enter angle:"), DimRadialCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(DimRadialCommand::tr("Specify dimension line position or enter angle:"), DimRadialCommand::tr("Cancel"));
             break;
         case SetText:
-            GUIDIALOGFACTORY->updateMouseWidget(DimRadialCommand::tr("Enter dimension text:"), "");
+            HOSTUISERVICE->updateMouseWidget(DimRadialCommand::tr("Enter dimension text:"), "");
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
     }
 }

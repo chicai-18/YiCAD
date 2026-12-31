@@ -34,7 +34,7 @@
 #include "DmEntityContainer.h"
 #include "DmHatch.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "GuiDocumentView.h"
 #include "HatchData.h"
 #include "IDocumentView.h"
@@ -60,7 +60,7 @@ public:
 protected:
     void updateHints() override
     {
-        GUIDIALOGFACTORY->updateMouseWidget(DrawHatchCommand::tr("Specify point to create hatch."),
+        HOSTUISERVICE->updateMouseWidget(DrawHatchCommand::tr("Specify point to create hatch."),
                                             DrawHatchCommand::tr("Cancel"));
     }
 

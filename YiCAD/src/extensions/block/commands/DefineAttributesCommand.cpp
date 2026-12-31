@@ -36,7 +36,7 @@
 #include "DmTextStyleTable.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "LineData.h"
@@ -71,15 +71,15 @@ protected:
         switch (status())
         {
         case SetPos:
-            GUIDIALOGFACTORY->updateMouseWidget(DefineAttributesCommand::tr("Specify insertion point"),
+            HOSTUISERVICE->updateMouseWidget(DefineAttributesCommand::tr("Specify insertion point"),
                                                 DefineAttributesCommand::tr("Cancel"));
             break;
         case SetSecPos:
-            GUIDIALOGFACTORY->updateMouseWidget(DefineAttributesCommand::tr("Specify second point"),
+            HOSTUISERVICE->updateMouseWidget(DefineAttributesCommand::tr("Specify second point"),
                                                 DefineAttributesCommand::tr("Cancel"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -145,7 +145,7 @@ protected:
             {
                 cmd += Commands::command("text");
             }
-            GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands() + cmd.join(", "));
+            HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands() + cmd.join(", "));
         }
     }
 

@@ -34,7 +34,7 @@
 #include "DmLayer.h"
 #include "DmProxyEntity.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "ProxyPermissions.h"
@@ -79,13 +79,13 @@ protected:
         switch (status())
         {
         case SetLayer:
-            GUIDIALOGFACTORY->commandMessage(CopyToLayerCommand::tr("Select the object on the target layer"));
+            HOSTUISERVICE->commandMessage(CopyToLayerCommand::tr("Select the object on the target layer"));
             break;
         case SetBasePoint:
-            GUIDIALOGFACTORY->commandMessage(CopyToLayerCommand::tr("Set base point"));
+            HOSTUISERVICE->commandMessage(CopyToLayerCommand::tr("Set base point"));
             break;
         case SetEndPoint:
-            GUIDIALOGFACTORY->commandMessage(CopyToLayerCommand::tr("Set end point"));
+            HOSTUISERVICE->commandMessage(CopyToLayerCommand::tr("Set end point"));
             break;
         default:
             break;
@@ -149,7 +149,7 @@ protected:
             m_command.clearPreview();
             snapper()->deleteSnapper();
             m_command.commitCopy(m_basePoint, pos);
-            GUIDIALOGFACTORY->commandMessage(CopyToLayerCommand::tr("Finish"));
+            HOSTUISERVICE->commandMessage(CopyToLayerCommand::tr("Finish"));
             break;
         default:
             break;

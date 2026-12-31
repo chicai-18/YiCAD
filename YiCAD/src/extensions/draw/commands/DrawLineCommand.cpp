@@ -36,7 +36,7 @@
 #include "DmLine.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "LineData.h"
@@ -108,7 +108,7 @@ public:
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(DrawLineCommand::tr(
+            HOSTUISERVICE->commandMessage(DrawLineCommand::tr(
                 "Cannot close sequence of lines: Not enough entities defined yet, or already closed."));
         }
     }
@@ -153,7 +153,7 @@ public:
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(DrawLineCommand::tr("Cannot undo: Begin of history reached"));
+            HOSTUISERVICE->commandMessage(DrawLineCommand::tr("Cannot undo: Begin of history reached"));
         }
     }
 
@@ -194,7 +194,7 @@ public:
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(DrawLineCommand::tr("Cannot redo: End of history reached"));
+            HOSTUISERVICE->commandMessage(DrawLineCommand::tr("Cannot redo: End of history reached"));
         }
     }
 
@@ -204,7 +204,7 @@ protected:
         switch (status())
         {
         case SetStartpoint:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawLineCommand::tr("Specify first point"),
+            HOSTUISERVICE->updateMouseWidget(DrawLineCommand::tr("Specify first point"),
                                                 DrawLineCommand::tr("Cancel"));
             break;
         case SetEndpoint:
@@ -233,18 +233,18 @@ protected:
 
             if (m_historyIndex >= 1)
             {
-                GUIDIALOGFACTORY->updateMouseWidget(DrawLineCommand::tr("Specify next point or [%1]").arg(msg),
+                HOSTUISERVICE->updateMouseWidget(DrawLineCommand::tr("Specify next point or [%1]").arg(msg),
                                                     DrawLineCommand::tr("Back"));
             }
             else
             {
-                GUIDIALOGFACTORY->updateMouseWidget(DrawLineCommand::tr("Specify next point"),
+                HOSTUISERVICE->updateMouseWidget(DrawLineCommand::tr("Specify next point"),
                                                     DrawLineCommand::tr("Back"));
             }
             break;
         }
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -330,7 +330,7 @@ protected:
         case SetStartpoint:
             if (Commands::checkCommand("help", c))
             {
-                GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands() + availableCommands().join(", "));
+                HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands() + availableCommands().join(", "));
                 e->accept();
                 return;
             }

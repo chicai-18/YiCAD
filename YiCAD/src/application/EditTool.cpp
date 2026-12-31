@@ -24,7 +24,7 @@
 #include <QMouseEvent>
 
 #include "DmDocument.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Modification.h"
@@ -170,7 +170,7 @@ ViewToolResult EditTool::mouseMoveEvent(QMouseEvent* e)
         }
         else
         {
-            GUIDIALOGFACTORY->updateCoordinateWidget(mouse, mouse - m_docView->getRelativeZero());
+            HOSTUISERVICE->updateCoordinateWidget(mouse, mouse - m_docView->getRelativeZero());
         }
         return ViewToolResult::Handled;
     }
@@ -228,10 +228,10 @@ void EditTool::activate(QMouseEvent* e)
 void EditTool::updatePreview(QMouseEvent* e)
 {
     DmVector mouse = m_docView->toGraph(e->pos().x(), e->pos().y());
-    GUIDIALOGFACTORY->updateCoordinateWidget(mouse, mouse - m_docView->getRelativeZero());
+    HOSTUISERVICE->updateCoordinateWidget(mouse, mouse - m_docView->getRelativeZero());
 
     DmVector target = m_snapService->snapPoint(e);
-    GUIDIALOGFACTORY->updateCoordinateWidget(target, target - m_docView->getRelativeZero());
+    HOSTUISERVICE->updateCoordinateWidget(target, target - m_docView->getRelativeZero());
 
     const bool shift = e->modifiers().testFlag(Qt::ShiftModifier);
     if (shift)
@@ -266,5 +266,5 @@ void EditTool::commit(QMouseEvent* e)
     m.moveRef(ents, data);
     // 夹点编辑之后保持选中：选择集按 id 记录，修改实体不影响它
     m_status = Neutral;
-    GUIDIALOGFACTORY->updateSelectionWidget(m_selection->count());
+    HOSTUISERVICE->updateSelectionWidget(m_selection->count());
 }

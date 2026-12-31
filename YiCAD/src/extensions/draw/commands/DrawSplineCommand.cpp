@@ -38,7 +38,7 @@
 #include "DmSpline.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Transaction.h"
@@ -114,7 +114,7 @@ public:
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(DrawSplineCommand::tr("Cannot undo: Not enough entities defined yet."));
+            HOSTUISERVICE->commandMessage(DrawSplineCommand::tr("Cannot undo: Not enough entities defined yet."));
         }
     }
 
@@ -147,7 +147,7 @@ protected:
         switch (status())
         {
         case SetStartpoint:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawSplineCommand::tr("Specify first control point"),
+            HOSTUISERVICE->updateMouseWidget(DrawSplineCommand::tr("Specify first control point"),
                                                 DrawSplineCommand::tr("Cancel"));
             break;
         case SetNextPoint:
@@ -161,18 +161,18 @@ protected:
             if (m_history.size() >= 2)
             {
                 msg += Commands::command("undo");
-                GUIDIALOGFACTORY->updateMouseWidget(DrawSplineCommand::tr("Specify next control point or [%1]").arg(msg),
+                HOSTUISERVICE->updateMouseWidget(DrawSplineCommand::tr("Specify next control point or [%1]").arg(msg),
                                                     DrawSplineCommand::tr("Back"));
             }
             else
             {
-                GUIDIALOGFACTORY->updateMouseWidget(DrawSplineCommand::tr("Specify next control point"),
+                HOSTUISERVICE->updateMouseWidget(DrawSplineCommand::tr("Specify next control point"),
                                                     DrawSplineCommand::tr("Back"));
             }
             break;
         }
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -248,7 +248,7 @@ protected:
             if (Commands::checkCommand("help", c))
             {
                 // 与原 Action 一致：列出命令后不接受
-                GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands());
+                HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands());
             }
             break;
         case SetNextPoint:
@@ -330,7 +330,7 @@ public:
     {
         if (!m_spline)
         {
-            GUIDIALOGFACTORY->commandMessage(
+            HOSTUISERVICE->commandMessage(
                 DrawSplinePointsCommand::tr("Cannot undo: Not enough entities defined yet."));
             return;
         }
@@ -348,7 +348,7 @@ public:
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(
+            HOSTUISERVICE->commandMessage(
                 DrawSplinePointsCommand::tr("Cannot undo: Not enough entities defined yet."));
         }
     }
@@ -371,7 +371,7 @@ protected:
         switch (status())
         {
         case SetStartPoint:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawSplinePointsCommand::tr("Specify first control point"),
+            HOSTUISERVICE->updateMouseWidget(DrawSplinePointsCommand::tr("Specify first control point"),
                                                 DrawSplinePointsCommand::tr("Cancel"));
             break;
         case SetNextPoint:
@@ -385,19 +385,19 @@ protected:
             if (m_undoBuffer.size() > 0)
             {
                 msg += Commands::command("undo");
-                GUIDIALOGFACTORY->updateMouseWidget(
+                HOSTUISERVICE->updateMouseWidget(
                     DrawSplinePointsCommand::tr("Specify next control point or [%1]").arg(msg),
                     DrawSplinePointsCommand::tr("Back"));
             }
             else
             {
-                GUIDIALOGFACTORY->updateMouseWidget(DrawSplinePointsCommand::tr("Specify next control point"),
+                HOSTUISERVICE->updateMouseWidget(DrawSplinePointsCommand::tr("Specify next control point"),
                                                     DrawSplinePointsCommand::tr("Back"));
             }
             break;
         }
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -471,7 +471,7 @@ protected:
             if (Commands::checkCommand("help", c))
             {
                 // 与原 Action 一致：列出命令后不接受
-                GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands());
+                HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands());
             }
             break;
         case SetNextPoint:

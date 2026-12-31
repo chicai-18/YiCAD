@@ -23,7 +23,7 @@
 #include <QTimer>
 
 #include "CommandRegistry.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "ICommandHost.h"
 #include "IEditMode.h"
 #include "ViewToolControl.h"
@@ -135,7 +135,7 @@ void ExclusiveCommandBus::showCommandOptions(IExclusiveCommand* command, bool up
         return;
     }
     m_optionsVisible = true;
-    GUIDIALOGFACTORY->requestCommandOptions(command, true, update);
+    HOSTUISERVICE->requestCommandOptions(command, true, update);
 }
 
 void ExclusiveCommandBus::hideCommandOptions(IExclusiveCommand* command)
@@ -145,7 +145,7 @@ void ExclusiveCommandBus::hideCommandOptions(IExclusiveCommand* command)
         return;
     }
     m_optionsVisible = false;
-    GUIDIALOGFACTORY->requestCommandOptions(command, false);
+    HOSTUISERVICE->requestCommandOptions(command, false);
 }
 
 bool ExclusiveCommandBus::endCommand(CommandEndReason reason)
@@ -278,7 +278,7 @@ void ExclusiveCommandBus::finishActive()
     if (m_optionsVisible)
     {
         m_optionsVisible = false;
-        GUIDIALOGFACTORY->requestCommandOptions(m_active.get(), false);
+        HOSTUISERVICE->requestCommandOptions(m_active.get(), false);
     }
 
     // 先把 m_active 移出再 deactivate()：回调里查询总线时它已不是活动命令

@@ -21,7 +21,7 @@
 #include <cmath>
 #include "UIActionHandler.h"
 #include "UISnapWidget.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "GuiCommandEvent.h"
 #include "Commands.h"
 #include "CommandRegistry.h"
@@ -70,7 +70,7 @@ void UIActionHandler::slotEditKillAllActions()
 		}
 
 		m_pSelection->clear();
-		GUIDIALOGFACTORY->updateSelectionWidget(m_pSelection->count());
+		HOSTUISERVICE->updateSelectionWidget(m_pSelection->count());
 	}
 }
 
@@ -409,7 +409,7 @@ void UIActionHandler::slotSecectedChanged()
 	{
 		return;
 	}
-	GUIDIALOGFACTORY->updateSelectionWidget(m_pSelection->count());
+	HOSTUISERVICE->updateSelectionWidget(m_pSelection->count());
 	CommandRegistry::instance().runInstant(QStringLiteral("ext.text.selection_changed"),
 	                                       CommandContext{m_pDocument, m_pView, m_pSelection});
 }

@@ -44,7 +44,7 @@
 #include "DmSpline.h"
 #include "EntityTable.h"
 #include "GeometryMethods.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "HiddenSet.h"
 #include "GuiDocumentView.h"
 #include "IDocumentView.h"
@@ -205,12 +205,12 @@ void ModifyExtendTool::trigger()
             extendEnt = nullptr;
             t.commit();
 
-            GUIDIALOGFACTORY->commandMessage(ModifyExtendCommand::tr("Extend success."));
+            HOSTUISERVICE->commandMessage(ModifyExtendCommand::tr("Extend success."));
             init();
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(ModifyExtendCommand::tr("Entity extend failure."));
+            HOSTUISERVICE->commandMessage(ModifyExtendCommand::tr("Entity extend failure."));
         }
     }
 }
@@ -290,14 +290,14 @@ void ModifyExtendTool::onMouseRelease(QMouseEvent* e)
             m_entToTrim = snapper()->catchEntity(e);
             if (m_entToTrim == nullptr)
             {
-                GUIDIALOGFACTORY->commandMessage(ModifyExtendCommand::tr("No Entity found."));
+                HOSTUISERVICE->commandMessage(ModifyExtendCommand::tr("No Entity found."));
             }
             else
             {
                 command().hidden()->remove(m_entToTrim);
                 if (!isExtendableEntity(m_entToTrim))
                 {
-                    GUIDIALOGFACTORY->commandMessage(ModifyExtendCommand::tr("Entity is not extendable."));
+                    HOSTUISERVICE->commandMessage(ModifyExtendCommand::tr("Entity is not extendable."));
                 }
                 else
                 {

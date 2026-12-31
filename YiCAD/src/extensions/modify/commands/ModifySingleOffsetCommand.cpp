@@ -32,7 +32,7 @@
 #include "ModifyCommands.h"
 #include "DmDocument.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -77,7 +77,7 @@ void ModifySingleOffsetCommand::commitOffset(DmEntity* original, const DmVector&
     t.commit();
 
     view()->redraw();
-    GUIDIALOGFACTORY->updateSelectionWidget(selection()->count());
+    HOSTUISERVICE->updateSelectionWidget(selection()->count());
     finish();
 }
 
@@ -105,7 +105,7 @@ protected:
     /// @brief 原 Action 只在 init 时显示一次提示；这里在回到画布时也重新显示
     void updateHints() override
     {
-        GUIDIALOGFACTORY->updateMouseWidget(ModifySingleOffsetCommand::tr("Choose the original entity"));
+        HOSTUISERVICE->updateMouseWidget(ModifySingleOffsetCommand::tr("Choose the original entity"));
     }
 
     void onMouseMove(QMouseEvent* e) override

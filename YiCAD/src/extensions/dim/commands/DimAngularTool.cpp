@@ -39,7 +39,7 @@
 #include "DmEntityContainer.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Preview.h"
@@ -225,7 +225,7 @@ void DimAngularTool::onCommand(GuiCommandEvent* e)
 
     if (Commands::checkCommand(QStringLiteral("help"), c))
     {
-        GUIDIALOGFACTORY->commandMessage(
+        HOSTUISERVICE->commandMessage(
             Commands::msgAvailableCommands() + availableCommands().join(", "));
         return;
     }
@@ -274,27 +274,27 @@ void DimAngularTool::updateHints()
     switch (status())
     {
     case SetLine1:
-        GUIDIALOGFACTORY->updateMouseWidget(
+        HOSTUISERVICE->updateMouseWidget(
             DimAngularCommand::tr("Select first line"), DimAngularCommand::tr("Cancel"));
         break;
 
     case SetLine2:
-        GUIDIALOGFACTORY->updateMouseWidget(
+        HOSTUISERVICE->updateMouseWidget(
             DimAngularCommand::tr("Select second line"), DimAngularCommand::tr("Cancel"));
         break;
 
     case SetPos:
-        GUIDIALOGFACTORY->updateMouseWidget(
+        HOSTUISERVICE->updateMouseWidget(
             DimAngularCommand::tr("Specify dimension arc line location"), DimAngularCommand::tr("Cancel"));
         break;
 
     case SetText:
-        GUIDIALOGFACTORY->updateMouseWidget(
+        HOSTUISERVICE->updateMouseWidget(
             DimAngularCommand::tr("Enter dimension text:"), "");
         break;
 
     default:
-        GUIDIALOGFACTORY->updateMouseWidget();
+        HOSTUISERVICE->updateMouseWidget();
         break;
     }
 }

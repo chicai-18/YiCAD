@@ -35,7 +35,7 @@
 #include "DmSettings.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "SelectionSet.h"
@@ -71,19 +71,19 @@ protected:
         switch (status())
         {
         case SetAxisPoint1:
-            GUIDIALOGFACTORY->updateMouseWidget(
+            HOSTUISERVICE->updateMouseWidget(
                 ModifyMirrorCommand::tr("Specify first point of mirror line, or type Y to copy, type N to delete origin, the default is [%1]")
                     .arg(copyStr),
                 ModifyMirrorCommand::tr("Cancel"));
             break;
         case SetAxisPoint2:
-            GUIDIALOGFACTORY->updateMouseWidget(
+            HOSTUISERVICE->updateMouseWidget(
                 ModifyMirrorCommand::tr("Specify second point of mirror line, or type Y to copy, type N to delete origin, the default is [%1]")
                     .arg(copyStr),
                 ModifyMirrorCommand::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -158,7 +158,7 @@ protected:
     {
         if (!m_command.setCopyMode(e->getCommand().toLower()))
         {
-            GUIDIALOGFACTORY->updateMouseWidget(ModifyMirrorCommand::tr("Input invalid"),
+            HOSTUISERVICE->updateMouseWidget(ModifyMirrorCommand::tr("Input invalid"),
                                                 ModifyMirrorCommand::tr("Back"));
         }
         e->accept();
@@ -268,7 +268,7 @@ void ModifyMirrorCommand::commitMirror(const DmVector& axisPoint1, const DmVecto
     }
     t.commit();
 
-    GUIDIALOGFACTORY->updateSelectionWidget(selection()->count());
+    HOSTUISERVICE->updateSelectionWidget(selection()->count());
     finish();
 }
 

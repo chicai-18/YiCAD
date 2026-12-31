@@ -20,7 +20,7 @@
 ///
 /// "什么时候存、存到哪、存之前要不要备份、失败了提示什么"由这里决定；文档本身只会按格式读写
 /// 文件（DmDocument::readFile、readNativeFile、writeFile），见 doc/LAYER_RESTRUCTURE_PLAN.md
-/// 8.4 节。代码从 DmDocument 的 save/saveAs/open 整段搬来，提示经 GuiDialogFactoryInterface
+/// 8.4 节。代码从 DmDocument 的 save/saveAs/open 整段搬来，提示经 IHostUiService
 /// 输出，文字与时机不变：
 ///   - 自动保存：按设置启动定时器，只写原生格式，写到临时目录的副本（<基名>_<路径 MD5 前 8 位>.ycd，
 ///     未命名文档用 IDocumentManager 给的名字）；每份文档只自动保存一次；

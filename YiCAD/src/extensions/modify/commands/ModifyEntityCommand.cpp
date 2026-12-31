@@ -33,7 +33,7 @@
 #include "ModifyCommands.h"
 #include "DmEntity.h"
 #include "ExclusiveCommandBus.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "PlaceCommand.h"
@@ -94,7 +94,7 @@ public:
 protected:
     void updateHints() override
     {
-        GUIDIALOGFACTORY->updateMouseWidget(ModifyEntityCommand::tr("Click on entity to modify"),
+        HOSTUISERVICE->updateMouseWidget(ModifyEntityCommand::tr("Click on entity to modify"),
                                             ModifyEntityCommand::tr("Cancel"));
     }
 

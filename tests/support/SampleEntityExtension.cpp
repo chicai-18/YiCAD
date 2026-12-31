@@ -28,7 +28,7 @@
 #include "CommandPreview.h"
 #include "DmDocument.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "IExtensionContext.h"
 #include "ISnapService.h"
@@ -86,7 +86,7 @@ public:
 protected:
     void updateHints() override
     {
-        GUIDIALOGFACTORY->updateMouseWidget(status() == 0 ? QStringLiteral("Specify start point")
+        HOSTUISERVICE->updateMouseWidget(status() == 0 ? QStringLiteral("Specify start point")
                                                           : QStringLiteral("Specify end point"),
                                             QStringLiteral("Cancel"));
     }

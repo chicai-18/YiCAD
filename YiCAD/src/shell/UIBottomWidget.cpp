@@ -29,7 +29,7 @@
 #include "DmSettings.h"
 #include "GuiDocumentView.h"
 #include "QByteArray"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include <cmath>
 #include <QTableView>
 #include <QHeaderView>
@@ -185,13 +185,13 @@ void UIBottomWindow::createButton()
 		if (m_pOrthogonalBtn->isChecked())
 		{
 			m_pOrthogonalBtn->setChecked(true);
-			GUIDIALOGFACTORY->commandMessage(tr("orthogonal: open"));
+			HOSTUISERVICE->commandMessage(tr("orthogonal: open"));
 			m_pActionHandler->slotRestrictOrthogonal();
 		}
 		else
 		{
 			m_pOrthogonalBtn->setChecked(false);
-			GUIDIALOGFACTORY->commandMessage(tr("orthogonal: close"));
+			HOSTUISERVICE->commandMessage(tr("orthogonal: close"));
 			m_pActionHandler->slotRestrictNothing();
 		}
 	});

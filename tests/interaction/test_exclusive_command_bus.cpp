@@ -28,8 +28,8 @@
 #include "EditTool.h"
 #include "EntityTable.h"
 #include "ExclusiveCommandBus.h"
-#include "GuiDialogFactory.h"
-#include "GuiDialogFactoryAdapter.h"
+#include "HostUiService.h"
+#include "HostUiServiceAdapter.h"
 #include "ICommandHost.h"
 #include "IEditMode.h"
 #include "IViewTool.h"
@@ -726,7 +726,7 @@ struct BusOptionsEvent
 };
 
 /// @brief 记录选项条请求的工厂替身
-class BusOptionsRecorder : public GuiDialogFactoryAdapter
+class BusOptionsRecorder : public HostUiServiceAdapter
 {
 public:
     std::vector<BusOptionsEvent> events;
@@ -758,7 +758,7 @@ struct BusOptionsFixture : BusFixture
 
     BusOptionsFixture()
     {
-        GuiDialogFactory::instance()->setFactoryObject(&recorder);
+        HostUiService::instance()->setService(&recorder);
         CommandInfo withOptionsInfo;
         withOptionsInfo.commandOptionsFactory = [](QWidget*, IExclusiveCommand*, bool) -> QWidget* { return nullptr; };
         EXPECT_TRUE(CommandRegistry::instance().registerExclusiveCommand(
@@ -772,7 +772,7 @@ struct BusOptionsFixture : BusFixture
     ~BusOptionsFixture() override
     {
         bus.endAll(CommandEndReason::ViewClosing);
-        GuiDialogFactory::instance()->setFactoryObject(nullptr);
+        HostUiService::instance()->setService(nullptr);
         CommandRegistry::instance().unregisterCommand(QString::fromLatin1(kWithOptionsId));
         CommandRegistry::instance().unregisterCommand(QString::fromLatin1(kNoOptionsId));
     }

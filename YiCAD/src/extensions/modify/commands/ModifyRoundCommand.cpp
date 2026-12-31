@@ -37,7 +37,7 @@
 #include "DmDocument.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -281,7 +281,7 @@ void ModifyRoundTool::trigger()
     entity2 = nullptr;
     setStatus(SetEntity1);
 
-    GUIDIALOGFACTORY->updateSelectionWidget(command().selection()->count());
+    HOSTUISERVICE->updateSelectionWidget(command().selection()->count());
 }
 
 DmVector ModifyRoundTool::setmousePoint(const DmVector& m_p, DmEntity* e)
@@ -455,7 +455,7 @@ void ModifyRoundTool::onCommand(GuiCommandEvent* e)
 
     if (Commands::checkCommand("help", c))
     {
-        GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands() + availableCommands().join(", "));
+        HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands() + availableCommands().join(", "));
         return;
     }
 
@@ -499,7 +499,7 @@ void ModifyRoundTool::onCommand(GuiCommandEvent* e)
             }
             else
             {
-                GUIDIALOGFACTORY->commandMessage(ModifyRoundCommand::tr("Not a valid expression"));
+                HOSTUISERVICE->commandMessage(ModifyRoundCommand::tr("Not a valid expression"));
             }
             m_command.refreshOptions();
             setStatus(lastStatus);
@@ -515,16 +515,16 @@ void ModifyRoundTool::updateHints()
     switch (status())
     {
         case SetEntity1:
-            GUIDIALOGFACTORY->updateMouseWidget(ModifyRoundCommand::tr("Specify first entity"), ModifyRoundCommand::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(ModifyRoundCommand::tr("Specify first entity"), ModifyRoundCommand::tr("Back"));
             break;
         case SetEntity2:
-            GUIDIALOGFACTORY->updateMouseWidget(ModifyRoundCommand::tr("Specify second entity"), ModifyRoundCommand::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(ModifyRoundCommand::tr("Specify second entity"), ModifyRoundCommand::tr("Back"));
             break;
         case SetRadius:
-            GUIDIALOGFACTORY->updateMouseWidget(ModifyRoundCommand::tr("Enter radius:"), ModifyRoundCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(ModifyRoundCommand::tr("Enter radius:"), ModifyRoundCommand::tr("Cancel"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
     }
 }

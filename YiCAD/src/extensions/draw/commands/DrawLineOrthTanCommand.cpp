@@ -34,7 +34,7 @@
 #include "DmLine.h"
 #include "EntityTable.h"
 #include "GeUtility.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -100,15 +100,15 @@ protected:
         switch (status())
         {
         case SetLine:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawLineOrthTanCommand::tr("Select a line"),
+            HOSTUISERVICE->updateMouseWidget(DrawLineOrthTanCommand::tr("Select a line"),
                                                 DrawLineOrthTanCommand::tr("Cancel"));
             break;
         case SetCircle:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawLineOrthTanCommand::tr("Select circle, arc or ellipse"),
+            HOSTUISERVICE->updateMouseWidget(DrawLineOrthTanCommand::tr("Select circle, arc or ellipse"),
                                                 DrawLineOrthTanCommand::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }

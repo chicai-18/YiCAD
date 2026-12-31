@@ -41,7 +41,7 @@
 #include "DmEntityContainer.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Preview.h"
@@ -268,7 +268,7 @@ void DimLinearTool::onCommand(GuiCommandEvent* e)
 
     if (Commands::checkCommand("help", c))
     {
-        GUIDIALOGFACTORY->commandMessage(
+        HOSTUISERVICE->commandMessage(
                     Commands::msgAvailableCommands()
                     + availableCommands().join(", "));
         return;
@@ -294,7 +294,7 @@ void DimLinearTool::onCommand(GuiCommandEvent* e)
             }
             else
             {
-                GUIDIALOGFACTORY->commandMessage(
+                HOSTUISERVICE->commandMessage(
                             DimLinearCommand::tr("Not a valid expression"));
             }
             // TODO: GUI 选项请求暂时禁用，待确认后启用
@@ -345,22 +345,22 @@ void DimLinearTool::updateHints()
     switch (status())
     {
         case SetExtPoint1:
-            GUIDIALOGFACTORY->updateMouseWidget(DimLinearCommand::tr("Specify first extension line origin"), DimLinearCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(DimLinearCommand::tr("Specify first extension line origin"), DimLinearCommand::tr("Cancel"));
             break;
         case SetExtPoint2:
-            GUIDIALOGFACTORY->updateMouseWidget(DimLinearCommand::tr("Specify second extension line origin"), DimLinearCommand::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(DimLinearCommand::tr("Specify second extension line origin"), DimLinearCommand::tr("Back"));
             break;
         case SetDefPoint:
-            GUIDIALOGFACTORY->updateMouseWidget(DimLinearCommand::tr("Specify dimension line location"), DimLinearCommand::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(DimLinearCommand::tr("Specify dimension line location"), DimLinearCommand::tr("Back"));
             break;
         case SetText:
-            GUIDIALOGFACTORY->updateMouseWidget(DimLinearCommand::tr("Enter dimension text:"), "");
+            HOSTUISERVICE->updateMouseWidget(DimLinearCommand::tr("Enter dimension text:"), "");
             break;
         case SetAngle:
-            GUIDIALOGFACTORY->updateMouseWidget(DimLinearCommand::tr("Enter dimension line angle:"), "");
+            HOSTUISERVICE->updateMouseWidget(DimLinearCommand::tr("Enter dimension line angle:"), "");
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
     }
 }

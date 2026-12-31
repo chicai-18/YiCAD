@@ -41,7 +41,7 @@
 #include "EntityTable.h"
 #include "ExclusiveCommandBus.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Math2d.h"
@@ -90,20 +90,20 @@ protected:
         switch (status())
         {
         case SetCenter:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawArcCommand::tr("Specify center"), DrawArcCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(DrawArcCommand::tr("Specify center"), DrawArcCommand::tr("Cancel"));
             break;
         case SetRadius:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawArcCommand::tr("Specify radius"), DrawArcCommand::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(DrawArcCommand::tr("Specify radius"), DrawArcCommand::tr("Back"));
             break;
         case SetAngle1:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawArcCommand::tr("Specify start angle:"),
+            HOSTUISERVICE->updateMouseWidget(DrawArcCommand::tr("Specify start angle:"),
                                                 DrawArcCommand::tr("Back"));
             break;
         case ArcAngle:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawArcCommand::tr("Specify arc angle"), DrawArcCommand::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(DrawArcCommand::tr("Specify arc angle"), DrawArcCommand::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -194,7 +194,7 @@ protected:
         if (Commands::checkCommand("help", c))
         {
             // 与原 Action 一致：列出命令后不接受
-            GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands());
+            HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands());
             return;
         }
 
@@ -212,7 +212,7 @@ protected:
             }
             else
             {
-                GUIDIALOGFACTORY->commandMessage(DrawArcCommand::tr("Not a valid expression"));
+                HOSTUISERVICE->commandMessage(DrawArcCommand::tr("Not a valid expression"));
             }
             break;
         }
@@ -235,7 +235,7 @@ protected:
             }
             else
             {
-                GUIDIALOGFACTORY->commandMessage(DrawArcCommand::tr("Not a valid expression"));
+                HOSTUISERVICE->commandMessage(DrawArcCommand::tr("Not a valid expression"));
             }
             break;
         }
@@ -251,7 +251,7 @@ protected:
             }
             else
             {
-                GUIDIALOGFACTORY->commandMessage(DrawArcCommand::tr("Not a valid expression"));
+                HOSTUISERVICE->commandMessage(DrawArcCommand::tr("Not a valid expression"));
             }
             break;
         }
@@ -436,19 +436,19 @@ protected:
         switch (status())
         {
         case SetPoint1:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawArc3PCommand::tr("Specify startpoint or [center]"),
+            HOSTUISERVICE->updateMouseWidget(DrawArc3PCommand::tr("Specify startpoint or [center]"),
                                                 DrawArc3PCommand::tr("Cancel"));
             break;
         case SetPoint2:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawArc3PCommand::tr("Specify second point"),
+            HOSTUISERVICE->updateMouseWidget(DrawArc3PCommand::tr("Specify second point"),
                                                 DrawArc3PCommand::tr("Back"));
             break;
         case SetPoint3:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawArc3PCommand::tr("Specify endpoint"),
+            HOSTUISERVICE->updateMouseWidget(DrawArc3PCommand::tr("Specify endpoint"),
                                                 DrawArc3PCommand::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -524,7 +524,7 @@ protected:
         if (Commands::checkCommand("help", c))
         {
             // 与原 Action 一致：列出命令后不接受
-            GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands());
+            HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands());
             return;
         }
         // 与原 Action 一致（既有缺陷）：Commands::checkCommand 对 "center" 一律返回真，任何
@@ -571,7 +571,7 @@ private:
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(DrawArc3PCommand::tr("Invalid arc data."));
+            HOSTUISERVICE->commandMessage(DrawArc3PCommand::tr("Invalid arc data."));
         }
     }
 

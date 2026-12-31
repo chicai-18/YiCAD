@@ -32,7 +32,7 @@
 #include "ExclusiveCommandBus.h"
 #include "GuiCommandEvent.h"
 #include "GuiCoordinateInput.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "HiddenSet.h"
 #include "HighlightSet.h"
 #include "PanZoomTool.h"
@@ -271,7 +271,7 @@ void UIView::commandEvent(GuiCommandEvent* e)
         e->accept();
         break;
     case GuiCoordinateInput::Status::SyntaxError:
-        GUIDIALOGFACTORY->commandMessage("Expression Syntax Error");
+        HOSTUISERVICE->commandMessage("Expression Syntax Error");
         e->accept();
         break;
     case GuiCoordinateInput::Status::NotCoordinate:

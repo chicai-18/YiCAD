@@ -30,7 +30,7 @@
 #include "ModifyCommands.h"
 #include "DmDocument.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Modification.h"
@@ -65,15 +65,15 @@ protected:
         switch (status())
         {
         case SetReferencePoint:
-            GUIDIALOGFACTORY->updateMouseWidget(ModifyMoveCommand::tr("Specify reference point"),
+            HOSTUISERVICE->updateMouseWidget(ModifyMoveCommand::tr("Specify reference point"),
                                                 ModifyMoveCommand::tr("Cancel"));
             break;
         case SetTargetPoint:
-            GUIDIALOGFACTORY->updateMouseWidget(ModifyMoveCommand::tr("Specify target point"),
+            HOSTUISERVICE->updateMouseWidget(ModifyMoveCommand::tr("Specify target point"),
                                                 ModifyMoveCommand::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -188,7 +188,7 @@ void ModifyMoveCommand::commitMove(const DmVector& reference, const DmVector& ta
     // 移动之后取消选中
     selection()->clear();
 
-    GUIDIALOGFACTORY->updateSelectionWidget(selection()->count());
+    HOSTUISERVICE->updateSelectionWidget(selection()->count());
     finish();
 }
 

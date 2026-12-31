@@ -32,7 +32,7 @@
 
 #include "DmDocument.h"
 #include "DmSettings.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentManager.h"
 #include "MD5.h"
 #include "YiCadLog.h"
@@ -105,7 +105,7 @@ bool DocumentFileService::save(bool isAutoSave, bool force)
     auto formatLower = m_document.getFormatType().toLower();
     if (!formatLower.contains(fileSuffix))
     {
-        GUIDIALOGFACTORY->commandMessage(QObject::tr("File format mismatch. Please use 'Save As' to choose a compatible format."));
+        HOSTUISERVICE->commandMessage(QObject::tr("File format mismatch. Please use 'Save As' to choose a compatible format."));
         return false;
     }
 
@@ -149,7 +149,7 @@ bool DocumentFileService::save(bool isAutoSave, bool force)
         //被其他程序修改了
         if (m_strCurrentFileName == filename && m_modifiedTime.isValid() && m != m_modifiedTime)
         {
-            GUIDIALOGFACTORY->commandMessage(QObject::tr("File on disk modified. Please save to another file to avoid data loss! File modified: %1").arg(filename));
+            HOSTUISERVICE->commandMessage(QObject::tr("File on disk modified. Please save to another file to avoid data loss! File modified: %1").arg(filename));
             return false;
         }
         actualName = filename;
@@ -162,7 +162,7 @@ bool DocumentFileService::save(bool isAutoSave, bool force)
         if (isAutoSave)
         {
             actualType = DOCDEFAULTFORMAT;
-            GUIDIALOGFACTORY->commandMessage(QObject::tr("Auto saving file: %1").arg(actualName));
+            HOSTUISERVICE->commandMessage(QObject::tr("Auto saving file: %1").arg(actualName));
         }
 
         QString tempFileName = actualName + ".tmp";
@@ -190,7 +190,7 @@ bool DocumentFileService::save(bool isAutoSave, bool force)
                 else
                 {
                     tempFile.remove();
-                    GUIDIALOGFACTORY->commandMessage(QObject::tr("Can not backup file: %1!").arg(actualName));
+                    HOSTUISERVICE->commandMessage(QObject::tr("Can not backup file: %1!").arg(actualName));
                     return false;
                 }
             }
@@ -210,7 +210,7 @@ bool DocumentFileService::save(bool isAutoSave, bool force)
                         if (!removeRes)
                         {
                             tempFile.remove();
-                            GUIDIALOGFACTORY->commandMessage(QObject::tr("Can not remove origin backup file: %1!").arg(bakName));
+                            HOSTUISERVICE->commandMessage(QObject::tr("Can not remove origin backup file: %1!").arg(bakName));
                             return false;
                         }
                     }
@@ -219,7 +219,7 @@ bool DocumentFileService::save(bool isAutoSave, bool force)
                     if (!res)
                     {
                         tempFile.remove();
-                        GUIDIALOGFACTORY->commandMessage(QObject::tr("Can not backup file: %1!").arg(actualName));
+                        HOSTUISERVICE->commandMessage(QObject::tr("Can not backup file: %1!").arg(actualName));
                         return false;
                     }
                 }
@@ -237,11 +237,11 @@ bool DocumentFileService::save(bool isAutoSave, bool force)
                 m_modifiedTime = finfo.lastModified();
                 m_strCurrentFileName = actualName;
             }
-            GUIDIALOGFACTORY->commandMessage(QObject::tr("File saved: %1").arg(actualName));
+            HOSTUISERVICE->commandMessage(QObject::tr("File saved: %1").arg(actualName));
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(QObject::tr("File save failed: %1!").arg(actualName));
+            HOSTUISERVICE->commandMessage(QObject::tr("File save failed: %1!").arg(actualName));
             return false;
         }
     }
@@ -361,7 +361,7 @@ bool DocumentFileService::open(const QString& filename)
             //先读取最新备份文件，如果失败读取非最新备份文件
             if (!newestBakName.isEmpty())
             {
-                if (GUIDIALOGFACTORY->requestConfirmDialog(QObject::tr("Tips"), QObject::tr("Open failed, try to open backup file?")))
+                if (HOSTUISERVICE->requestConfirmDialog(QObject::tr("Tips"), QObject::tr("Open failed, try to open backup file?")))
                 {
                     // 备份按原生格式读：.bak 的后缀没有过滤器接（R8）
                     QString curBakName;
@@ -400,7 +400,7 @@ bool DocumentFileService::open(const QString& filename)
     }
     else
     {
-        GUIDIALOGFACTORY->requestWarningDialog(QObject::tr("Open failed, invalid file!"));
+        HOSTUISERVICE->requestWarningDialog(QObject::tr("Open failed, invalid file!"));
     }
 
     return ret;

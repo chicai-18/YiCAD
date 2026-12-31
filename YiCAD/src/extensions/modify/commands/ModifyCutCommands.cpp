@@ -36,7 +36,7 @@
 #include "DmDocument.h"
 #include "DmEntityContainer.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "HiddenSet.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
@@ -183,7 +183,7 @@ private:
             secondCoord = DmVector(false);
             command().finish();
 
-            GUIDIALOGFACTORY->updateSelectionWidget(command().selection()->count());
+            HOSTUISERVICE->updateSelectionWidget(command().selection()->count());
         }
     }
 
@@ -242,7 +242,7 @@ void ModifyCutTool::onMouseRelease(QMouseEvent* e)
             cutEntity = snapper()->catchEntity(e);
             if (cutEntity == nullptr)
             {
-                GUIDIALOGFACTORY->commandMessage(ModifyCutCommand::tr("No Entity found."));
+                HOSTUISERVICE->commandMessage(ModifyCutCommand::tr("No Entity found."));
             }
             else if (entityTrimmable(cutEntity))
             {
@@ -251,7 +251,7 @@ void ModifyCutTool::onMouseRelease(QMouseEvent* e)
             }
             else
             {
-                GUIDIALOGFACTORY->commandMessage(ModifyCutCommand::tr("Entity must be a line, arc, ellipse or polyline."));
+                HOSTUISERVICE->commandMessage(ModifyCutCommand::tr("Entity must be a line, arc, ellipse or polyline."));
             }
             break;
 
@@ -259,15 +259,15 @@ void ModifyCutTool::onMouseRelease(QMouseEvent* e)
             cutCoord = snapper()->snapPoint(e);
             if (cutEntity == nullptr)
             {
-                GUIDIALOGFACTORY->commandMessage(ModifyCutCommand::tr("No Entity found."));
+                HOSTUISERVICE->commandMessage(ModifyCutCommand::tr("No Entity found."));
             }
             else if (!cutCoord.valid)
             {
-                GUIDIALOGFACTORY->commandMessage(ModifyCutCommand::tr("Cutting point is invalid."));
+                HOSTUISERVICE->commandMessage(ModifyCutCommand::tr("Cutting point is invalid."));
             }
             else if (!cutEntity->isPointOnEntity(cutCoord))
             {
-                GUIDIALOGFACTORY->commandMessage(ModifyCutCommand::tr("Cutting point is not on entity."));
+                HOSTUISERVICE->commandMessage(ModifyCutCommand::tr("Cutting point is not on entity."));
             }
             else
             {
@@ -293,13 +293,13 @@ void ModifyCutTool::updateHints()
     switch (status())
     {
     case ChooseCutEntity:
-        GUIDIALOGFACTORY->updateMouseWidget(ModifyCutCommand::tr("Specify entity to cut"), ModifyCutCommand::tr("Cancel"));
+        HOSTUISERVICE->updateMouseWidget(ModifyCutCommand::tr("Specify entity to cut"), ModifyCutCommand::tr("Cancel"));
         break;
     case SetCutCoord:
-        GUIDIALOGFACTORY->updateMouseWidget(ModifyCutCommand::tr("Specify cutting point"), ModifyCutCommand::tr("Back"));
+        HOSTUISERVICE->updateMouseWidget(ModifyCutCommand::tr("Specify cutting point"), ModifyCutCommand::tr("Back"));
         break;
     default:
-        GUIDIALOGFACTORY->updateMouseWidget();
+        HOSTUISERVICE->updateMouseWidget();
         break;
     }
 }
@@ -355,7 +355,7 @@ void ModifyCut2PTool::onMouseRelease(QMouseEvent* e)
             cutEntity = snapper()->catchEntity(e);
             if (cutEntity == nullptr)
             {
-                GUIDIALOGFACTORY->commandMessage(ModifyCut2PCommand::tr("No Entity found."));
+                HOSTUISERVICE->commandMessage(ModifyCut2PCommand::tr("No Entity found."));
             }
             else if (Modification::isCutableEntity(cutEntity))
             {
@@ -366,7 +366,7 @@ void ModifyCut2PTool::onMouseRelease(QMouseEvent* e)
             }
             else
             {
-                GUIDIALOGFACTORY->commandMessage(ModifyCut2PCommand::tr("Entity must be a line, arc, circle, ellipse or polyline."));
+                HOSTUISERVICE->commandMessage(ModifyCut2PCommand::tr("Entity must be a line, arc, circle, ellipse or polyline."));
             }
             break;
         case SetCutCoord:
@@ -376,15 +376,15 @@ void ModifyCut2PTool::onMouseRelease(QMouseEvent* e)
             secondCoord = cutEntity->getNearestPointOnEntity(pt);
             if (cutEntity == nullptr)
             {
-                GUIDIALOGFACTORY->commandMessage(ModifyCut2PCommand::tr("No Entity found."));
+                HOSTUISERVICE->commandMessage(ModifyCut2PCommand::tr("No Entity found."));
             }
             else if (!firstCoord.valid)
             {
-                GUIDIALOGFACTORY->commandMessage(ModifyCut2PCommand::tr("Cutting point is invalid."));
+                HOSTUISERVICE->commandMessage(ModifyCut2PCommand::tr("Cutting point is invalid."));
             }
             else if (!cutEntity->isPointOnEntity(secondCoord))
             {
-                GUIDIALOGFACTORY->commandMessage(ModifyCut2PCommand::tr("Cutting point is not on entity."));
+                HOSTUISERVICE->commandMessage(ModifyCut2PCommand::tr("Cutting point is not on entity."));
             }
             else
             {

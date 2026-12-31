@@ -33,7 +33,7 @@
 #include "DmDocument.h"
 #include "DmLine.h"
 #include "DmUnits.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "PlaceCommand.h"
@@ -57,7 +57,7 @@ public:
             dists << DmUnits::formatLinear(a, doc->getUnit(), doc->getLinearFormat(), doc->getLinearPrecision());
         }
         const QString angle = DmUnits::formatAngle(dV.angle(), doc->getAngleFormat(), doc->getAnglePrecision());
-        GUIDIALOGFACTORY->commandMessage(tr("Distance: %1 Cartesian: (%2 , %3), Polar: (%4<%5)")
+        HOSTUISERVICE->commandMessage(tr("Distance: %1 Cartesian: (%2 , %3), Polar: (%4<%5)")
                                              .arg(dists[0])
                                              .arg(dists[1])
                                              .arg(dists[2])
@@ -92,15 +92,15 @@ protected:
         switch (status())
         {
         case SetPoint1:
-            GUIDIALOGFACTORY->updateMouseWidget(InfoDistCommand::tr("Specify first point of distance"),
+            HOSTUISERVICE->updateMouseWidget(InfoDistCommand::tr("Specify first point of distance"),
                                                 InfoDistCommand::tr("Cancel"));
             break;
         case SetPoint2:
-            GUIDIALOGFACTORY->updateMouseWidget(InfoDistCommand::tr("Specify second point of distance"),
+            HOSTUISERVICE->updateMouseWidget(InfoDistCommand::tr("Specify second point of distance"),
                                                 InfoDistCommand::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }

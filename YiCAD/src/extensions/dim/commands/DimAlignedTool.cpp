@@ -38,7 +38,7 @@
 #include "DmEntityContainer.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Preview.h"
@@ -232,7 +232,7 @@ void DimAlignedTool::onCommand(GuiCommandEvent* e)
 
     if (Commands::checkCommand("help", c))
     {
-        GUIDIALOGFACTORY->commandMessage(
+        HOSTUISERVICE->commandMessage(
             Commands::msgAvailableCommands() + availableCommands().join(", "));
         return;
     }
@@ -287,27 +287,27 @@ void DimAlignedTool::updateHints()
     switch (status())
     {
     case SetExtPoint1:
-        GUIDIALOGFACTORY->updateMouseWidget(
+        HOSTUISERVICE->updateMouseWidget(
             DimAlignedCommand::tr("Specify first extension line origin"), DimAlignedCommand::tr("Cancel"));
         break;
 
     case SetExtPoint2:
-        GUIDIALOGFACTORY->updateMouseWidget(
+        HOSTUISERVICE->updateMouseWidget(
             DimAlignedCommand::tr("Specify second extension line origin"), DimAlignedCommand::tr("Back"));
         break;
 
     case SetDefPoint:
-        GUIDIALOGFACTORY->updateMouseWidget(
+        HOSTUISERVICE->updateMouseWidget(
             DimAlignedCommand::tr("Specify dimension line location"), DimAlignedCommand::tr("Back"));
         break;
 
     case SetText:
-        GUIDIALOGFACTORY->updateMouseWidget(
+        HOSTUISERVICE->updateMouseWidget(
             DimAlignedCommand::tr("Enter dimension text:"), "");
         break;
 
     default:
-        GUIDIALOGFACTORY->updateMouseWidget();
+        HOSTUISERVICE->updateMouseWidget();
         break;
     }
 }

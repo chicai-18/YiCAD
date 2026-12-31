@@ -36,7 +36,7 @@
 #include "DmDocument.h"
 #include "DmPolyline.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -250,7 +250,7 @@ void PolylineAddTool::trigger()
         t.commit();
 
         addCoord = {};
-        GUIDIALOGFACTORY->updateSelectionWidget(command().selection()->count());
+        HOSTUISERVICE->updateSelectionWidget(command().selection()->count());
     }
 
     view()->redraw();
@@ -344,11 +344,11 @@ void PolylineAddTool::onMouseRelease(QMouseEvent* e)
                 DmEntity* catchEnt = snapper()->catchEntity(e);
                 if (!catchEnt)
                 {
-                    GUIDIALOGFACTORY->commandMessage(PolylineAddCommand::tr("No Entity found."));
+                    HOSTUISERVICE->commandMessage(PolylineAddCommand::tr("No Entity found."));
                 }
                 else if (catchEnt->getEntityType() != DM::EntityPolyline)
                 {
-                    GUIDIALOGFACTORY->commandMessage(PolylineAddCommand::tr("Entity must be a polyline."));
+                    HOSTUISERVICE->commandMessage(PolylineAddCommand::tr("Entity must be a polyline."));
                 }
                 else
                 {
@@ -363,17 +363,17 @@ void PolylineAddTool::onMouseRelease(QMouseEvent* e)
                 addCoord = snapper()->snapPoint(e);
                 if (!addPoly)
                 {
-                    GUIDIALOGFACTORY->commandMessage(PolylineAddCommand::tr("No Entity found."));
+                    HOSTUISERVICE->commandMessage(PolylineAddCommand::tr("No Entity found."));
                 }
                 else if (!addCoord.valid)
                 {
-                    GUIDIALOGFACTORY->commandMessage(PolylineAddCommand::tr("Adding point is invalid."));
+                    HOSTUISERVICE->commandMessage(PolylineAddCommand::tr("Adding point is invalid."));
                 }
                 else
                 {
                     if (!addPoly->isPointOnEntity(addCoord))
                     {
-                        GUIDIALOGFACTORY->commandMessage(PolylineAddCommand::tr("Adding point is not on entity."));
+                        HOSTUISERVICE->commandMessage(PolylineAddCommand::tr("Adding point is not on entity."));
                         break;
                     }
 
@@ -395,7 +395,7 @@ void PolylineAddTool::onMouseRelease(QMouseEvent* e)
 
                     if (addVertextIdx == -1)
                     {
-                        GUIDIALOGFACTORY->commandMessage(PolylineAddCommand::tr("Adding point is not on entity."));
+                        HOSTUISERVICE->commandMessage(PolylineAddCommand::tr("Adding point is not on entity."));
                         break;
                     }
 
@@ -429,15 +429,15 @@ void PolylineAddTool::updateHints()
     switch (status())
     {
         case ChooseSegment:
-            GUIDIALOGFACTORY->updateMouseWidget(PolylineAddCommand::tr("Specify polyline to add nodes"), PolylineAddCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(PolylineAddCommand::tr("Specify polyline to add nodes"), PolylineAddCommand::tr("Cancel"));
             break;
 
         case SetAddCoord:
-            GUIDIALOGFACTORY->updateMouseWidget(PolylineAddCommand::tr("Specify adding node's point"), PolylineAddCommand::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(PolylineAddCommand::tr("Specify adding node's point"), PolylineAddCommand::tr("Back"));
             break;
 
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
     }
 }
@@ -470,12 +470,12 @@ void PolylineAppendTool::onMouseRelease(QMouseEvent* e)
             DmEntity* catchEnt = snapper()->catchEntity(e);
             if (!catchEnt)
             {
-                GUIDIALOGFACTORY->commandMessage(PolylineAppendCommand::tr("No Entity found."));
+                HOSTUISERVICE->commandMessage(PolylineAppendCommand::tr("No Entity found."));
                 return;
             }
             else if (catchEnt->getEntityType() != DM::EntityPolyline)
             {
-                GUIDIALOGFACTORY->commandMessage(PolylineAppendCommand::tr("Entity must be a polyline."));
+                HOSTUISERVICE->commandMessage(PolylineAppendCommand::tr("Entity must be a polyline."));
                 return;
             }
             else
@@ -483,7 +483,7 @@ void PolylineAppendTool::onMouseRelease(QMouseEvent* e)
                 DmPolyline* poly = static_cast<DmPolyline*>(catchEnt);
                 if (poly->isClosed())
                 {
-                    GUIDIALOGFACTORY->commandMessage(PolylineAppendCommand::tr("Can not append nodes in a closed polyline."));
+                    HOSTUISERVICE->commandMessage(PolylineAppendCommand::tr("Can not append nodes in a closed polyline."));
                     return;
                 }
 
@@ -614,18 +614,18 @@ void PolylineAppendTool::updateHints()
     switch (status())
     {
         case SetStartpoint:
-            GUIDIALOGFACTORY->updateMouseWidget(PolylineAppendCommand::tr("Specify the polyline somewhere near the beginning or end point"),
+            HOSTUISERVICE->updateMouseWidget(PolylineAppendCommand::tr("Specify the polyline somewhere near the beginning or end point"),
                                                 PolylineAppendCommand::tr("Cancel"));
             break;
 
         case SetNextPoint:
         {
-            GUIDIALOGFACTORY->updateMouseWidget(PolylineAppendCommand::tr("Specify next point"), PolylineAppendCommand::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(PolylineAppendCommand::tr("Specify next point"), PolylineAppendCommand::tr("Back"));
         }
             break;
 
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
     }
 }
@@ -668,7 +668,7 @@ void PolylineDelTool::trigger()
         t.commit();
 
         delPoint = DmVector(false);
-        GUIDIALOGFACTORY->updateSelectionWidget(command().selection()->count());
+        HOSTUISERVICE->updateSelectionWidget(command().selection()->count());
     }
 }
 
@@ -702,11 +702,11 @@ void PolylineDelTool::onMouseRelease(QMouseEvent* e)
                 delEntity = snapper()->catchEntity(e);
                 if (delEntity == nullptr)
                 {
-                    GUIDIALOGFACTORY->commandMessage(PolylineDelCommand::tr("No Entity found."));
+                    HOSTUISERVICE->commandMessage(PolylineDelCommand::tr("No Entity found."));
                 }
                 else if (delEntity->getEntityType() != DM::EntityPolyline)
                 {
-                    GUIDIALOGFACTORY->commandMessage(PolylineDelCommand::tr("Entity must be a polyline."));
+                    HOSTUISERVICE->commandMessage(PolylineDelCommand::tr("Entity must be a polyline."));
                 }
                 else
                 {
@@ -725,15 +725,15 @@ void PolylineDelTool::onMouseRelease(QMouseEvent* e)
                 delPoint = poly->getNearestPointOnEntity(pt, true, &dist);
                 if (delEntity == nullptr)
                 {
-                    GUIDIALOGFACTORY->commandMessage(PolylineDelCommand::tr("No Entity found."));
+                    HOSTUISERVICE->commandMessage(PolylineDelCommand::tr("No Entity found."));
                 }
                 else if (!delPoint.valid)
                 {
-                    GUIDIALOGFACTORY->commandMessage(PolylineDelCommand::tr("Deleting point is invalid."));
+                    HOSTUISERVICE->commandMessage(PolylineDelCommand::tr("Deleting point is invalid."));
                 }
                 else if (!delEntity->isPointOnEntity(delPoint, POINT_ON_ENTITY_TOLERANCE))
                 {
-                    GUIDIALOGFACTORY->commandMessage(PolylineDelCommand::tr("Deleting point is not on entity."));
+                    HOSTUISERVICE->commandMessage(PolylineDelCommand::tr("Deleting point is not on entity."));
                 }
                 else
                 {
@@ -762,15 +762,15 @@ void PolylineDelTool::updateHints()
     switch (status())
     {
         case ChooseEntity:
-            GUIDIALOGFACTORY->updateMouseWidget(PolylineDelCommand::tr("Specify polyline to delete node"), PolylineDelCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(PolylineDelCommand::tr("Specify polyline to delete node"), PolylineDelCommand::tr("Cancel"));
             break;
 
         case SetDelPoint:
-            GUIDIALOGFACTORY->updateMouseWidget(PolylineDelCommand::tr("Specify deleting node's point"), PolylineDelCommand::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(PolylineDelCommand::tr("Specify deleting node's point"), PolylineDelCommand::tr("Back"));
             break;
 
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
     }
 }

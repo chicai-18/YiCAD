@@ -37,7 +37,7 @@
 #include "DmLine.h"
 #include "EntityTable.h"
 #include "GeUtility.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -319,15 +319,15 @@ protected:
         switch (status())
         {
         case SetCircle1:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawLineTangent2Command::tr("Select first circle or ellipse"),
+            HOSTUISERVICE->updateMouseWidget(DrawLineTangent2Command::tr("Select first circle or ellipse"),
                                                 DrawLineTangent2Command::tr("Cancel"));
             break;
         case SetCircle2:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawLineTangent2Command::tr("Select second circle or ellipse"),
+            HOSTUISERVICE->updateMouseWidget(DrawLineTangent2Command::tr("Select second circle or ellipse"),
                                                 DrawLineTangent2Command::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }

@@ -29,7 +29,7 @@
 #include "EditCommands.h"
 #include "DmDocument.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Modification.h"
@@ -62,11 +62,11 @@ protected:
         switch (status())
         {
         case SetReferencePoint:
-            GUIDIALOGFACTORY->updateMouseWidget(EditCopyCommand::tr("Specify reference point"),
+            HOSTUISERVICE->updateMouseWidget(EditCopyCommand::tr("Specify reference point"),
                                                 EditCopyCommand::tr("Cancel"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -121,7 +121,7 @@ void EditCopyCommand::commitCopy(const DmVector& referencePoint)
     selection()->clear();
 
     finish();
-    GUIDIALOGFACTORY->updateSelectionWidget(selection()->count());
+    HOSTUISERVICE->updateSelectionWidget(selection()->count());
 }
 
 // 剪切与复制到剪贴板共用一个类，copy 参数区分

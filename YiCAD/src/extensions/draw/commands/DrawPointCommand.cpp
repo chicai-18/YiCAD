@@ -33,7 +33,7 @@
 #include "DmPoint.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "PlaceCommand.h"
@@ -82,12 +82,12 @@ protected:
     {
         if (status() == 0)
         {
-            GUIDIALOGFACTORY->updateMouseWidget(DrawPointCommand::tr("Specify location"),
+            HOSTUISERVICE->updateMouseWidget(DrawPointCommand::tr("Specify location"),
                                                 DrawPointCommand::tr("Cancel"));
         }
         else
         {
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
         }
     }
 
@@ -119,7 +119,7 @@ protected:
         // 与原 Action 一致：help 只列出命令（没有可用命令），不接受
         if (Commands::checkCommand("help", e->getCommand().toLower()))
         {
-            GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands());
+            HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands());
         }
     }
 

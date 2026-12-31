@@ -34,7 +34,7 @@
 #include "DmPolyline.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "PlaceCommand.h"
@@ -119,15 +119,15 @@ protected:
         switch (status())
         {
         case SetCorner1:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawLineRectangleCommand::tr("Specify first corner"),
+            HOSTUISERVICE->updateMouseWidget(DrawLineRectangleCommand::tr("Specify first corner"),
                                                 DrawLineRectangleCommand::tr("Cancel"));
             break;
         case SetCorner2:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawLineRectangleCommand::tr("Specify second corner"),
+            HOSTUISERVICE->updateMouseWidget(DrawLineRectangleCommand::tr("Specify second corner"),
                                                 DrawLineRectangleCommand::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -180,7 +180,7 @@ protected:
         // 与原 ActionDrawLineRectangle 一致：help 只列出命令（没有可用命令），不接受
         if (Commands::checkCommand("help", e->getCommand().toLower()))
         {
-            GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands());
+            HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands());
         }
     }
 

@@ -26,7 +26,7 @@
 #include "ModifyCommands.h"
 #include "DmDocument.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "Modification.h"
 #include "ProxyPermissions.h"
@@ -47,7 +47,7 @@ void ModifyDeleteCommand::deleteSelection(DmDocument* doc, SelectionSet* selecti
     const std::vector<DmEntity*> ents = allowedForProxies(selection->entities(), DmProxyFlags::Erase);
     Modification m(doc);
     m.remove(ents);
-    GUIDIALOGFACTORY->updateSelectionWidget(selection->count());
+    HOSTUISERVICE->updateSelectionWidget(selection->count());
 }
 
 bool ModifyDeleteCommand::onSelectionReady()

@@ -36,7 +36,7 @@
 #include "DmDocument.h"
 #include "ExclusiveCommandBus.h"
 #include "ICommandHost.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "Transaction.h"
 #include "UIBlockEditOptions.h"
@@ -65,7 +65,7 @@ bool BlockEditTool::prepare(DmBlockReference* blockRef)
     DmBlock* block = blockTable->find(m_blockName);
     if (!block)
     {
-        GUIDIALOGFACTORY->commandMessage(tr("Block definition not found: %1").arg(m_blockName));
+        HOSTUISERVICE->commandMessage(tr("Block definition not found: %1").arg(m_blockName));
         return false;
     }
 
@@ -92,7 +92,7 @@ bool BlockEditTool::prepare(DmBlockReference* blockRef)
             m_blockName = selectedName;
             if (!blockTable->find(m_blockName))
             {
-                GUIDIALOGFACTORY->commandMessage(tr("Block definition not found: %1").arg(m_blockName));
+                HOSTUISERVICE->commandMessage(tr("Block definition not found: %1").arg(m_blockName));
                 return false;
             }
         }
@@ -113,14 +113,14 @@ void BlockEditTool::beginEditing()
     m_undoCountAtEnter = m_document->getCmdManager()->getUndoCount();
 
     m_view->zoomAuto();
-    GUIDIALOGFACTORY->commandMessage(tr("Editing block: %1").arg(m_blockName));
+    HOSTUISERVICE->commandMessage(tr("Editing block: %1").arg(m_blockName));
 }
 
 void BlockEditTool::reenter(DmBlock* block)
 {
     m_blockName = block->getName();
     m_view->zoomAuto();
-    GUIDIALOGFACTORY->commandMessage(tr("Editing block: %1").arg(m_blockName));
+    HOSTUISERVICE->commandMessage(tr("Editing block: %1").arg(m_blockName));
 }
 
 bool BlockEditTool::hasModifications() const
@@ -136,7 +136,7 @@ void BlockEditTool::completeEditing(bool save)
 
 bool BlockEditTool::askSaveAndExit()
 {
-    switch (GUIDIALOGFACTORY->requestYesNoCancelDialog(tr("Block Edit"), tr("Finish editing and save changes?")))
+    switch (HOSTUISERVICE->requestYesNoCancelDialog(tr("Block Edit"), tr("Finish editing and save changes?")))
     {
     case DialogAnswer::Yes:
         m_exitDecision = ExitDecision::Save;
@@ -197,7 +197,7 @@ void BlockEditTool::resumeMode()
 
 void BlockEditTool::showOptions(bool on)
 {
-    GUIDIALOGFACTORY->requestEditModeOptions(
+    HOSTUISERVICE->requestEditModeOptions(
         [this](QWidget* parent) -> QWidget*
         {
             auto* options = new UIBlockEditOptions(parent);
@@ -261,5 +261,5 @@ void BlockEditTool::enterEvent()
 
 void BlockEditTool::updateHints() const
 {
-    GUIDIALOGFACTORY->updateMouseWidget(tr("Edit block entities"), tr("Finish / Cancel"));
+    HOSTUISERVICE->updateMouseWidget(tr("Edit block entities"), tr("Finish / Cancel"));
 }

@@ -40,7 +40,7 @@
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "GuiDocumentView.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -99,12 +99,12 @@ protected:
         }
         if (!m_first.valid)
         {
-            GUIDIALOGFACTORY->updateMouseWidget(DrawMTextCommand::tr("Specify first point of edit box"),
+            HOSTUISERVICE->updateMouseWidget(DrawMTextCommand::tr("Specify first point of edit box"),
                                                 DrawMTextCommand::tr("Cancel"));
         }
         else
         {
-            GUIDIALOGFACTORY->updateMouseWidget(DrawMTextCommand::tr("Specify second point of edit box"),
+            HOSTUISERVICE->updateMouseWidget(DrawMTextCommand::tr("Specify second point of edit box"),
                                                 DrawMTextCommand::tr("Cancel"));
         }
     }

@@ -18,7 +18,7 @@
 /// @file UIBlockEditOptions.h
 /// @brief 块在位编辑选项栏
 /// 显示正在编辑的块名称和"完成"按钮；块编辑模式（BlockEditTool）经
-/// GuiDialogFactoryInterface::requestEditModeOptions 把它放进宿主的选项条区域
+/// IHostUiService::requestEditModeOptions 把它放进宿主的选项条区域
 
 #ifndef UIBLOCKEDITOPTIONS_H
 #define UIBLOCKEDITOPTIONS_H

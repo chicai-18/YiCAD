@@ -15,23 +15,18 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-/// @file GuiDialogFactoryInterface.h
-/// @brief 界面服务接口：命令机制、文档文件服务与扩展经它使用宿主界面
+/// @file IHostUiService.h
+/// @brief 宿主界面服务接口：命令机制、文档文件服务与扩展经它使用宿主界面
 ///
-/// 名字沿用"对话框工厂"，内容已不是业务对话框：业务对话框由扩展直接构造
-/// （doc/ARCHITECTURE_EVOLUTION_PLAN.md 9.3 节）。留下的是
+/// 业务对话框由扩展直接构造（doc/ARCHITECTURE_EVOLUTION_PLAN.md 9.3 节）。本接口提供：
 ///   - 通用提示：警告、确认、是/否/取消（测试夹具重写它们预设回答）；
 ///   - 选项条的摆放：命令的（CommandInfo::commandOptionsFactory）、编辑模式的、捕捉中点的；
 ///   - 状态栏与命令行的反馈：坐标、按键提示、选中数量、命令消息。
-/// 由主窗口经 GuiDialogFactory::setFactoryObject 装入实现（UIDialogFactory），没有装入时用
-/// 什么也不做的 GuiDialogFactoryAdapter。
-///
-/// 放在 application/：分层重组 S2 之前在 Model 里，标注实体经它取当前文档、文档经它读写文件与
-/// 提示；S4 把这些调用移出 Model 后搬到这里（doc/LAYER_RESTRUCTURE_PLAN.md 8.5 节）。原先还有
-/// 未命名文档的名字，S5 并入 IDocumentManager。
+/// 由主窗口经 HostUiService::setService 装入实现（UIHostUiService），没有装入时用
+/// 什么也不做的 HostUiServiceAdapter。
 
-#ifndef GUIDIALOGFACTORYINTERFACE_H
-#define GUIDIALOGFACTORYINTERFACE_H
+#ifndef IHOSTUISERVICE_H
+#define IHOSTUISERVICE_H
 
 #include <functional>
 
@@ -42,8 +37,6 @@
 class DmVector;
 class IExclusiveCommand;
 class QWidget;
-class UIBottomWindow;
-class UICommandWidget;
 
 /// @brief 是/否/取消对话框的回答
 enum class DialogAnswer
@@ -53,11 +46,11 @@ enum class DialogAnswer
     Cancel  ///< 取消
 };
 
-/// @brief 界面服务接口，见文件说明
-class GuiDialogFactoryInterface
+/// @brief 宿主界面服务接口，见文件说明
+class IHostUiService
 {
 public:
-    virtual ~GuiDialogFactoryInterface() = default;
+    virtual ~IHostUiService() = default;
 
     /// @brief 显示警告消息对话框
     /// @param warning 警告消息文本
@@ -116,14 +109,6 @@ public:
     /// @details 通常由操作调用，向用户显示当前事件和错误信息
     /// @param message 要显示的消息
     virtual void commandMessage(const QString& message) = 0;
-
-    /// @brief 设置命令控件
-    /// @param widget 命令控件指针
-    virtual void setCommandWidget(UICommandWidget* widget) = 0;
-
-    /// @brief 设置底部窗口控件
-    /// @param widget 底部窗口控件指针
-    virtual void setBottomWidget(UIBottomWindow* widget) = 0;
 };
 
 #endif

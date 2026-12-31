@@ -42,7 +42,7 @@
 #include "DmPolyline.h"
 #include "EntityTable.h"
 #include "GeometryMethods.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Transaction.h"
@@ -459,20 +459,20 @@ void CloudLineRectangleTool::updateHints()
     switch (status())
     {
     case SetStartPoint:
-        GUIDIALOGFACTORY->updateMouseWidget(DrawCloudLineRectangleCommand::tr("Specify first point"), DrawCloudLineRectangleCommand::tr("Cancel"));
+        HOSTUISERVICE->updateMouseWidget(DrawCloudLineRectangleCommand::tr("Specify first point"), DrawCloudLineRectangleCommand::tr("Cancel"));
         break;
     case SetEndPoint:
         if (m_points.isError)
         {
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCloudLineRectangleCommand::tr("Can not create cloud line, please select again"), DrawCloudLineRectangleCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(DrawCloudLineRectangleCommand::tr("Can not create cloud line, please select again"), DrawCloudLineRectangleCommand::tr("Cancel"));
         }
         else
         {
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCloudLineRectangleCommand::tr("Specify next point"), DrawCloudLineRectangleCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(DrawCloudLineRectangleCommand::tr("Specify next point"), DrawCloudLineRectangleCommand::tr("Cancel"));
         }
         break;
     default:
-        GUIDIALOGFACTORY->updateMouseWidget();
+        HOSTUISERVICE->updateMouseWidget();
         break;
     }
 }
@@ -730,20 +730,20 @@ void CloudLinePolygonTool::updateHints()
     switch (status())
     {
     case SetStartPoint:
-        GUIDIALOGFACTORY->updateMouseWidget(DrawCloudLinePolygonCommand::tr("Specify first point"), DrawCloudLinePolygonCommand::tr("Cancel"));
+        HOSTUISERVICE->updateMouseWidget(DrawCloudLinePolygonCommand::tr("Specify first point"), DrawCloudLinePolygonCommand::tr("Cancel"));
         break;
     case SetEndPoint:
         if (m_points.isError)
         {
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCloudLinePolygonCommand::tr("Can not create cloud line, please select again"), DrawCloudLinePolygonCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(DrawCloudLinePolygonCommand::tr("Can not create cloud line, please select again"), DrawCloudLinePolygonCommand::tr("Cancel"));
         }
         else
         {
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCloudLinePolygonCommand::tr("Specify next point"), DrawCloudLinePolygonCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(DrawCloudLinePolygonCommand::tr("Specify next point"), DrawCloudLinePolygonCommand::tr("Cancel"));
         }
         break;
     default:
-        GUIDIALOGFACTORY->updateMouseWidget();
+        HOSTUISERVICE->updateMouseWidget();
         break;
     }
 }
@@ -757,7 +757,7 @@ void CloudLinePolygonTool::undo()
     }
     else
     {
-        GUIDIALOGFACTORY->commandMessage(DrawCloudLinePolygonCommand::tr("Cannot undo: Not enough entities defined yet."));
+        HOSTUISERVICE->commandMessage(DrawCloudLinePolygonCommand::tr("Cannot undo: Not enough entities defined yet."));
     }
 }
 
@@ -935,20 +935,20 @@ void CloudLineFreeTool::updateHints()
     switch (status())
     {
     case SetStartPoint:
-        GUIDIALOGFACTORY->updateMouseWidget(DrawCloudLineFreeCommand::tr("Specify first point"), DrawCloudLineFreeCommand::tr("Cancel"));
+        HOSTUISERVICE->updateMouseWidget(DrawCloudLineFreeCommand::tr("Specify first point"), DrawCloudLineFreeCommand::tr("Cancel"));
         break;
     case SetEndPoint:
         if (m_points.isClosed)
         {
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCloudLineFreeCommand::tr("Cloud line done!"), DrawCloudLineFreeCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(DrawCloudLineFreeCommand::tr("Cloud line done!"), DrawCloudLineFreeCommand::tr("Cancel"));
         }
         else
         {
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCloudLineFreeCommand::tr("Move cursor to get cloud line path..."), DrawCloudLineFreeCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(DrawCloudLineFreeCommand::tr("Move cursor to get cloud line path..."), DrawCloudLineFreeCommand::tr("Cancel"));
         }
         break;
     default:
-        GUIDIALOGFACTORY->updateMouseWidget();
+        HOSTUISERVICE->updateMouseWidget();
         break;
     }
 }

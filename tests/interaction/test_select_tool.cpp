@@ -18,8 +18,8 @@
 #include <QPointF>
 
 #include "DmDocument.h"
-#include "GuiDialogFactory.h"
-#include "GuiDialogFactoryAdapter.h"
+#include "HostUiService.h"
+#include "HostUiServiceAdapter.h"
 #include "PanZoomTool.h"
 #include "Preview.h"
 #include "SelectionSet.h"
@@ -208,19 +208,19 @@ TEST_F(SelectToolFixture, 单点拾取在空文档上未命中返回空)
 namespace
 {
 /// @brief 记录按键提示更新次数的对话框工厂
-class HintRecorder : public GuiDialogFactoryAdapter
+class HintRecorder : public HostUiServiceAdapter
 {
 public:
     int hintUpdates = 0;
     void updateMouseWidget(const QString&, const QString&) override { ++hintUpdates; }
 };
 
-/// @brief 在用例期间把 HintRecorder 装进 GUIDIALOGFACTORY
+/// @brief 在用例期间把 HintRecorder 装进 HOSTUISERVICE
 struct HintRecorderScope
 {
     HintRecorder recorder;
-    HintRecorderScope() { GuiDialogFactory::instance()->setFactoryObject(&recorder); }
-    ~HintRecorderScope() { GuiDialogFactory::instance()->setFactoryObject(nullptr); }
+    HintRecorderScope() { HostUiService::instance()->setService(&recorder); }
+    ~HintRecorderScope() { HostUiService::instance()->setService(nullptr); }
 };
 }  // namespace
 

@@ -26,7 +26,7 @@
 #include "DmPoint.h"
 #include "DmCircle.h"
 #include "DmLine.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "GuiGrid.h"
 #include "DmSettings.h"
@@ -186,7 +186,7 @@ DmEntity* Snapper::getKeyEntity() const
 void Snapper::setSnapMode(const SnapMode& snapMode)
 {
     this->snapMode = snapMode;
-    GUIDIALOGFACTORY->requestSnapMiddleOptions(snapSubsectionPts, snapMode.snapSubsection);
+    HOSTUISERVICE->requestSnapMiddleOptions(snapSubsectionPts, snapMode.snapSubsection);
 }
 
 SnapMode const* Snapper::getSnapMode() const
@@ -295,7 +295,7 @@ DmVector Snapper::snapPoint(QMouseEvent* e)
     {
         // this is still brutal force
         // todo: accept value from widget UISnapMiddleOptions
-        GUIDIALOGFACTORY->requestSnapMiddleOptions(snapSubsectionPts, this->snapMode.snapSubsection);
+        HOSTUISERVICE->requestSnapMiddleOptions(snapSubsectionPts, this->snapMode.snapSubsection);
         t = snapSubsection(mouseCoord);
         if (t.valid)
         {
@@ -415,7 +415,7 @@ DmVector Snapper::snapPoint(const DmVector& coord, bool setSpot)
             m_pImpData->snapCoord = coord;
         }
         drawSnapper();
-        GUIDIALOGFACTORY->updateCoordinateWidget(m_pImpData->snapCoord, m_pImpData->snapCoord - docView->getRelativeZero());
+        HOSTUISERVICE->updateCoordinateWidget(m_pImpData->snapCoord, m_pImpData->snapCoord - docView->getRelativeZero());
     }
     return coord;
 }

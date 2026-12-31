@@ -43,8 +43,6 @@
 #include "DmSettings.h"
 #include "UIFileDialog.h"
 #include "DmSystem.h"
-#include "UIDialogFactory.h"
-#include "GuiDialogFactory.h"
 #include <QSettings>
 #include <QApplication>
 #include <QMessageBox>
@@ -66,6 +64,107 @@ constexpr int kMinimumTabWidth = 78;
 constexpr int kTabCloseButtonSize = 20;
 constexpr int kTabCloseIconSize = 12;
 constexpr int kTabCloseButtonRightMargin = 4;
+
+/// @brief 将图片文件扩展名转换为格式描述（保留 QObject::tr 上下文以复用既有译文）
+/// @param ext 图片扩展名（大小写不敏感）
+/// @return 格式描述文本
+QString extToFormat(const QString& ext)
+{
+	QString e = ext.toLower();
+
+	if (e == "bmp")
+	{
+		return QObject::tr("Windows Bitmap");
+	}
+	else if (e == "jpeg" || e == "jpg")
+	{
+		return QObject::tr("Joint Photo document Experts Group");
+	}
+	else if (e == "gif")
+	{
+		return QObject::tr("Documents Interchange Format");
+	}
+	else if (e == "mng")
+	{
+		return QObject::tr("Multiple-image Network Documents");
+	}
+	else if (e == "pbm")
+	{
+		return QObject::tr("Portable Bit Map");
+	}
+	else if (e == "pgm")
+	{
+		return QObject::tr("Portable Grey Map");
+	}
+	else if (e == "png")
+	{
+		return QObject::tr("Portable Network Document");
+	}
+	else if (e == "ppm")
+	{
+		return QObject::tr("Portable Pixel Map");
+	}
+	else if (e == "xbm")
+	{
+		return QObject::tr("X Bitmap Format");
+	}
+	else if (e == "xpm")
+	{
+		return QObject::tr("X Pixel Map");
+	}
+	else if (e == "svg")
+	{
+		return QObject::tr("Scalable Vector Documents");
+	}
+	else if (e == "bw")
+	{
+		return QObject::tr("SGI Black & White");
+	}
+	else if (e == "eps")
+	{
+		return QObject::tr("Encapsulated PostScript");
+	}
+	else if (e == "epsf")
+	{
+		return QObject::tr("Encapsulated PostScript Format");
+	}
+	else if (e == "epsi")
+	{
+		return QObject::tr("Encapsulated PostScript Interchange");
+	}
+	else if (e == "ico")
+	{
+		return QObject::tr("Windows Icon");
+	}
+	else if (e == "jp2")
+	{
+		return QObject::tr("JPEG 2000");
+	}
+	else if (e == "pcx")
+	{
+		return QObject::tr("ZSoft Paintbrush");
+	}
+	else if (e == "pic")
+	{
+		return QObject::tr("PC Paint");
+	}
+	else if (e == "rgb" || e == "rgba" || e == "sgi")
+	{
+		return QObject::tr("SGI-Bilddatei");
+	}
+	else if (e == "tga")
+	{
+		return QObject::tr("Targa Image File");
+	}
+	else if (e == "tif" || e == "tiff")
+	{
+		return QObject::tr("Tagged Image File Format");
+	}
+	else
+	{
+		return ext.toUpper();
+	}
+}
 }
 
 UITabDrawWidget::UITabDrawWidget(QWidget* parent, const IDocumentManager& documents)
@@ -567,7 +666,7 @@ void UITabDrawWidget::slotFileExportImage()
 		// read default settings:
 		DMSETTINGS->beginGroup("/Export");
 		QString defDir = DMSETTINGS->readEntry("/ExportImage", DMSYSTEM->getHomeDir());
-		QString defFilter = DMSETTINGS->readEntry("/ExportImageFilter", QString("%1 (%2)(*.%2)").arg(UIDialogFactory::extToFormat("png")).arg("png"));
+		QString defFilter = DMSETTINGS->readEntry("/ExportImageFilter", QString("%1 (%2)(*.%2)").arg(extToFormat("png")).arg("png"));
 		DMSETTINGS->endGroup();
 
 		bool cancel = false;
@@ -586,7 +685,7 @@ void UITabDrawWidget::slotFileExportImage()
 			else
 			{
 				st = QString("%1 (%2)(*.%2)")
-					.arg(UIDialogFactory::extToFormat(format))
+					.arg(extToFormat(format))
 					.arg(format);
 			}
 			if (st.length() > 0)

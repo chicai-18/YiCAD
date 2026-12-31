@@ -24,8 +24,8 @@
 
 #include "DmDocument.h"
 #include "DocumentFileService.h"
-#include "GuiDialogFactory.h"
-#include "GuiDialogFactoryAdapter.h"
+#include "HostUiService.h"
+#include "HostUiServiceAdapter.h"
 #include "MD5.h"
 #include "support/FakeDocumentManager.h"
 #include "support/OcdSampleDocument.h"
@@ -35,7 +35,7 @@ using namespace yicad_test;
 namespace
 {
 /// @brief 测试用宿主服务：记录提示，确认对话框按预设回答
-class FileServiceHost : public GuiDialogFactoryAdapter
+class FileServiceHost : public HostUiServiceAdapter
 {
 public:
     bool confirmAnswer = false;  ///< 确认对话框的回答
@@ -60,8 +60,8 @@ struct FileServiceFixture : ::testing::Test
     FileServiceHost host;
     QTemporaryDir dir;
 
-    FileServiceFixture() { GuiDialogFactory::instance()->setFactoryObject(&host); }
-    ~FileServiceFixture() override { GuiDialogFactory::instance()->setFactoryObject(nullptr); }
+    FileServiceFixture() { HostUiService::instance()->setService(&host); }
+    ~FileServiceFixture() override { HostUiService::instance()->setService(nullptr); }
 
     QString path(const QString& name) const { return dir.filePath(name); }
 

@@ -34,7 +34,7 @@
 #include "DrawMTextCommand.h"
 #include "DrawTextCommand.h"
 #include "ExclusiveCommandBus.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "IExtensionContext.h"
 #include "DmText.h"

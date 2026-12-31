@@ -35,7 +35,7 @@
 #include "DmLine.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -117,23 +117,23 @@ protected:
         switch (status())
         {
         case SetLine1:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawLineBisectorCommand::tr("Select first line"),
+            HOSTUISERVICE->updateMouseWidget(DrawLineBisectorCommand::tr("Select first line"),
                                                 DrawLineBisectorCommand::tr("Cancel"));
             break;
         case SetLine2:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawLineBisectorCommand::tr("Select second line"),
+            HOSTUISERVICE->updateMouseWidget(DrawLineBisectorCommand::tr("Select second line"),
                                                 DrawLineBisectorCommand::tr("Back"));
             break;
         case SetLength:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawLineBisectorCommand::tr("Enter bisector length:"),
+            HOSTUISERVICE->updateMouseWidget(DrawLineBisectorCommand::tr("Enter bisector length:"),
                                                 DrawLineBisectorCommand::tr("Back"));
             break;
         case SetNumber:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawLineBisectorCommand::tr("Enter number of bisectors:"),
+            HOSTUISERVICE->updateMouseWidget(DrawLineBisectorCommand::tr("Enter number of bisectors:"),
                                                 DrawLineBisectorCommand::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -237,7 +237,7 @@ protected:
         if (Commands::checkCommand("help", c))
         {
             // 与原 Action 一致：列出命令后不接受
-            GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands() + availableCommands().join(", "));
+            HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands() + availableCommands().join(", "));
             return;
         }
 
@@ -270,7 +270,7 @@ protected:
             }
             else
             {
-                GUIDIALOGFACTORY->commandMessage(DrawLineBisectorCommand::tr("Not a valid expression"));
+                HOSTUISERVICE->commandMessage(DrawLineBisectorCommand::tr("Not a valid expression"));
             }
             m_command.refreshOptions();
             setStatus(m_lastStatus);
@@ -290,7 +290,7 @@ protected:
                 }
                 else
                 {
-                    GUIDIALOGFACTORY->commandMessage(
+                    HOSTUISERVICE->commandMessage(
                         DrawLineBisectorCommand::tr("Number sector lines not in range: ",
                                                     "number of bisector to create must be in [1, 200]")
                         + QString::number(n));
@@ -298,7 +298,7 @@ protected:
             }
             else
             {
-                GUIDIALOGFACTORY->commandMessage(DrawLineBisectorCommand::tr("Not a valid expression"));
+                HOSTUISERVICE->commandMessage(DrawLineBisectorCommand::tr("Not a valid expression"));
             }
             m_command.refreshOptions();
             setStatus(m_lastStatus);

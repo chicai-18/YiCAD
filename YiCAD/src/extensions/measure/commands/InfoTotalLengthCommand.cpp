@@ -25,7 +25,7 @@
 
 #include "MeasureCommands.h"
 #include "DmDocument.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "SelectionSet.h"
 
 bool InfoTotalLengthCommand::onSelectionReady()
@@ -39,11 +39,11 @@ bool InfoTotalLengthCommand::onSelectionReady()
     if (totalLength > 0.0)
     {
         QString len = DmUnits::formatLinear(totalLength, doc->getUnit(), doc->getLinearFormat(), doc->getLinearPrecision());
-        GUIDIALOGFACTORY->commandMessage(tr("Total Length of selected entities: %1").arg(len));
+        HOSTUISERVICE->commandMessage(tr("Total Length of selected entities: %1").arg(len));
     }
     else
     {
-        GUIDIALOGFACTORY->commandMessage(tr("At least one of the selected entities cannot be measured."));
+        HOSTUISERVICE->commandMessage(tr("At least one of the selected entities cannot be measured."));
     }
 
     finish();

@@ -75,7 +75,7 @@
 #include "UIBottomWidget.h"
 #include "UIActionHandler.h"
 #include "UICommandWidget.h"
-#include "UIDialogFactory.h"
+#include "UIHostUiService.h"
 #include "UICurrentActivePen.h"
 #include "UILineTypeBox.h"
 
@@ -93,12 +93,10 @@
 #include "DmLayer.h"
 #include "DmColor.h"
 #include "DmPen.h"
-#include "GuiDialogFactory.h"
-#include "UIDialogFactory.h"
+#include "HostUiService.h"
 #include "SelectionSet.h"
 #include "DmSystem.h"
 #include "Debug.h"
-#include "GuiDialogFactory.h"
 #include "Commands.h"
 #include "DmFontList.h"
 
@@ -388,8 +386,8 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 	pDialogBackWidget->move(1, 212);
 	pDialogBackWidget->setObjectName("actionOptionsBackWidget");
 
-	m_pDialogFactory = new UIDialogFactory(this, pDialogBackWidget);
-	GuiDialogFactory::instance()->setFactoryObject(m_pDialogFactory);
+	m_pHostUiService = new UIHostUiService(this, pDialogBackWidget);
+	HostUiService::instance()->setService(m_pHostUiService);
 	pDialogBackWidget->hide();
 
 	// 绘图区域选项卡
@@ -405,7 +403,7 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 	
 	// 底部状态栏
 	m_pBottomWidget->createBottomWindow(m_pActionHandler, m_pCurrentMdiWin);
-	UIDIALOGFACTORY->setBottomWidget(m_pBottomWidget);
+	m_pHostUiService->setBottomWidget(m_pBottomWidget);
 	m_pActionHandler->setSnapToolBar(m_pBottomWidget->getSnapToolBar());
 
 	// Command窗口
@@ -413,7 +411,7 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 	m_cmdWin->setActionHandler(m_pActionHandler);
 	m_editLine = m_cmdWin->createTempEdit();
 	// 将事件和状态链接起来
-	UIDIALOGFACTORY->setCommandWidget(m_cmdWin);
+	m_pHostUiService->setCommandWidget(m_cmdWin);
 	m_cmdWin->getCommandWidget()->setFixedWidth(400);
 	m_cmdWin->getInfoWidget()->resize(400, 100);
 
@@ -799,7 +797,7 @@ void ApplicationWindow::slotKillAllActions()
 		SelectionSet* selection = m_pCurrentMdiWin->getSelection();
 		selection->clear();
 		m_pCurrentMdiWin->getDocumentView()->emitSelectedChanged();
-		GUIDIALOGFACTORY->updateSelectionWidget(selection->count());
+		HOSTUISERVICE->updateSelectionWidget(selection->count());
 
 		gv->redraw();
 	}
@@ -1180,7 +1178,7 @@ ApplicationWindow::~ApplicationWindow()
 
 	COMMANDS->deleteCommands();
 	DMSETTINGS->deleteDmStettings();
-	delete GuiDialogFactory::instance();
+	delete HostUiService::instance();
 	DMSYSTEM->deleteDmSystem();
 	DMFONTLIST->deleteFontList();
     DmLineTypeTable::deleteStaticLineTypes();
@@ -1198,10 +1196,10 @@ ApplicationWindow::~ApplicationWindow()
 		m_pTabDrawWidget = nullptr;
 	}
 
-	if (m_pDialogFactory)
+	if (m_pHostUiService)
 	{
-		delete m_pDialogFactory;
-		m_pDialogFactory = nullptr;
+		delete m_pHostUiService;
+		m_pHostUiService = nullptr;
 	}
 
 	if (m_pDrawingArea)

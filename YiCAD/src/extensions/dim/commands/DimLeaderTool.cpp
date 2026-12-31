@@ -43,7 +43,7 @@
 #include "DmTextStyle.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Preview.h"
@@ -260,7 +260,7 @@ void DimLeaderTool::onCommand(GuiCommandEvent* e)
 
     if (Commands::checkCommand("help", c))
     {
-        GUIDIALOGFACTORY->commandMessage(
+        HOSTUISERVICE->commandMessage(
                     Commands::msgAvailableCommands()
                     + availableCommands().join(", "));
         return;
@@ -287,15 +287,15 @@ void DimLeaderTool::updateHints()
     switch (status())
     {
         case SetStartpoint:
-            GUIDIALOGFACTORY->updateMouseWidget(
+            HOSTUISERVICE->updateMouseWidget(
                         DimLeaderCommand::tr("Specify target point"), DimLeaderCommand::tr("Cancel"));
             break;
         case SetEndpoint:
-            GUIDIALOGFACTORY->updateMouseWidget(
+            HOSTUISERVICE->updateMouseWidget(
                         DimLeaderCommand::tr("Specify next point"), DimLeaderCommand::tr("Finish"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
     }
 }

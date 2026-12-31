@@ -43,7 +43,7 @@
 #include "DmText.h"
 #include "EntityTable.h"
 #include "GeometryMethods.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "ProxyPermissions.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
@@ -81,7 +81,7 @@ bool ModifyExplodeCommand::explode(const bool remove)
 
     if (toExplode.empty())
     {
-        GUIDIALOGFACTORY->updateMouseWidget(tr("No entity explode."), tr("Back"));
+        HOSTUISERVICE->updateMouseWidget(tr("No entity explode."), tr("Back"));
         return false;
     }
 
@@ -186,7 +186,7 @@ bool ModifyExplodeCommand::explode(const bool remove)
     if (explodedCount == 0)
     {
         t.rollback();
-        GUIDIALOGFACTORY->updateMouseWidget(tr("No entity explode."), tr("Back"));
+        HOSTUISERVICE->updateMouseWidget(tr("No entity explode."), tr("Back"));
         return false;
     }
 
@@ -204,7 +204,7 @@ bool ModifyExplodeCommand::explode(const bool remove)
 
     t.commit();
 
-    GUIDIALOGFACTORY->updateMouseWidget(
+    HOSTUISERVICE->updateMouseWidget(
         tr("Explode success, %1 entities exploded.").arg(explodedCount), tr("Back"));
     reportSkippedProxies(keptProxies);
     return true;

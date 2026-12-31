@@ -40,7 +40,7 @@
 #include "DmLine.h"
 #include "DmPoint.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -475,21 +475,21 @@ void DrawCircleTan3Tool::updateHints()
     switch (status())
     {
         case SetCircle1:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCircleTan3Command::tr("Specify the first line/arc/circle"), DrawCircleTan3Command::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(DrawCircleTan3Command::tr("Specify the first line/arc/circle"), DrawCircleTan3Command::tr("Cancel"));
             break;
 
         case SetCircle2:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCircleTan3Command::tr("Specify the second line/arc/circle"), DrawCircleTan3Command::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(DrawCircleTan3Command::tr("Specify the second line/arc/circle"), DrawCircleTan3Command::tr("Back"));
             break;
         case SetCircle3:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCircleTan3Command::tr("Specify the third line/arc/circle"), DrawCircleTan3Command::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(DrawCircleTan3Command::tr("Specify the third line/arc/circle"), DrawCircleTan3Command::tr("Back"));
             break;
 
         case SetCenter:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawCircleTan3Command::tr("Select the center of the tangent circle"), DrawCircleTan3Command::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(DrawCircleTan3Command::tr("Select the center of the tangent circle"), DrawCircleTan3Command::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
     }
 }

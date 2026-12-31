@@ -29,7 +29,7 @@
 #include "DmEntityHelper.h"
 #include "DmLayer.h"
 #include "DmSpline.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "SelectionSet.h"
 
@@ -54,7 +54,7 @@ public:
             getInfo(e, str);
             str.append("\n");
         }
-        GUIDIALOGFACTORY->commandMessage(str);
+        HOSTUISERVICE->commandMessage(str);
         // 原 ActionInfoSelected 设置了 Action 类型，结束时复位正交零点
         if (view)
         {

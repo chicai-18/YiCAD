@@ -15,17 +15,17 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-/// @file GuiDialogFactoryAdapter.h
-/// @brief 对话框工厂默认适配器，提供空操作的回退实现
+/// @file HostUiServiceAdapter.h
+/// @brief 宿主界面服务默认适配器，提供空操作的回退实现
 
-#ifndef GUIDIALOGFACTORYADAPTER_H
-#define GUIDIALOGFACTORYADAPTER_H
+#ifndef HOSTUISERVICEADAPTER_H
+#define HOSTUISERVICEADAPTER_H
 
-#include "GuiDialogFactoryInterface.h"
+#include "IHostUiService.h"
 
-/// @brief 对话框工厂接口的默认适配器
-/// @details 当未设置实际工厂对象时使用，所有对话框操作返回默认值或空操作
-class GuiDialogFactoryAdapter : public GuiDialogFactoryInterface
+/// @brief 宿主界面服务接口的默认适配器
+/// @details 当未设置实际服务对象时使用，所有操作返回默认值或空操作
+class HostUiServiceAdapter : public IHostUiService
 {
 public:
     /// @brief 显示警告对话框（空操作）
@@ -79,16 +79,6 @@ public:
 
     /// @brief 显示命令消息（空操作）
     void commandMessage(const QString&) override
-    {
-    }
-
-    /// @brief 设置命令控件（空操作）
-    void setCommandWidget(UICommandWidget*) override
-    {
-    }
-
-    /// @brief 设置底部控件（空操作）
-    void setBottomWidget(UIBottomWindow*) override
     {
     }
 };

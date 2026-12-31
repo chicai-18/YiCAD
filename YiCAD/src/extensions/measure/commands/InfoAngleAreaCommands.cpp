@@ -36,7 +36,7 @@
 #include "DmDocument.h"
 #include "DmLine.h"
 #include "DmUnits.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -206,12 +206,12 @@ void InfoAngleTool::trigger()
                     str += " or ";
                     str += DmUnits::formatAngle(angle + TWO_PI, document()->getAngleFormat(), document()->getAnglePrecision());
                 }
-                GUIDIALOGFACTORY->commandMessage(InfoAngleCommand::tr("Angle: %1").arg(str));
+                HOSTUISERVICE->commandMessage(InfoAngleCommand::tr("Angle: %1").arg(str));
             }
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(InfoAngleCommand::tr("Lines are parallel"));
+            HOSTUISERVICE->commandMessage(InfoAngleCommand::tr("Lines are parallel"));
         }
     }
 }
@@ -320,13 +320,13 @@ void InfoAngleTool::updateHints()
     switch (status())
     {
         case SetEntity1:
-            GUIDIALOGFACTORY->updateMouseWidget(InfoAngleCommand::tr("Specify first line"), InfoAngleCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(InfoAngleCommand::tr("Specify first line"), InfoAngleCommand::tr("Cancel"));
             break;
         case SetEntity2:
-            GUIDIALOGFACTORY->updateMouseWidget(InfoAngleCommand::tr("Specify second line"), InfoAngleCommand::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(InfoAngleCommand::tr("Specify second line"), InfoAngleCommand::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
     }
 }
@@ -349,8 +349,8 @@ void InfoAreaTool::display()
                 m_command.preview().entities().addEntity(new DmLine(nullptr, ia->at(i), ia->at((i + 1) % ia->size())));
             }
             const QString linear = DmUnits::formatLinear(ia->getCircumference(), document()->getUnit(), document()->getLinearFormat(), document()->getLinearPrecision());
-            GUIDIALOGFACTORY->commandMessage(InfoAreaCommand::tr("Circumference: %1").arg(linear));
-            GUIDIALOGFACTORY->commandMessage(InfoAreaCommand::tr("Area: %1 %2^2").arg(ia->getArea()).arg(DmUnits::unitToString(document()->getUnit())));
+            HOSTUISERVICE->commandMessage(InfoAreaCommand::tr("Circumference: %1").arg(linear));
+            HOSTUISERVICE->commandMessage(InfoAreaCommand::tr("Area: %1 %2^2").arg(ia->getArea()).arg(DmUnits::unitToString(document()->getUnit())));
             break;
     }
     m_command.preview().draw();
@@ -391,14 +391,14 @@ void InfoAreaTool::onCoordinate(const DmVector& coord)
     if (ia->duplicated(mouse))
     {
         ia->push_back(mouse);
-        GUIDIALOGFACTORY->commandMessage(InfoAreaCommand::tr("Closing Point: %1/%2").arg(mouse.x).arg(mouse.y));
+        HOSTUISERVICE->commandMessage(InfoAreaCommand::tr("Closing Point: %1/%2").arg(mouse.x).arg(mouse.y));
         trigger();
         return;
     }
     view()->moveRelativeZero(mouse);
 
     ia->push_back(mouse);
-    GUIDIALOGFACTORY->commandMessage(InfoAreaCommand::tr("Point: %1/%2").arg(mouse.x).arg(mouse.y));
+    HOSTUISERVICE->commandMessage(InfoAreaCommand::tr("Point: %1/%2").arg(mouse.x).arg(mouse.y));
     switch (status())
     {
         case SetFirstPoint:
@@ -419,13 +419,13 @@ void InfoAreaTool::updateHints()
     switch (status())
     {
         case SetFirstPoint:
-            GUIDIALOGFACTORY->updateMouseWidget(InfoAreaCommand::tr("Specify first point of polygon"), InfoAreaCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(InfoAreaCommand::tr("Specify first point of polygon"), InfoAreaCommand::tr("Cancel"));
             break;
         case SetNextPoint:
-            GUIDIALOGFACTORY->updateMouseWidget(InfoAreaCommand::tr("Specify next point of polygon"), InfoAreaCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(InfoAreaCommand::tr("Specify next point of polygon"), InfoAreaCommand::tr("Cancel"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
     }
 }

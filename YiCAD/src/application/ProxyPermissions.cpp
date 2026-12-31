@@ -23,7 +23,7 @@
 #include <QCoreApplication>
 
 #include "DmProxyEntity.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 
 std::vector<DmEntity*> allowedForProxies(const std::vector<DmEntity*>& entities, DmProxyFlags operation)
 {
@@ -35,10 +35,10 @@ std::vector<DmEntity*> allowedForProxies(const std::vector<DmEntity*>& entities,
 
 void reportSkippedProxies(int count)
 {
-    if (count <= 0 || !GUIDIALOGFACTORY)
+    if (count <= 0 || !HOSTUISERVICE)
     {
         return;
     }
-    GUIDIALOGFACTORY->commandMessage(QCoreApplication::translate(
+    HOSTUISERVICE->commandMessage(QCoreApplication::translate(
         "ProxyPermissions", "%n proxy object(s) do not allow this operation and were skipped.", nullptr, count));
 }

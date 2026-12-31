@@ -35,7 +35,7 @@
 #include "DmEllipse.h"
 #include "DmLine.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -201,9 +201,9 @@ bool DrawEllipseInscribeTool::preparePreview()
         {
             m_points.eData = e.getData();
         }
-        else if (GUIDIALOGFACTORY)
+        else if (HOSTUISERVICE)
         {
-            GUIDIALOGFACTORY->commandMessage(DrawEllipseInscribeCommand::tr("Can not determine uniquely an ellipse"));
+            HOSTUISERVICE->commandMessage(DrawEllipseInscribeCommand::tr("Can not determine uniquely an ellipse"));
         }
     }
     return m_points.valid;
@@ -272,23 +272,23 @@ void DrawEllipseInscribeTool::updateHints()
     switch (status())
     {
     case SetLine1:
-        GUIDIALOGFACTORY->updateMouseWidget(DrawEllipseInscribeCommand::tr("Specify the first line"), DrawEllipseInscribeCommand::tr("Cancel"));
+        HOSTUISERVICE->updateMouseWidget(DrawEllipseInscribeCommand::tr("Specify the first line"), DrawEllipseInscribeCommand::tr("Cancel"));
         break;
 
     case SetLine2:
-        GUIDIALOGFACTORY->updateMouseWidget(DrawEllipseInscribeCommand::tr("Specify the second line"), DrawEllipseInscribeCommand::tr("Back"));
+        HOSTUISERVICE->updateMouseWidget(DrawEllipseInscribeCommand::tr("Specify the second line"), DrawEllipseInscribeCommand::tr("Back"));
         break;
 
     case SetLine3:
-        GUIDIALOGFACTORY->updateMouseWidget(DrawEllipseInscribeCommand::tr("Specify the third line"), DrawEllipseInscribeCommand::tr("Back"));
+        HOSTUISERVICE->updateMouseWidget(DrawEllipseInscribeCommand::tr("Specify the third line"), DrawEllipseInscribeCommand::tr("Back"));
         break;
 
     case SetLine4:
-        GUIDIALOGFACTORY->updateMouseWidget(DrawEllipseInscribeCommand::tr("Specify the fourth line"), DrawEllipseInscribeCommand::tr("Back"));
+        HOSTUISERVICE->updateMouseWidget(DrawEllipseInscribeCommand::tr("Specify the fourth line"), DrawEllipseInscribeCommand::tr("Back"));
         break;
 
     default:
-        GUIDIALOGFACTORY->updateMouseWidget();
+        HOSTUISERVICE->updateMouseWidget();
         break;
     }
 }

@@ -34,7 +34,7 @@
 #include "DmSettings.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Math2d.h"
@@ -74,19 +74,19 @@ protected:
         switch (status())
         {
         case SetReferencePoint:
-            GUIDIALOGFACTORY->updateMouseWidget(
+            HOSTUISERVICE->updateMouseWidget(
                 ModifyCopyCommand::tr("Specify reference point or input copy number, default copy number is %1")
                     .arg(m_command.copyCount()),
                 ModifyCopyCommand::tr("Cancel"));
             break;
         case SetTargetPoint:
-            GUIDIALOGFACTORY->updateMouseWidget(
+            HOSTUISERVICE->updateMouseWidget(
                 ModifyCopyCommand::tr("Specify target point or input copy number, default copy number is %1")
                     .arg(m_command.copyCount()),
                 ModifyCopyCommand::tr("Back"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -162,7 +162,7 @@ protected:
     {
         if (!m_command.setCopyCount(e->getCommand().toLower()))
         {
-            GUIDIALOGFACTORY->updateMouseWidget(ModifyCopyCommand::tr("Input invalid"), ModifyCopyCommand::tr("Back"));
+            HOSTUISERVICE->updateMouseWidget(ModifyCopyCommand::tr("Input invalid"), ModifyCopyCommand::tr("Back"));
         }
         e->accept();
     }
@@ -274,7 +274,7 @@ void ModifyCopyCommand::commitCopy(const DmVector& reference, const DmVector& ta
     }
     t.commit();
 
-    GUIDIALOGFACTORY->updateSelectionWidget(selection()->count());
+    HOSTUISERVICE->updateSelectionWidget(selection()->count());
     finish();
 }
 

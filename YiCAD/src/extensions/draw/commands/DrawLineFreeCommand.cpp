@@ -34,7 +34,7 @@
 #include "DmLine.h"
 #include "DmPolyline.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "PlaceCommand.h"
@@ -115,11 +115,11 @@ protected:
         {
         case SetStartpoint:
         case Dragging:
-            GUIDIALOGFACTORY->updateMouseWidget(DrawLineFreeCommand::tr("Click and drag to draw a line"),
+            HOSTUISERVICE->updateMouseWidget(DrawLineFreeCommand::tr("Click and drag to draw a line"),
                                                 DrawLineFreeCommand::tr("Cancel"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }

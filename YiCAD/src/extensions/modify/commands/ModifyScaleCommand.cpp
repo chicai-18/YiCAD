@@ -33,7 +33,7 @@
 #include "DmEntityContainer.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Math2d.h"
@@ -68,14 +68,14 @@ protected:
         switch (status())
         {
         case SetReferencePoint:
-            GUIDIALOGFACTORY->updateMouseWidget(ModifyScaleCommand::tr("Specify reference point"),
+            HOSTUISERVICE->updateMouseWidget(ModifyScaleCommand::tr("Specify reference point"),
                                                 ModifyScaleCommand::tr("Cancel"));
             break;
         case SetScale:
-            GUIDIALOGFACTORY->updateMouseWidget(ModifyScaleCommand::tr("Input scale"), ModifyScaleCommand::tr("Cancel"));
+            HOSTUISERVICE->updateMouseWidget(ModifyScaleCommand::tr("Input scale"), ModifyScaleCommand::tr("Cancel"));
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -148,7 +148,7 @@ protected:
         }
         else
         {
-            GUIDIALOGFACTORY->updateMouseWidget(ModifyScaleCommand::tr("Input invalid"),
+            HOSTUISERVICE->updateMouseWidget(ModifyScaleCommand::tr("Input invalid"),
                                                 ModifyScaleCommand::tr("Back"));
         }
         m_command.commitScale(m_referencePoint, m_factor);
@@ -220,7 +220,7 @@ void ModifyScaleCommand::commitScale(const DmVector& reference, double factor)
 
     t.commit();
 
-    GUIDIALOGFACTORY->updateSelectionWidget(selection()->count());
+    HOSTUISERVICE->updateSelectionWidget(selection()->count());
     finish();
 }
 

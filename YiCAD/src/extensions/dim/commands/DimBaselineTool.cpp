@@ -40,7 +40,7 @@
 #include "DmEntityContainer.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Preview.h"
@@ -167,7 +167,7 @@ void DimBaselineTool::onMouseRelease(QMouseEvent* e)
 
             if (catchEnt == nullptr)
             {
-                GUIDIALOGFACTORY->commandMessage(DimBaselineCommand::tr("No Entity found."));
+                HOSTUISERVICE->commandMessage(DimBaselineCommand::tr("No Entity found."));
             }
             else
             {
@@ -177,7 +177,7 @@ void DimBaselineTool::onMouseRelease(QMouseEvent* e)
                     && type != DM::EntityDimAngular
                     && type != DM::EntityDimLinear)
                 {
-                    GUIDIALOGFACTORY->commandMessage(
+                    HOSTUISERVICE->commandMessage(
                         DimBaselineCommand::tr("Entity must be a aligned dimension, angular dimension or linear dimension."));
                 }
                 else
@@ -238,12 +238,12 @@ void DimBaselineTool::updateHints()
     switch (status())
     {
     case SelectDim:
-        GUIDIALOGFACTORY->updateMouseWidget(
+        HOSTUISERVICE->updateMouseWidget(
             DimBaselineCommand::tr("Specify origin dimension"), DimBaselineCommand::tr("Cancel"));
         break;
 
     case SetPos:
-        GUIDIALOGFACTORY->updateMouseWidget(
+        HOSTUISERVICE->updateMouseWidget(
             DimBaselineCommand::tr("Specify the point to define dimension"), DimBaselineCommand::tr("Cancel"));
         break;
 

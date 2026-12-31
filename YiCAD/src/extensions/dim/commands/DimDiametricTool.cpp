@@ -40,7 +40,7 @@
 #include "DmEntityContainer.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Preview.h"
@@ -220,7 +220,7 @@ void DimDiametricTool::onMouseRelease(QMouseEvent* e)
                 }
                 else
                 {
-                    GUIDIALOGFACTORY->commandMessage(
+                    HOSTUISERVICE->commandMessage(
                         DimDiametricCommand::tr("Not a circle or arc entity"));
                 }
             }
@@ -271,7 +271,7 @@ void DimDiametricTool::onCommand(GuiCommandEvent* e)
 
     if (Commands::checkCommand("help", c))
     {
-        GUIDIALOGFACTORY->commandMessage(
+        HOSTUISERVICE->commandMessage(
             Commands::msgAvailableCommands() + availableCommands().join(", "));
         return;
     }
@@ -309,7 +309,7 @@ void DimDiametricTool::onCommand(GuiCommandEvent* e)
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(DimDiametricCommand::tr("Not a valid expression"));
+            HOSTUISERVICE->commandMessage(DimDiametricCommand::tr("Not a valid expression"));
         }
 
         return;
@@ -341,22 +341,22 @@ void DimDiametricTool::updateHints()
     switch (status())
     {
     case SetEntity:
-        GUIDIALOGFACTORY->updateMouseWidget(
+        HOSTUISERVICE->updateMouseWidget(
             DimDiametricCommand::tr("Select arc or circle entity"), DimDiametricCommand::tr("Cancel"));
         break;
 
     case SetPos:
-        GUIDIALOGFACTORY->updateMouseWidget(
+        HOSTUISERVICE->updateMouseWidget(
             DimDiametricCommand::tr("Specify dimension line location"), DimDiametricCommand::tr("Cancel"));
         break;
 
     case SetText:
-        GUIDIALOGFACTORY->updateMouseWidget(
+        HOSTUISERVICE->updateMouseWidget(
             DimDiametricCommand::tr("Enter dimension text:"), "");
         break;
 
     default:
-        GUIDIALOGFACTORY->updateMouseWidget();
+        HOSTUISERVICE->updateMouseWidget();
         break;
     }
 }

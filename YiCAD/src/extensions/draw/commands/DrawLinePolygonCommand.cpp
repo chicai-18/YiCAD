@@ -36,7 +36,7 @@
 #include "DmLine.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Transaction.h"
@@ -74,16 +74,16 @@ protected:
         switch (status())
         {
         case SetCenter:
-            GUIDIALOGFACTORY->updateMouseWidget(LinePolygonCommand::tr("Specify center"), "");
+            HOSTUISERVICE->updateMouseWidget(LinePolygonCommand::tr("Specify center"), "");
             break;
         case SetPoint:
-            GUIDIALOGFACTORY->updateMouseWidget(m_command.secondPointHint(), "");
+            HOSTUISERVICE->updateMouseWidget(m_command.secondPointHint(), "");
             break;
         case SetNumber:
-            GUIDIALOGFACTORY->updateMouseWidget(LinePolygonCommand::tr("Enter number:"), "");
+            HOSTUISERVICE->updateMouseWidget(LinePolygonCommand::tr("Enter number:"), "");
             break;
         default:
-            GUIDIALOGFACTORY->updateMouseWidget();
+            HOSTUISERVICE->updateMouseWidget();
             break;
         }
     }
@@ -137,7 +137,7 @@ protected:
         if (Commands::checkCommand("help", c))
         {
             // 与原 Action 一致：列出命令后不接受
-            GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands() + availableCommands().join(", "));
+            HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands() + availableCommands().join(", "));
             return;
         }
 
@@ -165,7 +165,7 @@ protected:
             }
             else
             {
-                GUIDIALOGFACTORY->commandMessage(LinePolygonCommand::tr("Not a valid expression"));
+                HOSTUISERVICE->commandMessage(LinePolygonCommand::tr("Not a valid expression"));
             }
             m_command.refreshOptions();
             setStatus(m_lastStatus);
@@ -260,7 +260,7 @@ void DrawLinePolygonCenCorCommand::inputNumber(int n)
     }
     else
     {
-        GUIDIALOGFACTORY->commandMessage(tr("Not a valid number. Try 1..9999"));
+        HOSTUISERVICE->commandMessage(tr("Not a valid number. Try 1..9999"));
     }
 }
 
@@ -293,7 +293,7 @@ void DrawLinePolygonCenTanCommand::inputNumber(int n)
     }
     else
     {
-        GUIDIALOGFACTORY->commandMessage(tr("Not a valid number. Try 1..%1").arg(MAX_CEN_TAN_SIDES));
+        HOSTUISERVICE->commandMessage(tr("Not a valid number. Try 1..%1").arg(MAX_CEN_TAN_SIDES));
     }
 }
 

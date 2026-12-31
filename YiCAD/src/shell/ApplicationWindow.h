@@ -47,7 +47,7 @@ class DmDocument;
 class QMdiArea;
 class MDIWindow;
 class GuiDocumentView;
-class UIDialogFactory;
+class UIHostUiService;
 
 class UIActionHandler;
 class UIWindowSize;
@@ -311,7 +311,7 @@ private:
     UITabDrawWidget*                m_pTabDrawWidget = nullptr;         ///< 图纸选项卡对象
     UIBottomWindow*                 m_pBottomWidget = nullptr;          ///< 底部状态栏对象
 
-    UIDialogFactory*                m_pDialogFactory = nullptr;         ///< 交互过程中显示的设置bar
+    UIHostUiService*                m_pHostUiService = nullptr;         ///< 宿主界面服务实现（提示、选项条、状态栏与命令行反馈）
 
     QPoint                          m_presentPos;                       ///< 鼠标当前位置
     QPoint                          m_lineWidgetPos;                    ///< 命令行控件位置

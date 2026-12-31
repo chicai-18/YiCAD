@@ -30,7 +30,7 @@
 #include "DmLine.h"
 #include "DmSpline.h"
 #include "EntityTable.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
 
@@ -92,11 +92,11 @@ bool ModifyReverseCommand::onSelectionReady()
     finish();
     if (count == 0)
     {
-        GUIDIALOGFACTORY->commandMessage(tr("%1 entities reversed. Only line, arc, ellipse, spline are supported.").arg(count));
+        HOSTUISERVICE->commandMessage(tr("%1 entities reversed. Only line, arc, ellipse, spline are supported.").arg(count));
     }
     else
     {
-        GUIDIALOGFACTORY->commandMessage(tr("%1 entities reversed.").arg(count));
+        HOSTUISERVICE->commandMessage(tr("%1 entities reversed.").arg(count));
     }
     return true;
 }

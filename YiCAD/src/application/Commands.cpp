@@ -28,7 +28,7 @@
 #include "DmSettings.h"
 
 #include "DmSystem.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "Debug.h"
 
 Commands* Commands::m_pUniqueInstance = nullptr;
@@ -290,7 +290,7 @@ QString Commands::keycodeToCommand(const QString& code) const
         return QString();
     }
     // 找到
-    GUIDIALOGFACTORY->commandMessage(
+    HOSTUISERVICE->commandMessage(
         QObject::tr("Accepted keycode: %1").arg(c));
     // fixme, need to handle multiple hits
     return it->second;
@@ -418,7 +418,7 @@ QString Commands::command(const QString& cmd)
     //{
     //	return instance()->m_cmdTranslation[cmd];
     //}
-    //GUIDIALOGFACTORY->commandMessage(
+    //HOSTUISERVICE->commandMessage(
     //    QObject::tr("Command not found: %1").arg(cmd));
     //return "";
 }

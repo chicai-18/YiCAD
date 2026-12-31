@@ -37,7 +37,7 @@
 #include "DmLine.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Math2d.h"
@@ -369,7 +369,7 @@ void DrawEllipseAxisTool::onCommand(GuiCommandEvent* e)
 
     if (Commands::checkCommand("help", c))
     {
-        GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands());
+        HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands());
         return;
     }
 
@@ -418,7 +418,7 @@ void DrawEllipseAxisTool::onCommand(GuiCommandEvent* e)
             }
             else
             {
-                GUIDIALOGFACTORY->commandMessage(DrawEllipseAxisCommand::tr("Not a valid expression"));
+                HOSTUISERVICE->commandMessage(DrawEllipseAxisCommand::tr("Not a valid expression"));
             }
         }
         break;
@@ -435,7 +435,7 @@ void DrawEllipseAxisTool::onCommand(GuiCommandEvent* e)
             }
             else
             {
-                GUIDIALOGFACTORY->commandMessage(DrawEllipseAxisCommand::tr("Not a valid expression"));
+                HOSTUISERVICE->commandMessage(DrawEllipseAxisCommand::tr("Not a valid expression"));
             }
         }
         break;
@@ -452,7 +452,7 @@ void DrawEllipseAxisTool::onCommand(GuiCommandEvent* e)
             }
             else
             {
-                GUIDIALOGFACTORY->commandMessage(DrawEllipseAxisCommand::tr("Not a valid expression"));
+                HOSTUISERVICE->commandMessage(DrawEllipseAxisCommand::tr("Not a valid expression"));
             }
         }
         break;
@@ -467,27 +467,27 @@ void DrawEllipseAxisTool::updateHints()
     switch (status())
     {
     case SetCenter:
-        GUIDIALOGFACTORY->updateMouseWidget(DrawEllipseAxisCommand::tr("Specify ellipse center"), DrawEllipseAxisCommand::tr("Cancel"));
+        HOSTUISERVICE->updateMouseWidget(DrawEllipseAxisCommand::tr("Specify ellipse center"), DrawEllipseAxisCommand::tr("Cancel"));
         break;
 
     case SetMajor:
-        GUIDIALOGFACTORY->updateMouseWidget(DrawEllipseAxisCommand::tr("Specify endpoint of major axis"), DrawEllipseAxisCommand::tr("Back"));
+        HOSTUISERVICE->updateMouseWidget(DrawEllipseAxisCommand::tr("Specify endpoint of major axis"), DrawEllipseAxisCommand::tr("Back"));
         break;
 
     case SetMinor:
-        GUIDIALOGFACTORY->updateMouseWidget(DrawEllipseAxisCommand::tr("Specify endpoint or length of minor axis:"), DrawEllipseAxisCommand::tr("Back"));
+        HOSTUISERVICE->updateMouseWidget(DrawEllipseAxisCommand::tr("Specify endpoint or length of minor axis:"), DrawEllipseAxisCommand::tr("Back"));
         break;
 
     case SetAngle1:
-        GUIDIALOGFACTORY->updateMouseWidget(DrawEllipseAxisCommand::tr("Specify start angle"), DrawEllipseAxisCommand::tr("Back"));
+        HOSTUISERVICE->updateMouseWidget(DrawEllipseAxisCommand::tr("Specify start angle"), DrawEllipseAxisCommand::tr("Back"));
         break;
 
     case SetAngle2:
-        GUIDIALOGFACTORY->updateMouseWidget(DrawEllipseAxisCommand::tr("Specify end angle"), DrawEllipseAxisCommand::tr("Back"));
+        HOSTUISERVICE->updateMouseWidget(DrawEllipseAxisCommand::tr("Specify end angle"), DrawEllipseAxisCommand::tr("Back"));
         break;
 
     default:
-        GUIDIALOGFACTORY->updateMouseWidget();
+        HOSTUISERVICE->updateMouseWidget();
         break;
     }
 }

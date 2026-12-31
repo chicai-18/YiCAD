@@ -43,7 +43,7 @@
 #include "DmPen.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
-#include "GuiDialogFactory.h"
+#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Math2d.h"
@@ -187,32 +187,32 @@ void BlockInsertTool::updateHints()
     {
     case ChooseBlock:
         // 原"插入准备"没有按键提示；清空，免得留着放置阶段的提示
-        GUIDIALOGFACTORY->updateMouseWidget();
+        HOSTUISERVICE->updateMouseWidget();
         break;
     case SetTargetPoint:
-        GUIDIALOGFACTORY->updateMouseWidget(BlockInsertCommand::tr("Specify reference point"),
+        HOSTUISERVICE->updateMouseWidget(BlockInsertCommand::tr("Specify reference point"),
                                             BlockInsertCommand::tr("Cancel"));
         break;
     case SetAngle:
-        GUIDIALOGFACTORY->updateMouseWidget(BlockInsertCommand::tr("Enter angle:"), "");
+        HOSTUISERVICE->updateMouseWidget(BlockInsertCommand::tr("Enter angle:"), "");
         break;
     case SetFactor:
-        GUIDIALOGFACTORY->updateMouseWidget(BlockInsertCommand::tr("Enter factor:"), "");
+        HOSTUISERVICE->updateMouseWidget(BlockInsertCommand::tr("Enter factor:"), "");
         break;
     case SetColumns:
-        GUIDIALOGFACTORY->updateMouseWidget(BlockInsertCommand::tr("Enter columns:"), "");
+        HOSTUISERVICE->updateMouseWidget(BlockInsertCommand::tr("Enter columns:"), "");
         break;
     case SetRows:
-        GUIDIALOGFACTORY->updateMouseWidget(BlockInsertCommand::tr("Enter rows:"), "");
+        HOSTUISERVICE->updateMouseWidget(BlockInsertCommand::tr("Enter rows:"), "");
         break;
     case SetColumnSpacing:
-        GUIDIALOGFACTORY->updateMouseWidget(BlockInsertCommand::tr("Enter column spacing:"), "");
+        HOSTUISERVICE->updateMouseWidget(BlockInsertCommand::tr("Enter column spacing:"), "");
         break;
     case SetRowSpacing:
-        GUIDIALOGFACTORY->updateMouseWidget(BlockInsertCommand::tr("Enter row spacing:"), "");
+        HOSTUISERVICE->updateMouseWidget(BlockInsertCommand::tr("Enter row spacing:"), "");
         break;
     default:
-        GUIDIALOGFACTORY->updateMouseWidget();
+        HOSTUISERVICE->updateMouseWidget();
         break;
     }
 }
@@ -224,7 +224,7 @@ void BlockInsertTool::onCommand(GuiCommandEvent* e)
 
     if (Commands::checkCommand("help", c))
     {
-        GUIDIALOGFACTORY->commandMessage(Commands::msgAvailableCommands() + availableCommands().join(", "));
+        HOSTUISERVICE->commandMessage(Commands::msgAvailableCommands() + availableCommands().join(", "));
         return;
     }
 
@@ -269,7 +269,7 @@ void BlockInsertTool::onCommand(GuiCommandEvent* e)
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(BlockInsertCommand::tr("Not a valid expression"));
+            HOSTUISERVICE->commandMessage(BlockInsertCommand::tr("Not a valid expression"));
         }
         leaveInput();
         break;
@@ -284,7 +284,7 @@ void BlockInsertTool::onCommand(GuiCommandEvent* e)
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(BlockInsertCommand::tr("Not a valid expression"));
+            HOSTUISERVICE->commandMessage(BlockInsertCommand::tr("Not a valid expression"));
         }
         leaveInput();
         break;
@@ -299,7 +299,7 @@ void BlockInsertTool::onCommand(GuiCommandEvent* e)
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(BlockInsertCommand::tr("Not a valid expression"));
+            HOSTUISERVICE->commandMessage(BlockInsertCommand::tr("Not a valid expression"));
         }
         leaveInput();
         break;
@@ -314,7 +314,7 @@ void BlockInsertTool::onCommand(GuiCommandEvent* e)
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(BlockInsertCommand::tr("Not a valid expression"));
+            HOSTUISERVICE->commandMessage(BlockInsertCommand::tr("Not a valid expression"));
         }
         leaveInput();
         break;
@@ -329,7 +329,7 @@ void BlockInsertTool::onCommand(GuiCommandEvent* e)
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(BlockInsertCommand::tr("Not a valid expression"));
+            HOSTUISERVICE->commandMessage(BlockInsertCommand::tr("Not a valid expression"));
         }
         leaveInput();
         break;
@@ -344,7 +344,7 @@ void BlockInsertTool::onCommand(GuiCommandEvent* e)
         }
         else
         {
-            GUIDIALOGFACTORY->commandMessage(BlockInsertCommand::tr("Not a valid expression"));
+            HOSTUISERVICE->commandMessage(BlockInsertCommand::tr("Not a valid expression"));
         }
         leaveInput();
         break;
@@ -486,7 +486,7 @@ void BlockInsertCommand::chooseBlock(DmBlock* block)
     const QStringList chain = block->findNestedInsert(blockName);
     if (!chain.empty())
     {
-        GUIDIALOGFACTORY->commandMessage(blockName + tr(" has nested insert of current block in:\n") +
+        HOSTUISERVICE->commandMessage(blockName + tr(" has nested insert of current block in:\n") +
                                          chain.join("->") + tr("\nThis block cannot be inserted."));
         backToChoosing();
         return;

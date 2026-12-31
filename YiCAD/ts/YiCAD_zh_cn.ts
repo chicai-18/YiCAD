@@ -52,7 +52,7 @@
 <context>
     <name>QMessageBox</name>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="64"/>
+        <location filename="../src/shell/UIHostUiService.cpp" line="64"/>
         <source>Warning</source>
         <translation>警告</translation>
     </message>
@@ -422,7 +422,7 @@
         <translation>arch e</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="682"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="680"/>
         <source>command</source>
         <translation>命令</translation>
     </message>
@@ -481,7 +481,7 @@
         <translation>其他</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="573"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="571"/>
         <source>select qss file</source>
         <translation>选择qss文件</translation>
     </message>
@@ -526,22 +526,22 @@
         <translation>移动引用点</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1361"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1359"/>
         <source>on all</source>
         <translation>显示所有图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1365"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1363"/>
         <source>unlock all</source>
         <translation>解锁所有图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1369"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1367"/>
         <source>new layer</source>
         <translation>新增图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1377"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1375"/>
         <source>rename layer</source>
         <translation>重命名图层</translation>
     </message>
@@ -551,7 +551,7 @@
         <translation>文字</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1373"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1371"/>
         <source>copy to layer</source>
         <translation>复制实体到指定图层</translation>
     </message>
@@ -587,40 +587,40 @@
         <translation>交点</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="716"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="815"/>
         <source>Closing Drawing</source>
         <translation>关闭画布</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="729"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="828"/>
         <source>Save changes to the following item?
 %1</source>
         <translation>保存对以下项目的更改？</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="563"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="561"/>
         <location filename="../src/shell/ApplicationWindowRibbon.cpp" line="44"/>
         <location filename="../src/shell/ApplicationWindowRibbon.cpp" line="47"/>
         <source>File</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1275"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1273"/>
         <source>open</source>
         <translation>打开文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1271"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1269"/>
         <source>new</source>
         <translation>新建文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1283"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1281"/>
         <source>save</source>
         <translation>保存</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1287"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1285"/>
         <source>save as</source>
         <translation>另存为</translation>
     </message>
@@ -640,14 +640,14 @@
         <translation type="vanished">编辑</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1294"/>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1772"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1292"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1770"/>
         <source>Undo</source>
         <translation>撤销</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1301"/>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1782"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1299"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1780"/>
         <source>Redo</source>
         <translation>重做</translation>
     </message>
@@ -707,112 +707,112 @@
         <translation>无法备份文件：%1！</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="206"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="77"/>
         <source>Windows Bitmap</source>
         <translation>BMP</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="222"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="93"/>
         <source>Portable Bit Map</source>
         <translation>PBM</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="226"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="97"/>
         <source>Portable Grey Map</source>
         <translation>PGM</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="234"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="105"/>
         <source>Portable Pixel Map</source>
         <translation>PPM</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="238"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="109"/>
         <source>X Bitmap Format</source>
         <translation>XBM</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="242"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="113"/>
         <source>X Pixel Map</source>
         <translation>XPM</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="210"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="81"/>
         <source>Joint Photo document Experts Group</source>
         <translation>JPEG 图像格式</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="214"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="85"/>
         <source>Documents Interchange Format</source>
         <translation>文档交换格式</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="218"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="89"/>
         <source>Multiple-image Network Documents</source>
         <translation>多图像网络文档</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="230"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="101"/>
         <source>Portable Network Document</source>
         <translation>便携式网络图形</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="246"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="117"/>
         <source>Scalable Vector Documents</source>
         <translation>可缩放矢量图形</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="250"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="121"/>
         <source>SGI Black &amp; White</source>
         <translation>BW</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="254"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="125"/>
         <source>Encapsulated PostScript</source>
         <translation>EPS</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="258"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="129"/>
         <source>Encapsulated PostScript Format</source>
         <translation>EPSF</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="262"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="133"/>
         <source>Encapsulated PostScript Interchange</source>
         <translation>EPSI</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="266"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="137"/>
         <source>Windows Icon</source>
         <translation>ICO</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="270"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="141"/>
         <source>JPEG 2000</source>
         <translation>JPEG 2000</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="274"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="145"/>
         <source>ZSoft Paintbrush</source>
         <translation>PCX</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="278"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="149"/>
         <source>PC Paint</source>
         <translation>PIC</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="282"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="153"/>
         <source>SGI-Bilddatei</source>
         <translation>SGI-Bilddatei</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="286"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="157"/>
         <source>Targa Image File</source>
         <translation>TGA</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIDialogFactory.cpp" line="290"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="161"/>
         <source>Tagged Image File Format</source>
         <translation>TIF/TIFF</translation>
     </message>
@@ -1022,22 +1022,22 @@ Please update the graphics driver.</source>
 <context>
     <name>SelectTool</name>
     <message>
-        <location filename="../src/application/SelectTool.cpp" line="201"/>
+        <location filename="../src/application/SelectTool.cpp" line="211"/>
         <source>Click and drag for the selection window</source>
         <translation>单击并拖动选择窗口</translation>
     </message>
     <message>
-        <location filename="../src/application/SelectTool.cpp" line="201"/>
+        <location filename="../src/application/SelectTool.cpp" line="211"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../src/application/SelectTool.cpp" line="204"/>
+        <location filename="../src/application/SelectTool.cpp" line="214"/>
         <source>Choose second edge</source>
         <translation>选择第二个点</translation>
     </message>
     <message>
-        <location filename="../src/application/SelectTool.cpp" line="204"/>
+        <location filename="../src/application/SelectTool.cpp" line="214"/>
         <source>Back</source>
         <translation>返回</translation>
     </message>
@@ -1049,104 +1049,6 @@ Please update the graphics driver.</source>
         <source>escape</source>
         <comment>escape, go back from action steps</comment>
         <translation>取消</translation>
-    </message>
-</context>
-<context>
-    <name>UIArrowBox</name>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="44"/>
-        <source>Closed filled</source>
-        <translation>实心闭合</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="45"/>
-        <source>Closed blank</source>
-        <translation>空心闭合</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="46"/>
-        <source>Closed</source>
-        <translation>闭合</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="47"/>
-        <source>Dot</source>
-        <translation>点</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="48"/>
-        <source>Architectural tick</source>
-        <translation>建筑标记</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="49"/>
-        <source>Oblique</source>
-        <translation>倾斜</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="50"/>
-        <source>Open</source>
-        <translation>打开</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="51"/>
-        <source>Origin indicator</source>
-        <translation>指示原点</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="52"/>
-        <source>Origin indicator2</source>
-        <translation>指示原点2</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="53"/>
-        <source>Right angle</source>
-        <translation>直角</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="54"/>
-        <source>Open30</source>
-        <translation>30度角</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="55"/>
-        <source>Dot small</source>
-        <translation>小点</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="56"/>
-        <source>Dot blank</source>
-        <translation>空心点</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="57"/>
-        <source>Dot small blank</source>
-        <translation>空心小点</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="58"/>
-        <source>Box</source>
-        <translation>方框</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="59"/>
-        <source>Box filled</source>
-        <translation>实心方框</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="60"/>
-        <source>Datum triangle</source>
-        <translation>基准三角形</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="61"/>
-        <source>Datum triangle filled</source>
-        <translation>实心基准三角形</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIArrowBox.cpp" line="62"/>
-        <source>Integral</source>
-        <translation>积分</translation>
     </message>
 </context>
 <context>
@@ -1294,58 +1196,30 @@ Please update the graphics driver.</source>
 <context>
     <name>UICurrentActivePen</name>
     <message>
-        <location filename="../src/ui/UICurrentActivePen.cpp" line="46"/>
+        <location filename="../src/shell/UICurrentActivePen.cpp" line="46"/>
         <source>Color:</source>
         <translation>颜色：</translation>
     </message>
     <message>
-        <location filename="../src/ui/UICurrentActivePen.cpp" line="51"/>
+        <location filename="../src/shell/UICurrentActivePen.cpp" line="51"/>
         <source>LineWindth:</source>
         <translation>线宽：</translation>
     </message>
     <message>
-        <location filename="../src/ui/UICurrentActivePen.cpp" line="56"/>
+        <location filename="../src/shell/UICurrentActivePen.cpp" line="56"/>
         <source>LineType:</source>
         <translation>线型：</translation>
     </message>
     <message>
-        <location filename="../src/ui/UICurrentActivePen.cpp" line="125"/>
-        <location filename="../src/ui/UICurrentActivePen.cpp" line="127"/>
+        <location filename="../src/shell/UICurrentActivePen.cpp" line="125"/>
+        <location filename="../src/shell/UICurrentActivePen.cpp" line="127"/>
         <source>Modify current pen</source>
         <translation>修改当前画笔</translation>
     </message>
     <message>
-        <location filename="../src/ui/UICurrentActivePen.cpp" line="161"/>
+        <location filename="../src/shell/UICurrentActivePen.cpp" line="161"/>
         <source>Modify current selected entities</source>
         <translation>修改选中实体</translation>
-    </message>
-</context>
-<context>
-    <name>UIDimzerosBox</name>
-    <message>
-        <location filename="../src/ui/UIDimzerosBox.cpp" line="32"/>
-        <source>select:</source>
-        <translation>选择:</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIDimzerosBox.cpp" line="35"/>
-        <source>remove left</source>
-        <translation>左移</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIDimzerosBox.cpp" line="39"/>
-        <source>remove right</source>
-        <translation>右移</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIDimzerosBox.cpp" line="59"/>
-        <source>remove 0&apos;</source>
-        <translation>移除 0</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UIDimzerosBox.cpp" line="63"/>
-        <source>remove 0&quot;</source>
-        <translation>移除 0</translation>
     </message>
 </context>
 <context>
@@ -1581,143 +1455,45 @@ Please update the graphics driver.</source>
     </message>
 </context>
 <context>
-    <name>UISpecialCharBox</name>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="75"/>
-        <source>Degrees %%d</source>
-        <translation>度数 %%d</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="76"/>
-        <source>Plus/Minus %%p</source>
-        <translation>正/负 %%p</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="77"/>
-        <source>Diameter %%c</source>
-        <translation>直径 %%c</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="78"/>
-        <source>Almost Equal \U+2248</source>
-        <translation>几乎相等 \U+2248</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="79"/>
-        <source>Angle \U+2220</source>
-        <translation>角度 \U+2220</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="80"/>
-        <source>Boundary Line \U+E100</source>
-        <translation>边界线 \U+E100</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="81"/>
-        <source>Center Line \U+2104</source>
-        <translation>中心线 \U+2104</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="82"/>
-        <source>Delta \U+0394</source>
-        <translation>差值 \U+0394</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="83"/>
-        <source>Electrical Phase \U+0278</source>
-        <translation>电相角 \U+0278</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="84"/>
-        <source>Flow Line \U+E101</source>
-        <translation>流线 \U+E101</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="85"/>
-        <source>Identity \U+2261</source>
-        <translation>恒等于 \U+2261</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="86"/>
-        <source>Monument Line \U+E102</source>
-        <translation>界碑线 \U+E102</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="87"/>
-        <source>Not Equal \U+2260</source>
-        <translation>不相等 \U+2260</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="88"/>
-        <source>Ohm \U+2126</source>
-        <translation>欧姆 \U+2126</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="89"/>
-        <source>Omega \U+03A9</source>
-        <translation>欧米伽 \U+03A9</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="90"/>
-        <source>Property Line \U+214A</source>
-        <translation>地界线 \U+214A</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="91"/>
-        <source>Subscript2 \U+2082</source>
-        <translation>下标2 \U+2082</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="92"/>
-        <source>Squared \U+00B2</source>
-        <translation>平方 \U+00B2</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UISpecialCharBox.cpp" line="93"/>
-        <source>Cubed \U+00B3</source>
-        <translation>立方 \U+00B3</translation>
-    </message>
-</context>
-<context>
     <name>UITabDrawWidget</name>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="602"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="701"/>
         <source>Export as</source>
         <translation>导出为</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="840"/>
         <location filename="../src/shell/UITabDrawWidget.cpp" line="939"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1038"/>
         <source>Draft Mode</source>
         <translation>草稿模式</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="919"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="997"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1018"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1096"/>
         <source>Saving drawing...</source>
         <translation>保存文件...</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="919"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="997"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1018"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1096"/>
         <source>Saving drawing: %1</source>
         <translation>保存文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="930"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1008"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1029"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1107"/>
         <source>Saved drawing: %1</source>
         <translation>保存文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="948"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1014"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1047"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1113"/>
         <source>Cannot save the file </source>
         <translation>无法保存文件 </translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="949"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1014"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1048"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1113"/>
         <source> , please check the filename and permissions.</source>
         <translation>，请检查文件名和权限。</translation>
     </message>
@@ -1828,114 +1604,6 @@ Please update the graphics driver.</source>
         <location filename="../src/ui/UITextAlignmentBox.cpp" line="173"/>
         <source>Bottom right</source>
         <translation>右下</translation>
-    </message>
-</context>
-<context>
-    <name>UITextStyleListBox</name>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="41"/>
-        <source>New</source>
-        <translation>新建</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="42"/>
-        <source>Delete</source>
-        <translation>删除</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="43"/>
-        <source>Set as active</source>
-        <translation>设为当前</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="44"/>
-        <source>Rename</source>
-        <translation>重命名</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="84"/>
-        <source>Activate TextStyle</source>
-        <translation>激活文字样式</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="136"/>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="194"/>
-        <source>OK</source>
-        <translation>确定</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="137"/>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="195"/>
-        <source>Cancel</source>
-        <translation>取消</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="138"/>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="150"/>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="155"/>
-        <source>New text style</source>
-        <translation>新建文字样式</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="139"/>
-        <source>New text style name:</source>
-        <translation>新样式名字:</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="140"/>
-        <source>copy</source>
-        <translation>副本</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="150"/>
-        <source>Style name can not be empty !</source>
-        <translation>样式名不能为空！</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="155"/>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="208"/>
-        <source>%0 is already exist !</source>
-        <translation>%0已存在！</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="159"/>
-        <source>New TextStyle</source>
-        <translation>新建文字样式</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="175"/>
-        <source>Remove text style</source>
-        <translation>删除文字样式</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="175"/>
-        <source>Can not remove text style:%1, because it&apos;s in using.</source>
-        <translation>无法删除文字样式：%1，因为正在被使用。</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="178"/>
-        <source>Remove TextStyle</source>
-        <translation>移除文字样式</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="196"/>
-        <source>Rename text style:</source>
-        <translation>重命名文字样式：</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="208"/>
-        <source>Rename text style</source>
-        <translation>重命名文字样式</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="213"/>
-        <source>Rename TextStyle</source>
-        <translation>重命名文字样式</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/UITextStyleListBox.cpp" line="197"/>
-        <source>New name of text style:</source>
-        <translation>新样式名字:</translation>
     </message>
 </context>
 <context>
