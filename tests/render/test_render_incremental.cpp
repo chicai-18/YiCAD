@@ -15,6 +15,9 @@
 #include <QColor>
 #include <QImage>
 
+#include "DmBlock.h"
+#include "DmBlockTable.h"
+#include "DmCircle.h"
 #include "DmDocument.h"
 #include "DmEntityContainer.h"
 #include "DmLine.h"
@@ -523,4 +526,134 @@ TEST(RenderIncrementalTest, 抽查修订号找得到没有登记的修改)
     (void)scene.grab();
     EXPECT_GE(document.undoManager().verifyViolations(), 1u);
     EXPECT_GE(model->verifyMismatches(), 1u);
+}
+
+TEST(RenderIncrementalTest, 块编辑放弃回滚与保存后撤销重做逐像素一致)
+{
+    ProfilerOn profiler;
+    ScopedEnvVar gsVerify("YICAD_GS_VERIFY", "1");
+    ScopedEnvVar undoVerify("YICAD_UNDO_VERIFY", "1");
+    RenderScene scene(request("blocks.dxf"));
+    ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
+    DmDocument& document = scene.document();
+    const QImage before = scene.grab();
+
+    DmBlock* inner = document.getBlockTable()->find(QStringLiteral("INNER"));
+    ASSERT_NE(inner, nullptr);
+    DmCircle* origCircle = nullptr;
+    DmLine* origLine = nullptr;
+    for (DmEntity* e : inner->getEntityTable())
+    {
+        if (!e || e->isErased())
+        {
+            continue;
+        }
+        if (e->getEntityType() == DM::EntityCircle && !origCircle)
+        {
+            origCircle = static_cast<DmCircle*>(e);
+        }
+        else if (e->getEntityType() == DM::EntityLine && !origLine)
+        {
+            origLine = static_cast<DmLine*>(e);
+        }
+    }
+    ASSERT_NE(origCircle, nullptr);
+    ASSERT_NE(origLine, nullptr);
+
+    // 1. Discard 路径：块内增删改后放弃，回到模型空间与编辑前逐像素一致
+    ASSERT_TRUE(document.beginBlockEdit(inner));
+    (void)scene.grab();
+    inTransaction(document, [&]() {
+        document.activeSpace()->startModify(origCircle);
+        origCircle->setRadius(0.85);
+        origCircle->move(DmVector(0.15, 0.1));
+        origCircle->update();
+    });
+    inTransaction(document, [&]() {
+        document.activeSpace()->remove(origLine);
+    });
+    inTransaction(document, [&]() {
+        auto* added = new DmLine(nullptr, DmVector(-0.45, -0.45), DmVector(0.45, 0.45));
+        added->setDocument(&document);
+        added->setLayer(QStringLiteral("0"));
+        added->update();
+        document.activeSpace()->add(added);
+    });
+    (void)scene.grab();
+
+    ASSERT_TRUE(document.discardBlockEdit());
+    const QImage afterDiscard = scene.grab();
+    EXPECT_EQ(document.activeEditBlock(), nullptr);
+    EXPECT_FALSE(document.canUndo());
+    yicad_test::expectIdenticalImage(QStringLiteral("incremental_block_edit_discard"), before, afterDiscard);
+    EXPECT_EQ(scene.view().graphicsModel()->verifyMismatches(), 0u);
+    EXPECT_EQ(document.undoManager().verifyViolations(), 0u);
+
+    // 2. Save 路径：块内多步增删改（含临时圆 Add+Remove 抵消）保存后与整图重建逐像素一致
+    ASSERT_TRUE(document.beginBlockEdit(inner));
+    (void)scene.grab();
+    inTransaction(document, [&]() {
+        document.activeSpace()->startModify(origCircle);
+        origCircle->setRadius(0.85);
+        origCircle->move(DmVector(0.15, 0.1));
+        origCircle->update();
+    });
+    inTransaction(document, [&]() {
+        document.activeSpace()->remove(origLine);
+    });
+    DmCircle* tempCircle = nullptr;
+    inTransaction(document, [&]() {
+        auto* keptLine = new DmLine(nullptr, DmVector(-0.45, -0.45), DmVector(0.45, 0.45));
+        keptLine->setDocument(&document);
+        keptLine->setLayer(QStringLiteral("0"));
+        keptLine->update();
+        document.activeSpace()->add(keptLine);
+
+        tempCircle = new DmCircle(nullptr, CircleData(DmVector(0.2, -0.2), 0.3));
+        tempCircle->setDocument(&document);
+        tempCircle->setLayer(QStringLiteral("0"));
+        tempCircle->update();
+        document.activeSpace()->add(tempCircle);
+    });
+    inTransaction(document, [&]() {
+        document.activeSpace()->remove(tempCircle);
+    });
+    (void)scene.grab();
+
+    ASSERT_TRUE(document.commitBlockEdit());
+    const QImage afterSave = scene.grab();
+    EXPECT_EQ(document.activeEditBlock(), nullptr);
+    EXPECT_EQ(document.undoManager().undoCount(), 1u);
+    EXPECT_NE(before, afterSave);
+    yicad_test::expectIdenticalImage(QStringLiteral("incremental_block_edit_save"), fullRebuild(scene), afterSave);
+    EXPECT_EQ(scene.view().graphicsModel()->verifyMismatches(), 0u);
+    EXPECT_EQ(document.undoManager().verifyViolations(), 0u);
+
+    // 3. 模型空间 Undo：走增量更新（regen == 0），与编辑前及整图重建均逐像素一致
+    Counts beforeUndo = Counts::now();
+    document.undo();
+    const QImage afterUndo = scene.grab();
+    Counts doneUndo = Counts::now().since(beforeUndo);
+    EXPECT_EQ(doneUndo.regen, 0);
+    EXPECT_GE(doneUndo.changes, 1);
+    EXPECT_EQ(doneUndo.scene, 1);
+    yicad_test::expectIdenticalImage(QStringLiteral("incremental_block_edit_undo_before"), before, afterUndo);
+    yicad_test::expectIdenticalImage(QStringLiteral("incremental_block_edit_undo_full"), fullRebuild(scene), afterUndo);
+    (void)scene.grab();
+    EXPECT_EQ(scene.view().graphicsModel()->verifyMismatches(), 0u);
+    EXPECT_EQ(document.undoManager().verifyViolations(), 0u);
+
+    // 4. 模型空间 Redo：走增量更新（regen == 0），与保存后及整图重建均逐像素一致
+    Counts beforeRedo = Counts::now();
+    document.redo();
+    const QImage afterRedo = scene.grab();
+    Counts doneRedo = Counts::now().since(beforeRedo);
+    EXPECT_EQ(doneRedo.regen, 0);
+    EXPECT_GE(doneRedo.changes, 1);
+    EXPECT_EQ(doneRedo.scene, 1);
+    yicad_test::expectIdenticalImage(QStringLiteral("incremental_block_edit_redo_saved"), afterSave, afterRedo);
+    yicad_test::expectIdenticalImage(QStringLiteral("incremental_block_edit_redo_full"), fullRebuild(scene), afterRedo);
+    (void)scene.grab();
+    EXPECT_EQ(scene.view().graphicsModel()->verifyMismatches(), 0u);
+    EXPECT_EQ(document.undoManager().verifyViolations(), 0u);
 }

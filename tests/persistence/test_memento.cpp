@@ -991,3 +991,239 @@ TEST(MementoTest, 读盘对象登记ID且块编辑期间存盘不毁模型空间
     restoredLine->swapMemento(*m);
     expectVecNear(restoredLine->getStartpoint(), DmVector(1.0, 2.0));
 }
+
+TEST(MementoTest, 关键高危场景经文档事务UndoRedo往返)
+{
+    DmDocument doc;
+    doc.undoManager().setVerifyOverride(true);
+
+    // 1. 阵列块参照经文档事务 Undo/Redo 完整保留 rows/cols/spacing 与属性文本
+    auto* arrBlock = new DmBlock(&doc, DmBlockData(QStringLiteral("ArrBlk"), DmVector(0.0, 0.0), false));
+    auto* arrLine = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(2.0, 0.0));
+    arrLine->setDocument(&doc);
+    arrLine->setLayer(QStringLiteral("0"));
+    arrBlock->getEntityTable().add_direct(arrLine);
+    doc.getBlockTable()->add_direct(arrBlock);
+
+    DmBlockReferenceData arrData(QStringLiteral("ArrBlk"), DmVector(1.0, 2.0), DmVector(1.5, 2.0),
+                                 0.25, 4, 3, DmVector(10.0, 20.0), doc.getBlockTable());
+    auto* arrRef = new DmBlockReference(nullptr, arrData);
+    arrRef->setDocument(&doc);
+    arrRef->setLayer(QStringLiteral("0"));
+    TextData attrTextData(DmVector(0.0, 0.0), 2.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+                          QStringLiteral("ATTR_INIT"), doc.getTextStyleTable()->getActive(), 0.0);
+    auto* attr = new DmAttribute(arrRef, attrTextData, AttributeData(QStringLiteral("TAG")));
+    attr->setDocument(&doc);
+    arrRef->addAttributes({ attr });
+    doc.modelSpace()->add_direct(arrRef);
+
+    {
+        Transaction tx("ModifyArrayRef", &doc);
+        tx.start();
+        tx.modify(arrRef);
+        arrRef->setRows(1);
+        arrRef->setCols(1);
+        arrRef->setSpacing(DmVector(0.0, 0.0));
+        arrRef->getAttributes().front()->setText(QStringLiteral("ATTR_MOD"));
+        arrRef->update();
+        tx.commit();
+    }
+    EXPECT_EQ(arrRef->getRows(), 1);
+    EXPECT_EQ(arrRef->getCols(), 1);
+    EXPECT_EQ(arrRef->getAttributes().front()->getText(), QStringLiteral("ATTR_MOD"));
+
+    doc.undo();
+    EXPECT_EQ(arrRef->getRows(), 3);
+    EXPECT_EQ(arrRef->getCols(), 4);
+    expectVecNear(arrRef->getSpacing(), DmVector(10.0, 20.0));
+    EXPECT_NEAR(arrRef->getAngle(), 0.25, kTol);
+    ASSERT_EQ(arrRef->getAttributes().size(), 1u);
+    EXPECT_EQ(arrRef->getAttributes().front()->getText(), QStringLiteral("ATTR_INIT"));
+
+    doc.redo();
+    EXPECT_EQ(arrRef->getRows(), 1);
+    EXPECT_EQ(arrRef->getCols(), 1);
+    expectVecNear(arrRef->getSpacing(), DmVector(0.0, 0.0));
+    EXPECT_EQ(arrRef->getAttributes().front()->getText(), QStringLiteral("ATTR_MOD"));
+
+    // 2. 图层/线型/文字样式/标注样式重命名后，修改并撤销引用实体不断链
+    auto* customLayer = new DmLayer(QStringLiteral("LayerOld"));
+    customLayer->setDocument(&doc);
+    doc.getLayerTable()->add_direct(customLayer);
+
+    auto* customLt = new DmLineType(DmLineTypeData(QStringLiteral("LtOld"), {}, {}, { 3.0, -1.5 }));
+    doc.getLineTypeTable()->add_direct(customLt);
+
+    auto* customTs = new DmTextStyle(QStringLiteral("TsOld"));
+    customTs->setDocument(&doc);
+    doc.getTextStyleTable()->add_direct(customTs);
+
+    auto* customDs = new DmDimensionStyle(QStringLiteral("DsOld"), customTs);
+    customDs->setDocument(&doc);
+    doc.getDimStyleTable()->add_direct(customDs);
+
+    auto* otherLayer = new DmLayer(QStringLiteral("LayerOther"));
+    otherLayer->setDocument(&doc);
+    doc.getLayerTable()->add_direct(otherLayer);
+
+    auto* otherTs = new DmTextStyle(QStringLiteral("TsOther"));
+    otherTs->setDocument(&doc);
+    doc.getTextStyleTable()->add_direct(otherTs);
+
+    auto* otherDs = new DmDimensionStyle(QStringLiteral("DsOther"), otherTs);
+    otherDs->setDocument(&doc);
+    doc.getDimStyleTable()->add_direct(otherDs);
+
+    auto* textEnt = new DmText(nullptr, TextData(DmVector(0.0, 0.0), 2.5, ETextVertMode::kTextBase,
+                                                 ETextHorzMode::kTextLeft, QStringLiteral("Ref"), customTs, 0.0));
+    textEnt->setDocument(&doc);
+    textEnt->setLayer(customLayer);
+    textEnt->setPen(DmPen(DmColor(200, 100, 50), DM::Width03, customLt));
+    textEnt->update();
+    doc.modelSpace()->add_direct(textEnt);
+
+    const DmDimensionData dimData(DmVector(0.0, 5.0), DmVector(5.0, 5.0),
+                                  EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter,
+                                  1.0, QStringLiteral("<>"), 0.0, customDs);
+    auto* dimEnt = new DmDimLinear(nullptr, dimData, DmDimLinearData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));
+    dimEnt->setDocument(&doc);
+    dimEnt->setLayer(customLayer);
+    dimEnt->setPen(DmPen(DmColor(50, 150, 200), DM::Width02, customLt));
+    dimEnt->update();
+    doc.modelSpace()->add_direct(dimEnt);
+
+    // 事务 1：重命名全部 4 个表记录
+    {
+        Transaction tx("RenameStyles", &doc);
+        tx.start();
+        tx.modify(customLayer);
+        customLayer->setName(QStringLiteral("LayerRenamed"));
+        tx.modify(customLt);
+        customLt->setLineTypeName(QStringLiteral("LtRenamed"));
+        tx.modify(customTs);
+        customTs->setName(QStringLiteral("TsRenamed"));
+        tx.modify(customDs);
+        customDs->setName(QStringLiteral("DsRenamed"));
+        tx.commit();
+    }
+
+    // 事务 2：更改实体引用
+    {
+        Transaction tx("ChangeRefs", &doc);
+        tx.start();
+        tx.modify(textEnt);
+        textEnt->setLayer(otherLayer);
+        textEnt->setPen(DmPen(DmColor(1, 2, 3), DM::Width00, nullptr));
+        textEnt->setStyle(otherTs);
+        tx.modify(dimEnt);
+        dimEnt->setLayer(otherLayer);
+        dimEnt->setPen(DmPen(DmColor(4, 5, 6), DM::Width00, nullptr));
+        dimEnt->getDataRef().pDimStyle = otherDs;
+        tx.commit();
+    }
+
+    // Undo 事务 2：仍应指向改名后的原对象指针
+    doc.undo();
+    EXPECT_EQ(textEnt->getLayer(false), customLayer);
+    EXPECT_EQ(textEnt->getLayer(false)->getName(), QStringLiteral("LayerRenamed"));
+    EXPECT_EQ(textEnt->getPen(false).getLineType(), customLt);
+    EXPECT_EQ(textEnt->getPen(false).getLineType()->getLineTypeName(), QStringLiteral("LtRenamed"));
+    EXPECT_EQ(textEnt->getStyle(), customTs);
+    EXPECT_EQ(textEnt->getStyle()->getName(), QStringLiteral("TsRenamed"));
+    EXPECT_EQ(dimEnt->getLayer(false), customLayer);
+    EXPECT_EQ(dimEnt->getPen(false).getLineType(), customLt);
+    EXPECT_EQ(dimEnt->getStyle(), customDs);
+    EXPECT_EQ(dimEnt->getStyle()->getName(), QStringLiteral("DsRenamed"));
+
+    // Redo 事务 2：对称恢复
+    doc.redo();
+    EXPECT_EQ(textEnt->getLayer(false), otherLayer);
+    EXPECT_EQ(textEnt->getPen(false).getLineType(), nullptr);
+    EXPECT_EQ(textEnt->getStyle(), otherTs);
+    EXPECT_EQ(dimEnt->getLayer(false), otherLayer);
+    EXPECT_EQ(dimEnt->getPen(false).getLineType(), nullptr);
+    EXPECT_EQ(dimEnt->getStyle(), otherDs);
+
+    // 3. DmBlock 元数据经事务修改与 Undo/Redo，严格隔离 m_entityTable
+    auto* isoBlk = new DmBlock(&doc, DmBlockData(QStringLiteral("IsoBlk"), DmVector(0.0, 0.0), false));
+    auto* isoLine = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(5.0, 0.0));
+    auto* isoImg = new DmImage(nullptr, ImageData());
+    auto* isoTri = new DmTriangle(nullptr, TriangleData(DmVector(0.0, 0.0), DmVector(1.0, 0.0), DmVector(0.0, 1.0)));
+    isoLine->setDocument(&doc);
+    isoImg->setDocument(&doc);
+    isoTri->setDocument(&doc);
+    isoBlk->getEntityTable().add_direct(isoLine);
+    isoBlk->getEntityTable().add_direct(isoImg);
+    isoBlk->getEntityTable().add_direct(isoTri);
+    doc.getBlockTable()->add_direct(isoBlk);
+    const DmId isoLineId = isoLine->getId();
+    const DmId isoImgId = isoImg->getId();
+    const DmId isoTriId = isoTri->getId();
+
+    {
+        Transaction tx("ModifyBlockMeta", &doc);
+        tx.start();
+        tx.modify(isoBlk);
+        isoBlk->setName(QStringLiteral("IsoBlkRenamed"));
+        isoBlk->setBasePoint(DmVector(12.0, 34.0));
+        isoBlk->freeze(true);
+        tx.commit();
+    }
+    doc.undo();
+    EXPECT_EQ(isoBlk->getName(), QStringLiteral("IsoBlk"));
+    expectVecNear(isoBlk->getBasePoint(), DmVector(0.0, 0.0));
+    EXPECT_FALSE(isoBlk->isFrozen());
+    EXPECT_EQ(isoBlk->getEntityTable().count(), 3);
+    EXPECT_EQ(isoBlk->getEntityTable().find(isoLineId), isoLine);
+    EXPECT_EQ(isoBlk->getEntityTable().find(isoImgId), isoImg);
+    EXPECT_EQ(isoBlk->getEntityTable().find(isoTriId), isoTri);
+
+    doc.redo();
+    EXPECT_EQ(isoBlk->getName(), QStringLiteral("IsoBlkRenamed"));
+    expectVecNear(isoBlk->getBasePoint(), DmVector(12.0, 34.0));
+    EXPECT_TRUE(isoBlk->isFrozen());
+    EXPECT_EQ(isoBlk->getEntityTable().count(), 3);
+    EXPECT_EQ(isoBlk->getEntityTable().find(isoLineId), isoLine);
+    EXPECT_EQ(isoBlk->getEntityTable().find(isoImgId), isoImg);
+    EXPECT_EQ(isoBlk->getEntityTable().find(isoTriId), isoTri);
+
+    // 4. DmImage 经事务 Undo/Redo 不重新读取磁盘，保持同一图像缓冲
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString filePath = dir.filePath(QStringLiteral("tx_image.png"));
+    QImage src(4, 4, QImage::Format_ARGB32_Premultiplied);
+    src.fill(0xFF445566);
+    ASSERT_TRUE(src.save(filePath));
+
+    ImageData idata(1, DmVector(0.0, 0.0), DmVector(1.0, 0.0), DmVector(0.0, 1.0),
+                    DmVector(4.0, 4.0), filePath.toStdString(), 50, 50, 0);
+    auto* imgEnt = new DmImage(nullptr, idata);
+    imgEnt->setDocument(&doc);
+    imgEnt->setLayer(QStringLiteral("0"));
+    doc.modelSpace()->add_direct(imgEnt);
+    const QImage* originalBuffer = imgEnt->image();
+    ASSERT_NE(originalBuffer, nullptr);
+    ASSERT_FALSE(originalBuffer->isNull());
+    ASSERT_TRUE(QFile::remove(filePath));
+
+    {
+        Transaction tx("MoveImage", &doc);
+        tx.start();
+        tx.modify(imgEnt);
+        imgEnt->move(DmVector(7.0, 9.0));
+        imgEnt->update();
+        tx.commit();
+    }
+    expectVecNear(imgEnt->getInsertionPoint(), DmVector(7.0, 9.0));
+    EXPECT_EQ(imgEnt->image(), originalBuffer);
+
+    doc.undo();
+    expectVecNear(imgEnt->getInsertionPoint(), DmVector(0.0, 0.0));
+    EXPECT_EQ(imgEnt->image(), originalBuffer);
+
+    doc.redo();
+    expectVecNear(imgEnt->getInsertionPoint(), DmVector(7.0, 9.0));
+    EXPECT_EQ(imgEnt->image(), originalBuffer);
+
+    EXPECT_EQ(doc.undoManager().verifyViolations(), 0u);
+}

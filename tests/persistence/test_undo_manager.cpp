@@ -37,12 +37,14 @@
 #include "DmBlock.h"
 #include "DmBlockReference.h"
 #include "DmBlockTable.h"
+#include "DmChangeSet.h"
 #include "DmColor.h"
 #include "DmDependencyPropagator.h"
 #include "DmDimLinear.h"
 #include "DmDimensionStyle.h"
 #include "DmDimensionStyleTable.h"
 #include "DmDocument.h"
+#include "DmDocumentListener.h"
 #include "DmLeader.h"
 #include "DmLine.h"
 #include "DmMText.h"
@@ -1219,4 +1221,301 @@ TEST(DependencyPropagatorTest, TextStyleDimStyleAndNestedBlocks)
     DmDependencyDirty cycleDirty;
     cycleDirty.blocks.insert(cycleA);
     EXPECT_NO_THROW(DmDependencyPropagator::propagate(doc, std::move(cycleDirty)));
+}
+
+TEST(UndoManagerTest, RealDocumentBidirectionalGcStress)
+{
+    struct GcChangeListener final : DmDocumentListener
+    {
+        std::vector<const void*> destroyedEntities;
+        std::vector<const void*> destroyedBlocks;
+
+        void documentModified() override {}
+        void redrawRequested() override {}
+        void entitiesChanged(const DmChangeSet& changes) override
+        {
+            for (const void* p : changes.destroyedEntities)
+            {
+                destroyedEntities.push_back(p);
+            }
+            for (const void* p : changes.destroyedBlocks)
+            {
+                destroyedBlocks.push_back(p);
+            }
+        }
+
+        void clear()
+        {
+            destroyedEntities.clear();
+            destroyedBlocks.clear();
+        }
+    };
+
+    DmDocument doc;
+    doc.undoManager().setVerifyOverride(true);
+    doc.undoManager().setMaxUndoCount(5);
+    const std::size_t initialBlockCount = doc.getBlockTable()->count();
+
+    GcChangeListener listener;
+    doc.addListener(&listener);
+
+    std::unordered_map<const void*, DmId> liveEntities;
+    std::vector<DmEntity*> liveEntityOrder;
+    std::unordered_map<const void*, DmId> erasedEntities;
+
+    std::unordered_map<const void*, DmId> liveBlocks;
+    std::vector<DmBlock*> liveBlockOrder;
+    std::unordered_map<const void*, DmId> erasedBlocks;
+    std::unordered_map<const void*, DmId> erasedBlockChildren;
+
+    std::unordered_map<DmBlock*, std::pair<DmEntity*, DmId>> blockChildMap;
+
+    std::size_t destroyedEntityCount = 0;
+    std::size_t destroyedBlockCount = 0;
+
+    auto drainDestroyed = [&]()
+    {
+        for (const void* ptr : listener.destroyedEntities)
+        {
+            EXPECT_EQ(liveEntities.count(ptr), 0u) << "活实体被误删！";
+            auto itEnt = erasedEntities.find(ptr);
+            if (itEnt != erasedEntities.end())
+            {
+                EXPECT_EQ(doc.findObject(itEnt->second), nullptr) << "已销毁实体残留 DmId";
+                erasedEntities.erase(itEnt);
+                ++destroyedEntityCount;
+                continue;
+            }
+            auto itChild = erasedBlockChildren.find(ptr);
+            if (itChild != erasedBlockChildren.end())
+            {
+                EXPECT_EQ(doc.findObject(itChild->second), nullptr) << "已销毁块内实体残留 DmId";
+                erasedBlockChildren.erase(itChild);
+                ++destroyedEntityCount;
+            }
+        }
+        for (const void* ptr : listener.destroyedBlocks)
+        {
+            EXPECT_EQ(liveBlocks.count(ptr), 0u) << "活块被误删！";
+            auto itBlk = erasedBlocks.find(ptr);
+            if (itBlk != erasedBlocks.end())
+            {
+                EXPECT_EQ(doc.findObject(itBlk->second), nullptr) << "已销毁块残留 DmId";
+                erasedBlocks.erase(itBlk);
+                ++destroyedBlockCount;
+            }
+        }
+        listener.clear();
+    };
+
+    auto makeModelLine = [&](double y) -> DmLine*
+    {
+        auto* line = new DmLine(nullptr, DmVector(0.0, y), DmVector(10.0, y));
+        line->setDocument(&doc);
+        line->setLayer(QStringLiteral("0"));
+        line->update();
+        return line;
+    };
+
+    auto makeBlockWithLine = [&](const QString& name) -> std::pair<DmBlock*, DmLine*>
+    {
+        auto* blk = new DmBlock(&doc, DmBlockData(name, DmVector(0.0, 0.0), false));
+        auto* child = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(2.0, 2.0));
+        child->setDocument(&doc);
+        child->setLayer(QStringLiteral("0"));
+        child->update();
+        blk->getEntityTable().add_direct(child);
+        return { blk, child };
+    };
+
+    // 1. 专项验证规则 A：清 Redo 立即销毁新建实体与新建块（含块内子图元）并注销 DmId
+    {
+        DmLine* ruleALine = makeModelLine(-10.0);
+        auto [ruleABlk, ruleAChild] = makeBlockWithLine(QStringLiteral("RuleABlock"));
+        DmId ruleALineId;
+        DmId ruleABlkId;
+        DmId ruleAChildId;
+        {
+            DmTransaction tx("RuleA_Add", &doc, true);
+            doc.modelSpace()->add(ruleALine);
+            doc.getBlockTable()->add(ruleABlk);
+            ruleALineId = ruleALine->getId();
+            ruleABlkId = ruleABlk->getId();
+            ruleAChildId = ruleAChild->getId();
+            tx.commit();
+        }
+        ASSERT_TRUE(ruleALineId.isValid());
+        ASSERT_TRUE(ruleABlkId.isValid());
+        ASSERT_TRUE(ruleAChildId.isValid());
+        drainDestroyed();
+
+        // Undo 后变为墓碑
+        doc.undo();
+        ASSERT_TRUE(ruleALine->isErased());
+        ASSERT_TRUE(ruleABlk->isErased());
+        erasedEntities.emplace(ruleALine, ruleALineId);
+        erasedBlocks.emplace(ruleABlk, ruleABlkId);
+        erasedBlockChildren.emplace(ruleAChild, ruleAChildId);
+        drainDestroyed();
+
+        // 提交分支新增事务触发规则 A 清理 Redo
+        DmLine* keepLine = makeModelLine(0.0);
+        {
+            DmTransaction tx("RuleA_Branch", &doc, true);
+            doc.modelSpace()->add(keepLine);
+            tx.commit();
+        }
+        liveEntities.emplace(keepLine, keepLine->getId());
+        liveEntityOrder.push_back(keepLine);
+        drainDestroyed();
+
+        EXPECT_TRUE(erasedEntities.empty()) << "规则 A 未销毁被清 Redo 的新建实体";
+        EXPECT_TRUE(erasedBlocks.empty()) << "规则 A 未销毁被清 Redo 的新建块";
+        EXPECT_TRUE(erasedBlockChildren.empty()) << "规则 A 未销毁被清 Redo 的块内子实体";
+        EXPECT_EQ(doc.findObject(ruleALineId), nullptr);
+        EXPECT_EQ(doc.findObject(ruleABlkId), nullptr);
+        EXPECT_EQ(doc.findObject(ruleAChildId), nullptr);
+    }
+
+    // 2. 100 轮压测：创建 / 修改 / 删除 + 块创建删除 + 交替 Undo 分支清 Redo
+    for (int round = 0; round < 100; ++round)
+    {
+        // 创建实体
+        {
+            DmLine* ent = makeModelLine(static_cast<double>(round + 1));
+            DmTransaction tx("Create_" + std::to_string(round), &doc, true);
+            doc.modelSpace()->add(ent);
+            tx.commit();
+            liveEntities.emplace(ent, ent->getId());
+            liveEntityOrder.push_back(ent);
+            drainDestroyed();
+        }
+
+        // 修改最近活实体
+        {
+            DmEntity* target = liveEntityOrder.back();
+            DmTransaction tx("Modify_" + std::to_string(round), &doc, true);
+            tx.modify(target);
+            target->move(DmVector(1.0, 0.5));
+            target->update();
+            tx.commit();
+            drainDestroyed();
+        }
+
+        // 每 3 轮删除最早活实体
+        if (round % 3 == 0 && liveEntityOrder.size() >= 2)
+        {
+            DmEntity* victim = liveEntityOrder.front();
+            liveEntityOrder.erase(liveEntityOrder.begin());
+            const DmId victimId = victim->getId();
+            {
+                DmTransaction tx("Remove_" + std::to_string(round), &doc, true);
+                doc.modelSpace()->remove(victim);
+                tx.commit();
+            }
+            liveEntities.erase(victim);
+            erasedEntities.emplace(victim, victimId);
+            drainDestroyed();
+        }
+
+        // 每 4 轮创建含 1 条直线的块，超过 2 个活块时删除最早活块
+        if (round % 4 == 0)
+        {
+            auto [blk, child] = makeBlockWithLine(QStringLiteral("GcBlk_%1").arg(round));
+            {
+                DmTransaction tx("AddBlock_" + std::to_string(round), &doc, true);
+                doc.getBlockTable()->add(blk);
+                tx.commit();
+            }
+            liveBlocks.emplace(blk, blk->getId());
+            liveBlockOrder.push_back(blk);
+            blockChildMap.emplace(blk, std::make_pair(child, child->getId()));
+            drainDestroyed();
+
+            if (liveBlockOrder.size() > 2)
+            {
+                DmBlock* victimBlk = liveBlockOrder.front();
+                liveBlockOrder.erase(liveBlockOrder.begin());
+                const DmId victimBlkId = victimBlk->getId();
+                const auto childEntry = blockChildMap.at(victimBlk);
+                blockChildMap.erase(victimBlk);
+                {
+                    DmTransaction tx("RemoveBlock_" + std::to_string(round), &doc, true);
+                    doc.getBlockTable()->remove(victimBlk);
+                    tx.commit();
+                }
+                liveBlocks.erase(victimBlk);
+                erasedBlocks.emplace(victimBlk, victimBlkId);
+                erasedBlockChildren.emplace(childEntry.first, childEntry.second);
+                drainDestroyed();
+            }
+        }
+
+        // 每 5 轮：新建临时实体 -> Undo -> 新分支修改覆盖 Redo（触发规则 A）
+        if (round % 5 == 0)
+        {
+            DmLine* branchEnt = makeModelLine(-static_cast<double>(round + 100));
+            DmId branchId;
+            {
+                DmTransaction tx("BranchTmp_" + std::to_string(round), &doc, true);
+                doc.modelSpace()->add(branchEnt);
+                branchId = branchEnt->getId();
+                tx.commit();
+            }
+            drainDestroyed();
+
+            doc.undo();
+            erasedEntities.emplace(branchEnt, branchId);
+            drainDestroyed();
+
+            DmEntity* keepTarget = liveEntityOrder.back();
+            {
+                DmTransaction tx("BranchCommit_" + std::to_string(round), &doc, true);
+                tx.modify(keepTarget);
+                keepTarget->move(DmVector(0.25, 0.0));
+                keepTarget->update();
+                tx.commit();
+            }
+            drainDestroyed();
+        }
+
+        EXPECT_LE(doc.undoManager().undoCount(), 5u);
+    }
+
+    EXPECT_GT(destroyedEntityCount, 0u);
+    EXPECT_GT(destroyedBlockCount, 0u);
+    EXPECT_EQ(static_cast<std::size_t>(doc.modelSpace()->count()), liveEntities.size());
+    EXPECT_EQ(static_cast<std::size_t>(doc.getBlockTable()->count()), initialBlockCount + liveBlocks.size());
+
+    for (const auto& [ptr, id] : liveEntities)
+    {
+        auto* ent = static_cast<DmEntity*>(const_cast<void*>(ptr));
+        EXPECT_FALSE(ent->isErased());
+        EXPECT_EQ(doc.findObject(id), ent);
+    }
+    for (const auto& [ptr, id] : liveBlocks)
+    {
+        auto* blk = static_cast<DmBlock*>(const_cast<void*>(ptr));
+        EXPECT_FALSE(blk->isErased());
+        EXPECT_EQ(doc.findObject(id), blk);
+    }
+
+    // 3. 追加 6 条修改活实体的事务（超过上限 5），逼迫剩余墓碑 100% 经规则 B FIFO 淘汰
+    ASSERT_FALSE(liveEntityOrder.empty());
+    DmEntity* survivor = liveEntityOrder.back();
+    for (int i = 0; i < 6; ++i)
+    {
+        DmTransaction tx("FlushTombstones_" + std::to_string(i), &doc, true);
+        tx.modify(survivor);
+        survivor->move(DmVector(0.1, 0.1));
+        survivor->update();
+        tx.commit();
+        drainDestroyed();
+    }
+    EXPECT_TRUE(erasedEntities.empty()) << "规则 B FIFO 淘汰后仍残留已删除实体墓碑";
+    EXPECT_TRUE(erasedBlocks.empty()) << "规则 B FIFO 淘汰后仍残留已删除块墓碑";
+    EXPECT_TRUE(erasedBlockChildren.empty()) << "规则 B FIFO 淘汰后仍残留已删除块内子实体墓碑";
+    EXPECT_EQ(doc.undoManager().verifyViolations(), 0u);
+
+    doc.removeListener(&listener);
 }

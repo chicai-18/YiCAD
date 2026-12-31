@@ -36,6 +36,7 @@ yicad_add_test(interaction
         test_drafting_settings_and_core_commands.cpp
         test_host_extensions.cpp
         test_block_extension.cpp
+        test_block_edit_undo.cpp
         test_text_extension.cpp
         test_hatch_extension.cpp
         test_dim_extension.cpp
