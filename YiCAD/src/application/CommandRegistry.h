@@ -16,8 +16,7 @@
  */
 
 /// @file CommandRegistry.h
-/// @brief 命令注册表：以字符串 ID 为键的命令工厂表，替代
-/// UIActionHandler.cpp 里原先的 153-case switch。
+/// @brief 命令注册表：以字符串 ID 为键的命令工厂表，统一管理宿主内置命令（CoreCommands）、扩展命令与插件命令的静态工厂与元数据。
 ///
 /// 见 doc/ARCHITECTURE_EVOLUTION_PLAN.md 阶段4 第7.4节任务①②。命令都由扩展在
 /// IExtension::OnRegister 里经 IExtensionContext 注册（业务工具化第四步把原先在
@@ -25,7 +24,7 @@
 /// ext.view，doc/COMMAND_TOOL_MIGRATION_PLAN.md 9.4 节），扩展卸载时注销。
 ///
 /// 命令只以字符串 ID 标识（形如 "ext.draw.line"，扩展 ID 加一段），由
-/// `UIActionHandler::activateCommand` 按 ID 启动。原先供 keyconfig.xml 使用的
+/// `CommandDispatcher::dispatch` 按 ID 启动。原先供 keyconfig.xml 使用的
 /// `DM::ActionType` 桥接在业务工具化第四步删除。
 ///
 /// 命令行别名有两个来源：keyconfig.xml（`Commands`，以命令 ID 为键，分组可选，
@@ -37,7 +36,7 @@
 /// 由视图的命令总线运行）与即时命令（一个函数，不建命令对象、不占总线，没有打开
 /// 图纸时也能执行）。原先的旧版 Action 类型在第四步随旧 Action 体系删除；叠在命令
 /// 之上的临时视图工具（平移模式）随后也删除，平移只剩中键的导航手势。
-/// `UIActionHandler::activateCommand` 按注册类型分派。
+/// `CommandDispatcher::dispatch` 按注册类型、作用域与打断策略分派。
 
 #ifndef COMMANDREGISTRY_H
 #define COMMANDREGISTRY_H

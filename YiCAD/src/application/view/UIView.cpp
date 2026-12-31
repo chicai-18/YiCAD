@@ -250,7 +250,7 @@ void UIView::routeBack(QMouseEvent* e)
 
 void UIView::commandEvent(GuiCommandEvent* e)
 {
-    // 空闲态不接受，由 UIActionHandler 当作新命令解析
+    // 空闲态不接受，由 CommandLineController 当作新命令解析
     if (!hasBusinessOnBus())
     {
         return;
@@ -261,7 +261,7 @@ void UIView::commandEvent(GuiCommandEvent* e)
     }
 
     // 坐标一律接受（工具用不用都算已处理），其余文本交给工具，没有工具接受时由
-    // UIActionHandler 当作新命令解析。
+    // CommandLineController 当作新命令解析。
     DispatchScope scope(m_pCommandBus.get());
     const GuiCoordinateInput input = GuiCoordinateInput::parse(e->getCommand(), getRelativeZero());
     switch (input.status)

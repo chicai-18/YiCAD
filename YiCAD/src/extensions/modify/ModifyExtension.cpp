@@ -100,7 +100,7 @@ void ModifyExtension::OnRegister(IExtensionContext& ctx)
         {"ext.modify.polyline_del", kPanelDraw2dPolyline, QT_TRANSLATE_NOOP("ModifyExtension", "Delete node"),
          ":/ribbon/draw2d/polyline_delete_node.svg", ModifyCommands::polylineDel()},
 
-        // 没有按钮：反向、删除（原先经 UIActionHandler::slotModifyDelete，没有调用方）、
+        // 没有按钮：反向、删除、
         // 复制到图层（宿主图层面板的按钮按 ID 启动）
         {"ext.modify.reverse", nullptr, nullptr, nullptr, ModifyCommands::reverse()},
         {"ext.modify.delete", nullptr, nullptr, nullptr, ModifyCommands::remove()},

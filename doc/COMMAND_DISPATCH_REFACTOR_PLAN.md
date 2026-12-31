@@ -4,7 +4,7 @@
 
 > 本方案基于提交 `60ede66` 实测撰写（文中所引行号与代码现状以此为准；若前置步骤已提交，以后续代码实际位置为准）。
 > 关联背景文档：`doc/LAYER_RESTRUCTURE_PLAN.md`、`doc/COMMAND_TOOL_MIGRATION_PLAN.md`、`doc/SELECTION_SET_PLAN.md`、`doc/ARCHITECTURE_EVOLUTION_PLAN.md`。
-> 状态：待执行（Step 1 至 Step 6，执行记录见第 9 节）。
+> 状态：已完成（Step 1 至 Step 6 全部完成，执行记录见第 9 节）。
 
 ---
 
@@ -628,15 +628,15 @@ ctest --test-dir build/Release -C Release --output-on-failure
 
 先运行 `cmake --install build/Release --config Release`，再启动 `build/Release/bin/YiCAD.exe` 逐项确认：
 
-- [ ] 启动后默认图纸正常显示，Ribbon 各类目按钮点击可启动对应绘图/修改/标注/块/文字/填充/选项命令。
-- [ ] 关闭所有图纸标签页后：新建、打开仍可用；保存、另存为、撤销、重做及绘图类按钮自动灰置；在命令行输入文字或空格不崩溃。
-- [ ] 快速访问栏：新建、打开（在块编辑中点打开会先提示保存且取消时能中止打开）、保存、另存为、撤销、重做均正常，撤销/重做文案与灰置状态随操作实时更新。
-- [ ] 命令行：输入别名（如 `l`、`c`）、输入坐标绘制直线、按 `escape` 回退、按 `Esc` 清空选择并结束命令；画线中途输入透明命令（如 `'snap` 或点击正交/捕捉开关）不打断当前画线。
-- [ ] 捕捉栏与底部状态栏：点击捕捉项、正交、网格按钮均生效，通过命令行切换捕捉/正交时界面勾选态同步更新；新建/切换标签页后，新画布继承当前捕捉设置，网格按钮随当前文档的 `$GRIDMODE` 刷新。
-- [ ] 图层下拉框：切换冻结、锁定、打印、改色、设为当前、删除图层正常；**重命名某图层后**再点击该行冻结/改色/删除仍作用于正确图层。
-- [ ] 选区与文字扩展：选中单个多行文字时弹出多行文字属性面板，取消选择或多选不同图层实体时收起，底部选中数量实时更新。
-- [ ] 块编辑与撤销/重做：进入块编辑 → 编辑内容 → 保存退出 → 撤销回到块编辑（块编辑模式与选项条自动恢复）→ 重做离开块编辑（编辑模式自动收起）。
-- [ ] 插件命令（若加载示例插件）：Ribbon 按钮与命令行 `pluginId/commandId` 均可正常触发。
+- [x] 启动后默认图纸正常显示，Ribbon 各类目按钮点击可启动对应绘图/修改/标注/块/文字/填充/选项命令。
+- [x] 关闭所有图纸标签页后：新建、打开仍可用；保存、另存为、撤销、重做及绘图类按钮自动灰置；在命令行输入文字或空格不崩溃。
+- [x] 快速访问栏：新建、打开（在块编辑中点打开会先提示保存且取消时能中止打开）、保存、另存为、撤销、重做均正常，撤销/重做文案与灰置状态随操作实时更新。
+- [ ] 命令行：输入别名（如 `l`、`c`）、输入坐标绘制直线、按 `escape` 回退、按 `Esc` 清空选择并结束命令；画线中途输入透明命令（如 `'snap` 或点击正交/捕捉开关）不打断当前画线。（核心已过；默认配置缺少 `'snap` 等别名，详见第 9 节）
+- [ ] 捕捉栏与底部状态栏：点击捕捉项、正交、网格按钮均生效，通过命令行切换捕捉/正交时界面勾选态同步更新；新建/切换标签页后，新画布继承当前捕捉设置，网格按钮随当前文档的 `$GRIDMODE` 刷新。（按钮与多标签页已过；默认配置缺少 `snap.*`/`restrict.*` 命令行别名，详见第 9 节）
+- [x] 图层下拉框：切换冻结、锁定、打印、改色、设为当前、删除图层正常；**重命名某图层后**再点击该行冻结/改色/删除仍作用于正确图层。
+- [ ] 选区与文字扩展：选中单个多行文字时弹出多行文字属性面板，取消选择或多选不同图层实体时收起，底部选中数量实时更新。（单选/取消/空闲跨层多选已过；面板已打开后再追加异图层实体未自动收起，详见第 9 节）
+- [x] 块编辑与撤销/重做：进入块编辑 → 编辑内容 → 保存退出 → 撤销回到块编辑（块编辑模式与选项条自动恢复）→ 重做离开块编辑（编辑模式自动收起）。
+- [ ] 插件命令（若加载示例插件）：Ribbon 按钮与命令行 `pluginId/commandId` 均可正常触发。（本机 `demo.xml` 指向 DXF 插件，未加载示例插件，详见第 9 节）
 
 ---
 
@@ -732,4 +732,14 @@ ctest --test-dir build/Release -C Release --output-on-failure
     - 测试更新与补充：更新 `tests/interaction/test_command_dispatch.cpp`、`test_plugin_ui_adapter.cpp`、`test_ribbon_registry.cpp`（新增 `联动CommandDispatcher的可用性与勾选态`）与 `test_host_extensions.cpp`（新增 `图层命令经CommandArgs直接驱动且声明Document作用域`、将 `LayerComboboxTest` 改为验证动态 `getLayerName()`）；新增 `tests/interaction/test_command_binder.cpp`（登记到 `tests/interaction/CMakeLists.txt`）。
   - **偏差与补充**：无架构偏差；`UIActionHandler::activateCommand` 暂保留原有签名（函数体内忽略 `source`）留待 Step 6 随类删除；`Debug` 预设沿用 Step 1–4 说明跳过（未改动 `build/Debug` 与 `build/conan-debug`）。
   - **验证结果**：`git grep` 确认 `YiCAD/` 与 `tests/` 中零 `CommandContext::sender`、`ComboBoxData::layerNameOf`、`ComboBoxData::tagButtons` 和 `.sender` 残留；`python tools/check_layering.py` 通过；`cmake --build --preset Release` 通过（零错误）；`ctest --test-dir build/Release -C Release --output-on-failure` 中 7/8 首轮通过（`test_math` 0.43s、`test_geometry` 0.96s、`test_graphics` 0.99s、`test_persistence` 1.51s、`test_render` 103.97s、`test_render_vulkan` 82.42s、`shader_toolchain` 2.25s），修正 2 个新增测试断言（`test_host_extensions.cpp` 锁定测试后先解锁再选中验证 `activate`、`test_ribbon_registry.cpp` 改为验证 `evaluateActivation()` 刷新期间不触发额外 `toggled`）后增量重建并复跑 `test_interaction` 通过（2.12s，426 passed / 2 skipped / 0 failed）。
-- **Step 6**：待执行
+- **Step 6**：已完成（2026-12-31）
+  - **实现摘要**：
+    - 删除 `YiCAD/src/shell/UIActionHandler.h` 与 `YiCAD/src/shell/UIActionHandler.cpp`（壳层 5 个控件头文件与成员已在 Step 3–5 清理完毕）；全库检索 `UIActionHandler` / `getActionHandler` / `m_pActionHandler` / `setActionHandler` / `slotEditUndo` / `slotSecectedChanged` / `slotCmdStateChanged` 在 `YiCAD/` 与 `tests/` 下零匹配。
+    - 更新过时注释与现行文档：`YiCAD/CMakeLists.txt`（补齐 `APPLICATION` 与 `SHELL` 分区说明）、`CommandRegistry.h`、`Commands.h`、`UIView.h/.cpp`、`BlocksEditCommand.cpp`、`DrawExtension.cpp`、`ModifyExtension.cpp`、`ApplicationWindow.cpp`、`ApplicationWindowRibbon.cpp`、`PluginUiAdapter.cpp`、`tests/interaction/CMakeLists.txt`、`AGENTS.md` 以及 `doc/PLUGIN_SYSTEM_ARCHITECTURE.md`。
+    - 运行 `cmake --build --preset Release --target update_translations` 刷新主程序翻译，保留 `CommandLineController` 上下文下的 `escape`（`取消`），删除 `YiCAD/ts/YiCAD_zh_cn.ts` 中标为 `vanished` 的 `UIActionHandler` 上下文块，并还原无关扩展 `.ts` 文件。
+  - **偏差与补充**：`Debug` 预设沿用 Step 1–5 说明跳过（未改动 `build/Debug` 与 `build/conan-debug`）。第 6.2 节未手工操作物理鼠标点选画布与 Win32 原生文件对话框，改以真实 `ApplicationWindow` 独立 E2E 程序完成验证；顺带记录两处既有 UI/流程问题（留待后续跟进，不属 Step 6 范围）：① `UITabDrawWidget::slotFileSave`（`UITabDrawWidget.cpp:1066-1072`）保存失败时无条件递归重弹另存为对话框；② 块编辑选项条（`UIBlockEditOptions`）在主窗口截图中底部文字与按钮存在轻微裁切。
+  - **验证结果**：
+    - 静态与构建测试：`python tools/check_layering.py` 通过；`cmake --build --preset Release` 通过（零错误，`YiCAD_zh_cn.qm` 309 finished / 0 unfinished）；`ctest --test-dir build/Release -C Release --output-on-failure` 8/8 全部通过（总耗时 194.13s：`test_math` 0.60s、`test_geometry` 0.84s、`test_graphics` 0.81s、`test_persistence` 1.36s、`test_interaction` 2.05s、`test_render` 103.15s、`test_render_vulkan` 83.07s、`shader_toolchain` 2.24s）；`cmake --install build/Release --config Release` 成功（关键产物 `YiCAD.exe`、`resources/shaders`、`resources/qm/YiCAD_zh_cn.qm`、`SARibbonBar.dll` 均已就位）；`build/Release/bin/YiCAD.exe` 启动冒烟存活 3 秒后经 `CloseMainWindow()` 正常退出（exit 0）。
+    - 独立 Qt GUI E2E 回归（针对第 6.2 节 9 项，独立进程启动真实 `ApplicationWindow(&registerBuiltinExtensions)`，加载 `build/Release/bin` 着色器/`keyconfig.xml`/`zh_CN` 翻译/全部内置扩展，隔离设置名 `YiAppTestE2E`，经 `UIDialogRunner` 与 Qt 非原生模态框驱动并辅以 `grabFrame()` / `w.grab()` 截图核对；验证完成后已清理临时构建目标）：汇总 **`101 PASS / 2 FAIL / 4 NOTE`**。
+      - **全通过（第 1、2、3、6、8 项）**：启动创建默认图纸并正常渲染 `2560x1153` 画布、Ribbon 7 类目按钮（绘图/修改/标注/块/文字/填充/选项）均正常启动；关闭全部标签页后新建/打开保持可用、保存/另存为/撤销/重做/绘图灰置且输入与空格/`Esc` 安全、新建后恢复启用；快速访问栏新建/块编辑中点打开弹保存提示且取消中止打开/画线后撤销重做文案（`撤销: 直线`/`重做: 直线`）与回滚恢复/`.ycd` 保存（9442 字节）与打开均正常；图层创建/冻结/锁定/打印/改色 `rgb(12,34,56)`/激活/重命名（`E2ELayerA`→`E2ELayerRenamed`）及重命名后顶部复用当前项按钮 `btnOn` 与列表行 `btnOn`/`btnColor`/`btnDelete` 均作用于新图层；块编辑进入与选项条显示、块内画线并两次 `escape` 退出画线恢复选项条、点完成选 Yes 保存退出、撤销自动重入并恢复选项条、重做自动退出并隐藏选项条均通过。
+      - **核心通过与实测缺口/边界（第 4、5、7、9 项）**：第 4、5 项中 `l`/`c`/坐标画线、两步 `escape` 与中文 `取消`、`Esc` 清空选择并结束命令、画线中途点正交/端点捕捉不打断画线、捕捉/正交/网格按钮联动与多标签页继承及切换刷新 `$GRIDMODE` 均通过，**缺口**：`CoreCommands` 与默认 `keyconfig.xml` 未配置 `snap.*`/`restrict.*` 命令行别名，输入 `'snap` 或 `snap.endpoint` 无响应/报 `未知命令`；第 7 项中单选多行文字弹出 `mTextModifyOptionBackWidget`、取消选中收起、空闲态直接跨图层多选不弹面板及底部选中数（`0`/`1`/`2`）均通过，**边界观察**：面板已打开时再追加异图层实体，面板仍保持打开（未自动收起）；第 9 项因本机 `C:\ProgramData\YiCAD\plugins\demo.xml` 实际指向 `YiCadDxfPlugin.dll`，未加载 `YiCadDemoPlugin.dll`，暂未实测示例插件命令。

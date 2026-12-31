@@ -432,7 +432,7 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 			}
 		});
 	UILineTypeBox::setDocumentManager(m_documentManager.get());
-	// 状态栏选中实体数由领域事件驱动（原 UIActionHandler::slotSecectedChanged）
+	// 状态栏选中实体数由领域事件（AppEventBus）驱动
 	m_selectionChangedSub = m_eventBus->subscribeSelectionChanged(
 		[this](const SelectionChangedEvent& event)
 		{

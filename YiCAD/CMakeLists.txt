@@ -132,8 +132,11 @@ yicad_collect_sources(RENDER ${YICAD_RENDER_DIRS})
 
 # 对应 YiCadApplication（沿用 DS 的 Application 命名）：扩展赖以运行的机制。
 #   src/application/            命令（IExclusiveCommand/BaseExclusiveCommand/
-#                               ExclusiveCommandBus/CommandRegistry、放置命令与先选
-#                               后建的基类）、视图工具框架（IViewTool/ViewToolControl/
+#                               ExclusiveCommandBus/CommandRegistry/CommandArgs/
+#                               ICommandHost/CommandDispatcher/
+#                               CommandLineController/CoreCommands、放置命令与先选
+#                               后建的基类）、捕捉与约束真值 DraftingSettings、
+#                               视图工具框架（IViewTool/ViewToolControl/
 #                               PanZoomTool）、选择层 SelectTool、捕捉器 Snapper、预览、
 #                               keyconfig.xml 与命令行别名（Commands）、一份打开的图纸
 #                               AppDocument（持有文档、存盘策略与选择集）、文档的选择集
@@ -142,9 +145,9 @@ yicad_collect_sources(RENDER ${YICAD_RENDER_DIRS})
 #                               宿主界面服务接口 IHostUiService（实现在 shell/ 的
 #                               UIHostUiService）
 #   src/application/framework/  进程内扩展框架（IExtension/IExtensionContext/
-#                               IExtensionHost/ExtensionManager），对应 DS 的
-#                               Application/Framework/；宿主管理的打开图纸 IDocumentManager
-#                               （实现在 shell/）
+#                               IExtensionHost/ExtensionManager）、应用级领域事件总线
+#                               AppEventBus，对应 DS 的 Application/Framework/；宿主
+#                               管理的打开图纸 IDocumentManager（实现在 shell/）
 #   src/application/view/       交互视图 UIView（对应 DS 的 View/UIView）：继承画布
 #                               GuiDocumentView，装配 ViewToolControl、各层工具与命令总线
 #
@@ -171,7 +174,7 @@ yicad_collect_sources(UI
 #   src/shell/                 主窗口 ApplicationWindow（兼宿主侧的 IExtensionHost、
 #                              IDocumentManager 实现）、图纸选项卡 UITabDrawWidget、图纸窗口
 #                              MDIWindow、状态栏 UIBottomWidget 与捕捉工具栏 UISnapWidget、
-#                              命令行 UICommandWidget、命令分派 UIActionHandler、宿主服务实现
+#                              命令行 UICommandWidget、命令绑定 UICommandBinder、宿主服务实现
 #                              UIHostUiService、Ribbon 装配器 UIRibbonManager、只有壳层用的表单
 #                              （UIExitDialog、UISnapMiddleOptions），以及只编进可执行目标的
 #                              Main.cpp 与扩展注册表 BuiltinExtensions.cpp（见下方）

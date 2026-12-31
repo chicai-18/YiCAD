@@ -80,7 +80,7 @@ public:
     UIView(QWidget* parent = nullptr, Qt::WindowFlags fl = Qt::WindowFlags(), AppDocument* doc = nullptr);
     ~UIView() override;
 
-    /// @brief 启动交互命令（UIActionHandler 按注册类型分派到这里）
+    /// @brief 启动交互命令（CommandDispatcher 经 ICommandHost 分派到这里）
     /// @details 交给命令总线：它先按 5.1 节请当前命令让位（被否决时丢弃新命令），再激活新命令。
     /// @param command 新命令，视图接管所有权
     /// @return 新命令已激活（包括激活期间就已完成的）时返回 true

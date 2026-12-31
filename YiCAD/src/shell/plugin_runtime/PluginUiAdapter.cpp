@@ -113,8 +113,7 @@ bool PluginUiAdapter::registerCommands()
 
         CommandInfo info;
         info.description = command.displayName;
-        // "pluginId/commandId" 同时是命令行别名：命令行输入这个形式时启动命令（原先由
-        // UIActionHandler 的外部命令执行器最后解析），也进命令行的自动补全
+        // "pluginId/commandId" 同时是命令行别名：命令行输入这个形式时由 CommandLineController 经注册表别名解析启动，也进命令行的自动补全
         info.aliases = QStringList{id};
         if (!commands.registerInstantCommand(id, run, info))
         {

@@ -59,7 +59,7 @@ bool BlocksEditCommand::onSelectionReady()
         return false;
     }
     // 先把模式交给总线再进入：进入的事务会触发撤销栈变化通知，
-    // UIActionHandler 据此判断是否要"重新进入"块编辑，这时要能看到模式已经存在
+    // BlockExtension 订阅 DocumentHistoryChangedEvent 据此判断是否要"重新进入"块编辑，这时要能看到模式已经存在
     BlockEditTool* blockEdit = mode.get();
     bus()->enterEditMode(std::move(mode));
     blockEdit->beginEditing();

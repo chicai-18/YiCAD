@@ -90,32 +90,32 @@
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="230"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="204"/>
         <source>Grid</source>
         <translation>网格</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="247"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="217"/>
         <source>Snap</source>
         <translation>捕捉模式</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="258"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="228"/>
         <source>show width</source>
         <translation>线宽</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="267"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="237"/>
         <source>Unit</source>
         <translation>单位</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="560"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="513"/>
         <source>Light</source>
         <translation>明</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="556"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="509"/>
         <source>Dark</source>
         <translation>暗</translation>
     </message>
@@ -146,8 +146,8 @@
     <message>
         <location filename="../src/model/document/DmUnits.cpp" line="133"/>
         <location filename="../src/model/document/DmUnits.cpp" line="192"/>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="313"/>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="420"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="283"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="370"/>
         <source>Millimeter</source>
         <translation>毫米</translation>
     </message>
@@ -452,7 +452,7 @@
         <translation>arch e</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="762"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="765"/>
         <source>command</source>
         <translation>命令</translation>
     </message>
@@ -511,7 +511,7 @@
         <translation>其他</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="650"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="653"/>
         <source>select qss file</source>
         <translation>选择qss文件</translation>
     </message>
@@ -521,27 +521,27 @@
         <translation>导出</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="208"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="188"/>
         <source>Orthogonal</source>
         <translation>正交</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1448"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1439"/>
         <source>on all</source>
         <translation>显示所有图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1454"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1443"/>
         <source>unlock all</source>
         <translation>解锁所有图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1460"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1447"/>
         <source>new layer</source>
         <translation>新增图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1472"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1455"/>
         <source>rename layer</source>
         <translation>重命名图层</translation>
     </message>
@@ -551,7 +551,7 @@
         <translation>文字</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1466"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1451"/>
         <source>copy to layer</source>
         <translation>复制实体到指定图层</translation>
     </message>
@@ -598,29 +598,29 @@
         <translation>保存对以下项目的更改？</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="640"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="643"/>
         <location filename="../src/shell/ApplicationWindowRibbon.cpp" line="44"/>
         <location filename="../src/shell/ApplicationWindowRibbon.cpp" line="47"/>
         <source>File</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1357"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1360"/>
         <source>open</source>
         <translation>打开文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1351"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1356"/>
         <source>new</source>
         <translation>新建文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1363"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1364"/>
         <source>save</source>
         <translation>保存</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1369"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1368"/>
         <source>save as</source>
         <translation>另存为</translation>
     </message>
@@ -640,14 +640,16 @@
         <translation type="vanished">编辑</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1378"/>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1881"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1375"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1847"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1868"/>
         <source>Undo</source>
         <translation>撤销</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1386"/>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1891"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1380"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1851"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1872"/>
         <source>Redo</source>
         <translation>重做</translation>
     </message>
@@ -1038,24 +1040,15 @@ Please update the graphics driver.</source>
     </message>
 </context>
 <context>
-    <name>UIActionHandler</name>
-    <message>
-        <location filename="../src/shell/UIActionHandler.cpp" line="159"/>
-        <source>escape</source>
-        <comment>escape, go back from action steps</comment>
-        <translation>取消</translation>
-    </message>
-</context>
-<context>
     <name>UIBottomWindow</name>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="175"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="155"/>
         <source>0.0000 , 0.0000</source>
         <translation>0.0000 , 0.0000</translation>
     </message>
     <message>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="182"/>
-        <location filename="../src/shell/UIBottomWidget.cpp" line="495"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="162"/>
+        <location filename="../src/shell/UIBottomWidget.cpp" line="445"/>
         <source>number:</source>
         <translation>已选实体数:</translation>
     </message>

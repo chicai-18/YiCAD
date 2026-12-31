@@ -19,7 +19,7 @@
 /// @brief 内置 Ribbon 类目的注册（文件、绘图、设置）。
 ///
 /// 宿主只注册类目与面板（占位），按钮全部由扩展注册（IExtensionContext::ribbon），
-/// 点击后经 UIActionHandler::activateCommand 按 ID 启动 CommandRegistry 里的命令。
+/// 点击后经 CommandDispatcher::dispatch 按 ID 启动 CommandRegistry 里的命令。
 /// 原先宿主自己注册的绘图、修改、测量按钮随内置命令拆进扩展（ext.draw、ext.modify、
 /// ext.measure，doc/COMMAND_TOOL_MIGRATION_PLAN.md 9.4 节）。写成 ApplicationWindow 的
 /// 成员函数，是为了让 tr() 的翻译上下文与迁移前的 createCategory*() 保持一致

@@ -152,7 +152,7 @@ void DrawExtension::OnRegister(IExtensionContext& ctx)
         {"ext.draw.image", kPanelDraw2dOther, QT_TRANSLATE_NOOP("DrawExtension", "Insert Image"),
          ":/ribbon/draw2d/insert_image.svg", DrawCommands::image(), optionsFactory<UIImageOptions>()},
 
-        // 没有按钮：点（原先经 UIActionHandler::slotDrawPoint，没有调用方）、椭圆弧
+        // 没有按钮：点、椭圆弧
         {"ext.draw.point", nullptr, nullptr, nullptr, DrawCommands::point()},
         {"ext.draw.ellipse_arc_axis", nullptr, nullptr, nullptr, DrawCommands::ellipseArcAxis()},
     };

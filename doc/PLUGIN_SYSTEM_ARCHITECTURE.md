@@ -19,7 +19,7 @@ flowchart TB
     subgraph App[YiCAD 应用层]
         AW[ApplicationWindow]
         AHC[ApplicationPluginHostContext]
-        UI[CommandRegistry / UIRibbonRegistry<br/>UIActionHandler / UICommandWidget]
+        UI[CommandRegistry / UIRibbonRegistry<br/>CommandDispatcher / CommandLineController / UICommandWidget]
         FIO[FileIO]
         DOC[DmDocument / GuiDocumentView]
     end
@@ -208,7 +208,7 @@ sequenceDiagram
 
 ```text
 用户点击 Ribbon 按钮，或在命令行输入 pluginId/commandId
-    → UIActionHandler::activateCommand("pluginId/commandId")
+    → CommandDispatcher::dispatch("pluginId/commandId")
     → 先结束不可打断的命令（多行文字编辑，与其它即时命令一致）
     → CommandRegistry::runInstant
     → PluginRegistry::executeCommand(pluginId, commandId)

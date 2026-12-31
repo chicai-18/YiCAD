@@ -39,7 +39,7 @@
 /// @brief keyconfig.xml 的一条：命令 ID、说明与命令行别名
 struct CommandKeys
 {
-    QString commandId;   ///< CommandRegistry 的命令 ID，或 UIActionHandler 自己处理的内置命令
+    QString commandId;   ///< CommandRegistry 的命令 ID（含 CoreCommands、扩展命令与插件命令）
     QString description; ///< 说明，命令行提示的"[说明]"前缀与"命令设置"对话框显示它
     QStringList keys;    ///< 命令行别名，小写
 };
