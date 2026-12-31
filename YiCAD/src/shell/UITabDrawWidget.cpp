@@ -37,7 +37,7 @@
 #include "DraftingSettings.h"
 #include "GuiDocumentView.h"
 #include "MDIWindow.h"
-#include "UIActionHandler.h"
+#include "CommandDispatcher.h"
 #include "UIView.h"
 #include "DmPen.h"
 #include "DmLayer.h"
@@ -184,7 +184,7 @@ UITabDrawWidget::UITabDrawWidget(QWidget* parent, const IDocumentManager& docume
 	, m_pBackTabDrawWidget(nullptr)
 	, m_pPenWidget(nullptr)
 	, m_pDrawBackWidget(nullptr)
-	, m_pActionHandler(nullptr)
+	, m_commandDispatcher(nullptr)
 	, m_pBottomWidget(nullptr)
 {
 }
@@ -199,10 +199,10 @@ UITabDrawWidget::~UITabDrawWidget()
 	}
 }
 
-QWidget* UITabDrawWidget::createTabDrawWidget(QMdiArea* drawBackWidget, UIActionHandler* pActionHandler, UIBottomWindow* pBottomWidget)
+QWidget* UITabDrawWidget::createTabDrawWidget(QMdiArea* drawBackWidget, CommandDispatcher* commandDispatcher, UIBottomWindow* pBottomWidget)
 {
  	m_pDrawBackWidget = drawBackWidget;
-	m_pActionHandler = pActionHandler;
+	m_commandDispatcher = commandDispatcher;
 	m_pBottomWidget = pBottomWidget;
 
 	// 底板
@@ -234,7 +234,10 @@ QWidget* UITabDrawWidget::createTabDrawWidget(QMdiArea* drawBackWidget, UIAction
 	newDraw->setIcon(QIcon(":/ribbon/tabbar/new.svg"));
 	newDraw->setIconSize(QSize(13, 13));
 	connect(newDraw, &QToolButton::clicked, this, [this, newDraw]() {
-		m_pActionHandler->activateCommand(QStringLiteral("ext.file.new"), newDraw);
+		if (m_commandDispatcher)
+		{
+			m_commandDispatcher->dispatch(CommandRequest{.commandId = QStringLiteral("ext.file.new"), .sender = newDraw});
+		}
 	});
 
 	// docView绘图区域的当前画笔栏
@@ -571,9 +574,6 @@ MDIWindow* UITabDrawWidget::createMdiWindow()
 		m_eventBus.publish(SelectionChangedEvent{document, view, selection, host});
 	});
     connect(view, SIGNAL(selectedChanged()), ApplicationWindow::getAppWindow(), SLOT(updateLayerTable()));
-	m_pActionHandler->set_view(view);
-	m_pActionHandler->set_document(document);
-	m_pActionHandler->set_selection(selection);
 
 	if (document && document->getCmdManager())
 	{
@@ -1153,10 +1153,6 @@ void UITabDrawWidget::doClose(MDIWindow* w, bool activateNext)
 
 void UITabDrawWidget::setChangeTabDrawArea()
 {
-	GuiDocumentView* view = m_currentMdiWindow->getDocumentView();
-	m_pActionHandler->set_view(view);
-	m_pActionHandler->set_document(m_currentMdiWindow->getDocument());
-	m_pActionHandler->set_selection(m_currentMdiWindow->getSelection());
 	m_pCurrentActivePen->setPen(m_currentMdiWindow->getDocument());
 
 	tabChangeEvent();
@@ -1166,9 +1162,6 @@ void UITabDrawWidget::tabClearEvent()
 {
 	// 底部状态栏置灰
 	m_pBottomWidget->getWidget()->setEnabled(false);
-	m_pActionHandler->set_view(nullptr);
-	m_pActionHandler->set_document(nullptr);
-	m_pActionHandler->set_selection(nullptr);
 	publishActiveDocumentChanged();
 }
 

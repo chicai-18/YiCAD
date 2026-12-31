@@ -50,7 +50,8 @@ class MDIWindow;
 class GuiDocumentView;
 class UIHostUiService;
 
-class UIActionHandler;
+class CommandDispatcher;
+class CommandLineController;
 class UIWindowSize;
 class UIBottomWindow;
 class UITabDrawWidget;
@@ -142,10 +143,6 @@ public:
     /// @brief 获取当前文档
     /// @return 文档指针
     DmDocument* getDocument();
-
-    /// @brief 获取动作处理器
-    /// @return 动作处理器指针
-    UIActionHandler* getActionHandler() const;
 
     /// @brief 获取绘图选项卡控件
     /// @return 选项卡控件指针
@@ -310,7 +307,6 @@ private:
     UICommandWidget*                m_cmdWin = nullptr;                 ///< 命令输入框
     MDIWindow*                      m_pCurrentMdiWin = nullptr;         ///< 当前绘图区域
     QMdiArea*                       m_pDrawingArea = nullptr;           ///< 绘图区域底板
-    UIActionHandler*                m_pActionHandler = nullptr;         ///< 按钮点击事件执行函数类
     UITabDrawWidget*                m_pTabDrawWidget = nullptr;         ///< 图纸选项卡对象
     UIBottomWindow*                 m_pBottomWidget = nullptr;          ///< 底部状态栏对象
 
@@ -346,11 +342,6 @@ private:
     SARibbonComboBox*               m_pViewportTable = nullptr;         ///< 视图下拉框
     QListWidget*                    m_pViewportWidget = nullptr;        ///< 视图下拉列表
 
-    // Ribbon 注册表与装配器：内置类目与扩展都注册到 m_ribbonRegistry，
-    // 由 m_ribbonManager 装配并按上下文重算可用状态。
-    std::unique_ptr<UIRibbonRegistry>               m_ribbonRegistry;
-    std::unique_ptr<UIRibbonManager>                m_ribbonManager;
-
     // 注册进程内扩展的函数，构造时传入，由 registerExtensions() 调用。
     ExtensionRegistrar                              m_extensionRegistrar;
 
@@ -366,8 +357,14 @@ private:
     std::unique_ptr<DraftingSettings>                 m_draftingSettings;
     std::unique_ptr<CoreCommandsScope>                m_coreCommands;
 
-    // 进程内扩展的宿主服务（阶段4）；引用 m_ribbonRegistry 与 m_eventBus，声明在其后以先于它们析构。
-    std::unique_ptr<ApplicationWindowExtensionHost> m_extensionHost;
+    // 全局命令路由器与命令行解释器：引用 m_documentManager，须晚于 ExtensionManager::Shutdown() 析构。
+    std::unique_ptr<CommandDispatcher>                m_commandDispatcher;
+    std::unique_ptr<CommandLineController>            m_commandLineController;
+
+    // Ribbon 注册表、扩展宿主与装配器：引用 m_commandDispatcher 与 m_eventBus，声明在其后以先于它们析构。
+    std::unique_ptr<UIRibbonRegistry>                 m_ribbonRegistry;
+    std::unique_ptr<ApplicationWindowExtensionHost>   m_extensionHost;
+    std::unique_ptr<UIRibbonManager>                  m_ribbonManager;
 
     EventSubscriptionId                             m_selectionChangedSub = kInvalidEventSubscriptionId;
     EventSubscriptionId                             m_activeDocumentChangedSub = kInvalidEventSubscriptionId;

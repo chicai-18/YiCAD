@@ -23,7 +23,7 @@
 #include <QStringListModel>
 #include <QIcon>
 #include "QPalette"
-#include "UIActionHandler.h"
+#include "CommandLineController.h"
 #include "DmVector.h"
 #include "DmDocument.h"
 #include "Commands.h"
@@ -38,7 +38,7 @@ UICommandWidget::UICommandWidget(QWidget* parent, UITabDrawWidget* tabDrawWidget
  	:QWidget(parent)
 	, m_pWidget(parent)
 	, m_pTabDrawWidget(tabDrawWidget)
-	, m_pActionHandler(nullptr)
+	, m_commandLineController(nullptr)
 {
 	this->lower();
 	m_cmdWin = new QWidget(m_pWidget);
@@ -143,12 +143,12 @@ void UICommandWidget::appCmdTempText(const QString text)
 {
 	if (!text.isEmpty())
 	{
-		MDIWindow* mdiWindow = m_pTabDrawWidget->getCurrentMdiWindow();
-		GuiDocumentView* gv = mdiWindow->getDocumentView();
-		const bool hasCommand = gv->hasActiveCommand();
+		MDIWindow* mdiWindow = m_pTabDrawWidget ? m_pTabDrawWidget->getCurrentMdiWindow() : nullptr;
+		GuiDocumentView* gv = mdiWindow ? mdiWindow->getDocumentView() : nullptr;
+		const bool hasCommand = gv && gv->hasActiveCommand();
 
 		// 当前命令：命令总线上的命令
-		const QString commandId = gv->activeCommandId();
+		const QString commandId = gv ? gv->activeCommandId() : QString();
 
 		QString displayText = text;
 		if (!commandId.isEmpty())
@@ -171,15 +171,21 @@ void UICommandWidget::appCmdTempText(const QString text)
 			return;
 		}
 
-		if (!hasCommand)
+		if (!hasCommand && editWidget)
 		{
 			editWidget->show();
 			editWidget->raise();
 		}
 
-		m_editline->clearFocus();
-		m_editline->setPlaceholderText(displayText);
-		m_pEdit->setPlaceholderText(m_editline->text() + ":" + displayText);
+		if (m_editline)
+		{
+			m_editline->clearFocus();
+			m_editline->setPlaceholderText(displayText);
+		}
+		if (m_pEdit)
+		{
+			m_pEdit->setPlaceholderText((m_editline ? m_editline->text() : QString()) + ":" + displayText);
+		}
 		m_cmdInfo = displayText;
 		m_pCmdTempWin->raise();
 		m_pCmdTempWin->show();
@@ -207,9 +213,9 @@ void UICommandWidget::appCmdTempText(const QString text)
 	}
 }
 
-void UICommandWidget::setActionHandler(UIActionHandler* pActionHandler)
+void UICommandWidget::setCommandLineController(CommandLineController* controller)
 {
-	m_pActionHandler = pActionHandler;
+	m_commandLineController = controller;
 }
 
 void UICommandWidget::pressShowTextEdit()
@@ -283,11 +289,11 @@ void UICommandWidget::createTempWin(QLineEdit* e)
 	m_pCmdTempWin->move((m_pCmdTempWin->parentWidget()->width() - m_cmdWin->width()) * 0.5, m_pCmdTempWin->parentWidget()->height() - 58 - NewHeight - 5);
 	m_pCmdTempWin->resize(m_pTempTextEdit->width(), m_pTempTextEdit->height());
 
-	if (m_pActionHandler != nullptr)
+	if (m_commandLineController != nullptr)
 	{
-		bool isAction = false;
-		isAction = m_pActionHandler->command(m_LineText);
-		if (!isAction && !(m_LineText.contains(',') || m_LineText.at(0) == '@'))
+		const CommandLineOutcome outcome = m_commandLineController->submit(m_LineText);
+		if (outcome == CommandLineOutcome::Unknown &&
+			!(m_LineText.contains(QLatin1Char(',')) || m_LineText.startsWith(QLatin1Char('@'))))
 		{
 			appCmdTempText(tr("Unknown command"));
 		}

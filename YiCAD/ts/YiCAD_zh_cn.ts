@@ -2,6 +2,15 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="zh_CN">
 <context>
+    <name>CommandLineController</name>
+    <message>
+        <location filename="../src/application/CommandLineController.cpp" line="90"/>
+        <source>escape</source>
+        <comment>escape, go back from action steps</comment>
+        <translation>取消</translation>
+    </message>
+</context>
+<context>
     <name>CoreCommands</name>
     <message>
         <location filename="../src/application/CoreCommands.cpp" line="177"/>
@@ -443,7 +452,7 @@
         <translation>arch e</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="756"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="762"/>
         <source>command</source>
         <translation>命令</translation>
     </message>
@@ -502,7 +511,7 @@
         <translation>其他</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="647"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="650"/>
         <source>select qss file</source>
         <translation>选择qss文件</translation>
     </message>
@@ -517,22 +526,22 @@
         <translation>正交</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1440"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1448"/>
         <source>on all</source>
         <translation>显示所有图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1444"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1454"/>
         <source>unlock all</source>
         <translation>解锁所有图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1448"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1460"/>
         <source>new layer</source>
         <translation>新增图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1456"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1472"/>
         <source>rename layer</source>
         <translation>重命名图层</translation>
     </message>
@@ -542,7 +551,7 @@
         <translation>文字</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1452"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1466"/>
         <source>copy to layer</source>
         <translation>复制实体到指定图层</translation>
     </message>
@@ -589,29 +598,29 @@
         <translation>保存对以下项目的更改？</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="637"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="640"/>
         <location filename="../src/shell/ApplicationWindowRibbon.cpp" line="44"/>
         <location filename="../src/shell/ApplicationWindowRibbon.cpp" line="47"/>
         <source>File</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1354"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1357"/>
         <source>open</source>
         <translation>打开文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1350"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1351"/>
         <source>new</source>
         <translation>新建文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1362"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1363"/>
         <source>save</source>
         <translation>保存</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1366"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1369"/>
         <source>save as</source>
         <translation>另存为</translation>
     </message>
@@ -631,14 +640,14 @@
         <translation type="vanished">编辑</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1373"/>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1851"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1378"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1881"/>
         <source>Undo</source>
         <translation>撤销</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1380"/>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1861"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1386"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1891"/>
         <source>Redo</source>
         <translation>重做</translation>
     </message>
@@ -1164,7 +1173,7 @@ Please update the graphics driver.</source>
         <translation>显示命令历史</translation>
     </message>
     <message>
-        <location filename="../src/shell/UICommandWidget.cpp" line="292"/>
+        <location filename="../src/shell/UICommandWidget.cpp" line="298"/>
         <source>Unknown command</source>
         <translation>未知命令</translation>
     </message>

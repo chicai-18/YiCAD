@@ -31,7 +31,7 @@
 #include "qevent.h"
 #include "UITabDrawWidget.h"
 
-class UIActionHandler;
+class CommandLineController;
 class QPropertyAnimation;
 
 class UICommandWidget : public QWidget
@@ -57,7 +57,9 @@ public:
 
     void appCmdTempText(const QString text);
 
-    void setActionHandler(UIActionHandler* pActionHandler);
+    /// @brief 注入命令行输入解释器
+    /// @param controller 命令行解释器指针（不拥有）
+    void setCommandLineController(CommandLineController* controller);
 
     void doNothing();
 
@@ -90,7 +92,7 @@ private:
     QString                         m_LineText;
     QString                         m_pLastText;                            ///< 记录上一次输入的值
     QString                         m_cmdInfo;
-    UIActionHandler*                m_pActionHandler = nullptr;
+    CommandLineController*          m_commandLineController = nullptr;
     QWidget*                        editWidget = nullptr;
     QWidget*                        m_pTipWidget = nullptr;
     QString                         m_Coord;

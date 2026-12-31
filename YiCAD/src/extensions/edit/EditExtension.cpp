@@ -19,6 +19,8 @@
 
 #include "EditExtension.h"
 
+#include "CmdManager.h"
+#include "DmDocument.h"
 #include "DmSystem.h"
 #include "EditCommands.h"
 #include "IExtensionContext.h"
@@ -31,6 +33,26 @@ void EditExtension::OnRegister(IExtensionContext& ctx)
     ctx.registerExclusiveCommand(QStringLiteral("ext.edit.copy"), EditCommands::copy(), {});
     ctx.registerExclusiveCommand(QStringLiteral("ext.edit.cut"), EditCommands::cut(), {});
     ctx.registerExclusiveCommand(QStringLiteral("ext.edit.paste"), EditCommands::paste(), {});
-    ctx.registerInstantCommand(QStringLiteral("ext.edit.undo"), EditCommands::undo(), {});
-    ctx.registerInstantCommand(QStringLiteral("ext.edit.redo"), EditCommands::redo(), {});
+    ctx.registerInstantCommand(
+        QStringLiteral("ext.edit.undo"), EditCommands::undo(),
+        {
+            .scope = CommandScope::Document,
+            .canExecute = [](const CommandQueryContext& qctx)
+            {
+                const CmdManager* mgr = qctx.document ? qctx.document->getCmdManager() : nullptr;
+                return mgr && mgr->canUndo();
+            },
+            .recordInHistory = false,
+        });
+    ctx.registerInstantCommand(
+        QStringLiteral("ext.edit.redo"), EditCommands::redo(),
+        {
+            .scope = CommandScope::Document,
+            .canExecute = [](const CommandQueryContext& qctx)
+            {
+                const CmdManager* mgr = qctx.document ? qctx.document->getCmdManager() : nullptr;
+                return mgr && mgr->canRedo();
+            },
+            .recordInHistory = false,
+        });
 }

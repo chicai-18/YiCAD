@@ -135,23 +135,17 @@ void BlockExtension::OnRegister(IExtensionContext& ctx)
                                  {.description = text(QT_TRANSLATE_NOOP("BlockExtension", "Create Block"))});
     ctx.registerExclusiveCommand(
         QStringLiteral("ext.block.insert"),
-        [](const CommandContext& c) -> std::unique_ptr<IExclusiveCommand>
-        {
-            // 原 ActionBlockInsertPrepare 是排他的（isExclusive）：连同块编辑模式一起结束全部命令，
-            // 被否决（在块编辑的保存提示里取消）时不启动。交互命令本身只替换当前命令
-            if (c.host && !c.host->prepareInstantCommand(InstantInterrupt::EndAll))
-            {
-                return nullptr;
-            }
-            return std::make_unique<BlockInsertCommand>();
-        },
+        exclusiveCommandFactory<BlockInsertCommand>(),
         {.description = text(QT_TRANSLATE_NOOP("BlockExtension", "Insert the active block")),
          .commandOptionsFactory = [](QWidget* parent, IExclusiveCommand* command, bool update) -> QWidget*
          {
              auto* options = new UIInsertOptions(parent);
              options->setCommand(command, update);
              return options;
-         }});
+         },
+         // 原 ActionBlockInsertPrepare 是排他的（isExclusive）：连同块编辑模式一起结束全部命令，
+         // 被否决（在块编辑的保存提示里取消）时不启动
+         .exclusiveInterrupt = ExclusiveInterrupt::EndAll});
     ctx.registerExclusiveCommand(QStringLiteral("ext.block.edit"), &BlocksEditCommand::create,
                                  {.description = text(QT_TRANSLATE_NOOP("BlockExtension", "Edit Block"))});
     ctx.registerExclusiveCommand(QStringLiteral("ext.block.define_attributes"),

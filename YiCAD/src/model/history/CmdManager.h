@@ -71,6 +71,14 @@ public:
     /// @return 撤销栈中的命令数量
     size_t getUndoCount() const { return m_undoCmds.size(); }
 
+    /// @brief 是否存在可撤销的命令
+    /// @return 撤销栈非空时返回 true
+    bool canUndo() const { return !m_undoCmds.empty(); }
+
+    /// @brief 是否存在可重做的命令
+    /// @return 重做栈非空时返回 true
+    bool canRedo() const { return !m_redoCmds.empty(); }
+
     /// @brief 获取撤销栈中指定索引位置的命令
     /// @param index 索引位置
     /// @return 命令指针，索引越界返回 nullptr

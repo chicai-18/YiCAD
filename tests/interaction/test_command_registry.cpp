@@ -25,7 +25,6 @@
 #include "EntityTable.h"
 #include "ICommandHost.h"
 #include "SelectionSet.h"
-#include "UIActionHandler.h"
 #include "support/CommandExtensions.h"
 #include "support/FakeDocumentManager.h"
 #include "support/FakeDocumentView.h"

@@ -28,6 +28,7 @@
 #include "SAWindowButtonGroup.h"
 
 class AppEventBus;
+class CommandDispatcher;
 class DraftingSettings;
 class QToolButton;
 class QPushButton;
@@ -35,7 +36,6 @@ class MDIWindow;
 class DmDocument;
 class GuiDocumentView;
 class IDocumentManager;
-class UIActionHandler;
 class UIBottomWindow;
 class UICurrentActivePen;
 
@@ -70,7 +70,7 @@ public:
 
 public:
 	/// @brief 创建图纸选项卡
-	QWidget* createTabDrawWidget(QMdiArea* drawBackWidget, UIActionHandler* pActionHandler, UIBottomWindow* pBottomWidget);
+	QWidget* createTabDrawWidget(QMdiArea* drawBackWidget, CommandDispatcher* commandDispatcher, UIBottomWindow* pBottomWidget);
 
 	/// @brief 根据主窗口和Ribbon实际尺寸重排图纸选项卡、当前画笔栏和绘图区域
 	void layoutWidgets(int contentTop, int windowWidth, int windowHeight, int bottomHeight);
@@ -204,7 +204,7 @@ private:
 	QWidget*									m_pPenWidget = nullptr;				///< 当前画笔栏底板
 
 	QMdiArea*									m_pDrawBackWidget = nullptr;		///< 绘图选项卡背板
-	UIActionHandler*							m_pActionHandler = nullptr;			///< 槽实现类
+	CommandDispatcher*							m_commandDispatcher = nullptr;		///< 全局命令路由器
 	UIBottomWindow*								m_pBottomWidget = nullptr;			///< 底部状态栏
 
 	UICurrentActivePen*							m_pCurrentActivePen = nullptr;		///< 当前文档激活的画笔

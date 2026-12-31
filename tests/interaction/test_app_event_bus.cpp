@@ -4,7 +4,7 @@
 /// 覆盖：4 种事件的订阅/发布/字段传递/退订、回调重入安全（退订自身、退订后续、
 /// 新增订阅）、IExtensionContext 订阅并在 ExtensionManager::Shutdown() 后自动退订、
 /// 宿主无总线时的安全降级，以及 TextExtension / BlockExtension 迁移到事件总线后的
-/// 端到端行为（含 ext.block.insert 经 CommandContext::host 触发 EndAll 否决）。
+/// 端到端行为（含 ext.block.insert 经声明式 ExclusiveInterrupt::EndAll 触发否决）。
 
 #include <gtest/gtest.h>
 
@@ -18,6 +18,7 @@
 #include "BlockEditTool.h"
 #include "BlockExtension.h"
 #include "BlockInsertCommand.h"
+#include "CommandDispatcher.h"
 #include "CommandRegistry.h"
 #include "DmBlock.h"
 #include "DmBlockTable.h"
@@ -365,28 +366,34 @@ TEST_F(AppEventExtensionFixture, 块扩展经事件总线同步块编辑重入�
     EXPECT_EQ(bus.editMode(), nullptr);
 }
 
-TEST_F(AppEventExtensionFixture, 插入块经命令宿主触发EndAll否决检查)
+TEST_F(AppEventExtensionFixture, 插入块经声明式EndAll触发否决检查)
 {
+    EXPECT_EQ(CommandRegistry::instance().exclusiveInterrupt(QStringLiteral("ext.block.insert")),
+              ExclusiveInterrupt::EndAll);
+
     auto mode = std::make_unique<StubEditMode>();
     StubEditMode* rawMode = mode.get();
     rawMode->allowEnd = false;
     bus.enterEditMode(std::move(mode));
     ASSERT_EQ(bus.editMode(), rawMode);
 
-    CommandContext ctx{&doc, &view, &selection};
-    ctx.host = &host;
+    CommandDispatcher dispatcher;
+    CommandRequest request;
+    request.commandId = QStringLiteral("ext.block.insert");
+    request.targetHost = &host;
 
-    // 否决时：工厂返回空，编辑模式保留
-    EXPECT_EQ(CommandRegistry::instance().createCommand(QStringLiteral("ext.block.insert"), ctx), nullptr);
+    // 否决时：返回 BlockedByInterrupt，编辑模式保留且未启动插入块命令
+    EXPECT_EQ(dispatcher.dispatch(request), DispatchStatus::BlockedByInterrupt);
     EXPECT_EQ(rawMode->endRequests, 1);
     EXPECT_EQ(bus.editMode(), rawMode);
     EXPECT_FALSE(rawMode->exited);
+    EXPECT_FALSE(bus.hasActiveCommand());
 
-    // 同意时：退出编辑模式并返回 BlockInsertCommand
+    // 同意时：退出编辑模式并启动 BlockInsertCommand
     rawMode->allowEnd = true;
-    std::unique_ptr<IExclusiveCommand> cmd =
-        CommandRegistry::instance().createCommand(QStringLiteral("ext.block.insert"), ctx);
+    EXPECT_EQ(dispatcher.dispatch(request), DispatchStatus::Started);
     EXPECT_EQ(rawMode->endRequests, 2);
     EXPECT_EQ(bus.editMode(), nullptr);
-    EXPECT_NE(dynamic_cast<BlockInsertCommand*>(cmd.get()), nullptr);
+    EXPECT_EQ(bus.activeCommandId(), QStringLiteral("ext.block.insert"));
+    EXPECT_NE(dynamic_cast<BlockInsertCommand*>(bus.activeCommand()), nullptr);
 }

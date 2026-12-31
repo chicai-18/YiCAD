@@ -97,7 +97,10 @@ void FileExtension::OnRegister(IExtensionContext& ctx)
                     run(*documents);
                 }
             },
-            {.description = text, .instantInterrupt = InstantInterrupt::EndAll});
+            {.description = text,
+             .instantInterrupt = InstantInterrupt::EndAll,
+             .scope = command.needsDocument ? CommandScope::Document : CommandScope::Application,
+             .recordInHistory = false});
         ctx.ribbon().addAction({
             .panelId = command.panelId,
             .text = text,
