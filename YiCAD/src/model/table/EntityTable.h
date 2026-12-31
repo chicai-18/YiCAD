@@ -110,9 +110,6 @@ private:
     /// @param crossing true 时与矩形边界相交也算命中
     std::vector<DmEntity*> entitiesInRect(const DmVector& corner1, const DmVector& corner2,
         bool crossing, const std::list<DM::EntityType>& types);
-    friend class EntityTableAddCmd;
-    friend class EntityTableRemoveCmd;
-    friend class EntityTableModifyCmd;
 protected:
     DmEntityContainer m_entContainer;           ///< 用于渲染的实体容器（对实体没有控制权）
     std::unordered_map<DmId, DmEntity*> m_entMap;    ///< 所有实体字典（含已删除）

@@ -16,7 +16,6 @@
 
 #include <QTemporaryDir>
 
-#include "CmdManager.h"
 #include "DmBlock.h"
 #include "DmBlockTable.h"
 #include "DmChangeSet.h"
@@ -25,7 +24,6 @@
 #include "DmLayer.h"
 #include "DmLayerTable.h"
 #include "DmLine.h"
-#include "DocumentCmd.h"
 #include "EntityTable.h"
 #include "FilterOcdIO.h"
 #include "Transaction.h"
@@ -37,10 +35,12 @@ struct ChangeRecorder : DmDocumentListener
 {
     std::vector<DmChangeSet> changes;
     std::vector<char> order;  ///< 'c' 为 entitiesChanged，'m' 为 documentModified
+    int historyChangedCount = 0;
 
     void documentModified() override { order.push_back('m'); }
     void redrawRequested() override {}
     void paintContainerChanged(DmEntityContainer*) override {}
+    void historyChanged() override { ++historyChangedCount; }
     void entitiesChanged(const DmChangeSet& c) override
     {
         changes.push_back(c);
@@ -171,13 +171,45 @@ TEST_F(ChangeSetFixture, 修改与删除经事务登记修改递增修订号)
 
 TEST_F(ChangeSetFixture, 回滚交出被撤回的实体)
 {
-    DmLine* line = makeLine(0.0);
-    Transaction t("Add", &doc);
-    t.start();
-    doc.getEntityTable()->add(line);
-    t.rollback();
-    EXPECT_TRUE(contains(recorder.touched(), line));
-    EXPECT_TRUE(line->isErased());
+    // 1. 新建实体在同一事务内回滚：按规则 A 永久销毁，只给地址，entities 不留悬空指针
+    DmLine* added = makeLine(0.0);
+    const void* addedAddr = added;
+    {
+        Transaction t("Add", &doc);
+        t.start();
+        doc.getEntityTable()->add(added);
+        t.rollback();
+    }
+    EXPECT_EQ(doc.getEntityTable()->count(), 0);
+    EXPECT_FALSE(contains(recorder.touched(), added));
+    bool foundDestroyed = false;
+    for (const DmChangeSet& cs : recorder.changes)
+    {
+        if (std::find(cs.destroyedEntities.begin(), cs.destroyedEntities.end(), addedAddr) != cs.destroyedEntities.end())
+        {
+            foundDestroyed = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(foundDestroyed);
+
+    // 2. 对已有实体执行删除/修改后回滚：实体存活并还原状态，且登记到 touched()
+    DmLine* existing = makeLine(1.0);
+    ASSERT_TRUE(doc.getEntityTable()->add_direct(existing));
+    doc.flushChanges();
+    recorder.changes.clear();
+    {
+        Transaction t("ModifyAndRemove", &doc);
+        t.start();
+        doc.getEntityTable()->startModify(existing);
+        existing->move(DmVector(5.0, 0.0));
+        doc.getEntityTable()->remove(existing);
+        t.rollback();
+    }
+    EXPECT_EQ(doc.getEntityTable()->count(), 1);
+    EXPECT_FALSE(existing->isErased());
+    EXPECT_DOUBLE_EQ(existing->getStartpoint().x, 0.0);
+    EXPECT_TRUE(contains(recorder.touched(), existing));
 }
 
 TEST_F(ChangeSetFixture, 释放的实体只给地址且作废之前的登记)
@@ -282,13 +314,13 @@ TEST_F(ChangeSetFixture, 文档变量的修改登记)
 
 TEST_F(ChangeSetFixture, 经命令修改文档变量时提交撤销重做都登记)
 {
-    // 线型管理器改 LTSCALE 走 ModifyDocVariablesCmd（可撤销）；它直接改变量字典，要自己登记
+    // 线型管理器改 LTSCALE 走 modifyVariablesTransactional（可撤销）
     {
         Transaction t("LTSCALE", &doc);
         t.start();
         QHash<QString, DmVariable> variables;
         variables.insert(QStringLiteral("$LTSCALE"), DmVariable(2.0, 40));
-        doc.getCmdManager()->addAndExecuteCmd(new ModifyDocVariablesCmd(&doc, variables));
+        doc.modifyVariablesTransactional(variables);
         t.commit();
     }
     ASSERT_FALSE(recorder.changes.empty());
@@ -305,4 +337,39 @@ TEST_F(ChangeSetFixture, 经命令修改文档变量时提交撤销重做都登�
     doc.redo();
     ASSERT_FALSE(recorder.changes.empty());
     EXPECT_TRUE(recorder.changes.back().variablesChanged);
+}
+
+TEST_F(ChangeSetFixture, 事务修改当前画笔登记activePenChanged并通知historyChanged)
+{
+    const DmPen originPen = doc.getActivePen();
+    const DmPen newPen(DmColor(255, 0, 0), DM::Width05, doc.getLineTypeTable()->getLineTypeContinuous());
+    recorder.changes.clear();
+    recorder.historyChangedCount = 0;
+
+    {
+        Transaction t("ActivePen", &doc);
+        t.start();
+        doc.setActivePenTransactional(newPen);
+        t.commit();
+    }
+    ASSERT_FALSE(recorder.changes.empty());
+    EXPECT_TRUE(recorder.changes.back().activePenChanged);
+    EXPECT_GT(recorder.historyChangedCount, 0);
+    EXPECT_EQ(doc.getActivePen().getColor().red(), 255);
+
+    recorder.changes.clear();
+    recorder.historyChangedCount = 0;
+    doc.undo();
+    ASSERT_FALSE(recorder.changes.empty());
+    EXPECT_TRUE(recorder.changes.back().activePenChanged);
+    EXPECT_GT(recorder.historyChangedCount, 0);
+    EXPECT_EQ(doc.getActivePen().getColor(), originPen.getColor());
+
+    recorder.changes.clear();
+    recorder.historyChangedCount = 0;
+    doc.redo();
+    ASSERT_FALSE(recorder.changes.empty());
+    EXPECT_TRUE(recorder.changes.back().activePenChanged);
+    EXPECT_GT(recorder.historyChangedCount, 0);
+    EXPECT_EQ(doc.getActivePen().getColor().red(), 255);
 }

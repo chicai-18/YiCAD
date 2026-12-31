@@ -25,7 +25,6 @@
 #include <QFile>
 #include <QTemporaryDir>
 
-#include "CmdManager.h"
 #include "DmDocument.h"
 #include "DmEntity.h"
 #include "DmLayer.h"
@@ -179,7 +178,7 @@ TEST(DxfEncodingTest, 打开DXF不写入撤销栈且失败时回滚原状)
 
     DmDocument document;
     ASSERT_TRUE(runtime.readFile(document, source));
-    EXPECT_EQ(document.getCmdManager()->getUndoCount(), 0u);
+    EXPECT_EQ(document.undoManager().undoCount(), 0u);
     EXPECT_FALSE(document.isModified());
     expectChineseContent(document);
 
@@ -196,7 +195,7 @@ TEST(DxfEncodingTest, 打开DXF不写入撤销栈且失败时回滚原状)
     EXPECT_FALSE(runtime.readFile(failedDoc, broken));
     EXPECT_EQ(failedDoc.getEntityTable()->count(), 0);
     EXPECT_EQ(failedDoc.getLayerTable()->find(QStringLiteral("TEMP_ROLLBACK_LAYER")), nullptr);
-    EXPECT_EQ(failedDoc.getCmdManager()->getUndoCount(), 0u);
+    EXPECT_EQ(failedDoc.undoManager().undoCount(), 0u);
 }
 
 TEST(DxfEncodingTest, 导出再导入保持中文)

@@ -7,16 +7,14 @@
 /// 掉出（删除后撤销回来是未选中）、被撤销修改的实体留下、实体释放后不留悬空记录、进出块编辑清空。
 /// 修改后发 changed() 而不通知文档，见 test_document_listener.cpp。
 ///
-/// 实体用 EntityTable::add_direct 放进表；删除、修改的用例走事务与撤销（先开事务再改实体在
-/// 默认构造的 DmDocument 上可以运行，见 test_modify_commands 的粘贴用例），块编辑直接执行
-/// BlockEditEnterCmd/BlockEditExitCmd（同 test_document_listener）。
+/// 实体用 EntityTable::add_direct 放进表；删除、修改的用例走事务与撤销，块编辑走
+/// DmDocument::beginBlockEdit/discardBlockEdit。
 
 #include <gtest/gtest.h>
 
 #include <memory>
 #include <vector>
 
-#include "BlockEditCmd.h"
 #include "DmBlock.h"
 #include "DmBlockTable.h"
 #include "DmDocument.h"
@@ -206,12 +204,12 @@ TEST_F(SelectionSetFixture, 进出块编辑时清空)
     selection.add(line);
     DmBlockData data;
     data.name = QStringLiteral("B");
-    doc.getBlockTable()->add_direct(new DmBlock(&doc, data));
+    auto* block = new DmBlock(&doc, data);
+    doc.getBlockTable()->add_direct(block);
     int changed = 0;
     QObject::connect(&selection, &SelectionSet::changed, [&changed]() { ++changed; });
 
-    BlockEditEnterCmd enter(&doc, QStringLiteral("B"));
-    enter.execute();
+    ASSERT_TRUE(doc.beginBlockEdit(block));
     EXPECT_TRUE(selection.isEmpty());
     EXPECT_EQ(changed, 1);
 
@@ -220,8 +218,7 @@ TEST_F(SelectionSetFixture, 进出块编辑时清空)
     selection.add(inner);
     EXPECT_EQ(selection.entities(), std::vector<DmEntity*>{inner});
 
-    BlockEditExitCmd exit(&doc, QStringLiteral("B"), false);
-    exit.execute();
+    ASSERT_TRUE(doc.discardBlockEdit());
     EXPECT_TRUE(selection.isEmpty());
     EXPECT_FALSE(selection.contains(line));
     EXPECT_EQ(changed, 3);

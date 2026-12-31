@@ -23,7 +23,9 @@
 /// @brief CAD 对象基类实现：ID管理、删除标记、流式持久化
 
 #include "DmObject.h"
+#include "DmDocument.h"
 #include "DmMemento.h"
+#include "DmUndoManager.h"
 #include "TableBase.h"
 #include <cassert>
 #include <sstream>
@@ -135,6 +137,18 @@ void DmObject::setId(DmId id)
 void DmObject::setErased(bool erased)
 {
     m_bIsErased = erased;
+}
+
+void DmObject::bumpRevision()
+{
+    ++m_revision;
+    if (m_pDocument)
+    {
+        if (const DmUndoManager* undoMgr = m_pDocument->undoManagerPtr())
+        {
+            undoMgr->verifyObjectRecorded(this);
+        }
+    }
 }
 
 void DmObject::saveStream(OutputStream& wrt) const

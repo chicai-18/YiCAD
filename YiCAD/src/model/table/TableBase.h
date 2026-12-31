@@ -28,7 +28,6 @@
 #include <unordered_map>
 #include "DmId.h"
 #include "DmObject.h"
-#include "Cmd.h"
 
 class DmBlock;
 class DmDocument;
@@ -61,7 +60,7 @@ public:
         return m_pDoc;
     }
 
-    /// @brief 过渡期兼容入口：声明即将修改对象（阶段 3 委托 DmUndoManager::recordModify）
+    /// @brief 声明即将修改对象（委托给 DmUndoManager::recordModify）
     virtual void startModify(DmObject* obj) = 0;
 
     // ---- 供 Undo/Redo 引擎底层调用的原子表操作（均不产生新 Undo 记录）----
@@ -91,9 +90,6 @@ public:
 protected:
     DmDocument* m_pDoc = nullptr; ///< 关联的文档指针
 };
-
-/// @brief 过渡兼容别名（阶段 3 清理完毕后移除）
-using ITable = IDmObjectTable;
 
 /// @brief 元素是否已删除谓词
 template<typename T>

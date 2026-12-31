@@ -229,9 +229,9 @@ TEST_F(PluginEntityTest, 插件命令在事务里建管道可撤销)
     EXPECT_NEAR(pipe->getMin().x, -16.0, 1e-9);
     EXPECT_NEAR(pipe->getMax().y, 76.0, 1e-9);
 
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_TRUE(customEntities(doc).empty());
-    doc.getCmdManager()->redo();
+    doc.redo();
     EXPECT_EQ(customEntities(doc).size(), 1u);
 }
 
@@ -328,7 +328,7 @@ TEST_F(PluginEntityTest, 插件命令在事务里改数据可撤销)
     EXPECT_DOUBLE_EQ(decodePipe(pipe->data()).diameter, 20.0);
     // 管径 20：外扩 max(2.6×10, "DN20" 4 字 × 8) = 32
     EXPECT_NEAR(pipe->getMin().x, -32.0, 1e-9) << "包围框随数据重算";
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_DOUBLE_EQ(decodePipe(pipe->data()).diameter, 10.0) << "撤销换回原来的字节";
 }
 

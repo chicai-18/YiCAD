@@ -27,6 +27,8 @@
 #include "DmUndoManager.h"
 #include "TableBase.h"
 
+class DmDocument;
+
 /// @brief RAII 对象写守卫：构造自动记录修改前快照，析构自动同步对象与空间索引
 template <typename T>
 class DmWriteGuard
@@ -76,7 +78,7 @@ private:
     T* m_obj = nullptr;
 };
 
-/// @brief RAII 嵌套事务守卫（阶段 3 将接入 DmDocument 并取代旧 Transaction/TransactionGroup）
+/// @brief RAII 嵌套事务守卫（取代旧 Transaction/TransactionGroup）
 class DmTransaction
 {
 public:
@@ -85,6 +87,12 @@ public:
     /// @param manager 所属 Undo 管理器
     /// @param autoStart 是否立即开启事务
     DmTransaction(std::string name, DmUndoManager* manager, bool autoStart = false);
+
+    /// @brief 构造事务守卫（绑定文档）
+    /// @param name 事务名称
+    /// @param doc 所属文档
+    /// @param autoStart 是否立即开启事务
+    DmTransaction(std::string name, DmDocument* doc, bool autoStart = false);
 
     DmTransaction() = delete;
     DmTransaction(const DmTransaction&) = delete;
@@ -127,7 +135,10 @@ private:
 
     std::string m_name;
     DmUndoManager* m_manager = nullptr;
+    DmDocument* m_doc = nullptr;
     State m_state = State::Invalid;
 };
+
+using Transaction = DmTransaction;
 
 #endif // DMTRANSACTION_H

@@ -31,6 +31,7 @@
 
 #include <algorithm>
 
+#include "DmBlock.h"
 #include "DmBlockTable.h"
 #include "Debug.h"
 #include "GuiPreviewWidget.h"

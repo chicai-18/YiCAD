@@ -19,6 +19,7 @@
 /// @brief 标注样式管理器对话框实现
 
 #include "UIDlgDimensionStyleMgr.h"
+#include "DmEntityContainer.h"
 
 #include <QPushButton>
 #include <QCloseEvent>

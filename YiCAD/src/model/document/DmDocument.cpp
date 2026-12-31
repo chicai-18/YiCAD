@@ -32,6 +32,7 @@
 #include <unordered_map>
 
 #include "DmDocumentListener.h"
+#include "DmDependencyPropagator.h"
 #include "Debug.h"
 #include "Math2d.h"
 #include "DmUnits.h"
@@ -70,9 +71,11 @@ DmFileResult runFilter(Call&& call)
 /// @details 读盘期间不逐个登记变更，结束时（成功与否）记为全部重建并交给监听者
 DmFileResult importInto(DmDocument& document, FilterInterface& filter, const QString& file)
 {
+    document.undoManager().beginBulk();
     document.changeTracker().beginBulk();
     const DmFileResult result = runFilter([&]() { return filter.fileImport(document, file); });
     document.changeTracker().endBulk();
+    document.undoManager().endBulk();
     if (result.ok())
     {
         document.markSaved();
@@ -96,6 +99,50 @@ DmDocument::DmDocument()
     m_formatType = DOCDEFAULTFORMAT;
 
     // ****** 初始化 *******
+    // 先创建 Undo 引擎，确保表初始化期间 bumpRevision() 判空与访问安全
+    DmUndoCallbacks callbacks;
+    callbacks.swapActivePen = [this](DmPen& pen)
+    {
+        std::swap(m_activePen, pen);
+        m_changeTracker.touchActivePen();
+    };
+    callbacks.swapVariables = [this](std::vector<VariableSwapEntry>& entries)
+    {
+        auto& dict = m_variableDict.getVariableDict();
+        for (VariableSwapEntry& entry : entries)
+        {
+            const auto it = dict.find(entry.key);
+            std::optional<DmVariable> previous;
+            if (it != dict.end())
+            {
+                previous = it.value();
+            }
+            if (entry.swappedValue.has_value())
+            {
+                dict.insert(entry.key, *entry.swappedValue);
+            }
+            else if (it != dict.end())
+            {
+                dict.erase(it);
+            }
+            entry.swappedValue = std::move(previous);
+        }
+        m_changeTracker.touchVariables();
+    };
+    callbacks.propagateDependencies = [this](DmDependencyDirty dirty)
+    {
+        DmDependencyPropagator::propagate(*this, std::move(dirty));
+    };
+    callbacks.flushChanges = [this]()
+    {
+        flushChanges();
+    };
+    callbacks.historyChanged = [this]()
+    {
+        notifyHistoryChanged();
+    };
+    m_undoManager = std::make_unique<DmUndoManager>(std::move(callbacks));
+
     // 线型表
     m_LineTypeTable = new DmLineTypeTable();
     m_LineTypeTable->setDocument(this);
@@ -116,23 +163,13 @@ DmDocument::DmDocument()
     // 实体表
     m_entityTable = new EntityTable();
     m_entityTable->setDocument(this);
-    // 命令管理器
-    m_cmdManager = new CmdManager();
-    m_cmdManager->setDocument(this);
-
-    m_savedUndoCount = 0;
-
-    //QObject::connect(&m_cmdManager, SIGNAL(signalCmdCommitted(bool , const std::string& , bool , const std::string&)), )
 }
 
 DmDocument::~DmDocument()
 {
-    // 释放顺序很重要，因为存在依赖关系
-    if (m_cmdManager)
-    {
-        delete m_cmdManager;
-        m_cmdManager = nullptr;
-    }
+    // 释放顺序很重要，因为存在依赖关系：先释放 Undo 引擎与 Memento，再按依赖序销毁各表
+    m_undoManager.reset();
+    m_editBlocks.clear();
     if (m_entityTable)
     {
         delete m_entityTable;
@@ -208,7 +245,11 @@ void DmDocument::specifyPenModified()
 
 void DmDocument::initDoc()
 {
-    m_savedUndoCount = 0;
+    m_editBlocks.clear();
+    if (m_undoManager)
+    {
+        m_undoManager->resetWithoutDestroy();
+    }
 }
 
 DmFileResult DmDocument::readFile(const QString& file)
@@ -242,7 +283,10 @@ DmFileResult DmDocument::writeFile(const QString& file, const QString& formatTyp
 
 void DmDocument::markSaved()
 {
-    m_savedUndoCount = m_cmdManager->getUndoCount();
+    if (m_undoManager)
+    {
+        m_undoManager->markSaved();
+    }
 }
 
 QString DmDocument::getFilename() const
@@ -315,6 +359,27 @@ void DmDocument::requestRedraw()
     }
 }
 
+void DmDocument::notifyHistoryChanged()
+{
+    const auto listeners = m_listeners;
+    for (DmDocumentListener* listener : listeners)
+    {
+        listener->historyChanged();
+    }
+}
+
+void DmDocument::notifyActiveSpaceChanged()
+{
+    DmBlock* currentBlock = activeEditBlock();
+    DmEntityContainer* container = activeSpace()->getEntityContainer();
+    const auto listeners = m_listeners;
+    for (DmDocumentListener* listener : listeners)
+    {
+        listener->paintContainerChanged(container);
+        listener->activeSpaceChanged(currentBlock);
+    }
+}
+
 DmPen DmDocument::getActivePen() const
 {
     return m_activePen;
@@ -325,24 +390,144 @@ void DmDocument::setActivePen(DmPen pen)
     m_activePen = pen;
 }
 
+void DmDocument::setActivePenTransactional(DmPen pen)
+{
+    if (m_undoManager)
+    {
+        m_undoManager->recordActivePen(std::move(pen));
+    }
+    else
+    {
+        m_activePen = std::move(pen);
+        m_changeTracker.touchActivePen();
+    }
+}
+
+void DmDocument::modifyVariablesTransactional(const QHash<QString, DmVariable>& variables)
+{
+    if (!m_undoManager || variables.isEmpty())
+    {
+        return;
+    }
+    std::vector<VariableSwapEntry> entries;
+    entries.reserve(static_cast<std::size_t>(variables.size()));
+    for (auto it = variables.cbegin(); it != variables.cend(); ++it)
+    {
+        VariableSwapEntry entry;
+        entry.key = it.key();
+        entry.swappedValue = it.value();
+        entries.push_back(std::move(entry));
+    }
+    m_undoManager->recordVariables(std::move(entries));
+}
+
 DmObject* DmDocument::findObject(const DmId& id)
 {
     return m_idManager.getEntity(id);
 }
 
+bool DmDocument::beginBlockEdit(DmBlock* block)
+{
+    if (!block || block->isErased() || !m_undoManager || m_undoManager->hasActiveTransaction())
+    {
+        return false;
+    }
+    if (std::find(m_editBlocks.begin(), m_editBlocks.end(), block) != m_editBlocks.end())
+    {
+        return false;
+    }
+
+    m_editBlocks.push_back(block);
+    // 先切换空间并通知监听者，确保随后 beginScope 触发 historyChanged 时监听者已看到新空间
+    notifyActiveSpaceChanged();
+    if (!m_undoManager->beginScope("Edit Block: " + block->getName().toStdString(), block->getId()))
+    {
+        m_editBlocks.pop_back();
+        notifyActiveSpaceChanged();
+        return false;
+    }
+    regenerate();
+    return true;
+}
+
+bool DmDocument::commitBlockEdit()
+{
+    if (m_editBlocks.empty() || !m_undoManager || !m_undoManager->inChildScope()
+        || m_undoManager->hasActiveTransaction())
+    {
+        return false;
+    }
+
+    DmBlock* edited = m_editBlocks.back();
+    m_editBlocks.pop_back();
+    if (!m_undoManager->commitScope())
+    {
+        m_editBlocks.push_back(edited);
+        return false;
+    }
+    // 先切回父空间通知监听者（SelectionSet 仅清空发一次 changed），再 regenerate()
+    notifyActiveSpaceChanged();
+    regenerate();
+    return true;
+}
+
+bool DmDocument::discardBlockEdit()
+{
+    if (m_editBlocks.empty() || !m_undoManager || !m_undoManager->inChildScope()
+        || m_undoManager->hasActiveTransaction())
+    {
+        return false;
+    }
+
+    DmBlock* edited = m_editBlocks.back();
+    m_editBlocks.pop_back();
+    if (!m_undoManager->discardScope())
+    {
+        m_editBlocks.push_back(edited);
+        return false;
+    }
+    notifyActiveSpaceChanged();
+    regenerate();
+    return true;
+}
+
+bool DmDocument::checkpointBlockEdit()
+{
+    if (m_editBlocks.empty() || !m_undoManager || !m_undoManager->inChildScope()
+        || m_undoManager->hasActiveTransaction())
+    {
+        return false;
+    }
+    if (!m_undoManager->checkpointScope())
+    {
+        return false;
+    }
+    regenerate();
+    return true;
+}
+
+DmBlock* DmDocument::activeEditBlock() const
+{
+    return m_editBlocks.empty() ? nullptr : m_editBlocks.back();
+}
+
+bool DmDocument::hasActiveEditSessionChanges() const
+{
+    return m_undoManager && m_undoManager->inChildScope() && m_undoManager->hasActiveScopeChanges();
+}
+
 void DmDocument::setEditBlock(DmBlock* block)
 {
-    DmBlock* prev = m_editingBlock;
-    m_editingBlock = block;
-    if (prev != block)
+    if (activeEditBlock() == block)
     {
-        DmEntityContainer* container = block ? block->getEntityTable().getEntityContainer()
-                                             : m_entityTable->getEntityContainer();
-        for (DmDocumentListener* listener : m_listeners)
-        {
-            listener->paintContainerChanged(container);
-        }
+        return;
     }
+    m_editBlocks.clear();
+    if (block)
+    {
+        m_editBlocks.push_back(block);
+    }
+    notifyActiveSpaceChanged();
 }
 
 void DmDocument::clearVariables()
@@ -501,50 +686,71 @@ int DmDocument::getAnglePrecision()
 
 bool DmDocument::isModified() const
 {
-    return m_cmdManager->getUndoCount() != m_savedUndoCount;
+    return m_undoManager && m_undoManager->isModified();
 }
 
-void DmDocument::redo() {
-    m_cmdManager->redo();
-    regenerate();
+bool DmDocument::canUndo() const
+{
+    return m_undoManager && m_undoManager->canUndo();
 }
 
-void DmDocument::undo() {
-    m_cmdManager->undo();
-    regenerate();
+bool DmDocument::canRedo() const
+{
+    return m_undoManager && m_undoManager->canRedo();
 }
 
-void DmDocument::getCmdData(bool &hasUndo, std::string &undoName, bool &hasRedo, std::string &redoName) {
-    m_cmdManager->getCmdData(hasUndo, undoName, hasRedo, redoName);
-}
-
-void DmDocument::regenerate() {
-    if (m_editingBlock)
+void DmDocument::redo()
+{
+    if (m_undoManager && m_undoManager->redo())
     {
-        m_editingBlock->getEntityTable().updateContainer();
+        regenerate();
+    }
+}
+
+void DmDocument::undo()
+{
+    if (m_undoManager && m_undoManager->undo())
+    {
+        regenerate();
+    }
+}
+
+void DmDocument::getCmdData(bool& hasUndo, std::string& undoName, bool& hasRedo, std::string& redoName) const
+{
+    if (m_undoManager)
+    {
+        m_undoManager->getCmdData(hasUndo, undoName, hasRedo, redoName);
     }
     else
     {
-        m_entityTable->updateContainer();
+        hasUndo = false;
+        undoName.clear();
+        hasRedo = false;
+        redoName.clear();
     }
+}
+
+void DmDocument::regenerate()
+{
+    activeSpace()->updateContainer();
     notifyDocumentModified();
     requestRedraw();
 }
 
 EntityTable* DmDocument::activeSpace()
 {
-    if (m_editingBlock)
+    if (DmBlock* block = activeEditBlock())
     {
-        return &m_editingBlock->getEntityTable();
+        return &block->getEntityTable();
     }
     return m_entityTable;
 }
 
 const EntityTable* DmDocument::activeSpace() const
 {
-    if (m_editingBlock)
+    if (const DmBlock* block = activeEditBlock())
     {
-        return &m_editingBlock->getEntityTable();
+        return &block->getEntityTable();
     }
     return m_entityTable;
 }

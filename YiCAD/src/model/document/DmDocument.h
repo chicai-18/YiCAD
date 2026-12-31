@@ -25,6 +25,8 @@
 #ifndef DMDOCUMENT_H
 #define DMDOCUMENT_H
 
+#include <cstddef>
+#include <memory>
 #include <vector>
 
 #include <QString>
@@ -40,7 +42,7 @@
 #include "DmDimensionStyleTable.h"
 
 #include "DmIdManager.h"
-#include "CmdManager.h"
+#include "DmUndoManager.h"
 #include "DmChangeSet.h"
 
 class DmVariableDict;
@@ -200,12 +202,18 @@ public:
     /// @brief 重做操作
     void redo();
 
+    /// @brief 当前作用域是否可撤销
+    bool canUndo() const;
+
+    /// @brief 当前作用域是否可重做
+    bool canRedo() const;
+
     /// @brief 获得undo，redo信息
     /// @param hasUndo 输出：是否有可撤销操作
     /// @param undoName 输出：撤销操作名称
     /// @param hasRedo 输出：是否有可重做操作
     /// @param redoName 输出：重做操作名称
-    void getCmdData(bool& hasUndo, std::string& undoName, bool& hasRedo, std::string& redoName);
+    void getCmdData(bool& hasUndo, std::string& undoName, bool& hasRedo, std::string& redoName) const;
 
     /// @brief 重新生成视图
     void regenerate();
@@ -254,22 +262,58 @@ public:
     /// @return 当前画笔
     DmPen getActivePen() const;
 
-    /// @brief 设置文档当前画笔
+    /// @brief 设置文档当前画笔（非事务直写）
     /// @param pen 画笔
     void setActivePen(DmPen pen);
+
+    /// @brief 经 Undo 引擎切换文档当前画笔（可撤销）
+    /// @param pen 新画笔
+    void setActivePenTransactional(DmPen pen);
+
+    /// @brief 经 Undo 引擎批量修改文档变量（可撤销）
+    /// @param variables 待新增或覆盖的变量表
+    void modifyVariablesTransactional(const QHash<QString, DmVariable>& variables);
 
     /// @brief 根据ID查找对象
     /// @param id 对象ID
     /// @return 找到的对象指针，未找到返回nullptr
     DmObject* findObject(const DmId& id);
 
-    /// @brief 设置当前编辑的块
+    // ---- 作用域式块编辑会话（支持任意层嵌套） ----
+
+    /// @brief 进入块编辑会话：压入编辑栈与隔离 UndoScope，通知空间切换
+    /// @param block 目标块定义
+    /// @return 若 block 为空、已删除、已在当前编辑栈中或存在未提交事务则返回 false
+    bool beginBlockEdit(DmBlock* block);
+
+    /// @brief 提交并退出当前块编辑会话（压缩为父作用域单条原子事务）
+    /// @return 是否成功提交并退出
+    bool commitBlockEdit();
+
+    /// @brief 放弃并退出当前块编辑会话（逆序回滚并销毁新建对象，父栈零污染）
+    /// @return 是否成功放弃并退出
+    bool discardBlockEdit();
+
+    /// @brief 在保持块编辑会话打开的前提下做一次检查点提交（BSAVE 语义）
+    /// @return 是否成功提交检查点
+    bool checkpointBlockEdit();
+
+    /// @brief 当前正在编辑的块（栈顶），不在块编辑中返回 nullptr
+    DmBlock* activeEditBlock() const;
+
+    /// @brief 块编辑嵌套深度（0 表示在模型空间）
+    std::size_t editSessionDepth() const { return m_editBlocks.size(); }
+
+    /// @brief 当前块编辑会话自进入以来是否有净修改
+    bool hasActiveEditSessionChanges() const;
+
+    /// @brief 过渡兼容：直接切换当前编辑块（不创建 UndoScope，供旧用例兼容）
     /// @param block 块指针
     void setEditBlock(DmBlock* block);
 
-    /// @brief 获取当前编辑的块
+    /// @brief 获取当前编辑的块（兼容别名）
     /// @return 当前编辑的块指针
-    DmBlock* getEditingBlock() const { return m_editingBlock; }
+    DmBlock* getEditingBlock() const { return activeEditBlock(); }
 
     // Wrappers for variable functions:
     void clearVariables();
@@ -316,9 +360,12 @@ public:
     bool isModified() const;
 
 public:
-    /// @brief 获取命令管理器
-    /// @return 命令管理器指针
-    CmdManager* getCmdManager() { return m_cmdManager; }
+    /// @brief 获取 Undo/Redo 管理器引用
+    DmUndoManager& undoManager() { return *m_undoManager; }
+    const DmUndoManager& undoManager() const { return *m_undoManager; }
+
+    /// @brief 获取 Undo/Redo 管理器指针（构造/析构期可能为空）
+    DmUndoManager* undoManagerPtr() const { return m_undoManager.get(); }
 
     /// @brief 获取ID管理器
     /// @return ID管理器指针
@@ -327,6 +374,12 @@ public:
     friend class EntityTable;
 
 private:
+    /// @brief 通知监听者 Undo/Redo 历史栈或事务状态变化
+    void notifyHistoryChanged();
+
+    /// @brief 通知监听者活跃编辑空间与绘制容器变化
+    void notifyActiveSpaceChanged();
+
     DmLineTypeTable*                    m_LineTypeTable = nullptr; ///< 线型表
     DmLayerTable*                       m_layerTable = nullptr; ///< 层表
     DmTextStyleTable*                   m_textStyleTable = nullptr; ///< 文字样式表
@@ -335,10 +388,9 @@ private:
     EntityTable*                        m_entityTable = nullptr; ///< 实体表
 
     DmVariableDict                      m_variableDict; ///< 变量字典
-    CmdManager*                         m_cmdManager = nullptr; ///< 命令管理器
-    DmBlock*                            m_editingBlock = nullptr; ///< 当前编辑的块
+    std::unique_ptr<DmUndoManager>      m_undoManager; ///< 纯 C++ Undo/Redo 引擎
+    std::vector<DmBlock*>               m_editBlocks; ///< 块编辑会话栈（与 UndoScope 栈一一对应）
 
-    size_t                              m_savedUndoCount = 0; ///< 保存时的 undo 栈大小，用于判断文档是否需要保存
     std::vector<DmDocumentListener*>    m_listeners; ///< 监听者（如画布），不拥有
     DmChangeTracker                     m_changeTracker; ///< 变更跟踪器；有监听者时才记录
     DmPen                               m_activePen; ///< 文档当前的画笔

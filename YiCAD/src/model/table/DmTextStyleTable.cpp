@@ -24,7 +24,6 @@
 #include "DmFontList.h"
 #include "DmSettings.h"
 #include "DmFont.h"
-#include "TextStyleTableCmd.h"
 #include "DmDocument.h"
 
 
@@ -43,15 +42,21 @@ DmTextStyleTable::~DmTextStyleTable()
 /// @brief 添加文字样式
 void DmTextStyleTable::add(DmTextStyle* e)
 {
-    if (!m_pDoc)
+    if (!m_pDoc || !e)
+    {
         return;
+    }
     DmId id = e->getId();
     if (!id.isValid())
     {
         id = m_pDoc->getIdManager()->assignID(e);
     }
-    TextStyleTableAddCmd* cmd = new TextStyleTableAddCmd(this, e);
-    m_pDoc->getCmdManager()->addAndExecuteCmd(cmd);
+    if (find(id) != nullptr)
+    {
+        return;
+    }
+    m_pDoc->undoManager().recordAdd(this, e);
+    add_direct(e);
 }
 
 /// @brief 查找文字样式
@@ -153,9 +158,11 @@ bool DmTextStyleTable::isDefaultStyleInit()
 /// @brief 开始修改文字样式
 void DmTextStyleTable::startModify(DmObject *e)
 {
-    DmTextStyle* ent = static_cast<DmTextStyle*>(e);
-    TextStyleTableModifyCmd* cmd = new TextStyleTableModifyCmd(this, ent);
-    m_pDoc->getCmdManager()->addToCurrentCmd(cmd);
+    if (!m_pDoc || !e)
+    {
+        return;
+    }
+    m_pDoc->undoManager().recordModify(this, e);
     m_pDoc->changeTracker().touchTable(DmSymbolTableKind::TextStyle);
 }
 
@@ -168,8 +175,11 @@ void DmTextStyleTable::activate(const QString &name)
 /// @brief 激活文字样式
 void DmTextStyleTable::activate(DmTextStyle *textStyle)
 {
-    TextStyleTableActivateCmd* cmd = new TextStyleTableActivateCmd(this, textStyle);
-    m_pDoc->getCmdManager()->addAndExecuteCmd(cmd);
+    if (!m_pDoc || !textStyle || !find(textStyle->getId()))
+    {
+        return;
+    }
+    m_pDoc->undoManager().recordActivate(this, textStyle);
 }
 
 /// @brief 直接激活文字样式
@@ -182,17 +192,24 @@ void DmTextStyleTable::activate_direct(DmTextStyle *textStyle)
 void DmTextStyleTable::remove(DmId id)
 {
     if (!m_pDoc)
+    {
         return;
+    }
     auto it = m_textStyleMap.find(id);
     if (it == m_textStyleMap.end())
+    {
         return;
-    TextStyleTableRemoveCmd* cmd = new TextStyleTableRemoveCmd(this, it->second);
-    m_pDoc->getCmdManager()->addAndExecuteCmd(cmd);
+    }
+    m_pDoc->undoManager().recordRemove(this, it->second);
 }
 
 /// @brief 移除文字样式
 void DmTextStyleTable::remove(DmTextStyle *e)
 {
+    if (!e)
+    {
+        return;
+    }
     remove(e->getId());
 }
 

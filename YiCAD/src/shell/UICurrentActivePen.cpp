@@ -31,7 +31,6 @@
 #include "DmDocument.h"
 #include "IDocumentManager.h"
 #include "SelectionSet.h"
-#include "DocumentCmd.h"
 #include "DmCustomEntity.h"
 #include "ProxyPermissions.h"
 #include "Transaction.h"
@@ -119,15 +118,17 @@ void UICurrentActivePen::slotSelectChanged()
 {
 	//修改当前文档的当前pen
 	DmDocument* doc = m_documents.currentDocument();
+	if (!doc)
+	{
+		return;
+	}
 	DmPen pen(getColor(), getLineWidth(), getLineType());
-    DmPen originPen = doc->getActivePen();
-    
-    TransactionGroup tg(tr("Modify current pen").toStdString(), doc);
+
+    DmTransaction tg(tr("Modify current pen").toStdString(), doc);
     tg.start();
     Transaction t(tr("Modify current pen").toStdString(), doc);
     t.start();
-    ModifyDocPenCmd* cmd = new ModifyDocPenCmd(doc, pen, originPen);
-    doc->getCmdManager()->addAndExecuteCmd(cmd);
+    doc->setActivePenTransactional(pen);
     if (sender() == m_pCurrentLineType)
     {
         doc->getLineTypeTable()->activate(m_pCurrentLineType->getLineType());

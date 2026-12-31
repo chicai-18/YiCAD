@@ -40,10 +40,10 @@
 
 class DmDocument;
 class DmMText;
+class DmTransaction;
 class MTextEditContext;
 class MTextEditWidget;
 class QWidget;
-class TransactionGroup;
 class UIMTextOptions;
 
 /// @brief 多行文字命令；交互由 DrawMTextTool 驱动
@@ -109,7 +109,7 @@ private:
     DmVector m_clickPt{false};                    ///< 就地编辑时双击的位置
     DmMText* m_pOriginText = nullptr;             ///< 原文字，仅就地编辑时有效
     DmMText* m_pEditingText = nullptr;            ///< 正在编辑的文字
-    std::shared_ptr<TransactionGroup> m_trans;    ///< 事务组
+    std::unique_ptr<DmTransaction> m_trans;       ///< 外层嵌套事务（阶段 4 将按 D4 切为 HiddenSet）
     std::unique_ptr<MTextEditContext> m_context;  ///< 编辑上下文
     QPointer<MTextEditWidget> m_pEditWidget;      ///< 编辑框
     QPointer<QWidget> m_pOptionBack;              ///< 选项条的底板

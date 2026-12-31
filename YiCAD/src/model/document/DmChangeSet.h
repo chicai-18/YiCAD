@@ -59,6 +59,7 @@ struct DmChangeSet
     bool textStylesChanged = false;        ///< 文字样式表有增、删、改
     bool dimensionStylesChanged = false;   ///< 标注样式表有增、删、改
     bool variablesChanged = false;         ///< 文档变量改过
+    bool activePenChanged = false;         ///< 文档当前画笔改过
 
     /// @brief 全部重建：读盘、新建之后，此时其余各项为空
     bool fullRebuild = false;
@@ -105,6 +106,9 @@ public:
 
     /// @brief 文档变量改过
     void touchVariables();
+
+    /// @brief 文档当前画笔改过
+    void touchActivePen();
 
     /// @brief 开始批量改动（读盘）：期间不逐个记录；可以嵌套
     void beginBulk();

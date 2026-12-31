@@ -28,11 +28,11 @@
 #include <vector>
 #include <unordered_map>
 
+#include <QString>
+
 #include "TableBase.h"
-#include "BlockTableCmd.h"
 #include "DmId.h"
 
-class QString;
 class DmBlock;
 class DmDocument;
 
@@ -41,10 +41,6 @@ class DmDocument;
 /// @description 用来维护块模板
 class DmBlockTable : public IDmObjectTable
 {
-    friend class BlockTableAddCmd;
-    friend class BlockTableRemoveCmd;
-    friend class BlockTableModifyCmd;
-
 public:
     using iterator = FilterIterator<std::vector<DmBlock*>::iterator>;
     using const_iterator = FilterIterator<std::vector<DmBlock*>::const_iterator>;

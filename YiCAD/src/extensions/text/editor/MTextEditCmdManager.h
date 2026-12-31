@@ -23,7 +23,7 @@
 
 #include <deque>
 #include <QObject>
-#include "MacroCmd.h"
+#include "MTextEditUndoBase.h"
 
 /// @brief 多行文字编辑器命令管理器
 ///

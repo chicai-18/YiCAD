@@ -28,8 +28,6 @@
 #include <QSet>
 #include <QStringList>
 
-#include "BlockEditCmd.h"
-#include "CmdManager.h"
 #include "DmBlock.h"
 #include "DmBlockReference.h"
 #include "DmBlockTable.h"
@@ -38,7 +36,6 @@
 #include "ICommandHost.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
-#include "Transaction.h"
 #include "UIBlockEditOptions.h"
 #include "UIDialogRunner.h"
 #include "UINestedBlockSelectDialog.h"
@@ -102,15 +99,12 @@ bool BlockEditTool::prepare(DmBlockReference* blockRef)
 
 void BlockEditTool::beginEditing()
 {
-    // 使用 BlockEditEnterCmd 创建事务
-    // 使用 addToCurrentCmd()，不要使用 addAndExecuteCmd()，避免重复执行
-    Transaction t("Block Edit Begin", m_document);
-    t.start();
-    auto* enterCmd = new BlockEditEnterCmd(m_document, m_blockName);
-    m_document->getCmdManager()->addToCurrentCmd(enterCmd);
-    t.commit();
-
-    m_undoCountAtEnter = m_document->getCmdManager()->getUndoCount();
+    DmBlockTable* blockTable = m_document ? m_document->getBlockTable() : nullptr;
+    DmBlock* block = blockTable ? blockTable->find(m_blockName) : nullptr;
+    if (!block || !m_document->beginBlockEdit(block))
+    {
+        return;
+    }
 
     m_view->zoomAuto();
     HOSTUISERVICE->commandMessage(tr("Editing block: %1").arg(m_blockName));
@@ -125,7 +119,7 @@ void BlockEditTool::reenter(DmBlock* block)
 
 bool BlockEditTool::hasModifications() const
 {
-    return m_document->getCmdManager()->getUndoCount() > m_undoCountAtEnter;
+    return m_document && m_document->hasActiveEditSessionChanges();
 }
 
 void BlockEditTool::completeEditing(bool save)
@@ -163,15 +157,16 @@ bool BlockEditTool::onEndRequested(CommandEndReason reason)
 
 void BlockEditTool::onExit()
 {
-    if (m_exitDecision != ExitDecision::LeaveAsIs && m_document->getEditingBlock())
+    if (m_exitDecision != ExitDecision::LeaveAsIs && m_document && m_document->activeEditBlock())
     {
-        // 使用 BlockEditExitCmd 创建事务
-        Transaction t("Block Edit End", m_document);
-        t.start();
-        auto* exitCmd =
-            new BlockEditExitCmd(m_document, m_blockName, m_exitDecision == ExitDecision::Save);
-        m_document->getCmdManager()->addToCurrentCmd(exitCmd);
-        t.commit();
+        if (m_exitDecision == ExitDecision::Save)
+        {
+            m_document->commitBlockEdit();
+        }
+        else
+        {
+            m_document->discardBlockEdit();
+        }
     }
 
     showOptions(false);

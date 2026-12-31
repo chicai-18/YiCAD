@@ -22,9 +22,23 @@
 
 #include <stdexcept>
 
+#include "DmDocument.h"
+
 DmTransaction::DmTransaction(std::string name, DmUndoManager* manager, bool autoStart)
     : m_name(std::move(name))
     , m_manager(manager)
+    , m_state(State::Invalid)
+{
+    if (autoStart)
+    {
+        start();
+    }
+}
+
+DmTransaction::DmTransaction(std::string name, DmDocument* doc, bool autoStart)
+    : m_name(std::move(name))
+    , m_manager(doc ? doc->undoManagerPtr() : nullptr)
+    , m_doc(doc)
     , m_state(State::Invalid)
 {
     if (autoStart)
@@ -79,6 +93,11 @@ void DmTransaction::commit()
     }
     m_state = State::Committed;
     m_manager->commitTransaction();
+    // 仅最外层事务提交后刷新视图，与旧 Transaction/TransactionGroup::commit() 语义保持一致
+    if (m_doc && !m_manager->hasActiveTransaction())
+    {
+        m_doc->regenerate();
+    }
 }
 
 void DmTransaction::rollback()

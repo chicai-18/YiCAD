@@ -19,7 +19,6 @@
 
 #include "EditExtension.h"
 
-#include "CmdManager.h"
 #include "DmDocument.h"
 #include "DmSystem.h"
 #include "EditCommands.h"
@@ -39,8 +38,7 @@ void EditExtension::OnRegister(IExtensionContext& ctx)
             .scope = CommandScope::Document,
             .canExecute = [](const CommandQueryContext& qctx)
             {
-                const CmdManager* mgr = qctx.document ? qctx.document->getCmdManager() : nullptr;
-                return mgr && mgr->canUndo();
+                return qctx.document && qctx.document->canUndo();
             },
             .recordInHistory = false,
         });
@@ -50,8 +48,7 @@ void EditExtension::OnRegister(IExtensionContext& ctx)
             .scope = CommandScope::Document,
             .canExecute = [](const CommandQueryContext& qctx)
             {
-                const CmdManager* mgr = qctx.document ? qctx.document->getCmdManager() : nullptr;
-                return mgr && mgr->canRedo();
+                return qctx.document && qctx.document->canRedo();
             },
             .recordInHistory = false,
         });

@@ -19,7 +19,6 @@
 
 #include <QImage>
 
-#include "CmdManager.h"
 #include "DmBlock.h"
 #include "DmBlockReference.h"
 #include "DmBlockTable.h"
@@ -35,7 +34,6 @@
 #include "DmLineTypeTable.h"
 #include "DmPattern.h"
 #include "DmRegion.h"
-#include "DocumentCmd.h"
 #include "EntityTable.h"
 #include "GsCompiler.h"
 #include "GsModel.h"
@@ -113,7 +111,7 @@ void setLtscale(DmDocument& document, double scale)
     inTransaction(document, [&]() {
         QHash<QString, DmVariable> variables;
         variables.insert(QStringLiteral("$LTSCALE"), DmVariable(scale, 40));
-        document.getCmdManager()->addAndExecuteCmd(new ModifyDocVariablesCmd(&document, variables));
+        document.modifyVariablesTransactional(variables);
     });
 }
 
@@ -259,7 +257,7 @@ TEST(RenderLinetypeTest, 改LTSCALE只改每帧常量不重新编译)
     yicad_test::expectIdenticalImage(QStringLiteral("linetype_ltscale_changed"), fullRebuild(scene), changed);
 
     // 撤销回到原来的画面
-    document.getCmdManager()->undo();
+    document.undo();
     yicad_test::expectIdenticalImage(QStringLiteral("linetype_ltscale_undo"), before, scene.grab());
 }
 

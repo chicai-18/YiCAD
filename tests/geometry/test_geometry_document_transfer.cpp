@@ -12,7 +12,6 @@
 #include <memory>
 #include <vector>
 
-#include "CmdManager.h"
 #include "DmClipboard.h"
 #include "DmDocumentTransfer.h"
 #include "Transaction.h"
@@ -309,7 +308,7 @@ TEST_F(DocumentTransfer, 粘贴复制进来的条目随事务撤销)
     EXPECT_NE(target.getDimStyleTable()->find(kDimStyleName), nullptr);
     EXPECT_NE(target.getBlockTable()->find(kBlockName), nullptr);
 
-    target.getCmdManager()->undo();
+    target.undo();
     EXPECT_EQ(target.getEntityTable()->count(), 0);
     EXPECT_EQ(target.getLayerTable()->find(kLayerOutline), nullptr);
     EXPECT_EQ(target.getLayerTable()->find(kLayerHidden), nullptr);

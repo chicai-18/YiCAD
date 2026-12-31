@@ -45,8 +45,8 @@
 #include "DmTextStyleTable.h"
 #include "TextConsts.h"
 #include "DmXline.h"
-#include "CmdManager.h"
-#include "DocumentCmd.h"
+#include "DmDependencyPropagator.h"
+#include "DmUndoManager.h"
 #include "EntityTable.h"
 #include "GiStream.h"
 #include "GuiDocumentView.h"
@@ -330,8 +330,7 @@ struct HostApi::ImportSessionRecord
 
     DmDocument* document = nullptr;
     std::unique_ptr<Transaction> transaction;
-    MacroCmd* command = nullptr;
-    std::size_t initialUndoCount = 0;
+    DmUndoSavepoint savepoint{};
     bool active = false;
     /// @brief 炸开会话（runExplodeSession）：没有事务，不能建资源与块，宿主开、宿主关
     bool explodeOnly = false;
@@ -929,9 +928,8 @@ YiCadTransactionHandle YICAD_PLUGIN_CALL HostApi::documentBeginTransaction(
         if (document == nullptr || !copyUtf8(name, transactionName) ||
             transactionName.trimmed().isEmpty() ||
             instance->hasActiveTransaction(document) ||
-            document->getCmdManager() == nullptr ||
-            document->getCmdManager()->getCurrentCmd() != nullptr ||
-            document->getCmdManager()->getCurrentGroupCmd() != nullptr)
+            document->undoManagerPtr() == nullptr ||
+            document->undoManager().hasActiveTransaction())
         {
             return nullptr;
         }
@@ -2052,18 +2050,15 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginImport(
 
         instance->invalidateClosedImportSessions();
         auto* document = instance->resolveDocument(documentHandle);
-        auto* manager = document == nullptr
-            ? nullptr
-            : document->getCmdManager();
-        if (document == nullptr || manager == nullptr)
+        if (document == nullptr || document->undoManagerPtr() == nullptr)
         {
             return instance->setImportError(
                 YICAD_IMPORT_ERROR_INVALID_HANDLE,
                 "文档句柄无效或已过期");
         }
+        auto& undoMgr = document->undoManager();
         if (instance->hasActiveTransaction(document) ||
-            manager->getCurrentCmd() != nullptr ||
-            manager->getCurrentGroupCmd() != nullptr)
+            undoMgr.hasActiveTransaction())
         {
             return instance->setImportError(
                 YICAD_IMPORT_ERROR_TRANSACTION_FAILED,
@@ -2075,7 +2070,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginImport(
         record->modelSpace.document = document;
         record->modelSpace.modelSpace = true;
         record->modelSpace.active = true;
-        record->initialUndoCount = manager->getUndoCount();
+        record->savepoint = undoMgr.createSavepoint();
         record->bulkFileImport = (document == instance->m_bulkFileImportDocument);
         if (record->bulkFileImport)
         {
@@ -2089,8 +2084,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginImport(
             record->transaction = std::make_unique<Transaction>(
                 "Plugin: Import", document);
             record->transaction->start();
-            record->command = manager->getCurrentCmd();
-            if (record->command == nullptr)
+            if (!record->transaction->isActive())
             {
                 record->transaction->rollback();
                 return instance->setImportError(
@@ -2179,7 +2173,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::commitImport(
             "导入会话所属文档已关闭");
     }
 
-    auto* manager = record->document->getCmdManager();
+    auto* undoMgr = record->document->undoManagerPtr();
     try
     {
         const auto validationResult = instance->validateImportBlocks(record);
@@ -2191,117 +2185,40 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::commitImport(
         }
         if (record->bulkFileImport)
         {
-            // 仅当样式修改发生在实体创建之后时才补刷受影响的文字/标注（DXF 中 TABLES 在 ENTITIES 之前不会触发）
-            if (!record->modifiedTextStyles.empty())
+            // 仅当样式修改发生在实体创建之后时才通过统一依赖传播器补刷受影响的文字/标注
+            DmDependencyDirty dirty;
+            for (auto* textStyle : record->modifiedTextStyles)
             {
-                auto* entTable = record->document->getEntityTable();
-                for (auto* textStyle : record->modifiedTextStyles)
+                if (textStyle && !textStyle->isErased())
                 {
-                    if (!textStyle || textStyle->isErased())
-                    {
-                        continue;
-                    }
-                    for (auto* e : *entTable)
-                    {
-                        if (e->getEntityType() == DM::EntityText)
-                        {
-                            auto* text = static_cast<DmText*>(e);
-                            if (text->getStyle() == textStyle)
-                            {
-                                text->update();
-                                entTable->touch(text);
-                            }
-                        }
-                        else if (e->getEntityType() == DM::EntityMText)
-                        {
-                            auto* mtext = static_cast<DmMText*>(e);
-                            if (mtext->getStyle() == textStyle)
-                            {
-                                mtext->update();
-                                entTable->touch(mtext);
-                            }
-                        }
-                        else if (e->getEntityType() == DM::EntityDimAligned ||
-                                 e->getEntityType() == DM::EntityDimLinear ||
-                                 e->getEntityType() == DM::EntityDimRadial ||
-                                 e->getEntityType() == DM::EntityDimDiametric ||
-                                 e->getEntityType() == DM::EntityDimAngular)
-                        {
-                            auto* dim = static_cast<DmDimension*>(e);
-                            if (dim->getStyle() &&
-                                dim->getStyle()->getDataConstRef().textStyle() == textStyle)
-                            {
-                                dim->update();
-                                entTable->touch(dim);
-                            }
-                        }
-                        else if (e->getEntityType() == DM::EntityDimLeader)
-                        {
-                            auto* leader = static_cast<DmLeader*>(e);
-                            if (leader->getDataRef().textStyle() == textStyle)
-                            {
-                                leader->update();
-                                entTable->touch(leader);
-                            }
-                        }
-                    }
+                    dirty.textStyles.insert(textStyle);
                 }
             }
-            if (!record->modifiedDimStyles.empty())
+            for (auto* dimStyle : record->modifiedDimStyles)
             {
-                auto* entTable = record->document->getEntityTable();
-                for (auto* dimStyle : record->modifiedDimStyles)
+                if (dimStyle && !dimStyle->isErased())
                 {
-                    if (!dimStyle || dimStyle->isErased())
-                    {
-                        continue;
-                    }
-                    for (auto* e : *entTable)
-                    {
-                        if (e->getEntityType() == DM::EntityDimAligned ||
-                            e->getEntityType() == DM::EntityDimLinear ||
-                            e->getEntityType() == DM::EntityDimRadial ||
-                            e->getEntityType() == DM::EntityDimDiametric ||
-                            e->getEntityType() == DM::EntityDimAngular)
-                        {
-                            auto* dim = static_cast<DmDimension*>(e);
-                            if (dim->getStyle() == dimStyle)
-                            {
-                                dim->update();
-                                entTable->touch(dim);
-                            }
-                        }
-                        else if (e->getEntityType() == DM::EntityDimLeader)
-                        {
-                            auto* leader = static_cast<DmLeader*>(e);
-                            if (leader->getDataRef().pStyle == dimStyle)
-                            {
-                                leader->update();
-                                entTable->touch(leader);
-                            }
-                        }
-                    }
+                    dirty.dimStyles.insert(dimStyle);
                 }
+            }
+            if (!dirty.empty())
+            {
+                DmDependencyPropagator::propagate(*record->document, std::move(dirty));
             }
             record->document->regenerate();
             instance->releaseImportSession(record);
             instance->clearImportError();
             return YICAD_IMPORT_SUCCESS;
         }
-        if (manager == nullptr || manager->getCurrentCmd() != record->command ||
-            manager->getCurrentGroupCmd() != nullptr)
+        if (undoMgr == nullptr || record->transaction == nullptr ||
+            !record->transaction->isActive() ||
+            !undoMgr->hasActiveTransaction())
         {
             throw std::runtime_error("导入事务状态不一致");
         }
 
-        if (record->command->size() == 0)
-        {
-            record->transaction->rollback();
-        }
-        else
-        {
-            record->transaction->commit();
-        }
+        // DmUndoManager::commitTransaction() 自动丢弃空事务
+        record->transaction->commit();
         instance->releaseImportSession(record);
         instance->clearImportError();
         return YICAD_IMPORT_SUCCESS;
@@ -2314,15 +2231,14 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::commitImport(
             {
                 instance->rollbackImportSession(record);
             }
-            else if (manager != nullptr &&
-                     manager->getCurrentCmd() == record->command)
+            else if (record->transaction != nullptr &&
+                     record->transaction->isActive())
             {
                 record->transaction->rollback();
             }
-            else if (manager != nullptr &&
-                     manager->getUndoCount() > record->initialUndoCount)
+            else if (undoMgr != nullptr && record->savepoint.valid())
             {
-                manager->rollbackAndRemoveAfter(record->initialUndoCount);
+                undoMgr->rollbackTo(record->savepoint);
             }
         }
         catch (...)
@@ -2496,8 +2412,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::setDocumentSettings(
         }
         else
         {
-            auto* command = new ModifyDocVariablesCmd(session->document, variables);
-            session->document->getCmdManager()->addAndExecuteCmd(command);
+            session->document->modifyVariablesTransactional(variables);
         }
         instance->clearImportError();
         return YICAD_IMPORT_SUCCESS;
@@ -6180,7 +6095,7 @@ void HostApi::releaseImportSession(ImportSessionRecord* record) noexcept
     record->hasBulkEntities = false;
     record->initialModelEntityCount = 0;
     record->transaction.reset();
-    record->command = nullptr;
+    record->savepoint = {};
     record->document = nullptr;
 }
 

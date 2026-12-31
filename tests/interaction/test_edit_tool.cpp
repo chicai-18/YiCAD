@@ -22,7 +22,6 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 
-#include "CmdManager.h"
 #include "DmDocument.h"
 #include "DmLine.h"
 #include "DmProxyEntity.h"
@@ -209,11 +208,11 @@ TEST_F(EditToolFixture, 单击落位移动夹点并保持选中)
     std::string undoName;
     bool hasRedo = false;
     std::string redoName;
-    doc.getCmdManager()->getCmdData(hasUndo, undoName, hasRedo, redoName);
+    doc.getCmdData(hasUndo, undoName, hasRedo, redoName);
     EXPECT_TRUE(hasUndo);
     EXPECT_EQ(undoName, "move ref");
 
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_EQ(line->getStartpoint(), DmVector(10.0, 10.0));
 }
 
@@ -237,7 +236,7 @@ TEST_F(EditToolFixture, 仅含不可变换代理时落位不提交空事务)
     EXPECT_EQ(editTool.getStatus(), EditTool::Neutral);
     EXPECT_EQ(previewCount(), 0);
     EXPECT_GT(view.redrawCount, redrawsBefore);
-    EXPECT_EQ(doc.getCmdManager()->getUndoCount(), 0u);
+    EXPECT_EQ(doc.undoManager().undoCount(), 0u);
     EXPECT_TRUE(proxy->transform().isIdentity());
     EXPECT_EQ(line->getStartpoint(), DmVector(10.0, 10.0));
     EXPECT_TRUE(selection.contains(proxy));
@@ -256,14 +255,14 @@ TEST_F(EditToolFixture, 混选不可变换代理时落位仅修改普通实体�
 
     EXPECT_EQ(press(70, 60), ViewToolResult::Handled);
     EXPECT_EQ(editTool.getStatus(), EditTool::Neutral);
-    EXPECT_EQ(doc.getCmdManager()->getUndoCount(), 1u);
+    EXPECT_EQ(doc.undoManager().undoCount(), 1u);
     EXPECT_EQ(line->getStartpoint(), DmVector(70.0, 60.0));
     EXPECT_TRUE(proxy->transform().isIdentity());
     EXPECT_TRUE(selection.contains(line));
     EXPECT_TRUE(selection.contains(proxy));
     EXPECT_TRUE(recorder.hasProxyMessage());
 
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_EQ(line->getStartpoint(), DmVector(10.0, 10.0));
 }
 

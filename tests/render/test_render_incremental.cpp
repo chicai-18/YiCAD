@@ -15,7 +15,6 @@
 #include <QColor>
 #include <QImage>
 
-#include "CmdManager.h"
 #include "DmDocument.h"
 #include "DmEntityContainer.h"
 #include "DmLine.h"
@@ -291,12 +290,12 @@ TEST(RenderIncrementalTest, 修改实体只处理变更集且与整图重建的�
     EXPECT_EQ(Counts::now().since(before).regen, 0);
     yicad_test::expectSameImage(QStringLiteral("incremental_erase"), fullRebuild(scene), erased);
 
-    document.getCmdManager()->undo();
+    document.undo();
     const QImage undone = scene.grab();
     yicad_test::expectSameImage(QStringLiteral("incremental_undo"), fullRebuild(scene), undone);
     yicad_test::expectSameImage(QStringLiteral("incremental_undo_moved"), moved, undone);
 
-    document.getCmdManager()->redo();
+    document.redo();
     const QImage redone = scene.grab();
     yicad_test::expectSameImage(QStringLiteral("incremental_redo"), erased, redone);
 

@@ -225,9 +225,9 @@ TEST_F(CustomEntityFixture, 命令创建管道并可撤销重做)
     EXPECT_DOUBLE_EQ(pipe->diameter(), SampleEntityExtension::kDiameter);
     endCommand();
 
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_TRUE(pipe->isErased());
-    doc.getCmdManager()->redo();
+    doc.redo();
     EXPECT_FALSE(pipe->isErased());
 }
 
@@ -275,7 +275,7 @@ TEST_F(CustomEntityFixture, 夹点改折点与管径并可撤销)
     ASSERT_EQ(pipe->vertices().size(), 2u);
     EXPECT_EQ(pipe->vertices()[1], DmVector(120.0, 20.0));
     EXPECT_TRUE(selection.contains(pipe));
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_EQ(pipe->vertices()[1], DmVector(100.0, 0.0));
 
     // 管径夹点在起点上方 10 处：拖到 15 处，管径变成 30
@@ -303,7 +303,7 @@ TEST_F(CustomEntityFixture, 移动后撤销回到原处)
     typeCoordinate(5.0, 5.0);
     EXPECT_EQ(pipe->vertices()[0], DmVector(5.0, 5.0));
     EXPECT_NEAR(pipe->getMin().x, -5.0, 1e-9) << "包围框随之更新";
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_EQ(pipe->vertices()[0], DmVector(0.0, 0.0));
     EXPECT_NEAR(pipe->getMin().x, -10.0, 1e-9);
 }
@@ -320,7 +320,7 @@ TEST_F(CustomEntityFixture, 炸开成基本实体并可撤销)
     EXPECT_EQ(counts[DM::EntityArc], 2);
     EXPECT_EQ(counts[DM::EntitySolid], 2);
 
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_FALSE(pipe->isErased());
     counts = liveTypes();
     EXPECT_EQ(counts[DM::EntityCustom], 1);
@@ -362,7 +362,7 @@ TEST_F(CustomEntityFixture, 允许变换的代理移动时记下变换)
     typeCoordinate(5.0, 5.0);
     EXPECT_EQ(proxy->transform(), GiTransform::translation(DmVector(5.0, 5.0)));
     EXPECT_NEAR(proxy->getMin().x, -5.0, 1e-9);
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_TRUE(proxy->transform().isIdentity()) << "累计的变换随实体存取，撤销回到原样";
 }
 

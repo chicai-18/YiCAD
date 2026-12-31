@@ -51,10 +51,12 @@ void DmBlockTable::setDocument(DmDocument* pDoc)
 
 void DmBlockTable::startModify(DmObject* e)
 {
-    DmBlock* block = static_cast<DmBlock*>(e);
-    BlockTableModifyCmd* cmd = new BlockTableModifyCmd(this, block);
-    m_pDoc->getCmdManager()->addToCurrentCmd(cmd);
-    m_pDoc->changeTracker().touchBlock(block);
+    if (!m_pDoc || !e)
+    {
+        return;
+    }
+    m_pDoc->undoManager().recordModify(this, e);
+    m_pDoc->changeTracker().touchBlock(static_cast<DmBlock*>(e));
 }
 
 void DmBlockTable::setObjectErased(DmObject* obj, bool erased)
@@ -172,14 +174,18 @@ bool DmBlockTable::add(DmBlock* block, bool notify)
         return false;
     }
 
-    // 通过命令系统添加
+    // 通过 Undo 引擎添加
     DmId id = block->getId();
     if (!id.isValid())
     {
         id = m_pDoc->getIdManager()->assignID(block);
     }
-    BlockTableAddCmd* cmd = new BlockTableAddCmd(this, block);
-    m_pDoc->getCmdManager()->addAndExecuteCmd(cmd);
+    if (find(id) != nullptr)
+    {
+        return false;
+    }
+    m_pDoc->undoManager().recordAdd(this, block);
+    add_direct(block);
 
     return true;
 }
@@ -188,25 +194,12 @@ bool DmBlockTable::add(DmBlock* block, bool notify)
 // 块从列表移除后、对象真正删除前会通知监听者。
 void DmBlockTable::remove(DmBlock* block)
 {
-    if (!block)
+    if (!block || !m_pDoc || !find(block->getId()))
     {
         return;
     }
-
-    if (!m_pDoc)
-    {
-        return;
-    }
-
-    // 通过命令系统标记为已删除
-    BlockTableRemoveCmd* cmd = new BlockTableRemoveCmd(this, block);
-    m_pDoc->getCmdManager()->addAndExecuteCmd(cmd);
-
-    // 必要时取消当前激活块
-    if (m_pActiveBlock == block)
-    {
-        m_pActiveBlock = nullptr;
-    }
+    // setObjectErased(block, true) 会同步清空 m_pActiveBlock 并登记变更
+    m_pDoc->undoManager().recordRemove(this, block);
 }
 
 void DmBlockTable::add_direct(DmBlock* block)

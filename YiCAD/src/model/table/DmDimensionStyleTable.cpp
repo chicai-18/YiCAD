@@ -19,7 +19,6 @@
 /// @brief 标注样式表实现
 
 #include "DmDimensionStyleTable.h"
-#include "DimensionStyleTableCmd.h"
 #include <algorithm>
 #include "DmSolid.h"
 #include "DmBlock.h"
@@ -79,41 +78,56 @@ void DmDimensionStyleTable::clear_direct()
 /// @brief 开始修改标注样式
 void DmDimensionStyleTable::startModify(DmObject *e)
 {
-    DmDimensionStyle* ent = static_cast<DmDimensionStyle*>(e);
-    DimensionStyleTableModifyCmd* cmd = new DimensionStyleTableModifyCmd(this, ent);
-    m_pDoc->getCmdManager()->addToCurrentCmd(cmd);
+    if (!m_pDoc || !e)
+    {
+        return;
+    }
+    m_pDoc->undoManager().recordModify(this, e);
     m_pDoc->changeTracker().touchTable(DmSymbolTableKind::DimensionStyle);
 }
 
 /// @brief 添加标注样式
 void DmDimensionStyleTable::add(DmDimensionStyle *e)
 {
-    if (!m_pDoc)
+    if (!m_pDoc || !e)
+    {
         return;
+    }
     DmId id = e->getId();
     if (!id.isValid())
     {
         id = m_pDoc->getIdManager()->assignID(e);
     }
-    DimensionStyleTableAddCmd* cmd = new DimensionStyleTableAddCmd(this, e);
-    m_pDoc->getCmdManager()->addAndExecuteCmd(cmd);
+    if (find(id) != nullptr)
+    {
+        return;
+    }
+    m_pDoc->undoManager().recordAdd(this, e);
+    add_direct(e);
 }
 
 /// @brief 通过 id 移除标注样式
 void DmDimensionStyleTable::remove(DmId id)
 {
     if (!m_pDoc)
+    {
         return;
+    }
     auto it = m_dimStyleMap.find(id);
     if (it == m_dimStyleMap.end())
+    {
         return;
-    DimensionStyleTableRemoveCmd* cmd = new DimensionStyleTableRemoveCmd(this, it->second);
-    m_pDoc->getCmdManager()->addAndExecuteCmd(cmd);
+    }
+    m_pDoc->undoManager().recordRemove(this, it->second);
 }
 
 /// @brief 移除标注样式
 void DmDimensionStyleTable::remove(DmDimensionStyle *e)
 {
+    if (!e)
+    {
+        return;
+    }
     remove(e->getId());
 }
 
@@ -251,8 +265,11 @@ void DmDimensionStyleTable::activate(const QString &name)
 /// @brief 激活标注样式
 void DmDimensionStyleTable::activate(DmDimensionStyle *dimStyle)
 {
-    DimensionStyleTableActivateCmd* cmd = new DimensionStyleTableActivateCmd(this, dimStyle);
-    m_pDoc->getCmdManager()->addAndExecuteCmd(cmd);
+    if (!m_pDoc || !dimStyle || !find(dimStyle->getId()))
+    {
+        return;
+    }
+    m_pDoc->undoManager().recordActivate(this, dimStyle);
 }
 
 /// @brief 直接激活标注样式

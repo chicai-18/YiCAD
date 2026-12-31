@@ -22,9 +22,7 @@
 
 #include <cmath>
 
-#include "CmdManager.h"
 #include "DmDocument.h"
-#include "DocumentCmd.h"
 #include "Math2d.h"
 #include "Transaction.h"
 
@@ -301,7 +299,7 @@ void UIDlgLineType::on_Ok_clicked()
         }
         if (!variables.isEmpty())
         {
-            m_pDocument->getCmdManager()->addAndExecuteCmd(new ModifyDocVariablesCmd(m_pDocument, variables));
+            m_pDocument->modifyVariablesTransactional(variables);
         }
     }
     t.commit();

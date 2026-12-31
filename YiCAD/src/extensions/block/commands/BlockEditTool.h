@@ -62,8 +62,8 @@ public:
     /// @param blockRef 选中的块参照
     /// @return 用户取消或块定义不存在时返回 false（已在命令行说明）
     bool prepare(DmBlockReference* blockRef);
-    /// @brief 正常进入的第二步：以 BlockEditEnterCmd 事务进入块编辑，适屏显示块内容
-    /// @note 在模式交给总线之后调用：事务触发的撤销栈变化通知要能看到模式已经存在
+    /// @brief 正常进入的第二步：以作用域式块编辑会话进入块编辑，适屏显示块内容
+    /// @note 在模式交给总线之后调用：会话切换触发的通知要能看到模式已经存在
     void beginEditing();
     /// @brief 撤销/重做后重新进入：文档已处于块编辑，只恢复界面
     void reenter(DmBlock* block);
@@ -123,7 +123,6 @@ private:
     DmDocument* m_document = nullptr;
     IDocumentView* m_view = nullptr;
     QString m_blockName;              ///< 编辑的块名称
-    size_t m_undoCountAtEnter = 0;    ///< 进入编辑时的 undo 栈深度（用于检测修改）
     ExitDecision m_exitDecision = ExitDecision::LeaveAsIs;
     bool m_suspended = true;          ///< 命令或旧版 Action 叠在上面；resumeMode() 之前也是
 };

@@ -22,8 +22,6 @@
 #include "ScopedTimer.h"
 #include "DmDocument.h"
 #include "DmIdManager.h"
-#include "EntityTableCmd.h"
-#include "Cmd.h"
 #include "DmSolid.h"
 #include "DmTriangle.h"
 #include <algorithm>
@@ -442,34 +440,47 @@ void EntityTable::destroyObject(DmObject* obj)
 /// @brief 添加实体
 void EntityTable::add(DmEntity *e)
 {
-    if (!m_pDoc)
+    if (!m_pDoc || !e)
+    {
         return;
+    }
     DmId id = e->getId();
     if (!id.isValid())
     {
         id = m_pDoc->getIdManager()->assignID(e);
     }
-    EntityTableAddCmd* cmd = new EntityTableAddCmd(this, e);
-    m_pDoc->getCmdManager()->addAndExecuteCmd(cmd);
+    if (find(id) != nullptr)
+    {
+        return;
+    }
+    // 先登记 AddObjectOp，再 add_direct 避免写屏障误报
+    m_pDoc->undoManager().recordAdd(this, e);
+    add_direct(e);
 }
 
 /// @brief 通过 id 移除实体
 void EntityTable::remove(DmId id)
 {
     if (!m_pDoc)
+    {
         return;
+    }
     auto it = m_entMap.find(id);
     if (it == m_entMap.end())
+    {
         return;
-    EntityTableRemoveCmd* cmd = new EntityTableRemoveCmd(this, it->second);
-    m_pDoc->getCmdManager()->addAndExecuteCmd(cmd);
+    }
+    m_pDoc->undoManager().recordRemove(this, it->second);
 }
 
 /// @brief 移除实体
 void EntityTable::remove(DmEntity *e)
 {
-    DmId id = e->getId();
-    remove(id);
+    if (!e)
+    {
+        return;
+    }
+    remove(e->getId());
 }
 
 /// @brief 通过 id 查找实体
@@ -484,9 +495,12 @@ DmEntity *EntityTable::find(DmId id)
 /// @brief 开始修改实体
 void EntityTable::startModify(DmObject *e)
 {
+    if (!m_pDoc || !e)
+    {
+        return;
+    }
     DmEntity* ent = static_cast<DmEntity*>(e);
-    EntityTableModifyCmd* cmd = new EntityTableModifyCmd(this, ent);
-    m_pDoc->getCmdManager()->addToCurrentCmd(cmd);
+    m_pDoc->undoManager().recordModify(this, ent);
     touch(ent);
 }
 

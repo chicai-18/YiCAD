@@ -14,7 +14,6 @@
 
 #include "BaseExclusiveCommand.h"
 #include "CircleData.h"
-#include "CmdManager.h"
 #include "DmArc.h"
 #include "DmBlockReference.h"
 #include "DmCircle.h"
@@ -664,7 +663,7 @@ TEST_F(ModifyFixture, 粘贴提交时只复制用到的图层并随撤销移除)
     EXPECT_NEAR(pasted->getStartpoint().x, 5.0, 1e-9);
     EXPECT_NEAR(pasted->getStartpoint().y, 5.0, 1e-9);
 
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_EQ(doc.getEntityTable()->count(), 0);
     EXPECT_EQ(doc.getLayerTable()->find(QStringLiteral("用到")), nullptr);
     DMCLIPBOARD->clear();
@@ -687,7 +686,7 @@ TEST_F(ModifyFixture, 删除提交只删选中实体撤销后恢复为未选中)
     EXPECT_TRUE(selected->isErased());
     EXPECT_FALSE(other->isErased());
 
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_FALSE(selected->isErased());
     EXPECT_FALSE(selection.contains(selected));
 }
@@ -706,7 +705,7 @@ TEST_F(ModifyFixture, 移动提交只移动选中实体并取消选中)
     EXPECT_EQ(other->getStartpoint(), DmVector(10.0, 30.0));
     EXPECT_FALSE(selection.contains(selected));
 
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_EQ(selected->getStartpoint(), DmVector(10.0, 10.0));
     EXPECT_FALSE(selection.contains(selected));
 }
@@ -822,21 +821,21 @@ TEST_F(ModifyFixture, 剪切支持撤销重做且仅含不可剪切代理时不�
     ASSERT_TRUE(start("ext.edit.cut"));
     typeCoordinate(10.0, 10.0);
     EXPECT_FALSE(bus.hasActiveCommand());
-    EXPECT_EQ(doc.getCmdManager()->getUndoCount(), 1u);
+    EXPECT_EQ(doc.undoManager().undoCount(), 1u);
 
     bool hasUndo = false;
     std::string undoName;
     bool hasRedo = false;
     std::string redoName;
-    doc.getCmdManager()->getCmdData(hasUndo, undoName, hasRedo, redoName);
+    doc.getCmdData(hasUndo, undoName, hasRedo, redoName);
     EXPECT_TRUE(hasUndo);
     EXPECT_EQ(undoName, "Cut");
     EXPECT_EQ(DMCLIPBOARD->count(), 1u);
     EXPECT_TRUE(line->isErased());
 
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_FALSE(line->isErased());
-    doc.getCmdManager()->redo();
+    doc.redo();
     EXPECT_TRUE(line->isErased());
 
     ui.messages.clear();
@@ -849,14 +848,14 @@ TEST_F(ModifyFixture, 剪切支持撤销重做且仅含不可剪切代理时不�
     selection.clear();
     selection.add(proxy);
 
-    const size_t undoBefore = doc.getCmdManager()->getUndoCount();
+    const size_t undoBefore = doc.undoManager().undoCount();
     ASSERT_TRUE(start("ext.edit.cut"));
     typeCoordinate(0.0, 0.0);
     EXPECT_FALSE(bus.hasActiveCommand());
     EXPECT_EQ(DMCLIPBOARD->count(), 0u);
     EXPECT_FALSE(proxy->isErased());
     EXPECT_TRUE(selection.isEmpty());
-    EXPECT_EQ(doc.getCmdManager()->getUndoCount(), undoBefore);
+    EXPECT_EQ(doc.undoManager().undoCount(), undoBefore);
 
     bool hasProxyMsg = false;
     for (const QString& message : ui.messages)
@@ -885,14 +884,14 @@ TEST_F(ModifyFixture, 删除与移动撤销名称正确且仅含受限代理时�
     std::string undoName;
     bool hasRedo = false;
     std::string redoName;
-    doc.getCmdManager()->getCmdData(hasUndo, undoName, hasRedo, redoName);
+    doc.getCmdData(hasUndo, undoName, hasRedo, redoName);
     EXPECT_TRUE(hasUndo);
     EXPECT_EQ(undoName, "Move");
     EXPECT_EQ(line->getStartpoint(), DmVector(15.0, 15.0));
 
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_EQ(line->getStartpoint(), DmVector(10.0, 10.0));
-    doc.getCmdManager()->redo();
+    doc.redo();
     EXPECT_EQ(line->getStartpoint(), DmVector(15.0, 15.0));
 
     selection.add(line);
@@ -901,13 +900,13 @@ TEST_F(ModifyFixture, 删除与移动撤销名称正确且仅含受限代理时�
     EXPECT_FALSE(bus.hasActiveCommand());
     EXPECT_TRUE(line->isErased());
 
-    doc.getCmdManager()->getCmdData(hasUndo, undoName, hasRedo, redoName);
+    doc.getCmdData(hasUndo, undoName, hasRedo, redoName);
     EXPECT_TRUE(hasUndo);
     EXPECT_EQ(undoName, "Delete Entities");
 
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_FALSE(line->isErased());
-    doc.getCmdManager()->redo();
+    doc.redo();
     EXPECT_TRUE(line->isErased());
 
     DmLine source(DmVector(0.0, 0.0), DmVector(40.0, 0.0));
@@ -917,7 +916,7 @@ TEST_F(ModifyFixture, 删除与移动撤销名称正确且仅含受限代理时�
     proxy->update();
     ASSERT_TRUE(doc.getEntityTable()->add_direct(proxy));
 
-    const size_t undoBefore = doc.getCmdManager()->getUndoCount();
+    const size_t undoBefore = doc.undoManager().undoCount();
     selection.clear();
     selection.add(proxy);
     ASSERT_TRUE(start("ext.modify.move"));
@@ -925,7 +924,7 @@ TEST_F(ModifyFixture, 删除与移动撤销名称正确且仅含受限代理时�
     typeCoordinate(5.0, 5.0);
     EXPECT_FALSE(bus.hasActiveCommand());
     EXPECT_TRUE(proxy->transform().isIdentity());
-    EXPECT_EQ(doc.getCmdManager()->getUndoCount(), undoBefore);
+    EXPECT_EQ(doc.undoManager().undoCount(), undoBefore);
 
     selection.clear();
     selection.add(proxy);
@@ -933,7 +932,7 @@ TEST_F(ModifyFixture, 删除与移动撤销名称正确且仅含受限代理时�
     pressKey(Qt::Key_Enter);
     EXPECT_FALSE(bus.hasActiveCommand());
     EXPECT_FALSE(proxy->isErased());
-    EXPECT_EQ(doc.getCmdManager()->getUndoCount(), undoBefore);
+    EXPECT_EQ(doc.undoManager().undoCount(), undoBefore);
 }
 
 TEST_F(ModifyFixture, 单点打断第一步拒绝圆闭合椭圆与锁定实体)
@@ -1073,13 +1072,13 @@ TEST_F(ModifyFixture, 延伸提交就地更新几何并支持撤销重做)
     std::string undoName;
     bool hasRedo = false;
     std::string redoName;
-    doc.getCmdManager()->getCmdData(hasUndo, undoName, hasRedo, redoName);
+    doc.getCmdData(hasUndo, undoName, hasRedo, redoName);
     EXPECT_TRUE(hasUndo);
     EXPECT_EQ(undoName, "extend entity");
 
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_NEAR(target->getEndpoint().x, 5.0, 1e-9);
-    doc.getCmdManager()->redo();
+    doc.redo();
     EXPECT_NEAR(target->getEndpoint().x, 10.0, 1e-9);
     endCommand();
 }
@@ -1120,11 +1119,11 @@ TEST_F(ModifyFixture, 单点打断直线保留原实体ID并支持撤销重做)
     std::string undoName;
     bool hasRedo = false;
     std::string redoName;
-    doc.getCmdManager()->getCmdData(hasUndo, undoName, hasRedo, redoName);
+    doc.getCmdData(hasUndo, undoName, hasRedo, redoName);
     EXPECT_TRUE(hasUndo);
     EXPECT_EQ(undoName, "cut entity");
 
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_EQ(doc.getEntityTable()->count(), 1);
     EXPECT_EQ(doc.getEntityTable()->find(originalId), line);
     EXPECT_FALSE(line->isErased());
@@ -1132,7 +1131,7 @@ TEST_F(ModifyFixture, 单点打断直线保留原实体ID并支持撤销重做)
     EXPECT_EQ(line->getStartpoint(), DmVector(0.0, 0.0));
     EXPECT_EQ(line->getEndpoint(), DmVector(10.0, 0.0));
 
-    doc.getCmdManager()->redo();
+    doc.redo();
     EXPECT_EQ(doc.getEntityTable()->count(), 2);
     EXPECT_FALSE(second->isErased());
     EXPECT_EQ(line->getStartpoint(), DmVector(0.0, 0.0));
@@ -1178,18 +1177,18 @@ TEST_F(ModifyFixture, 两点打断圆替换为圆弧并支持撤销重做)
     std::string undoName;
     bool hasRedo = false;
     std::string redoName;
-    doc.getCmdManager()->getCmdData(hasUndo, undoName, hasRedo, redoName);
+    doc.getCmdData(hasUndo, undoName, hasRedo, redoName);
     EXPECT_TRUE(hasUndo);
     EXPECT_EQ(undoName, "cut entity 2P");
 
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_EQ(doc.getEntityTable()->count(), 1);
     EXPECT_FALSE(circle->isErased());
     EXPECT_EQ(doc.getEntityTable()->find(circleId), circle);
     EXPECT_TRUE(arc->isErased());
     EXPECT_NEAR(circle->getRadius(), 10.0, 1e-9);
 
-    doc.getCmdManager()->redo();
+    doc.redo();
     EXPECT_EQ(doc.getEntityTable()->count(), 1);
     EXPECT_TRUE(circle->isErased());
     EXPECT_FALSE(arc->isErased());
@@ -1258,11 +1257,11 @@ TEST_F(ModifyFixture, 修剪提交后随层实体保留段维持ByLayer并支持
     std::string undoName;
     bool hasRedo = false;
     std::string redoName;
-    doc.getCmdManager()->getCmdData(hasUndo, undoName, hasRedo, redoName);
+    doc.getCmdData(hasUndo, undoName, hasRedo, redoName);
     EXPECT_TRUE(hasUndo);
     EXPECT_EQ(undoName, "Trim");
 
-    doc.getCmdManager()->undo();
+    doc.undo();
     EXPECT_EQ(doc.getEntityTable()->count(), 3);
     EXPECT_NEAR(std::min(target->getStartpoint().x, target->getEndpoint().x), 0.0, 1e-9);
     EXPECT_NEAR(std::max(target->getStartpoint().x, target->getEndpoint().x), 20.0, 1e-9);
@@ -1271,7 +1270,7 @@ TEST_F(ModifyFixture, 修剪提交后随层实体保留段维持ByLayer并支持
     EXPECT_EQ(target->getPen(false).getWidth(), DM::WidthByLayer);
     EXPECT_TRUE(DmLineTypeTable::isByLayer(target->getPen(false).getLineType()));
 
-    doc.getCmdManager()->redo();
+    doc.redo();
     ASSERT_EQ(doc.getEntityTable()->count(), 4);
     checkSegments();
 

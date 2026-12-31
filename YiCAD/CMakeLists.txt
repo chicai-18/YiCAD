@@ -81,7 +81,7 @@ yicad_collect_sources(BASE
 #   src/model/entity/       实体与实体工具类；dimension/ 标注，text/ 文字
 #   src/model/entity_data/  实体的数据结构 *Data；dimension/、text/ 同上
 #   src/model/table/        符号表、实体表、空间索引
-#   src/model/history/      撤销重做（Cmd/CmdManager/MacroCmd/Transaction 与各 *Cmd）
+#   src/model/history/      撤销重做（DmUndoManager/DmUndoOp/DmMemento/DmTransaction 与兼容头 Transaction.h）
 #   src/model/algorithm/    求交、面积、闭合区域、三角剖分、曲线裁剪
 #   src/model/graphics/     GI：实体向图形系统描述几何的接口（IGiDrawable/IGiGeometry/
 #                           IGiSubEntityTraits/IGiFont）、Gi* 值类型、GI 流 GiStream

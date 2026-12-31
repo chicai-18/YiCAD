@@ -14,7 +14,6 @@
 #include <vector>
 
 #include "AppEventBus.h"
-#include "BlockEditCmd.h"
 #include "BlockEditTool.h"
 #include "BlockExtension.h"
 #include "BlockInsertCommand.h"
@@ -350,8 +349,7 @@ TEST_F(AppEventExtensionFixture, 块扩展经事件总线同步块编辑重入�
     ASSERT_NE(block, nullptr);
 
     // 文档进入块编辑：自动进入 BlockEditTool 并恢复块名
-    BlockEditEnterCmd enter(&doc, QStringLiteral("DoorBlock"));
-    enter.execute();
+    ASSERT_TRUE(doc.beginBlockEdit(block));
     ASSERT_EQ(doc.getEditingBlock(), block);
     ASSERT_EQ(bus.editMode(), nullptr);
 
@@ -365,16 +363,14 @@ TEST_F(AppEventExtensionFixture, 块扩展经事件总线同步块编辑重入�
     EXPECT_EQ(bus.editMode(), mode);
 
     // 文档退出块编辑：自动收起编辑模式
-    BlockEditExitCmd exit(&doc, QStringLiteral("DoorBlock"), false);
-    exit.execute();
+    ASSERT_TRUE(doc.discardBlockEdit());
     ASSERT_EQ(doc.getEditingBlock(), nullptr);
     extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
     EXPECT_EQ(bus.editMode(), nullptr);
 
     // Shutdown 后自动退订，不再重新进入块编辑
     ExtensionManager::instance().Shutdown();
-    BlockEditEnterCmd reenter(&doc, QStringLiteral("DoorBlock"));
-    reenter.execute();
+    ASSERT_TRUE(doc.beginBlockEdit(block));
     extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
     EXPECT_EQ(bus.editMode(), nullptr);
 }

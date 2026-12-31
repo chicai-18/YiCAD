@@ -27,7 +27,7 @@
 #ifndef MTEXTEDITCMD_H
 #define MTEXTEDITCMD_H
 
-#include "Cmd.h"
+#include "MTextEditUndoBase.h"
 #include <vector>
 #include "DmMTextParagraph.h"
 #include "EntityDataDef.h"

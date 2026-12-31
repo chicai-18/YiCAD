@@ -32,8 +32,9 @@
 
 #include "AppEventBus.h"
 #include "ApplicationWindow.h"
-#include "CmdManager.h"
+#include "DmChangeSet.h"
 #include "DmDocument.h"
+#include "DmDocumentListener.h"
 #include "DraftingSettings.h"
 #include "GuiDocumentView.h"
 #include "MDIWindow.h"
@@ -69,6 +70,96 @@ constexpr int kMinimumTabWidth = 78;
 constexpr int kTabCloseButtonSize = 20;
 constexpr int kTabCloseIconSize = 12;
 constexpr int kTabCloseButtonRightMargin = 4;
+
+/// @brief 将文档纯 C++ 通知桥接到应用事件总线与主窗口界面刷新槽
+class TabDocumentHistoryBridge final : public QObject, public DmDocumentListener
+{
+public:
+	TabDocumentHistoryBridge(QObject* parent, DmDocument* document, GuiDocumentView* view,
+	                         SelectionSet* selection, ICommandHost* host, AppEventBus* eventBus)
+		: QObject(parent)
+		, m_document(document)
+		, m_view(view)
+		, m_selection(selection)
+		, m_host(host)
+		, m_eventBus(eventBus)
+	{
+		if (m_document)
+		{
+			m_document->addListener(this);
+		}
+	}
+
+	~TabDocumentHistoryBridge() override
+	{
+		detach();
+	}
+
+	/// @brief 解除与文档和事件总线的关联（保证反向析构时安全）
+	void detach()
+	{
+		if (m_document)
+		{
+			m_document->removeListener(this);
+			m_document = nullptr;
+		}
+		m_view = nullptr;
+		m_selection = nullptr;
+		m_host = nullptr;
+		m_eventBus = nullptr;
+	}
+
+	void documentModified() override {}
+	void redrawRequested() override {}
+	void paintContainerChanged(DmEntityContainer*) override {}
+
+	void historyChanged() override
+	{
+		if (!m_document)
+		{
+			return;
+		}
+		if (m_eventBus)
+		{
+			m_eventBus->publish(DocumentHistoryChangedEvent{m_document, m_view, m_selection, m_host});
+		}
+		if (ApplicationWindow* appWindow = ApplicationWindow::getAppWindow())
+		{
+			if (appWindow->getMDIWindow() && appWindow->getMDIWindow()->getDocument() == m_document)
+			{
+				appWindow->updateUndoRedo();
+			}
+		}
+	}
+
+	void entitiesChanged(const DmChangeSet& changes) override
+	{
+		if (!m_document)
+		{
+			return;
+		}
+		ApplicationWindow* appWindow = ApplicationWindow::getAppWindow();
+		if (!appWindow || !appWindow->getMDIWindow() || appWindow->getMDIWindow()->getDocument() != m_document)
+		{
+			return;
+		}
+		if (changes.layersChanged)
+		{
+			appWindow->updateLayerTable();
+		}
+		if (changes.activePenChanged || changes.lineTypesChanged)
+		{
+			appWindow->updateCurrentPenWidget();
+		}
+	}
+
+private:
+	DmDocument* m_document = nullptr;
+	GuiDocumentView* m_view = nullptr;
+	SelectionSet* m_selection = nullptr;
+	ICommandHost* m_host = nullptr;
+	AppEventBus* m_eventBus = nullptr;
+};
 
 /// @brief 将图片文件扩展名转换为格式描述（保留 QObject::tr 上下文以复用既有译文）
 /// @param ext 图片扩展名（大小写不敏感）
@@ -575,14 +666,11 @@ MDIWindow* UITabDrawWidget::createMdiWindow()
 	});
     connect(view, SIGNAL(selectedChanged()), ApplicationWindow::getAppWindow(), SLOT(updateLayerTable()));
 
-	if (document && document->getCmdManager())
+	if (document)
 	{
-		connect(document->getCmdManager(), &CmdManager::cmdChanged, this, [this, document, view, selection, host]() {
-			m_eventBus.publish(DocumentHistoryChangedEvent{document, view, selection, host});
-		});
-		connect(document->getCmdManager(), SIGNAL(cmdChanged()), ApplicationWindow::getAppWindow(), SLOT(updateUndoRedo()));
-		connect(document->getCmdManager(), SIGNAL(layerModified()), ApplicationWindow::getAppWindow(), SLOT(updateLayerTable()));
-		connect(document->getCmdManager(), SIGNAL(activePenModified()), ApplicationWindow::getAppWindow(), SLOT(updateCurrentPenWidget()));
+		// 以 view 为父对象：MDIWindow 析构时先释放 docView 再释放文档，确保先注销监听
+		auto* bridge = new TabDocumentHistoryBridge(view, document, view, selection, host, &m_eventBus);
+		connect(this, &QObject::destroyed, bridge, [bridge]() { bridge->detach(); });
 	}
 
     return w;

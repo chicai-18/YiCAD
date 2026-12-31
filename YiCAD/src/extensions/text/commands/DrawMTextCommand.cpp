@@ -270,17 +270,19 @@ void DrawMTextCommand::initDisplayDialogs()
     // 隐藏原来的文字
     if (m_isModify)
     {
-        m_trans = std::make_shared<TransactionGroup>(tr("Modify MText").toStdString(), document());
+        m_trans = std::make_unique<DmTransaction>(tr("Modify MText").toStdString(), document());
         m_trans->start();
         Transaction t(tr("Hind origin MText").toStdString(), document());
         t.start();
         document()->getEntityTable()->startModify(m_pOriginText);
         m_pOriginText->setVisible(false);
         t.commit();
+        // 内层事务提交不再触发 regenerate()，显式刷新以保证编辑期间原文字立即隐藏
+        document()->regenerate();
     }
     else
     {
-        m_trans = std::make_shared<TransactionGroup>(tr("Create MText").toStdString(), document());
+        m_trans = std::make_unique<DmTransaction>(tr("Create MText").toStdString(), document());
         m_trans->start();
     }
 
@@ -398,16 +400,25 @@ void DrawMTextCommand::commit()
         m_pEditingText = nullptr;
     }
 
-    m_trans->commit();
+    if (m_trans && m_trans->isActive())
+    {
+        m_trans->commit();
+    }
+    m_trans.reset();
     m_done = true;
 }
 
 void DrawMTextCommand::cancel()
 {
-    if (m_pOriginText && m_trans)
+    if (m_trans && m_trans->isActive())
     {
         m_trans->rollback();
+        if (document())
+        {
+            document()->regenerate();
+        }
     }
+    m_trans.reset();
     delete m_pEditingText;
     m_pEditingText = nullptr;
     m_done = true;

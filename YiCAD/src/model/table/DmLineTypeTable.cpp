@@ -19,7 +19,6 @@
 /// @brief 线型表实现
 
 #include "DmLineTypeTable.h"
-#include "LineTypeTableCmd.h"
 #include "DmDocument.h"
 
 bool LineType::isLinetypeByLayerName(const QString& name)
@@ -89,41 +88,56 @@ bool DmLineTypeTable::isReserved(const DmLineType* lineType) const
 /// @brief 开始修改线型
 void DmLineTypeTable::startModify(DmObject* e)
 {
-    DmLineType* ent = static_cast<DmLineType*>(e);
-    LineTypeTableModifyCmd* cmd = new LineTypeTableModifyCmd(this, ent);
-    m_pDoc->getCmdManager()->addToCurrentCmd(cmd);
+    if (!m_pDoc || !e)
+    {
+        return;
+    }
+    m_pDoc->undoManager().recordModify(this, e);
     m_pDoc->changeTracker().touchTable(DmSymbolTableKind::LineType);
 }
 
 /// @brief 添加线型
 void DmLineTypeTable::add(DmLineType* e)
 {
-    if (!m_pDoc)
+    if (!m_pDoc || !e)
+    {
         return;
+    }
     DmId id = e->getId();
     if (!id.isValid())
     {
         id = m_pDoc->getIdManager()->assignID(e);
     }
-    LineTypeTableAddCmd* cmd = new LineTypeTableAddCmd(this, e);
-    m_pDoc->getCmdManager()->addAndExecuteCmd(cmd);
+    if (find(id) != nullptr)
+    {
+        return;
+    }
+    m_pDoc->undoManager().recordAdd(this, e);
+    add_direct(e);
 }
 
 /// @brief 通过 id 移除线型
 void DmLineTypeTable::remove(DmId id)
 {
     if (!m_pDoc)
+    {
         return;
+    }
     auto it = m_lineTypeMap.find(id);
     if (it == m_lineTypeMap.end() || isReserved(it->second))
+    {
         return;
-    LineTypeTableRemoveCmd* cmd = new LineTypeTableRemoveCmd(this, it->second);
-    m_pDoc->getCmdManager()->addAndExecuteCmd(cmd);
+    }
+    m_pDoc->undoManager().recordRemove(this, it->second);
 }
 
 /// @brief 移除线型
 void DmLineTypeTable::remove(DmLineType* e)
 {
+    if (!e)
+    {
+        return;
+    }
     remove(e->getId());
 }
 
@@ -285,8 +299,11 @@ void DmLineTypeTable::activate(const QString& name)
 /// @brief 激活线型
 void DmLineTypeTable::activate(DmLineType* lineType)
 {
-    LineTypeTableActivateCmd* cmd = new LineTypeTableActivateCmd(this, lineType);
-    m_pDoc->getCmdManager()->addAndExecuteCmd(cmd);
+    if (!m_pDoc || !lineType || !find(lineType->getId()))
+    {
+        return;
+    }
+    m_pDoc->undoManager().recordActivate(this, lineType);
 }
 
 /// @brief 直接激活线型

@@ -7,15 +7,14 @@
 /// 不改选中状态，也不通知；块编辑进入与退出时收到绘制容器切换；画布 GuiDocumentView 关联文档时注册，
 /// 换文档或析构时注销。
 ///
-/// 实体用 EntityTable::add_direct 放进表，块编辑直接执行 BlockEditEnterCmd/BlockEditExitCmd，
-/// 都不经事务：默认构造的 DmDocument 走事务会崩溃（CommandTestFixture.h 的说明）。
+/// 实体用 EntityTable::add_direct 放进表，块编辑通过 DmDocument::beginBlockEdit/discardBlockEdit，
+/// 都不经事务。
 
 #include <gtest/gtest.h>
 
 #include <memory>
 #include <vector>
 
-#include "BlockEditCmd.h"
 #include "DmBlock.h"
 #include "DmBlockTable.h"
 #include "DmClipboard.h"
@@ -34,11 +33,15 @@ struct RecordingListener : DmDocumentListener
 {
     int modifiedCount = 0;
     int redrawCount = 0;
+    int historyChangedCount = 0;
     std::vector<DmEntityContainer*> containers;
+    std::vector<DmBlock*> activeBlocks;
 
     void documentModified() override { ++modifiedCount; }
     void redrawRequested() override { ++redrawCount; }
     void paintContainerChanged(DmEntityContainer* container) override { containers.push_back(container); }
+    void historyChanged() override { ++historyChangedCount; }
+    void activeSpaceChanged(DmBlock* editingBlock) override { activeBlocks.push_back(editingBlock); }
 };
 
 /// @brief 一份空文档，注册了一个记录通知的监听者
@@ -174,20 +177,24 @@ TEST_F(DocumentListenerFixture, 块编辑进入与退出时切换绘制容器)
     auto* block = new DmBlock(&doc, data);
     doc.getBlockTable()->add_direct(block);
 
-    BlockEditEnterCmd enter(&doc, QStringLiteral("B"));
-    enter.execute();
+    ASSERT_TRUE(doc.beginBlockEdit(block));
     EXPECT_EQ(doc.getEditingBlock(), block);
     ASSERT_EQ(listener.containers.size(), 1u);
     EXPECT_EQ(listener.containers[0], block->getEntityTable().getEntityContainer());
+    ASSERT_EQ(listener.activeBlocks.size(), 1u);
+    EXPECT_EQ(listener.activeBlocks[0], block);
+    EXPECT_EQ(listener.historyChangedCount, 1);
     // 进入后随即重新生成
     EXPECT_EQ(listener.modifiedCount, 1);
     EXPECT_EQ(listener.redrawCount, 1);
 
-    BlockEditExitCmd exit(&doc, QStringLiteral("B"), false);
-    exit.execute();
+    ASSERT_TRUE(doc.discardBlockEdit());
     EXPECT_EQ(doc.getEditingBlock(), nullptr);
     ASSERT_EQ(listener.containers.size(), 2u);
     EXPECT_EQ(listener.containers[1], doc.getDocumentEntityTable()->getEntityContainer());
+    ASSERT_EQ(listener.activeBlocks.size(), 2u);
+    EXPECT_EQ(listener.activeBlocks[1], nullptr);
+    EXPECT_EQ(listener.historyChangedCount, 2);
 }
 
 TEST_F(DocumentListenerFixture, 编辑块不变时不通知绘制容器切换)

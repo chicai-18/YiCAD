@@ -253,7 +253,11 @@ void DmUndoManager::recordRemove(IDmObjectTable* table, DmObject* obj)
     {
         return;
     }
-    table->setObjectErased(obj, true);
+    {
+        // 标记删除时会连带 touch/bumpRevision，临时置回放标志避免写屏障误报
+        ScopedBool replayGuard(m_isReplaying);
+        table->setObjectErased(obj, true);
+    }
     if (m_bulkDepth > 0 || m_isReplaying)
     {
         return;
@@ -817,6 +821,14 @@ bool DmUndoManager::verifyObjectRecorded(const DmObject* obj) const
     if (m_txStack.empty() || !obj->ownerTable())
     {
         return true;
+    }
+    // 尚未加入块表的临时块定义内部用 add_direct 填充图元（如创建/导入块），跳过写屏障校验
+    if (const DmBlock* ownerBlk = obj->ownerTable()->ownerBlock())
+    {
+        if (!ownerBlk->ownerTable())
+        {
+            return true;
+        }
     }
     if (isObjectRecordedInActiveTransaction(obj))
     {

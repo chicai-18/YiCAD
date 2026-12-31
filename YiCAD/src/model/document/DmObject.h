@@ -103,8 +103,8 @@ public:
     ///          说明有人改了对象却没有登记（RENDER_PLAN.md 第 4.3.6 节）。不存盘
     std::uint64_t revision() const { return m_revision; }
 
-    /// @brief 递增修订号
-    void bumpRevision() { ++m_revision; }
+    /// @brief 递增修订号（开启 YICAD_UNDO_VERIFY=1 时同步校验对象是否已登记到活动事务）
+    void bumpRevision();
 
     // persistent helper
     virtual void saveStream(OutputStream& wrt) const override;
@@ -119,8 +119,11 @@ protected:
     /// @brief 与基类状态快照原位交换标志位
     void swapObjectBase(DmObjectBaseState& state);
 
+    /// @brief 仅递增修订号，不触发写屏障校验（供变更跟踪器连带标记所属块缓存等场景使用）
+    void bumpRevisionUnchecked() { ++m_revision; }
+
     friend class DmIdManager;
-    friend class Cmd;
+    friend class DmChangeTracker;
     friend class TableBase;
 
 private:

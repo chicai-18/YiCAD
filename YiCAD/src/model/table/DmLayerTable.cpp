@@ -23,7 +23,6 @@
 #include "Debug.h"
 #include "DmLayer.h"
 #include "DmDocument.h"
-#include "LayerTableCmd.h"
 
 DmLayerTable::DmLayerTable()
 {
@@ -60,8 +59,11 @@ void DmLayerTable::activate(const QString& name)
 /// @brief 激活图层
 void DmLayerTable::activate(DmLayer* layer)
 {
-    LayerTableActivateCmd* cmd = new LayerTableActivateCmd(this, layer);
-    m_pDoc->getCmdManager()->addAndExecuteCmd(cmd);
+    if (!m_pDoc || !layer || !find(layer->getId()))
+    {
+        return;
+    }
+    m_pDoc->undoManager().recordActivate(this, layer);
 }
 
 /// @brief 获取当前激活的图层
@@ -92,41 +94,57 @@ DmLayer* DmLayerTable::find(const QString& name)
 /// @brief 开始修改图层
 void DmLayerTable::startModify(DmObject *e)
 {
-    DmLayer* ent = static_cast<DmLayer*>(e);
-    LayerTableModifyCmd* cmd = new LayerTableModifyCmd(this, ent);
-    m_pDoc->getCmdManager()->addToCurrentCmd(cmd);
+    if (!m_pDoc || !e)
+    {
+        return;
+    }
+    m_pDoc->undoManager().recordModify(this, e);
     m_pDoc->changeTracker().touchTable(DmSymbolTableKind::Layer);
 }
 
 /// @brief 添加图层
 void DmLayerTable::add(DmLayer *e)
 {
-    if (!m_pDoc)
+    if (!m_pDoc || !e)
+    {
         return;
+    }
     DmId id = e->getId();
     if (!id.isValid())
     {
         id = m_pDoc->getIdManager()->assignID(e);
     }
-    LayerTableAddCmd* cmd = new LayerTableAddCmd(this, e);
-    m_pDoc->getCmdManager()->addAndExecuteCmd(cmd);
+    if (find(id) != nullptr)
+    {
+        return;
+    }
+    // 先记录 AddObjectOp，再执行 add_direct 避免写屏障误报
+    m_pDoc->undoManager().recordAdd(this, e);
+    add_direct(e);
 }
 
 /// @brief 通过 id 移除图层
 void DmLayerTable::remove(DmId id)
 {
     if (!m_pDoc)
+    {
         return;
+    }
     auto it = m_layerMap.find(id);
     if (it == m_layerMap.end())
+    {
         return;
-    LayerTableRemoveCmd* cmd = new LayerTableRemoveCmd(this, it->second);
-    m_pDoc->getCmdManager()->addAndExecuteCmd(cmd);
+    }
+    m_pDoc->undoManager().recordRemove(this, it->second);
 }
 
 /// @brief 移除图层
 void DmLayerTable::remove(DmLayer *e)
 {
+    if (!e)
+    {
+        return;
+    }
     remove(e->getId());
 }
 

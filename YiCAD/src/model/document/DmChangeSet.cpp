@@ -30,7 +30,7 @@ bool DmChangeSet::isEmpty() const
 {
     return entities.empty() && destroyedEntities.empty() && blocks.empty() && destroyedBlocks.empty()
         && !layersChanged && !lineTypesChanged && !textStylesChanged && !dimensionStylesChanged
-        && !variablesChanged && !fullRebuild;
+        && !variablesChanged && !activePenChanged && !fullRebuild;
 }
 
 void DmChangeTracker::setEnabled(bool enabled)
@@ -90,7 +90,7 @@ void DmChangeTracker::touchBlock(const DmBlock* block)
     {
         return;
     }
-    const_cast<DmBlock*>(block)->bumpRevision();
+    const_cast<DmBlock*>(block)->bumpRevisionUnchecked();
     if (recording() && m_touchedBlocks.insert(block).second)
     {
         m_pending.blocks.push_back(block);
@@ -148,6 +148,14 @@ void DmChangeTracker::touchVariables()
     if (recording())
     {
         m_pending.variablesChanged = true;
+    }
+}
+
+void DmChangeTracker::touchActivePen()
+{
+    if (recording())
+    {
+        m_pending.activePenChanged = true;
     }
 }
 
