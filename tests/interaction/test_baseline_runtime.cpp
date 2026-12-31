@@ -121,6 +121,7 @@ struct Result
     std::string renderer;  ///< 画这份图纸的后端与显卡（RhiCaps），双显卡的机器上看用的是哪一块
     int entities = 0;
     double openMs = 0.0;
+    double closeMs = 0.0;                  ///< 关闭文档（释放 AppDocument）耗时
     double firstRegenMs = 0.0;             ///< 显示后首帧的整图重建
     double steadyFrameMs = 0.0;
     double steadyGpuMs = 0.0;
@@ -217,7 +218,8 @@ Result measure(yicad_test::DxfRuntime& runtime, const QString& path)
     result.name = QFileInfo(path).fileName();
 
     yicad_test::FakeDocumentManager documents;
-    AppDocument appDocument(documents);
+    auto appDocumentPtr = std::make_unique<AppDocument>(documents);
+    AppDocument& appDocument = *appDocumentPtr;
     DmDocument& document = appDocument.document();
 
     // 打开
@@ -228,188 +230,195 @@ Result measure(yicad_test::DxfRuntime& runtime, const QString& path)
 
     const bool vulkan = GsDevice::preferredBackend() == GsBackendPreference::Vulkan;
     const long long memoryBefore = vulkan ? 0 : availableVideoMemoryKb();
-    UIView view(nullptr, Qt::WindowFlags(), &appDocument);
-    view.setFrameTiming(true);
-    // 每帧画完整幅场景（与以前各阶段可比）；按预算渐进绘制另量一行，见下面的平移
-    view.setSceneBudget(std::numeric_limits<std::size_t>::max());
-    view.resize(kViewWidth, kViewHeight);
-    view.show();
-    waitExposed(view);
-    renderFrame(view);
-    result.firstRegenMs = yicad::counters::regen().averageMs();
-    if (const std::shared_ptr<GsDevice> device = GsDevice::current())
     {
-        result.renderer = device->rhi().caps().backend + " " + device->rhi().caps().renderer;
-    }
-    view.zoomAuto();
-
-    // 稳态帧
-    for (int i = 0; i < kWarmupFrames; ++i)
-    {
+        UIView view(nullptr, Qt::WindowFlags(), &appDocument);
+        view.setFrameTiming(true);
+        // 每帧画完整幅场景（与以前各阶段可比）；按预算渐进绘制另量一行，见下面的平移
+        view.setSceneBudget(std::numeric_limits<std::size_t>::max());
+        view.resize(kViewWidth, kViewHeight);
+        view.show();
+        waitExposed(view);
         renderFrame(view);
-    }
-    yicad::Profiler::resetAll();
-    double gpuMs = 0.0;
-    for (int i = 0; i < kSteadyFrames; ++i)
-    {
-        renderFrame(view);
-        gpuMs += view.lastFrameGpuMs();
-    }
-    result.steadyFrameMs = yicad::counters::paintGL().averageMs();
-    result.steadyGpuMs = gpuMs / kSteadyFrames;
-    result.steadyDrawCalls = yicad::counters::drawCalls().average();
-    result.steadyUploadBytes = yicad::counters::uploadBytes().average();
-    // 平移：每帧移 1 像素，场景整幅重画
-    yicad::Profiler::resetAll();
-    gpuMs = 0.0;
-    for (int i = 0; i < kSteadyFrames; ++i)
-    {
-        view.zoomPan(1, 0);
-        renderFrame(view);
-        gpuMs += view.lastFrameGpuMs();
-    }
-    result.panFrameMs = yicad::counters::paintGL().averageMs();
-    result.panGpuMs = gpuMs / kSteadyFrames;
-    // 按预算渐进绘制（渲染方案阶段 6，第 4.3.10 节）：预算按实测的 GPU 耗时定（每帧约 10 毫秒），
-    // 超出时一帧只画先粗后细的前一部分；停下后接着画完。上面一行每帧都画完整幅，与以前各阶段可比
-    view.setSceneBudget(0);
-    for (int i = 0; i < kWarmupFrames; ++i)
-    {
-        view.zoomPan(i % 2 == 0 ? 1 : -1, 0);
-        renderFrame(view);
-    }
-    yicad::Profiler::resetAll();
-    gpuMs = 0.0;
-    for (int i = 0; i < kSteadyFrames; ++i)
-    {
-        view.zoomPan(i % 2 == 0 ? 1 : -1, 0);
-        renderFrame(view);
-        gpuMs += view.lastFrameGpuMs();
-    }
-    result.panBudgetCpuMs = yicad::counters::paintGL().averageMs();
-    result.panBudgetGpuMs = gpuMs / kSteadyFrames;
-    int framesToComplete = 0;
-    while (!view.isSceneComplete() && framesToComplete < 1000)
-    {
-        renderFrame(view);
-        ++framesToComplete;
-    }
-    result.panBudgetFramesToComplete = framesToComplete + 1;
-    view.setSceneBudget(std::numeric_limits<std::size_t>::max());
-    if (vulkan)
-    {
-        const std::shared_ptr<GsDevice> device = GsDevice::current();
-        result.videoMemoryMb = device ? device->rhi().diagnostics().deviceMemoryBytes / (1024.0 * 1024.0) : 0.0;
-    }
-    else
-    {
-        const long long memoryAfter = availableVideoMemoryKb();
-        result.videoMemoryMb = memoryBefore > 0 && memoryAfter > 0 ? (memoryBefore - memoryAfter) / 1024.0 : 0.0;
-    }
-
-    // 要求整图重建（REGEN）：图形模型收到 fullRebuild 的变更集时整图重建
-    yicad::Profiler::resetAll();
-    for (int i = 0; i < kModifiedRegens; ++i)
-    {
-        document.requestFullRebuild();
-        document.notifyDocumentModified();
-        renderFrame(view);
-    }
-    result.modifiedRegenMs = yicad::counters::regen().averageMs();
-
-    const std::vector<DmLine*> lines = sampleLines(document, kSamples);
-    EXPECT_FALSE(lines.empty());
-
-    // 修改一个实体：在事务里移动一条直线，提交后画一帧
-    yicad::Profiler::resetAll();
-    long long modifyFrames = 0;
-    double modifyFrameMs = 0.0;
-    for (DmLine* line : lines)
-    {
-        Transaction t("benchmark move", &document);
-        t.start();
-        document.getEntityTable()->startModify(line);
-        line->move(DmVector(1.0, 0.0));
-        line->update();
-        t.commit();
-        const long long beforeNs = yicad::counters::paintGL().totalNs();
-        const long long beforeCount = yicad::counters::paintGL().count();
-        renderFrame(view);
-        modifyFrameMs += (yicad::counters::paintGL().totalNs() - beforeNs) / 1.0e6;
-        modifyFrames += yicad::counters::paintGL().count() - beforeCount;
-    }
-    result.frameAfterModifyMs = modifyFrames > 0 ? modifyFrameMs / modifyFrames : 0.0;
-    result.modifyRegens = yicad::counters::regen().count();
-    result.modifyChangesMs = yicad::counters::gsChanges().averageMs();
-    result.modifyCompileMs = yicad::counters::gsCompile().averageMs();
-
-    // 换高亮：相当于命令里光标从一个候选实体移到另一个上
-    HighlightSet& highlight = *static_cast<ICommandHost&>(view).highlight();
-    yicad::Profiler::resetAll();
-    for (DmLine* line : lines)
-    {
-        highlight.clear();
-        highlight.add(line);
-        renderFrame(view);
-    }
-    highlight.clear();
-    result.frameAfterHighlightMs = yicad::counters::frameAfterHighlight().averageMs();
-    result.regenMs = yicad::counters::regen().averageMs();
-    result.highlightRegens = yicad::counters::regen().count();
-    result.regenHighlightMs = yicad::counters::regenHighlight().averageMs();
-    result.highlightSceneRedraws = yicad::counters::scene().count();
-    result.frameUploadBytes = yicad::counters::uploadBytes().average();
-    renderFrame(view);
-
-    // 点选：在直线中点拾取，选中后重绘
-    SelectionSet& selection = appDocument.selection();
-    Snapper snapper(&document, &view);
-    yicad::Profiler::resetAll();
-    for (DmLine* line : lines)
-    {
-        DmEntity* picked = snapper.catchEntity(line->getMiddlePoint());
-        selection.clear();
-        if (picked)
+        result.firstRegenMs = yicad::counters::regen().averageMs();
+        if (const std::shared_ptr<GsDevice> device = GsDevice::current())
         {
-            selection.add(picked);
+            result.renderer = device->rhi().caps().backend + " " + device->rhi().caps().renderer;
         }
+        view.zoomAuto();
+
+        // 稳态帧
+        for (int i = 0; i < kWarmupFrames; ++i)
+        {
+            renderFrame(view);
+        }
+        yicad::Profiler::resetAll();
+        double gpuMs = 0.0;
+        for (int i = 0; i < kSteadyFrames; ++i)
+        {
+            renderFrame(view);
+            gpuMs += view.lastFrameGpuMs();
+        }
+        result.steadyFrameMs = yicad::counters::paintGL().averageMs();
+        result.steadyGpuMs = gpuMs / kSteadyFrames;
+        result.steadyDrawCalls = yicad::counters::drawCalls().average();
+        result.steadyUploadBytes = yicad::counters::uploadBytes().average();
+        // 平移：每帧移 1 像素，场景整幅重画
+        yicad::Profiler::resetAll();
+        gpuMs = 0.0;
+        for (int i = 0; i < kSteadyFrames; ++i)
+        {
+            view.zoomPan(1, 0);
+            renderFrame(view);
+            gpuMs += view.lastFrameGpuMs();
+        }
+        result.panFrameMs = yicad::counters::paintGL().averageMs();
+        result.panGpuMs = gpuMs / kSteadyFrames;
+        // 按预算渐进绘制（渲染方案阶段 6，第 4.3.10 节）：预算按实测的 GPU 耗时定（每帧约 10 毫秒），
+        // 超出时一帧只画先粗后细的前一部分；停下后接着画完。上面一行每帧都画完整幅，与以前各阶段可比
+        view.setSceneBudget(0);
+        for (int i = 0; i < kWarmupFrames; ++i)
+        {
+            view.zoomPan(i % 2 == 0 ? 1 : -1, 0);
+            renderFrame(view);
+        }
+        yicad::Profiler::resetAll();
+        gpuMs = 0.0;
+        for (int i = 0; i < kSteadyFrames; ++i)
+        {
+            view.zoomPan(i % 2 == 0 ? 1 : -1, 0);
+            renderFrame(view);
+            gpuMs += view.lastFrameGpuMs();
+        }
+        result.panBudgetCpuMs = yicad::counters::paintGL().averageMs();
+        result.panBudgetGpuMs = gpuMs / kSteadyFrames;
+        int framesToComplete = 0;
+        while (!view.isSceneComplete() && framesToComplete < 1000)
+        {
+            renderFrame(view);
+            ++framesToComplete;
+        }
+        result.panBudgetFramesToComplete = framesToComplete + 1;
+        view.setSceneBudget(std::numeric_limits<std::size_t>::max());
+        if (vulkan)
+        {
+            const std::shared_ptr<GsDevice> device = GsDevice::current();
+            result.videoMemoryMb = device ? device->rhi().diagnostics().deviceMemoryBytes / (1024.0 * 1024.0) : 0.0;
+        }
+        else
+        {
+            const long long memoryAfter = availableVideoMemoryKb();
+            result.videoMemoryMb = memoryBefore > 0 && memoryAfter > 0 ? (memoryBefore - memoryAfter) / 1024.0 : 0.0;
+        }
+
+        // 要求整图重建（REGEN）：图形模型收到 fullRebuild 的变更集时整图重建
+        yicad::Profiler::resetAll();
+        for (int i = 0; i < kModifiedRegens; ++i)
+        {
+            document.requestFullRebuild();
+            document.notifyDocumentModified();
+            renderFrame(view);
+        }
+        result.modifiedRegenMs = yicad::counters::regen().averageMs();
+
+        const std::vector<DmLine*> lines = sampleLines(document, kSamples);
+        EXPECT_FALSE(lines.empty());
+
+        // 修改一个实体：在事务里移动一条直线，提交后画一帧
+        yicad::Profiler::resetAll();
+        long long modifyFrames = 0;
+        double modifyFrameMs = 0.0;
+        for (DmLine* line : lines)
+        {
+            Transaction t("benchmark move", &document);
+            t.start();
+            document.getEntityTable()->startModify(line);
+            line->move(DmVector(1.0, 0.0));
+            line->update();
+            t.commit();
+            const long long beforeNs = yicad::counters::paintGL().totalNs();
+            const long long beforeCount = yicad::counters::paintGL().count();
+            renderFrame(view);
+            modifyFrameMs += (yicad::counters::paintGL().totalNs() - beforeNs) / 1.0e6;
+            modifyFrames += yicad::counters::paintGL().count() - beforeCount;
+        }
+        result.frameAfterModifyMs = modifyFrames > 0 ? modifyFrameMs / modifyFrames : 0.0;
+        result.modifyRegens = yicad::counters::regen().count();
+        result.modifyChangesMs = yicad::counters::gsChanges().averageMs();
+        result.modifyCompileMs = yicad::counters::gsCompile().averageMs();
+
+        // 换高亮：相当于命令里光标从一个候选实体移到另一个上
+        HighlightSet& highlight = *static_cast<ICommandHost&>(view).highlight();
+        yicad::Profiler::resetAll();
+        for (DmLine* line : lines)
+        {
+            highlight.clear();
+            highlight.add(line);
+            renderFrame(view);
+        }
+        highlight.clear();
+        result.frameAfterHighlightMs = yicad::counters::frameAfterHighlight().averageMs();
+        result.regenMs = yicad::counters::regen().averageMs();
+        result.highlightRegens = yicad::counters::regen().count();
+        result.regenHighlightMs = yicad::counters::regenHighlight().averageMs();
+        result.highlightSceneRedraws = yicad::counters::scene().count();
+        result.frameUploadBytes = yicad::counters::uploadBytes().average();
         renderFrame(view);
+
+        // 点选：在直线中点拾取，选中后重绘
+        SelectionSet& selection = appDocument.selection();
+        Snapper snapper(&document, &view);
+        yicad::Profiler::resetAll();
+        for (DmLine* line : lines)
+        {
+            DmEntity* picked = snapper.catchEntity(line->getMiddlePoint());
+            selection.clear();
+            if (picked)
+            {
+                selection.add(picked);
+            }
+            renderFrame(view);
+        }
+        result.catchEntityMs = yicad::counters::catchEntity().averageMs();
+        result.frameAfterClickMs = yicad::counters::frameAfterSelection().averageMs();
+        result.clickRegens = yicad::counters::regen().count();
+        result.clickRegenSelectionMs = yicad::counters::regenSelection().averageMs();
+
+        // 全选：框选盖住全部实体
+        selection.clear();
+        renderFrame(view);
+        document.getEntityTable()->updateContainer();
+        const DmVector min = document.getEntityTable()->getEntityContainer()->getMin();
+        const DmVector max = document.getEntityTable()->getEntityContainer()->getMax();
+        const DmVector margin = (max - min) * 0.01 + DmVector(1.0, 1.0);
+        yicad::Profiler::resetAll();
+        selection.selectWindow(min - margin, max + margin);
+        renderFrame(view);
+        result.selectWindowMs = yicad::counters::selectWindow().averageMs();
+        result.selectedByWindow = selection.count();
+        result.frameAfterSelectAllMs = yicad::counters::frameAfterSelection().averageMs();
+        result.selectAllRegenSelectionMs = yicad::counters::regenSelection().averageMs();
+        selection.clear();
+        renderFrame(view);
+
+        // 虚拟交点：从直线端点沿直线方向
+        yicad::Profiler::resetAll();
+        for (DmLine* line : lines)
+        {
+            const DmVector start = line->getStartpoint();
+            const DmVector end = line->getEndpoint();
+            const double angle = std::atan2(end.y - start.y, end.x - start.x);
+            double dist = 0.0;
+            document.getEntityTable()->getNearestVirtualIntersection(end, angle, &dist);
+        }
+        result.virtualIntersectionMs = yicad::counters::nearestVirtualIntersection().averageMs();
+
+        view.hide();
     }
-    result.catchEntityMs = yicad::counters::catchEntity().averageMs();
-    result.frameAfterClickMs = yicad::counters::frameAfterSelection().averageMs();
-    result.clickRegens = yicad::counters::regen().count();
-    result.clickRegenSelectionMs = yicad::counters::regenSelection().averageMs();
 
-    // 全选：框选盖住全部实体
-    selection.clear();
-    renderFrame(view);
-    document.getEntityTable()->updateContainer();
-    const DmVector min = document.getEntityTable()->getEntityContainer()->getMin();
-    const DmVector max = document.getEntityTable()->getEntityContainer()->getMax();
-    const DmVector margin = (max - min) * 0.01 + DmVector(1.0, 1.0);
-    yicad::Profiler::resetAll();
-    selection.selectWindow(min - margin, max + margin);
-    renderFrame(view);
-    result.selectWindowMs = yicad::counters::selectWindow().averageMs();
-    result.selectedByWindow = selection.count();
-    result.frameAfterSelectAllMs = yicad::counters::frameAfterSelection().averageMs();
-    result.selectAllRegenSelectionMs = yicad::counters::regenSelection().averageMs();
-    selection.clear();
-    renderFrame(view);
-
-    // 虚拟交点：从直线端点沿直线方向
-    yicad::Profiler::resetAll();
-    for (DmLine* line : lines)
-    {
-        const DmVector start = line->getStartpoint();
-        const DmVector end = line->getEndpoint();
-        const double angle = std::atan2(end.y - start.y, end.x - start.x);
-        double dist = 0.0;
-        document.getEntityTable()->getNearestVirtualIntersection(end, angle, &dist);
-    }
-    result.virtualIntersectionMs = yicad::counters::nearestVirtualIntersection().averageMs();
-
-    view.hide();
+    QElapsedTimer closeTimer;
+    closeTimer.start();
+    appDocumentPtr.reset();
+    result.closeMs = closeTimer.nsecsElapsed() / 1.0e6;
     return result;
 }
 
@@ -445,6 +454,7 @@ void print(const std::vector<Result>& results)
     row("后端与显卡", [](const Result& r) { return r.renderer; });
     row("顶层实体数", [](const Result& r) { return std::to_string(r.entities); });
     row("打开文档 `document.open`", [](const Result& r) { return fixed(r.openMs, 1); });
+    row("关闭文档 `~AppDocument`", [](const Result& r) { return fixed(r.closeMs, 1); });
     row("显示后首帧的整图重建 `render.regen`", [](const Result& r) { return fixed(r.firstRegenMs, 2); });
     row("稳态帧 `render.paintGL`", [](const Result& r) { return fixed(r.steadyFrameMs, 2); });
     row("稳态帧 GPU 耗时（RHI 时间戳）", [](const Result& r) { return fixed(r.steadyGpuMs, 2); });

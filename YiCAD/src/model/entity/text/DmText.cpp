@@ -708,24 +708,22 @@ double DmText::getTextHeightVertical(const QString& text, DmTextStyle* pStyle)
 {
     DmVector spaceVec(0.0, VERTICALSPACEFACTOR);
     DmVector letterPos(0.0, 0.0);
-    double widthFactor = m_data->getWidthFactor();
 
-    DmPen pen(DmColor(DM::FlagByBlock), DM::Width00, DmLineTypeTable::Continuous);
     int i = 0;
     while (i < (int)text.length())
     {
         QChar ch = text.at(i);
         QString letterText(ch);
         handlePercentChar(ch, text, spaceVec, letterText, letterPos, i);
-        // 查找字符
+        // 直接查模板算高度，避免创建并销毁临时 DmChar
         if (letterText.trimmed() != "")
         {
-            std::unique_ptr<DmChar> c(pStyle->findOrCreateLetter(letterText, widthFactor, true));
-            if (c.get() == nullptr)
+            DmCharTemplate* templ = pStyle->findLetterTemplate(letterText, true);
+            if (templ == nullptr)
             {
                 continue;
             }
-            letterPos.y -= c->getHeight();
+            letterPos.y -= templ->getHeight();
             letterPos.y -= VERTICALLETTERSPACEFACTOR;
         }
     }
@@ -746,12 +744,13 @@ void DmText::createTextHorizontal(const QString& text, DmTextStyle* pStyle)
     double widthFactor = m_data->getWidthFactor();
     ETextMode alignMode = m_data->getTextMode();
     constexpr double vSize = 1.0; // 所有文字块"A"基线以上不留白高度是1.0
-    // 计算原始文字宽度
-    double width = getTextWidthHorizontal(text, pStyle, widthFactor);
-    double trueWidth = width * m_data->getTextHeight(); // 前面的文字没有经过放缩，高度为1.0左右，乘文字高度才为真实文字宽度;
+    double width = 0.0;
     // 布满，对齐的特殊处理
     if (alignMode == ETextMode::kTextFit || alignMode == ETextMode::kTextAligned)
     {
+        // 计算原始文字宽度
+        width = getTextWidthHorizontal(text, pStyle, widthFactor);
+        double trueWidth = width * m_data->getTextHeight(); // 前面的文字没有经过放缩，高度为1.0左右，乘文字高度才为真实文字宽度;
         // 按照宽度设置宽度系数
         DmVector vec = m_data->getAlignment() - m_data->getPosition();
         double dist = vec.magnitude();
@@ -783,13 +782,43 @@ void DmText::createTextHorizontal(const QString& text, DmTextStyle* pStyle)
         usedTextWidth = trueWidth;
         usedTextHeight = m_data->getTextHeight();
         // Rotate:
-        rotateChars(DmVector(0.0, 0.0), m_data->getAngle());
+        if (std::abs(m_data->getAngle()) > DM_TOLERANCE)
+        {
+            rotateChars(DmVector(0.0, 0.0), m_data->getAngle());
+        }
         moveChars(m_data->getPosition());
     }
-    // 其他对齐方式
+    // 其他对齐方式：单遍建字，若对齐需要原始宽度则按旧宽度口径同步累计
     else
     {
         createTextHorizontal(text, pStyle, widthFactor);
+        const bool needWidth =
+            m_data->getTextHorzMode() == ETextHorzMode::kTextMid ||
+            m_data->getTextHorzMode() == ETextHorzMode::kTextCenter ||
+            m_data->getTextHorzMode() == ETextHorzMode::kTextRight;
+        if (widthFactor == 1.0)
+        {
+            double letterSpace = HORIZONTALLETTERSPACEFACTOR * widthFactor;
+            double totalWidth = 0.0;
+            // 无空格差异时直接利用已生成的字符计算宽度（不含末尾间隔）
+            if (!text.contains(QLatin1Char(' ')))
+            {
+                for (DmChar* c : chars)
+                {
+                    totalWidth += c->getWidth() + letterSpace;
+                }
+                width = totalWidth > 0.0 ? (totalWidth - letterSpace) : 0.0;
+            }
+            else
+            {
+                width = getTextWidthHorizontal(text, pStyle, widthFactor);
+            }
+        }
+        else if (needWidth || !text.isEmpty())
+        {
+            width = getTextWidthHorizontal(text, pStyle, widthFactor);
+        }
+        double trueWidth = width * m_data->getTextHeight();
         DmVector textSize = getWidthHeight();
         DmVector offset(0.0, 0.0);
         switch (m_data->getTextVertMode())
@@ -830,7 +859,10 @@ void DmText::createTextHorizontal(const QString& text, DmTextStyle* pStyle)
         default:
             break;
         }
-        moveChars(offset);
+        if (offset.x != 0.0 || offset.y != 0.0)
+        {
+            moveChars(offset);
+        }
         DmVector pos = offset; // 待设置的位置点
         if (m_data->getUpsideDown())
         {
@@ -850,8 +882,11 @@ void DmText::createTextHorizontal(const QString& text, DmTextStyle* pStyle)
         usedTextWidth = trueWidth;
         usedTextHeight = m_data->getTextHeight();
         // Rotate:
-        rotateChars(DmVector(0.0, 0.0), m_data->getAngle());
-        pos.rotate(DmVector(0.0, 0.0), m_data->getAngle());
+        if (std::abs(m_data->getAngle()) > DM_TOLERANCE)
+        {
+            rotateChars(DmVector(0.0, 0.0), m_data->getAngle());
+            pos.rotate(DmVector(0.0, 0.0), m_data->getAngle());
+        }
         // 左对齐的对齐点坐标全为0，文字位置由Position确定
         if (alignMode == ETextMode::kTextLeft)
         {
@@ -910,22 +945,21 @@ double DmText::getTextWidthHorizontal(const QString& text, DmTextStyle* pStyle, 
     double letterSpace = HORIZONTALLETTERSPACEFACTOR * widthFactor;
     DmVector letterPos(0.0, 0.0);
 
-    DmPen pen(DmColor(DM::FlagByBlock), DM::Width00, DmLineTypeTable::Continuous);
     int i = 0;
     while (i < (int)text.length())
     {
         QChar ch = text.at(i);
         QString letterText(ch);
         handlePercentChar(ch, text, spaceVec, letterText, letterPos, i);
-        // 查找字符
+        // 直接查模板算宽度，避免创建并销毁临时 DmChar
         if (letterText.trimmed() != "")
         {
-            std::unique_ptr<DmChar> c(pStyle->findOrCreateLetter(letterText, widthFactor, true));
-            if (c.get() == nullptr)
+            DmCharTemplate* templ = pStyle->findLetterTemplate(letterText, true);
+            if (templ == nullptr)
             {
                 continue;
             }
-            double letterWidth = c->getWidth();
+            double letterWidth = templ->getWHFactor() * templ->getHeight() * widthFactor;
             letterPos.x += letterWidth;
             letterPos += DmVector(letterSpace, 0.0);
         }

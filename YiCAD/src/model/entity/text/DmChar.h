@@ -152,8 +152,14 @@ private:
 	DmLine* m_strikethrough;
 
 	std::list<DmEntity*> entities;
+	mutable std::list<DmEntity*> m_glyphStrokes; ///< 惰性物化的字形笔画副本（仅在拾取/子实体/无字形绘制时按 m_glyphTransform 生成）
+	mutable bool m_strokesMaterialized = false;  ///< m_glyphStrokes 是否已按当前 m_glyphTransform 生成
 	GiTransform m_glyphTransform;	///< 字形模板坐标系到当前位置的变换，见 getGlyphTransform()
 
+	/// @brief 释放已物化的字形笔画并重置标志
+	void clearGlyphStrokes() const;
+	/// @brief 按当前 m_glyphTransform 惰性生成字形笔画到 m_glyphStrokes
+	void ensureGlyphStrokes() const;
 	/// @brief 字形以外的笔画（没有字形时直接画）与装饰线
 	void drawStrokes(IGiWorldDraw& wd, bool includeGlyphStrokes) const;
 };

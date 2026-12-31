@@ -20,13 +20,52 @@
 
 
 /// @file DmIdManager.cpp
-/// @brief 实体ID管理器实现，使用boost::uuid生成唯一ID
+/// @brief 实体ID管理器实现，使用 thread_local PRNG 生成 UUID v4 唯一ID
 
 #include "DmIdManager.h"
 
-#include "boost/uuid/uuid.hpp"
-#include "boost/uuid/uuid_generators.hpp"
-#include "boost/uuid/uuid_io.hpp"
+#include <array>
+#include <cstdint>
+#include <random>
+#include <string>
+
+namespace
+{
+/// @brief 使用线程局部持久化 64 位 PRNG 生成 RFC 4122 UUID v4 字符串
+/// @details 避免每次分配实体 ID 时重复构造 boost::uuids::random_generator() 触发系统加密源初始化
+std::string generateUuidV4String()
+{
+    static thread_local std::mt19937_64 engine = []() {
+        std::random_device rd;
+        std::seed_seq seq{rd(), rd(), rd(), rd(), rd(), rd(), rd(), rd()};
+        return std::mt19937_64(seq);
+    }();
+
+    uint64_t hi = engine();
+    uint64_t lo = engine();
+    // 设置 UUID version = 4（字节 6 高 4 位）与 variant = 10xx（字节 8 高 2 位）
+    hi = (hi & 0xFFFFFFFFFFFF0FFFULL) | 0x0000000000004000ULL;
+    lo = (lo & 0x3FFFFFFFFFFFFFFFULL) | 0x8000000000000000ULL;
+
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string out(36, '-');
+    auto writeHex = [&](std::size_t pos, uint64_t value, int digits) {
+        for (int i = digits - 1; i >= 0; --i)
+        {
+            out[pos + static_cast<std::size_t>(i)] = kHex[value & 0xFU];
+            value >>= 4;
+        }
+    };
+
+    // 格式：xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx
+    writeHex(0, hi >> 32, 8);
+    writeHex(9, (hi >> 16) & 0xFFFFU, 4);
+    writeHex(14, hi & 0xFFFFU, 4);
+    writeHex(19, (lo >> 48) & 0xFFFFU, 4);
+    writeHex(24, lo & 0xFFFFFFFFFFFFULL, 12);
+    return out;
+}
+}  // namespace
 
 DmIdManager::DmIdManager()
     : m_entitiesMap(ENTITIESIDMAP())
@@ -38,9 +77,7 @@ DmId DmIdManager::assignID(DmObject* pObj)
     DmId id;
     do
     {
-        boost::uuids::uuid uid = boost::uuids::random_generator()();
-        std::string uidStr = boost::uuids::to_string(uid);
-        id = DmId(uidStr);
+        id = DmId(generateUuidV4String());
     }
     while (isExistGUID(id));
 

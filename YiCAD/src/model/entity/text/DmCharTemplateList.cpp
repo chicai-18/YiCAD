@@ -37,13 +37,15 @@ DmCharTemplateList::~DmCharTemplateList()
 
 void DmCharTemplateList::add(const QString& name, DmCharTemplate* letter)
 {
-    m_fontChars[name] = letter;
+    std::u16string key(reinterpret_cast<const char16_t*>(name.utf16()), static_cast<std::size_t>(name.size()));
+    m_fontChars[std::move(key)] = letter;
     letter->setOwner(this);
 }
 
 DmCharTemplate* DmCharTemplateList::find(const QString& name) const
 {
-    auto it = m_fontChars.find(name);
+    const std::u16string_view key(reinterpret_cast<const char16_t*>(name.utf16()), static_cast<std::size_t>(name.size()));
+    auto it = m_fontChars.find(key);
     if (it == m_fontChars.end())
     {
         return nullptr;

@@ -86,17 +86,15 @@ DmTextStyle* DmTextStyle::clone() const
     return cloned;
 }
 
-DmChar* DmTextStyle::findOrCreateLetter(QString& letter, const double& widthFactor, const bool& getDefaultIfNotFound)
+DmCharTemplate* DmTextStyle::findLetterTemplate(QString& letter, bool getDefaultIfNotFound)
 {
     DmCharTemplate* charTemplate = nullptr;
     // 根据文字样式的字体查找文字模板
-    bool valid = false; // 文字样式有效（字体文件都存在），此处暂时不用
     if (m_data->isSystemFont)
     {
         if (m_data->pSysFont != nullptr)
         {
             charTemplate = m_data->pSysFont->findLetter(letter);
-            valid = true;
         }
     }
     else
@@ -109,28 +107,17 @@ DmChar* DmTextStyle::findOrCreateLetter(QString& letter, const double& widthFact
                 if (m_data->pBigFont != nullptr)
                 {
                     charTemplate = m_data->pBigFont->findLetter(letter);
-                    valid = true;
                 }
-            }
-            else
-            {
-                valid = true;
             }
         }
     }
 
-    // 由文字模板生成文字实例
-    DmChar* c = nullptr;
     if (charTemplate != nullptr)
     {
-        c = charTemplate->generateChar(widthFactor, getDataConstPtr()->slashAngle);
-    }
-    if (c != nullptr)
-    {
-        return c;
+        return charTemplate;
     }
 
-    // 上面的方法没有获得文字，查找配置的字体文件，生成文字
+    // 上面的方法没有获得文字，查找配置的字体文件
     if (getDefaultIfNotFound)
     {
         QString fontName = DmFont::getPredefineFontNameOfLetter(letter);
@@ -140,7 +127,7 @@ DmChar* DmTextStyle::findOrCreateLetter(QString& letter, const double& widthFact
             if (defStyle != nullptr)
             {
                 letter = QChar(0x003F); // "?"字符
-                return defStyle->findOrCreateLetter(letter, widthFactor, false);
+                return defStyle->findLetterTemplate(letter, false);
             }
         }
         else
@@ -148,16 +135,22 @@ DmChar* DmTextStyle::findOrCreateLetter(QString& letter, const double& widthFact
             DmFont* font = DMFONTLIST->requestFont(fontName);
             if (font != nullptr)
             {
-                DmCharTemplate* fontChar = font->findLetter(letter);
-                if (fontChar != nullptr)
-                {
-                    return fontChar->generateChar(widthFactor, getDataConstPtr()->slashAngle);
-                }
+                return font->findLetter(letter);
             }
         }
     }
 
-    return c;
+    return nullptr;
+}
+
+DmChar* DmTextStyle::findOrCreateLetter(QString& letter, const double& widthFactor, const bool& getDefaultIfNotFound)
+{
+    DmCharTemplate* charTemplate = findLetterTemplate(letter, getDefaultIfNotFound);
+    if (charTemplate != nullptr)
+    {
+        return charTemplate->generateChar(widthFactor, getDataConstPtr()->slashAngle);
+    }
+    return nullptr;
 }
 
 double DmTextStyle::getValidDefaultHeight() const

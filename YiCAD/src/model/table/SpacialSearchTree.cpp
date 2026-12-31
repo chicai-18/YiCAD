@@ -182,7 +182,7 @@ void SpacialSearchTree::insert(DmEntity* entity)
     // 已在树中的实体只更新包围框，保证每个实体在树中只有一份：
     // 重复插入会留下 remove 删不掉的残余条目，范围查询也会返回重复结果。
     if (entity->getId().isValid()
-        && m_searchTreeBoundingBoxes.find(entity->getId()) != m_searchTreeBoundingBoxes.end())
+        && m_searchTreeBoundingBoxes.find(entity) != m_searchTreeBoundingBoxes.end())
     {
         update(entity);
         return;
@@ -201,8 +201,7 @@ void SpacialSearchTree::insert(DmEntity* entity)
     m_pTreePrivate->searchTree.Insert(mind, maxd, entity);
     if (entity->getId().isValid())
     {
-        SearchTreeBoundingBox box(min, max);
-        m_searchTreeBoundingBoxes.insert(std::make_pair(entity->getId(), box));
+        m_searchTreeBoundingBoxes.emplace(entity, SearchTreeBoundingBox(min, max));
     }
 }
 
@@ -213,7 +212,7 @@ void SpacialSearchTree::remove(DmEntity* entity)
         return;
     }
 
-    auto it = m_searchTreeBoundingBoxes.find(entity->getId());
+    auto it = m_searchTreeBoundingBoxes.find(entity);
     if (it == m_searchTreeBoundingBoxes.end())
     {
         return;
@@ -246,12 +245,11 @@ void SpacialSearchTree::update(DmEntity* entity)
     {
         return;
     }
-    auto id = entity->getId();
-    if (!id.isValid())
+    if (!entity->getId().isValid())
     {
         return;
     }
-    auto it = m_searchTreeBoundingBoxes.find(id);
+    auto it = m_searchTreeBoundingBoxes.find(entity);
     if (it == m_searchTreeBoundingBoxes.end())
     {
         return;

@@ -54,6 +54,41 @@ DmFontList* DmFontList::instance()
     return m_pUniqueInstance;
 }
 
+namespace
+{
+/// @brief 将字体文件名转为小写 UTF-8 键（纯 ASCII 时原地转换，避免 QString 分配）
+std::string toLowerFontKey(const QString& name)
+{
+    const auto* data = name.utf16();
+    const qsizetype len = name.size();
+    bool ascii = true;
+    for (qsizetype i = 0; i < len; ++i)
+    {
+        if (data[i] > 127)
+        {
+            ascii = false;
+            break;
+        }
+    }
+    if (ascii)
+    {
+        std::string key;
+        key.reserve(static_cast<std::size_t>(len));
+        for (qsizetype i = 0; i < len; ++i)
+        {
+            char ch = static_cast<char>(data[i]);
+            if (ch >= 'A' && ch <= 'Z')
+            {
+                ch = static_cast<char>(ch - 'A' + 'a');
+            }
+            key.push_back(ch);
+        }
+        return key;
+    }
+    return name.toLower().toStdString();
+}
+}  // namespace
+
 DmFontList::~DmFontList()
 {
     for (auto f : m_fonts)
@@ -61,6 +96,7 @@ DmFontList::~DmFontList()
         delete f;
     }
     m_fonts.clear();
+    m_fontsByLowerName.clear();
 
     DmFont::freeLibrary();
 }
@@ -110,7 +146,9 @@ void DmFontList::readAllFontFiles()
             bool load = font->loadPrefix();
             if (load)
             {
-                m_fonts.emplace_back(font.release());
+                DmFont* raw = font.release();
+                m_fonts.emplace_back(raw);
+                m_fontsByLowerName[toLowerFontKey(raw->getFileName())] = raw;
                 added.insert(fi.fileName().toLower(), 1);
             }
         }
@@ -178,6 +216,7 @@ void DmFontList::readAllFontFiles()
     {
         if ((*it)->isLoaded() && !(*it)->isValid())
         {
+            m_fontsByLowerName.erase(toLowerFontKey((*it)->getFileName()));
             it = m_fonts.erase(it);
         }
         else
@@ -407,31 +446,27 @@ const std::map<QString, QString>& DmFontList::TranslateToFamilyMap()
 void DmFontList::clearFonts()
 {
     m_fonts.clear();
+    m_fontsByLowerName.clear();
 }
 
 DmFont* DmFontList::requestFont(const QString& fileName, const bool getDefaultIfNotFound /* = true*/)
 {
-    // 在现有字体列表中查找
-    QString fileNameLower = fileName.toLower();
+    // 在现有字体索引中按小写文件名 O(1) 查找
+    const std::string key = toLowerFontKey(fileName);
     DmFont* foundFont = nullptr;
-    // Search our list of available fonts:
-    for (auto const& f : m_fonts)
+    if (const auto it = m_fontsByLowerName.find(key); it != m_fontsByLowerName.end())
     {
-        if (f->getFileName().toLower() == fileNameLower)
+        foundFont = it->second;
+        if (!foundFont->isLoaded())
         {
-            // Make sure this font is loaded into memory:
-            if (!f->isLoaded())
-            {
-                f->loadFont();
-            }
-            foundFont = f;
-            break;
+            foundFont->loadFont();
         }
     }
 
     // 如果不在现有字体列表中，从字体文件中加载字体
     if (!m_bHasReadAll && nullptr == foundFont)
     {
+        QString fileNameLower = fileName.toLower();
         QStringList list = DMSYSTEM->getFontFiles();
         for (int i = 0; i < list.size(); ++i)
         {
@@ -444,6 +479,7 @@ DmFont* DmFontList::requestFont(const QString& fileName, const bool getDefaultIf
                 {
                     foundFont = font.release();
                     m_fonts.emplace_back(foundFont);
+                    m_fontsByLowerName[key] = foundFont;
                 }
                 break;
             }

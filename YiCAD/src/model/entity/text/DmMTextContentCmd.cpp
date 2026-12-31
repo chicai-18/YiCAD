@@ -1135,16 +1135,23 @@ void MTextContentCmdMgr::generateEntitiesByOneCmd(const MTextContentCmd* cmd, bo
 
 void MTextContentCmdMgr::addStringEntities(const QString& str, const DmTextStyle* style, const DmColor& color, const double& height, const double& widthFactor, const double& slashAngle, const QString& fontName, const bool& isBold, const bool& isItalic, const bool& hasUnderline, const bool& hasStrikethrough, const bool& hasOverline)
 {
+    bool resolvedBold = isBold;
+    bool resolvedItalic = isItalic;
+    DmFont* primaryFont = DMFONTLIST->requestFontCloset(fontName, resolvedBold, resolvedItalic);
+    if (primaryFont == nullptr)
+    {
+        return;
+    }
     DmMTextParagraph* lastPara = static_cast<DmMTextParagraph*>(m_pMText->last());
+    DmMTextLine* lastLine = lastPara->last();
     for (auto ch : str)
     {
         QString charStr(ch);
-        DmChar* c = DmMText::createChar(charStr, style, color, height, widthFactor, slashAngle, fontName, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
+        DmChar* c = DmMText::createCharWithFont(charStr, style, primaryFont, fontName, color, height, widthFactor, slashAngle, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
         if (nullptr == c)
         {
             continue;
         }
-        DmMTextLine* lastLine = lastPara->last();
         lastLine->addChar(c);
         c->setParent(lastLine);
     }

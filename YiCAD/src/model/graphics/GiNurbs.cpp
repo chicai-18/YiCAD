@@ -20,14 +20,130 @@
 
 #include "GiNurbs.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <utility>
 
 #include "Math2d.h"
 
 namespace
 {
 constexpr double TOL = DM_TOLERANCE;
+constexpr int kMaxStackDegree = 31;
+
+/// @brief 非递归计算 span 处非零 B 样条基函数（Piegl & Tiller 算法 A2.2）
+void computeBasisFuns(int span, double t, int p, const std::vector<double>& knots, double* N,
+                      double* left, double* right)
+{
+    N[0] = 1.0;
+    for (int j = 1; j <= p; ++j)
+    {
+        left[j] = t - knots[static_cast<std::size_t>(span + 1 - j)];
+        right[j] = knots[static_cast<std::size_t>(span + j)] - t;
+        double saved = 0.0;
+        for (int r = 0; r < j; ++r)
+        {
+            const double denom = right[r + 1] + left[j - r];
+            const double temp = denom != 0.0 ? (N[r] / denom) : 0.0;
+            N[r] = saved + right[r + 1] * temp;
+            saved = left[j - r] * temp;
+        }
+        N[j] = saved;
+    }
 }
+
+/// @brief 非递归计算 span 处第 q 阶导数的基函数值（Piegl & Tiller 算法 A2.3）
+/// @param out 长度至少为 p + 1，写入第 q 阶导数的基函数 [N_{span-p}^{(q)}, ..., N_{span}^{(q)}]
+void computeBasisDerivativesAtOrder(int span, double t, int p, int q, const std::vector<double>& knots,
+                                    double* out, double* scratch)
+{
+    const int stride = p + 1;
+    // scratch 布局：left[p+1], right[p+1], ndu[(p+1)*(p+1)], a[2*(p+1)], ders[(q+1)*(p+1)]
+    double* left = scratch;
+    double* right = left + stride;
+    double* ndu = right + stride;
+    double* a = ndu + static_cast<std::size_t>(stride) * static_cast<std::size_t>(stride);
+    double* ders = a + static_cast<std::size_t>(2) * static_cast<std::size_t>(stride);
+
+    auto nduAt = [ndu, stride](int row, int col) -> double& {
+        return ndu[static_cast<std::size_t>(row) * static_cast<std::size_t>(stride) + static_cast<std::size_t>(col)];
+    };
+    auto aAt = [a, stride](int row, int col) -> double& {
+        return a[static_cast<std::size_t>(row) * static_cast<std::size_t>(stride) + static_cast<std::size_t>(col)];
+    };
+    auto dersAt = [ders, stride](int row, int col) -> double& {
+        return ders[static_cast<std::size_t>(row) * static_cast<std::size_t>(stride) + static_cast<std::size_t>(col)];
+    };
+
+    nduAt(0, 0) = 1.0;
+    for (int j = 1; j <= p; ++j)
+    {
+        left[j] = t - knots[static_cast<std::size_t>(span + 1 - j)];
+        right[j] = knots[static_cast<std::size_t>(span + j)] - t;
+        double saved = 0.0;
+        for (int r = 0; r < j; ++r)
+        {
+            const double denom = right[r + 1] + left[j - r];
+            nduAt(j, r) = denom;
+            const double temp = denom != 0.0 ? (nduAt(r, j - 1) / denom) : 0.0;
+            nduAt(r, j) = saved + right[r + 1] * temp;
+            saved = left[j - r] * temp;
+        }
+        nduAt(j, j) = saved;
+    }
+
+    for (int j = 0; j <= p; ++j)
+    {
+        dersAt(0, j) = nduAt(j, p);
+    }
+
+    for (int r = 0; r <= p; ++r)
+    {
+        int s1 = 0;
+        int s2 = 1;
+        aAt(0, 0) = 1.0;
+        for (int k = 1; k <= q; ++k)
+        {
+            double d = 0.0;
+            const int rk = r - k;
+            const int pk = p - k;
+            if (r >= k)
+            {
+                const double denom = nduAt(pk + 1, rk);
+                aAt(s2, 0) = denom != 0.0 ? (aAt(s1, 0) / denom) : 0.0;
+                d = aAt(s2, 0) * nduAt(rk, pk);
+            }
+            const int j1 = (rk >= -1) ? 1 : -rk;
+            const int j2 = (r - 1 <= pk) ? (k - 1) : (p - r);
+            for (int j = j1; j <= j2; ++j)
+            {
+                const double denom = nduAt(pk + 1, rk + j);
+                aAt(s2, j) = denom != 0.0 ? ((aAt(s1, j) - aAt(s1, j - 1)) / denom) : 0.0;
+                d += aAt(s2, j) * nduAt(rk + j, pk);
+            }
+            if (r <= pk)
+            {
+                const double denom = nduAt(pk + 1, r);
+                aAt(s2, k) = denom != 0.0 ? (-aAt(s1, k - 1) / denom) : 0.0;
+                d += aAt(s2, k) * nduAt(r, pk);
+            }
+            dersAt(k, r) = d;
+            std::swap(s1, s2);
+        }
+    }
+
+    double factor = static_cast<double>(p);
+    for (int k = 1; k < q; ++k)
+    {
+        factor *= static_cast<double>(p - k);
+    }
+    for (int j = 0; j <= p; ++j)
+    {
+        out[j] = dersAt(q, j) * factor;
+    }
+}
+}  // namespace
 
 bool GiNurbs::isValid() const
 {
@@ -201,27 +317,45 @@ double GiNurbs::basisDerivative(double t, int i, int k, int q) const
 
 DmVector GiNurbs::evaluate(double t) const
 {
-    double tStart, tEnd;
+    double tStart = 0.0;
+    double tEnd = 0.0;
     domain(tStart, tEnd);
     if (t == tEnd && !closed)// 上界特殊处理
     {
         return controlPoints.at(controlPoints.size() - 1);
     }
-    // 计算有作用的样条基范围found_i
     const int k = degree;   //k次B样条曲线
-    DmVector res;   //无效值
     const int found_i = findSpan(t);   //t所在节点区间的索引
     if (found_i == -1)
     {
-        return res;
+        return DmVector();
     }
 
-    // 根据有作用的样条基，累加各项值（至多与[P(i-k),P(i-k+1)...,P(i)]控制点有关，参考《计算机辅助几何设计与非均匀有理B样条  修订版》P222）
+    // 非递归计算局部非零基函数（最多 k + 1 项），低次曲线直接走栈数组零堆分配
     DmVector pt(0.0, 0.0);
-    for (int i = found_i - k; i <= found_i; i++)
+    if (k <= kMaxStackDegree)
     {
-        const double v = basis(t, i, k);
-        pt += controlPoints.at(i) * v;
+        std::array<double, kMaxStackDegree + 1> N{};
+        std::array<double, kMaxStackDegree + 1> left{};
+        std::array<double, kMaxStackDegree + 1> right{};
+        computeBasisFuns(found_i, t, k, knots, N.data(), left.data(), right.data());
+        for (int j = 0; j <= k; ++j)
+        {
+            pt += controlPoints[static_cast<std::size_t>(found_i - k + j)] * N[static_cast<std::size_t>(j)];
+        }
+    }
+    else
+    {
+        const std::size_t stride = static_cast<std::size_t>(k + 1);
+        std::vector<double> buf(stride * 3, 0.0);
+        double* N = buf.data();
+        double* left = N + stride;
+        double* right = left + stride;
+        computeBasisFuns(found_i, t, k, knots, N, left, right);
+        for (int j = 0; j <= k; ++j)
+        {
+            pt += controlPoints[static_cast<std::size_t>(found_i - k + j)] * N[static_cast<std::size_t>(j)];
+        }
     }
     return pt;
 }
@@ -229,7 +363,8 @@ DmVector GiNurbs::evaluate(double t) const
 DmVector GiNurbs::derivative(double t, int q) const
 {
     // 参考《非均匀有理B样条  第2版》P66，式3.3
-    double t1, t2;
+    double t1 = 0.0;
+    double t2 = 0.0;
     domain(t1, t2);
     if (t < (t1 - TOL) || t > (t2 + TOL))
     {
@@ -239,15 +374,46 @@ DmVector GiNurbs::derivative(double t, int q) const
     {
         t -= TOL; //上边界避免求出为0
     }
-
-    const int n = static_cast<int>(controlPoints.size()) - 1;
-    const int k = degree;
-    DmVector res(true);
-    for (int i = 0; i <= n; i++)
+    if (q <= 0)
     {
-        const DmVector& pt = controlPoints.at(i);
-        const double N = basisDerivative(t, i, k, q);
-        res += (pt * N);
+        return evaluate(t);
+    }
+    const int k = degree;
+    if (q > k)
+    {
+        return DmVector(true);
+    }
+    const int span = findSpan(t);
+    if (span == -1)
+    {
+        return DmVector(false);
+    }
+
+    // 仅在局部非零支撑 [span - k, span] 上使用非递归导数算法求和
+    DmVector res(true);
+    if (k <= 7 && q <= 2)
+    {
+        constexpr int kFastMax = 7;
+        constexpr int kFastStride = kFastMax + 1;
+        std::array<double, kFastStride> dN{};
+        std::array<double, kFastStride * (kFastStride + 7)> scratch{};
+        computeBasisDerivativesAtOrder(span, t, k, q, knots, dN.data(), scratch.data());
+        for (int j = 0; j <= k; ++j)
+        {
+            res += controlPoints[static_cast<std::size_t>(span - k + j)] * dN[static_cast<std::size_t>(j)];
+        }
+    }
+    else
+    {
+        const std::size_t stride = static_cast<std::size_t>(k + 1);
+        const std::size_t scratchSize = stride * (stride + static_cast<std::size_t>(q) + 5u);
+        std::vector<double> dN(stride, 0.0);
+        std::vector<double> scratch(scratchSize, 0.0);
+        computeBasisDerivativesAtOrder(span, t, k, q, knots, dN.data(), scratch.data());
+        for (int j = 0; j <= k; ++j)
+        {
+            res += controlPoints[static_cast<std::size_t>(span - k + j)] * dN[static_cast<std::size_t>(j)];
+        }
     }
     return res;
 }
@@ -276,11 +442,15 @@ void GiNurbs::sample(std::vector<DmVector>& pts) const
         {
             const int parts = k * 5;    //一段B样条分成多段，计算对应的点坐标，每个控制点之间的段至少分5段，防止S型变直线
             const double step = (t2 - t1) / (double)parts;
+            const double maxStep = step / 100.0;
+            DmVector prevV = derivative(t1);
             for (int j = 0; j < parts; j++)
             {
                 const double tmpT1 = t1 + step * j;
                 const double tmpT2 = t1 + step * (j + 1);
-                sampleRecursive(tmpT1, tmpT2, (double)parts, pts, step / 100.0);
+                const DmVector nextV = derivative(tmpT2);
+                sampleRecursive(tmpT1, prevV, tmpT2, nextV, pts, maxStep);
+                prevV = nextV;
             }
         }
 
@@ -373,26 +543,24 @@ void GiNurbs::sampleTolerance(double t1, const DmVector& p1, double t2, const Dm
     pts.emplace_back(p1);
 }
 
-void GiNurbs::sampleRecursive(double t1, double t2, double count, std::vector<DmVector>& pts, double maxStep) const
+void GiNurbs::sampleRecursive(double t1, const DmVector& v1, double t2, const DmVector& v2,
+                              std::vector<DmVector>& pts, double maxStep) const
 {
     if (std::abs(t2 - t1) < maxStep)
     {
         pts.emplace_back(evaluate(t1));
         return;
     }
-    const DmVector v1 = derivative(t1);
-    const DmVector v2 = derivative(t2);
     double angle = Math2d::correctAngle2(v1.angleToDir(v2));
     angle = std::abs(angle); // 俩向量夹角(<=PI)，外部分段保证满足此条件
     constexpr double MaxDelta = M_PI / 60.0; //3度
     if (angle > MaxDelta)
     {
-        // 二分到每段转角不超过 3 度。原先一超就整段等分成 count（三次样条为 15）段再递归，
-        // 转弯处一段就要 225 个点，比 3 度的要求密得多（RENDER_PLAN.md 第 10 节阶段 4：基准图纸的
-        // 2 千条样条离散出 70 万个点，平移时的 GPU 开销大半在这里）
+        // 二分到每段转角不超过 3 度，并沿递归复用端点切向量避免重复求导
         const double mid = (t1 + t2) * 0.5;
-        sampleRecursive(t1, mid, count, pts, maxStep);
-        sampleRecursive(mid, t2, count, pts, maxStep);
+        const DmVector vm = derivative(mid);
+        sampleRecursive(t1, v1, mid, vm, pts, maxStep);
+        sampleRecursive(mid, vm, t2, v2, pts, maxStep);
     }
     else
     {

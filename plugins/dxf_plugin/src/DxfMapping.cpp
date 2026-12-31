@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -25,11 +26,35 @@ namespace
 
 constexpr double DegreesPerRadian = 57.2957795130823208768;
 
+/// @brief 无分配 ASCII 大小写不敏感比较
+bool equalsAsciiIgnoreCase(std::string_view a, std::string_view b) noexcept
+{
+    if (a.size() != b.size())
+    {
+        return false;
+    }
+    for (std::size_t i = 0; i < a.size(); ++i)
+    {
+        if (std::toupper(static_cast<unsigned char>(a[i])) !=
+            std::toupper(static_cast<unsigned char>(b[i])))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 const yicad::plugin::ImportResource* findResource(
     const ResourceMap& resources,
     const std::string& name)
 {
-    const auto found = resources.find(resourceKey(name));
+    static thread_local std::string keyBuf;
+    keyBuf.resize(name.size());
+    std::transform(name.begin(), name.end(), keyBuf.begin(),
+        [](unsigned char character) {
+            return static_cast<char>(std::toupper(character));
+        });
+    const auto found = resources.find(keyBuf);
     return found == resources.end() ? nullptr : &found->second;
 }
 
@@ -232,7 +257,7 @@ yicad::plugin::EntityAttributes toAttributes(
     }
     // BYLAYER（与没写线型相同）不传，宿主取随层；BYBLOCK 与其他线型一样传线型资源（导入开始时已建好，
     // 宿主映射到文档线型表里的 ByBlock 保留记录）
-    if (resourceKey(value.lineType) != "BYLAYER")
+    if (!equalsAsciiIgnoreCase(value.lineType, "BYLAYER"))
     {
         if (const auto* lineType = findResource(lineTypes, value.lineType))
         {

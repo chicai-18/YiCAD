@@ -337,9 +337,42 @@ struct HostApi::ImportSessionRecord
     bool explodeOnly = false;
     /// @brief 炸开会话里被炸开的实体：属性为空时取它的
     const DmEntity* explodeSource = nullptr;
+    /// @brief 文件打开的批量直插模式：不往撤销栈压入命令，失败时按轻量日志回滚
+    bool bulkFileImport = false;
+    bool hasBulkEntities = false;
+    int initialModelEntityCount = 0;
+    std::vector<DmTextStyle*> modifiedTextStyles;
+    std::vector<DmDimensionStyle*> modifiedDimStyles;
+    std::vector<std::pair<EntityTable*, DmEntity*>> bulkAddedEntities;
+    std::vector<std::function<void()>> bulkRollbacks;
     ContainerRecord modelSpace;
     std::vector<std::unique_ptr<ContainerRecord>> containers;
     std::vector<std::unique_ptr<ResourceRecord>> resources;
+    std::unordered_map<const void*, ContainerRecord*> containerIndex;
+    std::unordered_map<const void*, ResourceRecord*> resourceIndex;
+    std::unordered_map<const DmBlock*, ResourceRecord*> blockResources;
+
+    /// @brief 注册容器记录并维护 O(1) 索引
+    ContainerRecord* registerContainer(std::unique_ptr<ContainerRecord> container)
+    {
+        auto* raw = container.get();
+        containers.push_back(std::move(container));
+        containerIndex.emplace(raw, raw);
+        return raw;
+    }
+
+    /// @brief 注册资源记录并维护 O(1) 索引
+    ResourceRecord* registerResource(std::unique_ptr<ResourceRecord> resource)
+    {
+        auto* raw = resource.get();
+        resources.push_back(std::move(resource));
+        resourceIndex.emplace(raw, raw);
+        if (raw->kind == ImportResourceBlock && raw->object != nullptr)
+        {
+            blockResources.emplace(static_cast<const DmBlock*>(raw->object), raw);
+        }
+        return raw;
+    }
 };
 
 struct HostApi::EntityHandleRecord
@@ -519,17 +552,7 @@ void HostApi::rollbackImportsForDocument(
         {
             continue;
         }
-        try
-        {
-            if (m_context.isDocumentOpen(record->document) &&
-                record->transaction != nullptr)
-            {
-                record->transaction->rollback();
-            }
-        }
-        catch (...)
-        {
-        }
+        rollbackImportSession(record.get());
         releaseImportSession(record.get());
     }
 }
@@ -542,17 +565,7 @@ void HostApi::rollbackAllImports() noexcept
         {
             continue;
         }
-        try
-        {
-            if (m_context.isDocumentOpen(record->document) &&
-                record->transaction != nullptr)
-            {
-                record->transaction->rollback();
-            }
-        }
-        catch (...)
-        {
-        }
+        rollbackImportSession(record.get());
         releaseImportSession(record.get());
     }
 }
@@ -2063,18 +2076,27 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginImport(
         record->modelSpace.modelSpace = true;
         record->modelSpace.active = true;
         record->initialUndoCount = manager->getUndoCount();
-        record->transaction = std::make_unique<Transaction>(
-            "Plugin: Import", document);
-        instance->m_importSessions.reserve(
-            instance->m_importSessions.size() + 1);
-        record->transaction->start();
-        record->command = manager->getCurrentCmd();
-        if (record->command == nullptr)
+        record->bulkFileImport = (document == instance->m_bulkFileImportDocument);
+        if (record->bulkFileImport)
         {
-            record->transaction->rollback();
-            return instance->setImportError(
-                YICAD_IMPORT_ERROR_TRANSACTION_FAILED,
-                "宿主无法启动导入事务");
+            if (auto* modelTable = document->getEntityTable())
+            {
+                record->initialModelEntityCount = modelTable->count();
+            }
+        }
+        else
+        {
+            record->transaction = std::make_unique<Transaction>(
+                "Plugin: Import", document);
+            record->transaction->start();
+            record->command = manager->getCurrentCmd();
+            if (record->command == nullptr)
+            {
+                record->transaction->rollback();
+                return instance->setImportError(
+                    YICAD_IMPORT_ERROR_TRANSACTION_FAILED,
+                    "宿主无法启动导入事务");
+            }
         }
 
         record->active = true;
@@ -2163,9 +2185,108 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::commitImport(
         const auto validationResult = instance->validateImportBlocks(record);
         if (validationResult != YICAD_IMPORT_SUCCESS)
         {
-            record->transaction->rollback();
+            instance->rollbackImportSession(record);
             instance->releaseImportSession(record);
             return validationResult;
+        }
+        if (record->bulkFileImport)
+        {
+            // 仅当样式修改发生在实体创建之后时才补刷受影响的文字/标注（DXF 中 TABLES 在 ENTITIES 之前不会触发）
+            if (!record->modifiedTextStyles.empty())
+            {
+                auto* entTable = record->document->getEntityTable();
+                for (auto* textStyle : record->modifiedTextStyles)
+                {
+                    if (!textStyle || textStyle->isErased())
+                    {
+                        continue;
+                    }
+                    for (auto* e : *entTable)
+                    {
+                        if (e->getEntityType() == DM::EntityText)
+                        {
+                            auto* text = static_cast<DmText*>(e);
+                            if (text->getStyle() == textStyle)
+                            {
+                                text->update();
+                                entTable->touch(text);
+                            }
+                        }
+                        else if (e->getEntityType() == DM::EntityMText)
+                        {
+                            auto* mtext = static_cast<DmMText*>(e);
+                            if (mtext->getStyle() == textStyle)
+                            {
+                                mtext->update();
+                                entTable->touch(mtext);
+                            }
+                        }
+                        else if (e->getEntityType() == DM::EntityDimAligned ||
+                                 e->getEntityType() == DM::EntityDimLinear ||
+                                 e->getEntityType() == DM::EntityDimRadial ||
+                                 e->getEntityType() == DM::EntityDimDiametric ||
+                                 e->getEntityType() == DM::EntityDimAngular)
+                        {
+                            auto* dim = static_cast<DmDimension*>(e);
+                            if (dim->getStyle() &&
+                                dim->getStyle()->getDataConstRef().textStyle() == textStyle)
+                            {
+                                dim->update();
+                                entTable->touch(dim);
+                            }
+                        }
+                        else if (e->getEntityType() == DM::EntityDimLeader)
+                        {
+                            auto* leader = static_cast<DmLeader*>(e);
+                            if (leader->getDataRef().textStyle() == textStyle)
+                            {
+                                leader->update();
+                                entTable->touch(leader);
+                            }
+                        }
+                    }
+                }
+            }
+            if (!record->modifiedDimStyles.empty())
+            {
+                auto* entTable = record->document->getEntityTable();
+                for (auto* dimStyle : record->modifiedDimStyles)
+                {
+                    if (!dimStyle || dimStyle->isErased())
+                    {
+                        continue;
+                    }
+                    for (auto* e : *entTable)
+                    {
+                        if (e->getEntityType() == DM::EntityDimAligned ||
+                            e->getEntityType() == DM::EntityDimLinear ||
+                            e->getEntityType() == DM::EntityDimRadial ||
+                            e->getEntityType() == DM::EntityDimDiametric ||
+                            e->getEntityType() == DM::EntityDimAngular)
+                        {
+                            auto* dim = static_cast<DmDimension*>(e);
+                            if (dim->getStyle() == dimStyle)
+                            {
+                                dim->update();
+                                entTable->touch(dim);
+                            }
+                        }
+                        else if (e->getEntityType() == DM::EntityDimLeader)
+                        {
+                            auto* leader = static_cast<DmLeader*>(e);
+                            if (leader->getDataRef().pStyle == dimStyle)
+                            {
+                                leader->update();
+                                entTable->touch(leader);
+                            }
+                        }
+                    }
+                }
+            }
+            record->document->regenerate();
+            instance->releaseImportSession(record);
+            instance->clearImportError();
+            return YICAD_IMPORT_SUCCESS;
         }
         if (manager == nullptr || manager->getCurrentCmd() != record->command ||
             manager->getCurrentGroupCmd() != nullptr)
@@ -2189,8 +2310,12 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::commitImport(
     {
         try
         {
-            if (manager != nullptr &&
-                manager->getCurrentCmd() == record->command)
+            if (record->bulkFileImport)
+            {
+                instance->rollbackImportSession(record);
+            }
+            else if (manager != nullptr &&
+                     manager->getCurrentCmd() == record->command)
             {
                 record->transaction->rollback();
             }
@@ -2241,7 +2366,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::rollbackImport(
 
     try
     {
-        record->transaction->rollback();
+        instance->rollbackImportSession(record);
         instance->releaseImportSession(record);
         instance->clearImportError();
         return YICAD_IMPORT_SUCCESS;
@@ -2330,8 +2455,50 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::setDocumentSettings(
         variables.insert("$LTSCALE", DmVariable(settings->globalLineTypeScale, 40));
         variables.insert("$CELTSCALE", DmVariable(currentScale, 40));
         variables.insert("$DWGCODEPAGE", DmVariable(codePage, 3));
-        auto* command = new ModifyDocVariablesCmd(session->document, variables);
-        session->document->getCmdManager()->addAndExecuteCmd(command);
+        if (session->bulkFileImport)
+        {
+            auto& docVars = session->document->getVariableDict();
+            std::vector<std::pair<QString, std::pair<bool, DmVariable>>> backup;
+            backup.reserve(static_cast<std::size_t>(variables.size()));
+            for (auto it = variables.cbegin(); it != variables.cend(); ++it)
+            {
+                const auto existing = docVars.constFind(it.key());
+                if (existing == docVars.cend())
+                {
+                    backup.emplace_back(it.key(), std::make_pair(false, DmVariable()));
+                }
+                else
+                {
+                    backup.emplace_back(it.key(), std::make_pair(true, existing.value()));
+                }
+            }
+            for (auto it = variables.cbegin(); it != variables.cend(); ++it)
+            {
+                docVars.insert(it.key(), it.value());
+            }
+            session->document->changeTracker().touchVariables();
+            DmDocument* doc = session->document;
+            session->bulkRollbacks.push_back([doc, backup = std::move(backup)]() {
+                auto& target = doc->getVariableDict();
+                for (const auto& [key, state] : backup)
+                {
+                    if (state.first)
+                    {
+                        target.insert(key, state.second);
+                    }
+                    else
+                    {
+                        target.remove(key);
+                    }
+                }
+                doc->changeTracker().touchVariables();
+            });
+        }
+        else
+        {
+            auto* command = new ModifyDocVariablesCmd(session->document, variables);
+            session->document->getCmdManager()->addAndExecuteCmd(command);
+        }
         instance->clearImportError();
         return YICAD_IMPORT_SUCCESS;
     }
@@ -2393,15 +2560,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLineType(
 
     try
     {
-        session->resources.reserve(session->resources.size() + 1);
         auto resourceRecord =
             std::make_unique<ImportSessionRecord::ResourceRecord>();
         const auto publishResource = [&](void* object, int kind) {
             resourceRecord->object = object;
             resourceRecord->kind = kind;
             resourceRecord->active = true;
-            auto* handle = resourceRecord.get();
-            session->resources.push_back(std::move(resourceRecord));
+            auto* handle = session->registerResource(std::move(resourceRecord));
             return static_cast<void*>(handle);
         };
         std::vector<double> elements;
@@ -2474,13 +2639,37 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLineType(
             lineType->setDocument(session->document);
             lineType->setLineTypeDesp(description);
             lineType->setLineTypeData(elements);
-            table->add(lineType);
+            if (session->bulkFileImport)
+            {
+                table->add_direct(lineType);
+                session->bulkRollbacks.push_back([table, lineType]() {
+                    table->remove_direct(lineType);
+                });
+            }
+            else
+            {
+                table->add(lineType);
+            }
         }
         else
         {
-            table->startModify(lineType);
-            lineType->setLineTypeDesp(description);
-            lineType->setLineTypeData(elements);
+            if (session->bulkFileImport)
+            {
+                const QString oldDesc = lineType->getLineTypeDesp();
+                const std::vector<double> oldData = lineType->getLineTypeData();
+                lineType->setLineTypeDesp(description);
+                lineType->setLineTypeData(elements);
+                session->bulkRollbacks.push_back([lineType, oldDesc, oldData]() {
+                    lineType->setLineTypeDesp(oldDesc);
+                    lineType->setLineTypeData(oldData);
+                });
+            }
+            else
+            {
+                table->startModify(lineType);
+                lineType->setLineTypeDesp(description);
+                lineType->setLineTypeData(elements);
+            }
         }
         *resource = publishResource(lineType, ImportResourceLineType);
         instance->clearImportError();
@@ -2544,15 +2733,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLayer(
 
     try
     {
-        session->resources.reserve(session->resources.size() + 1);
         auto resourceRecord =
             std::make_unique<ImportSessionRecord::ResourceRecord>();
         const auto publishResource = [&](void* object, int kind) {
             resourceRecord->object = object;
             resourceRecord->kind = kind;
             resourceRecord->active = true;
-            auto* handle = resourceRecord.get();
-            session->resources.push_back(std::move(resourceRecord));
+            auto* handle = session->registerResource(std::move(resourceRecord));
             return static_cast<void*>(handle);
         };
         auto* table = session->document->getLayerTable();
@@ -2592,12 +2779,33 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLayer(
             layer = new DmLayer();
             layer->setDocument(session->document);
             layer->setData(desired);
-            table->add(layer);
+            if (session->bulkFileImport)
+            {
+                table->add_direct(layer);
+                session->bulkRollbacks.push_back([table, layer]() {
+                    table->remove_direct(layer);
+                });
+            }
+            else
+            {
+                table->add(layer);
+            }
         }
         else
         {
-            table->startModify(layer);
-            layer->setData(desired);
+            if (session->bulkFileImport)
+            {
+                const DmLayerData oldData = layer->getData();
+                layer->setData(desired);
+                session->bulkRollbacks.push_back([layer, oldData]() {
+                    layer->setData(oldData);
+                });
+            }
+            else
+            {
+                table->startModify(layer);
+                layer->setData(desired);
+            }
         }
         *resource = publishResource(layer, ImportResourceLayer);
         instance->clearImportError();
@@ -2660,15 +2868,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createTextStyle(
 
     try
     {
-        session->resources.reserve(session->resources.size() + 1);
         auto resourceRecord =
             std::make_unique<ImportSessionRecord::ResourceRecord>();
         const auto publishResource = [&](void* object, int kind) {
             resourceRecord->object = object;
             resourceRecord->kind = kind;
             resourceRecord->active = true;
-            auto* handle = resourceRecord.get();
-            session->resources.push_back(std::move(resourceRecord));
+            auto* handle = session->registerResource(std::move(resourceRecord));
             return static_cast<void*>(handle);
         };
         DmTextStyleData desired;
@@ -2782,12 +2988,37 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createTextStyle(
         {
             textStyle = new DmTextStyle(desired);
             textStyle->setDocument(session->document);
-            table->add(textStyle);
+            if (session->bulkFileImport)
+            {
+                table->add_direct(textStyle);
+                session->bulkRollbacks.push_back([table, textStyle]() {
+                    table->remove_direct(textStyle);
+                });
+            }
+            else
+            {
+                table->add(textStyle);
+            }
         }
         else
         {
-            table->startModify(textStyle);
-            textStyle->setData(desired);
+            if (session->bulkFileImport)
+            {
+                const DmTextStyleData oldData = textStyle->getData();
+                textStyle->setData(desired);
+                session->bulkRollbacks.push_back([textStyle, oldData]() {
+                    textStyle->setData(oldData);
+                });
+                if (session->hasBulkEntities)
+                {
+                    session->modifiedTextStyles.push_back(textStyle);
+                }
+            }
+            else
+            {
+                table->startModify(textStyle);
+                textStyle->setData(desired);
+            }
         }
         *resource = publishResource(textStyle, ImportResourceTextStyle);
         if (!textStyle->isValid())
@@ -2916,15 +3147,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimensionStyle(
 
     try
     {
-        session->resources.reserve(session->resources.size() + 1);
         auto resourceRecord =
             std::make_unique<ImportSessionRecord::ResourceRecord>();
         const auto publishResource = [&](void* object, int kind) {
             resourceRecord->object = object;
             resourceRecord->kind = kind;
             resourceRecord->active = true;
-            auto* handle = resourceRecord.get();
-            session->resources.push_back(std::move(resourceRecord));
+            auto* handle = session->registerResource(std::move(resourceRecord));
             return static_cast<void*>(handle);
         };
         DmDimensionStyleData desired;
@@ -3029,12 +3258,37 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimensionStyle(
             {
                 style = new DmDimensionStyle(desired);
                 style->setDocument(session->document);
-                table->add(style);
+                if (session->bulkFileImport)
+                {
+                    table->add_direct(style);
+                    session->bulkRollbacks.push_back([table, style]() {
+                        table->remove_direct(style);
+                    });
+                }
+                else
+                {
+                    table->add(style);
+                }
             }
             else
             {
-                table->startModify(style);
-                style->updateData(desired);
+                if (session->bulkFileImport)
+                {
+                    const DmDimensionStyleData oldData = style->getDataConstRef();
+                    style->updateData(desired);
+                    session->bulkRollbacks.push_back([style, oldData]() {
+                        style->updateData(oldData);
+                    });
+                    if (session->hasBulkEntities)
+                    {
+                        session->modifiedDimStyles.push_back(style);
+                    }
+                }
+                else
+                {
+                    table->startModify(style);
+                    style->updateData(desired);
+                }
             }
             *resource = publishResource(
                 style, ImportResourceDimensionStyle);
@@ -3949,8 +4203,6 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginBlock(
 
     try
     {
-        session->containers.reserve(session->containers.size() + 1);
-        session->resources.reserve(session->resources.size() + 1);
         auto block = std::make_unique<DmBlock>(session->document,
             DmBlockData(name, toDmVector(input->basePoint), false));
         auto container = std::make_unique<ImportSessionRecord::ContainerRecord>();
@@ -3962,16 +4214,34 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginBlock(
         resource->kind = ImportResourceBlock;
         resource->active = true;
         resource->finalized = false;
-        if (!table->add(block.get()))
+        if (session->bulkFileImport)
         {
-            return instance->setImportError(YICAD_IMPORT_ERROR_NAME_CONFLICT,
-                "块定义无法加入文档块表");
+            // DmBlockTable::add_direct 不自动分配 ID，必须先调用 assignID
+            if (!block->getId().isValid())
+            {
+                session->document->getIdManager()->assignID(block.get());
+            }
+            DmBlock* rawBlock = block.release();
+            table->add_direct(rawBlock);
+            DmDocument* doc = session->document;
+            session->bulkRollbacks.push_back([doc, table, rawBlock]() {
+                rawBlock->getEntityTable().clear_direct();
+                table->remove_direct(rawBlock);
+                doc->getIdManager()->removeID(rawBlock->getId());
+                delete rawBlock;
+            });
         }
-        block.release();
-        auto* containerPtr = container.get();
-        auto* resourcePtr = resource.get();
-        session->containers.push_back(std::move(container));
-        session->resources.push_back(std::move(resource));
+        else
+        {
+            if (!table->add(block.get()))
+            {
+                return instance->setImportError(YICAD_IMPORT_ERROR_NAME_CONFLICT,
+                    "块定义无法加入文档块表");
+            }
+            block.release();
+        }
+        auto* containerPtr = session->registerContainer(std::move(container));
+        auto* resourcePtr = session->registerResource(std::move(resource));
         *blockHandle = static_cast<void*>(resourcePtr);
         *containerHandle = static_cast<void*>(containerPtr);
         instance->clearImportError();
@@ -4010,15 +4280,12 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::endBlock(
         return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_HANDLE,
             "块容器句柄无效、已结束或不是块定义");
     }
-    for (auto& resource : session->resources)
+    if (const auto it = session->blockResources.find(container->block);
+        it != session->blockResources.end() && it->second->active)
     {
-        if (resource->active && resource->kind == ImportResourceBlock &&
-            resource->object == container->block)
-        {
-            resource->finalized = true;
-            instance->clearImportError();
-            return YICAD_IMPORT_SUCCESS;
-        }
+        it->second->finalized = true;
+        instance->clearImportError();
+        return YICAD_IMPORT_SUCCESS;
     }
     return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_HANDLE,
         "块定义资源句柄已失效");
@@ -4065,14 +4332,10 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createInsert(
     auto* block = static_cast<DmBlock*>(instance->resolveImportResource(
         session, input->block, ImportResourceBlock));
     bool finalized = false;
-    for (const auto& resource : session->resources)
+    if (const auto it = session->blockResources.find(block);
+        it != session->blockResources.end() && it->second->active)
     {
-        if (resource->active && resource->kind == ImportResourceBlock &&
-            resource->object == block)
-        {
-            finalized = resource->finalized;
-            break;
-        }
+        finalized = it->second->finalized;
     }
     if (targetContainer != nullptr && targetContainer->collecting)
     {
@@ -4087,7 +4350,6 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createInsert(
 
     try
     {
-        session->resources.reserve(session->resources.size() + 1);
         auto entity = std::make_unique<DmBlockReference>(nullptr,
             DmBlockReferenceData(block->getName(),
                 toDmVector(input->insertionPoint),
@@ -4109,8 +4371,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createInsert(
         {
             return result;
         }
-        auto* resourcePtr = resource.get();
-        session->resources.push_back(std::move(resource));
+        auto* resourcePtr = session->registerResource(std::move(resource));
         *insertHandle = static_cast<void*>(resourcePtr);
         instance->clearImportError();
         return YICAD_IMPORT_SUCCESS;
@@ -4263,14 +4524,11 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createAttribute(
     auto* container = static_cast<ImportSessionRecord::ContainerRecord*>(
         instance->resolveImportContainer(session, containerHandle));
     ImportSessionRecord::ResourceRecord* insertResource = nullptr;
-    for (const auto& resource : session->resources)
+    if (const auto it = session->resourceIndex.find(input->insert);
+        it != session->resourceIndex.end() &&
+        it->second->active && it->second->kind == ImportResourceInsert)
     {
-        if (resource->active && resource->kind == ImportResourceInsert &&
-            static_cast<const void*>(resource.get()) == input->insert)
-        {
-            insertResource = resource.get();
-            break;
-        }
+        insertResource = it->second;
     }
     if (container == nullptr || insertResource == nullptr ||
         insertResource->container != container)
@@ -5371,8 +5629,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginProxyGraphics(
         container->active = true;
         container->collecting = true;
         container->proxyGraphics = true;
-        *graphics = static_cast<void*>(container.get());
-        session->containers.push_back(std::move(container));
+        *graphics = static_cast<void*>(session->registerContainer(std::move(container)));
         instance->clearImportError();
         return YICAD_IMPORT_SUCCESS;
     }
@@ -5604,6 +5861,17 @@ void HostApi::insertImportEntity(
     auto* table = container->modelSpace
         ? session->document->getEntityTable()
         : &container->block->getEntityTable();
+    if (session->bulkFileImport)
+    {
+        DmEntity* raw = entity.get();
+        if (table->add_direct(raw))
+        {
+            entity.release();
+            session->hasBulkEntities = true;
+            session->bulkAddedEntities.emplace_back(table, raw);
+        }
+        return;
+    }
     table->add(entity.get());
     entity.release();
 }
@@ -5835,6 +6103,52 @@ void HostApi::invalidateClosedImportSessions() noexcept
     }
 }
 
+void HostApi::rollbackImportSession(ImportSessionRecord* record) noexcept
+{
+    if (record == nullptr || !record->active ||
+        !m_context.isDocumentOpen(record->document))
+    {
+        return;
+    }
+    try
+    {
+        if (record->bulkFileImport)
+        {
+            EntityTable* modelTable = record->document->getEntityTable();
+            if (modelTable != nullptr)
+            {
+                if (record->initialModelEntityCount == 0)
+                {
+                    modelTable->clear_direct();
+                }
+                else
+                {
+                    for (auto it = record->bulkAddedEntities.rbegin();
+                         it != record->bulkAddedEntities.rend(); ++it)
+                    {
+                        if (it->first == modelTable && it->second != nullptr)
+                        {
+                            modelTable->remove_direct(it->second);
+                        }
+                    }
+                }
+            }
+            for (auto it = record->bulkRollbacks.rbegin();
+                 it != record->bulkRollbacks.rend(); ++it)
+            {
+                (*it)();
+            }
+        }
+        else if (record->transaction != nullptr)
+        {
+            record->transaction->rollback();
+        }
+    }
+    catch (...)
+    {
+    }
+}
+
 void HostApi::releaseImportSession(ImportSessionRecord* record) noexcept
 {
     if (record == nullptr)
@@ -5857,6 +6171,18 @@ void HostApi::releaseImportSession(ImportSessionRecord* record) noexcept
         resource->active = false;
         resource->object = nullptr;
     }
+    record->containerIndex.clear();
+    record->resourceIndex.clear();
+    record->blockResources.clear();
+    record->containers.clear();
+    record->resources.clear();
+    record->bulkAddedEntities.clear();
+    record->bulkRollbacks.clear();
+    record->modifiedTextStyles.clear();
+    record->modifiedDimStyles.clear();
+    record->bulkFileImport = false;
+    record->hasBulkEntities = false;
+    record->initialModelEntityCount = 0;
     record->transaction.reset();
     record->command = nullptr;
     record->document = nullptr;
@@ -5871,13 +6197,11 @@ void* HostApi::resolveImportResource(
     {
         return nullptr;
     }
-    for (const auto& resource : session->resources)
+    const auto it = session->resourceIndex.find(handle);
+    if (it != session->resourceIndex.end() &&
+        it->second->active && it->second->kind == expectedKind)
     {
-        if (resource->active && resource->kind == expectedKind &&
-            static_cast<const void*>(resource.get()) == handle)
-        {
-            return resource->object;
-        }
+        return it->second->object;
     }
     return nullptr;
 }
@@ -5896,14 +6220,15 @@ void* HostApi::resolveImportContainer(
     {
         return &session->modelSpace;
     }
-    for (const auto& container : session->containers)
+    const auto it = session->containerIndex.find(handle);
+    if (it != session->containerIndex.end())
     {
+        auto* container = it->second;
         if (container->active && !container->modelSpace &&
             container->document == session->document &&
-            (container->block != nullptr || container->collecting) &&
-            static_cast<const void*>(container.get()) == handle)
+            (container->block != nullptr || container->collecting))
         {
-            return container.get();
+            return container;
         }
     }
     return nullptr;

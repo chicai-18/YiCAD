@@ -99,7 +99,7 @@ private:
 
 private:
     SpacialSearchTreePrivate* m_pTreePrivate;                    ///< 空间树私有实现
-    std::unordered_map<DmId, SearchTreeBoundingBox> m_searchTreeBoundingBoxes;  ///< 保存空间树的实体及包围框
+    std::unordered_map<const DmEntity*, SearchTreeBoundingBox> m_searchTreeBoundingBoxes;  ///< 保存空间树的实体指针及包围框
 };
 
 #endif //SPACIALSEARCHTREE_H

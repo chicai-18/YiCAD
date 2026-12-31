@@ -33,8 +33,65 @@
 #include "Math2d.h"
 #include "GeometryMethods.h"
 #include "IGiGeometry.h"
+#include "GiTransform.h"
 
+#include <algorithm>
 #include <cmath>
+
+namespace
+{
+/// @brief 二维叉积 (b - a) x (c - a)
+double cross2D(const DmVector& a, const DmVector& b, const DmVector& c)
+{
+    return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+/// @brief 使用 Andrew 单调链构建二维凸包
+std::vector<DmVector> buildConvexHull2D(std::vector<DmVector>& pts)
+{
+    if (pts.size() <= 1)
+    {
+        return pts;
+    }
+    std::sort(pts.begin(), pts.end(), [](const DmVector& a, const DmVector& b) {
+        if (a.x != b.x)
+        {
+            return a.x < b.x;
+        }
+        return a.y < b.y;
+    });
+    pts.erase(std::unique(pts.begin(), pts.end(), [](const DmVector& a, const DmVector& b) {
+        return a.x == b.x && a.y == b.y;
+    }), pts.end());
+    if (pts.size() <= 2)
+    {
+        return pts;
+    }
+
+    std::vector<DmVector> hull;
+    hull.reserve(pts.size() * 2);
+    for (const DmVector& p : pts)
+    {
+        while (hull.size() >= 2 && cross2D(hull[hull.size() - 2], hull.back(), p) <= 0.0)
+        {
+            hull.pop_back();
+        }
+        hull.push_back(p);
+    }
+    const std::size_t lowerSize = hull.size();
+    for (std::size_t i = pts.size() - 1; i-- > 0;)
+    {
+        const DmVector& p = pts[i];
+        while (hull.size() > lowerSize && cross2D(hull[hull.size() - 2], hull.back(), p) <= 0.0)
+        {
+            hull.pop_back();
+        }
+        hull.push_back(p);
+    }
+    hull.pop_back();
+    return hull;
+}
+}  // namespace
 
 // 圆弧分段数
 constexpr int ARC_SEGMENT_COUNT = 12;
@@ -88,38 +145,9 @@ DmChar* DmCharTemplate::generateChar(const double& widthFactor, const double& sl
     c->setSlashAngle(slashAngle);
     c->setLayer(nullptr);
 
-    if (widthFactor == DEFAULT_WIDTH_HEIGHT_FACTOR && slashAngle == NO_SLASH_ANGLE)
+    if (widthFactor != DEFAULT_WIDTH_HEIGHT_FACTOR || slashAngle != NO_SLASH_ANGLE)
     {
-        // 不需要做倾斜处理
-        for (auto stroke : entities)
-        {
-            DmEntity* newEnt = stroke->clone();
-            newEnt->setParent(c);
-            c->addEntity(newEnt);
-        }
-    }
-    else
-    {
-        // 遍历每个笔画，做倾斜及宽度放缩
-        for (auto stroke : entities)
-        {
-            if (stroke->getEntityType() == DM::EntityPolyline)
-            {
-                DmPolyline* poly = static_cast<DmPolyline*>(stroke);
-                getShearedEntityForPolyline(*poly, c, DmVector(0.0, 0.0, 0.0), DM::X, slashAngle, widthFactor);
-            }
-            else if (stroke->getEntityType() == DM::EntityCircle)
-            {
-                DmCircle* pCicle = static_cast<DmCircle*>(stroke);
-                getShearedEntityForCircle(*pCicle, c, DmVector(0.0, 0.0, 0.0), DM::X, slashAngle, widthFactor);
-            }
-            else if (stroke->getEntityType() == DM::EntityTriangle)
-            {
-                DmTriangle* pTriangle = static_cast<DmTriangle*>(stroke);
-                getShearedEntityForTriangle(*pTriangle, c, DmVector(0.0, 0.0, 0.0), DM::X, slashAngle, widthFactor);
-            }
-        }
-        // 与上面的切变一致：x' = (x + y·tan(倾斜角))·宽度系数，y' = y
+        // 与旧切变一致：x' = (x + y·tan(倾斜角))·宽度系数，y' = y；笔画改为惰性按 m_glyphTransform 生成
         c->m_glyphTransform = GiTransform(widthFactor, 0.0, std::tan(slashAngle) * widthFactor, 1.0, 0.0, 0.0);
     }
     c->calculateBorders();
@@ -202,11 +230,140 @@ bool DmCharTemplate::isContainer() const
 void DmCharTemplate::calculateBorders()
 {
     resetBorders();
+    m_boundsHull.clear();
+    m_boundsCircles.clear();
+    m_boundsArcs.clear();
+
+    std::vector<DmVector> hullPts;
     for (auto c : entities)
     {
         c->calculateBorders();
         minV = DmVector::minimum(c->getMin(), minV);
         maxV = DmVector::maximum(c->getMax(), maxV);
+
+        const DM::EntityType type = c->getEntityType();
+        if (type == DM::EntityTriangle)
+        {
+            const auto& pts = static_cast<const DmTriangle*>(c)->getData().getPoints();
+            for (const DmVector& p : pts)
+            {
+                hullPts.push_back(p);
+            }
+        }
+        else if (type == DM::EntityPolyline)
+        {
+            const auto* poly = static_cast<const DmPolyline*>(c);
+            const auto verts = poly->getDataConstRef().getVertexs();
+            hullPts.insert(hullPts.end(), verts.begin(), verts.end());
+            for (DmEntity* sub : poly->getSubEntities())
+            {
+                if (sub && sub->getEntityType() == DM::EntityArc)
+                {
+                    const auto* arc = static_cast<const DmArc*>(sub);
+                    const DmVector center = arc->getCenter();
+                    const double radius = arc->getRadius();
+                    const double a1 = arc->getStartAngleNormal();
+                    const double a2 = arc->getEndAngleNormal();
+                    m_boundsArcs.push_back({ center, radius, a1, a2 });
+                    hullPts.push_back(center + DmVector::polar(radius, a1));
+                    hullPts.push_back(center + DmVector::polar(radius, a2));
+                }
+            }
+        }
+        else if (type == DM::EntityCircle)
+        {
+            const auto* circle = static_cast<const DmCircle*>(c);
+            m_boundsCircles.push_back({ circle->getCenter(), circle->getRadius() });
+        }
+        else
+        {
+            const DmVector cMin = c->getMin();
+            const DmVector cMax = c->getMax();
+            if (cMin.x <= cMax.x && cMin.y <= cMax.y &&
+                std::isfinite(cMin.x) && std::isfinite(cMin.y) &&
+                std::isfinite(cMax.x) && std::isfinite(cMax.y))
+            {
+                hullPts.emplace_back(cMin.x, cMin.y);
+                hullPts.emplace_back(cMax.x, cMin.y);
+                hullPts.emplace_back(cMax.x, cMax.y);
+                hullPts.emplace_back(cMin.x, cMax.y);
+            }
+        }
+    }
+    m_boundsHull = buildConvexHull2D(hullPts);
+}
+
+void DmCharTemplate::expandTransformedBounds(const GiTransform& xf, DmVector& ioMin, DmVector& ioMax) const
+{
+    if (entities.empty())
+    {
+        return;
+    }
+
+    // 轴对齐快速路径：仅缩放和平移，直接变换局部包围框对角点
+    if (xf.b() == 0.0 && xf.c() == 0.0)
+    {
+        if (minV.x <= maxV.x && minV.y <= maxV.y &&
+            std::isfinite(minV.x) && std::isfinite(minV.y) &&
+            std::isfinite(maxV.x) && std::isfinite(maxV.y))
+        {
+            const DmVector p0 = xf.apply(minV);
+            const DmVector p1 = xf.apply(maxV);
+            ioMin = DmVector::minimum(p0, ioMin);
+            ioMax = DmVector::maximum(p0, ioMax);
+            ioMin = DmVector::minimum(p1, ioMin);
+            ioMax = DmVector::maximum(p1, ioMax);
+        }
+        return;
+    }
+
+    // 通用仿射路径：凸包顶点 + 圆/圆弧在仿射像椭圆上的精确极值
+    for (const DmVector& p : m_boundsHull)
+    {
+        const DmVector tp = xf.apply(p);
+        ioMin = DmVector::minimum(tp, ioMin);
+        ioMax = DmVector::maximum(tp, ioMax);
+    }
+    for (const CircleBounds& circle : m_boundsCircles)
+    {
+        const DmVector tc = xf.apply(circle.center);
+        const double rx = circle.radius * std::hypot(xf.a(), xf.c());
+        const double ry = circle.radius * std::hypot(xf.b(), xf.d());
+        const DmVector cMin(tc.x - rx, tc.y - ry);
+        const DmVector cMax(tc.x + rx, tc.y + ry);
+        ioMin = DmVector::minimum(cMin, ioMin);
+        ioMax = DmVector::maximum(cMax, ioMax);
+    }
+    for (const ArcBounds& arc : m_boundsArcs)
+    {
+        if (xf.a() != 0.0 || xf.c() != 0.0)
+        {
+            const double tx0 = Math2d::correctAngle(std::atan2(xf.c(), xf.a()));
+            const double tx1 = Math2d::correctAngle(tx0 + M_PI);
+            for (const double ang : { tx0, tx1 })
+            {
+                if (Math2d::isAngleBetween(ang, arc.startAngle, arc.endAngle))
+                {
+                    const DmVector tp = xf.apply(arc.center + DmVector::polar(arc.radius, ang));
+                    ioMin = DmVector::minimum(tp, ioMin);
+                    ioMax = DmVector::maximum(tp, ioMax);
+                }
+            }
+        }
+        if (xf.b() != 0.0 || xf.d() != 0.0)
+        {
+            const double ty0 = Math2d::correctAngle(std::atan2(xf.d(), xf.b()));
+            const double ty1 = Math2d::correctAngle(ty0 + M_PI);
+            for (const double ang : { ty0, ty1 })
+            {
+                if (Math2d::isAngleBetween(ang, arc.startAngle, arc.endAngle))
+                {
+                    const DmVector tp = xf.apply(arc.center + DmVector::polar(arc.radius, ang));
+                    ioMin = DmVector::minimum(tp, ioMin);
+                    ioMax = DmVector::maximum(tp, ioMax);
+                }
+            }
+        }
     }
 }
 
@@ -266,6 +423,18 @@ void DmCharTemplate::move(const DmVector& offset)
     for (auto e : entities)
     {
         e->move(offset);
+    }
+    for (DmVector& p : m_boundsHull)
+    {
+        p.move(offset);
+    }
+    for (CircleBounds& c : m_boundsCircles)
+    {
+        c.center.move(offset);
+    }
+    for (ArcBounds& a : m_boundsArcs)
+    {
+        a.center.move(offset);
     }
     moveBorders(offset);
 }

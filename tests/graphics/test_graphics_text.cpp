@@ -265,3 +265,63 @@ TEST(GiTextTest, 多行文字各段的字符连成字形串)
     EXPECT_EQ(codesOf(collector.runs), QStringLiteral("ABCD"));
     expectGlyphsMatchStrokes(text);
 }
+
+TEST(GiTextTest, 字符笔画惰性物化保持包围框装饰线克隆与拾取一致)
+{
+    DmFont* font = arial();
+    if (!font)
+    {
+        GTEST_SKIP() << "系统没有 Arial 字体";
+    }
+    DmCharTemplate* templ = font->findLetter(QStringLiteral("B"));
+    ASSERT_NE(templ, nullptr);
+
+    std::unique_ptr<DmChar> ch(templ->generateChar(0.8, 10.0 * kDeg));
+    ch->addUnderline();
+    ch->scale(DmVector(0.0, 0.0), DmVector(2.0, 2.0));
+    ch->rotate(DmVector(0.0, 0.0), DmVector(25.0 * kDeg));
+    ch->move(DmVector(12.0, -4.0));
+
+    // 未调用 getSubEntities 前已有有效包围框
+    const DmVector minBefore = ch->getMin();
+    const DmVector maxBefore = ch->getMax();
+    EXPECT_LE(minBefore.x, maxBefore.x);
+    EXPECT_LE(minBefore.y, maxBefore.y);
+
+    // 克隆后仍保留变换与装饰线，独立于原对象释放
+    std::unique_ptr<DmChar> cloned(static_cast<DmChar*>(ch->clone()));
+    ASSERT_NE(cloned, nullptr);
+    EXPECT_EQ(cloned->getGlyphTransform(), ch->getGlyphTransform());
+    EXPECT_NE(cloned->getUnderline(), nullptr);
+    EXPECT_NE(cloned->getUnderline(), ch->getUnderline());
+
+    // 拾取（包围框中心附近）会按需物化笔画并返回有限距离
+    const DmVector center = (minBefore + maxBefore) * 0.5;
+    EXPECT_LT(ch->getDistanceToPoint(center), DM_MAXDOUBLE);
+
+    // 物化后的三角形笔画与模板经字形变换结果逐点一致，且包含装饰线
+    const auto subEntities = ch->getSubEntities();
+    const auto strokes = trianglesOf(subEntities);
+    ASSERT_FALSE(strokes.empty());
+    expectSameTriangles(transformed(*templ, ch->getGlyphTransform()), strokes);
+    expectSameTriangles(transformed(*templ, cloned->getGlyphTransform()), trianglesOf(cloned->getSubEntities()));
+    EXPECT_EQ(cloned->getSubEntities().size(), subEntities.size());
+
+    // 旋转字符未物化时的包围框须与物化后子实体精确包围框一致
+    std::unique_ptr<DmChar> rotated(templ->generateChar(1.0, 0.0));
+    rotated->rotate(DmVector(0.0, 0.0), DmVector(45.0 * kDeg));
+    const DmVector rotMin = rotated->getMin();
+    const DmVector rotMax = rotated->getMax();
+    DmVector exactMin(false);
+    DmVector exactMax(false);
+    for (DmEntity* sub : rotated->getSubEntities())
+    {
+        exactMin = exactMin.valid ? DmVector::minimum(exactMin, sub->getMin()) : sub->getMin();
+        exactMax = exactMax.valid ? DmVector::maximum(exactMax, sub->getMax()) : sub->getMax();
+    }
+    ASSERT_TRUE(exactMin.valid && exactMax.valid);
+    EXPECT_NEAR(rotMin.x, exactMin.x, 1.0e-9);
+    EXPECT_NEAR(rotMin.y, exactMin.y, 1.0e-9);
+    EXPECT_NEAR(rotMax.x, exactMax.x, 1.0e-9);
+    EXPECT_NEAR(rotMax.y, exactMax.y, 1.0e-9);
+}

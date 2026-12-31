@@ -64,6 +64,28 @@ public:
     /// @brief 验证 ABI 文档句柄当前仍可解析到打开的文档。
     bool isDocumentHandleValid(YiCadDocumentHandle handle) const noexcept;
 
+    /// @brief RAII 作用域：在文件打开导入期间启用批量直插模式（不写入撤销栈，仍保留失败回滚）
+    class BulkFileImportScope
+    {
+    public:
+        BulkFileImportScope(HostApi& hostApi, DmDocument* document) noexcept
+            : m_hostApi(hostApi)
+            , m_previous(hostApi.m_bulkFileImportDocument)
+        {
+            m_hostApi.m_bulkFileImportDocument = document;
+        }
+        ~BulkFileImportScope() noexcept
+        {
+            m_hostApi.m_bulkFileImportDocument = m_previous;
+        }
+        BulkFileImportScope(const BulkFileImportScope&) = delete;
+        BulkFileImportScope& operator=(const BulkFileImportScope&) = delete;
+
+    private:
+        HostApi& m_hostApi;
+        DmDocument* m_previous;
+    };
+
     /// @brief 在文档销毁前回滚并失效其全部活动导入会话。
     void rollbackImportsForDocument(const DmDocument* document) noexcept;
 
@@ -340,6 +362,7 @@ private:
         YiCadImportSessionHandle handle) const noexcept;
     bool hasActiveImportSession(const DmDocument* document) const noexcept;
     void invalidateClosedImportSessions() noexcept;
+    void rollbackImportSession(ImportSessionRecord* record) noexcept;
     void releaseImportSession(ImportSessionRecord* record) noexcept;
     void* resolveImportResource(
         ImportSessionRecord* session,
@@ -402,6 +425,7 @@ private:
     std::vector<std::unique_ptr<EntityIteratorRecord>> m_entityIterators;
     std::vector<std::unique_ptr<ImportSessionRecord>> m_importSessions;
     std::vector<std::unique_ptr<EntityHandleRecord>> m_entityHandles;
+    DmDocument* m_bulkFileImportDocument = nullptr;
     std::string m_importLastError;
     std::vector<std::string> m_readStringsScratch;
     std::vector<double> m_readDoublesScratch;

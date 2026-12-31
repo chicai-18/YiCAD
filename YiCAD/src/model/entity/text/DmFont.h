@@ -29,6 +29,9 @@
 #include <QStringList>
 #include <iosfwd>
 #include <memory>
+#include <string>
+#include <string_view>
+#include <unordered_set>
 #include <vector>
 #include <ft2build.h>
 #include FT_FREETYPE_H
@@ -240,7 +243,32 @@ private:
     std::vector<DmVector> m_sysFontPts; ///< 系统字体轮廓的顶点，按笔画顺序存储
     std::vector<int> m_moveToIdx;       ///< 系统字体轮廓生成时，记录moveTo时顶点索引
 
+    /// @brief 缺字负缓存的 UTF-16 透明哈希
+    struct MissingKeyHash
+    {
+        using is_transparent = void;
+        std::size_t operator()(std::u16string_view sv) const noexcept
+        {
+            return std::hash<std::u16string_view>{}(sv);
+        }
+        std::size_t operator()(const std::u16string& s) const noexcept
+        {
+            return (*this)(std::u16string_view(s));
+        }
+    };
+
+    /// @brief 缺字负缓存的 UTF-16 透明相等比较
+    struct MissingKeyEqual
+    {
+        using is_transparent = void;
+        bool operator()(std::u16string_view a, std::u16string_view b) const noexcept
+        {
+            return a == b;
+        }
+    };
+
     DmCharTemplateList m_letterList;  ///< 保存检索过的文字模板
+    std::unordered_set<std::u16string, MissingKeyHash, MissingKeyEqual> m_missingLetters; ///< 已确认缺失的字符缓存，避免重复回退查询
 
     QString m_strFileName;       ///< 字体文件，可能是全路径或相对路径
     QString m_strFullFileName;   ///< 字体文件的全路径，带后缀

@@ -35,6 +35,7 @@ class DmFont;
 class DmCharTemplateList;
 class DmSpline;
 class DmTriangle;
+class GiTransform;
 
 /// @brief 代表一个文字的模板
 class DmCharTemplate : public DmEntity
@@ -103,6 +104,10 @@ public:
     /// @param e 要添加的实体
     void addEntity(DmEntity* e);
 
+    /// @brief 只读访问模板原始笔画实体列表（供 DmChar 惰性物化笔画）
+    /// @return 模板原始笔画实体列表常量引用
+    const std::list<DmEntity*>& strokeEntities() const { return entities; }
+
     /// @brief 判断是否为空
     /// @return 如果无实体返回true
     bool isEmpty() const;
@@ -114,6 +119,12 @@ public:
 
     /// @brief 计算包围框
     void calculateBorders() override;
+
+    /// @brief 按给定字形变换精确合并模板几何的包围框（轴对齐走 O(1) 快速路径，旋转/切变用缓存凸包与圆弧极值）
+    /// @param xf 字形模板坐标系到当前字符坐标系的仿射变换
+    /// @param ioMin 包围框最小点（原地合并）
+    /// @param ioMax 包围框最大点（原地合并）
+    void expandTransformedBounds(const GiTransform& xf, DmVector& ioMin, DmVector& ioMax) const;
 
     /// @brief 获得最近端点
     /// @param coord 坐标
@@ -182,7 +193,26 @@ private:
     DmCharTemplateList* m_charTemplateList; ///< 文字模板所在的列表
     QString m_name;                   ///< 文字字符
 
+    /// @brief 缓存的圆包围信息（模板局部坐标）
+    struct CircleBounds
+    {
+        DmVector center;
+        double radius = 0.0;
+    };
+
+    /// @brief 缓存的圆弧包围信息（模板局部坐标，逆时针标准化角度）
+    struct ArcBounds
+    {
+        DmVector center;
+        double radius = 0.0;
+        double startAngle = 0.0;
+        double endAngle = 0.0;
+    };
+
     std::list<DmEntity*> entities;
+    std::vector<DmVector> m_boundsHull;       ///< 模板笔画顶点/端点的二维凸包缓存
+    std::vector<CircleBounds> m_boundsCircles; ///< 模板圆笔画缓存
+    std::vector<ArcBounds> m_boundsArcs;      ///< 模板多段线内圆弧段缓存
 };
 
 #endif

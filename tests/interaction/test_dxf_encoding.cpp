@@ -25,6 +25,7 @@
 #include <QFile>
 #include <QTemporaryDir>
 
+#include "CmdManager.h"
 #include "DmDocument.h"
 #include "DmEntity.h"
 #include "DmLayer.h"
@@ -165,6 +166,37 @@ TEST(DxfEncodingTest, 按代码页导入GBK中文)
     DmDocument document;
     ASSERT_TRUE(runtime.importFile(document, source));
     expectChineseContent(document);
+}
+
+TEST(DxfEncodingTest, 打开DXF不写入撤销栈且失败时回滚原状)
+{
+    DxfRuntime runtime;
+    ASSERT_TRUE(runtime.loaded()) << runtime.diagnostics().toStdString();
+
+    QTemporaryDir dir;
+    const QString source = dir.filePath(QStringLiteral("gbk_r2000.dxf"));
+    ASSERT_TRUE(writeBytes(source, gbkDrawing()));
+
+    DmDocument document;
+    ASSERT_TRUE(runtime.readFile(document, source));
+    EXPECT_EQ(document.getCmdManager()->getUndoCount(), 0u);
+    EXPECT_FALSE(document.isModified());
+    expectChineseContent(document);
+
+    // 损坏文件（截断、缺少 ENDSEC/EOF）：打开应失败且不残留半成品实体或图层
+    const QString broken = dir.filePath(QStringLiteral("broken.dxf"));
+    std::string bad;
+    bad += "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n0\nENDSEC\n";
+    bad += "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n1\n";
+    bad += "0\nLAYER\n2\nTEMP_ROLLBACK_LAYER\n70\n0\n62\n1\n6\nCONTINUOUS\n0\nENDTAB\n0\nENDSEC\n";
+    bad += "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nTEMP_ROLLBACK_LAYER\n10\n0\n20\n0\n11\n10\n21\n0\n";
+    ASSERT_TRUE(writeBytes(broken, bad));
+
+    DmDocument failedDoc;
+    EXPECT_FALSE(runtime.readFile(failedDoc, broken));
+    EXPECT_EQ(failedDoc.getEntityTable()->count(), 0);
+    EXPECT_EQ(failedDoc.getLayerTable()->find(QStringLiteral("TEMP_ROLLBACK_LAYER")), nullptr);
+    EXPECT_EQ(failedDoc.getCmdManager()->getUndoCount(), 0u);
 }
 
 TEST(DxfEncodingTest, 导出再导入保持中文)

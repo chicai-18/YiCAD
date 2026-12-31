@@ -63,7 +63,8 @@ private:
     int findSpan(double t) const;
     double basis(double t, int i, int k) const;
     double basisDerivative(double t, int i, int k, int q) const;
-    void sampleRecursive(double t1, double t2, double count, std::vector<DmVector>& pts, double maxStep) const;
+    void sampleRecursive(double t1, const DmVector& v1, double t2, const DmVector& v2,
+                         std::vector<DmVector>& pts, double maxStep) const;
     void sampleTolerance(double t1, const DmVector& p1, double t2, const DmVector& p2, double tolerance, int depth,
                          std::vector<DmVector>& pts) const;
 };

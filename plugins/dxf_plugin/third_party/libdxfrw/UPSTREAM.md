@@ -53,6 +53,14 @@ libdxfrw 编译为静态库，只链接进 `YiCadDxfPlugin.dll`，不单独部�
   记录的原文（ASCII 为文件里的那一行，二进制按类型格式化）；二进制 DXF 的二进制块读成
   十六进制文字（与 ASCII DXF 相同），上游跳过。
 
+2026-12-31，大 DXF 文件打开性能优化：
+
+- `src/libdxfrw.cpp`：ASCII DXF 改用二进制模式配合 256 KB `pubsetbuf` 读缓冲打开。
+- `src/intern/dxfreader.h`、`src/intern/dxfreader.cpp`：`readDouble()`、`readCode()`、
+  `readInt16()`、`readInt64()`、`readBool()` 与 `getHandleString()` 改用
+  `std::from_chars`（浮点数失败时回退 `std::strtod`），并复用行缓冲、延迟
+  `rawData` 拷贝（`m_rawInStrData`），消除逐值构造 `std::istringstream` 与逐行堆分配。
+
 ## 已撤销的修改
 
 2026-07-11 曾为构建 `YiCadLibdxfrw220` Windows DLL 新增 `src/yicad_libdxfrw_export.h`，

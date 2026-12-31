@@ -25,7 +25,9 @@
 #ifndef DMCHARTEMPLATELIST_H
 #define DMCHARTEMPLATELIST_H
 
-#include <map>
+#include <string>
+#include <string_view>
+#include <unordered_map>
 #include <QString>
 
 class DmCharTemplate;
@@ -57,7 +59,31 @@ public:
     void setFont(DmFont* f);
 
 private:
-    std::map<QString, DmCharTemplate*> m_fontChars; ///< 管理的文字模板。里面的DmFontChar由析构函数释放
+    /// @brief UTF-16 透明哈希（支持直接以 std::u16string_view 查询，避免拷贝）
+    struct U16Hash
+    {
+        using is_transparent = void;
+        std::size_t operator()(std::u16string_view sv) const noexcept
+        {
+            return std::hash<std::u16string_view>{}(sv);
+        }
+        std::size_t operator()(const std::u16string& s) const noexcept
+        {
+            return (*this)(std::u16string_view(s));
+        }
+    };
+
+    /// @brief UTF-16 透明相等比较
+    struct U16Equal
+    {
+        using is_transparent = void;
+        bool operator()(std::u16string_view a, std::u16string_view b) const noexcept
+        {
+            return a == b;
+        }
+    };
+
+    std::unordered_map<std::u16string, DmCharTemplate*, U16Hash, U16Equal> m_fontChars; ///< 管理的文字模板。里面的DmFontChar由析构函数释放
     DmFont* m_pFont{nullptr}; ///< 文字模板所属字体
 };
 

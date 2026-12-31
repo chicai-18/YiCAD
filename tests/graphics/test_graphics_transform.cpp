@@ -119,3 +119,41 @@ TEST(GiNurbsTest, 无效样条不输出点)
     curve.sample(pts);
     EXPECT_TRUE(pts.empty());
 }
+
+TEST(GiNurbsTest, 非递归求值与导数精度)
+{
+    // 二次贝塞尔曲线：P0=(0,0), P1=(1,2), P2=(2,0) => C(t)=(2t, 4t(1-t)), C'(t)=(2, 4-8t), C''(t)=(0, -8)
+    GiNurbs quad;
+    quad.degree = 2;
+    quad.controlPoints = { DmVector(0.0, 0.0), DmVector(1.0, 2.0), DmVector(2.0, 0.0) };
+    quad.knots = { 0.0, 0.0, 0.0, 1.0, 1.0, 1.0 };
+    for (double t : { 0.0, 0.25, 0.5, 0.75, 1.0 })
+    {
+        expectNear(quad.evaluate(t), DmVector(2.0 * t, 4.0 * t * (1.0 - t)), 1.0e-12);
+    }
+    for (double t : { 0.0, 0.25, 0.5, 0.75 })
+    {
+        expectNear(quad.derivative(t, 1), DmVector(2.0, 4.0 - 8.0 * t), 1.0e-12);
+        expectNear(quad.derivative(t, 2), DmVector(0.0, -8.0), 1.0e-12);
+    }
+    expectNear(quad.derivative(1.0, 1), DmVector(2.0, -4.0), 1.0e-5);
+    expectNear(quad.derivative(0.5, 3), DmVector(0.0, 0.0), 1.0e-12);
+
+    // 三次钳制样条（多区间）：用中心差分校验一阶导数
+    GiNurbs cubic;
+    cubic.degree = 3;
+    cubic.controlPoints = {
+        DmVector(0.0, 0.0), DmVector(1.0, 3.0), DmVector(2.5, -1.5),
+        DmVector(4.0, 2.0), DmVector(5.5, 0.5), DmVector(7.0, 3.5)
+    };
+    cubic.knots = { 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 3.0, 3.0, 3.0 };
+    ASSERT_TRUE(cubic.isValid());
+    const double h = 1.0e-6;
+    for (double t : { 0.3, 1.0, 1.5, 2.4 })
+    {
+        const DmVector numerical = (cubic.evaluate(t + h) - cubic.evaluate(t - h)) / (2.0 * h);
+        expectNear(cubic.derivative(t, 1), numerical, 1.0e-6);
+    }
+    EXPECT_FALSE(cubic.derivative(-0.1, 1).valid);
+    EXPECT_FALSE(cubic.derivative(3.1, 1).valid);
+}

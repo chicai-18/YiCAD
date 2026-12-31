@@ -533,7 +533,10 @@ void DmPolyline::move(const DmVector& offset)
     }
 
     data.setVertexs(newVertexs);
-    update();
+    if (updateEnabled)
+    {
+        update();
+    }
 }
 
 void DmPolyline::rotate(const DmVector& center,
@@ -548,7 +551,10 @@ void DmPolyline::rotate(const DmVector& center,
     }
 
     data.setVertexs(newVertexs);
-    update();
+    if (updateEnabled)
+    {
+        update();
+    }
 }
 
 void DmPolyline::scale(const DmVector& center, const DmVector& factor)
@@ -564,7 +570,10 @@ void DmPolyline::scale(const DmVector& center, const DmVector& factor)
     }
 
     data.setVertexs(newVertexs);
-    update();
+    if (updateEnabled)
+    {
+        update();
+    }
 }
 
 void DmPolyline::mirror(const DmVector& axisPoint1,
@@ -588,7 +597,10 @@ void DmPolyline::mirror(const DmVector& axisPoint1,
 
     data.setBulges(newBulges);
 
-    update();
+    if (updateEnabled)
+    {
+        update();
+    }
 }
 
 void DmPolyline::moveRef(const DmVector& ref, const DmVector& offset)

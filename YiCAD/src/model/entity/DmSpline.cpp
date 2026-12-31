@@ -68,7 +68,7 @@ DmSpline::DmSpline(DmEntity* parent, const SplineData& d)
 
 DmSpline::~DmSpline()
 {
-	if (!pLineStrip)
+	if (pLineStrip)
 	{
 		delete pLineStrip;
 		pLineStrip = nullptr;

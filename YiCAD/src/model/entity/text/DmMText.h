@@ -30,6 +30,7 @@
 #include "DmColor.h"
 
 class DmChar;
+class DmFont;
 class DmMTextParagraph;
 class DmSolid;
 class DmTextStyle;
@@ -200,6 +201,14 @@ public:
     static DmChar* createChar(const QString& charStr, const DmTextStyle* style,
         const DmColor& color, const double& height, const double& widthFactor,
         const double& slashAngle, const QString& fontName, const bool& isBold,
+        const bool& isItalic, const bool& hasUnderline, const bool& hasStrikethrough,
+        const bool& hasOverline);
+
+    /// @brief 使用已解析的主字体创建字符，避免逐字符重复检索字体表
+    static DmChar* createCharWithFont(const QString& charStr, const DmTextStyle* style,
+        DmFont* primaryFont, const QString& fontName,
+        const DmColor& color, const double& height, const double& widthFactor,
+        const double& slashAngle, const bool& isBold,
         const bool& isItalic, const bool& hasUnderline, const bool& hasStrikethrough,
         const bool& hasOverline);
 

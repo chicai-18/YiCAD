@@ -10,6 +10,7 @@
 **  along with this program.  If not, see <http://www.gnu.org/licenses/>.    **
 ******************************************************************************/
 
+#include <charconv>
 #include <cstdlib>
 #include <fstream>
 #include <string>
@@ -17,6 +18,19 @@
 #include "dxfreader.h"
 #include "drw_textcodec.h"
 #include "drw_dbg.h"
+
+namespace
+{
+/// @brief YiCAD 本地修改（2026-12-31）：跳过前导 ASCII 空白，供 std::from_chars 使用。
+const char* skipAsciiSpaces(const char* first, const char* last) noexcept
+{
+    while (first < last && (*first == ' ' || *first == '\t' || *first == '\r' || *first == '\n' || *first == '\v' || *first == '\f'))
+    {
+        ++first;
+    }
+    return first;
+}
+} // namespace
 
 bool dxfReader::readRec(int *codeData) {
 //    std::string text;
@@ -101,7 +115,8 @@ bool dxfReader::readRec(int *codeData) {
 std::string dxfReader::getRawString() {
     if (skip) {
         // ASCII：文件里的原行，按文件的代码页转成 UTF-8（数字不受影响）
-        return decoder.toUtf8(rawData);
+        /// @brief YiCAD 本地修改（2026-12-31）：字符串记录直接读取 strData，避免每行复制到 rawData。
+        return decoder.toUtf8(m_rawInStrData ? strData : rawData);
     }
     std::ostringstream text;
     switch (type) {
@@ -122,17 +137,16 @@ std::string dxfReader::getRawString() {
 }
 
 int dxfReader::getHandleString(){
-    int res;
-#if defined(__APPLE__)
-    int Succeeded = sscanf ( strData.c_str(), "%x", &res );
-    if ( !Succeeded || Succeeded == EOF )
-        res = 0;
-#else
-    std::istringstream Convert(strData);
-    if ( !(Convert >> std::hex >>res) )
-        res = 0;
-#endif
-    return res;
+    /// @brief YiCAD 本地修改（2026-12-31）：改用 std::from_chars 解析十六进制句柄，避免逐实体构造 istringstream。
+    const char* first = skipAsciiSpaces(strData.data(), strData.data() + strData.size());
+    const char* last = strData.data() + strData.size();
+    unsigned int value = 0;
+    const auto [ptr, ec] = std::from_chars(first, last, value, 16);
+    if (ec != std::errc{} || ptr == first)
+    {
+        return 0;
+    }
+    return static_cast<int>(value);
 }
 
 bool dxfReaderBinary::readCode(int *code) {
@@ -237,30 +251,46 @@ bool dxfReaderBinary::readBool() {
     return (filestr->good());
 }
 
+bool dxfReaderAscii::readRawLine() {
+    /// @brief YiCAD 本地修改（2026-12-31）：读入 rawData 并剥离末尾 CR，避免构造临时 std::string。
+    std::getline(*filestr, rawData);
+    if (!rawData.empty() && rawData.back() == '\r')
+        rawData.pop_back();
+    m_rawInStrData = false;
+    return (filestr->good());
+}
+
 bool dxfReaderAscii::readCode(int *code) {
-    std::string text;
-    std::getline(*filestr, text);
-    *code = atoi(text.c_str());
+    /// @brief YiCAD 本地修改（2026-12-31）：复用 m_codeBuf 并使用 std::from_chars 解析组码。
+    std::getline(*filestr, m_codeBuf);
+    const char* first = skipAsciiSpaces(m_codeBuf.data(), m_codeBuf.data() + m_codeBuf.size());
+    const char* last = m_codeBuf.data() + m_codeBuf.size();
+    if (first < last && *first == '+')
+        ++first;
+    int value = 0;
+    const auto [ptr, ec] = std::from_chars(first, last, value);
+    *code = (ec == std::errc{} && ptr != first) ? value : 0;
     DRW_DBG(*code); DRW_DBG("\n");
     return (filestr->good());
 }
 bool dxfReaderAscii::readString(std::string *text) {
     type = STRING;
     std::getline(*filestr, *text);
-    if (!text->empty() && text->at(text->size()-1) == '\r')
-        text->erase(text->size()-1);
+    if (!text->empty() && text->back() == '\r')
+        text->pop_back();
     /// @brief YiCAD 本地修改（2026-10-05）：记下原文，见 getRawString()。
     rawData = *text;
+    m_rawInStrData = false;
     return (filestr->good());
 }
 
 bool dxfReaderAscii::readString() {
     type = STRING;
     std::getline(*filestr, strData);
-    if (!strData.empty() && strData.at(strData.size()-1) == '\r')
-        strData.erase(strData.size()-1);
-    /// @brief YiCAD 本地修改（2026-10-05）：记下原文，见 getRawString()。
-    rawData = strData;
+    if (!strData.empty() && strData.back() == '\r')
+        strData.pop_back();
+    /// @brief YiCAD 本地修改（2026-12-31）：标记原文在 strData，省去每行拷贝到 rawData。
+    m_rawInStrData = true;
     DRW_DBG(strData); DRW_DBG("\n");
     return (filestr->good());
 }
@@ -271,9 +301,14 @@ bool dxfReaderAscii::readBinary() {
 
 bool dxfReaderAscii::readInt16() {
     type = INT32;
-    std::string text;
-    if (readString(&text)){
-        intData = atoi(text.c_str());
+    if (readRawLine()){
+        const char* first = skipAsciiSpaces(rawData.data(), rawData.data() + rawData.size());
+        const char* last = rawData.data() + rawData.size();
+        if (first < last && *first == '+')
+            ++first;
+        int value = 0;
+        const auto [ptr, ec] = std::from_chars(first, last, value);
+        intData = (ec == std::errc{} && ptr != first) ? value : std::atoi(rawData.c_str());
         DRW_DBG(intData); DRW_DBG("\n");
         return true;
     } else
@@ -287,25 +322,46 @@ bool dxfReaderAscii::readInt32() {
 
 bool dxfReaderAscii::readInt64() {
     type = INT64;
-    return readInt16();
+    if (readRawLine()){
+        const char* first = skipAsciiSpaces(rawData.data(), rawData.data() + rawData.size());
+        const char* last = rawData.data() + rawData.size();
+        if (first < last && *first == '+')
+            ++first;
+        unsigned long long int value = 0;
+        const auto [ptr, ec] = std::from_chars(first, last, value);
+        if (ec == std::errc{} && ptr != first) {
+            int64 = value;
+            intData = static_cast<int>(value);
+        } else {
+            intData = std::atoi(rawData.c_str());
+            int64 = static_cast<unsigned long long int>(intData);
+        }
+        DRW_DBG(int64); DRW_DBG("\n");
+        return true;
+    } else
+        return false;
 }
 
 bool dxfReaderAscii::readDouble() {
     type = DOUBLE;
-    std::string text;
-    if (readString(&text)){
-#if defined(__APPLE__)
-        int succeeded=sscanf( & (text[0]), "%lg", &doubleData);
-        if(succeeded != 1) {
-            DRW_DBG("dxfReaderAscii::readDouble(): reading double error: ");
-            DRW_DBG(text);
-            DRW_DBG('\n');
+    if (readRawLine()){
+        /// @brief YiCAD 本地修改（2026-12-31）：改用 std::from_chars 解析浮点数（失败回退 strtod），消除数百万次 istringstream 构造。
+        const char* first = skipAsciiSpaces(rawData.data(), rawData.data() + rawData.size());
+        const char* last = rawData.data() + rawData.size();
+        if (first < last && *first == '+')
+            ++first;
+        double value = 0.0;
+        const auto [ptr, ec] = std::from_chars(first, last, value);
+        if (ec == std::errc{} && ptr != first) {
+            doubleData = value;
+        } else {
+            char* endPtr = nullptr;
+            const double fallback = std::strtod(rawData.c_str(), &endPtr);
+            if (endPtr != rawData.c_str()) {
+                doubleData = fallback;
+            }
         }
-#else
-        std::istringstream sd(text);
-        sd >> doubleData;
-        DRW_DBG(doubleData); DRW_DBG('\n');
-#endif
+        DRW_DBG(doubleData); DRW_DBG("\n");
         return true;
     } else
         return false;
@@ -314,9 +370,14 @@ bool dxfReaderAscii::readDouble() {
 //saved as int or add a bool member??
 bool dxfReaderAscii::readBool() {
     type = BOOL;
-    std::string text;
-    if (readString(&text)){
-        intData = atoi(text.c_str());
+    if (readRawLine()){
+        const char* first = skipAsciiSpaces(rawData.data(), rawData.data() + rawData.size());
+        const char* last = rawData.data() + rawData.size();
+        if (first < last && *first == '+')
+            ++first;
+        int value = 0;
+        const auto [ptr, ec] = std::from_chars(first, last, value);
+        intData = (ec == std::errc{} && ptr != first) ? value : std::atoi(rawData.c_str());
         DRW_DBG(intData); DRW_DBG("\n");
         return true;
     } else

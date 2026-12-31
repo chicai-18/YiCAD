@@ -1552,19 +1552,33 @@ DmChar* DmMText::createChar(const QString& charStr, const DmTextStyle* style,
     const bool& italic, const bool& hasUnderline, const bool& hasStrikethrough,
     const bool& hasOverline)
 {
-    DmPen pen(color, DM::Width00, DmLineTypeTable::Continuous);
-    DmChar* c = nullptr;
     bool isBold = bold;
     bool isItalic = italic;
-    DmFont* font = nullptr;
-    DmCharTemplate* templ = nullptr;
-    font = DMFONTLIST->requestFontCloset(fontName, isBold, isItalic);
+    DmFont* font = DMFONTLIST->requestFontCloset(fontName, isBold, isItalic);
     if (!font)
     {
         return nullptr;
     }
+    return createCharWithFont(charStr, style, font, fontName, color, height, widthFactor,
+        slashAngle, bold, italic, hasUnderline, hasStrikethrough, hasOverline);
+}
+
+DmChar* DmMText::createCharWithFont(const QString& charStr, const DmTextStyle* style,
+    DmFont* primaryFont, const QString& fontName,
+    const DmColor& color, const double& height, const double& widthFactor,
+    const double& slashAngle, const bool& bold,
+    const bool& italic, const bool& hasUnderline, const bool& hasStrikethrough,
+    const bool& hasOverline)
+{
+    if (!primaryFont)
+    {
+        return nullptr;
+    }
+    DmPen pen(color, DM::Width00, DmLineTypeTable::Continuous);
+    DmChar* c = nullptr;
+    DmFont* font = primaryFont;
     bool isShx = font->isShxFont();
-    templ = font->findLetter(charStr);
+    DmCharTemplate* templ = font->findLetter(charStr);
     // 字体不匹配文字，用其他字体替代
     if (!templ)
     {
@@ -1922,19 +1936,24 @@ void DmMText::update()
     MTextContentCmdMgr mgr(this);
     mgr.generateEntities();
 
-    // Rotate:
-    for (auto para : paragraphs)
+    // Rotate: 角度为零时跳过三遍无意义遍历
+    const double angle = m_data->getAngle();
+    if (std::abs(angle) > DM_TOLERANCE)
     {
-        para->move(-m_data->getPosition());
-    }
-    for (auto para : paragraphs)
-    {
-        DmVector angleVector(m_data->getAngle());
-        para->rotate(DmVector(0.0, 0.0), angleVector);
-    }
-    for (auto para : paragraphs)
-    {
-        para->move(m_data->getPosition());
+        const DmVector pos = m_data->getPosition();
+        const DmVector angleVector(angle);
+        for (auto para : paragraphs)
+        {
+            para->move(-pos);
+        }
+        for (auto para : paragraphs)
+        {
+            para->rotate(DmVector(0.0, 0.0), angleVector);
+        }
+        for (auto para : paragraphs)
+        {
+            para->move(pos);
+        }
     }
 
     calculateBorders();

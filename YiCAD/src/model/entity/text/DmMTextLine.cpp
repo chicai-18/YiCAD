@@ -348,9 +348,35 @@ void DmMTextLine::addChar(DmChar* c)
     {
         return;
     }
+    const bool firstChar = chars.empty();
     chars.emplace_back(c);
-    updateHeight();
-    updateWidth();
+    // O(1) 增量更新高度、下沉量与宽度，与 updateHeight()/updateWidth() 口径一致
+    double h = c->getNominalHeight();
+    if (h < c->getAscender())
+    {
+        h = c->getAscender();
+    }
+    if (firstChar)
+    {
+        m_dHeight = h;
+        m_dDescender = c->getDescender();
+        m_dWidth = 0.0;
+    }
+    else
+    {
+        if (h > m_dHeight)
+        {
+            m_dHeight = h;
+        }
+        if (c->getDescender() > m_dDescender)
+        {
+            m_dDescender = c->getDescender();
+        }
+    }
+    if (!c->isNewLine())
+    {
+        m_dWidth += c->getWidth() + c->getNominalHeight() * CHARGAPFACTOR * 2.0;
+    }
 }
 
 void DmMTextLine::removeChar(DmChar* c, bool del)

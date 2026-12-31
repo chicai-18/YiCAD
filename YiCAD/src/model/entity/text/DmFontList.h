@@ -26,6 +26,8 @@
 #define DMFONTLIST_H
 #include <QString>
 #include <memory>
+#include <string>
+#include <unordered_map>
 #include <vector>
 #include <map>
 class DmFont;
@@ -129,6 +131,7 @@ private:
     std::map<QString, QString> s_familyToTranslateMap; ///< 系统字体族名（未翻译）-翻译的映射
     std::map<QString, QString> s_translateToFamilyMap; ///< 系统字体族名（已翻译）-未翻译的映射
     std::vector<DmFont*> m_fonts;                      ///< fonts in the document
+    std::unordered_map<std::string, DmFont*> m_fontsByLowerName; ///< 小写文件名到字体的 O(1) 索引
     std::map<QString, std::vector<DmFont*>> m_sysFontsMap; ///< 系统字体族
     bool m_bHasReadAll{false}; ///< 是否读取了所有字体文件
 };

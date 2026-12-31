@@ -88,6 +88,12 @@ public:
     /// @brief 克隆
     DmTextStyle* clone() const;
 
+    /// @brief 查找指定文字对应的字形模板（不生成字符实例）
+    /// @param letter 文字字符串（找不到时可能被替换为 "?"）
+    /// @param getDefaultIfNotFound 如果未找到是否使用默认字体回退
+    /// @return 字形模板指针，找不到返回 nullptr
+    DmCharTemplate* findLetterTemplate(QString& letter, bool getDefaultIfNotFound);
+
     /// @brief 获得指定文字（如果不存在则创建）
     /// @param letter 文字字符串
     /// @param widthFactor 宽度因子

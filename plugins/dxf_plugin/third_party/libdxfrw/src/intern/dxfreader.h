@@ -71,6 +71,8 @@ protected:
     bool skip; //set to true for ascii dxf, false for binary
     /// @brief YiCAD 本地修改（2026-10-05）：ASCII 读到的最后一行原文，见 getRawString()。
     std::string rawData;
+    /// @brief YiCAD 本地修改（2026-12-31）：当前原文是否直接保存在 strData 中，避免逐行复制 rawData。
+    bool m_rawInStrData = false;
 private:
     DRW_TextCodec decoder;
     bool m_bIgnoreComments {false};
@@ -89,6 +91,10 @@ public:
     virtual bool readInt64();
     virtual bool readDouble();
     virtual bool readBool();
+private:
+    /// @brief YiCAD 本地修改（2026-12-31）：复用行缓冲减少组码与数值解析时的堆分配。
+    bool readRawLine();
+    std::string m_codeBuf;
 };
 
 class dxfReaderAscii : public dxfReader {
@@ -104,6 +110,10 @@ public:
     virtual bool readInt32();
     virtual bool readInt64();
     virtual bool readBool();
+private:
+    /// @brief YiCAD 本地修改（2026-12-31）：复用行缓冲减少组码与数值解析时的堆分配。
+    bool readRawLine();
+    std::string m_codeBuf;
 };
 
 #endif // DXFREADER_H

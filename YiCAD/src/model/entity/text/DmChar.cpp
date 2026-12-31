@@ -26,10 +26,52 @@
 #include "DmChar.h"
 #include "DmCharTemplate.h"
 #include "DmCharTemplateList.h"
+#include "DmCircle.h"
 #include "DmFont.h"
 #include "DmLine.h"
 #include "DmPolyline.h"
+#include "DmTriangle.h"
+#include "GeometryMethods.h"
 #include "IGiGeometry.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace
+{
+constexpr int kGlyphArcSegments = 12;
+
+/// @brief 用当前字形变换采样圆弧段为折线
+DmPolyline* sampleTransformedArc(
+    DmChar* owner,
+    const DmVector& center,
+    double radius,
+    double startAngle,
+    double endAngle,
+    const GiTransform& xf,
+    bool closed)
+{
+    if (endAngle < startAngle)
+    {
+        endAngle += M_PI * 2.0;
+    }
+    const double delta = (endAngle - startAngle) / static_cast<double>(kGlyphArcSegments);
+    std::vector<DmVector> pts;
+    const int count = closed ? kGlyphArcSegments : (kGlyphArcSegments + 1);
+    pts.reserve(static_cast<std::size_t>(count));
+    for (int i = 0; i < count; ++i)
+    {
+        const double ang = startAngle + i * delta;
+        pts.push_back(xf.apply(DmVector(center.x + std::cos(ang) * radius, center.y + std::sin(ang) * radius, 0.0)));
+    }
+    std::vector<double> bulges(static_cast<std::size_t>(closed ? pts.size() : pts.size() - 1), 0.0);
+    std::vector<double> widths(bulges.size() * 2, 0.0);
+    auto* poly = new DmPolyline(owner, PolylineData(pts, bulges, widths, closed));
+    poly->update();
+    return poly;
+}
+}  // namespace
 
 DmChar::DmChar(DmCharTemplate* fontChar, DmEntity* parent)
 	:DmEntity(parent) 
@@ -60,11 +102,14 @@ DmEntity* DmChar::clone() const
 {
 	DmChar* t = new DmChar(*this);
 	t->entities.clear();
+	t->m_glyphStrokes.clear();
+	t->m_strokesMaterialized = false;
 
-	// 设置下划线等
+	// 设置下划线等装饰线
 	for (auto e : entities)
 	{
 		DmEntity* newEnt = e->clone();
+		newEnt->setParent(t);
 		if (e == m_overline)
 		{
 			t->m_overline = static_cast<DmLine*>(newEnt);
@@ -84,11 +129,134 @@ DmEntity* DmChar::clone() const
 
 DmChar::~DmChar()
 {
+	clearGlyphStrokes();
 	for (auto e : entities)
 	{
 		delete e;
 	}
 	entities.clear();
+}
+
+void DmChar::clearGlyphStrokes() const
+{
+	for (auto e : m_glyphStrokes)
+	{
+		delete e;
+	}
+	m_glyphStrokes.clear();
+	m_strokesMaterialized = false;
+}
+
+void DmChar::ensureGlyphStrokes() const
+{
+	if (m_strokesMaterialized)
+	{
+		return;
+	}
+	m_strokesMaterialized = true;
+	if (!m_pCharTemplate || m_pCharTemplate->isEmpty())
+	{
+		return;
+	}
+
+	auto* self = const_cast<DmChar*>(this);
+	const bool visible = isVisible();
+	const bool similarity = m_glyphTransform.isSimilarity();
+	const double det = m_glyphTransform.a() * m_glyphTransform.d() - m_glyphTransform.b() * m_glyphTransform.c();
+	const double simScale = std::hypot(m_glyphTransform.a(), m_glyphTransform.b());
+
+	auto pushStroke = [&](DmEntity* ent, const DmEntity* source) {
+		ent->setParent(self);
+		ent->setPen(source->getPen(false));
+		ent->setLayer(source->getLayer(false));
+		ent->setVisible(visible);
+		m_glyphStrokes.emplace_back(ent);
+	};
+
+	for (const DmEntity* stroke : m_pCharTemplate->strokeEntities())
+	{
+		if (!stroke)
+		{
+			continue;
+		}
+		const DM::EntityType type = stroke->getEntityType();
+		if (type == DM::EntityTriangle)
+		{
+			const auto& src = static_cast<const DmTriangle*>(stroke)->getData().getPoints();
+			std::array<DmVector, 3> dst;
+			for (int i = 0; i < 3; ++i)
+			{
+				dst[i] = m_glyphTransform.apply(src[i]);
+			}
+			TriangleData td;
+			td.setPoints(dst);
+			pushStroke(new DmTriangle(self, td), stroke);
+		}
+		else if (type == DM::EntityPolyline)
+		{
+			const auto* poly = static_cast<const DmPolyline*>(stroke);
+			const auto& pdata = poly->getDataConstRef();
+			const auto srcBulges = pdata.getBulges();
+			const bool hasArc = std::any_of(srcBulges.begin(), srcBulges.end(), [](double b) { return b != 0.0; });
+			if (similarity || !hasArc)
+			{
+				auto verts = pdata.getVertexs();
+				for (DmVector& v : verts)
+				{
+					v = m_glyphTransform.apply(v);
+				}
+				auto bulges = srcBulges;
+				if (hasArc && det < 0.0)
+				{
+					for (double& b : bulges)
+					{
+						b = -b;
+					}
+				}
+				auto lineWeights = pdata.getLineWeights();
+				auto* ne = new DmPolyline(self, PolylineData(verts, bulges, lineWeights, pdata.getIsClosed()));
+				ne->update();
+				pushStroke(ne, stroke);
+			}
+			else
+			{
+				const int segCount = static_cast<int>(srcBulges.size());
+				double bulge = 0.0;
+				DmVector pt1(true), pt2(true);
+				for (int i = 0; i < segCount; ++i)
+				{
+					poly->getSegmentInfoAt(i, bulge, pt1, pt2);
+					if (bulge == 0.0)
+					{
+						pushStroke(new DmLine(self, m_glyphTransform.apply(pt1), m_glyphTransform.apply(pt2)), stroke);
+					}
+					else
+					{
+						DmVector center(true), normal(true);
+						double radius = 0.0, startAngle = 0.0, endAngle = 0.0;
+						GeometryMethods::getArcInfo(pt1, pt2, bulge, center, radius, startAngle, endAngle, normal);
+						pushStroke(sampleTransformedArc(self, center, radius, startAngle, endAngle, m_glyphTransform, false), stroke);
+					}
+				}
+			}
+		}
+		else if (type == DM::EntityCircle)
+		{
+			const auto* circle = static_cast<const DmCircle*>(stroke);
+			if (similarity && simScale > DM_TOLERANCE)
+			{
+				pushStroke(new DmCircle(self, CircleData(m_glyphTransform.apply(circle->getCenter()), circle->getRadius() * simScale)), stroke);
+			}
+			else
+			{
+				pushStroke(sampleTransformedArc(self, circle->getCenter(), circle->getRadius(), 0.0, M_PI * 2.0, m_glyphTransform, true), stroke);
+			}
+		}
+		else
+		{
+			pushStroke(stroke->clone(), stroke);
+		}
+	}
 }
 
 DM::EntityType DmChar::getEntityType() const
@@ -378,6 +546,10 @@ bool DmChar::isContainer() const
 void DmChar::calculateBorders()
 {
 	resetBorders();
+	if (m_pCharTemplate && !m_pCharTemplate->isEmpty())
+	{
+		m_pCharTemplate->expandTransformedBounds(m_glyphTransform, minV, maxV);
+	}
 	for (auto c : entities)
 	{
 		c->calculateBorders();
@@ -390,8 +562,17 @@ double DmChar::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::
 {
 	if (coord.x < maxV.x && coord.y < maxV.y && coord.x > minV.x && coord.y > minV.y)
 	{
+		ensureGlyphStrokes();
 		double minDist = DM_MAXDOUBLE;
 		double curDist = 0.0;
+		for (auto e : m_glyphStrokes)
+		{
+			curDist = e->getDistanceToPoint(coord);
+			if (curDist < minDist)
+			{
+				minDist = curDist;
+			}
+		}
 		for (auto e : entities)
 		{
 			curDist = e->getDistanceToPoint(coord);
@@ -432,6 +613,10 @@ void DmChar::setVisible(bool v)
 	{
 		e->setVisible(v);
 	}
+	for (auto e : m_glyphStrokes)
+	{
+		e->setVisible(v);
+	}
 }
 
 void DmChar::rotate(const DmVector& center, const DmVector& angleVector)
@@ -439,6 +624,10 @@ void DmChar::rotate(const DmVector& center, const DmVector& angleVector)
 	for (auto e : entities)
 	{
 		e->rotate(center, angleVector);
+	}
+	if (m_strokesMaterialized)
+	{
+		clearGlyphStrokes();
 	}
 	// 与 DmVector::rotate(center, angleVector) 相同：直接用角度向量的分量
 	const GiTransform rotation(angleVector.x, angleVector.y, -angleVector.y, angleVector.x, 0.0, 0.0);
@@ -454,6 +643,10 @@ void DmChar::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
 		{
 			e->mirror(axisPoint1, axisPoint2);
 		}
+		if (m_strokesMaterialized)
+		{
+			clearGlyphStrokes();
+		}
 		m_glyphTransform = GiTransform::mirroring(axisPoint1, axisPoint2) * m_glyphTransform;
 	}
 	calculateBorders();
@@ -461,7 +654,20 @@ void DmChar::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
 
 std::list<DmEntity*> DmChar::getSubEntities() const
 {
+	ensureGlyphStrokes();
 	std::list<DmEntity*> subEnts;
+	for (auto e : m_glyphStrokes)
+	{
+		if (e->getEntityType() == DM::EntityPolyline)
+		{
+			std::list<DmEntity*> polySubEnts = ((DmPolyline*)e)->getSubEntities();
+			subEnts.splice(subEnts.end(), polySubEnts);
+		}
+		else
+		{
+			subEnts.emplace_back(e);
+		}
+	}
 	for (auto e : entities)
 	{
 		if (e->getEntityType() == DM::EntityPolyline)
@@ -508,6 +714,10 @@ void DmChar::scale(const DmVector& center, const DmVector& factor)
 	{
 		e->scale(center, factor);
 	}
+	if (m_strokesMaterialized)
+	{
+		clearGlyphStrokes();
+	}
 	m_dWidth *= factor.x;
 	m_dHeight *= factor.y;
 	m_dNominalHeight *= factor.y;
@@ -521,6 +731,10 @@ void DmChar::move(const DmVector& offset)
 	for (auto e : entities)
 	{
 		e->move(offset);
+	}
+	if (m_strokesMaterialized)
+	{
+		clearGlyphStrokes();
 	}
 	m_pos.move(offset);
 	m_glyphTransform = GiTransform::translation(offset) * m_glyphTransform;
@@ -557,13 +771,17 @@ bool DmChar::getGlyph(const IGiFont*& font, char32_t& code) const
 void DmChar::drawStrokes(IGiWorldDraw& wd, bool includeGlyphStrokes) const
 {
 	// 笔画与装饰线的父实体都是本字符，嵌套绘制时 ByBlock 取本字符
-	for (DmEntity* e : entities)
+	if (includeGlyphStrokes)
 	{
-		const bool decoration = e == m_overline || e == m_underline || e == m_strikethrough;
-		if (decoration || includeGlyphStrokes)
+		ensureGlyphStrokes();
+		for (DmEntity* e : m_glyphStrokes)
 		{
 			wd.geometry().draw(*e);
 		}
+	}
+	for (DmEntity* e : entities)
+	{
+		wd.geometry().draw(*e);
 	}
 }
 

@@ -1300,14 +1300,24 @@ DmCharTemplate* DmFont::findLetter(const QString& name)
     {
         return ret;
     }
+    const std::u16string_view key(reinterpret_cast<const char16_t*>(name.utf16()), static_cast<std::size_t>(name.size()));
+    if (m_missingLetters.find(key) != m_missingLetters.end())
+    {
+        return nullptr;
+    }
     if (m_fontType == FontType::System)
     {
-        return generateSysFont(name);
+        ret = generateSysFont(name);
     }
     else
     {
-        return generateShxFont(name);
+        ret = generateShxFont(name);
     }
+    if (ret == nullptr && m_bLoaded && m_fontType != FontType::Invalid)
+    {
+        m_missingLetters.emplace(key);
+    }
+    return ret;
 }
 
 const IGiDrawable* DmFont::glyph(char32_t code) const

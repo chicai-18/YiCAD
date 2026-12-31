@@ -88,6 +88,8 @@ bool dxfRW::read(DRW_Interface *interface_, bool ext){
     filestr.read (line, 22);
     filestr.close();
     iface = interface_;
+    /// @brief YiCAD 本地修改（2026-12-31）：为 ASCII DXF 使用二进制模式与 256 KB 读缓冲，加速大文件读取。
+    std::vector<char> ioBuffer;
     DRW_DBG("dxfRW::read 2\n");
     if (strcmp(line, line2) == 0) {
         filestr.open (fileName, std::ios_base::in | std::ios::binary);
@@ -98,7 +100,9 @@ bool dxfRW::read(DRW_Interface *interface_, bool ext){
         DRW_DBG("dxfRW::read binary file\n");
     } else {
         binFile = false;
-        filestr.open (fileName, std::ios_base::in);
+        ioBuffer.resize(256u * 1024u);
+        filestr.rdbuf()->pubsetbuf(ioBuffer.data(), static_cast<std::streamsize>(ioBuffer.size()));
+        filestr.open (fileName, std::ios_base::in | std::ios::binary);
         reader = new dxfReaderAscii(&filestr);
     }
 

@@ -60,6 +60,8 @@ bool PluginFileIOAdapter::fileImport(
 
     try
     {
+        // 文件打开不需要支持撤销：开启批量直插模式（内部仍保留失败回滚）
+        HostApi::BulkFileImportScope bulkScope(m_hostApi, &document);
         return m_importFilter.callback(
                    handle, utf8Path.constData(), m_importFilter.userData) ==
                YICAD_SUCCESS;

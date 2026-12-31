@@ -209,9 +209,19 @@ void DmBlockReference::update()
                 {
                     ne->move(data.insertionPoint);
                 }
-                ne->move(blk->getBasePoint() * -1);
-                ne->scale(data.insertionPoint, data.scaleFactor);
-                ne->rotateAngle(data.insertionPoint, data.angle);
+                const DmVector basePoint = blk->getBasePoint();
+                if (basePoint.x != 0.0 || basePoint.y != 0.0)
+                {
+                    ne->move(basePoint * -1);
+                }
+                if (data.scaleFactor.x != 1.0 || data.scaleFactor.y != 1.0)
+                {
+                    ne->scale(data.insertionPoint, data.scaleFactor);
+                }
+                if (std::abs(data.angle) > DM_TOLERANCE)
+                {
+                    ne->rotateAngle(data.insertionPoint, data.angle);
+                }
                 tmpPen = ne->getPen(false);
 
                 // setColor已删除。genPen时根据规则会获取自身或者父辈(祖辈)画笔颜色
