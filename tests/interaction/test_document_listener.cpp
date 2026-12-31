@@ -195,6 +195,30 @@ TEST_F(DocumentListenerFixture, 块编辑进入与退出时切换绘制容器)
     ASSERT_EQ(listener.activeBlocks.size(), 2u);
     EXPECT_EQ(listener.activeBlocks[1], nullptr);
     EXPECT_EQ(listener.historyChangedCount, 2);
+
+    // 多层嵌套块编辑与 commitBlockEdit 同样按栈顶通知 activeSpaceChanged
+    DmBlockData childData;
+    childData.name = QStringLiteral("Child");
+    auto* child = new DmBlock(&doc, childData);
+    doc.getBlockTable()->add_direct(child);
+
+    ASSERT_TRUE(doc.beginBlockEdit(block));
+    ASSERT_TRUE(doc.beginBlockEdit(child));
+    ASSERT_EQ(listener.activeBlocks.size(), 4u);
+    EXPECT_EQ(listener.activeBlocks[2], block);
+    EXPECT_EQ(listener.activeBlocks[3], child);
+    EXPECT_TRUE(doc.isEditingBlock(block));
+    EXPECT_TRUE(doc.isEditingBlock(child));
+
+    ASSERT_TRUE(doc.commitBlockEdit());
+    ASSERT_EQ(listener.activeBlocks.size(), 5u);
+    EXPECT_EQ(listener.activeBlocks[4], block);
+    EXPECT_TRUE(doc.isEditingBlock(block));
+    EXPECT_FALSE(doc.isEditingBlock(child));
+
+    ASSERT_TRUE(doc.commitBlockEdit());
+    ASSERT_EQ(listener.activeBlocks.size(), 6u);
+    EXPECT_EQ(listener.activeBlocks[5], nullptr);
 }
 
 TEST_F(DocumentListenerFixture, 编辑块不变时不通知绘制容器切换)

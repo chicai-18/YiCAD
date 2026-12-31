@@ -689,9 +689,9 @@ void GuiDocumentView::redrawRequested()
     redraw();
 }
 
-void GuiDocumentView::paintContainerChanged(DmEntityContainer*)
+void GuiDocumentView::activeSpaceChanged(DmBlock*)
 {
-    // 图形模型自己是文档的监听者，块编辑时换根（GsModel::paintContainerChanged）
+    // 图形模型自己是文档的监听者，块编辑时换根（GsModel::activeSpaceChanged）
     m_gsGripsDirty = true;
     redraw();
 }

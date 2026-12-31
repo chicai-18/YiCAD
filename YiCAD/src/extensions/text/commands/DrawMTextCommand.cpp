@@ -39,7 +39,9 @@
 #include "DmPolyline.h"
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
+#include "DmTransaction.h"
 #include "EntityTable.h"
+#include "HiddenSet.h"
 #include "HostUiService.h"
 #include "GuiDocumentView.h"
 #include "IDocumentView.h"
@@ -49,7 +51,6 @@
 #include "Preview.h"
 #include "SelectionSet.h"
 #include "TextConsts.h"
-#include "Transaction.h"
 #include "UIMTextOptions.h"
 
 namespace
@@ -267,23 +268,13 @@ void DrawMTextCommand::initDisplayDialogs()
     }
     preview().clear();
 
-    // 隐藏原来的文字
-    if (m_isModify)
+    // 就地编辑时经视图临时隐藏集隐藏原文字，不修改实体可见性也不开启长驻事务（D4）
+    if (m_isModify && m_pOriginText)
     {
-        m_trans = std::make_unique<DmTransaction>(tr("Modify MText").toStdString(), document());
-        m_trans->start();
-        Transaction t(tr("Hind origin MText").toStdString(), document());
-        t.start();
-        document()->getEntityTable()->startModify(m_pOriginText);
-        m_pOriginText->setVisible(false);
-        t.commit();
-        // 内层事务提交不再触发 regenerate()，显式刷新以保证编辑期间原文字立即隐藏
-        document()->regenerate();
-    }
-    else
-    {
-        m_trans = std::make_unique<DmTransaction>(tr("Create MText").toStdString(), document());
-        m_trans->start();
+        if (HiddenSet* hiddenSet = hidden())
+        {
+            hiddenSet->add(m_pOriginText);
+        }
     }
 
     m_context = std::make_unique<MTextEditContext>();
@@ -348,6 +339,19 @@ void DrawMTextCommand::commit()
 {
     preview().clear();
 
+    if (m_isModify && m_pOriginText)
+    {
+        if (HiddenSet* hiddenSet = hidden())
+        {
+            hiddenSet->remove(m_pOriginText);
+        }
+    }
+    if (!m_pEditingText)
+    {
+        m_done = true;
+        return;
+    }
+
     // 文字不正时编辑前放正了，现在转回去
     const double angle = m_pEditingText->getDataConstPtr()->getAngle();
     if (angle != 0.0)
@@ -362,24 +366,26 @@ void DrawMTextCommand::commit()
     {
         if (!m_isModify)
         {
-            Transaction t(tr("Create MText").toStdString(), document());
+            DmTransaction t(tr("Create MText").toStdString(), document());
             t.start();
             m_pEditingText->updateContent();
             m_pEditingText->update();
-            document()->getEntityTable()->add(m_pEditingText);
+            document()->activeSpace()->add(m_pEditingText);
             t.commit();
             // 文字已交给文档
             m_pEditingText = nullptr;
         }
         else
         {
-            Transaction t(tr("Modify MText").toStdString(), document());
+            DmTransaction t(tr("Modify MText").toStdString(), document());
             t.start();
             m_pEditingText->updateContent();
-            document()->getEntityTable()->startModify(m_pOriginText);
+            t.modify(m_pOriginText);
             m_pOriginText->setData(m_pEditingText->getData());
-            m_pOriginText->setVisible(true);
-            selection()->remove(m_pOriginText);
+            if (selection())
+            {
+                selection()->remove(m_pOriginText);
+            }
             m_pOriginText->update();
             t.commit();
             delete m_pEditingText;
@@ -391,34 +397,27 @@ void DrawMTextCommand::commit()
         // 文字为空：修改时删除原文字，新建时什么也不做
         if (m_isModify)
         {
-            Transaction t(tr("Delete MText").toStdString(), document());
+            DmTransaction t(tr("Delete MText").toStdString(), document());
             t.start();
-            document()->getEntityTable()->remove(m_pOriginText);
+            document()->activeSpace()->remove(m_pOriginText);
             t.commit();
         }
         delete m_pEditingText;
         m_pEditingText = nullptr;
     }
 
-    if (m_trans && m_trans->isActive())
-    {
-        m_trans->commit();
-    }
-    m_trans.reset();
     m_done = true;
 }
 
 void DrawMTextCommand::cancel()
 {
-    if (m_trans && m_trans->isActive())
+    if (m_isModify && m_pOriginText)
     {
-        m_trans->rollback();
-        if (document())
+        if (HiddenSet* hiddenSet = hidden())
         {
-            document()->regenerate();
+            hiddenSet->remove(m_pOriginText);
         }
     }
-    m_trans.reset();
     delete m_pEditingText;
     m_pEditingText = nullptr;
     m_done = true;
@@ -477,6 +476,13 @@ bool DrawMTextCommand::onEndRequested(CommandEndReason)
 
 void DrawMTextCommand::freeUI()
 {
+    if (m_isModify && m_pOriginText)
+    {
+        if (HiddenSet* hiddenSet = hidden())
+        {
+            hiddenSet->remove(m_pOriginText);
+        }
+    }
     const bool hadUi = m_pEditWidget || m_pOptionBack;
     if (m_pEditWidget)
     {

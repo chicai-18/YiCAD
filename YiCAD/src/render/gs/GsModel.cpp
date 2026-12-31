@@ -835,9 +835,10 @@ void GsModel::initialize()
     m_fullRebuild = true;
 }
 
-void GsModel::paintContainerChanged(DmEntityContainer*)
+void GsModel::activeSpaceChanged(DmBlock*)
 {
     m_fullRebuild = true;
+    m_pending = {};
 }
 
 void GsModel::entitiesChanged(const DmChangeSet& changes)
@@ -1022,7 +1023,7 @@ void GsModel::rebuildAll()
 
     if (m_document)
     {
-        m_rootTable = m_document->getEntityTable();
+        m_rootTable = m_document->activeSpace();
         m_rootOwner = m_rootTable ? m_rootTable->ownerBlock() : nullptr;
     }
     // 绘图次序：按实体表（容器）的顺序重新编号；已删除的实体保留原来的次序以便撤销时回到原位

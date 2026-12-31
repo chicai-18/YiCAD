@@ -25,8 +25,6 @@
 
 #include <memory>
 
-#include <QMessageBox>
-
 #include "BlockEditTool.h"
 #include "CommandRegistry.h"
 #include "DmBlockReference.h"
@@ -53,26 +51,38 @@ bool BlocksEditCommand::onSelectionReady()
         return false;
     }
 
+    // 已处于块编辑模式时复用现有 BlockEditTool 压入嵌套层（阻止循环编辑已在栈中的块）
+    if (auto* existingMode = dynamic_cast<BlockEditTool*>(bus()->editMode()))
+    {
+        if (!existingMode->enterNestedBlock(selectedRef))
+        {
+            return false;
+        }
+        finish();
+        return true;
+    }
+
     auto mode = std::make_unique<BlockEditTool>(*host());
     if (!mode->prepare(selectedRef))
     {
         return false;
     }
-    // 先把模式交给总线再进入：进入的事务会触发撤销栈变化通知，
-    // BlockExtension 订阅 DocumentHistoryChangedEvent 据此判断是否要"重新进入"块编辑，这时要能看到模式已经存在
+    // 先把模式交给总线再进入：确保会话切换通知发生时模式已挂载
     BlockEditTool* blockEdit = mode.get();
     bus()->enterEditMode(std::move(mode));
-    blockEdit->beginEditing();
+    if (!blockEdit->beginEditing())
+    {
+        bus()->exitEditMode();
+        return false;
+    }
     finish();
     return true;
 }
 
 std::unique_ptr<IExclusiveCommand> BlocksEditCommand::create(const CommandContext& ctx)
 {
-    if (ctx.document->getEditingBlock() != nullptr)
+    if (!ctx.document)
     {
-        QMessageBox::warning(nullptr, BlocksEditCommand::tr("Block Edit"),
-                             BlocksEditCommand::tr("Cannot edit block references while already editing a block."));
         return nullptr;
     }
     return std::make_unique<BlocksEditCommand>();

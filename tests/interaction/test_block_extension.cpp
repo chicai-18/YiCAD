@@ -11,6 +11,12 @@
 
 #include <memory>
 
+#include <QCoreApplication>
+#include <QLabel>
+#include <QPointer>
+#include <QWidget>
+
+#include "BlockEditTool.h"
 #include "BlockExtension.h"
 #include "BlockInsertCommand.h"
 #include "DmBlock.h"
@@ -20,6 +26,8 @@
 #include "EntityTable.h"
 #include "ExtensionManager.h"
 #include "Math2d.h"
+#include "Transaction.h"
+#include "UIBlockEditOptions.h"
 #include "UIRibbonRegistry.h"
 #include "support/CommandTestFixture.h"
 #include "support/FakeExtensionHost.h"
@@ -51,6 +59,53 @@ struct BlockFixture : CommandFixture
         doc.getBlockTable()->add_direct(block);
         return block;
     }
+
+    /// @brief 记录块编辑选项条（UIBlockEditOptions）与询问对话框的替身
+    class BlockEditUiRecorder : public HostUiServiceAdapter
+    {
+    public:
+        std::vector<QString> messages;
+        int questions = 0;
+        DialogAnswer answer = DialogAnswer::Cancel;
+        std::unique_ptr<QWidget> optionsHost;
+        QPointer<UIBlockEditOptions> optionsWidget;
+
+        BlockEditUiRecorder()
+            : optionsHost(std::make_unique<QWidget>())
+        {
+        }
+
+        void commandMessage(const QString& message) override { messages.push_back(message); }
+
+        DialogAnswer requestYesNoCancelDialog(const QString&, const QString&) override
+        {
+            ++questions;
+            return answer;
+        }
+
+        void requestEditModeOptions(const std::function<QWidget*(QWidget*)>& build, bool on) override
+        {
+            if (optionsWidget)
+            {
+                delete optionsWidget;
+                optionsWidget.clear();
+            }
+            if (on && build)
+            {
+                optionsWidget = qobject_cast<UIBlockEditOptions*>(build(optionsHost.get()));
+            }
+        }
+
+        QString currentOptionsLabel() const
+        {
+            if (!optionsWidget)
+            {
+                return {};
+            }
+            auto* label = optionsWidget->findChild<QLabel*>();
+            return label ? label->text() : QString();
+        }
+    };
 };
 }  // namespace
 
@@ -68,7 +123,7 @@ TEST_F(BlockFixture, 注册的命令类型与打断方式)
     }
     // 原 ActionBlocksSaveAs 是排他的
     EXPECT_EQ(registry.instantInterrupt("ext.block.save_as"), InstantInterrupt::EndAll);
-    // 块编辑重入/退出已改由 AppEventBus 订阅，不再注册伪命令
+    // 块编辑已改为作用域式会话，不再注册重入伪命令
     EXPECT_FALSE(registry.hasCommand("ext.block.reenter_edit"));
 }
 
@@ -209,4 +264,196 @@ TEST_F(BlockFixture, 没有文档时即时命令什么也不做)
     extensionHost.events.publish(DocumentHistoryChangedEvent{});
     extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
     EXPECT_EQ(bus.editMode(), nullptr);
+}
+
+TEST_F(BlockFixture, 块编辑放弃修改彻底回滚且主栈零污染)
+{
+    BlockEditUiRecorder editUi;
+    HostUiService::instance()->setService(&editUi);
+
+    DmBlock* block = addBlock(QStringLiteral("Box"));
+    auto* origLine = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
+    origLine->setDocument(&doc);
+    ASSERT_TRUE(block->getEntityTable().add_direct(origLine));
+    auto* ref = new DmBlockReference(
+        nullptr,
+        DmBlockReferenceData(QStringLiteral("Box"), DmVector(0, 0), DmVector(1, 1), 0.0, 1, 1, DmVector(0, 0)));
+    ref->setDocument(&doc);
+    ASSERT_TRUE(doc.modelSpace()->add_direct(ref));
+    doc.markSaved();
+
+    selection.add(ref);
+    ASSERT_TRUE(start("ext.block.edit"));
+    auto* mode = dynamic_cast<BlockEditTool*>(bus.editMode());
+    ASSERT_NE(mode, nullptr);
+    EXPECT_EQ(doc.editSessionDepth(), 1u);
+    EXPECT_EQ(editUi.currentOptionsLabel(), QStringLiteral("Editing Block: Box"));
+
+    // 块内同时执行修改与新增
+    {
+        Transaction tx("Edit box", &doc);
+        tx.start();
+        tx.modify(origLine);
+        origLine->move(DmVector(5, 0));
+        auto* added = new DmLine(nullptr, LineData(DmVector(0, 5), DmVector(10, 5)));
+        added->setDocument(&doc);
+        doc.activeSpace()->add(added);
+        tx.commit();
+    }
+    EXPECT_EQ(block->getEntityTable().count(), 2u);
+    EXPECT_TRUE(mode->hasModifications());
+
+    // 放弃修改：彻底回滚且主栈零污染
+    mode->completeEditing(false);
+    for (int i = 0; i < 5 && bus.editMode(); ++i)
+    {
+        QCoreApplication::processEvents();
+    }
+    EXPECT_EQ(bus.editMode(), nullptr);
+    EXPECT_EQ(doc.editSessionDepth(), 0u);
+    EXPECT_EQ(block->getEntityTable().count(), 1u);
+    EXPECT_EQ(origLine->getStartpoint(), DmVector(0, 0));
+    EXPECT_FALSE(doc.canUndo());
+    EXPECT_FALSE(doc.isModified());
+
+    HostUiService::instance()->setService(&ui);
+}
+
+TEST_F(BlockFixture, 多层嵌套块编辑与选项条层级显示及循环编辑拦截)
+{
+    BlockEditUiRecorder editUi;
+    HostUiService::instance()->setService(&editUi);
+
+    DmBlock* assembly = addBlock(QStringLiteral("Assembly"));
+    DmBlock* door = addBlock(QStringLiteral("Door"));
+    auto* doorLine = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(5, 0)));
+    doorLine->setDocument(&doc);
+    ASSERT_TRUE(door->getEntityTable().add_direct(doorLine));
+
+    auto* doorRefInAssembly = new DmBlockReference(
+        nullptr,
+        DmBlockReferenceData(QStringLiteral("Door"), DmVector(0, 0), DmVector(1, 1), 0.0, 1, 1, DmVector(0, 0)));
+    doorRefInAssembly->setDocument(&doc);
+    ASSERT_TRUE(assembly->getEntityTable().add_direct(doorRefInAssembly));
+
+    // 在 Door 内放一个指向 Assembly 的循环参照用于拦截测试
+    auto* cyclicRef = new DmBlockReference(
+        nullptr,
+        DmBlockReferenceData(QStringLiteral("Assembly"), DmVector(0, 0), DmVector(1, 1), 0.0, 1, 1, DmVector(0, 0)));
+    cyclicRef->setDocument(&doc);
+    ASSERT_TRUE(door->getEntityTable().add_direct(cyclicRef));
+
+    auto* assemblyRef = new DmBlockReference(
+        nullptr,
+        DmBlockReferenceData(QStringLiteral("Assembly"), DmVector(0, 0), DmVector(1, 1), 0.0, 1, 1, DmVector(0, 0)));
+    assemblyRef->setDocument(&doc);
+    ASSERT_TRUE(doc.modelSpace()->add_direct(assemblyRef));
+    doc.markSaved();
+
+    // 对话框默认选第 0 项（Assembly），确认进入第一层
+    dialogs.result = QDialog::Accepted;
+    selection.add(assemblyRef);
+    ASSERT_TRUE(start("ext.block.edit"));
+    auto* mode = dynamic_cast<BlockEditTool*>(bus.editMode());
+    ASSERT_NE(mode, nullptr);
+    EXPECT_EQ(mode->sessionDepth(), 1u);
+    EXPECT_EQ(mode->blockDisplayPath(), QStringLiteral("Assembly"));
+    EXPECT_EQ(editUi.currentOptionsLabel(), QStringLiteral("Editing Block: Assembly"));
+
+    // 在 Assembly 内再次运行 ext.block.edit 进入嵌套块 Door（复用同一个 BlockEditTool）
+    selection.add(doorRefInAssembly);
+    ASSERT_TRUE(start("ext.block.edit"));
+    EXPECT_EQ(bus.editMode(), mode);
+    EXPECT_EQ(mode->sessionDepth(), 2u);
+    EXPECT_EQ(mode->blockDisplayPath(), QStringLiteral("Assembly > Door"));
+    EXPECT_EQ(editUi.currentOptionsLabel(), QStringLiteral("Editing Block: Assembly > Door"));
+
+    // 尝试编辑已在编辑栈中的 Assembly：应被阻止且深度不变
+    selection.add(cyclicRef);
+    EXPECT_FALSE(start("ext.block.edit"));
+    EXPECT_EQ(bus.editMode(), mode);
+    EXPECT_EQ(mode->sessionDepth(), 2u);
+    ASSERT_FALSE(editUi.messages.empty());
+    EXPECT_EQ(editUi.messages.back(), QStringLiteral("Block \"Assembly\" is already being edited."));
+
+    // 在 Door 内新增一条线并保存退出最内层，回到 Assembly
+    {
+        Transaction tx("Add line in door", &doc);
+        tx.start();
+        auto* extra = new DmLine(nullptr, LineData(DmVector(0, 2), DmVector(5, 2)));
+        extra->setDocument(&doc);
+        doc.activeSpace()->add(extra);
+        tx.commit();
+    }
+    EXPECT_EQ(door->getEntityTable().count(), 3u);
+
+    mode->completeEditing(true);
+    EXPECT_EQ(bus.editMode(), mode);
+    EXPECT_EQ(mode->sessionDepth(), 1u);
+    EXPECT_EQ(mode->blockDisplayPath(), QStringLiteral("Assembly"));
+    EXPECT_EQ(editUi.currentOptionsLabel(), QStringLiteral("Editing Block: Assembly"));
+    EXPECT_TRUE(doc.canUndo());
+    EXPECT_EQ(doc.undoManager().undoCount(), 1u);
+    EXPECT_EQ(doc.undoManager().undoName(), "Edit Block: Door");
+
+    // 放弃外层 Assembly：连同刚才提交的 Door 修改一并回滚
+    mode->completeEditing(false);
+    for (int i = 0; i < 5 && bus.editMode(); ++i)
+    {
+        QCoreApplication::processEvents();
+    }
+    EXPECT_EQ(bus.editMode(), nullptr);
+    EXPECT_EQ(doc.editSessionDepth(), 0u);
+    EXPECT_EQ(door->getEntityTable().count(), 2u);
+    EXPECT_FALSE(doc.canUndo());
+    EXPECT_FALSE(doc.isModified());
+
+    HostUiService::instance()->setService(&ui);
+}
+
+TEST_F(BlockFixture, 视图关闭时安全丢弃嵌套块编辑栈)
+{
+    BlockEditUiRecorder editUi;
+    HostUiService::instance()->setService(&editUi);
+
+    DmBlock* outer = addBlock(QStringLiteral("Outer"));
+    DmBlock* inner = addBlock(QStringLiteral("Inner"));
+    auto* innerRef = new DmBlockReference(
+        nullptr,
+        DmBlockReferenceData(QStringLiteral("Inner"), DmVector(0, 0), DmVector(1, 1), 0.0, 1, 1, DmVector(0, 0)));
+    innerRef->setDocument(&doc);
+    ASSERT_TRUE(outer->getEntityTable().add_direct(innerRef));
+    auto* outerRef = new DmBlockReference(
+        nullptr,
+        DmBlockReferenceData(QStringLiteral("Outer"), DmVector(0, 0), DmVector(1, 1), 0.0, 1, 1, DmVector(0, 0)));
+    outerRef->setDocument(&doc);
+    ASSERT_TRUE(doc.modelSpace()->add_direct(outerRef));
+    doc.markSaved();
+
+    dialogs.result = QDialog::Accepted;
+    selection.add(outerRef);
+    ASSERT_TRUE(start("ext.block.edit"));
+    selection.add(innerRef);
+    ASSERT_TRUE(start("ext.block.edit"));
+    ASSERT_EQ(doc.editSessionDepth(), 2u);
+
+    {
+        Transaction tx("Add line in inner", &doc);
+        tx.start();
+        auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(3, 0)));
+        line->setDocument(&doc);
+        doc.activeSpace()->add(line);
+        tx.commit();
+    }
+    ASSERT_EQ(inner->getEntityTable().count(), 1u);
+
+    EXPECT_TRUE(bus.endAll(CommandEndReason::ViewClosing));
+    EXPECT_EQ(editUi.questions, 0);
+    EXPECT_EQ(doc.editSessionDepth(), 0u);
+    EXPECT_EQ(doc.activeEditBlock(), nullptr);
+    EXPECT_EQ(bus.editMode(), nullptr);
+    EXPECT_EQ(inner->getEntityTable().count(), 0u);
+    EXPECT_FALSE(doc.isModified());
+
+    HostUiService::instance()->setService(&ui);
 }

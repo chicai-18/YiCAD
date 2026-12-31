@@ -269,7 +269,7 @@ public:
     /// @brief 文档请求重绘：同 redraw()
     void redrawRequested() override;
     /// @brief 进入、退出块编辑：图形模型自己换根，这里只重绘
-    void paintContainerChanged(DmEntityContainer* container) override;
+    void activeSpaceChanged(DmBlock* editingBlock) override;
 
     /// @brief 获得视图范围（世界坐标）
     DmRect getViewRect() override;

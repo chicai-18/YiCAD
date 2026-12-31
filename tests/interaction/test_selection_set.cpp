@@ -222,4 +222,17 @@ TEST_F(SelectionSetFixture, 进出块编辑时清空)
     EXPECT_TRUE(selection.isEmpty());
     EXPECT_FALSE(selection.contains(line));
     EXPECT_EQ(changed, 3);
+
+    // commitBlockEdit 同样清空选区，且 activeSpaceChanged 与 paintContainerChanged 不重复发 changed()
+    selection.add(line);
+    ASSERT_EQ(changed, 4);
+    ASSERT_TRUE(doc.beginBlockEdit(block));
+    EXPECT_TRUE(selection.isEmpty());
+    EXPECT_EQ(changed, 5);
+    DmLine* inner2 = addLine(DmVector(1.0, 1.0), DmVector(2.0, 2.0));
+    selection.add(inner2);
+    EXPECT_EQ(changed, 6);
+    ASSERT_TRUE(doc.commitBlockEdit());
+    EXPECT_TRUE(selection.isEmpty());
+    EXPECT_EQ(changed, 7);
 }

@@ -301,6 +301,12 @@ public:
     /// @brief 当前正在编辑的块（栈顶），不在块编辑中返回 nullptr
     DmBlock* activeEditBlock() const;
 
+    /// @brief 当前块编辑会话栈（自外向内；空表示在模型空间）
+    const std::vector<DmBlock*>& editBlockStack() const { return m_editBlocks; }
+
+    /// @brief 判断指定块定义是否已在当前块编辑栈中（用于阻止循环嵌套编辑）
+    bool isEditingBlock(const DmBlock* block) const;
+
     /// @brief 块编辑嵌套深度（0 表示在模型空间）
     std::size_t editSessionDepth() const { return m_editBlocks.size(); }
 

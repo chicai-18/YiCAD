@@ -511,6 +511,11 @@ DmBlock* DmDocument::activeEditBlock() const
     return m_editBlocks.empty() ? nullptr : m_editBlocks.back();
 }
 
+bool DmDocument::isEditingBlock(const DmBlock* block) const
+{
+    return block && std::find(m_editBlocks.begin(), m_editBlocks.end(), block) != m_editBlocks.end();
+}
+
 bool DmDocument::hasActiveEditSessionChanges() const
 {
     return m_undoManager && m_undoManager->inChildScope() && m_undoManager->hasActiveScopeChanges();

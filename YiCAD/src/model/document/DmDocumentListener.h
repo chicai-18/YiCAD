@@ -50,15 +50,16 @@ public:
     /// @brief 请求重绘
     virtual void redrawRequested() = 0;
 
-    /// @brief 要绘制的实体容器已切换（进入或退出块编辑）
+    /// @brief 要绘制的实体容器已切换（进入或退出块编辑，过渡兼容）
+    /// @details 已被 activeSpaceChanged() 取代，待阶段 5 淘汰 updateContainer() 后移除
     /// @param container 此后要绘制的实体容器
-    virtual void paintContainerChanged(DmEntityContainer* container) = 0;
+    virtual void paintContainerChanged(DmEntityContainer* container) { (void)container; }
 
     /// @brief Undo/Redo 历史栈或当前事务状态变化（替代原 CmdManager::cmdChanged 信号）
     virtual void historyChanged() {}
 
     /// @brief 活跃编辑空间切换（进入或退出块编辑；nullptr 表示回到模型空间）
-    /// @details 过渡期与 paintContainerChanged() 并行通知
+    /// @details 图形系统、视图与选择集的主回调；过渡期仍与 paintContainerChanged() 并行通知
     virtual void activeSpaceChanged(DmBlock* editingBlock) { (void)editingBlock; }
 };
 

@@ -268,7 +268,7 @@ void SelectionSet::documentModified()
     }
 }
 
-void SelectionSet::paintContainerChanged(DmEntityContainer* /*container*/)
+void SelectionSet::activeSpaceChanged(DmBlock* /*editingBlock*/)
 {
     m_ids.clear();
     emit changed();

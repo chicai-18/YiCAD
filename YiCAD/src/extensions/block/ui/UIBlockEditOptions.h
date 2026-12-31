@@ -50,6 +50,9 @@ public slots:
     /// @param [in] session 块编辑模式，可为空
     void setSession(BlockEditTool* session);
 
+    /// @brief 按当前块编辑栈原地刷新标题文本与容器尺寸（嵌套层退回时避免重建选项条）
+    void updateTitle();
+
 private slots:
     /// @brief 完成按钮点击槽
     void onCompleteClicked();

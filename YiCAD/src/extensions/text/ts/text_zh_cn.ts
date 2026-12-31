@@ -46,11 +46,6 @@
         <source>Specify second point of edit box</source>
         <translation>指定编辑框的第二角点</translation>
     </message>
-    <message>
-        <location filename="../commands/DrawMTextCommand.cpp" line="275"/>
-        <source>Hind origin MText</source>
-        <translation>隐藏原始多行文字</translation>
-    </message>
 </context>
 <context>
     <name>DrawTextCommand</name>

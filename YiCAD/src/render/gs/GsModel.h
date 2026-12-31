@@ -117,8 +117,8 @@ public:
     // ---- DmDocumentListener ----
     void documentModified() override {}
     void redrawRequested() override {}
-    /// @brief 进入、退出块编辑：根换成文档当前的实体表，全部重建
-    void paintContainerChanged(DmEntityContainer* container) override;
+    /// @brief 进入、退出块编辑：根换成文档当前的活跃编辑空间，全部重建
+    void activeSpaceChanged(DmBlock* editingBlock) override;
     void entitiesChanged(const DmChangeSet& changes) override;
 
     // ---- 容器模型 ----

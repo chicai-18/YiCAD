@@ -40,7 +40,6 @@
 
 class DmDocument;
 class DmMText;
-class DmTransaction;
 class MTextEditContext;
 class MTextEditWidget;
 class QWidget;
@@ -92,7 +91,7 @@ protected:
     bool onStarted() override;
 
 private:
-    /// @brief 显示选项条与编辑框，开始事务组（原 initDisplayDialogs）
+    /// @brief 显示选项条与编辑框（就地编辑时经 HiddenSet 临时隐藏原文字，不开启事务）
     void initDisplayDialogs();
     /// @brief 提交编辑结果（原 trigger()）
     void commit();
@@ -109,7 +108,6 @@ private:
     DmVector m_clickPt{false};                    ///< 就地编辑时双击的位置
     DmMText* m_pOriginText = nullptr;             ///< 原文字，仅就地编辑时有效
     DmMText* m_pEditingText = nullptr;            ///< 正在编辑的文字
-    std::unique_ptr<DmTransaction> m_trans;       ///< 外层嵌套事务（阶段 4 将按 D4 切为 HiddenSet）
     std::unique_ptr<MTextEditContext> m_context;  ///< 编辑上下文
     QPointer<MTextEditWidget> m_pEditWidget;      ///< 编辑框
     QPointer<QWidget> m_pOptionBack;              ///< 选项条的底板

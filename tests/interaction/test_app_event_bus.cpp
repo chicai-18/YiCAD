@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+#include <QCoreApplication>
+
 #include "AppEventBus.h"
 #include "BlockEditTool.h"
 #include "BlockExtension.h"
@@ -20,6 +22,7 @@
 #include "CommandDispatcher.h"
 #include "CommandRegistry.h"
 #include "DmBlock.h"
+#include "DmBlockReference.h"
 #include "DmBlockTable.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
@@ -33,6 +36,7 @@
 #include "LineData.h"
 #include "MTextData.h"
 #include "TextExtension.h"
+#include "Transaction.h"
 #include "support/CommandTestFixture.h"
 #include "support/FakeExtensionHost.h"
 
@@ -341,38 +345,74 @@ TEST_F(AppEventExtensionFixture, 文字扩展经事件总线响应选区变化)
     EXPECT_FALSE(bus.hasActiveCommand());
 }
 
-TEST_F(AppEventExtensionFixture, 块扩展经事件总线同步块编辑重入与退出)
+TEST_F(AppEventExtensionFixture, 块编辑撤销不穿越作用域且退出后原子撤销停留在模型空间)
 {
     EXPECT_FALSE(CommandRegistry::instance().hasCommand(QStringLiteral("ext.block.reenter_edit")));
 
     DmBlock* block = addEmptyBlock(doc, QStringLiteral("DoorBlock"));
     ASSERT_NE(block, nullptr);
+    auto* ref = new DmBlockReference(
+        nullptr,
+        DmBlockReferenceData(QStringLiteral("DoorBlock"), DmVector(0.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1,
+                             DmVector(0.0, 0.0)));
+    ref->setDocument(&doc);
+    ASSERT_TRUE(doc.modelSpace()->add_direct(ref));
 
-    // 文档进入块编辑：自动进入 BlockEditTool 并恢复块名
-    ASSERT_TRUE(doc.beginBlockEdit(block));
-    ASSERT_EQ(doc.getEditingBlock(), block);
-    ASSERT_EQ(bus.editMode(), nullptr);
-
-    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
+    selection.add(ref);
+    ASSERT_TRUE(start("ext.block.edit"));
     auto* mode = dynamic_cast<BlockEditTool*>(bus.editMode());
     ASSERT_NE(mode, nullptr);
     EXPECT_EQ(mode->blockName(), QStringLiteral("DoorBlock"));
+    EXPECT_EQ(doc.activeEditBlock(), block);
+    EXPECT_EQ(doc.editSessionDepth(), 1u);
 
-    // 重复发布不重建编辑模式
-    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
+    // 块内加线：撤销抵达会话边界后不得撤出块编辑或改动模型空间
+    {
+        Transaction tx("Add line in block", &doc);
+        tx.start();
+        auto* line = new DmLine(nullptr, LineData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));
+        line->setDocument(&doc);
+        doc.activeSpace()->add(line);
+        tx.commit();
+    }
+    ASSERT_EQ(block->getEntityTable().count(), 1u);
+    ASSERT_TRUE(doc.canUndo());
+    doc.undo();
+    EXPECT_EQ(block->getEntityTable().count(), 0u);
+    EXPECT_FALSE(doc.canUndo());
+    EXPECT_EQ(doc.activeEditBlock(), block);
     EXPECT_EQ(bus.editMode(), mode);
+    EXPECT_EQ(doc.modelSpace()->count(), 1u);
 
-    // 文档退出块编辑：自动收起编辑模式
-    ASSERT_TRUE(doc.discardBlockEdit());
-    ASSERT_EQ(doc.getEditingBlock(), nullptr);
+    doc.redo();
+    EXPECT_EQ(block->getEntityTable().count(), 1u);
+
+    // 保存退出：主栈仅增 1 条原子事务，发布历史变化事件也不得自动重入块编辑
+    mode->completeEditing(true);
+    for (int i = 0; i < 5 && bus.editMode(); ++i)
+    {
+        QCoreApplication::processEvents();
+    }
+    EXPECT_EQ(bus.editMode(), nullptr);
+    EXPECT_EQ(doc.activeEditBlock(), nullptr);
+    EXPECT_EQ(doc.editSessionDepth(), 0u);
     extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
     EXPECT_EQ(bus.editMode(), nullptr);
 
-    // Shutdown 后自动退订，不再重新进入块编辑
-    ExtensionManager::instance().Shutdown();
-    ASSERT_TRUE(doc.beginBlockEdit(block));
+    // 模型空间一步原子撤销整次块编辑并停留在模型空间
+    ASSERT_TRUE(doc.canUndo());
+    doc.undo();
+    EXPECT_EQ(block->getEntityTable().count(), 0u);
+    EXPECT_EQ(doc.activeEditBlock(), nullptr);
+    EXPECT_EQ(bus.editMode(), nullptr);
     extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
     EXPECT_EQ(bus.editMode(), nullptr);
+
+    // 模型空间一步恢复
+    ASSERT_TRUE(doc.canRedo());
+    doc.redo();
+    EXPECT_EQ(block->getEntityTable().count(), 1u);
+    EXPECT_EQ(doc.activeEditBlock(), nullptr);
 }
 
 TEST_F(AppEventExtensionFixture, 插入块经声明式EndAll触发否决检查)

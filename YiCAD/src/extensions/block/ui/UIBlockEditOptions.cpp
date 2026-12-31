@@ -23,9 +23,9 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QHBoxLayout>
-#include <QMessageBox>
 
 #include "BlockEditTool.h"
+#include "HostUiService.h"
 
 UIBlockEditOptions::UIBlockEditOptions(QWidget* parent, Qt::WindowFlags fl)
     : QWidget(parent, fl)
@@ -54,9 +54,20 @@ UIBlockEditOptions::~UIBlockEditOptions() = default;
 void UIBlockEditOptions::setSession(BlockEditTool* session)
 {
     m_session = session;
-    if (m_session)
+    updateTitle();
+}
+
+void UIBlockEditOptions::updateTitle()
+{
+    if (!m_session)
     {
-        m_label->setText(tr("Editing Block: \"%1\"").arg(m_session->blockName()));
+        return;
+    }
+    m_label->setText(tr("Editing Block: %1").arg(m_session->blockDisplayPath()));
+    adjustSize();
+    if (QWidget* parent = parentWidget())
+    {
+        parent->resize(sizeHint().width(), parent->height());
     }
 }
 
@@ -68,16 +79,14 @@ void UIBlockEditOptions::onCompleteClicked()
     // 如果存在修改，则弹出保存确认提示
     if (m_session->hasModifications())
     {
-        int ret = QMessageBox::question(nullptr,
-            tr("Block Edit"),
-            tr("Save changes to block?"),
-            QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
+        const DialogAnswer answer =
+            HOSTUISERVICE->requestYesNoCancelDialog(tr("Block Edit"), tr("Save changes to block?"));
 
-        if (ret == QMessageBox::Yes)
+        if (answer == DialogAnswer::Yes)
         {
             m_session->completeEditing(true);
         }
-        else if (ret == QMessageBox::No)
+        else if (answer == DialogAnswer::No)
         {
             m_session->completeEditing(false);
         }

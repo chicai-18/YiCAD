@@ -12,13 +12,19 @@
 #include <memory>
 #include <vector>
 
+#include <QCoreApplication>
+
 #include "DmLine.h"
 #include "DmMText.h"
+#include "DmTextStyleTable.h"
 #include "DrawMTextCommand.h"
 #include "ExtensionManager.h"
+#include "GuiDocumentView.h"
+#include "HiddenSet.h"
 #include "LineData.h"
 #include "ModifyMTextCommand.h"
 #include "MTextData.h"
+#include "MTextEditContext.h"
 #include "TextExtension.h"
 #include "UIRibbonRegistry.h"
 #include "support/CommandTestFixture.h"
@@ -246,4 +252,92 @@ TEST_F(SelectEditorFixture, 选择层双击优先启动编辑命令没有时运�
     CommandRegistry::instance().unregisterCommand(QStringLiteral("test.text.line_properties"));
     EXPECT_TRUE(CommandRegistry::instance().entityEditor(DM::EntityLine).isEmpty());
     EXPECT_TRUE(CommandRegistry::instance().propertyEditor(DM::EntityLine).isEmpty());
+}
+
+TEST_F(TextFixture, 就地编辑多行文字使用HiddenSet隐藏原文字且取消零污染确认单步撤销)
+{
+    DmDocument mdoc;
+    SelectionSet mselection{mdoc};
+    GuiDocumentView docView(nullptr, Qt::WindowFlags(), &mdoc);
+    docView.resize(800, 600);
+    Preview mpreview{&mselection, &docView};
+    Snapper msnapper{&mdoc, &docView};
+    PanZoomTool mpan{&docView};
+    SelectTool mselect{&mdoc, &mselection, &docView, &msnapper, &mpreview, &mpan};
+    EditTool medit{&mdoc, &mselection, &docView, &msnapper, &mpreview, &mpan};
+    ViewToolControl mcontrol{&docView};
+    TestCommandHost mhost{mdoc, mselection, docView, mcontrol, mselect, &medit};
+    ExclusiveCommandBus mbus{mhost};
+    mcontrol.setNavigationTool(&mpan);
+    mcontrol.setSelectionTool(&mselect);
+    mhost.attach(mbus);
+
+    DmTextStyle* style = mdoc.getTextStyleTable()->getActive();
+    ASSERT_NE(style, nullptr);
+    MTextData data(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 1.0, 20.0,
+                   QStringLiteral("Hello"), style, 0.0);
+    auto* mtext = new DmMText(nullptr, data);
+    mtext->setDocument(&mdoc);
+    mtext->update();
+    ASSERT_TRUE(mdoc.modelSpace()->add_direct(mtext));
+    mdoc.markSaved();
+
+    auto startEdit = [&]() -> DrawMTextCommand*
+    {
+        auto cmd = CommandRegistry::instance().createCommand(
+            QStringLiteral("ext.text.edit_mtext"),
+            CommandContext{&mdoc, &docView, &mselection, mtext, DmVector(1.0, -1.0)});
+        EXPECT_NE(cmd, nullptr);
+        if (!cmd || !mbus.start(std::move(cmd)))
+        {
+            return nullptr;
+        }
+        return dynamic_cast<DrawMTextCommand*>(mbus.activeCommand());
+    };
+
+    // 1. 进入就地编辑并取消：原文字进入 HiddenSet 但 visible 仍为 true，无活动事务，取消后零脏零历史
+    DrawMTextCommand* cmd = startEdit();
+    ASSERT_NE(cmd, nullptr);
+    ASSERT_NE(cmd->getContext(), nullptr);
+    EXPECT_TRUE(mhost.hidden()->isHidden(*mtext));
+    EXPECT_TRUE(mtext->isVisible());
+    EXPECT_FALSE(mdoc.undoManager().hasActiveTransaction());
+    EXPECT_FALSE(mdoc.isModified());
+
+    cmd->getContext()->emitEscPressed(false);
+    for (int i = 0; i < 5 && mbus.hasActiveCommand(); ++i)
+    {
+        QCoreApplication::processEvents();
+    }
+    EXPECT_FALSE(mbus.hasActiveCommand());
+    EXPECT_FALSE(mhost.hidden()->isHidden(*mtext));
+    EXPECT_TRUE(mtext->isVisible());
+    EXPECT_FALSE(mdoc.isModified());
+    EXPECT_FALSE(mdoc.canUndo());
+
+    // 2. 再次进入就地编辑并确认提交：生成单条 Modify MText 短事务，Undo/Redo 往返正常
+    cmd = startEdit();
+    ASSERT_NE(cmd, nullptr);
+    EXPECT_TRUE(mhost.hidden()->isHidden(*mtext));
+    EXPECT_TRUE(mtext->isVisible());
+    EXPECT_FALSE(mdoc.undoManager().hasActiveTransaction());
+
+    cmd->commitAndFinish();
+    for (int i = 0; i < 5 && mbus.hasActiveCommand(); ++i)
+    {
+        QCoreApplication::processEvents();
+    }
+    EXPECT_FALSE(mbus.hasActiveCommand());
+    EXPECT_FALSE(mhost.hidden()->isHidden(*mtext));
+    EXPECT_TRUE(mtext->isVisible());
+    EXPECT_FALSE(mdoc.undoManager().hasActiveTransaction());
+    EXPECT_TRUE(mdoc.canUndo());
+    EXPECT_EQ(mdoc.undoManager().undoName(), "Modify MText");
+    EXPECT_EQ(mdoc.undoManager().undoCount(), 1u);
+
+    mdoc.undo();
+    EXPECT_EQ(mtext->getContent(), QStringLiteral("Hello"));
+    EXPECT_TRUE(mtext->isVisible());
+    mdoc.redo();
+    EXPECT_TRUE(mtext->isVisible());
 }

@@ -19,13 +19,10 @@
 /// @brief 块扩展（src/extensions/block/）的入口。
 ///
 /// 业务工具化第三步第⑥批（doc/COMMAND_TOOL_MIGRATION_PLAN.md 5.2 节）：创建块、插入块
-/// （块列表加放置的两阶段命令）、编辑块与块编辑模式、定义属性、块的删除/保存/另存为/
-/// 导入，以及"绘图/块"面板里的按钮。块实体（DmBlock、DmBlockReference）、块表、块编辑
-/// 的文档状态与持久化仍在内核。块相关的对话框与选项条在本扩展的 ui/ 里，由命令直接构造
-/// （doc/ARCHITECTURE_EVOLUTION_PLAN.md 9.3 节）；块参照与属性定义的属性对话框见第④批。
-///
-/// 扩展通过 IExtensionContext::onDocumentHistoryChanged 订阅撤销/重做历史变化，
-/// 在文档进入或离开块编辑状态时统一同步视图的块编辑模式。
+/// （块列表加放置的两阶段命令）、编辑块与作用域式块编辑模式（支持多层嵌套）、定义属性、
+/// 块的删除/保存/另存为/导入，以及"绘图/块"面板里的按钮。块实体（DmBlock、DmBlockReference）、
+/// 块表、块编辑的文档状态与持久化仍在内核。块相关的对话框与选项条在本扩展的 ui/ 里，
+/// 由命令直接构造（doc/ARCHITECTURE_EVOLUTION_PLAN.md 9.3 节）；块参照与属性定义的属性对话框见第④批。
 
 #ifndef BLOCKEXTENSION_H
 #define BLOCKEXTENSION_H

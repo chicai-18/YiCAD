@@ -22,8 +22,8 @@
 /// @brief 编辑块命令：先选后建，选择集就绪后以选中的块参照进入块编辑模式（BlockEditTool）
 ///
 /// 命令只负责进入：进入后立即结束，块编辑模式由视图的命令总线持有，模式里还能运行
-/// 别的命令（doc/COMMAND_TOOL_MIGRATION_PLAN.md 第 5 节"命令并存"）。已在块编辑中时
-/// 不构造命令，给出警告（原有行为）。
+/// 别的命令（doc/COMMAND_TOOL_MIGRATION_PLAN.md 第 5 节"命令并存"）。已在块编辑中时支持
+/// 再次进入嵌套块编辑，仅阻止循环编辑已在编辑栈中的块。
 
 #ifndef BLOCKSEDITCOMMAND_H
 #define BLOCKSEDITCOMMAND_H
@@ -42,7 +42,7 @@ class BlocksEditCommand : public SelectFirstCommand
     Q_DECLARE_TR_FUNCTIONS(BlocksEditCommand)
 
 public:
-    /// @brief 命令工厂：已在块编辑中时给出警告，不构造命令
+    /// @brief 命令工厂：缺少文档时不构造命令；支持在块编辑中发起嵌套块编辑
     static std::unique_ptr<IExclusiveCommand> create(const CommandContext& ctx);
 
 protected:

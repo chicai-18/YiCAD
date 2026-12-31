@@ -117,7 +117,7 @@ private:
     void documentModified() override;
     void redrawRequested() override {}
     /// @brief 进出块编辑：清空
-    void paintContainerChanged(DmEntityContainer* container) override;
+    void activeSpaceChanged(DmBlock* editingBlock) override;
 
     /// @brief 实体在当前实体表里、未删除，且不在锁定图层上，可以加入
     bool canAdd(const DmEntity* entity) const;

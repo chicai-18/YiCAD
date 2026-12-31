@@ -111,7 +111,6 @@ public:
 
 	void documentModified() override {}
 	void redrawRequested() override {}
-	void paintContainerChanged(DmEntityContainer*) override {}
 
 	void historyChanged() override
 	{

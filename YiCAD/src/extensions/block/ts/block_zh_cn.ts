@@ -10,6 +10,13 @@
         <translation>未找到块定义：%1</translation>
     </message>
     <message>
+        <location filename="../commands/BlockEditTool.cpp" line="74"/>
+        <location filename="../commands/BlockEditTool.cpp" line="93"/>
+        <location filename="../commands/BlockEditTool.cpp" line="119"/>
+        <source>Block &quot;%1&quot; is already being edited.</source>
+        <translation>块“%1”已在编辑中。</translation>
+    </message>
+    <message>
         <location filename="../commands/BlockEditTool.cpp" line="119"/>
         <location filename="../commands/BlockEditTool.cpp" line="126"/>
         <source>Editing block: %1</source>
@@ -190,16 +197,6 @@ This block cannot be inserted.</source>
         <source>No block reference selected. Command cancelled.</source>
         <translation>未选择块参照，命令已取消。</translation>
     </message>
-    <message>
-        <location filename="../commands/BlocksEditCommand.cpp" line="74"/>
-        <source>Block Edit</source>
-        <translation>块编辑</translation>
-    </message>
-    <message>
-        <location filename="../commands/BlocksEditCommand.cpp" line="75"/>
-        <source>Cannot edit block references while already editing a block.</source>
-        <translation>当前已在编辑块，不能再次编辑块参照。</translation>
-    </message>
 </context>
 <context>
     <name>DefineAttributesCommand</name>
@@ -348,9 +345,9 @@ This block cannot be inserted.</source>
         <translation>完成块编辑</translation>
     </message>
     <message>
-        <location filename="../ui/UIBlockEditOptions.cpp" line="59"/>
-        <source>Editing Block: &quot;%1&quot;</source>
-        <translation>正在编辑块：&quot;%1&quot;</translation>
+        <location filename="../ui/UIBlockEditOptions.cpp" line="66"/>
+        <source>Editing Block: %1</source>
+        <translation>正在编辑块：%1</translation>
     </message>
     <message>
         <location filename="../ui/UIBlockEditOptions.cpp" line="72"/>

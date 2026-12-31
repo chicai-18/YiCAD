@@ -23,8 +23,6 @@
 
 #include <QCoreApplication>
 
-#include "AppEventBus.h"
-#include "BlockEditTool.h"
 #include "BlockFileCommands.h"
 #include "BlockInsertCommand.h"
 #include "BlocksCreateCommand.h"
@@ -35,8 +33,6 @@
 #include "DmBlockReference.h"
 #include "DmDocument.h"
 #include "DmSystem.h"
-#include "ExclusiveCommandBus.h"
-#include "ICommandHost.h"
 #include "IDocumentView.h"
 #include "IExtensionContext.h"
 #include "UIDialogRunner.h"
@@ -47,33 +43,6 @@
 
 namespace
 {
-/// @brief 撤销/重做导致文档块编辑状态变化时，统一同步视图的块编辑模式（重入与退出）
-void onDocumentHistoryChanged(const DocumentHistoryChangedEvent& event)
-{
-    if (!event.document || !event.host)
-    {
-        return;
-    }
-    ExclusiveCommandBus* bus = event.host->commandBus();
-    if (!bus)
-    {
-        return;
-    }
-    DmBlock* editingBlock = event.document->getEditingBlock();
-    const bool inBlockEdit = bus->editMode() != nullptr;
-    if (editingBlock && !inBlockEdit)
-    {
-        auto mode = std::make_unique<BlockEditTool>(*event.host);
-        BlockEditTool* blockEdit = mode.get();
-        bus->enterEditMode(std::move(mode));
-        blockEdit->reenter(editingBlock);
-    }
-    else if (!editingBlock && inBlockEdit)
-    {
-        bus->exitEditMode();
-    }
-}
-
 /// @brief 块参照与属性定义的属性对话框（原 UIDialogFactory::requestModifyEntityDialog 的对应分支）；
 ///        上下文的 entity 为要修改的实体
 void editBlockProperties(const CommandContext& ctx)
@@ -197,8 +166,6 @@ void BlockExtension::OnRegister(IExtensionContext& ctx)
             }
         },
         {.description = text(QT_TRANSLATE_NOOP("BlockExtension", "Import Block"))});
-    // 通过领域事件总线同步撤销/重做引起的块编辑重入与退出
-    ctx.onDocumentHistoryChanged(onDocumentHistoryChanged);
     // 属性编辑（"修改实体属性"与选择层双击）：块参照、属性定义的属性对话框，不打断正在运行的命令
     ctx.registerInstantCommand(QStringLiteral("ext.block.properties"), editBlockProperties,
                                {.instantInterrupt = InstantInterrupt::KeepAll});
