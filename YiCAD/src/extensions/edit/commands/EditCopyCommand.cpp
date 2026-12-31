@@ -26,15 +26,17 @@
 #include <QMouseEvent>
 
 #include "BasePlaceTool.h"
-#include "EditCommands.h"
+#include "DmClipboard.h"
 #include "DmDocument.h"
+#include "DmEntity.h"
+#include "EditCommands.h"
 #include "EntityTable.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
-#include "Modification.h"
 #include "ProxyPermissions.h"
 #include "SelectionSet.h"
+#include "Transaction.h"
 
 namespace
 {
@@ -115,8 +117,21 @@ void EditCopyCommand::commitCopy(const DmVector& referencePoint)
     const DmProxyFlags operation = m_copy ? DmProxyFlags::Cloning | DmProxyFlags::Transform
                                           : DmProxyFlags::Cloning | DmProxyFlags::Transform | DmProxyFlags::Erase;
     const std::vector<DmEntity*> ents = allowedForProxies(selection()->entities(), operation);
-    Modification m(document());
-    m.copy(ents, referencePoint, !m_copy);
+    DMCLIPBOARD->copyFrom(document(), ents, referencePoint);
+    if (!m_copy && document() && !ents.empty())
+    {
+        Transaction t(tr("Cut").toStdString(), document());
+        t.start();
+        auto* entTable = document()->getEntityTable();
+        for (DmEntity* e : ents)
+        {
+            if (e)
+            {
+                entTable->remove(e->getId());
+            }
+        }
+        t.commit();
+    }
     // 复制、剪切之后取消选中
     selection()->clear();
 

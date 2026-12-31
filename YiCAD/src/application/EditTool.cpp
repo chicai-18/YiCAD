@@ -24,13 +24,16 @@
 #include <QMouseEvent>
 
 #include "DmDocument.h"
+#include "DmEntity.h"
+#include "EntityTable.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
-#include "Modification.h"
 #include "PanZoomTool.h"
 #include "Preview.h"
+#include "ProxyPermissions.h"
 #include "SelectionSet.h"
+#include "Transaction.h"
 
 namespace
 {
@@ -258,12 +261,25 @@ void EditTool::commit(QMouseEvent* e)
     }
     clearPreview();
 
-    const std::vector<DmEntity*> ents = m_selection->entities();
-    Modification m(m_pDocument);
-    MoveRefData data;
-    data.ref = m_base;
-    data.offset = target - m_base;
-    m.moveRef(ents, data);
+    const std::vector<DmEntity*> ents =
+        allowedForProxies(m_selection->entities(), DmProxyFlags::Transform);
+    if (!ents.empty() && m_pDocument)
+    {
+        Transaction t(tr("move ref").toStdString(), m_pDocument);
+        t.start();
+        auto* entTable = m_pDocument->getEntityTable();
+        for (DmEntity* ent : ents)
+        {
+            entTable->startModify(ent);
+            ent->moveRef(m_base, target - m_base);
+        }
+        t.commit();
+    }
+    else if (m_docView)
+    {
+        // 未提交事务时不会经文档监听触发重绘，需手动刷新以清掉预览残影
+        m_docView->redraw();
+    }
     // 夹点编辑之后保持选中：选择集按 id 记录，修改实体不影响它
     m_status = Neutral;
     HOSTUISERVICE->updateSelectionWidget(m_selection->count());

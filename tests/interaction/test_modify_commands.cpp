@@ -25,6 +25,8 @@
 #include "DmLine.h"
 #include "DmLineTypeTable.h"
 #include "DmPolyline.h"
+#include "DmProxyEntity.h"
+#include "GiStream.h"
 #include "LineData.h"
 #include "ModifyBevelCommand.h"
 #include "ModifyRoundCommand.h"
@@ -805,5 +807,62 @@ TEST_F(ModifyFixture, 复制到剪贴板后取消选中并通知视图剪切还�
     EXPECT_EQ(DMCLIPBOARD->count(), 1u);
     EXPECT_TRUE(line->isErased());
     EXPECT_EQ(doc.getEntityTable()->count(), 1);
+    DMCLIPBOARD->clear();
+}
+
+TEST_F(ModifyFixture, 剪切支持撤销重做且仅含不可剪切代理时不提交空事务)
+{
+    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    selection.add(line);
+
+    ASSERT_TRUE(start("ext.edit.cut"));
+    typeCoordinate(10.0, 10.0);
+    EXPECT_FALSE(bus.hasActiveCommand());
+    EXPECT_EQ(doc.getCmdManager()->getUndoCount(), 1u);
+
+    bool hasUndo = false;
+    std::string undoName;
+    bool hasRedo = false;
+    std::string redoName;
+    doc.getCmdManager()->getCmdData(hasUndo, undoName, hasRedo, redoName);
+    EXPECT_TRUE(hasUndo);
+    EXPECT_EQ(undoName, "Cut");
+    EXPECT_EQ(DMCLIPBOARD->count(), 1u);
+    EXPECT_TRUE(line->isErased());
+
+    doc.getCmdManager()->undo();
+    EXPECT_FALSE(line->isErased());
+    doc.getCmdManager()->redo();
+    EXPECT_TRUE(line->isErased());
+
+    ui.messages.clear();
+    DmLine source(DmVector(0.0, 0.0), DmVector(40.0, 0.0));
+    auto* proxy = new DmProxyEntity(QStringLiteral("ext.sample.Pipe"), DmProxyFlags::None);
+    proxy->setDocument(&doc);
+    proxy->setProxyGraphics(GiStreamRecorder::record(source, GiRegenType::ProxyGraphics));
+    proxy->update();
+    ASSERT_TRUE(doc.getEntityTable()->add_direct(proxy));
+    selection.clear();
+    selection.add(proxy);
+
+    const size_t undoBefore = doc.getCmdManager()->getUndoCount();
+    ASSERT_TRUE(start("ext.edit.cut"));
+    typeCoordinate(0.0, 0.0);
+    EXPECT_FALSE(bus.hasActiveCommand());
+    EXPECT_EQ(DMCLIPBOARD->count(), 0u);
+    EXPECT_FALSE(proxy->isErased());
+    EXPECT_TRUE(selection.isEmpty());
+    EXPECT_EQ(doc.getCmdManager()->getUndoCount(), undoBefore);
+
+    bool hasProxyMsg = false;
+    for (const QString& message : ui.messages)
+    {
+        if (message.contains(QStringLiteral("proxy")))
+        {
+            hasProxyMsg = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(hasProxyMsg);
     DMCLIPBOARD->clear();
 }

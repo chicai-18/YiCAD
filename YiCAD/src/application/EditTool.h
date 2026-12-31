@@ -44,6 +44,8 @@
 #include <functional>
 #include <optional>
 
+#include <QCoreApplication>
+
 #include "DmVector.h"
 #include "IViewTool.h"
 
@@ -58,6 +60,8 @@ class SelectionSet;
 
 class EditTool : public IViewTool
 {
+    Q_DECLARE_TR_FUNCTIONS(EditTool)
+
 public:
     /// @brief 内部状态
     enum Status

@@ -8,7 +8,7 @@
 /// 业务栈由 test_exclusive_command_bus 覆盖，选择阶段（有命令在运行）不激活夹点由
 /// test_select_first_commands 覆盖。
 ///
-/// 落位经 Modification::moveRef 走撤销事务。先开事务再改实体在默认构造的 DmDocument 上
+/// 落位由 EditTool::commit 经代理权限过滤后直接开事务调用 DmEntity::moveRef。先开事务再改实体在默认构造的 DmDocument 上
 /// 可以运行（test_modify_commands 的粘贴用例），落位用例照此执行真正的提交与撤销。
 ///
 /// FakeDocumentView 的预览容器与捕捉标记容器是同一个，选择层清除捕捉标记（Esc、鼠标
@@ -16,14 +16,21 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+#include <vector>
+
 #include <QKeyEvent>
 #include <QMouseEvent>
 
 #include "CmdManager.h"
 #include "DmDocument.h"
 #include "DmLine.h"
+#include "DmProxyEntity.h"
 #include "EditTool.h"
 #include "EntityTable.h"
+#include "GiStream.h"
+#include "HostUiService.h"
+#include "HostUiServiceAdapter.h"
 #include "PanZoomTool.h"
 #include "Preview.h"
 #include "SelectionSet.h"
@@ -39,6 +46,30 @@ QMouseEvent makeMouse(QEvent::Type type, int x, int y, Qt::MouseButton button,
 {
     return QMouseEvent(type, QPointF(x, y), QPointF(x, y), button, button, mods);
 }
+
+/// @brief 作用域内记录命令行消息的宿主界面服务替身
+class ScopedMessageRecorder : public HostUiServiceAdapter
+{
+public:
+    ScopedMessageRecorder() { HostUiService::instance()->setService(this); }
+    ~ScopedMessageRecorder() override { HostUiService::instance()->setService(nullptr); }
+
+    void commandMessage(const QString& message) override { messages.push_back(message); }
+
+    bool hasProxyMessage() const
+    {
+        for (const QString& message : messages)
+        {
+            if (message.contains(QStringLiteral("proxy")))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    std::vector<QString> messages;
+};
 
 /// @brief 与 UIView 没有命令时相同的装配：业务栈上只有 EditTool，其下是选择层与导航层
 struct EditToolFixture : ::testing::Test
@@ -76,6 +107,22 @@ struct EditToolFixture : ::testing::Test
 
     /// @brief 选中的直线 (10,10)-(50,10)，两端是夹点
     DmLine* addSelectedLine() { return addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0), true); }
+
+    /// @brief 添加带有效代理图形的代理实体
+    DmProxyEntity* addProxy(DmProxyFlags flags, bool selected)
+    {
+        DmLine source(DmVector(10.0, 20.0), DmVector(50.0, 20.0));
+        auto* proxy = new DmProxyEntity(QStringLiteral("ext.sample.Pipe"), flags);
+        proxy->setDocument(&doc);
+        proxy->setProxyGraphics(GiStreamRecorder::record(source, GiRegenType::ProxyGraphics));
+        proxy->update();
+        EXPECT_TRUE(doc.getEntityTable()->add_direct(proxy));
+        if (selected)
+        {
+            selection.add(proxy);
+        }
+        return proxy;
+    }
 
     ViewToolResult press(int x, int y, Qt::MouseButton button = Qt::LeftButton,
                          Qt::KeyboardModifiers mods = Qt::NoModifier)
@@ -157,6 +204,64 @@ TEST_F(EditToolFixture, 单击落位移动夹点并保持选中)
     EXPECT_EQ(line->getStartpoint(), DmVector(70.0, 60.0));
     EXPECT_EQ(line->getEndpoint(), DmVector(50.0, 10.0));
     EXPECT_TRUE(selection.contains(line));
+
+    bool hasUndo = false;
+    std::string undoName;
+    bool hasRedo = false;
+    std::string redoName;
+    doc.getCmdManager()->getCmdData(hasUndo, undoName, hasRedo, redoName);
+    EXPECT_TRUE(hasUndo);
+    EXPECT_EQ(undoName, "move ref");
+
+    doc.getCmdManager()->undo();
+    EXPECT_EQ(line->getStartpoint(), DmVector(10.0, 10.0));
+}
+
+TEST_F(EditToolFixture, 仅含不可变换代理时落位不提交空事务)
+{
+    ScopedMessageRecorder recorder;
+    DmLine* line = addSelectedLine();
+    DmProxyEntity* proxy = addProxy(DmProxyFlags::None, true);
+
+    press(12, 10);
+    release(12, 10);
+    ASSERT_EQ(editTool.getStatus(), EditTool::MovingRef);
+    move(60, 60);
+    ASSERT_GT(previewCount(), 0);
+
+    // DmProxyEntity 自身没有夹点：借直线激活夹点后移出直线，构造落位时仅剩不可变换代理的场景
+    selection.remove(line);
+    const int redrawsBefore = view.redrawCount;
+
+    EXPECT_EQ(press(70, 60), ViewToolResult::Handled);
+    EXPECT_EQ(editTool.getStatus(), EditTool::Neutral);
+    EXPECT_EQ(previewCount(), 0);
+    EXPECT_GT(view.redrawCount, redrawsBefore);
+    EXPECT_EQ(doc.getCmdManager()->getUndoCount(), 0u);
+    EXPECT_TRUE(proxy->transform().isIdentity());
+    EXPECT_EQ(line->getStartpoint(), DmVector(10.0, 10.0));
+    EXPECT_TRUE(selection.contains(proxy));
+    EXPECT_TRUE(recorder.hasProxyMessage());
+}
+
+TEST_F(EditToolFixture, 混选不可变换代理时落位仅修改普通实体并提示跳过)
+{
+    ScopedMessageRecorder recorder;
+    DmLine* line = addSelectedLine();
+    DmProxyEntity* proxy = addProxy(DmProxyFlags::None, true);
+
+    press(12, 10);
+    release(12, 10);
+    ASSERT_EQ(editTool.getStatus(), EditTool::MovingRef);
+
+    EXPECT_EQ(press(70, 60), ViewToolResult::Handled);
+    EXPECT_EQ(editTool.getStatus(), EditTool::Neutral);
+    EXPECT_EQ(doc.getCmdManager()->getUndoCount(), 1u);
+    EXPECT_EQ(line->getStartpoint(), DmVector(70.0, 60.0));
+    EXPECT_TRUE(proxy->transform().isIdentity());
+    EXPECT_TRUE(selection.contains(line));
+    EXPECT_TRUE(selection.contains(proxy));
+    EXPECT_TRUE(recorder.hasProxyMessage());
 
     doc.getCmdManager()->undo();
     EXPECT_EQ(line->getStartpoint(), DmVector(10.0, 10.0));

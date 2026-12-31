@@ -3,7 +3,7 @@
 本文档给出把 `YiCAD/src/model/edit/Modification.{h,cpp}` 彻底拆解并删除 `YiCAD/src/model/edit/` 目录的分步执行方案。它承接分层重组方案（`LAYER_RESTRUCTURE_PLAN.md`）、选择集方案（`SELECTION_SET_PLAN.md`，已把 `Selection` 移出 `model/edit/` 并去掉 `Modification` 对选中状态的读写）与高亮集方案（`HIGHLIGHT_SET_PLAN.md`），消除 Model 层最后一份遗留的“编辑大杂烩”。
 
 > 本方案于 2026-12-31 提出，文中的行号与现状统计基于提交 `1db5714` 实测。
-> 状态：第 0、1、2 步已完成（2026-12-31），第 3 至 6 步待分会话按序实施。
+> 状态：第 0、1、2、3 步已完成（2026-12-31），第 4 至 6 步待分会话按序实施。
 >
 > **给后续执行会话的约定**：每个执行会话看不到前序对话记录，**本文件是唯一权威上下文**。每次会话默认只实施用户指定的阶段（未指定时取第 8 节中下一个未完成阶段），严格遵守第 3 节接口契约与第 6 节已定决策（D1–D8），不得擅自把纯几何原语挪进扩展、不得跳过测试或跳过验证。每步完成后独立提交，并回填第 8 节对应小节（完成日期、基线与提交号、执行时定下的细节、改动清单、测试与验证结果），供下一个会话接力。
 
@@ -551,7 +551,30 @@ cmake --install build/Release --config Release
   - `ctest --test-dir build/Release -C Release --output-on-failure`：8/8 全部通过（`test_math`、`test_geometry`、`test_graphics`、`test_persistence`、`test_interaction`、`test_render`、`test_render_vulkan`、`shader_toolchain`）。
 
 ### 8.3 第 3 步：迁移 `EditTool` 与 `EditCopyCommand`
-- 状态：待实施
+
+- 完成日期：2026-12-31
+- 基线与提交号：基线 `a276dc6`，本提交
+- 方案未写、执行时定下的细节：
+  1. `GuiDocumentView::specifyPreviewModified()` 仅使预览失效而不主动触发重绘；以前 `EditTool::commit()` 总会经事务提交触发重绘，补齐 `allowedForProxies()` 过滤后，当 `ents.empty()` 跳过事务时补调 `m_docView->redraw()`，避免清空后的预览残影留在画布上。
+  2. `EditTool.h` 补充 `#include <QCoreApplication>` 与 `Q_DECLARE_TR_FUNCTIONS(EditTool)`，供第 6 步 `lupdate` 识别 `"move ref"` 的新上下文；`EditCopyCommand` 已有 `Q_DECLARE_TR_FUNCTIONS(EditCopyCommand)`，`"Cut"` 译文上下文随之落位。
+  3. `EditCopyCommand::commitCopy()` 先执行 `DMCLIPBOARD->copyFrom(...)`（不修改来源文档），仅在剪切（`!m_copy`）且 `document() && !ents.empty()` 时开启并提交 `"Cut"` 事务，避免全是不允许剪切的代理时提交空事务。
+  4. 由于 `DmProxyEntity` 自身没有夹点（`getRefPoints()` 为空），`test_edit_tool.cpp` 通过先选中直线与不可变换代理、借直线夹点激活并生成预览后再 `selection.remove(line)` 构造落位时仅剩不可变换代理的场景；并额外覆盖混选不可变换代理以及 `EditCopyCommand` 剪切撤销/重做与不可剪切代理跳过不提交空事务。
+- 改动文件表：
+
+| 位置 | 改法 |
+|------|------|
+| `YiCAD/src/application/EditTool.{h,cpp}` | 新增 `Q_DECLARE_TR_FUNCTIONS(EditTool)`；移除 `#include "Modification.h"`；`commit()` 经 `allowedForProxies(..., DmProxyFlags::Transform)` 过滤后直接开 `"move ref"` 事务调用 `startModify` + `moveRef`，跳过事务时补调 `m_docView->redraw()` 清残影 |
+| `YiCAD/src/extensions/edit/commands/EditCopyCommand.cpp` | 移除 `#include "Modification.h"`；`commitCopy()` 先调 `DMCLIPBOARD->copyFrom(...)`，剪切且 `ents` 非空时直接开 `"Cut"` 事务调用 `entTable->remove(e->getId())` 提交 |
+| `tests/interaction/test_edit_tool.cpp` | 更新文件头注释；补充 `move ref` 撤销名断言；新增 `仅含不可变换代理时落位不提交空事务` 与 `混选不可变换代理时落位仅修改普通实体并提示跳过` 两个用例 |
+| `tests/interaction/test_modify_commands.cpp` | 新增 `剪切支持撤销重做且仅含不可剪切代理时不提交空事务` 用例（未改动提及 `Modification` 的旧注释） |
+| `doc/MODIFICATION_REMOVAL_PLAN.md` | 更新文首状态并回填本小节 |
+
+- 测试情况：`test_interaction` 共 400 例（45 个测试套），398 例通过，2 例因未设置 `YICAD_BENCHMARK_DIR` 跳过；其中 `EditToolFixture` 21/21 通过（较改前新增 2 例），`ModifyFixture` 32/32 通过（含复制/剪切既有与新增用例）。
+- 验证结果：
+  - `python tools/check_layering.py`：通过（头文件无重名；`application/view/` 以外不包含 `application/view/`）。
+  - `git grep -n "Modification" YiCAD/src/application/ YiCAD/src/extensions/edit/`：无匹配。
+  - `cmake --build --preset Release`：全量构建通过（无新增警告；未改动 `extensions/modify/`、`Modification.{h,cpp}`、`YiCAD/CMakeLists.txt` 或 `.ts`）。
+  - `ctest --test-dir build/Release -C Release --output-on-failure`：8/8 全部通过（`test_math`、`test_geometry`、`test_graphics`、`test_persistence`、`test_interaction`、`test_render`、`test_render_vulkan`、`shader_toolchain`）。
 
 ### 8.4 第 4 步：迁移 `extensions/modify/` 全部调用方
 - 状态：待实施
