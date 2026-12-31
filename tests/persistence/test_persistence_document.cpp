@@ -1003,10 +1003,7 @@ TEST_F(OcdDocumentRoundTrip, 文件缺少的默认条目读完补上)
     const QString dotName = DmDimensionStyle::getArrowBlockName(DM::ArrowType::Dot);
     DmBlock* dot = original.getBlockTable()->find(dotName);
     ASSERT_NE(dot, nullptr);
-    original.getBlockTable()->remove_direct(dot);  // 只从表里拿掉，不删除对象
-    dot->getEntityTable().clear_direct();
-    original.getIdManager()->removeID(dot->getId());
-    delete dot;
+    original.getBlockTable()->remove_direct(dot);  // 释放块、块内图元并注销 ID
     const QString file = path(QStringLiteral("no_defaults.ycd"));
     ASSERT_NO_FATAL_FAILURE(exportTo(original, file));
 

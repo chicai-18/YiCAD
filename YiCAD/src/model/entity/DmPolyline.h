@@ -180,6 +180,12 @@ public:
     /// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
     void worldDraw(IGiWorldDraw& wd) const override;
 
+    /// @brief 捕获多段线纯内存备忘录
+    std::unique_ptr<IDmMemento> captureMemento() const override;
+
+    /// @brief 与多段线备忘录原位交换状态并重建子实体
+    void swapMemento(IDmMemento& memento) override;
+
     /// @brief 根据起点、终点、凸度、线宽生成实体（支持直线生成）
     /// @param pt1 起点
     /// @param pt2 终点

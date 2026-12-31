@@ -34,8 +34,40 @@
 #include "Math2d.h"
 #include "GeometryMethods.h"
 #include "Debug.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmDimLinear, DmEntity, 0);
+
+namespace
+{
+using DmDimLinearMemento = DmDataMemento<DmDimension::DmDimensionState, DmDimLinearData>;
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmDimLinear::captureMemento() const
+{
+	return std::make_unique<DmDimLinearMemento>(captureDimensionState(), edata);
+}
+
+void DmDimLinear::swapMemento(IDmMemento& memento)
+{
+	auto* m = dynamic_cast<DmDimLinearMemento*>(&memento);
+	assert(m != nullptr);
+	if (!m)
+	{
+		return;
+	}
+	swapDimensionState(m->base);
+	std::swap(edata, m->data);
+	if (getDocument())
+	{
+		update();
+	}
+	else
+	{
+		calculateBorders();
+		bumpRevision();
+	}
+}
 
 DmDimLinearData::DmDimLinearData()
 	: extensionPoint1(false)

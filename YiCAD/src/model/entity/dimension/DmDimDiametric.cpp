@@ -32,8 +32,40 @@
 #include "Math2d.h"
 #include "DmUnits.h"
 #include "Debug.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmDimDiametric, DmEntity, 0);
+
+namespace
+{
+using DmDimDiametricMemento = DmDataMemento<DmDimension::DmDimensionState, DmDimDiametricData>;
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmDimDiametric::captureMemento() const
+{
+	return std::make_unique<DmDimDiametricMemento>(captureDimensionState(), edata);
+}
+
+void DmDimDiametric::swapMemento(IDmMemento& memento)
+{
+	auto* m = dynamic_cast<DmDimDiametricMemento*>(&memento);
+	assert(m != nullptr);
+	if (!m)
+	{
+		return;
+	}
+	swapDimensionState(m->base);
+	std::swap(edata, m->data);
+	if (getDocument())
+	{
+		update();
+	}
+	else
+	{
+		calculateBorders();
+		bumpRevision();
+	}
+}
 
 DmDimDiametricData::DmDimDiametricData()
 	: endPoint(false)

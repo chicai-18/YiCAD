@@ -64,6 +64,12 @@ public:
 	void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
 	void moveRef(const DmVector& ref, const DmVector& offset) override;
 
+	/// @brief 捕获角度标注纯内存备忘录
+	std::unique_ptr<IDmMemento> captureMemento() const override;
+
+	/// @brief 与角度标注备忘录原位交换状态
+	void swapMemento(IDmMemento& memento) override;
+
 	// persistent helper
 	virtual void saveStream(OutputStream& wrt) const override;
 	virtual void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;

@@ -86,6 +86,12 @@ public:
 
 	virtual void updateDim(bool autoText = false) override;
 
+	/// @brief 捕获对齐标注纯内存备忘录
+	std::unique_ptr<IDmMemento> captureMemento() const override;
+
+	/// @brief 与对齐标注备忘录原位交换状态
+	void swapMemento(IDmMemento& memento) override;
+
 	// persistent helper
 	virtual void saveStream(OutputStream& wrt) const override;
 	virtual void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;

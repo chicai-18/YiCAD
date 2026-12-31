@@ -28,6 +28,7 @@
 EntityTableAddCmd::EntityTableAddCmd(EntityTable *table, DmEntity *addedEnt)
         :m_table(table)
         ,m_addedEnt(addedEnt)
+        ,m_isOwnByCommand(false)
 {
 }
 
@@ -50,9 +51,7 @@ void EntityTableAddCmd::execute()
     {
         // 在"添加"->"删除"->"添加"时发生
         m_isOwnByCommand = false;
-        e->setErased(false);
-        m_table->m_searchTree.insert(e);
-        m_table->touch(e);
+        m_table->setObjectErased(e, false);
     }
     ICmd::execute();
 }
@@ -72,9 +71,7 @@ void EntityTableAddCmd::undo()
     }
     else
     {
-        e->setErased(true);
-        m_table->m_searchTree.remove(e);
-        m_table->touch(e);
+        m_table->setObjectErased(e, true);
     }
     ICmd::undo();
 }
@@ -95,9 +92,7 @@ void EntityTableAddCmd::redo()
     else
     {
         // 一般不出现
-        e->setErased(false);
-        m_table->m_searchTree.insert(e);
-        m_table->touch(e);
+        m_table->setObjectErased(e, false);
     }
     ICmd::redo();
 }
@@ -107,7 +102,7 @@ void EntityTableAddCmd::clear()
 {
     DmId id = m_addedEnt->getId();
     auto obj = m_table->find(id);
-    if (m_isOwnByCommand)
+    if (m_isOwnByCommand && obj)
     {
         m_table->remove_direct(obj);
     }
@@ -135,9 +130,7 @@ void EntityTableRemoveCmd::execute()
     }
     else
     {
-        e->setErased(true);
-        m_table->m_searchTree.remove(e);
-        m_table->touch(e);
+        m_table->setObjectErased(e, true);
     }
     ICmd::execute();
 }
@@ -156,9 +149,7 @@ void EntityTableRemoveCmd::undo()
     }
     else
     {
-        e->setErased(false);
-        m_table->m_searchTree.insert(e);
-        m_table->touch(e);
+        m_table->setObjectErased(e, false);
     }
     ICmd::undo();
 }

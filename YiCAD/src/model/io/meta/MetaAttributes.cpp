@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
  * This file is free software: you can redistribute it and/or modify
@@ -107,7 +107,7 @@ void MetaAttributesContainer::restoreStream(InputStream& rdr)
 		auto iAttribute = new DmAttribute();
 		iAttribute->setDocument(m_pDocument);
 		iAttribute->restoreStream(rdr, m_revs);
-		m_pDocument->getEntityTable()->add_direct(iAttribute);
+		m_pDocument->modelSpace()->add_direct(iAttribute);
 	}
 }
 

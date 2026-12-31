@@ -37,6 +37,8 @@
 #include "DmDocumentTransfer.h"
 #include "DmCharTemplate.h"
 #include "DmChar.h"
+#include "DmMemento.h"
+#include <cassert>
 
 /// @brief 水平空格因子
 constexpr double HORIZONTALSPACEFACTOR = 0.8;
@@ -66,6 +68,79 @@ constexpr auto PLUSMINUS_UNICODE = "%%177";
 constexpr auto DEGREE_UNICODE = "%%176";
 
 TYPESYSTEM_SOURCE(DmText, DmEntity, 0);
+
+namespace
+{
+struct DmTextMemento final : IDmMemento
+{
+    DmEntityBaseState base;
+    TextData data;
+    DmObjectRef<DmTextStyle> style;
+
+    DmTextMemento(DmEntityBaseState b, TextData d, DmObjectRef<DmTextStyle> s)
+        : base(std::move(b))
+        , data(std::move(d))
+        , style(std::move(s))
+    {
+    }
+};
+}  // namespace
+
+void DmText::captureTextState(TextData& outData, DmObjectRef<DmTextStyle>& outStyle) const
+{
+    outData = m_data ? *m_data : TextData();
+    outStyle = makeDmObjectRef(outData.getTextStyle());
+}
+
+void DmText::swapTextState(TextData& stateData, DmObjectRef<DmTextStyle>& stateStyle)
+{
+    if (!m_data)
+    {
+        m_data = std::make_shared<TextData>();
+    }
+    TextData currentData = *m_data;
+    DmObjectRef<DmTextStyle> currentStyle = makeDmObjectRef(currentData.getTextStyle());
+
+    DmTextStyle* resolvedStyle = (stateStyle.id.isValid() && m_pDocument)
+        ? dynamic_cast<DmTextStyle*>(m_pDocument->findObject(stateStyle.id))
+        : stateStyle.fallback;
+    stateData.setTextStyle(resolvedStyle);
+    *m_data = std::move(stateData);
+
+    stateData = std::move(currentData);
+    stateStyle = std::move(currentStyle);
+}
+
+std::unique_ptr<IDmMemento> DmText::captureMemento() const
+{
+    TextData dataSnapshot;
+    DmObjectRef<DmTextStyle> styleRef;
+    captureTextState(dataSnapshot, styleRef);
+    return std::make_unique<DmTextMemento>(
+        captureEntityBase(), std::move(dataSnapshot), std::move(styleRef));
+}
+
+void DmText::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmTextMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapEntityBase(m->base);
+    swapTextState(m->data, m->style);
+    if (m_data && m_data->getTextStyle())
+    {
+        update();
+    }
+    else
+    {
+        clear();
+        resetBorders();
+        bumpRevision();
+    }
+}
 
 DmText::DmText(DmEntity* parent, const TextData& d)
     : DmEntity(parent)

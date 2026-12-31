@@ -140,6 +140,12 @@ public:
     /// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
     void worldDraw(IGiWorldDraw& wd) const override;
 
+    /// @brief 捕获填充纯内存备忘录（深拷贝边界与图案）
+    std::unique_ptr<IDmMemento> captureMemento() const override;
+
+    /// @brief 与填充备忘录原位交换状态并重建填充缓存
+    void swapMemento(IDmMemento& memento) override;
+
     DmVectorSolutions getRefPoints() const override;
     void moveRef(const DmVector& ref, const DmVector& offset) override;
     DmVector getNearestRef(const DmVector& coord, double* dist = nullptr) const override;

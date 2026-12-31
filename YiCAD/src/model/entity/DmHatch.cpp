@@ -51,8 +51,47 @@
 #include "IGiGeometry.h"
 #include "HatchPatternClipper.h"
 #include "IGiSubEntityTraits.h"
+#include "DmMemento.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmHatch, DmEntity, 0);
+
+namespace
+{
+using DmHatchMemento = DmDataMemento<DmEntityBaseState, HatchData>;
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmHatch::captureMemento() const
+{
+    HatchData snapshot = data;
+    if (DmRegionPtr boundary = data.getBoundary())
+    {
+        snapshot.setBoundary(DmRegionPtr(static_cast<DmRegion*>(boundary->clone())));
+    }
+    else
+    {
+        snapshot.setBoundary(DmRegionPtr());
+    }
+    snapshot.setPattern(data.getPattern());
+    return std::make_unique<DmHatchMemento>(captureEntityBase(), std::move(snapshot));
+}
+
+void DmHatch::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmHatchMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapEntityBase(m->base);
+    std::swap(data, m->data);
+    if (DmRegionPtr boundary = data.getBoundary())
+    {
+        boundary->calculateBorders();
+    }
+    update();
+}
 
 DmHatch::DmHatch(DmEntity* parent, const HatchData& hatchdata)
     : DmEntity(parent)

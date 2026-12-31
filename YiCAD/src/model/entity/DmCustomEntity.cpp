@@ -26,12 +26,67 @@
 #include "DmCustomEntityRegistry.h"
 #include "DmDocument.h"
 #include "DmGiReferenceCodec.h"
+#include "DmMemento.h"
 #include "DmProxyEntity.h"
 #include "GiStream.h"
 #include "Information.h"
 #include "Stream.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE_ABSTRACT(DmCustomEntity, DmEntity, 0)
+
+namespace
+{
+struct DmCustomEntityMemento final : IDmMemento
+{
+    DmEntityBaseState base;
+    std::string dataBytes;
+    std::uint32_t version = 0;
+    GiTransform storedTransform;
+
+    DmCustomEntityMemento(DmEntityBaseState b,
+                          std::string bytes,
+                          std::uint32_t ver,
+                          GiTransform tf)
+        : base(std::move(b))
+        , dataBytes(std::move(bytes))
+        , version(ver)
+        , storedTransform(tf)
+    {
+    }
+
+    std::size_t memoryBytes() const override
+    {
+        return sizeof(*this) + dataBytes.capacity();
+    }
+};
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmCustomEntity::captureMemento() const
+{
+    return std::make_unique<DmCustomEntityMemento>(
+        captureEntityBase(), dataBytes(), classVersion(), storedTransform());
+}
+
+void DmCustomEntity::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmCustomEntityMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    std::string currentBytes = dataBytes();
+    const std::uint32_t currentVersion = classVersion();
+    const GiTransform currentTransform = storedTransform();
+
+    swapEntityBase(m->base);
+    assignDataBytes(m->dataBytes, m->version, m->storedTransform);
+
+    m->dataBytes = std::move(currentBytes);
+    m->version = currentVersion;
+    m->storedTransform = currentTransform;
+}
 
 namespace
 {

@@ -148,17 +148,27 @@ public:
 
     std::list<DmEntity*> getSubEntities() const override;
 
+    /// @brief 获取已解码的图像只读指针（可能为空）
+    const QImage* image() const { return m_img.get(); }
+
     /// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
     void worldDraw(IGiWorldDraw& wd) const override;
+
+    /// @brief 捕获图像纯内存备忘录（共享像素缓冲区，撤销不重读磁盘）
+    std::unique_ptr<IDmMemento> captureMemento() const override;
+
+    /// @brief 与图像备忘录原位交换状态（保留已加载像素缓冲）
+    void swapMemento(IDmMemento& memento) override;
 
 protected:
     /// whether the point is within image
     bool containsPoint(const DmVector& coord) const;
 
 protected:
-    ImageData data;                       ///< 图像数据
-    std::unique_ptr<QImage> img;          ///< Qt图像对象
-    bool isInit = false;                  ///< 初始化标志
+    ImageData data;                          ///< 图像数据
+    std::shared_ptr<const QImage> m_img;     ///< Qt 图像对象（共享不可变缓冲）
+    std::string m_loadedPath;                ///< 当前 m_img 对应的文件路径
+    bool isInit = false;                     ///< 初始化标志
 };
 
 #endif // DMIMAGE_H

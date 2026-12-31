@@ -38,10 +38,113 @@
 #include "Math2d.h"
 #include "Debug.h"
 #include "DmSettings.h"
+#include "DmMemento.h"
 #include "IGiGeometry.h"
 #include "IGiSubEntityTraits.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmBlockReference, DmEntity, 0);
+
+namespace
+{
+struct DmBlockRefMemento final : IDmMemento
+{
+    DmEntityBaseState base;
+    DmBlockReferenceData data;
+    std::vector<std::unique_ptr<IDmMemento>> attributes;
+
+    DmBlockRefMemento(DmEntityBaseState b,
+                      DmBlockReferenceData d,
+                      std::vector<std::unique_ptr<IDmMemento>> attrs)
+        : base(std::move(b))
+        , data(std::move(d))
+        , attributes(std::move(attrs))
+    {
+    }
+
+    std::size_t memoryBytes() const override
+    {
+        std::size_t total = sizeof(*this);
+        for (const auto& attr : attributes)
+        {
+            if (attr)
+            {
+                total += attr->memoryBytes();
+            }
+        }
+        return total;
+    }
+};
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmBlockReference::captureMemento() const
+{
+    std::vector<std::unique_ptr<IDmMemento>> attrs;
+    for (DmEntity* e : m_subEntities)
+    {
+        if (e && e->getEntityType() == DM::EntityAttribute)
+        {
+            attrs.push_back(e->captureMemento());
+        }
+    }
+    return std::make_unique<DmBlockRefMemento>(captureEntityBase(), data, std::move(attrs));
+}
+
+void DmBlockReference::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmBlockRefMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+
+    swapEntityBase(m->base);
+    std::swap(data, m->data);
+    block = nullptr;
+
+    std::vector<std::unique_ptr<IDmMemento>> currentAttrs;
+    for (DmEntity* e : m_subEntities)
+    {
+        if (e && e->getEntityType() == DM::EntityAttribute)
+        {
+            currentAttrs.push_back(e->captureMemento());
+        }
+    }
+
+    qDeleteAll(m_subEntities);
+    m_subEntities.clear();
+
+    DmDocument* doc = getDocument();
+    for (auto& attrMem : m->attributes)
+    {
+        if (!attrMem)
+        {
+            continue;
+        }
+        auto* attr = new DmAttribute();
+        // DmEntity::setDocument(nullptr) 会解引用空指针，仅在有文档时调用
+        if (doc)
+        {
+            attr->setDocument(doc);
+        }
+        attr->setParent(this);
+        attr->swapMemento(*attrMem);
+        m_subEntities.append(attr);
+    }
+
+    m->attributes = std::move(currentAttrs);
+
+    if (data.updateMode != DM::NoUpdate)
+    {
+        update();
+    }
+    else
+    {
+        forcedCalculateBorders();
+        bumpRevision();
+    }
+}
 
 DmBlockReferenceData::DmBlockReferenceData(const QString& _name, DmVector _insertionPoint, DmVector _scaleFactor, double _angle,
     int _cols, int _rows, DmVector _spacing, DmBlockTable* _blockSource, DM::UpdateMode _updateMode, QString _path)

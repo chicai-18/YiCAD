@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
  * This file is free software: you can redistribute it and/or modify
@@ -110,7 +110,7 @@ void MetaXlinesContainer::restoreStream(InputStream& rdr)
         auto iXline = new DmXline();
         iXline->setDocument(m_pDocument);
         iXline->restoreStream(rdr, m_revs);
-        m_pDocument->getEntityTable()->add_direct(iXline);
+        m_pDocument->modelSpace()->add_direct(iXline);
     }
 }
 

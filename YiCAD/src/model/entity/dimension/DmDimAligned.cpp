@@ -33,8 +33,40 @@
 #include "DmDimensionStyle.h"
 #include "DmBlockReference.h"
 #include "Math2d.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmDimAligned, DmEntity, 0);
+
+namespace
+{
+using DmDimAlignedMemento = DmDataMemento<DmDimension::DmDimensionState, DmDimAlignedData>;
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmDimAligned::captureMemento() const
+{
+	return std::make_unique<DmDimAlignedMemento>(captureDimensionState(), edata);
+}
+
+void DmDimAligned::swapMemento(IDmMemento& memento)
+{
+	auto* m = dynamic_cast<DmDimAlignedMemento*>(&memento);
+	assert(m != nullptr);
+	if (!m)
+	{
+		return;
+	}
+	swapDimensionState(m->base);
+	std::swap(edata, m->data);
+	if (getDocument())
+	{
+		update();
+	}
+	else
+	{
+		calculateBorders();
+		bumpRevision();
+	}
+}
 
 DmDimAlignedData::DmDimAlignedData() 
 	: extensionPoint1(false)

@@ -1,0 +1,994 @@
+/*
+ * Copyright (C) 2024-2026 YiCAD Contributors
+ *
+ * This file is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This file is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/// @file test_memento.cpp
+/// @brief Undo 重构阶段 1 专项测试：纯内存 IDmMemento 往返、IDmObjectTable、块表释放与空间接口拆分
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <QFile>
+#include <QImage>
+#include <QTemporaryDir>
+
+#include "DmArc.h"
+#include "DmAttribute.h"
+#include "DmAttributeDefinition.h"
+#include "DmBlock.h"
+#include "DmBlockReference.h"
+#include "DmBlockTable.h"
+#include "DmChangeSet.h"
+#include "DmCircle.h"
+#include "DmConstructionLine.h"
+#include "DmDimAligned.h"
+#include "DmDimAngular.h"
+#include "DmDimDiametric.h"
+#include "DmDimLinear.h"
+#include "DmDimRadial.h"
+#include "DmDimensionStyle.h"
+#include "DmDimensionStyleTable.h"
+#include "DmDocument.h"
+#include "DmDocumentListener.h"
+#include "DmDocumentTransfer.h"
+#include "DmEllipse.h"
+#include "DmEntityContainer.h"
+#include "DmHatch.h"
+#include "DmImage.h"
+#include "DmLayer.h"
+#include "DmLayerTable.h"
+#include "DmLeader.h"
+#include "DmLine.h"
+#include "DmLineType.h"
+#include "DmLineTypeTable.h"
+#include "DmMText.h"
+#include "DmMemento.h"
+#include "DmPluginEntity.h"
+#include "DmPoint.h"
+#include "DmPolyline.h"
+#include "DmProxyEntity.h"
+#include "DmRay.h"
+#include "DmRegion.h"
+#include "DmSolid.h"
+#include "DmSpline.h"
+#include "DmText.h"
+#include "DmTextStyle.h"
+#include "DmTextStyleTable.h"
+#include "DmTriangle.h"
+#include "DmXline.h"
+#include "EntityTable.h"
+#include "FilterOcdIO.h"
+#include "Transaction.h"
+#include "support/OcdSampleDocument.h"
+#include "support/SamplePipeEntity.h"
+
+namespace
+{
+constexpr double kTol = 1e-9;
+
+void expectVecNear(const DmVector& a, const DmVector& b)
+{
+    EXPECT_NEAR(a.x, b.x, kTol);
+    EXPECT_NEAR(a.y, b.y, kTol);
+}
+
+/// @brief 创建闭合矩形区域，用于填充测试
+DmRegionPtr makeRectRegion(const DmVector& p0, const DmVector& p1)
+{
+    auto* container = new DmEntityContainer(nullptr);
+    container->addEntity(new DmLine(container, DmVector(p0.x, p0.y), DmVector(p1.x, p0.y)));
+    container->addEntity(new DmLine(container, DmVector(p1.x, p0.y), DmVector(p1.x, p1.y)));
+    container->addEntity(new DmLine(container, DmVector(p1.x, p1.y), DmVector(p0.x, p1.y)));
+    container->addEntity(new DmLine(container, DmVector(p0.x, p1.y), DmVector(p0.x, p0.y)));
+    RegionData rd(DmEntityContainerPtr(container), {});
+    return std::make_shared<DmRegion>(nullptr, rd);
+}
+
+/// @brief 捕获变更集的轻量文档监听者
+class RecordingListener final : public DmDocumentListener
+{
+public:
+    std::vector<DmChangeSet> changeSets;
+
+    void documentModified() override {}
+    void redrawRequested() override {}
+    void paintContainerChanged(DmEntityContainer*) override {}
+    void entitiesChanged(const DmChangeSet& changes) override
+    {
+        changeSets.push_back(changes);
+    }
+};
+
+/// @brief 插件实体测试桩类（不依赖外部 DLL）
+class StubPluginEntityClass final : public DmPluginEntityClass
+{
+public:
+    QString name() const override { return QStringLiteral("ext.stub.Widget"); }
+    std::uint32_t version() const override { return 1; }
+    DmProxyFlags proxyFlags() const override { return DmProxyFlags::All; }
+    bool threadSafeDraw() const override { return true; }
+    bool alive() const override { return true; }
+    void* createCache(const std::string&) override { return nullptr; }
+    void destroyCache(void*) override {}
+    bool worldDraw(const std::string&, void*, IGiWorldDraw&, const DmEntity*) const override { return true; }
+    bool extents(const std::string&, void*, DmVector& minC, DmVector& maxC) const override
+    {
+        minC = DmVector(0.0, 0.0);
+        maxC = DmVector(1.0, 1.0);
+        return true;
+    }
+    bool transform(const std::string& data, void*, const GiTransform&, std::string& out) const override
+    {
+        out = data;
+        return true;
+    }
+    bool hasGrips() const override { return false; }
+    bool grips(const std::string&, void*, std::vector<DmVector>&) const override { return false; }
+    bool moveGrips(const std::string&, void*, std::span<const std::uint32_t>, const DmVector&, std::string&) const override
+    {
+        return false;
+    }
+    bool hasSnapPoints() const override { return false; }
+    bool snapPoints(const std::string&, void*, SnapMode, const DmVector&, std::vector<DmVector>&) const override
+    {
+        return false;
+    }
+    bool hasExplode() const override { return false; }
+    bool explode(const std::string&, void*, const DmEntity&, std::vector<DmEntity*>&) const override { return false; }
+    bool hasUpgrade() const override { return false; }
+    bool upgrade(std::uint32_t, const std::string&, std::string&) const override { return false; }
+};
+}  // namespace
+
+TEST(MementoTest, 简单值数据实体12类往返对称)
+{
+    DmDocument doc;
+
+    // 1. DmPoint
+    {
+        auto* e = new DmPoint(nullptr, PointData(DmVector(1.0, 2.0)));
+        e->setDocument(&doc);
+        doc.modelSpace()->add_direct(e);
+        auto m = e->captureMemento();
+        e->setPos(DmVector(9.0, 8.0));
+        e->swapMemento(*m);
+        expectVecNear(e->getPos(), DmVector(1.0, 2.0));
+        e->swapMemento(*m);
+        expectVecNear(e->getPos(), DmVector(9.0, 8.0));
+    }
+
+    // 2. DmLine
+    {
+        auto* e = new DmLine(nullptr, LineData(DmVector(0.0, 0.0), DmVector(10.0, 5.0)));
+        e->setDocument(&doc);
+        doc.modelSpace()->add_direct(e);
+        auto m = e->captureMemento();
+        e->setStartpoint(DmVector(-3.0, 4.0));
+        e->setEndpoint(DmVector(20.0, 30.0));
+        e->swapMemento(*m);
+        expectVecNear(e->getStartpoint(), DmVector(0.0, 0.0));
+        expectVecNear(e->getEndpoint(), DmVector(10.0, 5.0));
+        e->swapMemento(*m);
+        expectVecNear(e->getStartpoint(), DmVector(-3.0, 4.0));
+        expectVecNear(e->getEndpoint(), DmVector(20.0, 30.0));
+    }
+
+    // 3. DmCircle
+    {
+        auto* e = new DmCircle(nullptr, CircleData(DmVector(1.0, 1.0), 5.0));
+        e->setDocument(&doc);
+        doc.modelSpace()->add_direct(e);
+        auto m = e->captureMemento();
+        e->setCenter(DmVector(4.0, 6.0));
+        e->setRadius(12.5);
+        e->swapMemento(*m);
+        expectVecNear(e->getCenter(), DmVector(1.0, 1.0));
+        EXPECT_NEAR(e->getRadius(), 5.0, kTol);
+        e->swapMemento(*m);
+        expectVecNear(e->getCenter(), DmVector(4.0, 6.0));
+        EXPECT_NEAR(e->getRadius(), 12.5, kTol);
+    }
+
+    // 4. DmArc
+    {
+        auto* e = new DmArc(nullptr, ArcData(DmVector(0.0, 0.0), DmVector(0.0, 0.0, 1.0), 4.0, 0.0, 1.5));
+        e->setDocument(&doc);
+        doc.modelSpace()->add_direct(e);
+        auto m = e->captureMemento();
+        e->setRadius(9.0);
+        e->setEndAngle(2.5);
+        e->swapMemento(*m);
+        EXPECT_NEAR(e->getRadius(), 4.0, kTol);
+        EXPECT_NEAR(e->getEndAngle(), 1.5, kTol);
+        e->swapMemento(*m);
+        EXPECT_NEAR(e->getRadius(), 9.0, kTol);
+        EXPECT_NEAR(e->getEndAngle(), 2.5, kTol);
+    }
+
+    // 5. DmEllipse
+    {
+        auto* e = new DmEllipse(nullptr, EllipseData(DmVector(1.0, 2.0), DmVector(5.0, 0.0), DmVector(0.0, 0.0, 1.0), 0.5, true, 0.0, 6.28));
+        e->setDocument(&doc);
+        doc.modelSpace()->add_direct(e);
+        auto m = e->captureMemento();
+        e->setCenter(DmVector(8.0, 9.0));
+        e->setRatio(0.8);
+        e->swapMemento(*m);
+        expectVecNear(e->getCenter(), DmVector(1.0, 2.0));
+        EXPECT_NEAR(e->getRatio(), 0.5, kTol);
+        e->swapMemento(*m);
+        expectVecNear(e->getCenter(), DmVector(8.0, 9.0));
+        EXPECT_NEAR(e->getRatio(), 0.8, kTol);
+    }
+
+    // 6. DmRay
+    {
+        auto* e = new DmRay(nullptr, RayData(DmVector(0.0, 0.0), DmVector(1.0, 0.0)));
+        e->setDocument(&doc);
+        doc.modelSpace()->add_direct(e);
+        auto m = e->captureMemento();
+        e->setBasePoint(DmVector(3.0, 4.0));
+        e->setDirection(DmVector(0.0, 1.0));
+        e->swapMemento(*m);
+        expectVecNear(e->getBasePoint(), DmVector(0.0, 0.0));
+        expectVecNear(e->getDirecion(), DmVector(1.0, 0.0));
+        e->swapMemento(*m);
+        expectVecNear(e->getBasePoint(), DmVector(3.0, 4.0));
+        expectVecNear(e->getDirecion(), DmVector(0.0, 1.0));
+    }
+
+    // 7. DmXline
+    {
+        auto* e = new DmXline(nullptr, XLineData(DmVector(2.0, 2.0), DmVector(1.0, 0.0)));
+        e->setDocument(&doc);
+        doc.modelSpace()->add_direct(e);
+        auto m = e->captureMemento();
+        e->setBasePoint(DmVector(5.0, 6.0));
+        e->setDirection(DmVector(0.0, 1.0));
+        e->swapMemento(*m);
+        expectVecNear(e->getBasePoint(), DmVector(2.0, 2.0));
+        expectVecNear(e->getDirecion(), DmVector(1.0, 0.0));
+        e->swapMemento(*m);
+        expectVecNear(e->getBasePoint(), DmVector(5.0, 6.0));
+        expectVecNear(e->getDirecion(), DmVector(0.0, 1.0));
+    }
+
+    // 8. DmConstructionLine
+    {
+        auto* e = new DmConstructionLine(nullptr, DmConstructionLineData(DmVector(0.0, 0.0), DmVector(1.0, 1.0)));
+        e->setDocument(&doc);
+        doc.modelSpace()->add_direct(e);
+        auto m = e->captureMemento();
+        e->move(DmVector(10.0, -5.0));
+        e->swapMemento(*m);
+        expectVecNear(e->getPoint1(), DmVector(0.0, 0.0));
+        expectVecNear(e->getPoint2(), DmVector(1.0, 1.0));
+        e->swapMemento(*m);
+        expectVecNear(e->getPoint1(), DmVector(10.0, -5.0));
+        expectVecNear(e->getPoint2(), DmVector(11.0, -4.0));
+    }
+
+    // 9. DmSolid
+    {
+        SolidData sd({ DmVector(0.0, 0.0), DmVector(2.0, 0.0), DmVector(1.0, 3.0) });
+        auto* e = new DmSolid(nullptr, sd);
+        e->setDocument(&doc);
+        doc.modelSpace()->add_direct(e);
+        auto m = e->captureMemento();
+        e->move(DmVector(5.0, 5.0));
+        e->swapMemento(*m);
+        expectVecNear(e->getCorner(0), DmVector(0.0, 0.0));
+        expectVecNear(e->getCorner(2), DmVector(1.0, 3.0));
+        e->swapMemento(*m);
+        expectVecNear(e->getCorner(0), DmVector(5.0, 5.0));
+        expectVecNear(e->getCorner(2), DmVector(6.0, 8.0));
+    }
+
+    // 10. DmTriangle
+    {
+        TriangleData td(DmVector(0.0, 0.0), DmVector(4.0, 0.0), DmVector(0.0, 3.0));
+        auto* e = new DmTriangle(nullptr, td);
+        e->setDocument(&doc);
+        doc.modelSpace()->add_direct(e);
+        auto m = e->captureMemento();
+        e->move(DmVector(2.0, 7.0));
+        e->swapMemento(*m);
+        expectVecNear(e->getPointAt(0), DmVector(0.0, 0.0));
+        expectVecNear(e->getPointAt(2), DmVector(0.0, 3.0));
+        e->swapMemento(*m);
+        expectVecNear(e->getPointAt(0), DmVector(2.0, 7.0));
+        expectVecNear(e->getPointAt(2), DmVector(2.0, 10.0));
+    }
+
+    // 11. DmPolyline
+    {
+        std::vector<DmVector> verts{ DmVector(0.0, 0.0), DmVector(10.0, 0.0), DmVector(10.0, 5.0) };
+        std::vector<double> bulges{ 0.0, 0.5, 0.0 };
+        std::vector<double> weights{ 0.0, 0.0, 0.0 };
+        auto* e = new DmPolyline(nullptr, PolylineData(verts, bulges, weights, false));
+        e->setDocument(&doc);
+        e->update();
+        doc.modelSpace()->add_direct(e);
+        auto m = e->captureMemento();
+        e->appendVertex(DmVector(0.0, 5.0));
+        e->setClosed(true);
+        e->update();
+        e->swapMemento(*m);
+        EXPECT_EQ(e->getVertexCount(), 3);
+        EXPECT_FALSE(e->isClosed());
+        EXPECT_NEAR(e->getBulgeAt(1), 0.5, kTol);
+        e->swapMemento(*m);
+        EXPECT_EQ(e->getVertexCount(), 4);
+        EXPECT_TRUE(e->isClosed());
+    }
+
+    // 12. DmSpline
+    {
+        SplineData sd(2, false, ESplineType::eControlPoints);
+        sd.setControlPoints({ DmVector(0.0, 0.0), DmVector(5.0, 5.0), DmVector(10.0, 0.0) });
+        sd.setKnots({ 0.0, 0.0, 0.0, 1.0, 1.0, 1.0 });
+        auto* e = new DmSpline(nullptr, sd);
+        e->setDocument(&doc);
+        e->update();
+        doc.modelSpace()->add_direct(e);
+        auto m = e->captureMemento();
+        e->move(DmVector(4.0, 6.0));
+        e->swapMemento(*m);
+        expectVecNear(e->getControlPointAt(0), DmVector(0.0, 0.0));
+        expectVecNear(e->getControlPointAt(1), DmVector(5.0, 5.0));
+        e->swapMemento(*m);
+        expectVecNear(e->getControlPointAt(0), DmVector(4.0, 6.0));
+        expectVecNear(e->getControlPointAt(1), DmVector(9.0, 11.0));
+    }
+}
+
+TEST(MementoTest, 图像实体共享缓冲不重读磁盘)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString filePath = dir.filePath(QStringLiteral("sample.png"));
+    QImage src(4, 4, QImage::Format_ARGB32_Premultiplied);
+    src.fill(0xFF112233);
+    ASSERT_TRUE(src.save(filePath));
+
+    ImageData idata(1, DmVector(0.0, 0.0), DmVector(1.0, 0.0), DmVector(0.0, 1.0),
+                    DmVector(4.0, 4.0), filePath.toStdString(), 50, 50, 0);
+    DmImage img(nullptr, idata);
+    const QImage* originalBuffer = img.image();
+    ASSERT_NE(originalBuffer, nullptr);
+    EXPECT_FALSE(originalBuffer->isNull());
+
+    // 删除磁盘文件，确保后续 undo/redo 与 update 不重新读取磁盘
+    ASSERT_TRUE(QFile::remove(filePath));
+
+    auto m = img.captureMemento();
+    img.setInsertionPoint(DmVector(20.0, 30.0));
+    ImageData changed = img.getData();
+    changed.setBrightness(80);
+    img.move(DmVector(5.0, 6.0));
+    img.update();
+
+    img.swapMemento(*m);
+    expectVecNear(img.getInsertionPoint(), DmVector(0.0, 0.0));
+    EXPECT_EQ(img.image(), originalBuffer);
+    img.update();
+    EXPECT_EQ(img.image(), originalBuffer);
+
+    img.swapMemento(*m);
+    expectVecNear(img.getInsertionPoint(), DmVector(25.0, 36.0));
+    EXPECT_EQ(img.image(), originalBuffer);
+}
+
+TEST(MementoTest, 填充文字标注引线往返且边界深拷贝独立)
+{
+    DmDocument doc;
+    DmTextStyle* textStyle = doc.getTextStyleTable()->getActive();
+    DmDimensionStyle* dimStyle = doc.getDimStyleTable()->getActive();
+    ASSERT_NE(textStyle, nullptr);
+    ASSERT_NE(dimStyle, nullptr);
+
+    // DmHatch（实心 + 图案）
+    {
+        HatchData hd(true, 1.0, 0.0, L"SOLID");
+        hd.setBoundary(makeRectRegion(DmVector(0.0, 0.0), DmVector(10.0, 10.0)));
+        DmHatch hatch(nullptr, hd);
+        hatch.setDocument(&doc);
+        hatch.update();
+        auto m = hatch.captureMemento();
+        hatch.move(DmVector(5.0, 5.0));
+        hatch.setSolid(false);
+        hatch.setScale(2.5);
+        hatch.setAngle(0.75);
+        hatch.swapMemento(*m);
+        EXPECT_TRUE(hatch.isSolid());
+        EXPECT_NEAR(hatch.getScale(), 1.0, kTol);
+        EXPECT_NEAR(hatch.getAngle(), 0.0, kTol);
+        expectVecNear(hatch.getBoundary()->getMin(), DmVector(0.0, 0.0));
+        hatch.swapMemento(*m);
+        EXPECT_FALSE(hatch.isSolid());
+        EXPECT_NEAR(hatch.getScale(), 2.5, kTol);
+        EXPECT_NEAR(hatch.getAngle(), 0.75, kTol);
+        expectVecNear(hatch.getBoundary()->getMin(), DmVector(5.0, 5.0));
+    }
+
+    // DmText
+    {
+        TextData td(DmVector(1.0, 2.0), 3.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+                    QStringLiteral("Hello"), textStyle, 0.0);
+        DmText text(nullptr, td);
+        text.setDocument(&doc);
+        text.update();
+        auto m = text.captureMemento();
+        text.setText(QStringLiteral("World"));
+        text.setHeight(7.0);
+        text.swapMemento(*m);
+        EXPECT_EQ(text.getText(), QStringLiteral("Hello"));
+        EXPECT_NEAR(text.getHeight(), 3.0, kTol);
+        text.swapMemento(*m);
+        EXPECT_EQ(text.getText(), QStringLiteral("World"));
+        EXPECT_NEAR(text.getHeight(), 7.0, kTol);
+    }
+
+    // DmMText
+    {
+        MTextData md(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+                     1.0, 20.0, QStringLiteral("Line1"), textStyle, 0.0);
+        DmMText mtext(nullptr, md);
+        mtext.setDocument(&doc);
+        mtext.update();
+        auto m = mtext.captureMemento();
+        mtext.setContent(QStringLiteral("Line2"));
+        mtext.setCharHeight(5.0);
+        mtext.swapMemento(*m);
+        EXPECT_EQ(mtext.getContent(), QStringLiteral("Line1"));
+        EXPECT_NEAR(mtext.getCharHeight(), 2.5, kTol);
+        mtext.swapMemento(*m);
+        EXPECT_EQ(mtext.getContent(), QStringLiteral("Line2"));
+        EXPECT_NEAR(mtext.getCharHeight(), 5.0, kTol);
+    }
+
+    // DmAttribute
+    {
+        TextData td(DmVector(0.0, 0.0), 2.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+                    QStringLiteral("VAL1"), textStyle, 0.0);
+        DmAttribute attr(nullptr, td, AttributeData(QStringLiteral("TAG1")));
+        attr.setDocument(&doc);
+        attr.update();
+        auto m = attr.captureMemento();
+        attr.setText(QStringLiteral("VAL2"));
+        attr.setTag(QStringLiteral("TAG2"));
+        attr.swapMemento(*m);
+        EXPECT_EQ(attr.getText(), QStringLiteral("VAL1"));
+        EXPECT_EQ(attr.getTag(), QStringLiteral("TAG1"));
+        attr.swapMemento(*m);
+        EXPECT_EQ(attr.getText(), QStringLiteral("VAL2"));
+        EXPECT_EQ(attr.getTag(), QStringLiteral("TAG2"));
+    }
+
+    // DmAttributeDefinition
+    {
+        TextData td(DmVector(0.0, 0.0), 2.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+                    QStringLiteral("DEF1"), textStyle, 0.0);
+        DmAttributeDefinition def(nullptr, td, AttributeDefinitionData(QStringLiteral("T1"), QStringLiteral("P1")));
+        def.setDocument(&doc);
+        def.update();
+        auto m = def.captureMemento();
+        def.setTag(QStringLiteral("T2"));
+        def.setPrompt(QStringLiteral("P2"));
+        def.swapMemento(*m);
+        EXPECT_EQ(def.getTag(), QStringLiteral("T1"));
+        EXPECT_EQ(def.getPrompt(), QStringLiteral("P1"));
+        def.swapMemento(*m);
+        EXPECT_EQ(def.getTag(), QStringLiteral("T2"));
+        EXPECT_EQ(def.getPrompt(), QStringLiteral("P2"));
+    }
+
+    // 5 个标注子类
+    const DmDimensionData dd(DmVector(0.0, 5.0), DmVector(5.0, 5.0),
+                             EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter,
+                             1.0, QStringLiteral("<>"), 0.0, dimStyle);
+    {
+        DmDimLinear d(nullptr, dd, DmDimLinearData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));
+        d.setDocument(&doc);
+        d.update();
+        auto m = d.captureMemento();
+        d.setLabel(QStringLiteral("100"));
+        d.move(DmVector(2.0, 3.0));
+        d.swapMemento(*m);
+        EXPECT_EQ(d.getLabel(), QStringLiteral("<>"));
+        expectVecNear(d.getExtensionPoint1(), DmVector(0.0, 0.0));
+        d.swapMemento(*m);
+        EXPECT_EQ(d.getLabel(), QStringLiteral("100"));
+        expectVecNear(d.getExtensionPoint1(), DmVector(2.0, 3.0));
+    }
+    {
+        DmDimAligned d(nullptr, dd, DmDimAlignedData(DmVector(0.0, 0.0), DmVector(10.0, 4.0)));
+        d.setDocument(&doc);
+        d.update();
+        auto m = d.captureMemento();
+        d.move(DmVector(1.0, 2.0));
+        d.swapMemento(*m);
+        expectVecNear(d.getExtensionPoint2(), DmVector(10.0, 4.0));
+        d.swapMemento(*m);
+        expectVecNear(d.getExtensionPoint2(), DmVector(11.0, 6.0));
+    }
+    {
+        DmDimAngularData ad(DmVector(0.0, 0.0), DmVector(10.0, 0.0),
+                            DmVector(0.0, 0.0), DmVector(0.0, 10.0),
+                            DmVector(5.0, 5.0));
+        DmDimAngular d(nullptr, dd, ad);
+        d.setDocument(&doc);
+        d.update();
+        auto m = d.captureMemento();
+        d.move(DmVector(3.0, 4.0));
+        d.swapMemento(*m);
+        expectVecNear(d.getEData().ptOnArc, DmVector(5.0, 5.0));
+        d.swapMemento(*m);
+        expectVecNear(d.getEData().ptOnArc, DmVector(8.0, 9.0));
+    }
+    {
+        DmDimRadial d(nullptr, dd, DmDimRadialData(DmVector(5.0, 0.0), 1.0));
+        d.setDocument(&doc);
+        d.update();
+        auto m = d.captureMemento();
+        d.move(DmVector(2.0, 2.0));
+        d.swapMemento(*m);
+        expectVecNear(d.getEData().endPoint, DmVector(5.0, 0.0));
+        d.swapMemento(*m);
+        expectVecNear(d.getEData().endPoint, DmVector(7.0, 2.0));
+    }
+    {
+        DmDimDiametric d(nullptr, dd, DmDimDiametricData(DmVector(8.0, 0.0), -1.0));
+        d.setDocument(&doc);
+        d.update();
+        auto m = d.captureMemento();
+        d.move(DmVector(4.0, 1.0));
+        d.swapMemento(*m);
+        expectVecNear(d.getEData().endPoint, DmVector(8.0, 0.0));
+        d.swapMemento(*m);
+        expectVecNear(d.getEData().endPoint, DmVector(12.0, 1.0));
+    }
+
+    // DmLeader
+    {
+        DmLeaderData ld(dimStyle, { DmVector(0.0, 0.0), DmVector(5.0, 5.0), DmVector(10.0, 5.0) });
+        DmLeader leader(nullptr, ld);
+        leader.setDocument(&doc);
+        leader.update();
+        auto m = leader.captureMemento();
+        leader.getDataRef().vertextes.push_back(DmVector(15.0, 10.0));
+        leader.update();
+        leader.swapMemento(*m);
+        EXPECT_EQ(leader.getData().vertextes.size(), 3u);
+        expectVecNear(leader.getData().vertextes[2], DmVector(10.0, 5.0));
+        leader.swapMemento(*m);
+        EXPECT_EQ(leader.getData().vertextes.size(), 4u);
+        expectVecNear(leader.getData().vertextes[3], DmVector(15.0, 10.0));
+    }
+}
+
+TEST(MementoTest, 阵列块参照保留行列数间距与属性)
+{
+    DmDocument doc;
+    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("B1"), DmVector(0.0, 0.0), false));
+    block->getEntityTable().add_direct(new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(1.0, 0.0)));
+    doc.getBlockTable()->add_direct(block);
+
+    DmBlockReferenceData data(QStringLiteral("B1"), DmVector(1.0, 2.0), DmVector(2.0, 3.0),
+                              0.5, 4, 3, DmVector(10.0, 20.0), doc.getBlockTable());
+    auto* ref = new DmBlockReference(nullptr, data);
+    ref->setDocument(&doc);
+    TextData td(DmVector(0.0, 0.0), 2.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+                QStringLiteral("A1"), doc.getTextStyleTable()->getActive(), 0.0);
+    auto* attr = new DmAttribute(ref, td, AttributeData(QStringLiteral("NO")));
+    attr->setDocument(&doc);
+    ref->addAttributes({ attr });
+    doc.modelSpace()->add_direct(ref);
+
+    auto m = ref->captureMemento();
+    ref->setRows(1);
+    ref->setCols(1);
+    ref->setSpacing(DmVector(0.0, 0.0));
+    ref->setAngle(0.0);
+    ref->setScale(DmVector(1.0, 1.0));
+    ref->getAttributes().front()->setText(QStringLiteral("A2"));
+    ref->update();
+
+    ref->swapMemento(*m);
+    EXPECT_EQ(ref->getRows(), 3);
+    EXPECT_EQ(ref->getCols(), 4);
+    expectVecNear(ref->getSpacing(), DmVector(10.0, 20.0));
+    EXPECT_NEAR(ref->getAngle(), 0.5, kTol);
+    expectVecNear(ref->getScale(), DmVector(2.0, 3.0));
+    ASSERT_EQ(ref->getAttributes().size(), 1u);
+    EXPECT_EQ(ref->getAttributes().front()->getText(), QStringLiteral("A1"));
+
+    ref->swapMemento(*m);
+    EXPECT_EQ(ref->getRows(), 1);
+    EXPECT_EQ(ref->getCols(), 1);
+    EXPECT_EQ(ref->getAttributes().front()->getText(), QStringLiteral("A2"));
+}
+
+TEST(MementoTest, 自定义插件与代理实体往返对称)
+{
+    DmDocument doc;
+
+    // DmCustomEntity（SamplePipeEntity）
+    {
+        SamplePipeRegistration reg;
+        SamplePipeEntity pipe({ DmVector(0.0, 0.0), DmVector(10.0, 0.0) }, 1.5);
+        pipe.setDocument(&doc);
+        auto m = pipe.captureMemento();
+        pipe.move(DmVector(3.0, 4.0));
+        pipe.setDiameter(4.0);
+        pipe.swapMemento(*m);
+        EXPECT_NEAR(pipe.diameter(), 1.5, kTol);
+        expectVecNear(pipe.vertices().front(), DmVector(0.0, 0.0));
+        pipe.swapMemento(*m);
+        EXPECT_NEAR(pipe.diameter(), 4.0, kTol);
+        expectVecNear(pipe.vertices().front(), DmVector(3.0, 4.0));
+    }
+
+    // DmPluginEntity
+    {
+        auto cls = std::make_shared<StubPluginEntityClass>();
+        DmPluginEntity entity(cls, std::string("alpha", 5));
+        entity.setDocument(&doc);
+        auto m = entity.captureMemento();
+        entity.setData(std::string("beta\0gamma", 10));
+        entity.swapMemento(*m);
+        EXPECT_EQ(entity.data(), std::string("alpha", 5));
+        entity.swapMemento(*m);
+        EXPECT_EQ(entity.data(), std::string("beta\0gamma", 10));
+    }
+
+    // DmProxyEntity
+    {
+        DmProxyEntity proxy(QStringLiteral("ext.missing.Thing"), DmProxyFlags::Transform);
+        proxy.setDocument(&doc);
+        proxy.move(DmVector(1.0, 2.0));
+        auto m = proxy.captureMemento();
+        proxy.move(DmVector(5.0, 6.0));
+        proxy.swapMemento(*m);
+        EXPECT_NEAR(proxy.transform().tx(), 1.0, kTol);
+        EXPECT_NEAR(proxy.transform().ty(), 2.0, kTol);
+        proxy.swapMemento(*m);
+        EXPECT_NEAR(proxy.transform().tx(), 6.0, kTol);
+        EXPECT_NEAR(proxy.transform().ty(), 8.0, kTol);
+    }
+}
+
+TEST(MementoTest, 表记录5类往返且块定义隔离实体表)
+{
+    DmDocument doc;
+
+    // DmLayer
+    {
+        auto* layer = new DmLayer(QStringLiteral("L1"));
+        layer->setDocument(&doc);
+        layer->setPen(DmPen(DmColor(10, 20, 30), DM::Width05, doc.getLineTypeTable()->getLineTypeByLayer()));
+        doc.getLayerTable()->add_direct(layer);
+        auto m = layer->captureMemento();
+        layer->setName(QStringLiteral("L2"));
+        layer->freeze(true);
+        layer->lock(true);
+        layer->swapMemento(*m);
+        EXPECT_EQ(layer->getName(), QStringLiteral("L1"));
+        EXPECT_FALSE(layer->isFrozen());
+        EXPECT_FALSE(layer->isLocked());
+        EXPECT_EQ(layer->getPen().getLineType(), doc.getLineTypeTable()->getLineTypeByLayer());
+        layer->swapMemento(*m);
+        EXPECT_EQ(layer->getName(), QStringLiteral("L2"));
+        EXPECT_TRUE(layer->isFrozen());
+        EXPECT_TRUE(layer->isLocked());
+    }
+
+    // DmLineType
+    {
+        auto* lt = new DmLineType(DmLineTypeData(QStringLiteral("MyDash"), QStringLiteral("desc"), QStringLiteral("--"), { 5.0, -2.0 }));
+        doc.getLineTypeTable()->add_direct(lt);
+        auto m = lt->captureMemento();
+        lt->setLineTypeName(QStringLiteral("MyDot"));
+        lt->setLineTypePattern({ 0.0, -1.0 });
+        lt->swapMemento(*m);
+        EXPECT_EQ(lt->getLineTypeName(), QStringLiteral("MyDash"));
+        ASSERT_EQ(lt->getLineTypeData().size(), 2u);
+        EXPECT_NEAR(lt->getLineTypeData()[0], 5.0, kTol);
+        lt->swapMemento(*m);
+        EXPECT_EQ(lt->getLineTypeName(), QStringLiteral("MyDot"));
+        EXPECT_NEAR(lt->getLineTypeData()[0], 0.0, kTol);
+    }
+
+    // DmTextStyle（保留字体指针缓存）
+    {
+        auto* ts = new DmTextStyle(QStringLiteral("TS1"));
+        ts->setDocument(&doc);
+        doc.getTextStyleTable()->add_direct(ts);
+        DmFont* origSysFont = ts->getDataConstPtr()->pSysFont;
+        auto m = ts->captureMemento();
+        DmTextStyleData d = ts->getData();
+        d.name = QStringLiteral("TS2");
+        d.defaultHeight = 9.0;
+        ts->setData(d);
+        ts->swapMemento(*m);
+        EXPECT_EQ(ts->getName(), QStringLiteral("TS1"));
+        EXPECT_EQ(ts->getDataConstPtr()->pSysFont, origSysFont);
+        ts->swapMemento(*m);
+        EXPECT_EQ(ts->getName(), QStringLiteral("TS2"));
+        EXPECT_NEAR(ts->getDataConstPtr()->defaultHeight, 9.0, kTol);
+    }
+
+    // DmDimensionStyle
+    {
+        auto* ds = new DmDimensionStyle(QStringLiteral("DS1"), doc.getTextStyleTable()->getActive());
+        ds->setDocument(&doc);
+        doc.getDimStyleTable()->add_direct(ds);
+        auto m = ds->captureMemento();
+        ds->setName(QStringLiteral("DS2"));
+        ds->getDataRef().setArrowSize(8.0);
+        ds->swapMemento(*m);
+        EXPECT_EQ(ds->getName(), QStringLiteral("DS1"));
+        EXPECT_NE(ds->getDataConstRef().arrowSize(), 8.0);
+        ds->swapMemento(*m);
+        EXPECT_EQ(ds->getName(), QStringLiteral("DS2"));
+        EXPECT_NEAR(ds->getDataConstRef().arrowSize(), 8.0, kTol);
+    }
+
+    // DmBlock（含 DmLine、DmImage、DmTriangle，修改元数据不改变块内实体指针地址）
+    {
+        auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("MetaBlk"), DmVector(0.0, 0.0), false));
+        auto* line = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(5.0, 0.0));
+        auto* img = new DmImage(nullptr, ImageData());
+        auto* tri = new DmTriangle(nullptr, TriangleData(DmVector(0.0, 0.0), DmVector(1.0, 0.0), DmVector(0.0, 1.0)));
+        blk->getEntityTable().add_direct(line);
+        blk->getEntityTable().add_direct(img);
+        blk->getEntityTable().add_direct(tri);
+        doc.getBlockTable()->add_direct(blk);
+
+        auto m = blk->captureMemento();
+        blk->setName(QStringLiteral("MetaBlkRenamed"));
+        blk->setBasePoint(DmVector(10.0, 20.0));
+        blk->freeze(true);
+        blk->swapMemento(*m);
+        EXPECT_EQ(blk->getName(), QStringLiteral("MetaBlk"));
+        expectVecNear(blk->getBasePoint(), DmVector(0.0, 0.0));
+        EXPECT_FALSE(blk->isFrozen());
+        EXPECT_EQ(blk->getEntityTable().count(), 3);
+        EXPECT_EQ(blk->getEntityTable().find(line->getId()), line);
+        EXPECT_EQ(blk->getEntityTable().find(img->getId()), img);
+        EXPECT_EQ(blk->getEntityTable().find(tri->getId()), tri);
+        blk->swapMemento(*m);
+        EXPECT_EQ(blk->getName(), QStringLiteral("MetaBlkRenamed"));
+        expectVecNear(blk->getBasePoint(), DmVector(10.0, 20.0));
+        EXPECT_TRUE(blk->isFrozen());
+    }
+}
+
+TEST(MementoTest, 样式重命名不断链且保留画笔与扩展属性)
+{
+    DmDocument doc;
+    auto* layer = new DmLayer(QStringLiteral("OrigLayer"));
+    layer->setDocument(&doc);
+    doc.getLayerTable()->add_direct(layer);
+
+    auto* lt = new DmLineType(DmLineTypeData(QStringLiteral("OrigLT"), {}, {}, { 2.0, -1.0 }));
+    doc.getLineTypeTable()->add_direct(lt);
+
+    auto* ts = new DmTextStyle(QStringLiteral("OrigTS"));
+    ts->setDocument(&doc);
+    doc.getTextStyleTable()->add_direct(ts);
+
+    auto* ds = new DmDimensionStyle(QStringLiteral("OrigDS"), ts);
+    ds->setDocument(&doc);
+    doc.getDimStyleTable()->add_direct(ds);
+
+    auto* text = new DmText(nullptr, TextData(DmVector(0.0, 0.0), 2.0, ETextVertMode::kTextBase,
+                                              ETextHorzMode::kTextLeft, QStringLiteral("X"), ts, 0.0));
+    text->setDocument(&doc);
+    text->setLayer(layer);
+    text->setPen(DmPen(DmColor(255, 0, 0), DM::Width03, lt));
+    text->setUserDefVar(QStringLiteral("k1"), QStringLiteral("v1"));
+    doc.modelSpace()->add_direct(text);
+
+    auto mText = text->captureMemento();
+    auto mLayer = layer->captureMemento();
+    layer->setPen(DmPen(DmColor(1, 2, 3), DM::Width01, lt));
+    auto mLayer2 = layer->captureMemento();
+    (void)mLayer;
+
+    // 全部重命名
+    layer->setName(QStringLiteral("NewLayer"));
+    lt->setLineTypeName(QStringLiteral("NewLT"));
+    ts->setName(QStringLiteral("NewTS"));
+    ds->setName(QStringLiteral("NewDS"));
+
+    // 更改实体为无效画笔（FlagInvalid）、空图层与不同 XData
+    text->setLayer(static_cast<DmLayer*>(nullptr));
+    text->setPen(DmPen(static_cast<unsigned int>(DM::FlagInvalid)));
+    text->setStyle(nullptr);
+    text->delUserDefVar(QStringLiteral("k1"));
+    text->setUserDefVar(QStringLiteral("k2"), QStringLiteral("v2"));
+
+    // 还原实体后应指向改名后的原对象指针
+    text->swapMemento(*mText);
+    EXPECT_EQ(text->getLayer(false), layer);
+    EXPECT_EQ(text->getPen(false).getLineType(), lt);
+    EXPECT_FALSE(text->getPen(false).getFlag(DM::FlagInvalid));
+    EXPECT_EQ(text->getStyle(), ts);
+    EXPECT_EQ(text->getUserDefVar(QStringLiteral("k1")), QStringLiteral("v1"));
+
+    // 重做后应精确保留 FlagInvalid 与空图层
+    text->swapMemento(*mText);
+    EXPECT_EQ(text->getLayer(false), nullptr);
+    EXPECT_TRUE(text->getPen(false).getFlag(DM::FlagInvalid));
+    EXPECT_EQ(text->getUserDefVar(QStringLiteral("k2")), QStringLiteral("v2"));
+
+    // 正常画笔配 nullptr 线型（GI 随块）与静态 Continuous 往返
+    DmLine line(nullptr, DmVector(0.0, 0.0), DmVector(1.0, 1.0));
+    line.setDocument(&doc);
+    line.setPen(DmPen(DmColor(0, 255, 0), DM::Width00, nullptr));
+    auto mNullLt = line.captureMemento();
+    line.setPen(DmPen(DmColor(0, 0, 255), DM::Width02, DmLineTypeTable::Continuous));
+    line.swapMemento(*mNullLt);
+    EXPECT_EQ(line.getPen(false).getLineType(), nullptr);
+    EXPECT_FALSE(line.getPen(false).getFlag(DM::FlagInvalid));
+    line.swapMemento(*mNullLt);
+    EXPECT_EQ(line.getPen(false).getLineType(), DmLineTypeTable::Continuous);
+
+    // 标注样式重命名后引用不断链
+    auto mDs = ds->captureMemento();
+    ds->getDataRef().setTextStyle(nullptr);
+    ds->swapMemento(*mDs);
+    EXPECT_EQ(ds->getDataConstRef().textStyle(), ts);
+
+    // 图层线型引用不断链
+    layer->setPen(DmPen(DmColor(9, 9, 9), DM::Width00, doc.getLineTypeTable()->getLineTypeByBlock()));
+    layer->swapMemento(*mLayer2);
+    EXPECT_EQ(layer->getPen().getLineType(), lt);
+}
+
+TEST(MementoTest, 所有权表绑定计数与块表销毁通知)
+{
+    DmDocument doc;
+    RecordingListener listener;
+    doc.addListener(&listener);
+
+    // 全部 6 张表 add_direct 后绑定 ownerTable()
+    auto* lt = new DmLineType(QStringLiteral("LT_O"));
+    doc.getLineTypeTable()->add_direct(lt);
+    EXPECT_EQ(lt->ownerTable(), doc.getLineTypeTable());
+
+    auto* layer = new DmLayer(QStringLiteral("L_O"));
+    doc.getLayerTable()->add_direct(layer);
+    EXPECT_EQ(layer->ownerTable(), doc.getLayerTable());
+
+    auto* ts = new DmTextStyle(QStringLiteral("TS_O"));
+    doc.getTextStyleTable()->add_direct(ts);
+    EXPECT_EQ(ts->ownerTable(), doc.getTextStyleTable());
+
+    auto* ds = new DmDimensionStyle(QStringLiteral("DS_O"), ts);
+    doc.getDimStyleTable()->add_direct(ds);
+    EXPECT_EQ(ds->ownerTable(), doc.getDimStyleTable());
+
+    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("BLK_O"), DmVector(0.0, 0.0), false));
+    auto* blkLine = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(2.0, 2.0));
+    blk->getEntityTable().add_direct(blkLine);
+    doc.getBlockTable()->add_direct(blk);
+    EXPECT_EQ(blk->ownerTable(), doc.getBlockTable());
+    EXPECT_EQ(blkLine->ownerTable(), &blk->getEntityTable());
+
+    // clone / copyInto 后 ownerTable 置空
+    std::unique_ptr<DmBlock> clonedBlk(blk->clone());
+    EXPECT_EQ(clonedBlk->ownerTable(), nullptr);
+    DmDocument otherDoc;
+    DmDocumentTransfer transfer(otherDoc, DmDocumentTransfer::Missing::AddDirect);
+    std::unique_ptr<DmBlock> copiedBlk(blk->copyInto(transfer));
+    EXPECT_EQ(copiedBlk->ownerTable(), nullptr);
+
+    // EntityTable::count() O(1) 与增删撤销一致
+    auto* line = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    line->setDocument(&doc);
+    EXPECT_EQ(doc.modelSpace()->count(), 0);
+    {
+        Transaction tx("add", &doc);
+        tx.start();
+        doc.modelSpace()->add(line);
+        tx.commit();
+    }
+    EXPECT_EQ(doc.modelSpace()->count(), 1);
+    EXPECT_EQ(line->ownerTable(), doc.modelSpace());
+    doc.undo();
+    EXPECT_EQ(doc.modelSpace()->count(), 0);
+    doc.redo();
+    EXPECT_EQ(doc.modelSpace()->count(), 1);
+    {
+        Transaction tx("remove", &doc);
+        tx.start();
+        doc.modelSpace()->remove(line);
+        tx.commit();
+    }
+    EXPECT_EQ(doc.modelSpace()->count(), 0);
+    doc.undo();
+    EXPECT_EQ(doc.modelSpace()->count(), 1);
+
+    // DmBlockTable::remove_direct() 登记 destroyedBlocks/destroyedEntities 并注销 ID
+    const DmId blkId = blk->getId();
+    const DmId blkLineId = blkLine->getId();
+    const void* rawBlk = blk;
+    const void* rawBlkLine = blkLine;
+    doc.flushChanges();
+    listener.changeSets.clear();
+    doc.getBlockTable()->remove_direct(blk);
+    doc.flushChanges();
+    EXPECT_EQ(doc.findObject(blkId), nullptr);
+    EXPECT_EQ(doc.findObject(blkLineId), nullptr);
+    ASSERT_FALSE(listener.changeSets.empty());
+    const DmChangeSet& cs = listener.changeSets.back();
+    EXPECT_NE(std::find(cs.destroyedBlocks.begin(), cs.destroyedBlocks.end(), rawBlk), cs.destroyedBlocks.end());
+    EXPECT_NE(std::find(cs.destroyedEntities.begin(), cs.destroyedEntities.end(), rawBlkLine), cs.destroyedEntities.end());
+
+    doc.removeListener(&listener);
+}
+
+TEST(MementoTest, 读盘对象登记ID且块编辑期间存盘不毁模型空间)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString filePath = dir.filePath(QStringLiteral("block_edit_save.ycd"));
+
+    DmDocument doc;
+    auto* modelLine = new DmLine(nullptr, DmVector(1.0, 2.0), DmVector(3.0, 4.0));
+    modelLine->setDocument(&doc);
+    doc.modelSpace()->add_direct(modelLine);
+    const DmId modelLineId = modelLine->getId();
+
+    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("EditBlk"), DmVector(0.0, 0.0), false));
+    auto* blkCircle = new DmCircle(nullptr, CircleData(DmVector(5.0, 5.0), 2.0));
+    blkCircle->setDocument(&doc);
+    blk->getEntityTable().add_direct(blkCircle);
+    doc.getBlockTable()->add_direct(blk);
+
+    // 进入块编辑期间导出（模拟 Ctrl+S）
+    doc.setEditBlock(blk);
+    EXPECT_EQ(doc.activeSpace(), &blk->getEntityTable());
+    EXPECT_NE(doc.modelSpace(), doc.activeSpace());
+
+    FilterOcdIO io;
+    ASSERT_TRUE(io.fileExport(doc, filePath, DOCDEFAULTFORMAT));
+
+    // 重新导入新文档：模型空间必须完整无损，且 findObject(id) 可命中
+    DmDocument restored;
+    FilterOcdIO reader;
+    ASSERT_TRUE(reader.fileImport(restored, filePath));
+    EXPECT_EQ(restored.modelSpace()->count(), 1);
+    DmObject* foundModelLine = restored.findObject(modelLineId);
+    ASSERT_NE(foundModelLine, nullptr);
+    auto* restoredLine = dynamic_cast<DmLine*>(foundModelLine);
+    ASSERT_NE(restoredLine, nullptr);
+    expectVecNear(restoredLine->getStartpoint(), DmVector(1.0, 2.0));
+    expectVecNear(restoredLine->getEndpoint(), DmVector(3.0, 4.0));
+
+    // 读盘后的实体支持 Memento 往返
+    auto m = restoredLine->captureMemento();
+    restoredLine->setStartpoint(DmVector(99.0, 88.0));
+    restoredLine->swapMemento(*m);
+    expectVecNear(restoredLine->getStartpoint(), DmVector(1.0, 2.0));
+}

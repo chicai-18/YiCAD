@@ -58,7 +58,7 @@ DmLineTypeTable::~DmLineTypeTable()
 /// @brief 设置关联文档并创建保留记录
 void DmLineTypeTable::setDocument(DmDocument *pDoc)
 {
-    ITable::setDocument(pDoc);
+    IDmObjectTable::setDocument(pDoc);
     // ByLayer、ByBlock 只有名字（同 AutoCAD/ODA），外观只给线型下拉框显示一条实线；Continuous 是没有图案的实线
     m_byLayer = new DmLineType(DmLineTypeData(LineType::ByLayer, QString(), "__________", {}));
     add_direct(m_byLayer);
@@ -158,17 +158,23 @@ DmLineType* DmLineTypeTable::find(const DmId& id)
 /// @brief 直接添加线型
 bool DmLineTypeTable::add_direct(DmLineType* e)
 {
-    if (!m_pDoc)
+    if (!m_pDoc || !e)
         return false;
     DmId id = e->getId();
     if (!id.isValid())
     {
         id = m_pDoc->getIdManager()->assignID(e);
     }
+    else if (!m_pDoc->getIdManager()->isExistGUID(id))
+    {
+        // 读盘时对象已携带原 ID，确保登记进 DmIdManager 以便 findObject(id) 命中
+        m_pDoc->getIdManager()->assignID(e, id);
+    }
     auto it = m_lineTypeMap.find(id);
     if (it != m_lineTypeMap.end())
         return false;
     e->setDocument(m_pDoc);  // 记录知道所属文档，isByLayer() 等由它找到文档的保留记录
+    e->setOwnerTable(this);
     m_lineTypeMap[id] = e;
     m_lineTypes.emplace_back(e);
     m_pDoc->changeTracker().touchTable(DmSymbolTableKind::LineType);
@@ -178,13 +184,73 @@ bool DmLineTypeTable::add_direct(DmLineType* e)
 /// @brief 直接删除线型
 bool DmLineTypeTable::remove_direct(DmLineType* e)
 {
-    m_pDoc->changeTracker().touchTable(DmSymbolTableKind::LineType);
+    if (!e)
+        return false;
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::LineType);
+    }
     auto it2 = std::find(m_lineTypes.begin(), m_lineTypes.end(), e);
-    m_lineTypes.erase(it2);
+    if (it2 != m_lineTypes.end())
+    {
+        m_lineTypes.erase(it2);
+    }
     m_lineTypeMap.erase(e->getId());
-    m_pDoc->getIdManager()->removeID(e->getId());
+    if (m_pActLineType == e)
+    {
+        m_pActLineType = nullptr;
+    }
+    if (m_pDoc)
+    {
+        m_pDoc->getIdManager()->removeID(e->getId());
+    }
     delete e;
     return true;
+}
+
+void DmLineTypeTable::setObjectErased(DmObject* obj, bool erased)
+{
+    auto* lineType = static_cast<DmLineType*>(obj);
+    if (!lineType || lineType->isErased() == erased)
+    {
+        return;
+    }
+    lineType->setErased(erased);
+    if (erased && m_pActLineType == lineType)
+    {
+        m_pActLineType = nullptr;
+    }
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::LineType);
+    }
+}
+
+void DmLineTypeTable::onObjectModified(DmObject* obj)
+{
+    if (!obj)
+    {
+        return;
+    }
+    obj->update();
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::LineType);
+    }
+}
+
+void DmLineTypeTable::destroyObject(DmObject* obj)
+{
+    remove_direct(static_cast<DmLineType*>(obj));
+}
+
+void DmLineTypeTable::setActiveObjectDirect(DmObject* obj)
+{
+    m_pActLineType = static_cast<DmLineType*>(obj);
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::LineType);
+    }
 }
 
 DmLineTypeTable::iterator DmLineTypeTable::begin()

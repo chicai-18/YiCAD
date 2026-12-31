@@ -27,7 +27,14 @@
 #include "Debug.h"
 #include "Quadratic.h"
 #include "Math2d.h"
+#include "DmMemento.h"
 #include "IGiGeometry.h"
+#include <cassert>
+
+namespace
+{
+using DmConstructionLineMemento = DmDataMemento<DmEntityBaseState, DmConstructionLineData>;
+}  // namespace
 
 DmConstructionLineData::DmConstructionLineData()
     : point1(false)
@@ -58,6 +65,25 @@ DmEntity* DmConstructionLine::clone() const
     DmConstructionLine* c = new DmConstructionLine(*this);
     c->m_ulID = DmId();
     return c;
+}
+
+std::unique_ptr<IDmMemento> DmConstructionLine::captureMemento() const
+{
+    return std::make_unique<DmConstructionLineMemento>(captureEntityBase(), data);
+}
+
+void DmConstructionLine::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmConstructionLineMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapEntityBase(m->base);
+    std::swap(data, m->data);
+    calculateBorders();
+    bumpRevision();
 }
 
 void DmConstructionLine::calculateBorders()

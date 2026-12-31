@@ -27,9 +27,35 @@
 #include <cmath>
 
 #include "Stream.h"
+#include "DmMemento.h"
 #include "IGiGeometry.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmRay, DmAtomicEntity, 0)
+
+namespace
+{
+using DmRayMemento = DmDataMemento<DmEntityBaseState, RayData>;
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmRay::captureMemento() const
+{
+    return std::make_unique<DmRayMemento>(captureEntityBase(), data);
+}
+
+void DmRay::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmRayMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapEntityBase(m->base);
+    std::swap(data, m->data);
+    calculateBorders();
+    bumpRevision();
+}
 
 DmRay::DmRay(DmEntity* parent, const RayData& d)
     : DmAtomicEntity(parent)

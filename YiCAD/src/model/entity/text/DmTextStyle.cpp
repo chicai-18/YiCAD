@@ -33,9 +33,40 @@
 #include "DmDocument.h"
 #include "DmSettings.h"
 #include "DmText.h"
+#include "DmMemento.h"
+#include <cassert>
 #include <ostream>
 
 TYPESYSTEM_SOURCE(DmTextStyle, DmObject, 0)
+
+namespace
+{
+using DmTextStyleMemento = DmDataMemento<DmObjectBaseState, DmTextStyleData>;
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmTextStyle::captureMemento() const
+{
+    return std::make_unique<DmTextStyleMemento>(
+        captureObjectBase(),
+        m_data ? *m_data : DmTextStyleData());
+}
+
+void DmTextStyle::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmTextStyleMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    if (!m_data)
+    {
+        m_data = std::make_shared<DmTextStyleData>();
+    }
+    swapObjectBase(m->base);
+    std::swap(*m_data, m->data);
+    bumpRevision();
+}
 
 DmTextStyle::DmTextStyle()
 {

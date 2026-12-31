@@ -60,6 +60,8 @@ class Reader;
 class OutputStream;
 class InputStream;
 
+struct DmEntityBaseState;
+
 using DmEntityPtr = std::shared_ptr<DmEntity>;
 
 /// @brief 实体基类
@@ -153,6 +155,12 @@ public:
     bool isLocked() const;
 
     virtual void update();
+
+    /// @brief 捕获当前实体的基础内存状态快照（Undo/Redo 专用）
+    std::unique_ptr<IDmMemento> captureMemento() const override;
+
+    /// @brief 与实体备忘录原位交换基础状态
+    void swapMemento(IDmMemento& memento) override;
 
     virtual void setUpdateEnabled(bool on);
 
@@ -278,6 +286,12 @@ public:
     virtual void restoreStream(InputStream& rdr) override;
 
 protected:
+    /// @brief 捕获 DmEntity 公共属性快照（图层、画笔、线型比例、标志位、扩展属性）
+    DmEntityBaseState captureEntityBase() const;
+
+    /// @brief 与实体公共属性快照原位交换（优先按 DmId 还原跨表指针，保留 DM::FlagInvalid）
+    void swapEntityBase(DmEntityBaseState& state);
+
     /// @brief 派生类改归自己引用的样式、块以及自己持有的子实体；默认什么也不做
     /// @details 由 transferTo 在改动所属文档之前调用，这时实体仍属于原来的文档
     virtual void transferReferences(DmDocumentTransfer& transfer);

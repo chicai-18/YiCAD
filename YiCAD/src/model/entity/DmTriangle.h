@@ -56,6 +56,12 @@ public:
     /// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
     void worldDraw(IGiWorldDraw& wd) const override;
 
+    /// @brief 捕获三角形纯内存备忘录
+    std::unique_ptr<IDmMemento> captureMemento() const override;
+
+    /// @brief 与三角形备忘录原位交换状态
+    void swapMemento(IDmMemento& memento) override;
+
     bool isInCrossWindow(const DmVector& v1, const DmVector& v2) const;
     bool isPointInside(const DmVector& pt) const;
     bool isContainer() const override;

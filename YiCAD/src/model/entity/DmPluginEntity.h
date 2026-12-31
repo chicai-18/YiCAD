@@ -140,6 +140,12 @@ public:
     /// @brief 数据变了：换实例缓存，不声明线程安全的类重新记下 GI 流，再递增修订号、重算包围框
     void update() override;
 
+    /// @brief 捕获插件实体纯内存备忘录（仅含基础状态与数据字节）
+    std::unique_ptr<IDmMemento> captureMemento() const override;
+
+    /// @brief 与插件实体备忘录原位交换状态并重建缓存与 GI 流
+    void swapMemento(IDmMemento& memento) override;
+
     void worldDraw(IGiWorldDraw& wd) const override;
     /// @brief 代理图形：不声明线程安全的类即记下的 GI 流，否则现记
     GiStream proxyGraphics() const override;

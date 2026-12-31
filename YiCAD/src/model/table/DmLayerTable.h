@@ -28,7 +28,7 @@
 
 /// @brief 图层表
 /// @details 用来维护文档里的所有图层对象
-class DmLayerTable : public ITable
+class DmLayerTable : public IDmObjectTable
 {
 public:
     using iterator = FilterIterator<std::vector<DmLayer*>::iterator>;
@@ -38,6 +38,12 @@ public:
     void setDocument(DmDocument *pDoc) override;
 
     void startModify(DmObject* e) override;
+    void setObjectErased(DmObject* obj, bool erased) override;
+    void onObjectModified(DmObject* obj) override;
+    void destroyObject(DmObject* obj) override;
+    DmObject* getActiveObject() const override { return m_pActiveLayer; }
+    void setActiveObjectDirect(DmObject* obj) override;
+    DmTableKind tableKind() const override { return DmTableKind::Layer; }
 
     /// @brief 补上新文档自带而表里缺少的 "0" 图层
     /// @details 已有的同名图层不动；没有当前图层时以 "0" 为当前

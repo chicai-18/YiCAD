@@ -126,6 +126,12 @@ public:
     /// @brief 修改数据后调用：递增修订号，作废默认实现缓存的基本实体，重算包围框
     void update() override;
 
+    /// @brief 捕获自定义实体纯内存备忘录（基类按字节与累计变换保存，派生类可重写做结构交换）
+    std::unique_ptr<IDmMemento> captureMemento() const override;
+
+    /// @brief 与自定义实体备忘录原位交换状态
+    void swapMemento(IDmMemento& memento) override;
+
     // ---- 默认实现（第 4.8.4 节），都基于 worldDraw 输出的基本实体（DmGiExplode，Purpose::Query）
 
     /// @brief 包围框：基本实体包围框的并

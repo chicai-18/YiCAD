@@ -66,6 +66,12 @@ public:
     /// @brief 公共属性照常画；图元按累计变换重放代理图形
     void worldDraw(IGiWorldDraw& wd) const override;
 
+    /// @brief 捕获代理实体纯内存备忘录（数据字节、版本与累计变换）
+    std::unique_ptr<IDmMemento> captureMemento() const override;
+
+    /// @brief 与代理实体备忘录原位交换状态
+    void swapMemento(IDmMemento& memento) override;
+
     /// @brief 允许变换时记下累计的变换，否则什么也不做（命令应先经 allows() 查）
     void move(const DmVector& offset) override;
     void rotate(const DmVector& center, const DmVector& angleVector) override;

@@ -33,9 +33,50 @@
 #include "Debug.h"
 
 #include "Stream.h"
+#include "DmMemento.h"
 #include "IGiGeometry.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmSolid, DmAtomicEntity, 0)
+
+namespace
+{
+struct DmSolidMemento final : IDmMemento
+{
+	DmEntityBaseState base;
+	SolidData data;
+
+	DmSolidMemento(DmEntityBaseState b, SolidData d)
+		: base(std::move(b))
+		, data(std::move(d))
+	{
+	}
+
+	std::size_t memoryBytes() const override
+	{
+		return sizeof(*this) + static_cast<std::size_t>(data.getCornerSize()) * sizeof(DmVector);
+	}
+};
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmSolid::captureMemento() const
+{
+	return std::make_unique<DmSolidMemento>(captureEntityBase(), data);
+}
+
+void DmSolid::swapMemento(IDmMemento& memento)
+{
+	auto* m = dynamic_cast<DmSolidMemento*>(&memento);
+	assert(m != nullptr);
+	if (!m)
+	{
+		return;
+	}
+	swapEntityBase(m->base);
+	std::swap(data, m->data);
+	calculateBorders();
+	bumpRevision();
+}
 
 // Default constructor.
 DmSolid::DmSolid(DmEntity* parent, const SolidData& d)

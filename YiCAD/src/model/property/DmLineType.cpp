@@ -23,8 +23,49 @@
 /// @brief 线型类实现，管理线型的持久化和数据操作
 
 #include "DmLineType.h"
+#include "DmMemento.h"
+
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmLineType, DmObject, 0)
+
+namespace
+{
+struct DmLineTypeMemento final : IDmMemento
+{
+    DmObjectBaseState base;
+    DmLineTypeData data;
+
+    DmLineTypeMemento(DmObjectBaseState b, DmLineTypeData d)
+        : base(std::move(b))
+        , data(std::move(d))
+    {
+    }
+
+    std::size_t memoryBytes() const override
+    {
+        return sizeof(*this) + data.m_LineTypePattern.capacity() * sizeof(double);
+    }
+};
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmLineType::captureMemento() const
+{
+    return std::make_unique<DmLineTypeMemento>(captureObjectBase(), data);
+}
+
+void DmLineType::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmLineTypeMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapObjectBase(m->base);
+    std::swap(data, m->data);
+    bumpRevision();
+}
 
 DmLineTypeData::DmLineTypeData(const QString& _name,
     const QString& _desp, const QString& _outward,

@@ -133,16 +133,22 @@ void DmLayerTable::remove(DmLayer *e)
 /// @brief 直接添加图层
 bool DmLayerTable::add_direct(DmLayer *e)
 {
-    if (!m_pDoc)
+    if (!m_pDoc || !e)
         return false;
     DmId id = e->getId();
     if (!id.isValid())
     {
         id = m_pDoc->getIdManager()->assignID(e);
     }
+    else if (!m_pDoc->getIdManager()->isExistGUID(id))
+    {
+        // 读盘时对象已携带原 ID，确保登记进 DmIdManager 以便 findObject(id) 命中
+        m_pDoc->getIdManager()->assignID(e, id);
+    }
     auto it = m_layerMap.find(id);
     if (it != m_layerMap.end())
         return false;
+    e->setOwnerTable(this);
     m_layerMap[id] = e;
     m_layers.emplace_back(e);
     m_pDoc->changeTracker().touchTable(DmSymbolTableKind::Layer);
@@ -152,13 +158,73 @@ bool DmLayerTable::add_direct(DmLayer *e)
 /// @brief 直接删除图层
 bool DmLayerTable::remove_direct(DmLayer* e)
 {
-    m_pDoc->changeTracker().touchTable(DmSymbolTableKind::Layer);
+    if (!e)
+        return false;
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::Layer);
+    }
     auto it2 = std::find(m_layers.begin(), m_layers.end(), e);
-    m_layers.erase(it2);
+    if (it2 != m_layers.end())
+    {
+        m_layers.erase(it2);
+    }
     m_layerMap.erase(e->getId());
-    m_pDoc->getIdManager()->removeID(e->getId());
+    if (m_pActiveLayer == e)
+    {
+        m_pActiveLayer = nullptr;
+    }
+    if (m_pDoc)
+    {
+        m_pDoc->getIdManager()->removeID(e->getId());
+    }
     delete e;
     return true;
+}
+
+void DmLayerTable::setObjectErased(DmObject* obj, bool erased)
+{
+    auto* layer = static_cast<DmLayer*>(obj);
+    if (!layer || layer->isErased() == erased)
+    {
+        return;
+    }
+    layer->setErased(erased);
+    if (erased && m_pActiveLayer == layer)
+    {
+        m_pActiveLayer = nullptr;
+    }
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::Layer);
+    }
+}
+
+void DmLayerTable::onObjectModified(DmObject* obj)
+{
+    if (!obj)
+    {
+        return;
+    }
+    obj->update();
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::Layer);
+    }
+}
+
+void DmLayerTable::destroyObject(DmObject* obj)
+{
+    remove_direct(static_cast<DmLayer*>(obj));
+}
+
+void DmLayerTable::setActiveObjectDirect(DmObject* obj)
+{
+    m_pActiveLayer = static_cast<DmLayer*>(obj);
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::Layer);
+    }
 }
 
 DmLayerTable::iterator DmLayerTable::begin()
@@ -195,7 +261,7 @@ DmLayer *DmLayerTable::find(const DmId &id)
 /// @brief 设置关联文档并初始化
 void DmLayerTable::setDocument(DmDocument *pDoc)
 {
-    ITable::setDocument(pDoc);
+    IDmObjectTable::setDocument(pDoc);
     addMissingDefaults();
 }
 

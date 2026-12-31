@@ -300,6 +300,12 @@ public:
     /// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
     void worldDraw(IGiWorldDraw& wd) const override;
 
+    /// @brief 捕获椭圆纯内存备忘录
+    std::unique_ptr<IDmMemento> captureMemento() const override;
+
+    /// @brief 与椭圆备忘录原位交换状态
+    void swapMemento(IDmMemento& memento) override;
+
     // 准备废弃
     bool switchMajorMinor(void);  // switch major minor axes to keep major the longer ellipse radius
     void correctAngles();         // make sure angleLength() is not more than 2*M_PI

@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
  * This file is free software: you can redistribute it and/or modify
@@ -119,7 +119,7 @@ void MetaDimDiametricsContainer::restoreStream(InputStream& rdr)
         auto iDimDiametric = new DmDimDiametric();
         iDimDiametric->setDocument(m_pDocument);
         iDimDiametric->restoreStream(rdr, m_revs);
-        m_pDocument->getEntityTable()->add_direct(iDimDiametric);
+        m_pDocument->modelSpace()->add_direct(iDimDiametric);
     }
 }
 

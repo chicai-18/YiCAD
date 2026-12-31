@@ -25,9 +25,35 @@
 #include "DmTriangle.h"
 #include "DmLine.h"
 #include "Information.h"
+#include "DmMemento.h"
 #include "IGiGeometry.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmTriangle, DmEntity, 0)
+
+namespace
+{
+using DmTriangleMemento = DmDataMemento<DmEntityBaseState, TriangleData>;
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmTriangle::captureMemento() const
+{
+    return std::make_unique<DmTriangleMemento>(captureEntityBase(), data);
+}
+
+void DmTriangle::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmTriangleMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapEntityBase(m->base);
+    std::swap(data, m->data);
+    calculateBorders();
+    bumpRevision();
+}
 
 DmTriangle::DmTriangle(DmEntity* parent, const TriangleData& d)
 : DmEntity(parent)

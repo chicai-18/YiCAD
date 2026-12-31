@@ -4223,12 +4223,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginBlock(
             }
             DmBlock* rawBlock = block.release();
             table->add_direct(rawBlock);
-            DmDocument* doc = session->document;
-            session->bulkRollbacks.push_back([doc, table, rawBlock]() {
-                rawBlock->getEntityTable().clear_direct();
+            session->bulkRollbacks.push_back([table, rawBlock]() {
                 table->remove_direct(rawBlock);
-                doc->getIdManager()->removeID(rawBlock->getId());
-                delete rawBlock;
             });
         }
         else

@@ -31,10 +31,42 @@
 #include <QPolygonF>
 
 #include "DmLine.h"
+#include "DmMemento.h"
 #include "DmSettings.h"
 #include "Debug.h"
 #include "Math2d.h"
 #include "IGiGeometry.h"
+#include <cassert>
+
+namespace
+{
+struct DmImageMemento final : IDmMemento
+{
+    DmEntityBaseState base;
+    ImageData data;
+    std::shared_ptr<const QImage> image;
+    std::string loadedPath;
+    bool isInit = false;
+
+    DmImageMemento(DmEntityBaseState b,
+                   ImageData d,
+                   std::shared_ptr<const QImage> img,
+                   std::string path,
+                   bool init)
+        : base(std::move(b))
+        , data(std::move(d))
+        , image(std::move(img))
+        , loadedPath(std::move(path))
+        , isInit(init)
+    {
+    }
+
+    std::size_t memoryBytes() const override
+    {
+        return sizeof(*this) + loadedPath.capacity();
+    }
+};
+}  // namespace
 
 DmImage::DmImage(DmEntity* parent, const ImageData& d)
     : DmAtomicEntity(parent)
@@ -45,38 +77,70 @@ DmImage::DmImage(DmEntity* parent, const ImageData& d)
 }
 
 DmImage::DmImage(const DmImage& _image)
-    : DmAtomicEntity(_image.getParent())
+    : DmAtomicEntity(_image)
     , data(_image.data)
-    , img(_image.img.get() ? new QImage(*_image.img) : nullptr)
+    , m_img(_image.m_img)
+    , m_loadedPath(_image.m_loadedPath)
+    , isInit(_image.isInit)
 {
 }
 
 DmImage& DmImage::operator=(const DmImage& _image)
 {
-    data = _image.data;
-    if (_image.img.get())
+    if (this != &_image)
     {
-        img.reset(new QImage(*_image.img));
-    }
-    else
-    {
-        img.reset();
+        DmAtomicEntity::operator=(_image);
+        data = _image.data;
+        m_img = _image.m_img;
+        m_loadedPath = _image.m_loadedPath;
+        isInit = _image.isInit;
     }
     return *this;
 }
 
 DmImage::DmImage(DmImage&& _image)
-    : DmAtomicEntity(_image.getParent())
+    : DmAtomicEntity(_image)
     , data(std::move(_image.data))
-    , img(std::move(_image.img))
+    , m_img(std::move(_image.m_img))
+    , m_loadedPath(std::move(_image.m_loadedPath))
+    , isInit(_image.isInit)
 {
 }
 
 DmImage& DmImage::operator=(DmImage&& _image)
 {
-    data = _image.data;
-    img = std::move(_image.img);
+    if (this != &_image)
+    {
+        DmAtomicEntity::operator=(_image);
+        data = std::move(_image.data);
+        m_img = std::move(_image.m_img);
+        m_loadedPath = std::move(_image.m_loadedPath);
+        isInit = _image.isInit;
+    }
     return *this;
+}
+
+std::unique_ptr<IDmMemento> DmImage::captureMemento() const
+{
+    return std::make_unique<DmImageMemento>(
+        captureEntityBase(), data, m_img, m_loadedPath, isInit);
+}
+
+void DmImage::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmImageMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapEntityBase(m->base);
+    std::swap(data, m->data);
+    std::swap(m_img, m->image);
+    std::swap(m_loadedPath, m->loadedPath);
+    std::swap(isInit, m->isInit);
+    calculateBorders();
+    bumpRevision();
 }
 
 DmEntity* DmImage::clone() const
@@ -190,26 +254,46 @@ double DmImage::getImageHeight()
 void DmImage::update()
 {
     bumpRevision();
-    if (data.getPath() != "")
+    const std::string& path = data.getPath();
+    if (!path.empty())
     {
-        img.reset(
-            new QImage(QString::fromStdString(data.getPath())));
+        // 仅在首次加载或路径变化时读取磁盘，撤销/重做与普通更新复用同一像素缓冲
+        if (!m_img || m_img->isNull() || m_loadedPath != path)
+        {
+            QImage loaded(QString::fromStdString(path));
+            m_img = std::make_shared<const QImage>(std::move(loaded));
+            m_loadedPath = path;
+        }
+        if (m_img && !m_img->isNull())
+        {
+            data.setSize(DmVector(m_img->width(), m_img->height()));
+            data.setBits(const_cast<unsigned char*>(m_img->constBits()));
+            data.setBytesPerLine(m_img->bytesPerLine());
+        }
     }
     else
     {
-        img.reset(new QImage(data.getbits(),
-            (int)data.getSize().x, (int)data.getSize().y,
-            data.getBytesPerLine(), QImage::Format_ARGB32_Premultiplied));
+        unsigned char* bits = data.getbits();
+        const int w = static_cast<int>(data.getSize().x);
+        const int h = static_cast<int>(data.getSize().y);
+        const int bpl = data.getBytesPerLine();
+        const bool needRebuild = !m_img || m_img->isNull() || !m_loadedPath.empty()
+            || m_img->width() != w || m_img->height() != h
+            || m_img->bytesPerLine() != bpl || m_img->constBits() != bits;
+        if (bits != nullptr && w > 0 && h > 0 && needRebuild)
+        {
+            QImage wrapped(bits, w, h, bpl, QImage::Format_ARGB32_Premultiplied);
+            m_img = std::make_shared<const QImage>(std::move(wrapped));
+            m_loadedPath.clear();
+        }
+        if (m_img && !m_img->isNull())
+        {
+            data.setSize(DmVector(m_img->width(), m_img->height()));
+            data.setBits(const_cast<unsigned char*>(m_img->constBits()));
+            data.setBytesPerLine(m_img->bytesPerLine());
+        }
     }
-    if (!img->isNull())
-    {
-        data.setSize(DmVector(img->width(), img->height()));
-        data.setBits(img->bits());
-        data.setBytesPerLine(img->bytesPerLine());
-
-        // image update need this.
-        calculateBorders();
-    }
+    calculateBorders();
 }
 
 ImageData DmImage::getData() const
@@ -474,6 +558,6 @@ void DmImage::worldDraw(IGiWorldDraw& wd) const
     image.u = data.getUVector() * Math2d::round(data.getSize().x);
     image.v = data.getVVector() * Math2d::round(data.getSize().y);
     image.path = QString::fromStdString(data.getPath());
-    image.pixels = img.get();
+    image.pixels = m_img.get();
     wd.geometry().image(image);
 }

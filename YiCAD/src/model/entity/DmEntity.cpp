@@ -26,6 +26,7 @@
 
 #include <QPolygon>
 #include <QString>
+#include <cassert>
 #include <iostream>
 #include <utility>
 #include "DmBlock.h"
@@ -35,12 +36,90 @@
 #include "DmBlockReference.h"
 #include "DmLayer.h"
 #include "DmLine.h"
+#include "DmMemento.h"
 #include "DmVector.h"
 #include "IGiSubEntityTraits.h"
 #include "Information.h"
 #include "Quadratic.h"
 
 TYPESYSTEM_SOURCE_ABSTRACT(DmEntity, DmObject, 0)
+
+namespace
+{
+struct DmEntityBaseMemento final : IDmMemento
+{
+    DmEntityBaseState base;
+
+    explicit DmEntityBaseMemento(DmEntityBaseState b)
+        : base(std::move(b))
+    {
+    }
+};
+}  // namespace
+
+DmEntityBaseState DmEntity::captureEntityBase() const
+{
+    DmEntityBaseState state;
+    state.flags = getFlags();
+    if (layer)
+    {
+        state.layerId = layer->getId();
+        state.layerFallback = layer;
+    }
+    state.penInvalid = pen.getFlag(DM::FlagInvalid);
+    state.color = pen.getColor();
+    state.lineWidth = pen.getWidth();
+    if (DmLineType* lt = pen.getLineType())
+    {
+        state.lineTypeId = lt->getId();
+        state.lineTypeFallback = lt;
+    }
+    state.lineTypeScale = m_lineTypeScale;
+    state.userVars = m_varList;
+    return state;
+}
+
+void DmEntity::swapEntityBase(DmEntityBaseState& state)
+{
+    DmEntityBaseState current = captureEntityBase();
+
+    setFlags(state.flags);
+    layer = (state.layerId.isValid() && m_pDocument)
+        ? dynamic_cast<DmLayer*>(m_pDocument->findObject(state.layerId))
+        : state.layerFallback;
+
+    DmLineType* resolvedLineType = (state.lineTypeId.isValid() && m_pDocument)
+        ? dynamic_cast<DmLineType*>(m_pDocument->findObject(state.lineTypeId))
+        : state.lineTypeFallback;
+
+    DmPen restoredPen(state.color, state.lineWidth, resolvedLineType);
+    if (state.penInvalid)
+    {
+        restoredPen.setFlag(DM::FlagInvalid);
+    }
+    pen = restoredPen;
+    m_lineTypeScale = state.lineTypeScale;
+    m_varList = std::move(state.userVars);
+
+    state = std::move(current);
+}
+
+std::unique_ptr<IDmMemento> DmEntity::captureMemento() const
+{
+    return std::make_unique<DmEntityBaseMemento>(captureEntityBase());
+}
+
+void DmEntity::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmEntityBaseMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapEntityBase(m->base);
+    bumpRevision();
+}
 
 DmEntity::DmEntity(DmEntity* parent)
 {

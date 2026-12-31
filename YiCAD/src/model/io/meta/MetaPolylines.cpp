@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
  * This file is free software: you can redistribute it and/or modify
@@ -110,7 +110,7 @@ void MetaPolylinesContainer::restoreStream(InputStream& rdr)
         auto iPolyline = new DmPolyline();
         iPolyline->setDocument(m_pDocument);
         iPolyline->restoreStream(rdr, m_revs);
-        m_pDocument->getEntityTable()->add_direct(iPolyline);
+        m_pDocument->modelSpace()->add_direct(iPolyline);
     }
 }
 

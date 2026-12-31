@@ -76,7 +76,7 @@ DmTextStyle* DmTextStyleTable::getActive()
 /// @brief 设置关联文档并初始化
 void DmTextStyleTable::setDocument(DmDocument* pDoc)
 {
-    ITable::setDocument(pDoc);
+    IDmObjectTable::setDocument(pDoc);
     addMissingDefaults();
 }
 
@@ -199,11 +199,26 @@ void DmTextStyleTable::remove(DmTextStyle *e)
 /// @brief 直接删除文字样式
 bool DmTextStyleTable::remove_direct(DmTextStyle* e)
 {
-    m_pDoc->changeTracker().touchTable(DmSymbolTableKind::TextStyle);
+    if (!e)
+        return false;
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::TextStyle);
+    }
     auto it2 = std::find(m_styles.begin(), m_styles.end(), e);
-    m_styles.erase(it2);
+    if (it2 != m_styles.end())
+    {
+        m_styles.erase(it2);
+    }
     m_textStyleMap.erase(e->getId());
-    m_pDoc->getIdManager()->removeID(e->getId());
+    if (m_pActiveStyle == e)
+    {
+        m_pActiveStyle = nullptr;
+    }
+    if (m_pDoc)
+    {
+        m_pDoc->getIdManager()->removeID(e->getId());
+    }
     delete e;
     return true;
 }
@@ -220,20 +235,71 @@ DmTextStyle *DmTextStyleTable::find(const DmId &id)
 /// @brief 直接添加文字样式
 bool DmTextStyleTable::add_direct(DmTextStyle *e)
 {
-    if (!m_pDoc)
+    if (!m_pDoc || !e)
         return false;
     DmId id = e->getId();
     if (!id.isValid())
     {
         id = m_pDoc->getIdManager()->assignID(e);
     }
+    else if (!m_pDoc->getIdManager()->isExistGUID(id))
+    {
+        // 读盘时对象已携带原 ID，确保登记进 DmIdManager 以便 findObject(id) 命中
+        m_pDoc->getIdManager()->assignID(e, id);
+    }
     auto it = m_textStyleMap.find(id);
     if (it != m_textStyleMap.end())
         return false;
+    e->setOwnerTable(this);
     m_textStyleMap[id] = e;
     m_styles.emplace_back(e);
     m_pDoc->changeTracker().touchTable(DmSymbolTableKind::TextStyle);
     return true;
+}
+
+void DmTextStyleTable::setObjectErased(DmObject* obj, bool erased)
+{
+    auto* style = static_cast<DmTextStyle*>(obj);
+    if (!style || style->isErased() == erased)
+    {
+        return;
+    }
+    style->setErased(erased);
+    if (erased && m_pActiveStyle == style)
+    {
+        m_pActiveStyle = nullptr;
+    }
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::TextStyle);
+    }
+}
+
+void DmTextStyleTable::onObjectModified(DmObject* obj)
+{
+    if (!obj)
+    {
+        return;
+    }
+    obj->update();
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::TextStyle);
+    }
+}
+
+void DmTextStyleTable::destroyObject(DmObject* obj)
+{
+    remove_direct(static_cast<DmTextStyle*>(obj));
+}
+
+void DmTextStyleTable::setActiveObjectDirect(DmObject* obj)
+{
+    m_pActiveStyle = static_cast<DmTextStyle*>(obj);
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::TextStyle);
+    }
 }
 
 DmTextStyleTable::iterator DmTextStyleTable::begin()

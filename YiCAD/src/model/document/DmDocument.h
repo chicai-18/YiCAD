@@ -30,6 +30,7 @@
 #include <QString>
 
 #include "DmEntityContainer.h"
+#include "DmBlock.h"
 #include "EntityTable.h"
 #include "DmBlockTable.h"
 #include "DmLayerTable.h"
@@ -74,13 +75,61 @@ public:
     DmDocument();
     virtual ~DmDocument();
 
-    /// @brief 获取实体表
-    /// @return 实体表指针（编辑块时返回块的实体表）
-    EntityTable* getEntityTable();
+    /// @brief 始终返回模型空间的实体表（永不随块编辑路由）
+    /// @details 文件读写（FilterOcdIO / DXF）、全局查询、块删除引用检查、插件模型空间导入必须用此接口
+    EntityTable* modelSpace() { return m_entityTable; }
+    const EntityTable* modelSpace() const { return m_entityTable; }
 
-    /// @brief 获取文档的实体表（始终返回文档级别，不路由到块表）
-    /// @return 文档实体表指针
-    EntityTable* getDocumentEntityTable() { return m_entityTable; }
+    /// @brief 返回当前活跃编辑空间的实体表（块编辑时为当前块的实体表，否则为 modelSpace()）
+    /// @details 交互绘图/修改命令、SelectionSet、Snapper、GsModel 根节点使用此接口
+    EntityTable* activeSpace();
+    const EntityTable* activeSpace() const;
+
+    /// @brief 遍历文档所有实体表（模型空间 + 块表中所有未删除块定义）
+    template <typename Fn>
+    void forEachEntityTable(Fn&& fn)
+    {
+        if (m_entityTable)
+        {
+            fn(*m_entityTable);
+        }
+        if (m_blockTable)
+        {
+            for (DmBlock* block : *m_blockTable)
+            {
+                if (block)
+                {
+                    fn(block->getEntityTable());
+                }
+            }
+        }
+    }
+
+    /// @brief 遍历文档所有实体表（只读版本）
+    template <typename Fn>
+    void forEachEntityTable(Fn&& fn) const
+    {
+        if (m_entityTable)
+        {
+            fn(*m_entityTable);
+        }
+        if (m_blockTable)
+        {
+            for (const DmBlock* block : *m_blockTable)
+            {
+                if (block)
+                {
+                    fn(block->getEntityTable());
+                }
+            }
+        }
+    }
+
+    /// @brief 过渡兼容：转发到 activeSpace()（阶段 5 审计收口完毕后逐步淘汰）
+    EntityTable* getEntityTable() { return activeSpace(); }
+
+    /// @brief 过渡兼容：转发到 modelSpace()
+    EntityTable* getDocumentEntityTable() { return modelSpace(); }
 
     /// @brief 获取图层表
     /// @return 图层表指针

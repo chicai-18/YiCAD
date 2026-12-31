@@ -24,11 +24,68 @@
 
 #include "DmLayer.h"
 #include "DmDocument.h"
+#include "DmMemento.h"
 
+#include <cassert>
 #include <iostream>
 #include <QString>
 
 TYPESYSTEM_SOURCE(DmLayer, DmObject, 0)
+
+namespace
+{
+struct DmLayerMemento final : IDmMemento
+{
+    DmObjectBaseState base;
+    DmLayerData data;
+    DmObjectRef<DmLineType> lineType;
+
+    DmLayerMemento(DmObjectBaseState b, DmLayerData d, DmObjectRef<DmLineType> lt)
+        : base(std::move(b))
+        , data(std::move(d))
+        , lineType(std::move(lt))
+    {
+    }
+};
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmLayer::captureMemento() const
+{
+    DmLayerData snapshot = m_data ? *m_data : DmLayerData();
+    return std::make_unique<DmLayerMemento>(
+        captureObjectBase(),
+        std::move(snapshot),
+        makeDmObjectRef(snapshot.pen.getLineType()));
+}
+
+void DmLayer::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmLayerMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+
+    if (!m_data)
+    {
+        m_data = std::make_shared<DmLayerData>();
+    }
+
+    DmLayerData currentData = *m_data;
+    DmObjectRef<DmLineType> currentLineType = makeDmObjectRef(currentData.pen.getLineType());
+
+    swapObjectBase(m->base);
+    DmLineType* resolvedLineType = (m->lineType.id.isValid() && m_pDocument)
+        ? dynamic_cast<DmLineType*>(m_pDocument->findObject(m->lineType.id))
+        : m->lineType.fallback;
+    m->data.pen.setLineType(resolvedLineType);
+    *m_data = std::move(m->data);
+
+    m->data = std::move(currentData);
+    m->lineType = std::move(currentLineType);
+    bumpRevision();
+}
 
 DmLayerData::DmLayerData(const QString& name, const DmPen& pen,
     bool frozen, bool locked)

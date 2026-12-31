@@ -100,6 +100,12 @@ public:
     /// @brief 清空线型数据
     void clear();
 
+    /// @brief 捕获线型纯内存备忘录
+    std::unique_ptr<IDmMemento> captureMemento() const override;
+
+    /// @brief 与线型备忘录原位交换状态
+    void swapMemento(IDmMemento& memento) override;
+
     // persistent helper
     virtual void saveStream(OutputStream& wrt) const override;
     virtual void restoreStream(InputStream& reader,

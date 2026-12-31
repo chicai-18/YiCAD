@@ -33,10 +33,103 @@
 #include "DmDocument.h"
 #include "DmDocumentTransfer.h"
 #include "Math2d.h"
+#include "DmMemento.h"
+#include "DmTextStyle.h"
 #include "IGiGeometry.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmLeader, DmEntity, 0);
 DIM_FUNCS_IMPLEMENT(DmLeaderData)
+
+namespace
+{
+struct DmLeaderMemento final : IDmMemento
+{
+	DmEntityBaseState base;
+	DmLeaderData data;
+	DmObjectRef<DmDimensionStyle> dimStyle;
+	DmDimStyleRefs overrideRefs;
+	bool empty = true;
+
+	DmLeaderMemento(DmEntityBaseState b,
+					DmLeaderData d,
+					DmObjectRef<DmDimensionStyle> ds,
+					DmDimStyleRefs refs,
+					bool e)
+		: base(std::move(b))
+		, data(std::move(d))
+		, dimStyle(std::move(ds))
+		, overrideRefs(std::move(refs))
+		, empty(e)
+	{
+	}
+
+	std::size_t memoryBytes() const override
+	{
+		return sizeof(*this) + data.vertextes.capacity() * sizeof(DmVector);
+	}
+};
+
+template <typename T>
+T* resolveLeaderRef(DmDocument* doc, const DmObjectRef<T>& ref)
+{
+	return (ref.id.isValid() && doc)
+		? dynamic_cast<T*>(doc->findObject(ref.id))
+		: ref.fallback;
+}
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmLeader::captureMemento() const
+{
+	DmDimStyleRefs overrideRefs;
+	overrideRefs.textStyle = makeDmObjectRef(data.textStyle());
+	overrideRefs.dimLineType = makeDmObjectRef(data.dimLineType());
+	overrideRefs.boundLineType = makeDmObjectRef(data.boundLineType());
+	return std::make_unique<DmLeaderMemento>(
+		captureEntityBase(),
+		data,
+		makeDmObjectRef(data.pStyle),
+		std::move(overrideRefs),
+		empty);
+}
+
+void DmLeader::swapMemento(IDmMemento& memento)
+{
+	auto* m = dynamic_cast<DmLeaderMemento*>(&memento);
+	assert(m != nullptr);
+	if (!m)
+	{
+		return;
+	}
+
+	DmObjectRef<DmDimensionStyle> currentDimStyle = makeDmObjectRef(data.pStyle);
+	DmDimStyleRefs currentOverrides;
+	currentOverrides.textStyle = makeDmObjectRef(data.textStyle());
+	currentOverrides.dimLineType = makeDmObjectRef(data.dimLineType());
+	currentOverrides.boundLineType = makeDmObjectRef(data.boundLineType());
+
+	swapEntityBase(m->base);
+	std::swap(data, m->data);
+	std::swap(empty, m->empty);
+	data.pStyle = resolveLeaderRef(m_pDocument, m->dimStyle);
+	data.setTextStyle(resolveLeaderRef(m_pDocument, m->overrideRefs.textStyle));
+	data.setDimLineType(resolveLeaderRef(m_pDocument, m->overrideRefs.dimLineType));
+	data.setBoundLineType(resolveLeaderRef(m_pDocument, m->overrideRefs.boundLineType));
+
+	m->dimStyle = std::move(currentDimStyle);
+	m->overrideRefs = std::move(currentOverrides);
+
+	if (getDocument() && data.vertextes.size() >= 2)
+	{
+		update();
+	}
+	else
+	{
+		clear();
+		calculateBorders();
+		bumpRevision();
+	}
+}
 
 DmLeader::DmLeader(DmEntity* parent)
 	: DmEntity(parent)

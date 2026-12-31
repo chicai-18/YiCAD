@@ -90,7 +90,7 @@ void BlockTableAddCmd::redo()
 void BlockTableAddCmd::clear()
 {
     auto block = m_table->find(m_addedBlock->getId());
-    if (m_isOwnByCommand)
+    if (m_isOwnByCommand && block)
     {
         m_table->remove_direct(block);
     }

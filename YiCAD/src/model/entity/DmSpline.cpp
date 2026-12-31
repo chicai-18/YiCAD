@@ -41,6 +41,8 @@
 #include "DmDocument.h"
 #include "Math2d.h"
 #include "ConvexHull.h"
+#include "DmMemento.h"
+#include <cassert>
 #include <Eigen/Dense>
 
 // 迭代容差取为DM_TOLERANCE，与DmEntity::isPointOnEntity()默认容差一致，获取最近点才正常
@@ -51,6 +53,47 @@ using DmLinePtr = std::shared_ptr<DmLine>;
 using namespace Eigen;
 
 TYPESYSTEM_SOURCE(DmSpline, DmEntity, 0);
+
+namespace
+{
+struct DmSplineMemento final : IDmMemento
+{
+	DmEntityBaseState base;
+	SplineData data;
+
+	DmSplineMemento(DmEntityBaseState b, SplineData d)
+		: base(std::move(b))
+		, data(std::move(d))
+	{
+	}
+
+	std::size_t memoryBytes() const override
+	{
+		return sizeof(*this)
+			+ static_cast<std::size_t>(data.getControlPointsSize()) * sizeof(DmVector)
+			+ static_cast<std::size_t>(data.getKnotsSize()) * sizeof(double)
+			+ static_cast<std::size_t>(data.getFitPointsSize()) * sizeof(DmVector);
+	}
+};
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmSpline::captureMemento() const
+{
+	return std::make_unique<DmSplineMemento>(captureEntityBase(), data);
+}
+
+void DmSpline::swapMemento(IDmMemento& memento)
+{
+	auto* m = dynamic_cast<DmSplineMemento*>(&memento);
+	assert(m != nullptr);
+	if (!m)
+	{
+		return;
+	}
+	swapEntityBase(m->base);
+	std::swap(data, m->data);
+	update();
+}
 
 DmSpline::DmSpline(DmEntity* parent)
 	: DmEntity(parent)

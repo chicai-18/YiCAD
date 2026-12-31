@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
  * This file is free software: you can redistribute it and/or modify
@@ -109,7 +109,7 @@ void MetaMTextsContainer::restoreStream(InputStream& rdr)
 		auto imtext = new DmMText();
 		imtext->setDocument(m_pDocument);
 		imtext->restoreStream(rdr, m_revs);
-		m_pDocument->getEntityTable()->add_direct(imtext);
+		m_pDocument->modelSpace()->add_direct(imtext);
 	}
 }
 

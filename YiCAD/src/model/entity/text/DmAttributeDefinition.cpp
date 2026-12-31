@@ -23,9 +23,66 @@
 /// @brief DmAttributeDefinition 块属性定义类的实现
 
 #include "DmAttributeDefinition.h"
+#include "DmMemento.h"
+#include "DmTextStyle.h"
 #include "Debug.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmAttributeDefinition, DmEntity, 0);
+
+namespace
+{
+struct DmAttributeDefinitionMemento final : IDmMemento
+{
+	DmEntityBaseState base;
+	TextData textData;
+	DmObjectRef<DmTextStyle> style;
+	AttributeDefinitionData attrDefData;
+
+	DmAttributeDefinitionMemento(DmEntityBaseState b,
+								 TextData td,
+								 DmObjectRef<DmTextStyle> s,
+								 AttributeDefinitionData ad)
+		: base(std::move(b))
+		, textData(std::move(td))
+		, style(std::move(s))
+		, attrDefData(std::move(ad))
+	{
+	}
+};
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmAttributeDefinition::captureMemento() const
+{
+	TextData textSnapshot;
+	DmObjectRef<DmTextStyle> styleRef;
+	captureTextState(textSnapshot, styleRef);
+	return std::make_unique<DmAttributeDefinitionMemento>(
+		captureEntityBase(), std::move(textSnapshot), std::move(styleRef), data);
+}
+
+void DmAttributeDefinition::swapMemento(IDmMemento& memento)
+{
+	auto* m = dynamic_cast<DmAttributeDefinitionMemento*>(&memento);
+	assert(m != nullptr);
+	if (!m)
+	{
+		return;
+	}
+	swapEntityBase(m->base);
+	swapTextState(m->textData, m->style);
+	std::swap(data, m->attrDefData);
+	if (m_data && m_data->getTextStyle())
+	{
+		update();
+	}
+	else
+	{
+		clear();
+		resetBorders();
+		bumpRevision();
+	}
+}
 
 DmAttributeDefinition::DmAttributeDefinition(DmEntity* parent, const TextData& textData, const AttributeDefinitionData& attrData)
 	: DmText(parent, textData)

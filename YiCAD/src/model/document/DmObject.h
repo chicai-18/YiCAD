@@ -31,7 +31,9 @@
 #include <memory>
 
 class DmDocument;
-class ITable;
+class IDmObjectTable;
+struct IDmMemento;
+struct DmObjectBaseState;
 
 /// @brief CAD 对象基类，封装标识、删除标记和持久化
 class DmObject : public DmFlags
@@ -39,6 +41,12 @@ class DmObject : public DmFlags
     TYPESYSTEM_HEADER();
 
 public:
+    DmObject() = default;
+    /// @brief 拷贝构造：新对象不继承原对象的所属表指针（clone 后由目标表绑定）
+    DmObject(const DmObject& other);
+    /// @brief 拷贝赋值：保留目标对象自身所属表指针
+    DmObject& operator=(const DmObject& other);
+
     /// @brief 判断对象是否已被标记为删除
     /// @return 已删除返回 true，否则返回 false
     bool isErased() const;
@@ -72,6 +80,20 @@ public:
         bumpRevision();
     }
 
+    /// @brief 捕获当前对象的内存状态快照（Undo/Redo 专用，不走 saveStream）
+    /// @return 堆分配的备忘录对象
+    virtual std::unique_ptr<IDmMemento> captureMemento() const;
+
+    /// @brief 与备忘录原位交换对象状态（Undo/Redo/Rollback 统一对称路径）
+    /// @param memento 待交换的备忘录；调用后 *this 持有原状态，memento 持有交换前状态
+    virtual void swapMemento(IDmMemento& memento);
+
+    /// @brief 获取对象所属的文档对象表（模型空间、某个 DmBlock 的实体表或符号表）
+    IDmObjectTable* ownerTable() const { return m_ownerTable; }
+
+    /// @brief 绑定所属对象表（表在加入对象时调用）
+    void setOwnerTable(IDmObjectTable* table) { m_ownerTable = table; }
+
     /// @brief 设置删除标记
     /// @param erased 是否标记为已删除
     void setErased(bool erased);
@@ -91,6 +113,12 @@ public:
     virtual void restoreStream(InputStream& rdr) override;
 
 protected:
+    /// @brief 捕获 DmObject 基类公共标志位
+    DmObjectBaseState captureObjectBase() const;
+
+    /// @brief 与基类状态快照原位交换标志位
+    void swapObjectBase(DmObjectBaseState& state);
+
     friend class DmIdManager;
     friend class Cmd;
     friend class TableBase;
@@ -101,10 +129,11 @@ private:
     void setId(DmId id);
 
 protected:
-    DmId m_ulID;                      ///< 对象id
-    DmDocument* m_pDocument = nullptr; ///< 对象所属文档
-    bool m_bIsErased = false;         ///< 标记是否已删除，已删除对象不立即从内存释放
-    std::uint64_t m_revision = 0;     ///< 修订号，见 revision()
+    DmId m_ulID;                        ///< 对象id
+    DmDocument* m_pDocument = nullptr;  ///< 对象所属文档
+    IDmObjectTable* m_ownerTable = nullptr; ///< 所属对象表（不拥有）
+    bool m_bIsErased = false;           ///< 标记是否已删除，已删除对象不立即从内存释放
+    std::uint64_t m_revision = 0;       ///< 修订号，见 revision()
 };
 
 #endif // DMOBJECT_H

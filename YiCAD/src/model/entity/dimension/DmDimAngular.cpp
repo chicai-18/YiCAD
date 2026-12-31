@@ -36,8 +36,40 @@
 #include "DmMText.h"
 #include "GeometryMethods.h"
 #include "Debug.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmDimAngular, DmEntity, 0);
+
+namespace
+{
+using DmDimAngularMemento = DmDataMemento<DmDimension::DmDimensionState, DmDimAngularData>;
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmDimAngular::captureMemento() const
+{
+	return std::make_unique<DmDimAngularMemento>(captureDimensionState(), edata);
+}
+
+void DmDimAngular::swapMemento(IDmMemento& memento)
+{
+	auto* m = dynamic_cast<DmDimAngularMemento*>(&memento);
+	assert(m != nullptr);
+	if (!m)
+	{
+		return;
+	}
+	swapDimensionState(m->base);
+	std::swap(edata, m->data);
+	if (getDocument())
+	{
+		update();
+	}
+	else
+	{
+		calculateBorders();
+		bumpRevision();
+	}
+}
 
 DmDimAngularData::DmDimAngularData(const DmVector& line1StartPt, const DmVector& line1EndPt,
 	const DmVector& line2StartPt, const DmVector& line2EndPt, const DmVector& ptOnArc)

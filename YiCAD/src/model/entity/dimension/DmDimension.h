@@ -29,6 +29,7 @@
 #include "DmMText.h"
 #include "DmDimensionStyle.h"
 #include "DimVars.h"
+#include "DmMemento.h"
 
 /// @brief 标注的一般数据
 struct DmDimensionData
@@ -127,6 +128,21 @@ public:
 	/// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
 	void worldDraw(IGiWorldDraw& wd) const override;
 
+	/// @brief 标注基类快照状态（供 DmDimension 与全部标注子类备忘录复用）
+	struct DmDimensionState
+	{
+		DmEntityBaseState base;
+		DmDimensionData data;
+		DmObjectRef<DmDimensionStyle> dimStyle;
+		DmDimStyleRefs overrideRefs;
+	};
+
+	/// @brief 捕获标注基类纯内存备忘录（样式与替代线型按 DmId 保存）
+	std::unique_ptr<IDmMemento> captureMemento() const override;
+
+	/// @brief 与标注基类备忘录原位交换状态
+	void swapMemento(IDmMemento& memento) override;
+
 	DM::ArrowType stringToArrow(const std::string& arrowName);
 
 	// persistent helper
@@ -136,6 +152,12 @@ public:
     virtual void restoreStream(InputStream& rdr) override;
 
 protected:
+	/// @brief 捕获标注基类状态（样式与替代线型/文字样式按 DmId 保存）
+	DmDimensionState captureDimensionState() const;
+
+	/// @brief 与标注基类状态原位交换（优先按 DmId 还原指针）
+	void swapDimensionState(DmDimensionState& state);
+
 	/// @brief 标注样式与替代属性里的文字样式换成目标文档的；箭头块在 update() 时从所属文档取
 	void transferReferences(DmDocumentTransfer& transfer) override;
 

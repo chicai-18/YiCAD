@@ -151,6 +151,12 @@ public:
     /// @details 块参照经 drawShared 引用它。属性定义不画，与块参照原先生成子实体时跳过属性定义一致
     void worldDraw(IGiWorldDraw& wd) const override;
 
+    /// @brief 捕获块定义元数据备忘录（仅含 DmBlockData，绝不触碰 m_entityTable）
+    std::unique_ptr<IDmMemento> captureMemento() const override;
+
+    /// @brief 与块定义元数据备忘录原位交换（保持块内实体地址与表内容不变）
+    void swapMemento(IDmMemento& memento) override;
+
     // 持久化辅助接口
     virtual void saveStream(OutputStream& wrt) const override;
     virtual void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;

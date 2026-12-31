@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
  * This file is free software: you can redistribute it and/or modify
@@ -120,7 +120,7 @@ void MetaDimAlignedsContainer::restoreStream(InputStream& rdr)
         iDimAligned->setDocument(m_pDocument);
         iDimAligned->restoreStream(rdr, m_revs);
         iDimAligned->update();
-        m_pDocument->getEntityTable()->add_direct(iDimAligned);
+        m_pDocument->modelSpace()->add_direct(iDimAligned);
     }
 }
 

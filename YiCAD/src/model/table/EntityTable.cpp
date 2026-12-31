@@ -148,19 +148,29 @@ EntityTable::~EntityTable()
 /// @brief 直接添加实体
 bool EntityTable::add_direct(DmEntity *e)
 {
-    if (!m_pDoc)
+    if (!m_pDoc || !e)
         return false;
     DmId id = e->getId();
     if (!id.isValid())
     {
         id = m_pDoc->getIdManager()->assignID(e);
     }
+    else if (!m_pDoc->getIdManager()->isExistGUID(id))
+    {
+        // 读盘时对象已携带原 ID，确保登记进 DmIdManager 以便 findObject(id) 命中
+        m_pDoc->getIdManager()->assignID(e, id);
+    }
     auto it = m_entMap.find(id);
     if (it != m_entMap.end())
         return false;
+    e->setOwnerTable(this);
     m_entMap[id] = e;
     m_ents.emplace_back(e);
-    m_searchTree.insert(e);
+    if (!e->isErased())
+    {
+        m_searchTree.insert(e);
+        ++m_liveCount;
+    }
     touch(e);
     return true;
 }
@@ -338,12 +348,27 @@ void EntityTable::updateContainer()
 /// @brief 直接删除实体
 bool EntityTable::remove_direct(DmEntity *obj)
 {
-    m_pDoc->changeTracker().destroyEntity(obj, m_ownerBlock);
+    if (!obj)
+        return false;
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().destroyEntity(obj, m_ownerBlock);
+    }
     auto it2 = std::find(m_ents.begin(), m_ents.end(), obj);
-    m_ents.erase(it2);
+    if (it2 != m_ents.end())
+    {
+        m_ents.erase(it2);
+    }
     m_entMap.erase(obj->getId());
+    if (!obj->isErased() && m_liveCount > 0)
+    {
+        --m_liveCount;
+    }
     m_searchTree.remove(obj);
-    m_pDoc->getIdManager()->removeID(obj->getId());
+    if (m_pDoc)
+    {
+        m_pDoc->getIdManager()->removeID(obj->getId());
+    }
     delete obj;
     return true;
 }
@@ -353,14 +378,65 @@ void EntityTable::clear_direct()
 {
     for (auto obj : m_ents)
     {
-        m_pDoc->changeTracker().destroyEntity(obj, m_ownerBlock);
+        if (m_pDoc)
+        {
+            m_pDoc->changeTracker().destroyEntity(obj, m_ownerBlock);
+        }
         m_entMap.erase(obj->getId());
         m_searchTree.remove(obj);
-        m_pDoc->getIdManager()->removeID(obj->getId());
+        if (m_pDoc)
+        {
+            m_pDoc->getIdManager()->removeID(obj->getId());
+        }
         delete obj;
     }
     m_ents.clear();
     m_entContainer.clear();
+    m_liveCount = 0;
+}
+
+void EntityTable::setObjectErased(DmObject* obj, bool erased)
+{
+    auto* e = static_cast<DmEntity*>(obj);
+    if (!e || e->isErased() == erased)
+    {
+        return;
+    }
+    e->setErased(erased);
+    if (erased)
+    {
+        m_searchTree.remove(e);
+        if (m_liveCount > 0)
+        {
+            --m_liveCount;
+        }
+    }
+    else
+    {
+        m_searchTree.insert(e);
+        ++m_liveCount;
+    }
+    touch(e);
+}
+
+void EntityTable::onObjectModified(DmObject* obj)
+{
+    auto* e = static_cast<DmEntity*>(obj);
+    if (!e)
+    {
+        return;
+    }
+    e->update();
+    if (!e->isErased())
+    {
+        m_searchTree.update(e);
+    }
+    touch(e);
+}
+
+void EntityTable::destroyObject(DmObject* obj)
+{
+    remove_direct(static_cast<DmEntity*>(obj));
 }
 
 /// @brief 添加实体
@@ -451,13 +527,7 @@ EntityTable::const_iterator EntityTable::end() const
 /// @brief 获得实体数（不含已删除）
 int EntityTable::count() const
 {
-    int c = 0;
-    for (auto it = m_ents.begin(); it != m_ents.end(); ++it)
-    {
-        if (!(*it)->isErased())
-            c++;
-    }
-    return c;
+    return static_cast<int>(m_liveCount);
 }
 
 /// @brief 查找从指定坐标沿指定角度方向延伸的虚拟构造线与最近实体的交点

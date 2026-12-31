@@ -31,7 +31,7 @@ class DmDocument;
 
 /// @brief 文字样式表
 /// @details 用来管理文档中所有的文字样式
-class DmTextStyleTable : public ITable
+class DmTextStyleTable : public IDmObjectTable
 {
 public:
     using iterator = FilterIterator<std::vector<DmTextStyle*>::iterator>;
@@ -41,6 +41,12 @@ public:
 
     void setDocument(DmDocument *pDoc) override;
     void startModify(DmObject* e) override;
+    void setObjectErased(DmObject* obj, bool erased) override;
+    void onObjectModified(DmObject* obj) override;
+    void destroyObject(DmObject* obj) override;
+    DmObject* getActiveObject() const override { return m_pActiveStyle; }
+    void setActiveObjectDirect(DmObject* obj) override;
+    DmTableKind tableKind() const override { return DmTableKind::TextStyle; }
 
     /// @brief 补上新文档自带而表里缺少的 "Standard" 文字样式
     /// @details 已有的同名样式不动；没有当前文字样式时以 "Standard" 为当前

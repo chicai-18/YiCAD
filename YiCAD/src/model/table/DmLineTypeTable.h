@@ -57,7 +57,7 @@ class DmDocument;
 ///          随层、随块线型就是前两条记录：它们只有名字，没有图案等参数；实体引用它们即为随层、随块，
 ///          判断时与所属文档的这两条记录比较（ODA 比较实体的 linetypeId 与 getLinetypeByLayerId()），
 ///          见 getLineTypeByLayer()、isByLayer()
-class DmLineTypeTable : public ITable
+class DmLineTypeTable : public IDmObjectTable
 {
 public:
     using iterator = FilterIterator<std::vector<DmLineType*>::iterator>;
@@ -67,6 +67,12 @@ public:
 
     void setDocument(DmDocument *pDoc) override;
     void startModify(DmObject* e) override;
+    void setObjectErased(DmObject* obj, bool erased) override;
+    void onObjectModified(DmObject* obj) override;
+    void destroyObject(DmObject* obj) override;
+    DmObject* getActiveObject() const override { return m_pActLineType; }
+    void setActiveObjectDirect(DmObject* obj) override;
+    DmTableKind tableKind() const override { return DmTableKind::LineType; }
     /// @brief 添加线型
     void add(DmLineType* e);
     /// @brief 通过 id 移除线型

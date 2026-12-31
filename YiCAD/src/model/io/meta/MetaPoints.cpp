@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
  * This file is free software: you can redistribute it and/or modify
@@ -112,7 +112,7 @@ void MetaPointsContainer::restoreStream(InputStream& rdr)
 		auto iPoint = new DmPoint();
 		iPoint->setDocument(m_pDocument);
 		iPoint->restoreStream(rdr, m_revs);
-		m_pDocument->getEntityTable()->add_direct(iPoint);
+		m_pDocument->modelSpace()->add_direct(iPoint);
 	}
 }
 

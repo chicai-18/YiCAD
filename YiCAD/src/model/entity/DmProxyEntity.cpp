@@ -24,10 +24,60 @@
 #include "DmDocumentTransfer.h"
 #include "DmLayer.h"
 #include "DmLineType.h"
+#include "DmMemento.h"
 #include "IGiGeometry.h"
 #include "Stream.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmProxyEntity, DmCustomEntity, 0)
+
+namespace
+{
+struct DmProxyEntityMemento final : IDmMemento
+{
+    DmEntityBaseState base;
+    std::string data;
+    std::uint32_t version = 0;
+    GiTransform transform;
+
+    DmProxyEntityMemento(DmEntityBaseState b,
+                         std::string d,
+                         std::uint32_t ver,
+                         GiTransform tf)
+        : base(std::move(b))
+        , data(std::move(d))
+        , version(ver)
+        , transform(tf)
+    {
+    }
+
+    std::size_t memoryBytes() const override
+    {
+        return sizeof(*this) + data.capacity();
+    }
+};
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmProxyEntity::captureMemento() const
+{
+    return std::make_unique<DmProxyEntityMemento>(
+        captureEntityBase(), m_data, m_version, m_transform);
+}
+
+void DmProxyEntity::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmProxyEntityMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapEntityBase(m->base);
+    std::swap(m_data, m->data);
+    std::swap(m_version, m->version);
+    std::swap(m_transform, m->transform);
+    update();
+}
 
 DmProxyEntity::DmProxyEntity(const QString& originalClassName, DmProxyFlags proxyFlags)
     : m_className(originalClassName)

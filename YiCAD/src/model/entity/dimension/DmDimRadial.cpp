@@ -32,8 +32,40 @@
 #include "DmBlockReference.h"
 #include "Math2d.h"
 #include "Debug.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmDimRadial, DmEntity, 0);
+
+namespace
+{
+using DmDimRadialMemento = DmDataMemento<DmDimension::DmDimensionState, DmDimRadialData>;
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmDimRadial::captureMemento() const
+{
+	return std::make_unique<DmDimRadialMemento>(captureDimensionState(), edata);
+}
+
+void DmDimRadial::swapMemento(IDmMemento& memento)
+{
+	auto* m = dynamic_cast<DmDimRadialMemento*>(&memento);
+	assert(m != nullptr);
+	if (!m)
+	{
+		return;
+	}
+	swapDimensionState(m->base);
+	std::swap(edata, m->data);
+	if (getDocument())
+	{
+		update();
+	}
+	else
+	{
+		calculateBorders();
+		bumpRevision();
+	}
+}
 
 DmDimRadialData::DmDimRadialData()
 	: endPoint(false)

@@ -23,10 +23,79 @@
 /// @brief CAD 对象基类实现：ID管理、删除标记、流式持久化
 
 #include "DmObject.h"
+#include "DmMemento.h"
 #include "TableBase.h"
+#include <cassert>
 #include <sstream>
 
 TYPESYSTEM_SOURCE_ABSTRACT(DmObject, DmFlags, 0)
+
+namespace
+{
+struct DmObjectMemento final : IDmMemento
+{
+    DmObjectBaseState base;
+
+    explicit DmObjectMemento(DmObjectBaseState b)
+        : base(b)
+    {
+    }
+};
+}  // namespace
+
+DmObject::DmObject(const DmObject& other)
+    : DmFlags(other)
+    , m_ulID(other.m_ulID)
+    , m_pDocument(other.m_pDocument)
+    , m_ownerTable(nullptr)
+    , m_bIsErased(other.m_bIsErased)
+    , m_revision(other.m_revision)
+{
+}
+
+DmObject& DmObject::operator=(const DmObject& other)
+{
+    if (this != &other)
+    {
+        DmFlags::operator=(other);
+        m_ulID = other.m_ulID;
+        m_pDocument = other.m_pDocument;
+        m_bIsErased = other.m_bIsErased;
+        m_revision = other.m_revision;
+    }
+    return *this;
+}
+
+DmObjectBaseState DmObject::captureObjectBase() const
+{
+    DmObjectBaseState state;
+    state.flags = getFlags();
+    return state;
+}
+
+void DmObject::swapObjectBase(DmObjectBaseState& state)
+{
+    const unsigned int currentFlags = getFlags();
+    setFlags(state.flags);
+    state.flags = currentFlags;
+}
+
+std::unique_ptr<IDmMemento> DmObject::captureMemento() const
+{
+    return std::make_unique<DmObjectMemento>(captureObjectBase());
+}
+
+void DmObject::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmObjectMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapObjectBase(m->base);
+    bumpRevision();
+}
 
 /// @brief 获取对象唯一标识
 /// @return 对象ID

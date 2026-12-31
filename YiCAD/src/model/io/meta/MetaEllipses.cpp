@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
  * This file is free software: you can redistribute it and/or modify
@@ -113,7 +113,7 @@ void MetaEllipsesContainer::restoreStream(InputStream& rdr)
 		auto iEllipse = new DmEllipse();
 		iEllipse->setDocument(m_pDocument);
 		iEllipse->restoreStream(rdr, m_revs);
-		m_pDocument->getEntityTable()->add_direct(iEllipse);
+		m_pDocument->modelSpace()->add_direct(iEllipse);
 	}
 }
 

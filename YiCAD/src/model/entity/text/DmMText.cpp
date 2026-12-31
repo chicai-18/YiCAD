@@ -37,9 +37,73 @@
 #include "DmDocumentTransfer.h"
 #include "Math2d.h"
 #include "DmMTextContentCmd.h"
+#include "DmMemento.h"
+#include <cassert>
 #include <cmath>
 
 TYPESYSTEM_SOURCE(DmMText, DmEntity, 0);
+
+namespace
+{
+struct DmMTextMemento final : IDmMemento
+{
+    DmEntityBaseState base;
+    MTextData data;
+    DmObjectRef<DmTextStyle> style;
+
+    DmMTextMemento(DmEntityBaseState b, MTextData d, DmObjectRef<DmTextStyle> s)
+        : base(std::move(b))
+        , data(std::move(d))
+        , style(std::move(s))
+    {
+    }
+};
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmMText::captureMemento() const
+{
+    MTextData snapshot = m_data ? *m_data : MTextData();
+    return std::make_unique<DmMTextMemento>(
+        captureEntityBase(),
+        snapshot,
+        makeDmObjectRef(snapshot.getTextStyle()));
+}
+
+void DmMText::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmMTextMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    if (!m_data)
+    {
+        m_data = std::make_shared<MTextData>();
+    }
+    MTextData currentData = *m_data;
+    DmObjectRef<DmTextStyle> currentStyle = makeDmObjectRef(currentData.getTextStyle());
+
+    swapEntityBase(m->base);
+    DmTextStyle* resolvedStyle = (m->style.id.isValid() && m_pDocument)
+        ? dynamic_cast<DmTextStyle*>(m_pDocument->findObject(m->style.id))
+        : m->style.fallback;
+    m->data.setTextStyle(resolvedStyle);
+    *m_data = std::move(m->data);
+
+    m->data = std::move(currentData);
+    m->style = std::move(currentStyle);
+    if (m_data && m_data->getTextStyle())
+    {
+        update();
+    }
+    else
+    {
+        clear();
+        resetBorders();
+        bumpRevision();
+    }
+}
 
 DmMText::DmMText(DmEntity* parent)
     : DmEntity(parent)

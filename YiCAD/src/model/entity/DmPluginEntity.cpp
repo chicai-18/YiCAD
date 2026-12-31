@@ -20,10 +20,50 @@
 
 #include "DmPluginEntity.h"
 
+#include "DmMemento.h"
 #include "IGiDrawable.h"
 #include "Stream.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmPluginEntity, DmCustomEntity, 0)
+
+namespace
+{
+struct DmPluginEntityMemento final : IDmMemento
+{
+    DmEntityBaseState base;
+    std::string data;
+
+    DmPluginEntityMemento(DmEntityBaseState b, std::string d)
+        : base(std::move(b))
+        , data(std::move(d))
+    {
+    }
+
+    std::size_t memoryBytes() const override
+    {
+        return sizeof(*this) + data.capacity();
+    }
+};
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmPluginEntity::captureMemento() const
+{
+    return std::make_unique<DmPluginEntityMemento>(captureEntityBase(), m_data);
+}
+
+void DmPluginEntity::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmPluginEntityMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapEntityBase(m->base);
+    std::swap(m_data, m->data);
+    update();
+}
 
 namespace
 {

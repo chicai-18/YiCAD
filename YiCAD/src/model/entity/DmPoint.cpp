@@ -30,9 +30,35 @@
 #include "DmCircle.h"
 
 #include "Stream.h"
+#include "DmMemento.h"
 #include "IGiGeometry.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmPoint, DmAtomicEntity, 0)
+
+namespace
+{
+using DmPointMemento = DmDataMemento<DmEntityBaseState, PointData>;
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmPoint::captureMemento() const
+{
+    return std::make_unique<DmPointMemento>(captureEntityBase(), data);
+}
+
+void DmPoint::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmPointMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapEntityBase(m->base);
+    std::swap(data, m->data);
+    calculateBorders();
+    bumpRevision();
+}
 
 DmPoint::DmPoint(DmEntity* parent, const PointData& d)
     : DmAtomicEntity(parent)

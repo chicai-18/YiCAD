@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
  * This file is free software: you can redistribute it and/or modify
@@ -110,7 +110,7 @@ void MetaSolidsContainer::restoreStream(InputStream& rdr)
         auto iSolid = new DmSolid();
         iSolid->setDocument(m_pDocument);
         iSolid->restoreStream(rdr, m_revs);
-        m_pDocument->getEntityTable()->add_direct(iSolid);
+        m_pDocument->modelSpace()->add_direct(iSolid);
     }
 }
 

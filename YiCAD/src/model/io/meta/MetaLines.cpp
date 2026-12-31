@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
  * This file is free software: you can redistribute it and/or modify
@@ -112,7 +112,7 @@ void MetaLinesContainer::restoreStream(InputStream& rdr)
 		auto iline = new DmLine();
 		iline->setDocument(m_pDocument);
 		iline->restoreStream(rdr, m_revs);
-		m_pDocument->getEntityTable()->add_direct(iline);
+		m_pDocument->modelSpace()->add_direct(iline);
 	}
 }
 

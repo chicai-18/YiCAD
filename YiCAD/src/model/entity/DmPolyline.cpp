@@ -34,9 +34,51 @@
 #include "Information.h"
 #include "DmSolid.h"
 #include "GeometryMethods.h"
+#include "DmMemento.h"
 #include "IGiGeometry.h"
 
 TYPESYSTEM_SOURCE(DmPolyline, DmEntity, 0);
+
+namespace
+{
+struct DmPolylineMemento final : IDmMemento
+{
+    DmEntityBaseState base;
+    PolylineData data;
+
+    DmPolylineMemento(DmEntityBaseState b, PolylineData d)
+        : base(std::move(b))
+        , data(std::move(d))
+    {
+    }
+
+    std::size_t memoryBytes() const override
+    {
+        return sizeof(*this)
+            + static_cast<std::size_t>(data.getVertexCount()) * sizeof(DmVector)
+            + static_cast<std::size_t>(data.getBulgesCount()) * sizeof(double)
+            + data.getLineWeights().size() * sizeof(double);
+    }
+};
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmPolyline::captureMemento() const
+{
+    return std::make_unique<DmPolylineMemento>(captureEntityBase(), data);
+}
+
+void DmPolyline::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmPolylineMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapEntityBase(m->base);
+    std::swap(data, m->data);
+    update();
+}
 
 DmPolyline::DmPolyline(DmEntity* parent)
     : DmEntity(parent)

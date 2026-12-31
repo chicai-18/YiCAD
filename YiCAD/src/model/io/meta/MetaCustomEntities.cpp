@@ -98,7 +98,7 @@ void MetaCustomEntitiesContainer::restoreStream(InputStream& rdr)
     {
         if (DmCustomEntity* entity = DmCustomEntity::readRecord(rdr, m_pDocument, m_revs))
         {
-            m_pDocument->getEntityTable()->add_direct(entity);
+            m_pDocument->modelSpace()->add_direct(entity);
         }
     }
 }

@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
  * This file is free software: you can redistribute it and/or modify
@@ -113,7 +113,7 @@ void MetaRaysContainer::restoreStream(InputStream& rdr)
 		auto iRay = new DmRay();
 		iRay->setDocument(m_pDocument);
 		iRay->restoreStream(rdr, m_revs);
-		m_pDocument->getEntityTable()->add_direct(iRay);
+		m_pDocument->modelSpace()->add_direct(iRay);
 	}
 }
 

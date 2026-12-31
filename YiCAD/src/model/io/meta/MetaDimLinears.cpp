@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
  * This file is free software: you can redistribute it and/or modify
@@ -119,7 +119,7 @@ void MetaDimLinearsContainer::restoreStream(InputStream& rdr)
         auto iDimLinear = new DmDimLinear();
         iDimLinear->setDocument(m_pDocument);
         iDimLinear->restoreStream(rdr, m_revs);
-        m_pDocument->getEntityTable()->add_direct(iDimLinear);
+        m_pDocument->modelSpace()->add_direct(iDimLinear);
     }
 }
 

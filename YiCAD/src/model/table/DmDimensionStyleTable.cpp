@@ -41,7 +41,7 @@ DmDimensionStyleTable::~DmDimensionStyleTable()
 /// @brief 设置关联文档并初始化
 void DmDimensionStyleTable::setDocument(DmDocument* pDocument)
 {
-    ITable::setDocument(pDocument);
+    IDmObjectTable::setDocument(pDocument);
     addMissingDefaults();
 }
 
@@ -142,16 +142,22 @@ DmDimensionStyle *DmDimensionStyleTable::find(const DmId &id)
 /// @brief 直接添加（不产生命令）
 bool DmDimensionStyleTable::add_direct(DmDimensionStyle *e)
 {
-    if (!m_pDoc)
+    if (!m_pDoc || !e)
         return false;
     DmId id = e->getId();
     if (!id.isValid())
     {
         id = m_pDoc->getIdManager()->assignID(e);
     }
+    else if (!m_pDoc->getIdManager()->isExistGUID(id))
+    {
+        // 读盘时对象已携带原 ID，确保登记进 DmIdManager 以便 findObject(id) 命中
+        m_pDoc->getIdManager()->assignID(e, id);
+    }
     auto it = m_dimStyleMap.find(id);
     if (it != m_dimStyleMap.end())
         return false;
+    e->setOwnerTable(this);
     m_dimStyleMap[id] = e;
     m_styles.emplace_back(e);
     m_pDoc->changeTracker().touchTable(DmSymbolTableKind::DimensionStyle);
@@ -161,13 +167,73 @@ bool DmDimensionStyleTable::add_direct(DmDimensionStyle *e)
 /// @brief 直接删除（不产生命令）
 bool DmDimensionStyleTable::remove_direct(DmDimensionStyle* e)
 {
-    m_pDoc->changeTracker().touchTable(DmSymbolTableKind::DimensionStyle);
+    if (!e)
+        return false;
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::DimensionStyle);
+    }
     auto it2 = std::find(m_styles.begin(), m_styles.end(), e);
-    m_styles.erase(it2);
+    if (it2 != m_styles.end())
+    {
+        m_styles.erase(it2);
+    }
     m_dimStyleMap.erase(e->getId());
-    m_pDoc->getIdManager()->removeID(e->getId());
+    if (m_pActiveStyle == e)
+    {
+        m_pActiveStyle = nullptr;
+    }
+    if (m_pDoc)
+    {
+        m_pDoc->getIdManager()->removeID(e->getId());
+    }
     delete e;
     return true;
+}
+
+void DmDimensionStyleTable::setObjectErased(DmObject* obj, bool erased)
+{
+    auto* style = static_cast<DmDimensionStyle*>(obj);
+    if (!style || style->isErased() == erased)
+    {
+        return;
+    }
+    style->setErased(erased);
+    if (erased && m_pActiveStyle == style)
+    {
+        m_pActiveStyle = nullptr;
+    }
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::DimensionStyle);
+    }
+}
+
+void DmDimensionStyleTable::onObjectModified(DmObject* obj)
+{
+    if (!obj)
+    {
+        return;
+    }
+    obj->update();
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::DimensionStyle);
+    }
+}
+
+void DmDimensionStyleTable::destroyObject(DmObject* obj)
+{
+    remove_direct(static_cast<DmDimensionStyle*>(obj));
+}
+
+void DmDimensionStyleTable::setActiveObjectDirect(DmObject* obj)
+{
+    m_pActiveStyle = static_cast<DmDimensionStyle*>(obj);
+    if (m_pDoc)
+    {
+        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::DimensionStyle);
+    }
 }
 
 /// @brief 获取当前激活的标注样式

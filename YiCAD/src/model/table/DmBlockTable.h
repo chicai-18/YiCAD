@@ -39,7 +39,7 @@ class DmDocument;
 /// @class DmBlockTable
 /// @brief 块表
 /// @description 用来维护块模板
-class DmBlockTable : public ITable
+class DmBlockTable : public IDmObjectTable
 {
     friend class BlockTableAddCmd;
     friend class BlockTableRemoveCmd;
@@ -47,13 +47,20 @@ class DmBlockTable : public ITable
 
 public:
     using iterator = FilterIterator<std::vector<DmBlock*>::iterator>;
+    using const_iterator = FilterIterator<std::vector<DmBlock*>::const_iterator>;
 
 public:
     DmBlockTable();
-    virtual ~DmBlockTable() = default;
+    virtual ~DmBlockTable();
 
     void setDocument(DmDocument* pDoc) override;
     void startModify(DmObject* e) override;
+    void setObjectErased(DmObject* obj, bool erased) override;
+    void onObjectModified(DmObject* obj) override;
+    void destroyObject(DmObject* obj) override;
+    DmObject* getActiveObject() const override;
+    void setActiveObjectDirect(DmObject* obj) override;
+    DmTableKind tableKind() const override { return DmTableKind::Block; }
 
     /// @brief 直接删除全部块与块内图元（不产生命令），并从文档注销它们的 id；当前块随之置空
     void clear_direct();
@@ -63,6 +70,8 @@ public:
     /// @brief 用于 range-based for 遍历
     iterator begin();
     iterator end();
+    const_iterator begin() const;
+    const_iterator end() const;
 
     void activate(const QString& name);
     void activate(DmBlock* block);

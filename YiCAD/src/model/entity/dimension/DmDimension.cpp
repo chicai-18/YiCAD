@@ -42,9 +42,79 @@
 #include "Math2d.h"
 #include "Debug.h"
 #include "IGiGeometry.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmDimension, DmEntity, 0);
 DIM_FUNCS_IMPLEMENT(DmDimensionData)
+
+namespace
+{
+using DmDimensionMemento = DmDataMemento<DmDimension::DmDimensionState, int>;
+
+template <typename T>
+T* resolveDimRef(DmDocument* doc, const DmObjectRef<T>& ref)
+{
+	return (ref.id.isValid() && doc)
+		? dynamic_cast<T*>(doc->findObject(ref.id))
+		: ref.fallback;
+}
+}  // namespace
+
+DmDimension::DmDimensionState DmDimension::captureDimensionState() const
+{
+	DmDimensionState state;
+	state.base = captureEntityBase();
+	state.data = data;
+	state.dimStyle = makeDmObjectRef(data.pDimStyle);
+	state.overrideRefs.textStyle = makeDmObjectRef(data.textStyle());
+	state.overrideRefs.dimLineType = makeDmObjectRef(data.dimLineType());
+	state.overrideRefs.boundLineType = makeDmObjectRef(data.boundLineType());
+	return state;
+}
+
+void DmDimension::swapDimensionState(DmDimensionState& state)
+{
+	DmObjectRef<DmDimensionStyle> currentDimStyle = makeDmObjectRef(data.pDimStyle);
+	DmDimStyleRefs currentOverrides;
+	currentOverrides.textStyle = makeDmObjectRef(data.textStyle());
+	currentOverrides.dimLineType = makeDmObjectRef(data.dimLineType());
+	currentOverrides.boundLineType = makeDmObjectRef(data.boundLineType());
+
+	swapEntityBase(state.base);
+	std::swap(data, state.data);
+	data.pDimStyle = resolveDimRef(m_pDocument, state.dimStyle);
+	data.setTextStyle(resolveDimRef(m_pDocument, state.overrideRefs.textStyle));
+	data.setDimLineType(resolveDimRef(m_pDocument, state.overrideRefs.dimLineType));
+	data.setBoundLineType(resolveDimRef(m_pDocument, state.overrideRefs.boundLineType));
+
+	state.dimStyle = std::move(currentDimStyle);
+	state.overrideRefs = std::move(currentOverrides);
+}
+
+std::unique_ptr<IDmMemento> DmDimension::captureMemento() const
+{
+	return std::make_unique<DmDimensionMemento>(captureDimensionState(), 0);
+}
+
+void DmDimension::swapMemento(IDmMemento& memento)
+{
+	auto* m = dynamic_cast<DmDimensionMemento*>(&memento);
+	assert(m != nullptr);
+	if (!m)
+	{
+		return;
+	}
+	swapDimensionState(m->base);
+	if (getDocument())
+	{
+		update();
+	}
+	else
+	{
+		calculateBorders();
+		bumpRevision();
+	}
+}
 
 /// @param definitionPoint Definition point.
 /// @param middleOfText Middle point of dimension text.

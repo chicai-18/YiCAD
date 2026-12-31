@@ -129,6 +129,12 @@ public:
     /// @brief 获得预览实体
     void getPreview(DmEntityContainer* previewContainer) const;
 
+    /// @brief 捕获文字样式纯内存备忘录（保留字体指针缓存）
+    std::unique_ptr<IDmMemento> captureMemento() const override;
+
+    /// @brief 与文字样式备忘录原位交换状态
+    void swapMemento(IDmMemento& memento) override;
+
     // persistent helper
     virtual void saveStream(OutputStream& wrt) const override;
     virtual void restoreStream(InputStream& rdr, const std::vector<PAIR>& revs) override;

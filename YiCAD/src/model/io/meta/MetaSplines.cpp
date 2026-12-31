@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
  * This file is free software: you can redistribute it and/or modify
@@ -110,7 +110,7 @@ void MetaSplinesContainer::restoreStream(InputStream& rdr)
         auto iSpline = new DmSpline();
         iSpline->setDocument(m_pDocument);
         iSpline->restoreStream(rdr, m_revs);
-        m_pDocument->getEntityTable()->add_direct(iSpline);
+        m_pDocument->modelSpace()->add_direct(iSpline);
     }
 }
 

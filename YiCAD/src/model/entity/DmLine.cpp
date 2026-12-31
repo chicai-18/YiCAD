@@ -32,9 +32,35 @@
 #include "DmRect.h"
 
 #include "Stream.h"
+#include "DmMemento.h"
 #include "IGiGeometry.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmLine, DmAtomicEntity, 0)
+
+namespace
+{
+using DmLineMemento = DmDataMemento<DmEntityBaseState, LineData>;
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmLine::captureMemento() const
+{
+    return std::make_unique<DmLineMemento>(captureEntityBase(), data);
+}
+
+void DmLine::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmLineMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapEntityBase(m->base);
+    std::swap(data, m->data);
+    calculateBorders();
+    bumpRevision();
+}
 
 DmLine::DmLine(DmEntity* parent, const LineData& d)
     : DmAtomicEntity(parent)

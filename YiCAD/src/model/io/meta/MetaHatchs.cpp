@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
  * This file is free software: you can redistribute it and/or modify
@@ -107,7 +107,7 @@ void MetaHatchsContainer::restoreStream(InputStream& rdr)
         iHatch->setDocument(m_pDocument);
         iHatch->restoreStream(rdr, m_revs);
         iHatch->update();
-        m_pDocument->getEntityTable()->add_direct(iHatch);
+        m_pDocument->modelSpace()->add_direct(iHatch);
     }
 }
 

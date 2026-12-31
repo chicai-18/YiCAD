@@ -28,8 +28,10 @@
 #include "DmCircle.h"
 #include "DmLine.h"
 #include "DmDocument.h"
+#include "DmMemento.h"
 #include "Information.h"
 #include "Math2d.h"
+#include <cassert>
 #include <cmath>
 #include  "Quadratic.h"
 #include "QuarticEquation.h"
@@ -52,6 +54,30 @@ using std::isnormal;
 #include "IGiGeometry.h"
 
 TYPESYSTEM_SOURCE(DmEllipse, DmAtomicEntity, 0)
+
+namespace
+{
+using DmEllipseMemento = DmDataMemento<DmEntityBaseState, EllipseData>;
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmEllipse::captureMemento() const
+{
+    return std::make_unique<DmEllipseMemento>(captureEntityBase(), data);
+}
+
+void DmEllipse::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmEllipseMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapEntityBase(m->base);
+    std::swap(data, m->data);
+    calculateBorders();
+    bumpRevision();
+}
 
 //functor to solve for distance, used by snapDistance
 class EllipseDistanceFunctor

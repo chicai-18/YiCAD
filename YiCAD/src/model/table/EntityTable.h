@@ -35,7 +35,7 @@ class DmBlock;
 class DmDocument;
 
 /// @brief 实体表
-class EntityTable : public ITable
+class EntityTable : public IDmObjectTable
 {
 public:
     using iterator = FilterIterator<std::vector<DmEntity*>::iterator>;
@@ -59,6 +59,10 @@ public:
     /// @brief 直接清空所有实体
     void clear_direct();
     void startModify(DmObject* e) override;
+    void setObjectErased(DmObject* obj, bool erased) override;
+    void onObjectModified(DmObject* obj) override;
+    void destroyObject(DmObject* obj) override;
+    DmTableKind tableKind() const override { return DmTableKind::Entity; }
     iterator begin();
     iterator end();
     const_iterator begin() const;
@@ -116,6 +120,7 @@ protected:
 private:
     SpacialSearchTree m_searchTree;                 ///< 空间搜索树
     const DmBlock* m_ownerBlock = nullptr;          ///< 所属的块定义；为空表示模型空间
+    std::size_t m_liveCount = 0;                    ///< 未删除实体计数（O(1) count()）
 };
 
 #endif //ENTITYTABLE_H

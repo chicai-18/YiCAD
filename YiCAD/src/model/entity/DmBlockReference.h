@@ -108,6 +108,12 @@ public:
     /// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
     void worldDraw(IGiWorldDraw& wd) const override;
 
+    /// @brief 捕获块参照纯内存备忘录（完整保留 rows/cols/spacing 与属性列表）
+    std::unique_ptr<IDmMemento> captureMemento() const override;
+
+    /// @brief 与块参照备忘录原位交换状态并按需展开子实体
+    void swapMemento(IDmMemento& memento) override;
+
     /// @brief 画笔与图层同其他实体；自身的线型比例不交给块的内容（与 AutoCAD 相同，RENDER_PLAN.md 第 4.5.1 节）
     void setAttributes(IGiSubEntityTraits& traits) const override;
 

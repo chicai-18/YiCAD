@@ -21,6 +21,7 @@
 #ifndef TABLEBASE_H
 #define TABLEBASE_H
 
+#include <cstdint>
 #include <vector>
 #include <iterator>
 #include <type_traits>
@@ -31,13 +32,23 @@
 
 class DmDocument;
 
-/// @brief 表接口基类
-class ITable
+/// @brief 纳入统一 Undo/Redo 引擎管理的对象表种类
+enum class DmTableKind : std::uint8_t
+{
+    Entity,
+    Layer,
+    LineType,
+    TextStyle,
+    DimensionStyle,
+    Block,
+};
+
+/// @brief 纳入统一 Undo/Redo 引擎管理的对象表抽象接口
+class IDmObjectTable
 {
 public:
-    ITable() : m_pDoc(nullptr)
-    {
-    }
+    IDmObjectTable() = default;
+    virtual ~IDmObjectTable() = default;
 
     virtual void setDocument(DmDocument* pDoc)
     {
@@ -49,11 +60,36 @@ public:
         return m_pDoc;
     }
 
-    virtual void startModify(DmObject* e) = 0;
+    /// @brief 过渡期兼容入口：声明即将修改对象（阶段 3 委托 DmUndoManager::recordModify）
+    virtual void startModify(DmObject* obj) = 0;
+
+    // ---- 供 Undo/Redo 引擎底层调用的原子表操作（均不产生新 Undo 记录）----
+
+    /// @brief 切换对象的逻辑删除标记，并同步表索引（如空间搜索树、m_liveCount）与变更跟踪器
+    virtual void setObjectErased(DmObject* obj, bool erased) = 0;
+
+    /// @brief 对象经事务提交或 swapMemento 变更后调用：执行 update()、同步空间树并登记变更跟踪器
+    virtual void onObjectModified(DmObject* obj) = 0;
+
+    /// @brief Undo 垃圾回收：永久释放不再被任何历史可达的已删除对象
+    /// @details 必须完成：登记 destroyEntity/destroyBlock -> 移出容器与映射 -> 注销 DmId -> delete obj
+    virtual void destroyObject(DmObject* obj) = 0;
+
+    /// @brief 获取符号表当前激活项（非符号表返回 nullptr）
+    virtual DmObject* getActiveObject() const { return nullptr; }
+
+    /// @brief 底层直接切换符号表当前激活项（不写 Undo 日志，同步登记变更）
+    virtual void setActiveObjectDirect(DmObject* obj) { (void)obj; }
+
+    /// @brief 返回本表所属对象种类，供依赖传播器收集变更摘要
+    virtual DmTableKind tableKind() const = 0;
 
 protected:
     DmDocument* m_pDoc = nullptr; ///< 关联的文档指针
 };
+
+/// @brief 过渡兼容别名（阶段 3 清理完毕后移除）
+using ITable = IDmObjectTable;
 
 /// @brief 元素是否已删除谓词
 template<typename T>

@@ -43,9 +43,34 @@
 #include "DmAttribute.h"
 #include "DmDimLinear.h"
 #include "DmEntityHelper.h"
+#include "DmMemento.h"
 #include "IGiGeometry.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmBlock, DmObject, 0)
+
+namespace
+{
+using DmBlockMemento = DmDataMemento<DmObjectBaseState, DmBlockData>;
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmBlock::captureMemento() const
+{
+    return std::make_unique<DmBlockMemento>(captureObjectBase(), data);
+}
+
+void DmBlock::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmBlockMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapObjectBase(m->base);
+    std::swap(data, m->data);
+    bumpRevision();
+}
 
 DmBlockData::DmBlockData(const QString& _name, const DmVector& _basePoint, bool _frozen, const QString& path, const QString& modify)
     : name(_name)
@@ -78,6 +103,7 @@ DmBlock::DmBlock(DmDocument* doc, const DmBlockData& d)
 
 DmBlock::~DmBlock()
 {
+    m_entityTable.clear_direct();
     // 变更跟踪器里可能记着本块（块内图元改过），释放之后不能再解引用
     if (getDocument())
     {
@@ -92,9 +118,22 @@ DM::EntityType DmBlock::getEntityType() const
 
 DmBlock* DmBlock::clone() const
 {
-    DmBlock* blk = new DmBlock(*this);
-    // 复制构造连同实体表的所属块一起复制了，改成新块自己
-    blk->m_entityTable.setOwnerBlock(blk);
+    auto* blk = new DmBlock(getDocument(), data);
+    blk->setFlags(getFlags());
+    blk->setOwnerTable(nullptr);
+    for (DmEntity* e : m_entityTable)
+    {
+        if (!e)
+        {
+            continue;
+        }
+        DmEntity* copy = e->clone();
+        copy->resetId();
+        if (!blk->m_entityTable.add_direct(copy))
+        {
+            delete copy;
+        }
+    }
     return blk;
 }
 

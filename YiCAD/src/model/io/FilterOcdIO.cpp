@@ -89,7 +89,7 @@ namespace
 /// 线型表不动：固定线型读入时已存在则跳过（MetaLineTypes）。按引用关系从上往下删，与 ~DmDocument 同序。
 void clearForImport(DmDocument& document)
 {
-    document.getEntityTable()->clear_direct();
+    document.modelSpace()->clear_direct();
     document.getDimStyleTable()->clear_direct();
     document.getBlockTable()->clear_direct();
     document.getTextStyleTable()->clear_direct();
@@ -485,7 +485,7 @@ void FilterOcdIO::saveEntities(Writer& writer)
         , texts, mtexts, attributeDefinitions, attributes, dimLinears, dimAligneds, dimAngulars, dimRadials, dimDiametrics, dimLeaders
         , customs;
     // 给实体分组保存
-    auto entTable = m_pDocument->getEntityTable();
+    auto entTable = m_pDocument->modelSpace();
     for (auto& e : *entTable)
     {
         auto entType = e->getEntityType();
@@ -574,7 +574,7 @@ void FilterOcdIO::saveEntities(Writer& writer)
 
     // save
     {
-        writer.Stream() << writer.ind() << "<Entities Count=\"" << m_pDocument->getEntityTable()->count() << "\">" << std::endl;
+        writer.Stream() << writer.ind() << "<Entities Count=\"" << m_pDocument->modelSpace()->count() << "\">" << std::endl;
 
         //lines
         m_spPersistLines->setEntities(lines);

@@ -174,7 +174,7 @@ bool UIBlockDelete::hasReferences(const QString& blockName) const
         return false;
     }
 
-    auto entTable = m_pDocument->getEntityTable();
+    auto entTable = m_pDocument->modelSpace();
     for (auto e : *entTable)
     {
         if (e && e->getEntityType() == DM::EntityBlockReference)

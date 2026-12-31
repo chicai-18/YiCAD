@@ -110,6 +110,7 @@ void MetaTextStylesContainer::restoreStream(InputStream& rdr)
 	{
 		// read all textStyles
 		auto iTextStyle = new DmTextStyle();
+		iTextStyle->setDocument(m_pDocument);
 		iTextStyle->restoreStream(rdr, m_revs);
 		m_pDocument->getTextStyleTable()->add_direct(iTextStyle);
 	}

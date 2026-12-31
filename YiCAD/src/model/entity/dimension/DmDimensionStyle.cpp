@@ -36,10 +36,73 @@
 #include "DmCircle.h"
 #include "DmDimensionStyleTable.h"
 #include "DmDocument.h"
+#include "DmMemento.h"
+#include <cassert>
 
 DIM_FUNCS_IMPLEMENT(DmDimensionStyleData)
 
 TYPESYSTEM_SOURCE(DmDimensionStyle, DmObject, 0)
+
+namespace
+{
+struct DmDimensionStyleMemento final : IDmMemento
+{
+	DmObjectBaseState base;
+	DmDimensionStyleData data;
+	DmDimStyleRefs refs;
+
+	DmDimensionStyleMemento(DmObjectBaseState b, DmDimensionStyleData d, DmDimStyleRefs r)
+		: base(std::move(b))
+		, data(std::move(d))
+		, refs(std::move(r))
+	{
+	}
+};
+
+DmDimStyleRefs captureDimStyleRefs(const DmDimensionStyleData& data)
+{
+	DmDimStyleRefs refs;
+	refs.textStyle = makeDmObjectRef(data.textStyle());
+	refs.dimLineType = makeDmObjectRef(data.dimLineType());
+	refs.boundLineType = makeDmObjectRef(data.boundLineType());
+	return refs;
+}
+
+template <typename T>
+T* resolveObjectRef(DmDocument* doc, const DmObjectRef<T>& ref)
+{
+	return (ref.id.isValid() && doc)
+		? dynamic_cast<T*>(doc->findObject(ref.id))
+		: ref.fallback;
+}
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmDimensionStyle::captureMemento() const
+{
+	return std::make_unique<DmDimensionStyleMemento>(
+		captureObjectBase(),
+		m_styleData,
+		captureDimStyleRefs(m_styleData));
+}
+
+void DmDimensionStyle::swapMemento(IDmMemento& memento)
+{
+	auto* m = dynamic_cast<DmDimensionStyleMemento*>(&memento);
+	assert(m != nullptr);
+	if (!m)
+	{
+		return;
+	}
+
+	DmDimStyleRefs currentRefs = captureDimStyleRefs(m_styleData);
+	swapObjectBase(m->base);
+	std::swap(m_styleData, m->data);
+	m_styleData.setTextStyle(resolveObjectRef(m_pDocument, m->refs.textStyle));
+	m_styleData.setDimLineType(resolveObjectRef(m_pDocument, m->refs.dimLineType));
+	m_styleData.setBoundLineType(resolveObjectRef(m_pDocument, m->refs.boundLineType));
+	m->refs = std::move(currentRefs);
+	bumpRevision();
+}
 
 DmDimensionStyleData::DmDimensionStyleData(const DmDimensionData* dimData)
 {

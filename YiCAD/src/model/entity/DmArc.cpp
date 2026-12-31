@@ -34,9 +34,35 @@
 #include "DmRect.h"
 
 #include "Stream.h"
+#include "DmMemento.h"
 #include "IGiGeometry.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmArc, DmAtomicEntity, 0)
+
+namespace
+{
+using DmArcMemento = DmDataMemento<DmEntityBaseState, ArcData>;
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmArc::captureMemento() const
+{
+    return std::make_unique<DmArcMemento>(captureEntityBase(), data);
+}
+
+void DmArc::swapMemento(IDmMemento& memento)
+{
+    auto* m = dynamic_cast<DmArcMemento*>(&memento);
+    assert(m != nullptr);
+    if (!m)
+    {
+        return;
+    }
+    swapEntityBase(m->base);
+    std::swap(data, m->data);
+    calculateBorders();
+    bumpRevision();
+}
 
 // Default constructor.
 DmArc::DmArc(DmEntity* parent, const ArcData& d)

@@ -27,9 +27,35 @@
 
 #include "GeometryMethods.h"
 #include "Math2d.h"
+#include "DmMemento.h"
 #include "IGiGeometry.h"
+#include <cassert>
 
 TYPESYSTEM_SOURCE(DmXline, DmAtomicEntity, 0)
+
+namespace
+{
+using DmXlineMemento = DmDataMemento<DmEntityBaseState, XLineData>;
+}  // namespace
+
+std::unique_ptr<IDmMemento> DmXline::captureMemento() const
+{
+	return std::make_unique<DmXlineMemento>(captureEntityBase(), data);
+}
+
+void DmXline::swapMemento(IDmMemento& memento)
+{
+	auto* m = dynamic_cast<DmXlineMemento*>(&memento);
+	assert(m != nullptr);
+	if (!m)
+	{
+		return;
+	}
+	swapEntityBase(m->base);
+	std::swap(data, m->data);
+	calculateBorders();
+	bumpRevision();
+}
 
 DmXline::DmXline(DmEntity* parent, const XLineData& d)
 	: DmAtomicEntity(parent)

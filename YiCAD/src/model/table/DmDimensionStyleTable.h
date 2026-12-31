@@ -34,7 +34,7 @@ class DmDocument;
 
 /// @brief 标注样式表
 /// @details 表中可能包含名字相同但 id 不同的样式，但相同名字的样式只能有一个是未删除的，这需要外部保证
-class DmDimensionStyleTable : public ITable
+class DmDimensionStyleTable : public IDmObjectTable
 {
 public:
     using iterator = FilterIterator<std::vector<DmDimensionStyle*>::iterator>;
@@ -44,6 +44,12 @@ public:
 
     void setDocument(DmDocument *pDoc) override;
     void startModify(DmObject* e) override;
+    void setObjectErased(DmObject* obj, bool erased) override;
+    void onObjectModified(DmObject* obj) override;
+    void destroyObject(DmObject* obj) override;
+    DmObject* getActiveObject() const override { return m_pActiveStyle; }
+    void setActiveObjectDirect(DmObject* obj) override;
+    DmTableKind tableKind() const override { return DmTableKind::DimensionStyle; }
 
     /// @brief 补上新文档自带而表里缺少的条目：标注箭头块与 "ISO-25" 标注样式
     /// @details 已有的同名条目不动；没有当前标注样式时以 "ISO-25" 为当前。"ISO-25" 取

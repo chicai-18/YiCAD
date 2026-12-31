@@ -531,7 +531,17 @@ void DmDocument::regenerate() {
     requestRedraw();
 }
 
-EntityTable *DmDocument::getEntityTable() {
+EntityTable* DmDocument::activeSpace()
+{
+    if (m_editingBlock)
+    {
+        return &m_editingBlock->getEntityTable();
+    }
+    return m_entityTable;
+}
+
+const EntityTable* DmDocument::activeSpace() const
+{
     if (m_editingBlock)
     {
         return &m_editingBlock->getEntityTable();
