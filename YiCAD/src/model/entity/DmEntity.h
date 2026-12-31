@@ -26,6 +26,8 @@
 #define DBENTITY_H
 
 #include <map>
+#include <memory>
+#include <vector>
 
 #include "DmObject.h"
 #include "DmPen.h"
@@ -221,6 +223,35 @@ public:
     // Implementations must drag the reference point(s) of all (sub-)entities that are very close to ref by offset.
     virtual void moveRef(const DmVector& /*ref*/, const DmVector& /*offset*/);
 
+    /// @brief 几何上是否支持打断/修剪（仅表达几何能力，不含锁定、可见等编辑态判断）
+    /// @return 支持打断或修剪返回 true；默认返回 false
+    virtual bool canSplit() const;
+
+    /// @brief 几何上是否支持单点打断（闭合曲线不支持单点打断）
+    /// @return 支持单点打断返回 true；默认返回 canSplit()
+    virtual bool canSplitAtPoint() const;
+
+    /// @brief 单点打断：在 cutCoord 处把实体切分为多段（通常为 2 段）
+    /// @param cutCoord 打断点坐标（须有效、不在起终点处且位于实体上）
+    /// @param outSegments 输出切分后的子实体列表；进入函数先清空，失败时保持为空
+    /// @return 成功返回 true
+    virtual bool splitAt(const DmVector& cutCoord,
+                         std::vector<std::unique_ptr<DmEntity>>& outSegments) const;
+
+    /// @brief 两点打断：在 firstCoord 与 secondCoord 处切分实体
+    /// @param firstCoord 第一打断点
+    /// @param secondCoord 第二打断点
+    /// @param outSegments 输出切分后的子实体列表；进入函数先清空，失败时保持为空
+    /// @return 成功返回 true
+    virtual bool splitBetween(const DmVector& firstCoord,
+                              const DmVector& secondCoord,
+                              std::vector<std::unique_ptr<DmEntity>>& outSegments) const;
+
+    /// @brief 从同类实体拷贝几何数据并更新包围盒/缓存（用于就地替换并保留实体 ID）
+    /// @param other 数据来源实体
+    /// @return 类型匹配且更新成功返回 true；默认返回 false
+    virtual bool copyGeometryFrom(const DmEntity& other);
+
     // 实体扩展属性集合(类似于AutoCAD的XData)
     QString getUserDefVar(const QString& key) const;
     std::vector<QString> getAllKeys() const;
@@ -250,6 +281,21 @@ protected:
     /// @brief 派生类改归自己引用的样式、块以及自己持有的子实体；默认什么也不做
     /// @details 由 transferTo 在改动所属文档之前调用，这时实体仍属于原来的文档
     virtual void transferReferences(DmDocumentTransfer& transfer);
+
+    /// @brief 校验单点打断公共前置条件（点有效、支持单点打断、不在端点处、在实体上）
+    /// @param cutCoord 待校验的打断点坐标
+    /// @return 满足全部条件返回 true
+    bool validateSplitAtPoint(const DmVector& cutCoord) const;
+
+    /// @brief 校验两点打断公共前置条件（两点有效、不重合、支持打断、均在实体上）
+    /// @param firstCoord 第一打断点
+    /// @param secondCoord 第二打断点
+    /// @return 满足全部条件返回 true
+    bool validateSplitBetweenPoints(const DmVector& firstCoord, const DmVector& secondCoord) const;
+
+    /// @brief 为打断产生的子实体复制未解析的画笔与图层（保留 ByLayer/ByBlock）并调用 update()
+    /// @param seg 待设置属性的子实体
+    void applySplitSegmentAttributes(DmEntity& seg) const;
 
     DmEntity*                       parent = nullptr;              ///< 该实体的父实体
     DmVector                        minV;                           ///< 实体的最小坐标

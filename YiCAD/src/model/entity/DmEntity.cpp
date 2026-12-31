@@ -614,6 +614,119 @@ void DmEntity::moveRef(const DmVector& /*ref*/, const DmVector& /*offset*/)
     return;
 }
 
+bool DmEntity::canSplit() const
+{
+    return false;
+}
+
+bool DmEntity::canSplitAtPoint() const
+{
+    return canSplit();
+}
+
+bool DmEntity::splitAt(const DmVector& /*cutCoord*/,
+                       std::vector<std::unique_ptr<DmEntity>>& outSegments) const
+{
+    outSegments.clear();
+    return false;
+}
+
+bool DmEntity::validateSplitAtPoint(const DmVector& cutCoord) const
+{
+    if (!cutCoord.valid || !canSplitAtPoint())
+    {
+        return false;
+    }
+    if (cutCoord.distanceTo(getStartpoint()) < DM_TOLERANCE ||
+        cutCoord.distanceTo(getEndpoint()) < DM_TOLERANCE)
+    {
+        return false;
+    }
+    return isPointOnEntity(cutCoord);
+}
+
+bool DmEntity::validateSplitBetweenPoints(const DmVector& firstCoord, const DmVector& secondCoord) const
+{
+    if (!firstCoord.valid || !secondCoord.valid)
+    {
+        return false;
+    }
+    if (firstCoord.distanceTo(secondCoord) < DM_TOLERANCE)
+    {
+        return false;
+    }
+    if (!canSplit())
+    {
+        return false;
+    }
+    return isPointOnEntity(firstCoord) && isPointOnEntity(secondCoord);
+}
+
+void DmEntity::applySplitSegmentAttributes(DmEntity& seg) const
+{
+    seg.setPen(getPen(false));
+    seg.setLayer(getLayer(false));
+    seg.update();
+}
+
+bool DmEntity::splitBetween(const DmVector& firstCoord,
+                            const DmVector& secondCoord,
+                            std::vector<std::unique_ptr<DmEntity>>& outSegments) const
+{
+    outSegments.clear();
+    if (!validateSplitBetweenPoints(firstCoord, secondCoord))
+    {
+        return false;
+    }
+
+    std::vector<std::unique_ptr<DmEntity>> firstPass;
+    if (splitAt(firstCoord, firstPass) && !firstPass.empty())
+    {
+        for (std::size_t i = 0; i < firstPass.size(); ++i)
+        {
+            if (!firstPass[i])
+            {
+                continue;
+            }
+            std::vector<std::unique_ptr<DmEntity>> secondPass;
+            if (firstPass[i]->splitAt(secondCoord, secondPass) && !secondPass.empty())
+            {
+                for (std::size_t j = 0; j < firstPass.size(); ++j)
+                {
+                    if (j != i && firstPass[j])
+                    {
+                        outSegments.push_back(std::move(firstPass[j]));
+                    }
+                }
+                for (auto& seg : secondPass)
+                {
+                    if (seg)
+                    {
+                        outSegments.push_back(std::move(seg));
+                    }
+                }
+                return !outSegments.empty();
+            }
+        }
+        for (auto& seg : firstPass)
+        {
+            if (seg)
+            {
+                outSegments.push_back(std::move(seg));
+            }
+        }
+        return !outSegments.empty();
+    }
+
+    // 首次单点打断失败（如 firstCoord 恰在开曲线端点上，单交点修剪必走此路），回退到 secondCoord
+    return splitAt(secondCoord, outSegments);
+}
+
+bool DmEntity::copyGeometryFrom(const DmEntity& /*other*/)
+{
+    return false;
+}
+
 DmVector DmEntity::getNearestRef(const DmVector& coord, double* dist) const
 {
     DmVectorSolutions const&& s = getRefPoints();

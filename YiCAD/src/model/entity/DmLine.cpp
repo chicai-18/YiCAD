@@ -481,3 +481,37 @@ void DmLine::worldDraw(IGiWorldDraw& wd) const
     const DmVector points[2] = { data.getStartPoint(), data.getEndPoint() };
     wd.geometry().polyline(points, {}, {}, GiPolylineFlags::None);
 }
+
+bool DmLine::canSplit() const
+{
+    return true;
+}
+
+bool DmLine::splitAt(const DmVector& cutCoord,
+                     std::vector<std::unique_ptr<DmEntity>>& outSegments) const
+{
+    outSegments.clear();
+    if (!validateSplitAtPoint(cutCoord))
+    {
+        return false;
+    }
+
+    auto seg1 = std::make_unique<DmLine>(nullptr, LineData(getStartpoint(), cutCoord));
+    auto seg2 = std::make_unique<DmLine>(nullptr, LineData(cutCoord, getEndpoint()));
+    applySplitSegmentAttributes(*seg1);
+    applySplitSegmentAttributes(*seg2);
+    outSegments.push_back(std::move(seg1));
+    outSegments.push_back(std::move(seg2));
+    return true;
+}
+
+bool DmLine::copyGeometryFrom(const DmEntity& other)
+{
+    if (other.getEntityType() != DM::EntityLine)
+    {
+        return false;
+    }
+    setData(static_cast<const DmLine&>(other).getData());
+    update();
+    return true;
+}

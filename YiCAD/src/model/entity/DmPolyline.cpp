@@ -1014,3 +1014,187 @@ void DmPolyline::worldDraw(IGiWorldDraw& wd) const
     }
     wd.geometry().polyline(points, bulges, widths, isClosed() ? GiPolylineFlags::Closed : GiPolylineFlags::None);
 }
+
+bool DmPolyline::canSplit() const
+{
+    return true;
+}
+
+bool DmPolyline::splitAt(const DmVector& cutCoord,
+                         std::vector<std::unique_ptr<DmEntity>>& outSegments) const
+{
+    outSegments.clear();
+    if (!isValid() || !validateSplitAtPoint(cutCoord))
+    {
+        return false;
+    }
+
+    int closestIdx = -1;
+    double minDistSquare = DM_MAXDOUBLE;
+    const int vertexCount = getVertexCount();
+    for (int i = 0; i < vertexCount; ++i)
+    {
+        const DmVector v = getVertexAt(i);
+        const double square = v.squaredTo(cutCoord);
+        if (square < minDistSquare)
+        {
+            closestIdx = i;
+            minDistSquare = square;
+        }
+    }
+
+    const std::vector<DmVector> vertices = data.getVertexs();
+    const std::vector<double> bulges = data.getBulges();
+    std::vector<double> weights = data.getLineWeights();
+    if (weights.size() < bulges.size() * 2)
+    {
+        weights.resize(bulges.size() * 2, 0.0);
+    }
+
+    // 打断点落在非端点顶点上
+    if (minDistSquare < DM_TOLERANCE2)
+    {
+        if (closestIdx <= 0 || closestIdx >= vertexCount ||
+            (!isClosed() && closestIdx >= vertexCount - 1))
+        {
+            return false;
+        }
+
+        std::vector<DmVector> vertices1(vertices.begin(), vertices.begin() + closestIdx + 1);
+        std::vector<DmVector> vertices2(vertices.begin() + closestIdx, vertices.end());
+        std::vector<double> bulges1(bulges.begin(), bulges.begin() + closestIdx);
+        std::vector<double> bulges2(bulges.begin() + closestIdx, bulges.end());
+        std::vector<double> weights1(weights.begin(), weights.begin() + static_cast<std::ptrdiff_t>(bulges1.size() * 2));
+        std::vector<double> weights2(weights.begin() + static_cast<std::ptrdiff_t>(bulges1.size() * 2), weights.end());
+        if (isClosed())
+        {
+            vertices2.emplace_back(vertices.front());
+        }
+
+        auto seg1 = std::make_unique<DmPolyline>(nullptr, PolylineData(vertices1, bulges1, weights1, false));
+        auto seg2 = std::make_unique<DmPolyline>(nullptr, PolylineData(vertices2, bulges2, weights2, false));
+        applySplitSegmentAttributes(*seg1);
+        applySplitSegmentAttributes(*seg2);
+        outSegments.push_back(std::move(seg1));
+        outSegments.push_back(std::move(seg2));
+        return true;
+    }
+
+    // 打断点在某一段内部
+    const int segCount = getSegmentCount();
+    double bulge = 0.0;
+    double radius = 0.0;
+    double startAngle = 0.0;
+    double endAngle = 0.0;
+    DmVector pt1;
+    DmVector pt2;
+    DmVector center;
+    DmVector normal;
+    std::unique_ptr<DmEntity> segment;
+    int cutSegmentIdx = -1;
+    for (int i = 0; i < segCount; ++i)
+    {
+        getSegmentInfoAt(i, bulge, pt1, pt2);
+        if (bulge == 0.0)
+        {
+            DmLine line(pt1, pt2);
+            if (line.isPointOnEntity(cutCoord, DM_TOLERANCE))
+            {
+                segment.reset(line.clone());
+                cutSegmentIdx = i;
+                break;
+            }
+        }
+        else
+        {
+            GeometryMethods::getArcInfo(pt1, pt2, bulge, center, radius, startAngle, endAngle, normal);
+            DmArc arc(nullptr, ArcData(center, normal, radius, startAngle, endAngle));
+            if (arc.isPointOnEntity(cutCoord, DM_TOLERANCE))
+            {
+                segment.reset(arc.clone());
+                cutSegmentIdx = i;
+                break;
+            }
+        }
+    }
+
+    if (!segment || cutSegmentIdx < 0 || cutSegmentIdx >= static_cast<int>(bulges.size()))
+    {
+        return false;
+    }
+
+    // 直接从 weights 读取线宽，避免 getSegmentInfoAt 在闭合末段提前返回漏写线宽
+    const double startWeight = weights[static_cast<std::size_t>(cutSegmentIdx) * 2];
+    const double endWeight = weights[static_cast<std::size_t>(cutSegmentIdx) * 2 + 1];
+
+    double cutBulge1 = 0.0;
+    double cutBulge2 = 0.0;
+    double cutWeight = startWeight;
+    if (segment->getEntityType() == DM::EntityArc)
+    {
+        DmArc* arc = static_cast<DmArc*>(segment.get());
+        double cutAngle = arc->getCenter().angleTo(cutCoord);
+        if (arc->isClockwise())
+        {
+            cutAngle = Math2d::correctAngle(M_PI - cutAngle);
+        }
+        const double angleToStart = Math2d::correctAngle(cutAngle - arc->getStartAngle());
+        const double angleToEnd = Math2d::correctAngle(arc->getEndAngle() - cutAngle);
+        cutBulge1 = std::tan(angleToStart / 4.0);
+        cutBulge2 = std::tan(angleToEnd / 4.0);
+        if (arc->isClockwise())
+        {
+            cutBulge1 = -cutBulge1;
+            cutBulge2 = -cutBulge2;
+        }
+        const double angleLen = arc->getAngleLength();
+        const double factor = (angleLen > DM_TOLERANCE) ? (angleToStart / angleLen) : 0.0;
+        cutWeight = startWeight + factor * (endWeight - startWeight);
+    }
+    else
+    {
+        DmLine* line = static_cast<DmLine*>(segment.get());
+        const double len = line->getLength();
+        const double factor = (len > DM_TOLERANCE) ? (line->getStartpoint().distanceTo(cutCoord) / len) : 0.0;
+        cutWeight = startWeight + factor * (endWeight - startWeight);
+    }
+
+    const int nextVertexIdx = cutSegmentIdx + 1;
+    std::vector<DmVector> vertices1(vertices.begin(), vertices.begin() + nextVertexIdx);
+    vertices1.emplace_back(cutCoord);
+    std::vector<double> bulges1(bulges.begin(), bulges.begin() + cutSegmentIdx);
+    bulges1.emplace_back(cutBulge1);
+    std::vector<double> weights1(weights.begin(), weights.begin() + static_cast<std::ptrdiff_t>(cutSegmentIdx * 2));
+    weights1.emplace_back(startWeight);
+    weights1.emplace_back(cutWeight);
+
+    std::vector<DmVector> vertices2(vertices.begin() + nextVertexIdx, vertices.end());
+    vertices2.insert(vertices2.begin(), cutCoord);
+    if (isClosed())
+    {
+        vertices2.emplace_back(vertices.front());
+    }
+    std::vector<double> bulges2(bulges.begin() + nextVertexIdx, bulges.end());
+    bulges2.insert(bulges2.begin(), cutBulge2);
+    std::vector<double> weights2(weights.begin() + static_cast<std::ptrdiff_t>(nextVertexIdx * 2), weights.end());
+    weights2.insert(weights2.begin(), { cutWeight, endWeight });
+
+    auto seg1 = std::make_unique<DmPolyline>(nullptr, PolylineData(vertices1, bulges1, weights1, false));
+    auto seg2 = std::make_unique<DmPolyline>(nullptr, PolylineData(vertices2, bulges2, weights2, false));
+    applySplitSegmentAttributes(*seg1);
+    applySplitSegmentAttributes(*seg2);
+    outSegments.push_back(std::move(seg1));
+    outSegments.push_back(std::move(seg2));
+    return true;
+}
+
+bool DmPolyline::copyGeometryFrom(const DmEntity& other)
+{
+    if (other.getEntityType() != DM::EntityPolyline)
+    {
+        return false;
+    }
+    setData(static_cast<const DmPolyline&>(other).getData());
+    update();
+    return true;
+}

@@ -1004,10 +1004,10 @@ std::vector<std::shared_ptr<DmLine>> DmSpline::getLinesOfSplineDegree1(const DmS
     return lines;
 }
 
-bool DmSpline::cutForSpline(const DmVector& cutCoord, DmSpline* spline, DmEntity*& cut1, DmEntity*& cut2)
+bool DmSpline::cutForSpline(const DmVector& cutCoord, const DmSpline* spline, DmEntity*& cut1, DmEntity*& cut2)
 {
     // 闭合样条不支持单点分割
-    if(spline->isClosed())
+    if (!spline || spline->isClosed())
         return false;
 
     // 求出离分割点最近的点，并得到相应的t
@@ -2963,5 +2963,88 @@ void DmSpline::restoreStream(InputStream& reader)
     data.setKnots(vecKnots);
 
     update();
+}
+
+bool DmSpline::canSplit() const
+{
+    return true;
+}
+
+bool DmSpline::canSplitAtPoint() const
+{
+    return !isClosed();
+}
+
+bool DmSpline::splitAt(const DmVector& cutCoord,
+                       std::vector<std::unique_ptr<DmEntity>>& outSegments) const
+{
+    outSegments.clear();
+    if (!isValid() || !validateSplitAtPoint(cutCoord))
+    {
+        return false;
+    }
+
+    DmEntity* raw1 = nullptr;
+    DmEntity* raw2 = nullptr;
+    const bool ok = cutForSpline(cutCoord, this, raw1, raw2);
+    std::unique_ptr<DmEntity> seg1(raw1);
+    std::unique_ptr<DmEntity> seg2(raw2);
+    if (!ok || (!seg1 && !seg2))
+    {
+        return false;
+    }
+    if (seg1)
+    {
+        applySplitSegmentAttributes(*seg1);
+        outSegments.push_back(std::move(seg1));
+    }
+    if (seg2)
+    {
+        applySplitSegmentAttributes(*seg2);
+        outSegments.push_back(std::move(seg2));
+    }
+    return !outSegments.empty();
+}
+
+bool DmSpline::splitBetween(const DmVector& firstCoord,
+                            const DmVector& secondCoord,
+                            std::vector<std::unique_ptr<DmEntity>>& outSegments) const
+{
+    if (!isClosed())
+    {
+        return DmEntity::splitBetween(firstCoord, secondCoord, outSegments);
+    }
+
+    outSegments.clear();
+    if (!isValid() || !validateSplitBetweenPoints(firstCoord, secondCoord))
+    {
+        return false;
+    }
+
+    DmEntity* raw1 = nullptr;
+    DmEntity* raw2 = nullptr;
+    const bool ok = cutForSpline2P_Closed(this, firstCoord, secondCoord, raw1, raw2);
+    std::unique_ptr<DmEntity> seg1(raw1);
+    std::unique_ptr<DmEntity> seg2(raw2);
+    if (!ok || !seg1 || !seg2)
+    {
+        return false;
+    }
+    applySplitSegmentAttributes(*seg1);
+    applySplitSegmentAttributes(*seg2);
+    outSegments.push_back(std::move(seg1));
+    outSegments.push_back(std::move(seg2));
+    return true;
+}
+
+bool DmSpline::copyGeometryFrom(const DmEntity& other)
+{
+    if (other.getEntityType() != DM::EntitySpline)
+    {
+        return false;
+    }
+    setData(static_cast<const DmSpline&>(other).getData());
+    update();
+    return true;
 }
 

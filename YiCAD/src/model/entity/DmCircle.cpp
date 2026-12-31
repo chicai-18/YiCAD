@@ -62,6 +62,11 @@ const CircleData& DmCircle::getData() const
     return data;
 }
 
+void DmCircle::setData(const CircleData& d)
+{
+    data = d;
+}
+
 void DmCircle::calculateBorders()
 {
     DmVector r(data.getRadius(), data.getRadius());
@@ -728,4 +733,50 @@ void DmCircle::restoreStream(InputStream& rdr)
 void DmCircle::worldDraw(IGiWorldDraw& wd) const
 {
     wd.geometry().circle(getCenter(), getRadius());
+}
+
+bool DmCircle::canSplit() const
+{
+    return true;
+}
+
+bool DmCircle::canSplitAtPoint() const
+{
+    return false;
+}
+
+bool DmCircle::splitBetween(const DmVector& firstCoord,
+                            const DmVector& secondCoord,
+                            std::vector<std::unique_ptr<DmEntity>>& outSegments) const
+{
+    outSegments.clear();
+    if (!validateSplitBetweenPoints(firstCoord, secondCoord))
+    {
+        return false;
+    }
+
+    const double a1 = getCenter().angleTo(firstCoord);
+    const double a2 = getCenter().angleTo(secondCoord);
+    auto seg1 = std::make_unique<DmArc>(
+        nullptr, ArcData(getCenter(), DmVector(0.0, 0.0, 1.0), getRadius(), a1, a2));
+    auto seg2 = std::make_unique<DmArc>(
+        nullptr, ArcData(getCenter(), DmVector(0.0, 0.0, 1.0), getRadius(), a2, a1));
+    applySplitSegmentAttributes(*seg1);
+    applySplitSegmentAttributes(*seg2);
+    outSegments.push_back(std::move(seg1));
+    outSegments.push_back(std::move(seg2));
+    return true;
+}
+
+bool DmCircle::copyGeometryFrom(const DmEntity& other)
+{
+    if (other.getEntityType() != DM::EntityCircle)
+    {
+        return false;
+    }
+    setData(static_cast<const DmCircle&>(other).getData());
+    // DmCircle 未覆写 update()，须显式重算包围盒
+    calculateBorders();
+    update();
+    return true;
 }

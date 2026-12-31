@@ -1747,3 +1747,84 @@ void DmEllipse::worldDraw(IGiWorldDraw& wd) const
     }
     wd.geometry().ellipseArc(getCenter(), getMajorP(), getRatio(), start, end);
 }
+
+bool DmEllipse::canSplit() const
+{
+    return true;
+}
+
+bool DmEllipse::canSplitAtPoint() const
+{
+    return !isClosed();
+}
+
+bool DmEllipse::splitAt(const DmVector& cutCoord,
+                        std::vector<std::unique_ptr<DmEntity>>& outSegments) const
+{
+    outSegments.clear();
+    if (!validateSplitAtPoint(cutCoord))
+    {
+        return false;
+    }
+
+    const double cutAngle = getCenter().angleTo(cutCoord);
+    const double cutParam = getParam(cutAngle);
+    auto seg1 = std::make_unique<DmEllipse>(
+        nullptr,
+        EllipseData(getCenter(), getMajorP(), getNormal(), getRatio(), false, getStartParam(), cutParam));
+    auto seg2 = std::make_unique<DmEllipse>(
+        nullptr,
+        EllipseData(getCenter(), getMajorP(), getNormal(), getRatio(), false, cutParam, getEndParam()));
+    seg1->calculateBorders();
+    seg2->calculateBorders();
+    applySplitSegmentAttributes(*seg1);
+    applySplitSegmentAttributes(*seg2);
+    outSegments.push_back(std::move(seg1));
+    outSegments.push_back(std::move(seg2));
+    return true;
+}
+
+bool DmEllipse::splitBetween(const DmVector& firstCoord,
+                             const DmVector& secondCoord,
+                             std::vector<std::unique_ptr<DmEntity>>& outSegments) const
+{
+    if (!isClosed())
+    {
+        return DmEntity::splitBetween(firstCoord, secondCoord, outSegments);
+    }
+
+    outSegments.clear();
+    if (!validateSplitBetweenPoints(firstCoord, secondCoord))
+    {
+        return false;
+    }
+
+    const double param1 = getParam(getCenter().angleTo(firstCoord));
+    const double param2 = getParam(getCenter().angleTo(secondCoord));
+    auto seg1 = std::make_unique<DmEllipse>(
+        nullptr,
+        EllipseData(getCenter(), getMajorP(), getNormal(), getRatio(), false, param1, param2));
+    auto seg2 = std::make_unique<DmEllipse>(
+        nullptr,
+        EllipseData(getCenter(), getMajorP(), getNormal(), getRatio(), false, param2, param1));
+    seg1->calculateBorders();
+    seg2->calculateBorders();
+    applySplitSegmentAttributes(*seg1);
+    applySplitSegmentAttributes(*seg2);
+    outSegments.push_back(std::move(seg1));
+    outSegments.push_back(std::move(seg2));
+    return true;
+}
+
+bool DmEllipse::copyGeometryFrom(const DmEntity& other)
+{
+    if (other.getEntityType() != DM::EntityEllipse)
+    {
+        return false;
+    }
+    setData(static_cast<const DmEllipse&>(other).getData());
+    // DmEllipse 未覆写 update()，须显式重算包围盒
+    calculateBorders();
+    update();
+    return true;
+}

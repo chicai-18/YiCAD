@@ -53,6 +53,10 @@ public:
     /// @return 圆数据的常量引用
     const CircleData& getData() const;
 
+    /// @brief 设置圆的定义数据
+    /// @param d 新的圆数据
+    void setData(const CircleData& d);
+
     DmVectorSolutions getRefPoints() const override;
 
     double getDirection1() const override;
@@ -94,6 +98,12 @@ public:
     void scale(const DmVector& center, const DmVector& factor) override;
     void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
     void moveRef(const DmVector& ref, const DmVector& offset) override;
+    bool canSplit() const override;
+    bool canSplitAtPoint() const override;
+    bool splitBetween(const DmVector& firstCoord,
+                      const DmVector& secondCoord,
+                      std::vector<std::unique_ptr<DmEntity>>& outSegments) const override;
+    bool copyGeometryFrom(const DmEntity& other) override;
 
     /// @brief 计算获得圆的离散化点
     /// @param center 圆心

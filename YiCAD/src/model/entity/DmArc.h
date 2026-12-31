@@ -126,6 +126,10 @@ public:
     void scale(const DmVector& center, const DmVector& factor) override;
     void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
     void moveRef(const DmVector& ref, const DmVector& offset) override;
+    bool canSplit() const override;
+    bool splitAt(const DmVector& cutCoord,
+                 std::vector<std::unique_ptr<DmEntity>>& outSegments) const override;
+    bool copyGeometryFrom(const DmEntity& other) override;
 
     /// @brief 计算获得圆弧的离散化点（TODO 待废弃）
     std::vector<double> calculateVertexs(const DmVector& center, const double radius);

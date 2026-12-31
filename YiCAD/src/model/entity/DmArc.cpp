@@ -993,3 +993,53 @@ void DmArc::worldDraw(IGiWorldDraw& wd) const
     }
     wd.geometry().arc(getCenter(), getRadius(), start, sweep);
 }
+
+bool DmArc::canSplit() const
+{
+    return true;
+}
+
+bool DmArc::splitAt(const DmVector& cutCoord,
+                    std::vector<std::unique_ptr<DmEntity>>& outSegments) const
+{
+    outSegments.clear();
+    if (!validateSplitAtPoint(cutCoord))
+    {
+        return false;
+    }
+
+    const bool clockwise = isClockwise();
+    const double startAngle = getStartAngleNormal();
+    const double endAngle = getEndAngleNormal();
+    const double cutAngle = getCenter().angleTo(cutCoord);
+
+    auto seg1 = std::make_unique<DmArc>(
+        nullptr, ArcData(getCenter(), DmVector(0.0, 0.0, 1.0), getRadius(), startAngle, cutAngle));
+    auto seg2 = std::make_unique<DmArc>(
+        nullptr, ArcData(getCenter(), DmVector(0.0, 0.0, 1.0), getRadius(), cutAngle, endAngle));
+    if (clockwise)
+    {
+        seg1->setClockwise(true);
+        seg2->setClockwise(true);
+        seg1->calculateBorders();
+        seg2->calculateBorders();
+    }
+    applySplitSegmentAttributes(*seg1);
+    applySplitSegmentAttributes(*seg2);
+    outSegments.push_back(std::move(seg1));
+    outSegments.push_back(std::move(seg2));
+    return true;
+}
+
+bool DmArc::copyGeometryFrom(const DmEntity& other)
+{
+    if (other.getEntityType() != DM::EntityArc)
+    {
+        return false;
+    }
+    setData(static_cast<const DmArc&>(other).getData());
+    // DmArc 未覆写 update()，须显式重算包围盒
+    calculateBorders();
+    update();
+    return true;
+}

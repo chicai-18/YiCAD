@@ -150,6 +150,14 @@ public:
 	void scale(const DmVector& center, const DmVector& factor) override;
 	void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
 	void moveRef(const DmVector& ref, const DmVector& offset) override;
+	bool canSplit() const override;
+	bool canSplitAtPoint() const override;
+	bool splitAt(const DmVector& cutCoord,
+	             std::vector<std::unique_ptr<DmEntity>>& outSegments) const override;
+	bool splitBetween(const DmVector& firstCoord,
+	                  const DmVector& secondCoord,
+	                  std::vector<std::unique_ptr<DmEntity>>& outSegments) const override;
+	bool copyGeometryFrom(const DmEntity& other) override;
 	void calculateBorders() override;
 
 	std::list<DmEntity*> getSubEntities() const override;
@@ -217,7 +225,7 @@ public:
     /// @brief 获得1阶样条构成的直线
     static std::vector<std::shared_ptr<DmLine>> getLinesOfSplineDegree1(const DmSpline* bspline);
     /// @brief 对样条线单点打断
-    static bool cutForSpline(const DmVector& cutCoord, DmSpline* spline, DmEntity*& cut1, DmEntity*& cut2);
+    static bool cutForSpline(const DmVector& cutCoord, const DmSpline* spline, DmEntity*& cut1, DmEntity*& cut2);
     /// @brief 通过t打断样条
     static bool cutForSpline(DmSpline* spline, double t, DmEntity*& cut1, DmEntity*& cut2);
     /// @brief 对样条线2点打断

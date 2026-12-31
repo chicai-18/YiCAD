@@ -3,7 +3,7 @@
 本文档给出把 `YiCAD/src/model/edit/Modification.{h,cpp}` 彻底拆解并删除 `YiCAD/src/model/edit/` 目录的分步执行方案。它承接分层重组方案（`LAYER_RESTRUCTURE_PLAN.md`）、选择集方案（`SELECTION_SET_PLAN.md`，已把 `Selection` 移出 `model/edit/` 并去掉 `Modification` 对选中状态的读写）与高亮集方案（`HIGHLIGHT_SET_PLAN.md`），消除 Model 层最后一份遗留的“编辑大杂烩”。
 
 > 本方案于 2026-12-31 提出，文中的行号与现状统计基于提交 `1db5714` 实测。
-> 状态：第 0 步设计已定（2026-12-31），第 1 至 6 步待分会话按序实施。
+> 状态：第 0、1 步已完成（2026-12-31），第 2 至 6 步待分会话按序实施。
 >
 > **给后续执行会话的约定**：每个执行会话看不到前序对话记录，**本文件是唯一权威上下文**。每次会话默认只实施用户指定的阶段（未指定时取第 8 节中下一个未完成阶段），严格遵守第 3 节接口契约与第 6 节已定决策（D1–D8），不得擅自把纯几何原语挪进扩展、不得跳过测试或跳过验证。每步完成后独立提交，并回填第 8 节对应小节（完成日期、基线与提交号、执行时定下的细节、改动清单、测试与验证结果），供下一个会话接力。
 
@@ -491,7 +491,35 @@ cmake --install build/Release --config Release
 每完成一步，执行会话必须把对应小节替换为真实记录（保留以下字段：完成日期、基线与提交号、方案未写/执行时定的细节、改动文件表、测试情况、验证结果）。
 
 ### 8.1 第 1 步：Model 实体多态原语
-- 状态：待实施
+
+- 完成日期：2026-12-31
+- 基线与提交号：基线 `8348baa`，本提交
+- 方案未写、执行时定下的细节：
+  1. 在 `DmEntity` 的 `protected:` 区段提取 3 个公共辅助函数（`validateSplitAtPoint`、`validateSplitBetweenPoints`、`applySplitSegmentAttributes`），统一 6 个曲线子类的前置守卫与未解析属性继承（`getPen(false)`、`getLayer(false)` 与 `update()`）。
+  2. `DmArc`、`DmCircle`、`DmEllipse` 未覆写 `update()`（基类 `DmEntity::update()` 仅递增修订号，不重算包围盒），因此在它们的 `copyGeometryFrom()` 及新建子段时显式调用了 `calculateBorders()`，保证包围盒同步更新。
+  3. 为 `DmCircle` 补充 `setData(const CircleData& d)`，与其他 5 个曲线实体接口保持一致。
+  4. `DmPolyline::splitAt()` 直接从 `weights` 读取目标段线宽，规避 `DmPolyline::getSegmentInfoAt()` 在闭合末段提前返回漏写 `startWeight`/`endWeight` 的既有问题，并补上 `weights` 长度不足补零与弧长/线长除零保护。
+  5. `DmSpline::cutForSpline()` 第二参数改为 `const DmSpline*` 并补空指针防护；`splitAt()` / `splitBetween()` 立即以 `std::unique_ptr<DmEntity>` 接管返回值，防止中途失败泄漏。
+  6. 单元测试意外发现既有缺陷：`DmPolyline::getLength()` 在圆弧段跨越 0°（如 `3π/2 → 0`）时误用 `fabs(endAngle - startAngle)`，将 1/4 圆弧长计算为 3/4 圆弧长；本步未超范围修改 `getLength()`，测试中改用精确凸度（`±tan(π/8)`）与基于子段 `DmArc::getLength()` 的真实弧长校验。
+- 改动文件表：
+
+| 位置 | 改法 |
+|------|------|
+| `YiCAD/src/model/entity/DmEntity.{h,cpp}` | 补充 `<memory>`/`<vector>`；新增 5 个虚方法（`canSplit`、`canSplitAtPoint`、`splitAt`、`splitBetween`、`copyGeometryFrom`）与 3 个受保护辅助函数；实现带端点回退的 `DmEntity::splitBetween` |
+| `YiCAD/src/model/entity/DmLine.{h,cpp}` | 覆写 `canSplit`、`splitAt`、`copyGeometryFrom` |
+| `YiCAD/src/model/entity/DmArc.{h,cpp}` | 覆写 `canSplit`、`splitAt`（保留顺时针属性并重算包围盒）、`copyGeometryFrom`（显式 `calculateBorders()`） |
+| `YiCAD/src/model/entity/DmCircle.{h,cpp}` | 新增 `setData`；覆写 `canSplit`、`canSplitAtPoint`（`false`）、`splitBetween`（输出两段 `DmArc`，顺序为 `a1→a2`、`a2→a1`）、`copyGeometryFrom`（显式 `calculateBorders()`） |
+| `YiCAD/src/model/entity/DmEllipse.{h,cpp}` | 覆写 `canSplit`、`canSplitAtPoint`（`!isClosed()`）、`splitAt`、`splitBetween`（闭合直接拆两段，开曲线委派基类）、`copyGeometryFrom`（显式 `calculateBorders()`） |
+| `YiCAD/src/model/entity/DmPolyline.{h,cpp}` | 覆写 `canSplit`、`splitAt`（迁入 `cutForPolyline` 逻辑，加固闭合末段线宽读取与除零/越界保护）、`copyGeometryFrom` |
+| `YiCAD/src/model/entity/DmSpline.{h,cpp}` | `cutForSpline` 第二参数改为 `const DmSpline*` 并判空；覆写 `canSplit`、`canSplitAtPoint`（`!isClosed()`）、`splitAt`、`splitBetween`（闭合调用 `cutForSpline2P_Closed`，开曲线委派基类）、`copyGeometryFrom` |
+| `tests/geometry/test_geometry_curve_split.cpp` | 新增 10 个用例，覆盖能力查询、6 种曲线单点/两点打断、端点回退、顺/逆时针圆弧、多段线顶点/直线/圆弧/闭合末段与线宽插值、闭合曲线输出顺序、`ByLayer` 继承与空父指针、失败清空输出列表及 `copyGeometryFrom` |
+| `tests/geometry/CMakeLists.txt` | 登记 `test_geometry_curve_split.cpp` |
+
+- 测试情况：`test_geometry` 共 60 例全部通过（含新增 `CurveSplitTest` 10 例，另有 1 个原有 `DISABLED_` 用例）。
+- 验证结果：
+  - `python tools/check_layering.py`：通过（头文件无重名；`application/view/` 以外不包含 `application/view/`）。
+  - `cmake --build --preset Release`：全量构建通过，无新增警告（本次改动未涉及 `Modification.{h,cpp}`、`extensions/` 或 `EditTool`）。
+  - `ctest --test-dir build/Release -C Release --output-on-failure`：其余 7 个测试集（`test_math`、`test_graphics`、`test_persistence`、`test_interaction`、`test_render`、`test_render_vulkan`、`shader_toolchain`）均通过；`test_geometry` 在修正 `DmPolyline::getLength()` 跨 0° 测试断言后重跑通过（60/60）。
 
 ### 8.2 第 2 步：Model 纯裁剪算法与剪贴板接口
 - 状态：待实施
