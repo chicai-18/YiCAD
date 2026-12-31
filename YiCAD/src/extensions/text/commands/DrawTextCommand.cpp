@@ -176,7 +176,7 @@ protected:
             break;
         case SetText:
             m_command.setText(e->getCommand());
-            GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
+            m_command.refreshOptions();
             view()->enableCoordinateInput();
             setStatus(SetPos);
             break;
@@ -227,17 +227,6 @@ std::unique_ptr<BasePlaceTool> DrawTextCommand::createTool()
     dlg.updateText();
     m_data = std::make_unique<TextData>(tmp.getData());
     return std::make_unique<DrawTextTool>(*this, document(), view());
-}
-
-void DrawTextCommand::showOptions()
-{
-    // 原 Action 显示选项条时一律从 Action 读取（update 为 true）
-    GUIDIALOGFACTORY->requestCommandOptions(this, true, true);
-}
-
-void DrawTextCommand::hideOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, false);
 }
 
 QString DrawTextCommand::text() const

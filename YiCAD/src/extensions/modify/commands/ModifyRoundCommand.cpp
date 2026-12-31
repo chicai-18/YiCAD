@@ -480,7 +480,7 @@ void ModifyRoundTool::onCommand(GuiCommandEvent* e)
                 lastStatus = (Status)status();
                 setStatus(SetTrim);
                 m_command.setTrim(!m_command.isTrimOn());
-                GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
+                m_command.refreshOptions();
             }
             else
             {
@@ -501,7 +501,7 @@ void ModifyRoundTool::onCommand(GuiCommandEvent* e)
             {
                 GUIDIALOGFACTORY->commandMessage(ModifyRoundCommand::tr("Not a valid expression"));
             }
-            GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
+            m_command.refreshOptions();
             setStatus(lastStatus);
         }
             break;
@@ -548,16 +548,6 @@ QStringList ModifyRoundTool::availableCommands() const
 std::unique_ptr<BasePlaceTool> ModifyRoundCommand::createTool()
 {
     return std::make_unique<ModifyRoundTool>(*this, document(), view());
-}
-
-void ModifyRoundCommand::showOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, true);
-}
-
-void ModifyRoundCommand::hideOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, false);
 }
 
 ExclusiveCommandFactory ModifyCommands::round()

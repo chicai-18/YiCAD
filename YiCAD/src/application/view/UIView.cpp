@@ -152,8 +152,8 @@ void UIView::onCommandStarting()
     // 夹点编辑工具移出业务栈，激活的夹点随之取消（EditTool::onDeactivate）。拆分前只清除它的
     // 预览，命令结束后夹点接着跟随鼠标，下一次单击会按命令改过的选择集落位（迁移计划 9.6 节）
     m_pViewToolControl->deactivate(m_pEditTool.get());
-    // 挂起选择层（清除它的预览与捕捉标记），与原先 Action 从空闲态启动时一致
-    m_pSelectTool->suspend();
+    // 清除选择层的预览与捕捉标记，让出给即将启动的命令
+    m_pSelectTool->onCommandStarting();
 }
 
 void UIView::onCommandFinished()
@@ -166,8 +166,8 @@ void UIView::onCommandFinished()
     {
         m_pSelectTool->endSelectionPhase();
     }
-    // 恢复选择层（刷新提示，重绘预览与捕捉标记），与原先 Action 栈清空时一致
-    m_pSelectTool->resume();
+    // 恢复选择层的按键提示、捕捉标记与重绘，回到空闲态
+    m_pSelectTool->onCommandFinished();
     // 夹点编辑工具放回业务栈顶，在编辑模式的工具之上（模式的工具常驻栈底）
     m_pViewToolControl->activate(m_pEditTool.get());
 }

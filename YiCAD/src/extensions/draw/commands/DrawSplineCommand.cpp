@@ -76,16 +76,6 @@ void SplineCommand::commitSpline(DmSpline* spline, const QString& transactionNam
     t.commit();
 }
 
-void SplineCommand::showOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, true);
-}
-
-void SplineCommand::hideOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, false);
-}
-
 /// @brief 控制点样条工具：逐个指定控制点，右键结束
 class DrawSplineTool : public BasePlaceTool
 {

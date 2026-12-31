@@ -74,8 +74,6 @@ protected:
     virtual QString transactionName() const = 0;
 
     std::unique_ptr<BasePlaceTool> createTool() override;
-    void showOptions() override;
-    void hideOptions() override;
 
     int m_number = MIN_POLYGON_EDGES; ///< 边数
 };

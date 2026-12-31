@@ -62,7 +62,7 @@ void UIDimLinearOptions::setCommand(IExclusiveCommand* c, bool update)
     if (command)
     {
         QString sa;
-        if (!update)
+        if (update)
         {
             sa = QString("%1").arg(Math2d::rad2deg(command->angle()));
         }

@@ -49,8 +49,6 @@ public:
 
 protected:
     std::unique_ptr<BasePlaceTool> createTool() override;
-    void showOptions() override;
-    void hideOptions() override;
 
 private:
     double m_length1 = 1.0; ///< 长度 1

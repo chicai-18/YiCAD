@@ -108,12 +108,12 @@ enum class CommandKind
     Instant    ///< 即时命令
 };
 
-/// @brief 交互命令的选项条工厂。命令调用
-/// `GUIDIALOGFACTORY->requestCommandOptions(this, true, update)` 时，宿主在选项条
-/// 容器里放入本工厂构造的控件（宿主持有其所有权）。
+/// @brief 交互命令的选项条工厂。注册后由命令总线 `ExclusiveCommandBus` 在命令激活与结束时
+/// 自动管理显隐（分阶段显示时覆写 `IExclusiveCommand::autoShowOptions()`）；命令修改参数后
+/// 通过 `BaseExclusiveCommand::refreshOptions()` 刷新（宿主持有控件所有权）。
 /// @param parent 选项条容器
 /// @param command 请求显示选项的命令
-/// @param update 透传 requestCommandOptions 的同名参数
+/// @param update true 从命令刷新界面，false 从配置读取默认值
 using ExclusiveCommandOptionsFactory =
     std::function<QWidget*(QWidget* parent, IExclusiveCommand* command, bool update)>;
 

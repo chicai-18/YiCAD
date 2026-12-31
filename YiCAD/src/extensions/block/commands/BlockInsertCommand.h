@@ -49,6 +49,9 @@ public:
     BlockInsertCommand();
     ~BlockInsertCommand() override;
 
+    /// @brief 选块阶段不显示选项条，选定块进入放置阶段后由 chooseBlock() 手动显示
+    bool autoShowOptions() const override { return false; }
+
     // ---- 选项条（UIInsertOptions）与命令行 ----
 
     /// @brief 旋转角（弧度）
@@ -91,9 +94,6 @@ protected:
     std::unique_ptr<BasePlaceTool> createTool() override;
     /// @brief 弹出块列表
     bool onStarted() override;
-    /// @brief 只在放置阶段显示选项条
-    void showOptions() override;
-    void hideOptions() override;
 
 private:
     std::unique_ptr<DmBlockReferenceData> m_data; ///< 块参照数据（选项与插入点）

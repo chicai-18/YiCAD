@@ -243,18 +243,37 @@ TEST_F(SelectToolFixture, 块编辑模式下不更新按键提示)
     EXPECT_EQ(hints.recorder.hintUpdates, 0);
 }
 
-TEST_F(SelectToolFixture, 进入离开画布只在空闲态挂起与恢复)
+TEST_F(SelectToolFixture, 进入离开画布只在空闲态处理预览与提示)
 {
-    // 空闲态：进入画布时恢复，重绘捕捉点与预览
+    // 空闲态：进入画布时恢复提示并重绘捕捉点与预览
     const int before = view.redrawCount;
     tool.enterEvent();
     EXPECT_GT(view.redrawCount, before);
 
-    // 有命令时由命令的工具自己挂起/恢复，选择层不动
+    // 有命令时由命令的工具自己处理进入/离开画布，选择层不动
     tool.setOverlayQuery([] { return SelectTool::Overlay::Command; });
     const int withCommand = view.redrawCount;
     tool.enterEvent();
     EXPECT_EQ(view.redrawCount, withCommand);
+}
+
+TEST_F(SelectToolFixture, 命令启停回调清除并恢复提示与重绘)
+{
+    // SelectToolFixture 的 Preview 没有容器，这里用带视图的 Preview 才能覆盖 clear/draw 路径
+    Preview validPreview{&selection, &view};
+    SelectTool selectWithPreview{&doc, &selection, &view, &snapper, &validPreview, &panTool};
+    HintRecorderScope hints;
+
+    // 命令结束：刷新空闲态提示并触发重绘
+    const int beforeRestore = view.redrawCount;
+    selectWithPreview.onCommandFinished();
+    EXPECT_GT(view.redrawCount, beforeRestore);
+    EXPECT_EQ(hints.recorder.hintUpdates, 1);
+
+    // 命令即将启动：清除叠加框与预览并复位捕捉点，不修改提示
+    hints.recorder.hintUpdates = 0;
+    selectWithPreview.onCommandStarting();
+    EXPECT_EQ(hints.recorder.hintUpdates, 0);
 }
 
 namespace

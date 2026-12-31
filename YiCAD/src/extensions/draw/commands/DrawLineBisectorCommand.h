@@ -56,8 +56,6 @@ public:
 
 protected:
     std::unique_ptr<BasePlaceTool> createTool() override;
-    void showOptions() override;
-    void hideOptions() override;
 
 private:
     double m_length = 10.0; ///< 角平分线的长度

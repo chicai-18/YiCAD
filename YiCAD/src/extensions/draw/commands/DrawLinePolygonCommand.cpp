@@ -167,7 +167,7 @@ protected:
             {
                 GUIDIALOGFACTORY->commandMessage(LinePolygonCommand::tr("Not a valid expression"));
             }
-            GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
+            m_command.refreshOptions();
             setStatus(m_lastStatus);
             break;
         }
@@ -245,16 +245,6 @@ void LinePolygonCommand::commitPolygon(const DmVector& center, const DmVector& p
         }
         t.commit();
     }
-}
-
-void LinePolygonCommand::showOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, true);
-}
-
-void LinePolygonCommand::hideOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, false);
 }
 
 QString DrawLinePolygonCenCorCommand::secondPointHint() const

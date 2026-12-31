@@ -59,6 +59,15 @@ public:
     ///          命令，调用之后仍可安全访问成员（见 ExclusiveCommandBus::requestFinish）
     void finish();
 
+    /// @brief 显示选项条（从配置读取默认值）；仅在命令活动且已注册选项条工厂时生效
+    /// @note autoShowOptions() 为 true 的命令由总线自动显示，无需手动调用；供分阶段显示或
+    ///       复位后重读配置的命令使用
+    void showOptions();
+    /// @brief 收起选项条；未显示时什么也不做
+    void hideOptions();
+    /// @brief 以命令当前参数刷新选项条（update = true）；仅在命令活动且已注册选项条工厂时生效
+    void refreshOptions();
+
     /// @brief 文档的选择集；只在活动期间有效。命令的放置工具经 BasePlaceTool::command() 取用，
     ///        所以公开（工具的文档与视图在构造时传入）
     SelectionSet* selection() const;

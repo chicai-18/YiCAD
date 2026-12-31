@@ -272,7 +272,7 @@ protected:
             {
                 GUIDIALOGFACTORY->commandMessage(DrawLineBisectorCommand::tr("Not a valid expression"));
             }
-            GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
+            m_command.refreshOptions();
             setStatus(m_lastStatus);
             break;
         }
@@ -300,7 +300,7 @@ protected:
             {
                 GUIDIALOGFACTORY->commandMessage(DrawLineBisectorCommand::tr("Not a valid expression"));
             }
-            GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
+            m_command.refreshOptions();
             setStatus(m_lastStatus);
             break;
         }
@@ -386,16 +386,6 @@ void DrawLineBisectorCommand::commitBisectors(const DmVector& coord1, const DmVe
         document()->getEntityTable()->add(line);
     }
     t.commit();
-}
-
-void DrawLineBisectorCommand::showOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, true);
-}
-
-void DrawLineBisectorCommand::hideOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, false);
 }
 
 ExclusiveCommandFactory DrawCommands::lineBisector()

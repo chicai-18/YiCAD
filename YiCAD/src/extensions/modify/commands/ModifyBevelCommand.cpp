@@ -501,7 +501,7 @@ void ModifyBevelTool::onCommand(GuiCommandEvent* e)
         {
             e->accept();
             m_command.setTrim(!m_command.isTrimOn());
-            GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
+            m_command.refreshOptions();
         }
         break;
 
@@ -518,7 +518,7 @@ void ModifyBevelTool::onCommand(GuiCommandEvent* e)
         {
             GUIDIALOGFACTORY->commandMessage(ModifyBevelCommand::tr("Not a valid expression"));
         }
-        GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
+        m_command.refreshOptions();
         setStatus(lastStatus);
     }
     break;
@@ -536,7 +536,7 @@ void ModifyBevelTool::onCommand(GuiCommandEvent* e)
         {
             GUIDIALOGFACTORY->commandMessage(ModifyBevelCommand::tr("Not a valid expression"));
         }
-        GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
+        m_command.refreshOptions();
         setStatus(lastStatus);
     }
     break;
@@ -592,16 +592,6 @@ QStringList ModifyBevelTool::availableCommands() const
 std::unique_ptr<BasePlaceTool> ModifyBevelCommand::createTool()
 {
     return std::make_unique<ModifyBevelTool>(*this, document(), view());
-}
-
-void ModifyBevelCommand::showOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, true);
-}
-
-void ModifyBevelCommand::hideOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, false);
 }
 
 ExclusiveCommandFactory ModifyCommands::bevel()

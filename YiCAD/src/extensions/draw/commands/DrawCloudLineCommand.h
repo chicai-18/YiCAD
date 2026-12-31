@@ -44,8 +44,6 @@ public:
 
 protected:
     CloudLineCommand() = default;
-    void showOptions() override;
-    void hideOptions() override;
 };
 
 /// @brief 矩形云线命令

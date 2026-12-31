@@ -337,16 +337,6 @@ void DrawArcTangentialCommand::commitArc(const ArcData& data)
     view()->moveRelativeZero(arc->getCenter());
 }
 
-void DrawArcTangentialCommand::showOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, true);
-}
-
-void DrawArcTangentialCommand::hideOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, false);
-}
-
 ExclusiveCommandFactory DrawCommands::arcTangential()
 {
     return exclusiveCommandFactory<DrawArcTangentialCommand>();

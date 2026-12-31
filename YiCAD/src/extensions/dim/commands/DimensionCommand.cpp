@@ -27,18 +27,7 @@
 #include "DmDimension.h"
 #include "DmDimensionStyleTable.h"
 #include "DmDocument.h"
-#include "GuiDialogFactory.h"
 #include "IDocumentView.h"
-
-void DimensionCommand::showOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, true, true);
-}
-
-void DimensionCommand::hideOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, false);
-}
 
 DimensionTool::DimensionTool(DimensionCommand& command, DmDocument* doc, IDocumentView* view)
     : BasePlaceTool(command, doc, view)

@@ -62,8 +62,6 @@ public:
 
 protected:
     std::unique_ptr<BasePlaceTool> createTool() override;
-    void showOptions() override;
-    void hideOptions() override;
 
 private:
     DrawArcTool* tool() const;

@@ -55,8 +55,6 @@ public:
 
 protected:
     std::unique_ptr<BasePlaceTool> createTool() override;
-    void showOptions() override;
-    void hideOptions() override;
 
 private:
     double m_distance = 30.0; ///< 偏移距离；打开选项条时换成选项条上的值

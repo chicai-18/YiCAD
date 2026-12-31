@@ -1011,16 +1011,6 @@ void CloudLineCommand::commitCloudLine(DmPolyline* polyline, const QString& tran
     t.commit();
 }
 
-void CloudLineCommand::showOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, true);
-}
-
-void CloudLineCommand::hideOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, false);
-}
-
 std::unique_ptr<BasePlaceTool> DrawCloudLineRectangleCommand::createTool()
 {
     return std::make_unique<CloudLineRectangleTool>(*this, document(), view());

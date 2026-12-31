@@ -22,11 +22,14 @@
 #include <QMouseEvent>
 
 #include "BaseExclusiveCommand.h"
+#include "CommandRegistry.h"
 #include "DmDocument.h"
 #include "DmLine.h"
 #include "EditTool.h"
 #include "EntityTable.h"
 #include "ExclusiveCommandBus.h"
+#include "GuiDialogFactory.h"
+#include "GuiDialogFactoryAdapter.h"
 #include "ICommandHost.h"
 #include "IEditMode.h"
 #include "IViewTool.h"
@@ -708,4 +711,190 @@ TEST_F(BusFixture, 命令活动时进入编辑模式等命令结束才恢复模�
     }
     EXPECT_FALSE(bus.hasActiveCommand());
     EXPECT_EQ(modeLog.resumed, 1);
+}
+
+namespace
+{
+/// @brief 选项条请求事件
+struct BusOptionsEvent
+{
+    QString commandId;
+    bool on = false;
+    bool update = false;
+    int deactivatedAtRequest = 0;
+    int destroyedAtRequest = 0;
+};
+
+/// @brief 记录选项条请求的工厂替身
+class BusOptionsRecorder : public GuiDialogFactoryAdapter
+{
+public:
+    std::vector<BusOptionsEvent> events;
+    const CommandLog* observedLog = nullptr;
+
+    void requestCommandOptions(IExclusiveCommand* command, bool on, bool update) override
+    {
+        events.push_back({command ? command->commandId() : QString(), on, update,
+                          observedLog ? observedLog->deactivated : -1,
+                          observedLog ? observedLog->destroyed : -1});
+    }
+};
+
+/// @brief 关闭自动显示选项条的探针命令
+class ManualOptionsCommand : public ProbeCommand
+{
+public:
+    using ProbeCommand::ProbeCommand;
+    bool autoShowOptions() const override { return false; }
+};
+
+/// @brief 选项条生命周期夹具：注册带/不带选项条的测试命令，析构时注销并恢复工厂
+struct BusOptionsFixture : BusFixture
+{
+    static constexpr const char* kWithOptionsId = "test.bus.with_options";
+    static constexpr const char* kNoOptionsId = "test.bus.no_options";
+
+    BusOptionsRecorder recorder;
+
+    BusOptionsFixture()
+    {
+        GuiDialogFactory::instance()->setFactoryObject(&recorder);
+        CommandInfo withOptionsInfo;
+        withOptionsInfo.commandOptionsFactory = [](QWidget*, IExclusiveCommand*, bool) -> QWidget* { return nullptr; };
+        EXPECT_TRUE(CommandRegistry::instance().registerExclusiveCommand(
+            QString::fromLatin1(kWithOptionsId),
+            [](const CommandContext&) -> std::unique_ptr<IExclusiveCommand> { return nullptr; }, withOptionsInfo));
+        EXPECT_TRUE(CommandRegistry::instance().registerExclusiveCommand(
+            QString::fromLatin1(kNoOptionsId),
+            [](const CommandContext&) -> std::unique_ptr<IExclusiveCommand> { return nullptr; }));
+    }
+
+    ~BusOptionsFixture() override
+    {
+        bus.endAll(CommandEndReason::ViewClosing);
+        GuiDialogFactory::instance()->setFactoryObject(nullptr);
+        CommandRegistry::instance().unregisterCommand(QString::fromLatin1(kWithOptionsId));
+        CommandRegistry::instance().unregisterCommand(QString::fromLatin1(kNoOptionsId));
+    }
+};
+}  // namespace
+
+TEST_F(BusOptionsFixture, 注册了选项条的命令自动显示刷新并在停用销毁前收起)
+{
+    CommandLog& log = newLog();
+    recorder.observedLog = &log;
+    auto command = makeCommand(log, kWithOptionsId);
+    ProbeCommand* raw = command.get();
+
+    ASSERT_TRUE(bus.start(std::move(command)));
+    ASSERT_EQ(recorder.events.size(), 1u);
+    EXPECT_EQ(recorder.events[0].commandId, QString::fromLatin1(kWithOptionsId));
+    EXPECT_TRUE(recorder.events[0].on);
+    EXPECT_FALSE(recorder.events[0].update);
+
+    raw->refreshOptions();
+    ASSERT_EQ(recorder.events.size(), 2u);
+    EXPECT_TRUE(recorder.events[1].on);
+    EXPECT_TRUE(recorder.events[1].update);
+
+    ASSERT_TRUE(bus.endCommand(CommandEndReason::Cancelled));
+    ASSERT_EQ(recorder.events.size(), 3u);
+    EXPECT_FALSE(recorder.events[2].on);
+    EXPECT_EQ(recorder.events[2].deactivatedAtRequest, 0);
+    EXPECT_EQ(recorder.events[2].destroyedAtRequest, 0);
+    EXPECT_EQ(log.deactivated, 1);
+    EXPECT_EQ(log.destroyed, 1);
+}
+
+TEST_F(BusOptionsFixture, 未注册选项条的命令不发出选项条请求)
+{
+    CommandLog& log = newLog();
+    auto command = makeCommand(log, kNoOptionsId);
+    ProbeCommand* raw = command.get();
+
+    ASSERT_TRUE(bus.start(std::move(command)));
+    raw->refreshOptions();
+    ASSERT_TRUE(bus.endCommand(CommandEndReason::Cancelled));
+    EXPECT_TRUE(recorder.events.empty());
+}
+
+TEST_F(BusOptionsFixture, 激活失败或激活期直接完成的命令不显示也不收起选项条)
+{
+    {
+        auto failCmd = makeCommand(newLog(), kWithOptionsId);
+        failCmd->activateResult = false;
+        EXPECT_FALSE(bus.start(std::move(failCmd)));
+        EXPECT_TRUE(recorder.events.empty());
+    }
+    {
+        auto instantCmd = makeCommand(newLog(), kWithOptionsId);
+        instantCmd->finishOnActivate = true;
+        EXPECT_TRUE(bus.start(std::move(instantCmd)));
+        EXPECT_FALSE(bus.hasActiveCommand());
+        EXPECT_TRUE(recorder.events.empty());
+    }
+}
+
+TEST_F(BusOptionsFixture, 关闭自动显示的命令按手动时机显隐且结束时只收起已打开的)
+{
+    // 启动后未手动显示：结束时不发多余的 on=false
+    {
+        auto cmd = std::make_unique<ManualOptionsCommand>(newLog());
+        cmd->setCommandId(QString::fromLatin1(kWithOptionsId));
+        ASSERT_TRUE(bus.start(std::move(cmd)));
+        EXPECT_TRUE(recorder.events.empty());
+        ASSERT_TRUE(bus.endCommand(CommandEndReason::Cancelled));
+        EXPECT_TRUE(recorder.events.empty());
+    }
+
+    // 手动显示后结束：总线自动收起
+    {
+        auto cmd = std::make_unique<ManualOptionsCommand>(newLog());
+        cmd->setCommandId(QString::fromLatin1(kWithOptionsId));
+        ManualOptionsCommand* raw = cmd.get();
+        ASSERT_TRUE(bus.start(std::move(cmd)));
+        raw->showOptions();
+        ASSERT_EQ(recorder.events.size(), 1u);
+        EXPECT_TRUE(recorder.events[0].on);
+        EXPECT_FALSE(recorder.events[0].update);
+
+        ASSERT_TRUE(bus.endCommand(CommandEndReason::Cancelled));
+        ASSERT_EQ(recorder.events.size(), 2u);
+        EXPECT_FALSE(recorder.events[1].on);
+    }
+
+    // 手动显示再手动收起后结束：不再重复收起
+    recorder.events.clear();
+    {
+        auto cmd = std::make_unique<ManualOptionsCommand>(newLog());
+        cmd->setCommandId(QString::fromLatin1(kWithOptionsId));
+        ManualOptionsCommand* raw = cmd.get();
+        ASSERT_TRUE(bus.start(std::move(cmd)));
+        raw->showOptions();
+        raw->hideOptions();
+        ASSERT_EQ(recorder.events.size(), 2u);
+        EXPECT_TRUE(recorder.events[0].on);
+        EXPECT_FALSE(recorder.events[1].on);
+
+        ASSERT_TRUE(bus.endCommand(CommandEndReason::Cancelled));
+        EXPECT_EQ(recorder.events.size(), 2u);
+    }
+}
+
+TEST_F(BusOptionsFixture, 替换命令时先收起旧命令选项条再显示新命令选项条)
+{
+    CommandLog& log1 = newLog();
+    recorder.observedLog = &log1;
+    ASSERT_TRUE(bus.start(makeCommand(log1, kWithOptionsId)));
+    ASSERT_EQ(recorder.events.size(), 1u);
+
+    CommandLog& log2 = newLog();
+    recorder.observedLog = &log1;
+    ASSERT_TRUE(bus.start(makeCommand(log2, kWithOptionsId)));
+    ASSERT_EQ(recorder.events.size(), 3u);
+    EXPECT_TRUE(recorder.events[0].on);
+    EXPECT_FALSE(recorder.events[1].on);
+    EXPECT_EQ(recorder.events[1].deactivatedAtRequest, 0);
+    EXPECT_TRUE(recorder.events[2].on);
+    EXPECT_FALSE(recorder.events[2].update);
 }

@@ -98,7 +98,8 @@ void DimLinearTool::reset()
 
     edata.reset(new DmDimLinearData(DmVector(false), DmVector(false)));
 
-    m_command.refreshOptions();
+    // 放下一个标注后复位了标注数据，重新按配置加载选项条并回写角度
+    m_command.showOptions();
 }
 
 void DimLinearTool::trigger()
@@ -380,14 +381,5 @@ void DimLinearCommand::setAngle(double a)
     if (auto* tool = static_cast<DimLinearTool*>(placeTool()))
     {
         tool->setAngle(a);
-    }
-}
-
-void DimLinearCommand::refreshOptions()
-{
-    // 工具还在构造时（命令尚未持有它）不刷新，激活时 showOptions 会显示
-    if (placeTool())
-    {
-        GUIDIALOGFACTORY->requestCommandOptions(this, true, true);
     }
 }

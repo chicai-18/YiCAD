@@ -108,17 +108,27 @@ void SelectTool::onDeactivate()
     deletePreview();
 }
 
-void SelectTool::suspend()
+void SelectTool::clearSnapAndPreview()
 {
     m_snapService->suspend();
     deletePreview();
 }
 
-void SelectTool::resume()
+void SelectTool::restoreHintsAndPreview()
 {
     updateButtonHints();
     m_snapService->resume();
     drawPreview();
+}
+
+void SelectTool::onCommandStarting()
+{
+    clearSnapAndPreview();
+}
+
+void SelectTool::onCommandFinished()
+{
+    restoreHintsAndPreview();
 }
 
 void SelectTool::enterEvent()
@@ -126,7 +136,7 @@ void SelectTool::enterEvent()
     const Overlay above = overlay();
     if (inSelectionPhase() || above == Overlay::None || above == Overlay::EditMode)
     {
-        resume();
+        restoreHintsAndPreview();
     }
 }
 
@@ -135,7 +145,7 @@ void SelectTool::leaveEvent()
     const Overlay above = overlay();
     if (inSelectionPhase() || above == Overlay::None || above == Overlay::EditMode)
     {
-        suspend();
+        clearSnapAndPreview();
     }
 }
 

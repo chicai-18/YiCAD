@@ -279,16 +279,6 @@ void DrawCircleTan2Command::commitCircle(const CircleData& data)
     t.commit();
 }
 
-void DrawCircleTan2Command::showOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, true);
-}
-
-void DrawCircleTan2Command::hideOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, false);
-}
-
 ExclusiveCommandFactory DrawCommands::circleTan2()
 {
     return exclusiveCommandFactory<DrawCircleTan2Command>();

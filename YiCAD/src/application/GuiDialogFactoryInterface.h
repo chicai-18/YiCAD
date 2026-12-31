@@ -76,6 +76,7 @@ public:
     virtual DialogAnswer requestYesNoCancelDialog(const QString& title, const QString& message) = 0;
 
     /// @brief 显示交互命令的选项条（CommandInfo::commandOptionsFactory 注册的控件）
+    /// @note 由命令总线 ExclusiveCommandBus 统一调用，命令不直接调用此接口
     /// @param command 需要选项的命令
     /// @param on true 打开控件，false 关闭控件
     /// @param update true 从命令获取数据，false 从配置文件获取数据

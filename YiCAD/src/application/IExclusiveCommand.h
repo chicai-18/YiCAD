@@ -89,6 +89,13 @@ public:
     /// @brief 即时命令（撤销、删除等）执行前是否要结束本命令（原 canBeInterrupt() 为 false
     ///        的 Action：多行文字编辑、多行文字属性面板）。结束前照常调用 onEndRequested
     virtual bool isUninterruptible() const { return false; }
+
+    /// @brief 命令激活成功后是否由命令总线自动显示选项条（前提是在 CommandRegistry 注册了
+    ///        commandOptionsFactory）
+    /// @details 默认返回 true。分阶段才显示选项条的命令（如插入块：选块阶段不显示，选定块后才显示）
+    ///          覆写返回 false，自行经 BaseExclusiveCommand::showOptions()/hideOptions() 控制时机；
+    ///          命令结束时若选项条仍打开，总线仍会自动收起。
+    virtual bool autoShowOptions() const { return true; }
 };
 
 #endif // IEXCLUSIVECOMMAND_H

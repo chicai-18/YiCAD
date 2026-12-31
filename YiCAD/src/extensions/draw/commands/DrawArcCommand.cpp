@@ -356,16 +356,6 @@ void DrawArcCommand::commitArc(const ArcData& data)
     view()->moveRelativeZero(arc->getCenter());
 }
 
-void DrawArcCommand::showOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, true);
-}
-
-void DrawArcCommand::hideOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, false);
-}
-
 /// @brief 三点圆弧命令 ext.draw.arc_3p，取代原 ActionDrawArc3P；交互由 DrawArc3PTool 驱动
 class DrawArc3PCommand : public PlaceCommand
 {

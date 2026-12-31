@@ -10,9 +10,14 @@
 
 #include <memory>
 
+#include <QLineEdit>
+#include <QWidget>
+
 #include "DimCommands.h"
 #include "DimExtension.h"
+#include "DmSettings.h"
 #include "ExtensionManager.h"
+#include "Math2d.h"
 #include "UIRibbonRegistry.h"
 #include "support/CommandTestFixture.h"
 #include "support/FakeExtensionHost.h"
@@ -61,10 +66,56 @@ TEST_F(DimFixture, 注册的命令类型别名与选项条)
     EXPECT_EQ(registry.kind("ext.dim.style"), CommandKind::Instant);
     EXPECT_EQ(registry.commandForAlias("dl"), QStringLiteral("ext.dim.linear"));
     EXPECT_EQ(registry.commandForAlias("yx"), QStringLiteral("ext.dim.leader"));
-    // 只有线性标注有选项条
+    // 只有线性标注有选项条；对齐标注未注册，启停不应发出选项条请求
     EXPECT_TRUE(static_cast<bool>(registry.commandOptionsFactory("ext.dim.linear")));
     EXPECT_FALSE(static_cast<bool>(registry.commandOptionsFactory("ext.dim.aligned")));
     EXPECT_EQ(extensionHost.ribbon.entriesOf(UIRibbonIds::kPanelDraw2dDimension).size(), 8u);
+}
+
+TEST_F(DimFixture, 对齐标注启停不发出选项条请求)
+{
+    ASSERT_TRUE(start("ext.dim.aligned"));
+    endCommand();
+    EXPECT_EQ(lastOptions("ext.dim.aligned"), nullptr);
+}
+
+TEST_F(DimFixture, 线性标注选项条遵循update语义)
+{
+    DMSETTINGS->beginGroup("/Dimension");
+    const QString savedAngle = DMSETTINGS->readEntry("/Angle", "0.0");
+    DMSETTINGS->writeEntry("/Angle", QStringLiteral("45"));
+    DMSETTINGS->endGroup();
+
+    ASSERT_TRUE(start("ext.dim.linear"));
+    auto* linear = dynamic_cast<DimLinearCommand*>(bus.activeCommand());
+    ASSERT_NE(linear, nullptr);
+    ExclusiveCommandOptionsFactory factory = CommandRegistry::instance().commandOptionsFactory("ext.dim.linear");
+    ASSERT_TRUE(factory);
+
+    QWidget hostWidget;
+    // update = false：从配置读取并经信号写入命令
+    QWidget* initialOptions = factory(&hostWidget, linear, false);
+    ASSERT_NE(initialOptions, nullptr);
+    auto* leAngle = initialOptions->findChild<QLineEdit*>(QStringLiteral("leAngle"));
+    ASSERT_NE(leAngle, nullptr);
+    EXPECT_EQ(leAngle->text(), QStringLiteral("45"));
+    EXPECT_NEAR(linear->angle(), Math2d::deg2rad(45.0), 1e-9);
+    delete initialOptions;
+
+    // update = true：从命令读取角度刷新界面
+    linear->setAngle(Math2d::deg2rad(30.0));
+    QWidget* refreshedOptions = factory(&hostWidget, linear, true);
+    ASSERT_NE(refreshedOptions, nullptr);
+    leAngle = refreshedOptions->findChild<QLineEdit*>(QStringLiteral("leAngle"));
+    ASSERT_NE(leAngle, nullptr);
+    EXPECT_NEAR(leAngle->text().toDouble(), 30.0, 1e-9);
+    delete refreshedOptions;
+
+    // 恢复原配置（注意控件析构时会把界面值写回配置，因此在 delete 之后恢复）
+    DMSETTINGS->beginGroup("/Dimension");
+    DMSETTINGS->writeEntry("/Angle", savedAngle);
+    DMSETTINGS->endGroup();
+    endCommand();
 }
 
 TEST_F(DimFixture, 启动后给出第一步提示右键结束)

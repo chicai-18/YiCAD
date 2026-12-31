@@ -21,9 +21,10 @@
 /// 原 PreviewActionInterface 派生、不先选后建的交互 Action（绘图、修改、查询等）
 /// 迁移后的公共部分（doc/COMMAND_TOOL_MIGRATION_PLAN.md 第三步）。生命周期与
 /// 原先经 GuiEventHandler 运行时一致：
-///   - 启动：构造预览与放置工具（相当于原 init()），显示选项条，激活工具（工具被
+///   - 启动：构造预览与放置工具（相当于原 init()），激活工具（工具被
 ///     激活时刷新提示、恢复捕捉、重绘预览，相当于原先压栈后 cleanUp() 里的 resume()）；
-///   - 结束：停用工具并结束捕捉会话，收起选项条，清除预览（原 finish()）。
+///     选项条由命令总线按注册表自动显示；
+///   - 结束：选项条由命令总线收起，停用工具并结束捕捉会话，清除预览（原 finish()）。
 ///
 /// 分工：工具持有交互状态机与这次交互采集的点，命令持有选项条的参数、预览与提交；
 /// 选项条上作用于交互状态的按钮（撤销、闭合等）由命令转给工具。
@@ -53,9 +54,9 @@ public:
 protected:
     PlaceCommand();
 
-    /// @brief 构造预览与工具，显示选项条，激活工具
+    /// @brief 构造预览与工具并激活工具（选项条由命令总线自动显示）
     bool onActivate() final;
-    /// @brief 停用工具并结束捕捉会话，收起选项条，清除预览
+    /// @brief 停用工具并结束捕捉会话，清除预览（选项条由命令总线收起）
     void onDeactivate() final;
 
     /// @brief 构造放置工具（相当于原 Action 的构造与 init()）
@@ -64,10 +65,6 @@ protected:
     /// @brief 工具激活之后调用（原 Action 在 init() 里直接完成的工作放在这里）
     /// @return false 表示启动失败
     virtual bool onStarted() { return true; }
-    /// @brief 显示选项条（原 showOptions()）；默认没有选项条
-    virtual void showOptions() {}
-    /// @brief 收起选项条（原 hideOptions()）
-    virtual void hideOptions() {}
 
     /// @brief 放置工具；只在活动期间有效
     BasePlaceTool* placeTool() const { return m_tool.get(); }

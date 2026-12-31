@@ -91,7 +91,6 @@ void DimAlignedTool::reset()
 
     edata.reset(new DmDimAlignedData(DmVector(false), DmVector(false)));
     lastStatus = SetExtPoint1;
-    GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
 }
 
 /// @brief 触发创建对齐标注
@@ -244,7 +243,6 @@ void DimAlignedTool::onCommand(GuiCommandEvent* e)
     {
         // TODO: 待修正
         // setText(c);
-        GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
         setStatus(lastStatus);
         view()->enableCoordinateInput();
     }

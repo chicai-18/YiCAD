@@ -54,8 +54,6 @@ public:
 
 protected:
     SplineCommand() = default;
-    void showOptions() override;
-    void hideOptions() override;
 };
 
 /// @brief 控制点样条命令

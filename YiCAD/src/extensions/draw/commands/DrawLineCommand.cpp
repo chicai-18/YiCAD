@@ -546,16 +546,6 @@ void DrawLineCommand::redo()
     }
 }
 
-void DrawLineCommand::showOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, true);
-}
-
-void DrawLineCommand::hideOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, false);
-}
-
 ExclusiveCommandFactory DrawCommands::line()
 {
     return exclusiveCommandFactory<DrawLineCommand>();

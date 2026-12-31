@@ -584,16 +584,6 @@ void DrawPolylineCommand::removePolyline(DmPolyline* polyline)
     document()->getEntityTable()->remove_direct(polyline);
 }
 
-void DrawPolylineCommand::showOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, true);
-}
-
-void DrawPolylineCommand::hideOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, false);
-}
-
 ExclusiveCommandFactory DrawCommands::polyline()
 {
     return exclusiveCommandFactory<DrawPolylineCommand>();

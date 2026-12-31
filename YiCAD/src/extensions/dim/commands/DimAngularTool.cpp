@@ -96,7 +96,6 @@ void DimAngularTool::reset()
     edata.reset(new DmDimAngularData(
         DmVector(false), DmVector(false),
         DmVector(false), DmVector(false), DmVector(false)));
-    GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
 }
 
 /// @brief 触发创建角度标注
@@ -235,7 +234,6 @@ void DimAngularTool::onCommand(GuiCommandEvent* e)
     if (SetText == status())
     {
         setText(c);
-        GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
         view()->enableCoordinateInput();
         setStatus(lastStatus);
         return;

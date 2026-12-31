@@ -105,7 +105,7 @@ public:
     /// @param docView 文档视图指针
     /// @param snapService 非持有指针，由视图持有；空闲态的捕捉提示也读它
     /// @param preview 非持有指针，由视图持有的预览容器；本类不往里画，只在选择完成、
-    ///                取消与挂起时清除它（与原 `ActionDefault` 相同）
+    ///                取消与命令启动或鼠标离开画布时清除它（与原 `ActionDefault` 相同）
     /// @param panTool 非持有指针，可为空；用于查询导航层是否正在平移中，
     ///                 为空时视为"从不平移"
     SelectTool(DmDocument* doc, SelectionSet* selection, IDocumentView* docView, ISnapService* snapService,
@@ -115,12 +115,12 @@ public:
     /// @note 结束全部命令（`UIView::killAllActions()`）时调用
     void init();
 
-    /// @brief 挂起：清除预览与捕捉点
-    /// @note 命令启动、或空闲态下鼠标离开画布时调用
-    void suspend();
-    /// @brief 恢复：刷新按键提示，重绘预览与捕捉点
-    /// @note 命令结束回到空闲态、或空闲态下鼠标回到画布时调用
-    void resume();
+    /// @brief 有命令即将启动：清除选择层的预览、框选框与捕捉点，让位给命令
+    /// @note 由视图在 ExclusiveCommandBus::commandStarting 时调用
+    void onCommandStarting();
+    /// @brief 命令已结束：刷新按键提示、恢复捕捉标记并重绘，回到空闲态
+    /// @note 由视图在 ExclusiveCommandBus::commandFinished 时调用
+    void onCommandFinished();
 
     /// @brief 单点拾取：切换画布坐标处最近实体的选中状态，并刷新选择计数
     /// @param guiX 画布像素 X 坐标
@@ -153,9 +153,9 @@ public:
     ViewToolResult keyPressEvent(QKeyEvent* e) override;
     ViewToolResult keyReleaseEvent(QKeyEvent* e) override;
 
-    /// @brief 鼠标进入画布时恢复；有命令时（选择阶段除外）由命令的工具自己恢复
+    /// @brief 鼠标进入画布时恢复提示、捕捉标记与重绘；有命令时（选择阶段除外）由命令的工具自己处理
     void enterEvent() override;
-    /// @brief 鼠标离开画布时挂起；有命令时（选择阶段除外）由命令的工具自己挂起
+    /// @brief 鼠标离开画布时清除预览与捕捉点；有命令时（选择阶段除外）由命令的工具自己处理
     void leaveEvent() override;
 
     std::optional<DM::CursorType> getCursor() const override;
@@ -175,6 +175,10 @@ private:
     void setStatus(int status);
     void deletePreview();
     void drawPreview();
+    /// @brief 清除捕捉点与预览（命令启动或鼠标离开画布时共用）
+    void clearSnapAndPreview();
+    /// @brief 刷新按键提示、恢复捕捉标记并重绘（命令结束或鼠标进入画布时共用）
+    void restoreHintsAndPreview();
 
     /// @brief 更新鼠标按钮提示；选择层之上有业务或编辑模式时不更新，见头部说明
     void updateButtonHints() const;

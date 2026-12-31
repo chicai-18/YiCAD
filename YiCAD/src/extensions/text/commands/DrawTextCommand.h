@@ -69,8 +69,6 @@ public:
 protected:
     /// @brief 弹出文字对话框；取消时启动失败
     std::unique_ptr<BasePlaceTool> createTool() override;
-    void showOptions() override;
-    void hideOptions() override;
 
 private:
     /// @brief 一点方式下按对齐方式设置位置与对齐点（原 setDataWithOnePoint）

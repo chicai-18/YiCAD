@@ -22,6 +22,8 @@
 
 #include <QTimer>
 
+#include "CommandRegistry.h"
+#include "GuiDialogFactory.h"
 #include "ICommandHost.h"
 #include "IEditMode.h"
 #include "ViewToolControl.h"
@@ -76,6 +78,7 @@ bool ExclusiveCommandBus::start(std::unique_ptr<IExclusiveCommand> command)
 
     m_active = std::move(command);
     m_finishPending = false;
+    m_optionsVisible = false;
     ++m_generation;
     emit commandStarting();
     // 编辑模式里启动的命令叠在模式之上：收起模式的界面，命令结束后恢复
@@ -90,6 +93,10 @@ bool ExclusiveCommandBus::start(std::unique_ptr<IExclusiveCommand> command)
     if (!activated)
     {
         m_finishPending = true;
+    }
+    else if (!m_finishPending && m_active->autoShowOptions())
+    {
+        showCommandOptions(m_active.get(), false);
     }
     leaveScope();
     return activated;
@@ -115,6 +122,30 @@ void ExclusiveCommandBus::requestFinish(IExclusiveCommand* command)
             finishActive();
         }
     });
+}
+
+void ExclusiveCommandBus::showCommandOptions(IExclusiveCommand* command, bool update)
+{
+    if (!command || command != m_active.get() || m_finishPending)
+    {
+        return;
+    }
+    if (!CommandRegistry::instance().commandOptionsFactory(command->commandId()))
+    {
+        return;
+    }
+    m_optionsVisible = true;
+    GUIDIALOGFACTORY->requestCommandOptions(command, true, update);
+}
+
+void ExclusiveCommandBus::hideCommandOptions(IExclusiveCommand* command)
+{
+    if (!command || command != m_active.get() || !m_optionsVisible)
+    {
+        return;
+    }
+    m_optionsVisible = false;
+    GUIDIALOGFACTORY->requestCommandOptions(command, false);
 }
 
 bool ExclusiveCommandBus::endCommand(CommandEndReason reason)
@@ -240,6 +271,14 @@ void ExclusiveCommandBus::finishActive()
     if (!m_active)
     {
         return;
+    }
+
+    // 先收起选项条：选项条析构时可能读取命令保存配置（如 UICloudLineOptions），
+    // 必须在命令停用/销毁前完成，且早于 m_mode->resumeMode() 以免隐藏编辑模式的选项条容器
+    if (m_optionsVisible)
+    {
+        m_optionsVisible = false;
+        GUIDIALOGFACTORY->requestCommandOptions(m_active.get(), false);
     }
 
     // 先把 m_active 移出再 deactivate()：回调里查询总线时它已不是活动命令

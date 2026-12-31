@@ -81,16 +81,6 @@ void ModifySingleOffsetCommand::commitOffset(DmEntity* original, const DmVector&
     finish();
 }
 
-void ModifySingleOffsetCommand::showOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, true);
-}
-
-void ModifySingleOffsetCommand::hideOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, false);
-}
-
 namespace
 {
 /// @brief 单个偏移工具：悬停高亮、单击选中原实体，再单击偏移一侧

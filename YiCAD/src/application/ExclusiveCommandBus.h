@@ -101,6 +101,14 @@ public:
     ///          自己的调用栈里销毁它。不是活动命令时忽略。
     void requestFinish(IExclusiveCommand* command);
 
+    /// @brief 显示或刷新当前活动命令的选项条（仅当命令已在 CommandRegistry 注册选项条工厂时生效）
+    /// @param command 请求显示选项条的活动命令
+    /// @param update true 从命令刷新界面，false 初次显示（从配置读取默认值）
+    void showCommandOptions(IExclusiveCommand* command, bool update = false);
+
+    /// @brief 收起当前活动命令的选项条（若当前未显示则不发请求）
+    void hideCommandOptions(IExclusiveCommand* command);
+
     /// @brief 从外部结束活动命令：先征求它同意（5.1 节），同意后结束
     /// @param reason 结束原因；ViewClosing 忽略否决
     /// @return 已经没有活动命令时返回 true；被否决或处在回调中时返回 false，什么也不结束
@@ -158,6 +166,7 @@ private:
     std::vector<std::unique_ptr<IEditMode>> m_retiredModes;
     int m_scopeDepth = 0;
     bool m_finishPending = false;
+    bool m_optionsVisible = false; ///< 当前活动命令的选项条是否已显示
     bool m_exitModePending = false;
     bool m_inCallback = false;
     /// @brief 每启动一个命令加一，定时器据此确认结束的还是同一个命令

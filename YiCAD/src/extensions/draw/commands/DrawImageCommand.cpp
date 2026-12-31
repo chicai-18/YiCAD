@@ -245,7 +245,7 @@ protected:
                 GUIDIALOGFACTORY->commandMessage(DrawImageCommand::tr("Not a valid expression"));
             }
             // 与原 Action 一致：数值不接受
-            GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
+            m_command.refreshOptions();
             setStatus(m_lastStatus);
             break;
         }
@@ -379,16 +379,6 @@ void DrawImageCommand::commitImage(const DmVector& insertionPoint)
     }
     view()->redraw();
     finish();
-}
-
-void DrawImageCommand::showOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, true);
-}
-
-void DrawImageCommand::hideOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, false);
 }
 
 ExclusiveCommandFactory DrawCommands::image()

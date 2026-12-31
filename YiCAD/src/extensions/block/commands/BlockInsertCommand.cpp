@@ -173,7 +173,7 @@ private:
     /// @brief 命令行输入完成：刷新选项条，回到原来的一步
     void leaveInput()
     {
-        GUIDIALOGFACTORY->requestCommandOptions(&m_command, true, true);
+        m_command.refreshOptions();
         setStatus(m_lastStatus);
     }
 
@@ -466,19 +466,6 @@ bool BlockInsertCommand::onStarted()
     dialog->show();
     m_blockList = dialog;
     return true;
-}
-
-void BlockInsertCommand::showOptions()
-{
-    if (m_block)
-    {
-        GUIDIALOGFACTORY->requestCommandOptions(this, true);
-    }
-}
-
-void BlockInsertCommand::hideOptions()
-{
-    GUIDIALOGFACTORY->requestCommandOptions(this, false);
 }
 
 void BlockInsertCommand::chooseBlock(DmBlock* block)

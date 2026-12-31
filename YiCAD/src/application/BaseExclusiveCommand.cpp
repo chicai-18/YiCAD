@@ -55,6 +55,30 @@ void BaseExclusiveCommand::finish()
     }
 }
 
+void BaseExclusiveCommand::showOptions()
+{
+    if (ExclusiveCommandBus* commandBus = m_active ? bus() : nullptr)
+    {
+        commandBus->showCommandOptions(this, false);
+    }
+}
+
+void BaseExclusiveCommand::hideOptions()
+{
+    if (ExclusiveCommandBus* commandBus = m_active ? bus() : nullptr)
+    {
+        commandBus->hideCommandOptions(this);
+    }
+}
+
+void BaseExclusiveCommand::refreshOptions()
+{
+    if (ExclusiveCommandBus* commandBus = m_active ? bus() : nullptr)
+    {
+        commandBus->showCommandOptions(this, true);
+    }
+}
+
 ExclusiveCommandBus* BaseExclusiveCommand::bus() const
 {
     return m_host ? m_host->commandBus() : nullptr;

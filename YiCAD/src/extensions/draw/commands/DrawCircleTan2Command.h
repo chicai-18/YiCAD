@@ -52,8 +52,6 @@ public:
 
 protected:
     std::unique_ptr<BasePlaceTool> createTool() override;
-    void showOptions() override;
-    void hideOptions() override;
 
 private:
     DrawCircleTan2Tool* tool() const;

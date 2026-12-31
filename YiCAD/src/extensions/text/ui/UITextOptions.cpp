@@ -41,26 +41,14 @@ void UITextOptions::languageChange()
 	ui->retranslateUi(this);
 }
 
-void UITextOptions::setCommand(IExclusiveCommand* c, bool update)
+void UITextOptions::setCommand(IExclusiveCommand* c, bool /*update*/)
 {
 	command = dynamic_cast<DrawTextCommand*>(c);
 	if (command)
 	{
-		QString st;
-		QString sa;
-		if (update)
-		{
-			st = command->text();
-			sa = QString("%1").arg(Math2d::rad2deg(command->angle()));
-		}
-		else
-		{
-			st = "";
-			sa = "0.0";
-		}
-
-		ui->teText->setText(st);
-		ui->leAngle->setText(sa);
+		// DrawTextCommand 启动前已弹对话框写入初始文字与角度，因此始终从命令读取
+		ui->teText->setText(command->text());
+		ui->leAngle->setText(QString("%1").arg(Math2d::rad2deg(command->angle())));
 	}
 }
 

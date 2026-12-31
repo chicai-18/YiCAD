@@ -76,7 +76,7 @@ private:
         {
             m_control.deactivate(m_editTool);
         }
-        m_selectTool.suspend();
+        m_selectTool.onCommandStarting();
     }
 
     /// @brief 同 UIView::onCommandFinished()
@@ -88,7 +88,7 @@ private:
         {
             m_selectTool.endSelectionPhase();
         }
-        m_selectTool.resume();
+        m_selectTool.onCommandFinished();
         if (m_editTool)
         {
             m_control.activate(m_editTool);

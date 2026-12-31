@@ -40,14 +40,12 @@ bool PlaceCommand::onActivate()
     m_tool->setPreview(m_preview.get());
     // 原 PreviewActionInterface::init()：启动时清除一次预览（视图共用的预览容器）
     m_preview->clear();
-    showOptions();
     viewToolControl()->activate(m_tool.get());
     if (!onStarted())
     {
         // 启动失败的命令不会再经 onDeactivate() 结束
         viewToolControl()->deactivate(m_tool.get());
         m_tool->finishSession();
-        hideOptions();
         m_preview->clear();
         return false;
     }
@@ -56,10 +54,9 @@ bool PlaceCommand::onActivate()
 
 void PlaceCommand::onDeactivate()
 {
-    // 与原 Action 结束时一样：清除预览、挂起并结束捕捉会话，收起选项条
+    // 与原 Action 结束时一样：清除预览、挂起并结束捕捉会话（选项条由命令总线收起）
     viewToolControl()->deactivate(m_tool.get());
     m_tool->finishSession();
-    hideOptions();
     m_preview->clear();
 }
 

@@ -51,8 +51,6 @@ public:
     /// @brief 标注线角度（弧度）；记在工具的标注数据上，每放一个标注复位为 0（与原 Action 一致）
     double angle() const;
     void setAngle(double a);
-    /// @brief 放下一个标注后让选项条重新读取（原 reset() 里的 requestOptions）
-    void refreshOptions();
 
 protected:
     std::unique_ptr<BasePlaceTool> createTool() override;

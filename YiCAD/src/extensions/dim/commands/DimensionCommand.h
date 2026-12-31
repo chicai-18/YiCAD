@@ -20,7 +20,7 @@
 
 /// @file DimensionCommand.h
 /// @brief 标注命令的共同基类，取代原 ActionDimension：通用标注数据（DmDimensionData）与
-///        标签、公差、直径标志归放置工具，选项条（只有线性标注有）随命令显示、收起
+///        标签、公差、直径标志归放置工具；选项条（只有线性标注有）由命令总线按注册表自动管理
 ///
 /// 业务工具化第三步第⑨批：标注扩展的 Action 改为命令 + 放置工具。各标注的工具从原 Action
 /// 机械改写而来，预览与提交仍在工具里（与第④批的修改命令相同）。
@@ -40,10 +40,6 @@ struct DmDimensionData;
 /// @brief 标注命令的共同基类
 class DimensionCommand : public PlaceCommand
 {
-protected:
-    /// @brief 原 ActionDimension::showOptions：显示选项条并从命令读取
-    void showOptions() override;
-    void hideOptions() override;
 };
 
 /// @brief 标注工具的共同基类（原 ActionDimension 的数据部分）

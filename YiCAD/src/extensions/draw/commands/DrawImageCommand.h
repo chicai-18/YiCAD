@@ -68,8 +68,6 @@ public:
 protected:
     /// @brief 先弹出选择图片的对话框：取消时返回空，命令启动失败
     std::unique_ptr<BasePlaceTool> createTool() override;
-    void showOptions() override;
-    void hideOptions() override;
 
 private:
     struct Image;
