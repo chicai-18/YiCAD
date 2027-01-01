@@ -406,7 +406,7 @@ void DmChar::addOverline()
 		DmVector p1(m_pos.x - CHARGAPFACTOR * m_dNominalHeight, m_pos.y + m_dNominalHeight * 1.2);
 		DmVector p2(m_pos.x + m_dWidth + CHARGAPFACTOR * m_dNominalHeight, m_pos.y + m_dNominalHeight * 1.2);
 		DmLine* line = new DmLine(this, p1, p2);
-		DmPen pen(DmColor(DM::FlagByBlock), DM::LineWidth::Width00, DmLineTypeTable::Continuous);
+		DmPen pen(DmColor::byBlock(), DM::LineWidth::Width00, DmLineTypeTable::Continuous);
 		line->setPen(pen);
 
 		addEntity(line);
@@ -452,7 +452,7 @@ void DmChar::addUnderline()
 		DmVector p1(m_pos.x - CHARGAPFACTOR * m_dNominalHeight, m_pos.y - m_dNominalHeight * 0.3);
 		DmVector p2(m_pos.x + m_dWidth + CHARGAPFACTOR * m_dNominalHeight, m_pos.y - m_dNominalHeight * 0.3);
 		DmLine* line = new DmLine(this, p1, p2);
-		DmPen pen(DmColor(DM::FlagByBlock), DM::LineWidth::Width00, DmLineTypeTable::Continuous);
+		DmPen pen(DmColor::byBlock(), DM::LineWidth::Width00, DmLineTypeTable::Continuous);
 		line->setPen(pen);
 
 		addEntity(line);
@@ -498,7 +498,7 @@ void DmChar::addStrikethrough()
 		DmVector p1(m_pos.x - CHARGAPFACTOR * m_dNominalHeight, m_pos.y + m_dNominalHeight * 0.5);
 		DmVector p2(m_pos.x + m_dWidth + CHARGAPFACTOR * m_dNominalHeight, m_pos.y + m_dNominalHeight * 0.5);
 		DmLine* line = new DmLine(this, p1, p2);
-		DmPen pen(DmColor(DM::FlagByBlock), DM::LineWidth::Width00, DmLineTypeTable::Continuous);
+		DmPen pen(DmColor::byBlock(), DM::LineWidth::Width00, DmLineTypeTable::Continuous);
 		line->setPen(pen);
 
 		addEntity(line);
@@ -854,8 +854,7 @@ void DmChar::drawChars(IGiWorldDraw& wd, std::span<DmChar* const> chars)
 		return c->getGlyph(font, code) ? font : nullptr;
 	};
 	auto sameAttributes = [](const DmChar* a, const DmChar* b) {
-		return a->pen == b->pen && a->pen.getFlag(DM::FlagInvalid) == b->pen.getFlag(DM::FlagInvalid)
-			&& a->layer == b->layer;
+		return a->pen == b->pen && a->layer == b->layer;
 	};
 
 	std::size_t first = 0;

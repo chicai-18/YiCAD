@@ -78,7 +78,7 @@ public:
     virtual DmEntity* clone() const = 0;
 
     /// @brief 按实体自身的画笔、图层与线型比例设置图元属性
-    /// @details 颜色、线宽、线型原样给出（可以是 ByLayer、ByBlock）；无效画笔（DM::FlagInvalid）表示三项都取外层，
+    /// @details 颜色、线宽、线型原样给出（可以是 ByLayer、ByBlock）；无效画笔（!DmPen::isValid()）表示三项都取外层，
     ///          给出 ByBlock。图层为空表示取外层的图层。与 getPen(true)、getLayer(true) 沿父实体解析的规则一致。
     ///          实体线型比例不为 1 时给出（GI 里初值为 1）
     void setAttributes(IGiSubEntityTraits& traits) const override;
@@ -142,8 +142,11 @@ public:
     bool isInWindow(DmVector v1, DmVector v2) const;
     virtual bool hasEndpointsWithinWindow(const DmVector& /*v1*/, const DmVector& /*v2*/);
 
-    /// @brief 是否可见
+    /// @brief 是否可见（结合自身可见性、图层冻结及派生类的块冻结状态）
     virtual bool isVisible() const;
+
+    /// @brief 仅返回实体自身可见性标记，不查询图层或块冻结状态
+    bool isVisibleSelf() const noexcept { return m_visible; }
 
     virtual void setVisible(bool v);
 
@@ -278,7 +281,7 @@ protected:
     /// @brief 捕获 DmEntity 公共属性快照（图层、画笔、线型比例、标志位、扩展属性）
     DmEntityBaseState captureEntityBase() const;
 
-    /// @brief 与实体公共属性快照原位交换（优先按 DmId 还原跨表指针，保留 DM::FlagInvalid）
+    /// @brief 与实体公共属性快照原位交换（优先按 DmId 还原跨表指针，保留画笔有效性）
     void swapEntityBase(DmEntityBaseState& state);
 
     /// @brief 派生类改归自己引用的样式、块以及自己持有的子实体；默认什么也不做
@@ -309,6 +312,8 @@ protected:
 
 private:
     double                          m_lineTypeScale = 1.0;          ///< 实体线型比例
+    bool                            m_visible = true;               ///< 实体自身可见性标记
+    bool                            m_processed = false;            ///< 算法处理标记
     std::map<QString, QString>      m_varList;                      ///< 实体扩展属性集合(类似于AutoCAD的XData)
 };
 

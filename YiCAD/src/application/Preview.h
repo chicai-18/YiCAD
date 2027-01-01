@@ -30,14 +30,14 @@ class SelectionSet;
 /// @brief 预览
 ///
 /// 预览里是命令的临时实体，没有选中状态：预览画笔不设选择来源（doc/SELECTION_SET_PLAN.md 3.2 节）。
-class Preview : public DmFlags
+class Preview
 {
 public:
     /// @brief 预览到指定视图的预览容器（视图可以是测试替身）
     /// @param selection 文档的选择集，addSelectionFromDocument() 从它取实体
     /// @param view 视图；为空时没有预览容器
     Preview(SelectionSet* selection, IDocumentView* view);
-    ~Preview() override = default;
+    ~Preview() = default;
 
     DM::EntityType getEntityType() const;
 

@@ -110,7 +110,7 @@ bool insidePolygon(const DmVector& p, const std::vector<DmVector>& polygon)
 /// @brief 图元属性：颜色、线宽、线型（为空即 ByBlock）、图层（为空即取外层）、线型比例
 struct Attributes
 {
-    DmColor color = DmColor(DM::FlagByBlock);
+    DmColor color = DmColor::byBlock();
     DM::LineWidth width = DM::WidthByBlock;
     const DmLineType* lineType = nullptr;
     const DmLayer* layer = nullptr;
@@ -303,7 +303,7 @@ void ExplodeDraw::addEntityWith(DmEntity* entity, const Attributes& a)
     else if (a.color.isByBlock() && a.width == DM::WidthByBlock)
     {
         // 没有文档时取不到随块线型记录：三项都随块就用无效画笔
-        entity->setPen(DmPen(DM::FlagInvalid));
+        entity->setPen(DmPen::invalid());
     }
     else
     {

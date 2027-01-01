@@ -25,32 +25,25 @@
 #include "DmPen.h"
 #include "DmLineTypeTable.h"
 
-#include <iostream>
-
 DmPen::DmPen()
-    : DmFlags()
+    : width(DM::Width00)
+    , color(0, 0, 0)
+    , lineType(DmLineTypeTable::Continuous)
+    , m_valid(true)
 {
-    setColor(DmColor(0, 0, 0));
-    setWidth(DM::Width00);
-    setLineType(DmLineTypeTable::Continuous);
 }
 
 DmPen::DmPen(const DmColor& c, DM::LineWidth w, DmLineType* t)
-    : DmFlags()
+    : width(w)
+    , color(c)
+    , lineType(t)
+    , m_valid(true)
 {
-    setColor(c);
-    setWidth(w);
-    setLineType(t);
 }
 
-DmPen::DmPen(unsigned int f)
-    : DmFlags(f)
+DmPen DmPen::invalid()
 {
-    setColor(DmColor(0, 0, 0));
-    setWidth(DM::Width00);
-    setLineType(DmLineTypeTable::Continuous);
-}
-
-DmPen::~DmPen()
-{
+    DmPen pen;
+    pen.m_valid = false;
+    return pen;
 }

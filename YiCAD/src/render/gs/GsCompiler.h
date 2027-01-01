@@ -280,7 +280,7 @@ private:
     /// @brief 一层可绘制对象：它设置的属性、外层解析后的属性与模型变换
     struct Frame
     {
-        DmColor color = DmColor(DM::FlagByBlock);
+        DmColor color = DmColor::byBlock();
         DM::LineWidth width = DM::WidthByBlock;
         const DmLineType* lineType = nullptr;   ///< 空为 ByBlock
         const DmLayer* layer = nullptr;         ///< 空取外层

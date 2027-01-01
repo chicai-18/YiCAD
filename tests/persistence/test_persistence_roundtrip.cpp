@@ -17,6 +17,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <type_traits>
 
 #include "ArcData.h"
 #include "CircleData.h"
@@ -25,6 +26,7 @@
 #include "DmAttribute.h"
 #include "DmAttributeDefinition.h"
 #include "DmCircle.h"
+#include "DmColor.h"
 #include "DmDimAligned.h"
 #include "DmDimAngular.h"
 #include "DmDimDiametric.h"
@@ -34,6 +36,8 @@
 #include "DmEllipse.h"
 #include "DmImage.h"
 #include "DmLine.h"
+#include "DmObject.h"
+#include "DmPen.h"
 #include "DmPoint.h"
 #include "DmRay.h"
 #include "DmText.h"
@@ -483,4 +487,98 @@ TEST(PersistenceRoundTrip, 图像按修订号读回不重复读取基类流)
     EXPECT_EQ(restored.getContrast(), 40);
     EXPECT_EQ(restored.getFade(), 15);
     expectVectorEq(restored.getData().getScale(), DmVector(1.25, 0.75));
+}
+
+// ---------------------------------------------------------------------------
+// S1：纯值化 DmColor / DmPen 与移除对象标志位基类回归测试
+// ---------------------------------------------------------------------------
+
+TEST(ValueTypes, 颜色与画笔为非多态可平凡拷贝值类型)
+{
+    static_assert(!std::is_polymorphic_v<DmColor>);
+    static_assert(std::is_trivially_copyable_v<DmColor>);
+    static_assert(sizeof(DmColor) <= 8);
+
+    static_assert(!std::is_polymorphic_v<DmPen>);
+    static_assert(std::is_trivially_copyable_v<DmPen>);
+
+    constexpr DmColor cByLayer = DmColor::byLayer();
+    constexpr DmColor cByBlock = DmColor::byBlock();
+    constexpr DmColor cRgb = DmColor::fromRgb(12, 34, 56, 78);
+    constexpr DmColor cIndexRed = DM::indexColors[1];
+
+    EXPECT_TRUE(cByLayer.isByLayer());
+    EXPECT_FALSE(cByLayer.isByBlock());
+    EXPECT_FALSE(cByLayer.isRgb());
+
+    EXPECT_TRUE(cByBlock.isByBlock());
+    EXPECT_FALSE(cByBlock.isByLayer());
+    EXPECT_FALSE(cByBlock.isRgb());
+
+    EXPECT_TRUE(cRgb.isRgb());
+    EXPECT_EQ(cRgb.red(), 12);
+    EXPECT_EQ(cRgb.green(), 34);
+    EXPECT_EQ(cRgb.blue(), 56);
+    EXPECT_EQ(cRgb.alpha(), 78);
+
+    EXPECT_EQ(cIndexRed, DmColor(255, 0, 0));
+
+    EXPECT_NE(cByLayer, cByBlock);
+    EXPECT_NE(cByLayer, DmColor(0, 0, 0));
+    EXPECT_NE(cRgb, DmColor::fromRgb(12, 34, 56, 255));
+
+    // setter 应重置颜色方式为 Rgb
+    DmColor mutableColor = DmColor::byLayer();
+    mutableColor.setRed(200);
+    EXPECT_TRUE(mutableColor.isRgb());
+    EXPECT_EQ(mutableColor.red(), 200);
+
+    // CAD 索引与整数色往返
+    EXPECT_TRUE(DmColor::fromCAD(0, 0, 0, 0).isByBlock());
+    EXPECT_TRUE(DmColor::fromCAD(256, 0, 0, 0).isByLayer());
+    EXPECT_EQ(DmColor::fromCAD(1, 255, 10, 20), DmColor(255, 10, 20));
+    int idx = -99, r = 0, g = 0, b = 0;
+    DmColor::toCAD(cByLayer, idx, r, g, b);
+    EXPECT_EQ(idx, 256);
+    DmColor::toCAD(cByBlock, idx, r, g, b);
+    EXPECT_EQ(idx, 0);
+
+    // std::hash<DmColor>
+    std::hash<DmColor> hasher;
+    EXPECT_EQ(hasher(DmColor::byLayer()), hasher(DmColor::byLayer()));
+    EXPECT_NE(hasher(DmColor::byLayer()), hasher(DmColor::byBlock()));
+    EXPECT_NE(hasher(DmColor::byLayer()), hasher(DmColor(0, 0, 0)));
+}
+
+TEST(ValueTypes, 画笔相等与哈希区分有效性)
+{
+    const DmPen validDefault;
+    const DmPen invalidPen = DmPen::invalid();
+
+    EXPECT_TRUE(validDefault.isValid());
+    EXPECT_FALSE(invalidPen.isValid());
+    EXPECT_NE(validDefault, invalidPen);
+    EXPECT_EQ(invalidPen, DmPen::invalid());
+    EXPECT_EQ(validDefault, DmPen());
+
+    std::hash<DmPen> hasher;
+    EXPECT_EQ(hasher(invalidPen), hasher(DmPen::invalid()));
+    EXPECT_NE(hasher(validDefault), hasher(invalidPen));
+}
+
+TEST(TypeSystemHierarchy, 对象基类直接继承Persistence)
+{
+    EXPECT_EQ(DmObject::getClassTypeId().getParent(), Persistence::getClassTypeId());
+}
+
+TEST(PersistenceRoundTrip, 隐藏实体往返保持自身可见性)
+{
+    DmLine original(DmVector(0.0, 0.0), DmVector(5.0, 5.0));
+    original.setVisible(false);
+    ASSERT_FALSE(original.isVisibleSelf());
+
+    DmLine restored;
+    ASSERT_NO_FATAL_FAILURE(roundTripWithRevs(original, restored));
+    EXPECT_FALSE(restored.isVisibleSelf());
+    EXPECT_FALSE(restored.isVisible());
 }

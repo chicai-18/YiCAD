@@ -25,7 +25,7 @@
 #ifndef DMOBJECT_H
 #define DMOBJECT_H
 
-#include "DmFlags.h"
+#include "Persistence.h"
 #include "DmId.h"
 #include <cstdint>
 #include <memory>
@@ -36,7 +36,7 @@ struct IDmMemento;
 struct DmObjectBaseState;
 
 /// @brief CAD 对象基类，封装标识、删除标记和持久化
-class DmObject : public DmFlags
+class DmObject : public Persistence
 {
     TYPESYSTEM_HEADER();
 
@@ -114,10 +114,10 @@ public:
     virtual void restoreStream(InputStream& rdr) override;
 
 protected:
-    /// @brief 捕获 DmObject 基类公共标志位
+    /// @brief 捕获 DmObject 基类公共状态
     DmObjectBaseState captureObjectBase() const;
 
-    /// @brief 与基类状态快照原位交换标志位
+    /// @brief 与基类状态快照原位交换
     void swapObjectBase(DmObjectBaseState& state);
 
     /// @brief 仅递增修订号，不触发写屏障校验（供变更跟踪器连带标记所属块缓存等场景使用）

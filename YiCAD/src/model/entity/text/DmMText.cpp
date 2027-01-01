@@ -1179,7 +1179,7 @@ DmSolid* DmMText::getSelectedCoverOfLine(DmChar* startChar, DmChar* endChar)
     std::vector<DmVector> pts{ p1, p2, p3, p4 };
     DmSolid* solid = new DmSolid(nullptr, SolidData(pts));
     // 无效画笔：颜色、线宽、线型都取多行文字（即随块）
-    DmPen pen(DM::FlagInvalid);
+    DmPen pen = DmPen::invalid();
     solid->setPen(pen);
     return solid;
 }
@@ -1780,7 +1780,7 @@ void DmMText::initInfoFromStyle(const DmTextStyle* style, DmColor& color, double
     bool& hasUnderline, bool& hasStrikethrough, bool& hasOverline)
 {
     auto styleData = style->getDataConstPtr();
-    color = DmColor(DM::FlagByLayer); // 默认随层，在autocad中，起始字符随层没有"\\C256"命令
+    color = DmColor::byLayer(); // 默认随层，在autocad中，起始字符随层没有"\\C256"命令
     height = styleData->defaultHeight;
     widthFactor = styleData->widhFactor;
     slashAngle = styleData->slashAngle;

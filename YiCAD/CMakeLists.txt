@@ -68,7 +68,7 @@ endfunction()
 #   src/base/debug/     日志与计时门面（YiCadLog/ScopedTimer/Debug），被全仓包含
 #   src/base/geometry/  向量、矩形、Math2d、方程求解、凸包、KD 树、R 树
 #
-# 序列化机制不依赖任何实体类型，DmFlags/DmObject 自身也要用到，所以在本层而不在
+# 序列化机制不依赖任何实体类型，DmObject 自身也要用到，所以在本层而不在
 # model/io/。Math2d 的表达式求值要用 muParser 与 QString，本层本就需要 Qt Core。
 yicad_collect_sources(BASE
     src/base/core

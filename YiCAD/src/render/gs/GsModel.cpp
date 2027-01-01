@@ -1190,7 +1190,7 @@ void GsModel::applyNodeState(Node& node)
     state.size = node.global ? std::numeric_limits<float>::max()
                              : static_cast<float>(std::max(node.maxCorner.x - node.minCorner.x,
                                                            node.maxCorner.y - node.minCorner.y));
-    const bool hidden = !e->getFlag(DM::FlagVisible);
+    const bool hidden = !e->isVisibleSelf();
     state.flags = hidden ? (state.flags | kGsStateHidden) : (state.flags & ~kGsStateHidden);
     markStateDirty(node.slot);
 }

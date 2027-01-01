@@ -110,10 +110,10 @@ inline bool toDmColor(const YiCadColorData& source, DmColor& color)
     switch (source.method)
     {
     case YICAD_COLOR_BY_LAYER:
-        color = DmColor(DM::FlagByLayer);
+        color = DmColor::byLayer();
         return true;
     case YICAD_COLOR_BY_BLOCK:
-        color = DmColor(DM::FlagByBlock);
+        color = DmColor::byBlock();
         return true;
     case YICAD_COLOR_ACI:
         if (source.aci < 1 || source.aci > 255)

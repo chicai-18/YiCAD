@@ -192,7 +192,8 @@ void DmLayer::saveStream(OutputStream& wrt) const
         << (bool)m_data->frozen
         << (bool)m_data->locked
         << (bool)m_data->print;
-    m_data->pen.getColor().saveStream(wrt);
+    const DmColor& c = m_data->pen.getColor();
+    wrt << static_cast<std::uint8_t>(c.method()) << c.red() << c.green() << c.blue() << c.alpha();
     std::string lineTypeName =
         m_data->pen.getLineType()->getLineTypeName().toStdString();
     int lineWidth = (int)m_data->pen.getWidth();
@@ -246,8 +247,21 @@ void DmLayer::restoreStream(InputStream& rdr)
     (*m_data).frozen = frozen;
     (*m_data).locked = locked;
     (*m_data).print = print;
-    DmColor color;
-    color.restoreStream(rdr);
+    std::uint8_t colorMethod = 0;
+    std::uint8_t colorR = 0;
+    std::uint8_t colorG = 0;
+    std::uint8_t colorB = 0;
+    std::uint8_t colorA = 255;
+    rdr >> colorMethod >> colorR >> colorG >> colorB >> colorA;
+    DmColor color = DmColor::fromRgb(colorR, colorG, colorB, colorA);
+    if (static_cast<DmColorMethod>(colorMethod) == DmColorMethod::ByLayer)
+    {
+        color = DmColor::byLayer();
+    }
+    else if (static_cast<DmColorMethod>(colorMethod) == DmColorMethod::ByBlock)
+    {
+        color = DmColor::byBlock();
+    }
     rdr >> (std::string&)lineTypeName >> (int&)lineWidth;
     DmDocument* doc = getDocument();
     DmLineType* lineType = DmLineTypeTable::Continuous;

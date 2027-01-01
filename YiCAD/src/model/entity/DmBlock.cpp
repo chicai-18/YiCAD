@@ -119,7 +119,6 @@ DM::EntityType DmBlock::getEntityType() const
 DmBlock* DmBlock::clone() const
 {
     auto* blk = new DmBlock(getDocument(), data);
-    blk->setFlags(getFlags());
     blk->setOwnerTable(nullptr);
     for (DmEntity* e : m_entityTable)
     {

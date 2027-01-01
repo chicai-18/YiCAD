@@ -581,6 +581,23 @@ TEST_F(OcdDocumentRoundTrip, 随层线型读回后仍取图层的线型)
     EXPECT_EQ(pen.getLineType()->getLineTypeName(), kLineTypeName);
 }
 
+TEST_F(OcdDocumentRoundTrip, 隐藏实体导出再导入保持自身可见性)
+{
+    DmDocument original;
+    ASSERT_NO_FATAL_FAILURE(build(original));
+    auto* line = first<DmLine>(*original.modelSpace(), DM::EntityLine);
+    ASSERT_NE(line, nullptr);
+    line->setVisible(false);
+
+    const QString file = path(QStringLiteral("hidden_entity.ycd"));
+    ASSERT_NO_FATAL_FAILURE(exportTo(original, file));
+    DmDocument restored;
+    ASSERT_NO_FATAL_FAILURE(importFrom(restored, file));
+    auto* restoredLine = first<DmLine>(*restored.modelSpace(), DM::EntityLine);
+    ASSERT_NE(restoredLine, nullptr);
+    EXPECT_FALSE(restoredLine->isVisibleSelf());
+}
+
 TEST_F(OcdDocumentRoundTrip, 块里随块线型读回后仍取块参照的线型)
 {
     DmDocument original;
@@ -594,7 +611,7 @@ TEST_F(OcdDocumentRoundTrip, 块里随块线型读回后仍取块参照的线型
     ASSERT_NE(byBlock, nullptr);
     addTo(block->getEntityTable(), original, new DmLine(DmVector(0.0, 5.0), DmVector(5.0, 5.0)),
           original.getLayerTable()->find(QStringLiteral("0")),
-          DmPen(DmColor(DM::FlagByBlock), DM::WidthByBlock, byBlock));
+          DmPen(DmColor::byBlock(), DM::WidthByBlock, byBlock));
     auto* insert = first<DmBlockReference>(*original.modelSpace(), DM::EntityBlockReference);
     ASSERT_NE(insert, nullptr);
     DmPen insertPen = insert->getPen(false);

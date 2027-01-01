@@ -25,71 +25,131 @@
 #ifndef DMCOLOR_H
 #define DMCOLOR_H
 
-#include <QString>
+#include <cstdint>
+#include <type_traits>
 #include "Datamodel.h"
-#include "DmFlags.h"
+#include "HashCombine.h"
 
-// Color class.
-class DmColor : public DmFlags
+/// @brief 颜色解析方式（区分显式 RGBA、随层与随块）
+enum class DmColorMethod : std::uint8_t
 {
-TYPESYSTEM_HEADER();
+    Rgb = 0,     ///< 显式 RGBA 颜色
+    ByLayer = 1, ///< 随层颜色
+    ByBlock = 2, ///< 随块颜色
+};
+
+/// @brief 8 字节纯值颜色类型：无基类、无虚表、可平凡拷贝、支持 constexpr
+class DmColor
+{
 public:
-    DmColor();
-    DmColor(int r, int g, int b);
-    DmColor(int r, int g, int b, int a);
-    DmColor(const DmColor& c);
-    explicit DmColor(unsigned int f);
+    constexpr DmColor() noexcept = default;
+    constexpr DmColor(int r, int g, int b, int a = 255) noexcept
+        : m_r(clampChannel(r))
+        , m_g(clampChannel(g))
+        , m_b(clampChannel(b))
+        , m_a(clampChannel(a))
+        , m_method(DmColorMethod::Rgb)
+    {
+    }
 
-    /// @brief 获取红色分量
-    /// @return 红色分量值 (0-255)
-    int red() const;
+    /// @brief 构造随层颜色
+    static constexpr DmColor byLayer() noexcept { return DmColor(DmColorMethod::ByLayer); }
 
-    /// @brief 获取绿色分量
-    /// @return 绿色分量值 (0-255)
-    int green() const;
+    /// @brief 构造随块颜色
+    static constexpr DmColor byBlock() noexcept { return DmColor(DmColorMethod::ByBlock); }
 
-    /// @brief 获取蓝色分量
-    /// @return 蓝色分量值 (0-255)
-    int blue() const;
+    /// @brief 从无符号字节通道构造 RGB/RGBA 颜色
+    static constexpr DmColor fromRgb(std::uint8_t r, std::uint8_t g, std::uint8_t b, std::uint8_t a = 255) noexcept
+    {
+        return DmColor(static_cast<int>(r), static_cast<int>(g), static_cast<int>(b), static_cast<int>(a));
+    }
 
-    /// @brief 获取透明度分量
-    /// @return 透明度分量值 (0-255)
-    int alpha() const;
+    /// @brief 获取颜色解析方式
+    constexpr DmColorMethod method() const noexcept { return m_method; }
 
-    void setRed(int r);
-    void setGreen(int g);
-    void setBlue(int b);
-    void setAlpha(int a);
-    void setRgb(int r, int g, int b);
-    void setRgba(int r, int g, int b, int a);
+    /// @brief 判断颜色是否由图层定义
+    /// @return 如果随层则返回 true
+    constexpr bool isByLayer() const noexcept { return m_method == DmColorMethod::ByLayer; }
 
-    /// @brief 从CAD颜色索引创建DmColor
-    /// @param colorIdx CAD颜色索引
+    /// @brief 判断颜色是否由块定义
+    /// @return 如果随块则返回 true
+    constexpr bool isByBlock() const noexcept { return m_method == DmColorMethod::ByBlock; }
+
+    /// @brief 判断颜色是否为显式 RGB/RGBA 颜色
+    /// @return 如果为显式颜色则返回 true
+    constexpr bool isRgb() const noexcept { return m_method == DmColorMethod::Rgb; }
+
+    /// @brief 获取红色分量 (0-255)
+    constexpr std::uint8_t red() const noexcept { return m_r; }
+
+    /// @brief 获取绿色分量 (0-255)
+    constexpr std::uint8_t green() const noexcept { return m_g; }
+
+    /// @brief 获取蓝色分量 (0-255)
+    constexpr std::uint8_t blue() const noexcept { return m_b; }
+
+    /// @brief 获取透明度分量 (0-255)
+    constexpr std::uint8_t alpha() const noexcept { return m_a; }
+
+    constexpr void setRed(int r) noexcept
+    {
+        m_r = clampChannel(r);
+        m_method = DmColorMethod::Rgb;
+    }
+
+    constexpr void setGreen(int g) noexcept
+    {
+        m_g = clampChannel(g);
+        m_method = DmColorMethod::Rgb;
+    }
+
+    constexpr void setBlue(int b) noexcept
+    {
+        m_b = clampChannel(b);
+        m_method = DmColorMethod::Rgb;
+    }
+
+    constexpr void setAlpha(int a) noexcept
+    {
+        m_a = clampChannel(a);
+    }
+
+    constexpr void setRgb(int r, int g, int b) noexcept
+    {
+        m_r = clampChannel(r);
+        m_g = clampChannel(g);
+        m_b = clampChannel(b);
+        m_method = DmColorMethod::Rgb;
+    }
+
+    constexpr void setRgba(int r, int g, int b, int a) noexcept
+    {
+        m_r = clampChannel(r);
+        m_g = clampChannel(g);
+        m_b = clampChannel(b);
+        m_a = clampChannel(a);
+        m_method = DmColorMethod::Rgb;
+    }
+
+    /// @brief 从 CAD 颜色索引创建 DmColor
+    /// @param colorIdx CAD 颜色索引
     /// @param r 红色分量
     /// @param g 绿色分量
     /// @param b 蓝色分量
-    /// @return DmColor对象
+    /// @return DmColor 对象
     static DmColor fromCAD(int colorIdx, int r, int g, int b);
 
-    /// @brief 将DmColor转换为CAD颜色索引和RGB值
-    /// @param color DmColor对象
-    /// @param cadColorIdx 输出：CAD颜色索引
+    /// @brief 将 DmColor 转换为 CAD 颜色索引和 RGB 值
+    /// @param color DmColor 对象
+    /// @param cadColorIdx 输出：CAD 颜色索引
     /// @param cadR 输出：红色分量
     /// @param cadG 输出：绿色分量
     /// @param cadB 输出：蓝色分量
     static void toCAD(const DmColor& color, int& cadColorIdx, int& cadR, int& cadG, int& cadB);
 
-    /// @brief 获取去除标志位的颜色副本
-    /// @return 不含标志的DmColor
+    /// @brief 获取去除随层/随块语义后的纯 RGB 颜色副本
+    /// @return 显式 RGB 颜色
     DmColor stripFlags() const;
-
-    /// @brief 判断颜色是否由图层定义
-    /// @return 如果随层则返回true
-    bool isByLayer() const;
-
-    /// @brief 判断颜色是否由块定义
-    /// @return 如果随块则返回true
-    bool isByBlock() const;
 
     // These 3 methods are used for plugins
     int toIntColor(void) const;
@@ -104,124 +164,39 @@ public:
         MinColorDistance = 20,
     };
 
-    DmColor& operator=(const DmColor& c);
+    constexpr bool operator==(const DmColor&) const noexcept = default;
 
-    bool operator==(const DmColor& c) const;
-    bool operator!=(const DmColor& c) const;
+private:
+    /// @brief 将整数颜色通道夹紧到 [0, 255]
+    static constexpr std::uint8_t clampChannel(int value) noexcept
+    {
+        return value < 0 ? static_cast<std::uint8_t>(0)
+             : (value > 255 ? static_cast<std::uint8_t>(255)
+                            : static_cast<std::uint8_t>(value));
+    }
 
-    // persistent helper
-    virtual void saveStream(OutputStream& wrt) const override;
-    virtual void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;
-    virtual void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    virtual void restoreStream(InputStream& rdr) override;
+    constexpr explicit DmColor(DmColorMethod method) noexcept
+        : m_method(method)
+    {
+    }
 
-protected:
-    int r = 0; ///< 红色分量
-    int g = 0; ///< 绿色分量
-    int b = 0; ///< 蓝色分量
-    int a = 255; ///< 透明度分量
+    std::uint8_t  m_r = 0;                       ///< 红色分量
+    std::uint8_t  m_g = 0;                       ///< 绿色分量
+    std::uint8_t  m_b = 0;                       ///< 蓝色分量
+    std::uint8_t  m_a = 255;                     ///< 透明度分量
+    DmColorMethod m_method = DmColorMethod::Rgb; ///< 颜色解析方式
 };
 
-inline DmColor::DmColor(): DmFlags(), r(0), g(0), b(0), a(255)
-{}
+static_assert(!std::is_polymorphic_v<DmColor>);
+static_assert(std::is_trivially_copyable_v<DmColor>);
+static_assert(sizeof(DmColor) <= 8);
 
-inline DmColor::DmColor(int r, int g, int b): DmFlags(), r(r), g(g), b(b), a(255)
-{}
-
-inline DmColor::DmColor(int r, int g, int b, int a): DmFlags(), r(r), g(g), b(b), a(a)
-{}
-
-inline DmColor::DmColor(const DmColor& c): DmFlags(), r(c.red()), g(c.green()), b(c.blue()), a(c.alpha())
-{
-    setFlags(c.getFlags());
-}
-
-inline DmColor::DmColor(unsigned int f): DmFlags(f), r(0), g(0), b(0), a(255)
-{}
-
-inline int DmColor::red() const
-{
-    return r;
-}
-
-inline int DmColor::green() const
-{
-    return g;
-}
-
-inline int DmColor::blue() const
-{
-    return b;
-}
-
-inline int DmColor::alpha() const
-{
-    return a;
-}
-
-inline void DmColor::setRed(int r)
-{
-    this->r = r;
-}
-
-inline void DmColor::setGreen(int g)
-{
-    this->g = g;
-}
-
-inline void DmColor::setBlue(int b)
-{
-    this->b = b;
-}
-
-inline void DmColor::setAlpha(int a)
-{
-    this->a = a;
-}
-
-inline void DmColor::setRgb(int r, int g, int b)
-{
-    this->r = r;
-    this->g = g;
-    this->b = b;
-}
-
-inline void DmColor::setRgba(int r, int g, int b, int a)
-{
-    this->r = r;
-    this->g = g;
-    this->b = b;
-    this->a = a;
-}
-
-inline bool DmColor::operator==(const DmColor& c) const
-{
-    return (red() == c.red() && green() == c.green() && blue() == c.blue() && getFlags() == c.getFlags());
-}
-
-inline bool DmColor::operator!=(const DmColor& c) const
-{
-    return !operator==(c);
-}
-
-/// @return true if the color is defined by layer.
-inline bool DmColor::isByLayer() const
-{
-    return getFlag(DM::FlagByLayer);
-}
-
-/// @return true if the color is defined by block.
-inline bool DmColor::isByBlock() const
-{
-    return getFlag(DM::FlagByBlock);
-}
-
-MAKE_HASHABLE(DmColor, t.red(), t.green(), t.blue(), t.getFlags());
+MAKE_HASHABLE(DmColor, t.red(), t.green(), t.blue(), t.alpha(), static_cast<std::uint8_t>(t.method()));
 
 namespace DM
 {
     /// 索引颜色表
-    static const DmColor indexColors[256] = {
+    inline constexpr DmColor indexColors[256] = {
           {  0,  0,  0}, // unused
           {255,  0,  0}, // 1 红
           {255,255,  0}, // 2 黄

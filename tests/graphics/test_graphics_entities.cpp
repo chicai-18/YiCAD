@@ -67,7 +67,7 @@ TEST(GiEntityTest, 属性按实体自身的画笔与图层给出)
     ASSERT_NE(layer0, nullptr);
     DmPoint p(nullptr, PointData(DmVector(0.0, 0.0)));
     p.setLayer(layer0);
-    p.setPen(DmPen(DmColor(DM::FlagByLayer), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer()));
+    p.setPen(DmPen(DmColor::byLayer(), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer()));
     EXPECT_EQ(giDump(p), "color ByLayer\n"
                          "lineweight ByLayer\n"
                          "linetype ByLayer\n"
@@ -105,7 +105,7 @@ TEST(GiEntityTest, 无效画笔的三项都取外层)
 {
     // 多段线原先生成的子实体用无效画笔表示"全部随父实体"，与 ByBlock 等价
     DmPoint p(nullptr, PointData(DmVector(0.0, 0.0)));
-    p.setPen(DmPen(DM::FlagInvalid));
+    p.setPen(DmPen::invalid());
     p.setLayer(static_cast<DmLayer*>(nullptr));
     EXPECT_EQ(giDump(p), "color ByBlock\n"
                          "lineweight ByBlock\n"
@@ -457,7 +457,7 @@ TEST(GiEntityTest, 容器里的实体逐个嵌套绘制)
 {
     DmEntityContainer container(nullptr);
     auto* line = new DmLine(DmVector(0.0, 0.0), DmVector(1.0, 0.0));
-    line->setPen(DmPen(DmColor(DM::FlagByBlock), DM::Width00, DmLineTypeTable::Continuous));
+    line->setPen(DmPen(DmColor::byBlock(), DM::Width00, DmLineTypeTable::Continuous));
     container.addEntity(line);
     EXPECT_EQ(giDumpGeometry(container), "draw {\n"
                                          "  color ByBlock\n"
@@ -475,7 +475,7 @@ TEST(GiEntityTest, 块参照按阵列逐格引用块定义)
     auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("B"), DmVector(1.0, 1.0), false));
     doc.getBlockTable()->add_direct(block);
     auto* line = new DmLine(DmVector(1.0, 1.0), DmVector(2.0, 1.0));
-    line->setPen(DmPen(DmColor(DM::FlagByBlock), DM::WidthByBlock, doc.getLineTypeTable()->getLineTypeByBlock()));
+    line->setPen(DmPen(DmColor::byBlock(), DM::WidthByBlock, doc.getLineTypeTable()->getLineTypeByBlock()));
     line->setLayer(static_cast<DmLayer*>(nullptr));
     block->getEntityTable().add_direct(line);
     TextData attText(DmVector(0.0, 0.0), 1.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, QStringLiteral("T"),
@@ -506,7 +506,7 @@ TEST(GiEntityTest, 块参照按阵列逐格引用块定义)
                                       "}\n");
 
     // 无效画笔的块参照：块里的 ByBlock 取外层
-    insert.setPen(DmPen(DM::FlagInvalid));
+    insert.setPen(DmPen::invalid());
     EXPECT_NE(giDumpGeometry(insert).find("byBlock color=ByBlock lineweight=ByBlock linetype=ByBlock"),
               std::string::npos);
 }

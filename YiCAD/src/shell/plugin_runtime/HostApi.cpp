@@ -5483,7 +5483,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::transactionCreateCustomEntity(
             "自定义实体参数无效");
     }
     const YiCadEntityAttributes* attributes = input->attributes;
-    DmColor color(DM::FlagByLayer);
+    DmColor color = DmColor::byLayer();
     if (attributes != nullptr &&
         (!validStructPrefix(attributes->structSize, YICAD_ENTITY_ATTRIBUTES_V3_MIN_SIZE) ||
          attributes->layer != nullptr || attributes->lineType != nullptr ||
@@ -6324,7 +6324,7 @@ YiCadImportResult HostApi::applyImportEntityAttributes(
         {
             entity->setDocument(session->document);
             entity->setLayer(nullptr);
-            entity->setPen(DmPen(DmColor(DM::FlagByBlock), DM::WidthByBlock,
+            entity->setPen(DmPen(DmColor::byBlock(), DM::WidthByBlock,
                 session->document->getLineTypeTable()->getLineTypeByBlock()));
             entity->setLineTypeScale(1.0);
             entity->setVisible(true);

@@ -145,7 +145,7 @@ struct GiHatchPattern
 ///          块参照传它自己的属性即可
 struct GiByBlockTraits
 {
-    DmColor color = DmColor(DM::FlagByBlock);       ///< 颜色
+    DmColor color = DmColor::byBlock();       ///< 颜色
     DM::LineWidth lineWeight = DM::WidthByBlock;    ///< 线宽
     const DmLineType* lineType = nullptr;           ///< 线型；为空视为 ByBlock
 };

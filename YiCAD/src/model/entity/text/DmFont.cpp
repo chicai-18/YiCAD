@@ -1069,7 +1069,7 @@ DmCharTemplate* DmFont::generateSysFont(const QString& ch, bool setScale)
     }
     // 构建文字
     DmCharTemplate* letter = new DmCharTemplate(nullptr, ch, &m_letterList);
-    DmPen pen(DmColor(DM::FlagByBlock), DM::Width00, DmLineTypeTable::Continuous);
+    DmPen pen(DmColor::byBlock(), DM::Width00, DmLineTypeTable::Continuous);
     letter->setPen(pen);
     letter->setLayer(nullptr);
     double whFactor = 1.0;
@@ -1139,7 +1139,7 @@ DmCharTemplate* DmFont::generateWhiteSpace(const QString& ch)
     }
 
     DmCharTemplate* letter = new DmCharTemplate(nullptr, ch, &m_letterList);
-    DmPen pen(DmColor(DM::FlagByBlock), DM::Width00, DmLineTypeTable::Continuous);
+    DmPen pen(DmColor::byBlock(), DM::Width00, DmLineTypeTable::Continuous);
     letter->setPen(pen);
     letter->setLayer(nullptr);
     letter->setWHFactor(CHAR_DEFAULT_WIDTH_HEIGHT_FACTOR);
@@ -1538,7 +1538,7 @@ DmCharTemplate* ShxCmdManager::generateShxFont(const QString& ch)
 
     // 创建文字
     DmCharTemplate* letter = new DmCharTemplate(nullptr, ch);
-    DmPen pen(DmColor(DM::FlagByBlock), DM::Width00, DmLineTypeTable::Continuous);
+    DmPen pen(DmColor::byBlock(), DM::Width00, DmLineTypeTable::Continuous);
     letter->setPen(pen);
     letter->setLayer(nullptr);
     DmPolyline* pCurPoly = nullptr;
@@ -1754,7 +1754,7 @@ void ShxCmdManager::createPolyIfNull(DmPolyline*& pCurPoly, DmCharTemplate* lett
     if (nullptr == pCurPoly)
     {
         pCurPoly = new DmPolyline(letter, PolylineData());
-        DmPen pen(DmColor(DM::FlagByBlock), DM::Width00, DmLineTypeTable::Continuous);
+        DmPen pen(DmColor::byBlock(), DM::Width00, DmLineTypeTable::Continuous);
         pCurPoly->setPen(pen);
         pCurPoly->setLayer(nullptr);
         pCurPoly->appendVertex(firstPt);

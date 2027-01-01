@@ -115,11 +115,11 @@ public:
 
     void color(const DmColor& c)
     {
-        put(static_cast<std::uint32_t>(c.getFlags()));
-        put(static_cast<std::int32_t>(c.red()));
-        put(static_cast<std::int32_t>(c.green()));
-        put(static_cast<std::int32_t>(c.blue()));
-        put(static_cast<std::int32_t>(c.alpha()));
+        put(static_cast<std::uint8_t>(c.method()));
+        put(c.red());
+        put(c.green());
+        put(c.blue());
+        put(c.alpha());
     }
 
     void string(const QString& s)
@@ -210,14 +210,20 @@ public:
 
     DmColor color()
     {
-        const auto flags = get<std::uint32_t>();
-        const auto r = get<std::int32_t>();
-        const auto g = get<std::int32_t>();
-        const auto b = get<std::int32_t>();
-        const auto a = get<std::int32_t>();
-        DmColor c(r, g, b, a);
-        c.setFlags(flags);
-        return c;
+        const auto method = static_cast<DmColorMethod>(get<std::uint8_t>());
+        const auto r = get<std::uint8_t>();
+        const auto g = get<std::uint8_t>();
+        const auto b = get<std::uint8_t>();
+        const auto a = get<std::uint8_t>();
+        if (method == DmColorMethod::ByLayer)
+        {
+            return DmColor::byLayer();
+        }
+        if (method == DmColorMethod::ByBlock)
+        {
+            return DmColor::byBlock();
+        }
+        return DmColor::fromRgb(r, g, b, a);
     }
 
     QString string()

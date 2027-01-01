@@ -292,9 +292,8 @@ void DmHatch::update()
     }
 
     m_filledEntities.reset(new DmEntityContainer(this));
-    m_filledEntities->setPen(DmPen(DmColor(DM::FlagByBlock), DM::Width00, DmLineTypeTable::Continuous));
+    m_filledEntities->setPen(DmPen(DmColor::byBlock(), DM::Width00, DmLineTypeTable::Continuous));
     m_filledEntities->setLayer(nullptr);
-    m_filledEntities->setFlag(DM::FlagTemp);
     pat->scale(data.getPatternScale());
     pat->angle(Math2d::rad2deg(data.getPatternAngle()));
     // 每行 [角度, 基点 x, y, 行距位移在线自身坐标系里的 x, y, 划线...]：换成当前坐标里的方向与位移（GiHatchPatternLine）
@@ -342,7 +341,7 @@ void DmHatch::fillSolid()
     }
     std::vector<DmTriangle*> triangles;
     data.getBoundary()->getTriangles<DmTriangle*>(triangles, true);
-    DmPen pen(DmColor(DM::FlagByBlock), DM::Width00,
+    DmPen pen(DmColor::byBlock(), DM::Width00,
         DmLineTypeTable::Continuous);
     for (auto tri : triangles)
     {
@@ -355,7 +354,7 @@ void DmHatch::fillSolid()
 
 void DmHatch::addDashEntities(const DmHatchPatternRun& run)
 {
-    DmPen pen(DmColor(DM::FlagByBlock), DM::Width00, DmLineTypeTable::Continuous);
+    DmPen pen(DmColor::byBlock(), DM::Width00, DmLineTypeTable::Continuous);
     auto addLine = [this, &pen](const DmVector& a, const DmVector& b) {
         DmLine* line = new DmLine(m_filledEntities.get(), LineData(a, b));
         line->setPen(pen);

@@ -42,7 +42,7 @@ MTextEditContext::MTextEditContext()
 	, m_hasUnderline(false)
 	, m_hasStrikethrough(false)
 	, m_bIsMatching(false)
-	, m_curColor(DM::FlagByLayer)
+	, m_curColor(DmColor::byLayer())
 	, m_eParaAlignment(DmMTextParagraph::Alignment::Default)
 	, m_eJustification(EMTextMode::kTextTopLeft)
 	, m_dWidthFactor(1.0)
@@ -108,7 +108,7 @@ void MTextEditContext::init(DmDocument* pDocument)
 		m_curFont = font;
 		isSysFont = true;
 	}
-	setCurColor(DmColor(DM::FlagByLayer));
+	setCurColor(DmColor::byLayer());
 	setHasOverline(false);
 	setHasStrikethrough(false);
 	setHasUnderline(false);

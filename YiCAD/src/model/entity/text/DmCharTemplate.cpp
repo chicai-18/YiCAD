@@ -551,7 +551,7 @@ DmLine* DmCharTemplate::getShearedEntityForLine(const DmLine& line, const DmVect
         DmVector end_offet(end.x, end.y + deltaY_end, 0.0);
         DmLine* pLine = new DmLine(start_offet, end_offet);
         // 字形不属于任何文档：无效画笔，颜色、线宽、线型都取外层（即随块）
-        DmPen pen(DM::FlagInvalid);
+        DmPen pen = DmPen::invalid();
         pLine->setPen(pen);
         pLine->setLayer(nullptr);
         return pLine;

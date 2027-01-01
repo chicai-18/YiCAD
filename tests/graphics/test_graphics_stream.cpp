@@ -70,7 +70,7 @@ public:
 
     void setAttributes(IGiSubEntityTraits& traits) const override
     {
-        traits.setColor(DmColor(DM::FlagByLayer));
+        traits.setColor(DmColor::byLayer());
         traits.setLayer(m_layer);
         traits.setLineType(m_lineType);
         traits.setLineWeight(DM::WidthByLayer);

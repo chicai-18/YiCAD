@@ -728,12 +728,12 @@ PluginGiContext::PluginGiContext(IGiWorldDraw& wd, const DmEntity* entity, const
     : m_wd(wd)
     , m_className(className)
 {
-    color = DmColor(DM::FlagByBlock);
+    color = DmColor::byBlock();
     if (entity != nullptr)
     {
         m_document = entity->getDocument();
         const DmPen pen = entity->getPen(false);
-        if (!pen.getFlag(DM::FlagInvalid))
+        if (pen.isValid())
         {
             color = pen.getColor();
             lineWeight = pen.getWidth();

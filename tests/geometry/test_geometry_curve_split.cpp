@@ -152,7 +152,7 @@ DmLayer* attachCustomByLayerStyle(DmDocument& doc, DmEntity& ent, const QString&
         return nullptr;
     }
 
-    DmPen byLayerPen(DmColor(DM::FlagByLayer), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer());
+    DmPen byLayerPen(DmColor::byLayer(), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer());
     ent.setLayer(layer);
     ent.setPen(byLayerPen);
     return layer;

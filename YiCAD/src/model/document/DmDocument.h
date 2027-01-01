@@ -70,7 +70,7 @@ struct DmFileResult
 };
 
 /// @brief 文档
-class DmDocument : public DmFlags
+class DmDocument
 {
 public:
     DmDocument();

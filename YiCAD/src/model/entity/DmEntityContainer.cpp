@@ -97,10 +97,7 @@ void DmEntityContainer::detach()
     // make deep copies of all entities:
     for (auto e : entities)
     {
-        if (!e->getFlag(DM::FlagTemp))
-        {
-            tmp.append(e->clone());
-        }
+        tmp.append(e->clone());
     }
 
     // clear shared pointers:

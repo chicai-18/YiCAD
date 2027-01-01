@@ -311,7 +311,7 @@ DmEntity* DmLeader::addVertex(const DmVector& v)
 	{
 		// add line to the leader:
 		entity = new DmLine(this, {last, v});
-		entity->setPen(DmPen(DM::FlagInvalid));
+		entity->setPen(DmPen::invalid());
 		entity->setLayer(nullptr);
 		addEntity(entity);
 

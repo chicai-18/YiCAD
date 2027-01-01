@@ -23,21 +23,18 @@
 /// @brief 颜色类实现
 
 #include "DmColor.h"
-#include <iostream>
 #include <cmath>
-
-TYPESYSTEM_SOURCE_ABSTRACT(DmColor, DmFlags, 0)
 
 DmColor DmColor::fromCAD(int colorIdx, int r, int g, int b)
 {
     DmColor color;
     if (colorIdx == 0)   //随块
     {
-        color = DmColor(DM::FlagByBlock);
+        color = DmColor::byBlock();
     }
     else if (colorIdx == 256)   //随层
     {
-        color = DmColor(DM::FlagByLayer);
+        color = DmColor::byLayer();
     }
     else
     {
@@ -93,17 +90,15 @@ void DmColor::fromIntColor(int co)
     constexpr int kColorMask = 0xFF;
     if (co == kByLayerValue)
     {
-        setFlags(DM::FlagByLayer);
+        *this = DmColor::byLayer();
     }
     else if (co == kByBlockValue)
     {
-        setFlags(DM::FlagByBlock);
+        *this = DmColor::byBlock();
     }
     else
     {
-        setRed((co >> 16) & kColorMask);
-        setGreen((co >> 8) & kColorMask);
-        setBlue(co & kColorMask);
+        *this = DmColor((co >> 16) & kColorMask, (co >> 8) & kColorMask, co & kColorMask);
     }
 }
 
@@ -121,50 +116,4 @@ int DmColor::colorDistance(const DmColor& c) const
     constexpr double kMaxColorDiff = 7.64834;
     return std::lround(std::sqrt(std::pow(otherRed - myRed, 2) * (512 + redMean) / 256 + std::pow(c.green() - green(), 2) * 4
         + std::pow(c.blue() - blue(), 2) * (767 - redMean) / 256) / kMaxColorDiff);
-}
-
-DmColor& DmColor::operator=(const DmColor& c)
-{
-    setRgb(c.red(), c.green(), c.blue());
-    setAlpha(c.alpha());
-    setFlags(c.getFlags());
-
-    return *this;
-}
-
-void DmColor::saveStream(OutputStream &wrt) const {
-    DmFlags::saveStream(wrt);
-    wrt << (int)r << (int)g << (int)b << (int)a;
-}
-
-void DmColor::restoreStream(InputStream &reader, const std::vector<PAIR> &revs) {
-    int fileRev = getRevisionId("DmColor", revs);
-    if (revId > fileRev)
-    {
-        DmFlags::restoreStream(reader, revs);
-        // 老文件格式
-        restoreStreamWithRev(reader, fileRev);
-    }
-    else
-    {
-        restoreStream(reader);
-    }
-}
-
-void DmColor::restoreStreamWithRev(InputStream &rdr, int rev) {
-    if (rev == 0)
-    {
-        // legacy rev 0 format
-    }
-    else //big change, e.g. change supper class of DmFlags
-    {
-        //step1.
-        // read all legacy data one by one
-    }
-}
-
-void DmColor::restoreStream(InputStream &rdr) {
-    DmFlags::restoreStream(rdr);
-
-    rdr >> (int&)r >> (int&)g >> (int&)b >> (int&)a;
 }

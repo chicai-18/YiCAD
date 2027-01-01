@@ -98,7 +98,7 @@ inline const QString kMTextValue = QStringLiteral("多行文字");
 /// @brief 按图层取画笔（新实体的默认画笔）：线型为文档线型表里的 ByLayer 记录
 inline DmPen byLayerPen(DmDocument& doc)
 {
-    return DmPen(DmColor(DM::FlagByLayer), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer());
+    return DmPen(DmColor::byLayer(), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer());
 }
 
 /// @brief 设好文档、图层与画笔，更新后直接放进实体表（不经事务）

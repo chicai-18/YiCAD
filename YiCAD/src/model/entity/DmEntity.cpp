@@ -60,13 +60,14 @@ struct DmEntityBaseMemento final : IDmMemento
 DmEntityBaseState DmEntity::captureEntityBase() const
 {
     DmEntityBaseState state;
-    state.flags = getFlags();
+    state.visible = m_visible;
+    state.processed = m_processed;
     if (layer)
     {
         state.layerId = layer->getId();
         state.layerFallback = layer;
     }
-    state.penInvalid = pen.getFlag(DM::FlagInvalid);
+    state.penInvalid = !pen.isValid();
     state.color = pen.getColor();
     state.lineWidth = pen.getWidth();
     if (DmLineType* lt = pen.getLineType())
@@ -83,7 +84,8 @@ void DmEntity::swapEntityBase(DmEntityBaseState& state)
 {
     DmEntityBaseState current = captureEntityBase();
 
-    setFlags(state.flags);
+    m_visible = state.visible;
+    m_processed = state.processed;
     layer = (state.layerId.isValid() && m_pDocument)
         ? dynamic_cast<DmLayer*>(m_pDocument->findObject(state.layerId))
         : state.layerFallback;
@@ -93,10 +95,7 @@ void DmEntity::swapEntityBase(DmEntityBaseState& state)
         : state.lineTypeFallback;
 
     DmPen restoredPen(state.color, state.lineWidth, resolvedLineType);
-    if (state.penInvalid)
-    {
-        restoredPen.setFlag(DM::FlagInvalid);
-    }
+    restoredPen.setValid(!state.penInvalid);
     pen = restoredPen;
     m_lineTypeScale = state.lineTypeScale;
     m_varList = std::move(state.userVars);
@@ -129,9 +128,9 @@ DmEntity::DmEntity(DmEntity* parent)
 
 void DmEntity::setAttributes(IGiSubEntityTraits& traits) const
 {
-    if (pen.getFlag(DM::FlagInvalid))
+    if (!pen.isValid())
     {
-        traits.setColor(DmColor(DM::FlagByBlock));
+        traits.setColor(DmColor::byBlock());
         traits.setLineWeight(DM::WidthByBlock);
         traits.setLineType(nullptr);  // GI 里线型为空即随块
     }
@@ -152,7 +151,8 @@ void DmEntity::init()
 {
     resetBorders();
 
-    setFlag(DM::FlagVisible);
+    m_visible = true;
+    m_processed = false;
     updateEnabled = true;
 }
 
@@ -200,20 +200,13 @@ void DmEntity::scaleBorders(const DmVector& center, const DmVector& factor)
 /// @param on True to set, false to reset.
 void DmEntity::setProcessed(bool on)
 {
-    if (on)
-    {
-        setFlag(DM::FlagProcessed);
-    }
-    else
-    {
-        delFlag(DM::FlagProcessed);
-    }
+    m_processed = on;
 }
 
 /// @return True if the processed flag is set.
 bool DmEntity::isProcessed() const
 {
-    return getFlag(DM::FlagProcessed);
+    return m_processed;
 }
 
 void DmEntity::update()
@@ -292,7 +285,7 @@ double DmEntity::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM
 
 bool DmEntity::isVisible() const
 {
-    if (!getFlag(DM::FlagVisible))
+    if (!m_visible)
     {
         return false;
     }
@@ -338,14 +331,7 @@ bool DmEntity::isVisible() const
 
 void DmEntity::setVisible(bool v)
 {
-    if (v)
-    {
-        setFlag(DM::FlagVisible);
-    }
-    else
-    {
-        delFlag(DM::FlagVisible);
-    }
+    m_visible = v;
 }
 
 DmVector DmEntity::getStartpoint() const
@@ -835,6 +821,7 @@ void DmEntity::saveStream(OutputStream& wrt) const
 
     wrt << (bool)byBlock << (bool)byLayer << (int)color_r << (int)color_g << (int)color_b << (std::string)lineTypeName << (int)lineWidth;
     wrt << (double)m_lineTypeScale;
+    wrt << (bool)m_visible;
 }
 
 void DmEntity::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
@@ -897,13 +884,13 @@ void DmEntity::restoreStream(InputStream& reader)
     reader >> (bool&)byBlock >> (bool&)byLayer >> (int&)color_r >> (int&)color_g >> (int&)color_b >> (std::string&)lineTypeName >> (int&)lineWidth;
 
     DmColor color = DmColor(color_r, color_g, color_b);
-    if (byBlock)
-    {
-        color.setFlag(DM::FlagByBlock);
-    }
     if (byLayer)
     {
-        color.setFlag(DM::FlagByLayer);
+        color = DmColor::byLayer();
+    }
+    else if (byBlock)
+    {
+        color = DmColor::byBlock();
     }
     DmLineType* lineType = DmLineTypeTable::Continuous;
     if (doc)
@@ -913,4 +900,5 @@ void DmEntity::restoreStream(InputStream& reader)
     auto pen = DmPen(color, (DM::LineWidth)lineWidth, lineType);
     this->setPen(std::move(pen));
     reader >> (double&)m_lineTypeScale;
+    reader >> (bool&)m_visible;
 }

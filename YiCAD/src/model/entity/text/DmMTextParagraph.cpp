@@ -33,7 +33,7 @@
 DmMTextParagraph::DmMTextParagraph(DmEntity* parent)
     : DmEntity(parent), m_eAlign(DmMTextParagraph::Alignment::Default), m_leftTop(0.0, 0.0)
 {
-    DmPen pen(DmColor(DM::FlagByBlock), DM::LineWidth::Width00, DmLineTypeTable::Continuous);
+    DmPen pen(DmColor::byBlock(), DM::LineWidth::Width00, DmLineTypeTable::Continuous);
     setPen(pen);
     setLayer(nullptr);
     DmMTextLine* line = new DmMTextLine(this);

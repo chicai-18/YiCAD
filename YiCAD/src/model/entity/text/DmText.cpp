@@ -749,7 +749,7 @@ void DmText::createTextVertical(const QString& text, DmTextStyle* pStyle, const 
     DmVector spaceVec(0.0, space);
     double letterSpace = VERTICALLETTERSPACEFACTOR;
 
-    DmPen pen(DmColor(DM::FlagByBlock), DM::Width00, DmLineTypeTable::Continuous);
+    DmPen pen(DmColor::byBlock(), DM::Width00, DmLineTypeTable::Continuous);
     int i = 0;
     while (i < (int)text.length())
     {
@@ -986,7 +986,7 @@ void DmText::createTextHorizontal(const QString& text, DmTextStyle* pStyle, cons
     DmVector spaceVec(space, 0.0);
     double letterSpace = HORIZONTALLETTERSPACEFACTOR * widthFactor;
 
-    DmPen pen(DmColor(DM::FlagByBlock), DM::Width00, DmLineTypeTable::Continuous);
+    DmPen pen(DmColor::byBlock(), DM::Width00, DmLineTypeTable::Continuous);
     int i = 0;
     while (i < (int)text.length())
     {

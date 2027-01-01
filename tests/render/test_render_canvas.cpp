@@ -137,7 +137,7 @@ TEST(RenderCanvasTest, 嵌套块批量离屏缩略图与保存重读后均包含
     {
         doc.initDoc();
         DmLayer* layer0 = doc.getLayerTable()->find(QStringLiteral("0"));
-        const DmPen byLayerPen(DmColor(DM::FlagByLayer), DM::WidthByLayer,
+        const DmPen byLayerPen(DmColor::byLayer(), DM::WidthByLayer,
                                doc.getLineTypeTable()->getLineTypeByLayer());
 
         auto* block1 = new DmBlock(&doc, DmBlockData(QStringLiteral("1"), DmVector(0.0, 0.0), false));

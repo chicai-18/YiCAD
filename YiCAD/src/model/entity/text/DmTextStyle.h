@@ -27,7 +27,6 @@
 
 #include <QString>
 #include "DmBlockTable.h"
-#include "DmFlags.h"
 #include "TextConsts.h"
 #include "DmObject.h"
 

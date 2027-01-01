@@ -577,11 +577,11 @@ MTextContentCmd* MTextContentCmdMgr::generateCmd(const QString& cmdStr, MTextCon
                 DmColor color;
                 if (idx == COLOR_BYBLOCK_INDEX) // 随块
                 {
-                    color = DmColor(DM::FlagByBlock);
+                    color = DmColor::byBlock();
                 }
                 else if (idx == COLOR_BYLAYER_INDEX) // 随层
                 {
-                    color = DmColor(DM::FlagByLayer);
+                    color = DmColor::byLayer();
                 }
                 else
                 {

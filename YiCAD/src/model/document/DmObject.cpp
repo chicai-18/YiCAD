@@ -30,7 +30,7 @@
 #include <cassert>
 #include <sstream>
 
-TYPESYSTEM_SOURCE_ABSTRACT(DmObject, DmFlags, 0)
+TYPESYSTEM_SOURCE_ABSTRACT(DmObject, Persistence, 0)
 
 namespace
 {
@@ -46,7 +46,7 @@ struct DmObjectMemento final : IDmMemento
 }  // namespace
 
 DmObject::DmObject(const DmObject& other)
-    : DmFlags(other)
+    : Persistence(other)
     , m_ulID()
     , m_pDocument(other.m_pDocument)
     , m_ownerTable(nullptr)
@@ -59,7 +59,7 @@ DmObject& DmObject::operator=(const DmObject& other)
 {
     if (this != &other)
     {
-        DmFlags::operator=(other);
+        Persistence::operator=(other);
         m_ulID = other.m_ulID;
         m_pDocument = other.m_pDocument;
         m_bIsErased = other.m_bIsErased;
@@ -70,16 +70,11 @@ DmObject& DmObject::operator=(const DmObject& other)
 
 DmObjectBaseState DmObject::captureObjectBase() const
 {
-    DmObjectBaseState state;
-    state.flags = getFlags();
-    return state;
+    return DmObjectBaseState{};
 }
 
-void DmObject::swapObjectBase(DmObjectBaseState& state)
+void DmObject::swapObjectBase(DmObjectBaseState& /*state*/)
 {
-    const unsigned int currentFlags = getFlags();
-    setFlags(state.flags);
-    state.flags = currentFlags;
 }
 
 std::unique_ptr<IDmMemento> DmObject::captureMemento() const
@@ -153,7 +148,6 @@ void DmObject::bumpRevision()
 
 void DmObject::saveStream(OutputStream& wrt) const
 {
-    DmFlags::saveStream(wrt);
     wrt << (std::string)m_ulID.asString();
 }
 
@@ -162,7 +156,6 @@ void DmObject::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
     int fileRev = getRevisionId("DmObject", revs);
     if (revId > fileRev)
     {
-        DmFlags::restoreStream(reader, revs);
         // 老文件格式
         restoreStreamWithRev(reader, fileRev);
     }
@@ -186,7 +179,6 @@ void DmObject::restoreStreamWithRev(InputStream& rdr, int rev)
 
 void DmObject::restoreStream(InputStream& rdr)
 {
-    DmFlags::restoreStream(rdr);
     std::string idStr;
     rdr >> (std::string&)idStr;
     m_ulID = DmId(idStr);

@@ -25,31 +25,29 @@
 #ifndef DMPEN_H
 #define DMPEN_H
 
+#include <type_traits>
 #include "Datamodel.h"
 #include "DmColor.h"
-#include "DmFlags.h"
+#include "HashCombine.h"
 
 #include "DmLineType.h"
 #include "DmLineTypeTable.h"
 
-/// @brief 画笔类，存储线宽、线型和颜色等绘制属性
-class DmPen : public DmFlags
+/// @brief 画笔类（纯值类型），存储线宽、线型、颜色与有效性标记
+class DmPen
 {
 public:
-    /// @brief 创建默认画笔（黑色、实线、线宽0）
+    /// @brief 创建默认画笔（黑色、实线、线宽0、有效）
     DmPen();
 
-    /// @brief 创建指定属性的画笔
+    /// @brief 创建指定属性的有效画笔
     /// @param c 颜色
     /// @param w 线宽
     /// @param t 线型指针
     DmPen(const DmColor& c, DM::LineWidth w, DmLineType* t);
 
-    /// @brief 创建带标志位的默认画笔，通常用于创建无效画笔
-    /// @param f 标志位
-    DmPen(unsigned int f);
-
-    virtual ~DmPen();
+    /// @brief 创建无效画笔（无文档时用于表示颜色、线宽、线型全部继承自外层）
+    static DmPen invalid();
 
     /// @brief 获取线型
     /// @return 线型指针
@@ -81,21 +79,28 @@ public:
 
     /// @brief 判断画笔是否有效
     /// @return 有效返回 true
-    bool isValid();
+    bool isValid() const noexcept;
+
+    /// @brief 设置画笔有效性
+    /// @param valid 有效为 true，无效为 false
+    void setValid(bool valid) noexcept;
 
     bool operator==(const DmPen& p) const;
     bool operator!=(const DmPen& p) const;
 
 protected:
-    DM::LineWidth width;    ///< 线宽
-    DmColor color;          ///< 颜色
-
-    DmLineType* lineType;   ///< 线型指针
+    DM::LineWidth width = DM::Width00; ///< 线宽
+    DmColor color;                     ///< 颜色
+    DmLineType* lineType = nullptr;    ///< 线型指针
+    bool m_valid = true;               ///< 画笔有效性标记
 };
+
+static_assert(!std::is_polymorphic_v<DmPen>);
+static_assert(std::is_trivially_copyable_v<DmPen>);
 
 inline bool DmPen::operator==(const DmPen& p) const
 {
-    return (lineType == p.lineType && width == p.width && color == p.color);
+    return (m_valid == p.m_valid && lineType == p.lineType && width == p.width && color == p.color);
 }
 
 inline bool DmPen::operator!=(const DmPen& p) const
@@ -133,9 +138,14 @@ inline void DmPen::setColor(const DmColor& c)
     color = c;
 }
 
-inline bool DmPen::isValid()
+inline bool DmPen::isValid() const noexcept
 {
-    return !getFlag(DM::FlagInvalid);
+    return m_valid;
+}
+
+inline void DmPen::setValid(bool valid) noexcept
+{
+    m_valid = valid;
 }
 
 inline size_t DmPen::hashColor() const
@@ -143,6 +153,6 @@ inline size_t DmPen::hashColor() const
     return std::hash<DmColor>()(color);
 }
 
-MAKE_HASHABLE(DmPen, t.getLineType(), t.getWidth(), t.hashColor());
+MAKE_HASHABLE(DmPen, t.isValid(), t.getLineType(), t.getWidth(), t.hashColor());
 
 #endif

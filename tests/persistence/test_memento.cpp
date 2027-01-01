@@ -819,25 +819,31 @@ TEST(MementoTest, 样式重命名不断链且保留画笔与扩展属性)
     ts->setName(QStringLiteral("NewTS"));
     ds->setName(QStringLiteral("NewDS"));
 
-    // 更改实体为无效画笔（FlagInvalid）、空图层与不同 XData
+    // 更改实体为无效画笔、空图层与不同 XData
     text->setLayer(static_cast<DmLayer*>(nullptr));
-    text->setPen(DmPen(static_cast<unsigned int>(DM::FlagInvalid)));
+    text->setPen(DmPen::invalid());
+    text->setVisible(false);
+    text->setProcessed(true);
     text->setStyle(nullptr);
     text->delUserDefVar(QStringLiteral("k1"));
     text->setUserDefVar(QStringLiteral("k2"), QStringLiteral("v2"));
 
-    // 还原实体后应指向改名后的原对象指针
+    // 还原实体后应指向改名后的原对象指针，且可见性与处理标记一并还原
     text->swapMemento(*mText);
     EXPECT_EQ(text->getLayer(false), layer);
     EXPECT_EQ(text->getPen(false).getLineType(), lt);
-    EXPECT_FALSE(text->getPen(false).getFlag(DM::FlagInvalid));
+    EXPECT_TRUE(text->getPen(false).isValid());
+    EXPECT_TRUE(text->isVisibleSelf());
+    EXPECT_FALSE(text->isProcessed());
     EXPECT_EQ(text->getStyle(), ts);
     EXPECT_EQ(text->getUserDefVar(QStringLiteral("k1")), QStringLiteral("v1"));
 
-    // 重做后应精确保留 FlagInvalid 与空图层
+    // 重做后应精确保留无效画笔、空图层与可见性/处理标记
     text->swapMemento(*mText);
     EXPECT_EQ(text->getLayer(false), nullptr);
-    EXPECT_TRUE(text->getPen(false).getFlag(DM::FlagInvalid));
+    EXPECT_FALSE(text->getPen(false).isValid());
+    EXPECT_FALSE(text->isVisibleSelf());
+    EXPECT_TRUE(text->isProcessed());
     EXPECT_EQ(text->getUserDefVar(QStringLiteral("k2")), QStringLiteral("v2"));
 
     // 正常画笔配 nullptr 线型（GI 随块）与静态 Continuous 往返
@@ -848,7 +854,7 @@ TEST(MementoTest, 样式重命名不断链且保留画笔与扩展属性)
     line.setPen(DmPen(DmColor(0, 0, 255), DM::Width02, DmLineTypeTable::Continuous));
     line.swapMemento(*mNullLt);
     EXPECT_EQ(line.getPen(false).getLineType(), nullptr);
-    EXPECT_FALSE(line.getPen(false).getFlag(DM::FlagInvalid));
+    EXPECT_TRUE(line.getPen(false).isValid());
     line.swapMemento(*mNullLt);
     EXPECT_EQ(line.getPen(false).getLineType(), DmLineTypeTable::Continuous);
 

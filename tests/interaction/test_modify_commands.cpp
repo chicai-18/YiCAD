@@ -999,7 +999,7 @@ TEST_F(ModifyFixture, 修剪与两点打断预览以灰色标出待删段且保�
         DmLayerData(QStringLiteral("随层测试"), DmPen(DmColor(255, 0, 0), DM::Width05, DmLineTypeTable::Continuous), false, false));
     ASSERT_TRUE(doc.getLayerTable()->add_direct(colorLayer));
 
-    const DmPen byLayerPen(DmColor(DM::FlagByLayer), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer());
+    const DmPen byLayerPen(DmColor::byLayer(), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer());
     DmLine* target = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
     target->setLayer(colorLayer);
     target->setPen(byLayerPen);
@@ -1210,7 +1210,7 @@ TEST_F(ModifyFixture, 修剪提交后随层实体保留段维持ByLayer并支持
         DmLayerData(QStringLiteral("随层修剪"), DmPen(DmColor(255, 0, 0), DM::Width05, DmLineTypeTable::Continuous), false, false));
     ASSERT_TRUE(doc.getLayerTable()->add_direct(colorLayer));
 
-    const DmPen byLayerPen(DmColor(DM::FlagByLayer), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer());
+    const DmPen byLayerPen(DmColor::byLayer(), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer());
     DmLine* target = addLine(DmVector(0.0, 0.0), DmVector(20.0, 0.0));
     target->setDocument(&doc);
     target->setLayer(colorLayer);

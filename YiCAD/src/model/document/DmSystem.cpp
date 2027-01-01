@@ -287,7 +287,6 @@ void DmSystem::init(const QString& appName, const QString& appVersion, const QSt
 	Type::initialize();
 	MetaType::initialize();
 	Persistence::initialize();
-	DmFlags::initialize();
     DmObject::initialize();
 	DmEntity::initialize();
 	DmAtomicEntity::initialize();

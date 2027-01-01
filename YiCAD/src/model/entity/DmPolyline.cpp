@@ -788,7 +788,7 @@ void DmPolyline::getEntitiesByInfo(const DmVector& startPt,
         {
             DmLine* line = new DmLine(nullptr,
                                       LineData(startPt, endPt));
-            line->setPen(DmPen(DM::FlagInvalid));
+            line->setPen(DmPen::invalid());
             line->setLayer(nullptr);
             ents.emplace_back(line);
         }
@@ -805,7 +805,7 @@ void DmPolyline::getEntitiesByInfo(const DmVector& startPt,
             vertexs = { pt1, pt2, pt3, pt4 };
             SolidData solidData = SolidData(vertexs);
             DmSolid* s = new DmSolid(nullptr, solidData);
-            s->setPen(DmPen(DM::FlagInvalid));
+            s->setPen(DmPen::invalid());
             s->setLayer(nullptr);
             ents.emplace_back(s);
         }
@@ -821,7 +821,7 @@ void DmPolyline::getEntitiesByInfo(const DmVector& startPt,
             DmArc* arc = new DmArc(nullptr,
                                    ArcData(center, normal, radius,
                                            startAngle, endAngle));
-            arc->setPen(DmPen(DM::FlagInvalid));
+            arc->setPen(DmPen::invalid());
             arc->setLayer(nullptr);
             ents.emplace_back(arc);
         }
@@ -886,7 +886,7 @@ void DmPolyline::getEntitiesByInfo(const DmVector& startPt,
                     };
                     SolidData solidData = SolidData(vertexs);
                     DmSolid* s = new DmSolid(nullptr, solidData);
-                    s->setPen(DmPen(DM::FlagInvalid));
+                    s->setPen(DmPen::invalid());
                     s->setLayer(nullptr);
                     ents.emplace_back(s);
                     lastPt1 = curPt1;

@@ -201,7 +201,7 @@ TEST(GiExplodeTest, 嵌套绘制的随块取外层且外层随层时按外层图
     child.attributes = [inner](IGiSubEntityTraits& t)
     {
         t.setLayer(inner);
-        t.setColor(DmColor(DM::FlagByBlock));
+        t.setColor(DmColor::byBlock());
     };
     child.draw = [](IGiWorldDraw& wd)
     {
@@ -212,7 +212,7 @@ TEST(GiExplodeTest, 嵌套绘制的随块取外层且外层随层时按外层图
     parent.attributes = [outer](IGiSubEntityTraits& t)
     {
         t.setLayer(outer);
-        t.setColor(DmColor(DM::FlagByLayer));
+        t.setColor(DmColor::byLayer());
         t.setLineTypeScale(2.0);
     };
     parent.draw = [&child](IGiWorldDraw& wd)

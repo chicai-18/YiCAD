@@ -191,7 +191,7 @@ void UIDlgHatch::updatePreview()
     }
 
     DmEntityContainerPtr loop(new DmEntityContainer(nullptr));
-    loop->setPen(DmPen(DM::FlagInvalid));
+    loop->setPen(DmPen::invalid());
     // 逆时针四条直线
     loop->addRectangle(min, max);
     bool isSolid = cbSolid->isChecked();

@@ -189,19 +189,17 @@ void UIColorBox::slotColorChanged(int index)
     {
         return;
     }
-	m_pCurrentColor->resetFlags();
-
-	if (m_isShowByLayer) 
+    if (m_isShowByLayer) 
 	{
         if (index == 0)
         {
-            *m_pCurrentColor = DmColor(DM::FlagByLayer);
+            *m_pCurrentColor = DmColor::byLayer();
             emit colorChanged(*m_pCurrentColor);
             return;
         }
         else if (index == 1)
         {
-            *m_pCurrentColor = DmColor(DM::FlagByBlock);
+            *m_pCurrentColor = DmColor::byBlock();
             emit colorChanged(*m_pCurrentColor);
             return;
         }
@@ -215,8 +213,7 @@ void UIColorBox::slotColorChanged(int index)
         //确认，将颜色添加到历史并置为当前选择
 		if (selectedColor.isValid())
 		{
-			m_pCurrentColor->setRgb(selectedColor.red(), selectedColor.green(), selectedColor.blue());
-			m_pCurrentColor->setAlpha(selectedColor.alpha());
+			*m_pCurrentColor = DmColor(selectedColor.red(), selectedColor.green(), selectedColor.blue(), selectedColor.alpha());
             addColorToHistory(*m_pCurrentColor);
             m_isChangingByCode = true;
             initItems();
@@ -248,7 +245,7 @@ void UIColorBox::slotColorChanged(int index)
 			{
 				color = QColor(Qt::black);
 			}
-			m_pCurrentColor->setRgba(color.red(), color.green(), color.blue(), color.alpha());
+			*m_pCurrentColor = DmColor(color.red(), color.green(), color.blue(), color.alpha());
             emit colorChanged(*m_pCurrentColor);
 		}
 	}

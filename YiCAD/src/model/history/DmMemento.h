@@ -46,10 +46,9 @@ struct IDmMemento
     virtual std::size_t memoryBytes() const { return sizeof(*this); }
 };
 
-/// @brief DmObject 基类公共状态快照（仅标志位，不含 ID、文档指针、删除标记与修订号）
+/// @brief DmObject 基类公共状态快照（不含 ID、文档指针、删除标记与修订号；S3 阶段承接上移的 XData）
 struct DmObjectBaseState
 {
-    unsigned int flags = 0;
 };
 
 /// @brief 跨表对象引用：优先按稳定 DmId 在文档中还原，无有效 ID 的独立/静态对象回退 fallback
@@ -91,14 +90,15 @@ struct DmDimStyleRefs
 /// @brief DmEntity 基类公共属性快照（跨表引用统一保存 DmId，重命名与撤销均安全）
 struct DmEntityBaseState
 {
-    unsigned int flags = 0;
+    bool visible = true;                           ///< 实体自身可见性
+    bool processed = false;                        ///< 算法处理标记
     DmId layerId;                                  ///< 图层 ID（空表示无图层或未入文档）
     DmLayer* layerFallback = nullptr;              ///< 无有效 ID 时的图层回退指针
     DmColor color;                                 ///< 画笔颜色
     DM::LineWidth lineWidth = DM::WidthByLayer;    ///< 画笔线宽
     DmId lineTypeId;                               ///< 线型 ID（空表示随块/无指定或静态线型）
     DmLineType* lineTypeFallback = nullptr;        ///< 无有效 ID 时的线型回退指针（如静态 Continuous）
-    bool penInvalid = false;                       ///< 画笔是否带 DM::FlagInvalid
+    bool penInvalid = false;                       ///< 画笔是否无效（!DmPen::isValid()）
     double lineTypeScale = 1.0;                    ///< 实体线型比例
     std::map<QString, QString> userVars;           ///< 实体扩展属性集合（XData）
 };

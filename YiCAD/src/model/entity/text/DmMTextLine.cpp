@@ -34,7 +34,7 @@ constexpr double LINE_HEIGHT_SPACING_FACTOR = 5.0 / 3.0;
 DmMTextLine::DmMTextLine(DmEntity* parent)
     : DmEntity(parent), m_dHeight(0.0), m_dDescender(0.0), m_dWidth(0.0)
 {
-    DmPen pen(DmColor(DM::FlagByBlock), DM::LineWidth::Width00, DmLineTypeTable::Continuous);
+    DmPen pen(DmColor::byBlock(), DM::LineWidth::Width00, DmLineTypeTable::Continuous);
     setPen(pen);
     setLayer(nullptr);
 }

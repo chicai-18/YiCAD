@@ -36,13 +36,13 @@ class DmDimensionStyle;
 class DmDimensionStyleLineData
 {
 public:
-	DmColor dimLineColor{ DM::FlagByLayer };						//尺寸线颜色
+	DmColor dimLineColor{ DmColor::byLayer() };						//尺寸线颜色
 	DM::LineWidth dimLineWidth{ DM::WidthByLayer };			//尺寸线线宽
 	DmLineType* dimLineType{ nullptr };				//尺寸线线型；空为未指定，加入文档时取文档的随层线型（fillUnsetLineTypes）
 	bool hideDimLine1{ false };								//隐藏尺寸线1
 	bool hideDimLine2{ false };								//隐藏尺寸线2
 
-	DmColor boundLineColor{ DM::FlagByLayer };					//尺寸界线颜色
+	DmColor boundLineColor{ DmColor::byLayer() };					//尺寸界线颜色
 	DM::LineWidth boundLineWidth{ DM::WidthByLayer };	    //尺寸界线线宽
 	DmLineType* boundLineType{ nullptr };			//尺寸界线线型；空同上
 	bool hideBoundLine1{ false };							//隐藏尺寸界线1
@@ -84,8 +84,8 @@ class DmDimensionStyleTextData
 {
 public:
 	DmTextStyle* pTextStyle{ nullptr };					//文字样式
-	DmColor textColor{ DM::FlagByLayer };								//文字颜色
-	DmColor textFillColor{ DM::FlagByLayer };							//填充颜色(todo: CAD默认是无)
+	DmColor textColor{ DmColor::byLayer() };								//文字颜色
+	DmColor textFillColor{ DmColor::byLayer() };							//填充颜色(todo: CAD默认是无)
 	double textHeight{ 2.5 };								//文字高度
 	double fractionHeightScale{ 1.0 };				//分数高度比例
 	bool isDrawTextBoundary{ false };					//是否绘制文字边框

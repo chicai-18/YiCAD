@@ -293,7 +293,7 @@ void DmBlockReference::update()
 //                  ne->setLayer(this->getLayer());
 //              }
                 ne->setParent(this);
-                ne->setVisible(getFlag(DM::FlagVisible));
+                ne->setVisible(isVisibleSelf());
                 if (fabs(data.scaleFactor.x) > MIN_SCALE_EPSILON && fabs(data.scaleFactor.y) > MIN_SCALE_EPSILON)
                 {
                     ne->move(data.insertionPoint + DmVector(data.spacing.x / data.scaleFactor.x * c, data.spacing.y / data.scaleFactor.y * r));
@@ -1027,7 +1027,7 @@ void DmBlockReference::worldDraw(IGiWorldDraw& wd) const
     {
         // 块里 ByBlock 的属性取块参照自己的属性；无效画笔表示三项都取外层（GiByBlockTraits 的初值即全随块，线型为空）
         GiByBlockTraits byBlock;
-        if (!pen.getFlag(DM::FlagInvalid))
+        if (pen.isValid())
         {
             byBlock.color = pen.getColor();
             byBlock.lineWeight = pen.getWidth();

@@ -50,21 +50,6 @@ constexpr const char* DEFAULT_TABLESTYLE_NAME = "Standard";
 
 namespace DM
 {
-    enum Flags
-    {
-        FlagUndone = 1,         // Flag for Undoables.
-        FlagVisible = 2,        // Entity Visibility.
-        FlagByLayer = 4,        // Entity attribute (e.g. color) is defined by layer.
-        FlagByBlock = 8,        // Entity attribute (e.g. color) defined by block.
-        FlagFrozen = 16,        // Layer frozen.
-        FlagDefFrozen = 32,     // Layer frozen by default.
-        FlagLocked = 64,        // Layer locked.
-        FlagInvalid = 128,      // Used for invalid pens.
-        FlagClosed = 512,       // Polyline closed?
-        FlagTemp = 1024,        // Flag for temporary entities (e.g. hatch)
-        FlagProcessed = 2048    // Flag for processed entities (optcontour)
-    };
-
     // Variable types used by VariableDict and Variable.
     enum VariableType
     {
