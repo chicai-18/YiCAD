@@ -133,10 +133,12 @@ void EditCopyCommand::commitCopy(const DmVector& referencePoint)
         t.commit();
     }
     // 复制、剪切之后取消选中
-    selection()->clear();
+    {
+        SelectionSet::ScopedSelectionReason reason(selection(), SelectionChangeReason::CommandAction);
+        selection()->clear();
+    }
 
     finish();
-    HOSTUISERVICE->updateSelectionWidget(selection()->count());
 }
 
 // 剪切与复制到剪贴板共用一个类，copy 参数区分

@@ -200,9 +200,11 @@ void ModifyMoveCommand::commitMove(const DmVector& reference, const DmVector& ta
         t.commit();
     }
     // 移动之后取消选中
-    selection()->clear();
+    {
+        SelectionSet::ScopedSelectionReason reason(selection(), SelectionChangeReason::CommandAction);
+        selection()->clear();
+    }
 
-    HOSTUISERVICE->updateSelectionWidget(selection()->count());
     finish();
 }
 

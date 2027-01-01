@@ -77,7 +77,6 @@ void ModifySingleOffsetCommand::commitOffset(DmEntity* original, const DmVector&
     t.commit();
 
     view()->redraw();
-    HOSTUISERVICE->updateSelectionWidget(selection()->count());
     finish();
 }
 

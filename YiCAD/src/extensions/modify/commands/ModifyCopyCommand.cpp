@@ -274,7 +274,6 @@ void ModifyCopyCommand::commitCopy(const DmVector& reference, const DmVector& ta
     }
     t.commit();
 
-    HOSTUISERVICE->updateSelectionWidget(selection()->count());
     finish();
 }
 

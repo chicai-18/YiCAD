@@ -145,8 +145,6 @@ public:
     virtual bool hasActiveCommand() const = 0;
     /// @brief 活动命令的 ID（命令总线上的）；没有时返回空串
     virtual QString activeCommandId() const = 0;
-    /// @brief 发出选择变更信号
-    virtual void emitSelectedChanged() = 0;
 
     /// @brief 启用坐标输入
     virtual void enableCoordinateInput() = 0;

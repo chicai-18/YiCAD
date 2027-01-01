@@ -282,5 +282,4 @@ void EditTool::commit(QMouseEvent* e)
     }
     // 夹点编辑之后保持选中：选择集按 id 记录，修改实体不影响它
     m_status = Neutral;
-    HOSTUISERVICE->updateSelectionWidget(m_selection->count());
 }

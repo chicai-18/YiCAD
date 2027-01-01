@@ -258,14 +258,19 @@ TEST_F(SelectFirstFixture, P1没有选择集时进入选择阶段并给出原Act
 TEST_F(SelectFirstFixture, P2P3框选后回车开始真正的命令)
 {
     DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    std::vector<SelectionChangeReason> reasons;
+    const QMetaObject::Connection conn = QObject::connect(
+        &selection, &SelectionSet::changed,
+        [&reasons](SelectionChangeReason reason) { reasons.push_back(reason); });
     ASSERT_TRUE(start("ext.measure.total_length"));
 
     boxSelect(0, 0, 100, 100);
     EXPECT_TRUE(selection.contains(line));
-    // 选择阶段只刷新选择计数，不发 selectedChanged（否则会启动多行文字属性编辑）
-    EXPECT_GT(ui.selectionUpdates, 0);
-    EXPECT_EQ(view.selectedChangedCount, 0);
+    // 选择阶段以 SelectionPhase 发出选区变更，不再直接调 updateSelectionWidget 或 emitSelectedChanged
+    EXPECT_EQ(reasons, (std::vector<SelectionChangeReason>{SelectionChangeReason::SelectionPhase}));
+    EXPECT_EQ(ui.selectionUpdates, 0);
     EXPECT_TRUE(bus.hasActiveCommand());
+    QObject::disconnect(conn);
 
     EXPECT_EQ(pressKey(Qt::Key_Enter), ViewToolResult::Handled);
     ASSERT_FALSE(ui.messages.empty());
@@ -676,9 +681,15 @@ TEST_F(SelectFirstFixture, B4块编辑中Esc清空选择仍在块编辑)
 TEST_F(SelectFirstFixture, B5块编辑中双击无反应)
 {
     enterBlockEdit();
+    std::vector<SelectionChangeReason> reasons;
+    const QMetaObject::Connection conn = QObject::connect(
+        &selection, &SelectionSet::changed,
+        [&reasons](SelectionChangeReason reason) { reasons.push_back(reason); });
     QMouseEvent dbl = makeMouse(QEvent::MouseButtonDblClick, 30, 10, Qt::LeftButton);
     EXPECT_EQ(dispatch([&] { return control.mouseDoubleClickEvent(&dbl); }), ViewToolResult::Handled);
-    EXPECT_EQ(view.selectedChangedCount, 0);
+    EXPECT_TRUE(reasons.empty());
+    EXPECT_FALSE(bus.hasActiveCommand());
+    QObject::disconnect(conn);
 }
 
 TEST_F(SelectFirstFixture, B6块编辑中启动的命令结束后回到块编辑)

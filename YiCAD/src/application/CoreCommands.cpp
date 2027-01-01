@@ -63,8 +63,8 @@ CoreCommandsScope::CoreCommandsScope(DraftingSettings& draftingSettings,
             }
             if (ctx.selection)
             {
+                SelectionSet::ScopedSelectionReason reason(ctx.selection, SelectionChangeReason::CommandAction);
                 ctx.selection->clear();
-                HOSTUISERVICE->updateSelectionWidget(ctx.selection->count());
             }
         },
         {.scope = CommandScope::View});

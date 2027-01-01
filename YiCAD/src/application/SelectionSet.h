@@ -37,6 +37,7 @@
 #include <QObject>
 #include <QString>
 
+#include "AppEventBus.h"
 #include "Datamodel.h"
 #include "DmDocumentListener.h"
 #include "DmId.h"
@@ -52,6 +53,57 @@ class SelectionSet : public QObject, public ISelectionSource, private DmDocument
     Q_OBJECT
 
 public:
+    /// @brief RAII 选择原因作用域：暂存并覆盖本次修改使用的 SelectionChangeReason
+    class ScopedSelectionReason
+    {
+    public:
+        /// @brief 以指针形式设置选择原因；selection 为空时安全无操作
+        /// @param selection 目标选择集
+        /// @param reason 作用域内使用的变化原因
+        ScopedSelectionReason(SelectionSet* selection, SelectionChangeReason reason) noexcept;
+        /// @brief 以引用形式设置选择原因
+        /// @param selection 目标选择集
+        /// @param reason 作用域内使用的变化原因
+        ScopedSelectionReason(SelectionSet& selection, SelectionChangeReason reason) noexcept;
+        ~ScopedSelectionReason() noexcept;
+
+        ScopedSelectionReason(const ScopedSelectionReason&) = delete;
+        ScopedSelectionReason& operator=(const ScopedSelectionReason&) = delete;
+
+    private:
+        SelectionSet* m_selection = nullptr;
+        SelectionChangeReason m_previous = SelectionChangeReason::Programmatic;
+    };
+
+    /// @brief RAII 批量修改守卫：最外层结束时将多次实际变更合并为一次 changed(reason) 信号
+    class BatchGuard
+    {
+    public:
+        /// @brief 以指针形式开启批量修改（沿用当前原因）；selection 为空时安全无操作
+        /// @param selection 目标选择集
+        explicit BatchGuard(SelectionSet* selection) noexcept;
+        /// @brief 以引用形式开启批量修改（沿用当前原因）
+        /// @param selection 目标选择集
+        explicit BatchGuard(SelectionSet& selection) noexcept;
+        /// @brief 以指针形式开启批量修改并临时覆盖选择原因；selection 为空时安全无操作
+        /// @param selection 目标选择集
+        /// @param reason 作用域内使用的变化原因
+        BatchGuard(SelectionSet* selection, SelectionChangeReason reason) noexcept;
+        /// @brief 以引用形式开启批量修改并临时覆盖选择原因
+        /// @param selection 目标选择集
+        /// @param reason 作用域内使用的变化原因
+        BatchGuard(SelectionSet& selection, SelectionChangeReason reason) noexcept;
+        ~BatchGuard();
+
+        BatchGuard(const BatchGuard&) = delete;
+        BatchGuard& operator=(const BatchGuard&) = delete;
+
+    private:
+        SelectionSet* m_selection = nullptr;
+        bool m_overrideReason = false;
+        SelectionChangeReason m_previousReason = SelectionChangeReason::Programmatic;
+    };
+
     /// @param document 选择集所属的文档；必须比本对象活得久
     explicit SelectionSet(DmDocument& document);
     ~SelectionSet() override;
@@ -59,7 +111,7 @@ public:
     SelectionSet(const SelectionSet&) = delete;
     SelectionSet& operator=(const SelectionSet&) = delete;
 
-    // ---- 修改：每次调用后发一次 changed() ----
+    // ---- 修改：仅在选区集合真正变化时发一次 changed(reason) ----
 
     /// @brief 选中实体；锁定图层上的、已删除的、不在当前实体表里的实体不选中
     void add(DmEntity* entity);
@@ -109,14 +161,20 @@ public:
     bool hasMoreThan(std::size_t count) const override;
 
 signals:
-    /// @brief 选择改变：每次修改调用后发一次（一次框选算一次），剔除了已删除的实体、进出块编辑清空后也发
-    void changed();
+    /// @brief 选择改变：仅在选择集内容真正变化时发射（批量守卫内合并到最外层结束发射），
+    ///        剔除了已删除实体、进出块编辑实际清空后也发
+    /// @param reason 本次变化的原因
+    void changed(SelectionChangeReason reason);
 
 private:
-    /// @brief 文档已修改：剔除已删除或已不在当前实体表里的实体，剔除了就发 changed()
+    /// @brief 发出选择变化通知；处于 BatchGuard 内时仅记录脏标记与原因
+    /// @param reason 本次变化的原因
+    void notifyChanged(SelectionChangeReason reason);
+
+    /// @brief 文档已修改：剔除已删除或已不在当前实体表里的实体，剔除了就发 changed(DocumentSync)
     void documentModified() override;
     void redrawRequested() override {}
-    /// @brief 进出块编辑：清空
+    /// @brief 进出块编辑：原非空时清空并发 changed(SpaceChanged)
     void activeSpaceChanged(DmBlock* editingBlock) override;
 
     /// @brief 实体在当前实体表里、未删除，且不在锁定图层上，可以加入
@@ -124,8 +182,12 @@ private:
     /// @brief 按 id 在当前实体表里找可见、未删除的实体；没有时返回空
     DmEntity* findVisible(const DmId& id) const;
 
-    DmDocument&              m_document;  ///< 所属的文档
-    std::unordered_set<DmId> m_ids;       ///< 选中实体的 id；可能含已删除实体的 id，查询时过滤、文档通知修改时剔除
+    DmDocument&              m_document;                                            ///< 所属的文档
+    std::unordered_set<DmId> m_ids;                                                 ///< 选中实体的 id；可能含已删除实体的 id，查询时过滤、文档通知修改时剔除
+    SelectionChangeReason    m_currentReason = SelectionChangeReason::Programmatic; ///< 当前主动修改使用的默认原因
+    SelectionChangeReason    m_batchReason = SelectionChangeReason::Programmatic;   ///< 批量守卫期间记录的最近原因
+    int                      m_batchDepth = 0;                                      ///< 批量守卫嵌套深度
+    bool                     m_batchDirty = false;                                  ///< 批量守卫期间是否发生过实际变更
 };
 
 #endif  // SELECTIONSET_H

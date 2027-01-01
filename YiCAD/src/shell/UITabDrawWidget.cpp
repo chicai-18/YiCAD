@@ -54,6 +54,8 @@
 #include <QMessageBox>
 #include <QImageWriter>
 #include <QPainter>
+#include <QPointer>
+#include "SelectionSet.h"
 #include "UICurrentActivePen.h"
 #include "DmBlockReference.h"
 
@@ -660,10 +662,18 @@ MDIWindow* UITabDrawWidget::createMdiWindow()
 	ICommandHost* host = qobject_cast<UIView*>(view);
 
 	// 每份图纸只连接一次选区与历史信号，统一发布到领域事件总线，避免切页重复连接
-	connect(view, &GuiDocumentView::selectedChanged, this, [this, document, view, selection, host]() {
-		m_eventBus.publish(SelectionChangedEvent{document, view, selection, host});
-	});
-    connect(view, SIGNAL(selectedChanged()), ApplicationWindow::getAppWindow(), SLOT(updateLayerTable()));
+	if (selection)
+	{
+		QPointer<GuiDocumentView> viewGuard(view);
+		connect(selection, &SelectionSet::changed, this,
+		        [this, document, viewGuard, selection, host](SelectionChangeReason reason)
+		        {
+			        GuiDocumentView* liveView = viewGuard.data();
+			        ICommandHost* liveHost = liveView ? host : nullptr;
+			        m_eventBus.publish(SelectionChangedEvent{document, liveView, selection, liveHost, reason,
+			                                                 liveView, liveHost});
+		        });
+	}
 
 	if (document)
 	{

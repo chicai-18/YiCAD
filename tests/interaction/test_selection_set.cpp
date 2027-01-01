@@ -142,17 +142,18 @@ TEST_F(SelectionSetFixture, 已删除的实体掉出选择集撤销删除后回�
     DmLine* other = addLine(DmVector(0.0, 5.0), DmVector(10.0, 5.0));
     selection.add(line);
     selection.add(other);
-    int changed = 0;
-    QObject::connect(&selection, &SelectionSet::changed, [&changed]() { ++changed; });
+    std::vector<SelectionChangeReason> reasons;
+    QObject::connect(&selection, &SelectionSet::changed,
+                     [&reasons](SelectionChangeReason reason) { reasons.push_back(reason); });
 
     Transaction t("Delete", &doc);
     t.start();
     doc.activeSpace()->remove(line);
     t.commit();
     ASSERT_TRUE(line->isErased());
-    // 提交时文档通知修改，选择集剔除已删除的实体并通知一次
+    // 提交时文档通知修改，选择集剔除已删除的实体并发一次 DocumentSync
     EXPECT_EQ(selection.entities(), std::vector<DmEntity*>{other});
-    EXPECT_EQ(changed, 1);
+    EXPECT_EQ(reasons, (std::vector<SelectionChangeReason>{SelectionChangeReason::DocumentSync}));
 
     doc.undo();
     ASSERT_FALSE(line->isErased());
@@ -206,33 +207,215 @@ TEST_F(SelectionSetFixture, 进出块编辑时清空)
     data.name = QStringLiteral("B");
     auto* block = new DmBlock(&doc, data);
     doc.getBlockTable()->add_direct(block);
-    int changed = 0;
-    QObject::connect(&selection, &SelectionSet::changed, [&changed]() { ++changed; });
+    std::vector<SelectionChangeReason> reasons;
+    QObject::connect(&selection, &SelectionSet::changed,
+                     [&reasons](SelectionChangeReason reason) { reasons.push_back(reason); });
 
     ASSERT_TRUE(doc.beginBlockEdit(block));
     EXPECT_TRUE(selection.isEmpty());
-    EXPECT_EQ(changed, 1);
+    ASSERT_EQ(reasons.size(), 1u);
+    EXPECT_EQ(reasons.back(), SelectionChangeReason::SpaceChanged);
 
     // 块编辑时当前实体表是块的，选的是块里的实体
     DmLine* inner = addLine(DmVector(0.0, 0.0), DmVector(1.0, 1.0));
     selection.add(inner);
     EXPECT_EQ(selection.entities(), std::vector<DmEntity*>{inner});
+    ASSERT_EQ(reasons.size(), 2u);
+    EXPECT_EQ(reasons.back(), SelectionChangeReason::Programmatic);
 
     ASSERT_TRUE(doc.discardBlockEdit());
     EXPECT_TRUE(selection.isEmpty());
     EXPECT_FALSE(selection.contains(line));
-    EXPECT_EQ(changed, 3);
+    ASSERT_EQ(reasons.size(), 3u);
+    EXPECT_EQ(reasons.back(), SelectionChangeReason::SpaceChanged);
 
-    // commitBlockEdit 同样清空选区，仅发一次 changed()
+    // 选区本为空时进出块编辑不发信号
+    ASSERT_TRUE(doc.beginBlockEdit(block));
+    EXPECT_EQ(reasons.size(), 3u);
+    ASSERT_TRUE(doc.discardBlockEdit());
+    EXPECT_EQ(reasons.size(), 3u);
+
+    // commitBlockEdit 同样清空选区，仅发一次 SpaceChanged
     selection.add(line);
-    ASSERT_EQ(changed, 4);
+    ASSERT_EQ(reasons.size(), 4u);
     ASSERT_TRUE(doc.beginBlockEdit(block));
     EXPECT_TRUE(selection.isEmpty());
-    EXPECT_EQ(changed, 5);
+    ASSERT_EQ(reasons.size(), 5u);
+    EXPECT_EQ(reasons.back(), SelectionChangeReason::SpaceChanged);
     DmLine* inner2 = addLine(DmVector(1.0, 1.0), DmVector(2.0, 2.0));
     selection.add(inner2);
-    EXPECT_EQ(changed, 6);
+    ASSERT_EQ(reasons.size(), 6u);
     ASSERT_TRUE(doc.commitBlockEdit());
     EXPECT_TRUE(selection.isEmpty());
-    EXPECT_EQ(changed, 7);
+    ASSERT_EQ(reasons.size(), 7u);
+    EXPECT_EQ(reasons.back(), SelectionChangeReason::SpaceChanged);
+}
+
+TEST_F(SelectionSetFixture, 无实质变化时不重复发射changed)
+{
+    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    int changed = 0;
+    QObject::connect(&selection, &SelectionSet::changed, [&changed](SelectionChangeReason) { ++changed; });
+
+    // 空选择集上的清空、移除、无命中框选/图层选均不发射信号
+    selection.clear();
+    selection.remove(line);
+    selection.selectWindow(DmVector(50.0, 50.0), DmVector(60.0, 60.0));
+    selection.selectLayer(QStringLiteral("missing"), true);
+    selection.selectLayer(QStringLiteral("0"), false);
+    EXPECT_EQ(changed, 0);
+
+    // 重复添加、重复全选、重复按图层选中只发射一次
+    selection.add(line);
+    selection.add(line);
+    selection.selectAll();
+    selection.selectLayer(QStringLiteral("0"), true);
+    selection.selectWindow(DmVector(-1.0, -1.0), DmVector(11.0, 1.0), true, false);
+    EXPECT_EQ(changed, 1);
+
+    // 锁定图层上的实体尝试 toggle/add/selectAll 不发射信号
+    DmLayer* layer = doc.getLayerTable()->find(QStringLiteral("0"));
+    ASSERT_NE(layer, nullptr);
+    layer->lock(true);
+    selection.toggle(line);
+    selection.selectAll();
+    EXPECT_EQ(changed, 1);
+    layer->lock(false);
+
+    // 再次移除已选实体发射一次；重复移除不发
+    selection.remove(line);
+    selection.remove(line);
+    EXPECT_EQ(changed, 2);
+
+    // 未选中状态调 selectWindow 反选不发
+    selection.selectWindow(DmVector(-1.0, -1.0), DmVector(11.0, 1.0), false, false);
+    EXPECT_EQ(changed, 2);
+
+    // 全部可见实体都已取消时 clear 不发
+    selection.clear();
+    EXPECT_EQ(changed, 2);
+}
+
+TEST_F(SelectionSetFixture, ScopedSelectionReason嵌套与空指针安全且不覆盖文档同步原因)
+{
+    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    std::vector<SelectionChangeReason> reasons;
+    QObject::connect(&selection, &SelectionSet::changed,
+                     [&reasons](SelectionChangeReason reason) { reasons.push_back(reason); });
+
+    // 空指针安全
+    {
+        SelectionSet* nullSel = nullptr;
+        SelectionSet::ScopedSelectionReason guard(nullSel, SelectionChangeReason::UserIdle);
+        (void)guard;
+    }
+
+    // 嵌套覆盖与恢复
+    {
+        SelectionSet::ScopedSelectionReason outer(selection, SelectionChangeReason::UserIdle);
+        selection.add(line);
+        {
+            SelectionSet::ScopedSelectionReason inner(&selection, SelectionChangeReason::SelectionPhase);
+            selection.remove(line);
+        }
+        selection.add(line);
+    }
+    selection.remove(line);
+
+    EXPECT_EQ(reasons, (std::vector<SelectionChangeReason>{
+                           SelectionChangeReason::UserIdle,
+                           SelectionChangeReason::SelectionPhase,
+                           SelectionChangeReason::UserIdle,
+                           SelectionChangeReason::Programmatic,
+                       }));
+
+    // 即使处在 ScopedSelectionReason(UserIdle) 内，文档删除仍发射 DocumentSync
+    reasons.clear();
+    selection.add(line);
+    reasons.clear();
+    {
+        SelectionSet::ScopedSelectionReason idle(selection, SelectionChangeReason::UserIdle);
+        Transaction t("Delete", &doc);
+        t.start();
+        doc.activeSpace()->remove(line);
+        t.commit();
+    }
+    EXPECT_EQ(reasons, (std::vector<SelectionChangeReason>{SelectionChangeReason::DocumentSync}));
+
+    // 即使处在 ScopedSelectionReason(UserIdle) 内，进出块编辑仍发射 SpaceChanged
+    reasons.clear();
+    doc.undo();
+    selection.add(line);
+    reasons.clear();
+    DmBlockData data;
+    data.name = QStringLiteral("ReasonBlock");
+    auto* block = new DmBlock(&doc, data);
+    doc.getBlockTable()->add_direct(block);
+    {
+        SelectionSet::ScopedSelectionReason idle(selection, SelectionChangeReason::UserIdle);
+        ASSERT_TRUE(doc.beginBlockEdit(block));
+    }
+    EXPECT_EQ(reasons, (std::vector<SelectionChangeReason>{SelectionChangeReason::SpaceChanged}));
+}
+
+TEST_F(SelectionSetFixture, BatchGuard合并变更支持嵌套空操作静默与重入安全)
+{
+    DmLine* a = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* b = addLine(DmVector(0.0, 5.0), DmVector(10.0, 5.0));
+    std::vector<SelectionChangeReason> reasons;
+    bool triggerReentrantAdd = false;
+    QObject::connect(&selection, &SelectionSet::changed,
+                     [&](SelectionChangeReason reason)
+                     {
+                         reasons.push_back(reason);
+                         if (triggerReentrantAdd)
+                         {
+                             triggerReentrantAdd = false;
+                             // 若 BatchGuard 在 emit 前已恢复 depth=0 与 m_currentReason，
+                             // 此处重入 add(b) 必须立即以默认 Programmatic 发射
+                             selection.add(b);
+                         }
+                     });
+
+    // 空指针安全
+    {
+        SelectionSet* nullSel = nullptr;
+        SelectionSet::BatchGuard g1(nullSel);
+        SelectionSet::BatchGuard g2(nullSel, SelectionChangeReason::CommandAction);
+        (void)g1;
+        (void)g2;
+    }
+
+    // 批量内无实际变化时不发射
+    {
+        SelectionSet::BatchGuard batch(selection, SelectionChangeReason::CommandAction);
+        selection.clear();
+        selection.remove(a);
+    }
+    EXPECT_TRUE(reasons.empty());
+
+    // 嵌套批量仅在最外层结束时发射一次
+    {
+        SelectionSet::BatchGuard outer(selection, SelectionChangeReason::UserIdle);
+        selection.add(a);
+        {
+            SelectionSet::BatchGuard inner(&selection, SelectionChangeReason::CommandAction);
+            selection.add(b);
+        }
+        EXPECT_TRUE(reasons.empty());
+    }
+    EXPECT_EQ(reasons, (std::vector<SelectionChangeReason>{SelectionChangeReason::CommandAction}));
+
+    // 析构发射前已恢复批处理深度与原因，保证槽内重入行为正确
+    selection.clear();
+    reasons.clear();
+    triggerReentrantAdd = true;
+    {
+        SelectionSet::BatchGuard batch(selection, SelectionChangeReason::CommandAction);
+        selection.add(a);
+    }
+    EXPECT_EQ(reasons, (std::vector<SelectionChangeReason>{
+                           SelectionChangeReason::CommandAction,
+                           SelectionChangeReason::Programmatic,
+                       }));
 }

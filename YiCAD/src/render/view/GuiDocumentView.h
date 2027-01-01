@@ -129,8 +129,6 @@ public:
     bool hasActiveCommand() const override;
     /// @brief 本类没有交互层，返回空串
     QString activeCommandId() const override;
-    /// @brief 发出选择变更信号
-    void emitSelectedChanged() override;
 
     /// @brief 后退：相当于在当前命令中右键；本类没有交互层，什么也不做
     virtual void back();
@@ -416,7 +414,6 @@ signals:
     void relative_zero_changed(const DmVector&);
     void xbutton1_released();
     void viewChanged();
-    void selectedChanged();
 };
 
 #endif

@@ -250,7 +250,6 @@ void PolylineAddTool::trigger()
         t.commit();
 
         addCoord = {};
-        HOSTUISERVICE->updateSelectionWidget(command().selection()->count());
     }
 
     view()->redraw();
@@ -668,7 +667,6 @@ void PolylineDelTool::trigger()
         t.commit();
 
         delPoint = DmVector(false);
-        HOSTUISERVICE->updateSelectionWidget(command().selection()->count());
     }
 }
 

@@ -119,7 +119,6 @@ public:
             entTable->add(clone);
         }
         t.commit();
-        HOSTUISERVICE->updateSelectionWidget(selection()->count());
         finish();
     }
 

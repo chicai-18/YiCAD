@@ -233,31 +233,34 @@ void ModifyMirrorCommand::commitMirror(const DmVector& axisPoint1, const DmVecto
     std::vector<DmEntity*> addEnts;
     // 保留原对象时是复制再镜像，代理要允许复制与变换
     const DmProxyFlags operation = m_copy ? DmProxyFlags::Cloning | DmProxyFlags::Transform : DmProxyFlags::Transform;
-    for (auto e : allowedForProxies(selection()->entities(), operation))
     {
-        selection()->remove(e);
-        DmEntity* theEnt = nullptr;
+        SelectionSet::BatchGuard batch(selection(), SelectionChangeReason::CommandAction);
+        for (auto e : allowedForProxies(selection()->entities(), operation))
+        {
+            selection()->remove(e);
+            DmEntity* theEnt = nullptr;
 
-        if (m_copy)
-        {
-            // 复制
-            theEnt = e->clone();
-        }
-        else
-        {
-            // 删除原始
-            theEnt = e;
-            entTable->startModify(theEnt);
-        }
+            if (m_copy)
+            {
+                // 复制
+                theEnt = e->clone();
+            }
+            else
+            {
+                // 删除原始
+                theEnt = e;
+                entTable->startModify(theEnt);
+            }
 
-        theEnt->mirror(axisPoint1, axisPoint2);
-        if (theEnt->getEntityType() == DM::EntityBlockReference)
-        {
-            static_cast<DmBlockReference*>(theEnt)->update();
-        }
-        if (m_copy)
-        {
-            addEnts.emplace_back(theEnt);
+            theEnt->mirror(axisPoint1, axisPoint2);
+            if (theEnt->getEntityType() == DM::EntityBlockReference)
+            {
+                static_cast<DmBlockReference*>(theEnt)->update();
+            }
+            if (m_copy)
+            {
+                addEnts.emplace_back(theEnt);
+            }
         }
     }
 
@@ -268,7 +271,6 @@ void ModifyMirrorCommand::commitMirror(const DmVector& axisPoint1, const DmVecto
     }
     t.commit();
 
-    HOSTUISERVICE->updateSelectionWidget(selection()->count());
     finish();
 }
 

@@ -245,9 +245,11 @@ TEST_F(TextFixture, 属性面板不可打断单击取消选中并结束)
 
 TEST_F(TextFixture, 没有视图时选择变化的监听者什么也不做)
 {
-    extensionHost.events.publish(SelectionChangedEvent{});
+    extensionHost.events.publish(SelectionChangedEvent{
+        nullptr, nullptr, nullptr, nullptr, SelectionChangeReason::UserIdle, nullptr, nullptr});
     // 没有命令宿主时不启动属性面板
-    extensionHost.events.publish(SelectionChangedEvent{&doc, &view, &selection, nullptr});
+    extensionHost.events.publish(SelectionChangedEvent{
+        &doc, &view, &selection, nullptr, SelectionChangeReason::UserIdle, &view, nullptr});
     EXPECT_FALSE(bus.hasActiveCommand());
 }
 
@@ -534,9 +536,10 @@ TEST_F(TextFixture, 双击未选中多行文字退出属性面板并直接进入
         std::unique_ptr<IExclusiveCommand> command = CommandRegistry::instance().createCommand(commandId, ctx);
         return command && mbus.start(std::move(command));
     });
-    QObject::connect(&docView, &GuiDocumentView::selectedChanged, &docView, [&]()
+    QObject::connect(&mselection, &SelectionSet::changed, &docView, [&](SelectionChangeReason reason)
     {
-        extensionHost.events.publish(SelectionChangedEvent{&mdoc, &docView, &mselection, &mhost});
+        extensionHost.events.publish(
+            SelectionChangedEvent{&mdoc, &docView, &mselection, &mhost, reason, &docView, &mhost});
     });
 
     DmTextStyle* style = mdoc.getTextStyleTable()->getActive();

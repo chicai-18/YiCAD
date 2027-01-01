@@ -14,10 +14,14 @@
 
 #include <gtest/gtest.h>
 
+#include <vector>
+
 #include <QMouseEvent>
 #include <QPointF>
 
 #include "DmDocument.h"
+#include "DmLine.h"
+#include "EntityTable.h"
 #include "HostUiService.h"
 #include "HostUiServiceAdapter.h"
 #include "PanZoomTool.h"
@@ -203,6 +207,76 @@ TEST_F(SelectToolFixture, 中键按下让给导航层)
 TEST_F(SelectToolFixture, 单点拾取在空文档上未命中返回空)
 {
     EXPECT_EQ(tool.pickAt(10, 10), nullptr);
+}
+
+TEST_F(SelectToolFixture, 不同选择入口发射正确SelectionChangeReason)
+{
+    auto* line = new DmLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    line->setDocument(&doc);
+    line->setLayer(QStringLiteral("0"));
+    line->calculateBorders();
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line));
+
+    std::vector<SelectionChangeReason> reasons;
+    const QMetaObject::Connection conn = QObject::connect(
+        &selection, &SelectionSet::changed,
+        [&reasons](SelectionChangeReason reason) { reasons.push_back(reason); });
+
+    // 1. 空闲态点选、Esc 清空、框选 -> UserIdle
+    QMouseEvent press1 = makeMouse(QEvent::MouseButtonPress, 30, 10, Qt::LeftButton);
+    QMouseEvent release1 = makeMouse(QEvent::MouseButtonRelease, 30, 10, Qt::LeftButton);
+    tool.mousePressEvent(&press1);
+    tool.mouseReleaseEvent(&release1);
+    ASSERT_TRUE(selection.contains(line));
+
+    QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    tool.keyPressEvent(&esc);
+    ASSERT_TRUE(selection.isEmpty());
+
+    QMouseEvent boxPress = makeMouse(QEvent::MouseButtonPress, 0, 0, Qt::LeftButton);
+    QMouseEvent boxRelease1 = makeMouse(QEvent::MouseButtonRelease, 0, 0, Qt::LeftButton);
+    QMouseEvent boxRelease2 = makeMouse(QEvent::MouseButtonRelease, 100, 100, Qt::LeftButton);
+    tool.mousePressEvent(&boxPress);
+    tool.mouseReleaseEvent(&boxRelease1);
+    tool.mouseReleaseEvent(&boxRelease2);
+    ASSERT_TRUE(selection.contains(line));
+
+    EXPECT_EQ(reasons, (std::vector<SelectionChangeReason>{
+                           SelectionChangeReason::UserIdle,
+                           SelectionChangeReason::UserIdle,
+                           SelectionChangeReason::UserIdle,
+                       }));
+
+    // 2. 选择阶段点选与框选 -> SelectionPhase
+    reasons.clear();
+    selection.clear();
+    reasons.clear();
+    tool.beginSelectionPhase(SelectTool::SelectionPhase{});
+    tool.mousePressEvent(&press1);
+    tool.mouseReleaseEvent(&release1);
+    ASSERT_TRUE(selection.contains(line));
+
+    tool.keyPressEvent(&esc);
+    ASSERT_TRUE(selection.isEmpty());
+
+    tool.mousePressEvent(&boxPress);
+    tool.mouseReleaseEvent(&boxRelease1);
+    tool.mouseReleaseEvent(&boxRelease2);
+    ASSERT_TRUE(selection.contains(line));
+    tool.endSelectionPhase();
+
+    EXPECT_EQ(reasons, (std::vector<SelectionChangeReason>{
+                           SelectionChangeReason::SelectionPhase,
+                           SelectionChangeReason::SelectionPhase,
+                           SelectionChangeReason::SelectionPhase,
+                       }));
+
+    // 3. pickAt -> CommandAction
+    reasons.clear();
+    EXPECT_EQ(tool.pickAt(30, 10), line);
+    EXPECT_EQ(reasons, (std::vector<SelectionChangeReason>{SelectionChangeReason::CommandAction}));
+
+    QObject::disconnect(conn);
 }
 
 namespace

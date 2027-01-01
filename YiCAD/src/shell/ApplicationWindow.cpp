@@ -432,14 +432,19 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 			}
 		});
 	UILineTypeBox::setDocumentManager(m_documentManager.get());
-	// 状态栏选中实体数由领域事件（AppEventBus）驱动
+	// 状态栏选中实体数与图层下拉框均由领域事件（AppEventBus）驱动
 	m_selectionChangedSub = m_eventBus->subscribeSelectionChanged(
 		[this](const SelectionChangedEvent& event)
 		{
-			if (HOSTUISERVICE && event.document == getDocument())
+			if (!event.document || event.document != getDocument())
+			{
+				return;
+			}
+			if (HOSTUISERVICE)
 			{
 				HOSTUISERVICE->updateSelectionWidget(event.selection ? event.selection->count() : 0);
 			}
+			updateLayerTable();
 		});
 	m_activeDocumentChangedSub = m_eventBus->subscribeActiveDocumentChanged(
 		[](const ActiveDocumentChangedEvent& event)
@@ -899,10 +904,11 @@ void ApplicationWindow::slotKillAllActions()
 			return;
 		}
 
-		SelectionSet* selection = m_pCurrentMdiWin->getSelection();
-		selection->clear();
-		m_pCurrentMdiWin->getDocumentView()->emitSelectedChanged();
-		HOSTUISERVICE->updateSelectionWidget(selection->count());
+		if (SelectionSet* selection = m_pCurrentMdiWin->getSelection())
+		{
+			SelectionSet::ScopedSelectionReason reason(selection, SelectionChangeReason::CommandAction);
+			selection->clear();
+		}
 
 		gv->redraw();
 	}
@@ -985,6 +991,10 @@ void ApplicationWindow::resizeEvent(QResizeEvent* event)
 
 void ApplicationWindow::updateLayerTable()
 {
+    if (!m_pLayerTableWidget)
+    {
+        return;
+    }
     // 清空
     m_pLayerTableWidget->clear();
     if (nullptr == m_pCurrentMdiWin)
@@ -1060,7 +1070,10 @@ void ApplicationWindow::updateLayerTable()
     // 收起列表
     getLayerCombox()->view()->verticalScrollBar()->setSliderPosition(0);
     getLayerCombox()->hidePopup();
-    getMDIWindow()->setFocus();
+    if (MDIWindow* mdi = getMDIWindow())
+    {
+        mdi->setFocus();
+    }
 }
 
 void ApplicationWindow::updateCurrentPenWidget()

@@ -220,7 +220,6 @@ void ModifyScaleCommand::commitScale(const DmVector& reference, double factor)
 
     t.commit();
 
-    HOSTUISERVICE->updateSelectionWidget(selection()->count());
     finish();
 }
 

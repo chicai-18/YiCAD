@@ -40,8 +40,9 @@
 ///
 /// 选择阶段（doc/COMMAND_TOOL_MIGRATION_PLAN.md 第二步第 4 项）：先选后建
 /// 命令没有选择集时，由本类完成点选与框选，行为复刻原 `ActionSelectMultiple`：
-/// 按实体类型过滤、不拖夹点也不拖实体、Ctrl+左键不让给平移、选中后只刷新
-/// 选择计数而不发 `selectedChanged`、提示与光标取原 `ActionSelectMultiple` 的。
+/// 按实体类型过滤、不拖夹点也不拖实体、Ctrl+左键不让给平移、选择变更标为
+/// `SelectionChangeReason::SelectionPhase`（与空闲态 `UserIdle` 区分，避免触发
+/// 多行文字属性面板等空闲态联动）、提示与光标取原 `ActionSelectMultiple` 的。
 /// 约束由命令经宿主（ICommandHost）设置，命令结束时由视图保证清除。
 
 #ifndef SELECTTOOL_H
@@ -185,10 +186,6 @@ private:
 
     /// @brief 选择层之上正在活动的业务，见 setOverlayQuery()
     Overlay overlay() const;
-
-    /// @brief 选择完成后的通知：空闲态发 selectedChanged；选择阶段只刷新选择计数，
-    ///        与原 ActionSelectMultiple 一致（发信号会启动多行文字属性编辑，顶掉当前命令）
-    void notifySelectionChanged();
 
     /// @brief 状态到光标的原始映射，不考虑选择层之上是否有命令活动。
     /// `setStatus()`/`init()` 的直接调用用这个；`getCursor()` 在此基础上

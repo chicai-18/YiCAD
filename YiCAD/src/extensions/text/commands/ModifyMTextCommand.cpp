@@ -119,13 +119,12 @@ bool ModifyMTextCommand::onStarted()
 
 void ModifyMTextCommand::deselectAndFinish()
 {
-    if (m_pMText)
+    if (m_pMText && selection())
     {
+        SelectionSet::ScopedSelectionReason reason(selection(), SelectionChangeReason::CommandAction);
         selection()->remove(m_pMText);
     }
     finish();
-    // 结束在分发返回后才生效：选择变化的监听者此时仍看到本命令，不会再启动它
-    view()->emitSelectedChanged();
 }
 
 void ModifyMTextCommand::closePanel()

@@ -248,14 +248,6 @@ QString GuiDocumentView::activeCommandId() const
     return QString();
 }
 
-/// @brief 发出选择变更信号
-/// @details 原先还标记文档已修改，让文档画笔整图重建；调用方都是改了选择集之后调这里，
-///          选择集自己的变化通知已让画笔重建选中组（RENDER_PLAN.md 1.1 步、第 4.9 节）
-void GuiDocumentView::emitSelectedChanged()
-{
-    emit selectedChanged();
-}
-
 /// @brief 在当前命令中后退；本类没有交互层
 void GuiDocumentView::back()
 {

@@ -192,8 +192,6 @@ private:
             firstCoord = DmVector(false);
             secondCoord = DmVector(false);
             command().finish();
-
-            HOSTUISERVICE->updateSelectionWidget(command().selection()->count());
         }
     }
 

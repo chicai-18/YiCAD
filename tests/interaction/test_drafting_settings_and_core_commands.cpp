@@ -292,6 +292,11 @@ TEST_F(CommandFixture, edit_kill_all遵循作用域并在被否决时保留选�
     ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     selection.add(line);
 
+    std::vector<SelectionChangeReason> reasons;
+    const QMetaObject::Connection conn = QObject::connect(
+        &selection, &SelectionSet::changed,
+        [&reasons](SelectionChangeReason reason) { reasons.push_back(reason); });
+
     auto command = std::make_unique<VetoableCommand>();
     VetoableCommand* rawCommand = command.get();
     rawCommand->allowEnd = false;
@@ -300,20 +305,23 @@ TEST_F(CommandFixture, edit_kill_all遵循作用域并在被否决时保留选�
     CommandContext ctx{&doc, &view, &selection};
     ctx.host = &host;
 
-    // 被命令否决：命令继续、选择集不清空、不刷选中计数
+    // 被命令否决：命令继续、选择集不清空、不发选区变更事件
     EXPECT_TRUE(registry.runInstant(id, ctx));
     EXPECT_EQ(rawCommand->endRequests, 1);
     EXPECT_EQ(bus.activeCommand(), rawCommand);
     EXPECT_EQ(selection.count(), 1);
+    EXPECT_TRUE(reasons.empty());
     EXPECT_EQ(ui.selectionUpdates, 0);
 
-    // 允许结束：命令结束、选择集清空并刷新状态栏计数
+    // 允许结束：命令结束、选择集以 CommandAction 清空，不再直调 updateSelectionWidget
     rawCommand->allowEnd = true;
     EXPECT_TRUE(registry.runInstant(id, ctx));
     EXPECT_EQ(rawCommand->endRequests, 2);
     EXPECT_FALSE(bus.hasActiveCommand());
     EXPECT_EQ(selection.count(), 0);
-    EXPECT_EQ(ui.selectionUpdates, 1);
+    EXPECT_EQ(reasons, (std::vector<SelectionChangeReason>{SelectionChangeReason::CommandAction}));
+    EXPECT_EQ(ui.selectionUpdates, 0);
+    QObject::disconnect(conn);
 }
 
 TEST(CoreCommandsTest, view_grid遵循文档作用域且仅重绘所属文档视图)

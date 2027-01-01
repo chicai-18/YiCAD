@@ -61,6 +61,10 @@ DmMText* mtextOf(const CommandContext& ctx)
 ///        同一个图层上、且第一个是多行文字时，显示它的属性面板
 void onSelectionChanged(const SelectionChangedEvent& event)
 {
+    if (event.reason != SelectionChangeReason::UserIdle)
+    {
+        return;
+    }
     if (!event.document || !event.view || !event.selection || !event.host)
     {
         return;

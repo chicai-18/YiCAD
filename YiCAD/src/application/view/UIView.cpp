@@ -121,7 +121,7 @@ UIView::UIView(QWidget* parent, Qt::WindowFlags fl, AppDocument* doc)
         m_pSelectPreview = std::make_unique<Preview>(m_pSelection, this);
         // 文档画笔按图纸的选择集判断实体是否选中；选择改变不经文档通知，这里让画笔重建选中组并重绘
         setDocumentSelectionSource(m_pSelection);
-        connect(m_pSelection, &SelectionSet::changed, this, [this]()
+        connect(m_pSelection, &SelectionSet::changed, this, [this](SelectionChangeReason)
         {
             specifySelectChanged();
             setNextFrameCounter(yicad::counters::frameAfterSelection());

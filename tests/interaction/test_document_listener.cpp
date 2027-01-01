@@ -115,7 +115,12 @@ TEST_F(DocumentListenerFixture, 选择集的各种修改发出changed而不通�
     DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
     SelectionSet selection(doc);
     int changed = 0;
-    QObject::connect(&selection, &SelectionSet::changed, [&changed]() { ++changed; });
+    QObject::connect(&selection, &SelectionSet::changed,
+                     [&changed](SelectionChangeReason reason)
+                     {
+                         EXPECT_EQ(reason, SelectionChangeReason::Programmatic);
+                         ++changed;
+                     });
 
     selection.toggle(line);
     EXPECT_TRUE(selection.contains(line));

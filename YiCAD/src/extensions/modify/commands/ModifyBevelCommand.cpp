@@ -297,8 +297,6 @@ void ModifyBevelTool::trigger()
     m_points.coord2 = DmVector(false);
     entity2 = nullptr;
     setStatus(SetEntity1);
-
-    HOSTUISERVICE->updateSelectionWidget(command().selection()->count());
 }
 
 DmVector ModifyBevelTool::setmousePoint(const DmVector& m_p, DmEntity* e)

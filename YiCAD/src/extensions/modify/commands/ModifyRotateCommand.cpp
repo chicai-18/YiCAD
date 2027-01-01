@@ -192,18 +192,20 @@ void ModifyRotateCommand::commitRotate(const DmVector& center, double angle)
     Transaction t(tr("Rotate").toStdString(), document());
     t.start();
     auto entTable = document()->activeSpace();
-    for (auto e : allowedForProxies(selection()->entities(), DmProxyFlags::Transform))
     {
-        selection()->remove(e);
-        entTable->startModify(e);
-        e->rotateAngle(center, angle);
-        if (e->getEntityType() == DM::EntityBlockReference)
+        SelectionSet::BatchGuard batch(selection(), SelectionChangeReason::CommandAction);
+        for (auto e : allowedForProxies(selection()->entities(), DmProxyFlags::Transform))
         {
-            static_cast<DmBlockReference*>(e)->update();
+            selection()->remove(e);
+            entTable->startModify(e);
+            e->rotateAngle(center, angle);
+            if (e->getEntityType() == DM::EntityBlockReference)
+            {
+                static_cast<DmBlockReference*>(e)->update();
+            }
         }
     }
     t.commit();
-    HOSTUISERVICE->updateSelectionWidget(selection()->count());
     finish();
 }
 

@@ -798,7 +798,7 @@ TEST_F(ModifyFixture, 复制到剪贴板后取消选中并通知视图剪切还�
     } counter;
     int changed = 0;
     const QMetaObject::Connection connection =
-        QObject::connect(&selection, &SelectionSet::changed, [&changed]() { ++changed; });
+        QObject::connect(&selection, &SelectionSet::changed, [&changed](SelectionChangeReason) { ++changed; });
     doc.addListener(&counter);
     typeCoordinate(10.0, 10.0);
     doc.removeListener(&counter);

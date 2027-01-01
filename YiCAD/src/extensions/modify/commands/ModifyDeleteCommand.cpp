@@ -27,7 +27,6 @@
 #include "DmDocument.h"
 #include "DmEntity.h"
 #include "EntityTable.h"
-#include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ProxyPermissions.h"
 #include "SelectionSet.h"
@@ -60,7 +59,6 @@ void ModifyDeleteCommand::deleteSelection(DmDocument* doc, SelectionSet* selecti
         }
         t.commit();
     }
-    HOSTUISERVICE->updateSelectionWidget(selection->count());
 }
 
 bool ModifyDeleteCommand::onSelectionReady()

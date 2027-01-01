@@ -31,7 +31,6 @@ public:
     int zoomPanCount = 0;
     int lastPanDx = 0;
     int lastPanDy = 0;
-    int selectedChangedCount = 0;
     std::vector<GuiOverlayItem> toolOverlays;
     int setToolOverlaysCount = 0;
     int clearToolOverlaysCount = 0;
@@ -153,7 +152,6 @@ public:
 
     bool hasActiveCommand() const override { return false; }
     QString activeCommandId() const override { return QString(); }
-    void emitSelectedChanged() override { ++selectedChangedCount; }
 
     void enableCoordinateInput() override {}
     void disableCoordinateInput() override {}

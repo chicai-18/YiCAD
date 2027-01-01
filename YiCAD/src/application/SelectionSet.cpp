@@ -26,6 +26,81 @@
 #include "EntityTable.h"
 #include "ScopedTimer.h"
 
+SelectionSet::ScopedSelectionReason::ScopedSelectionReason(SelectionSet* selection,
+                                                            SelectionChangeReason reason) noexcept
+    : m_selection(selection)
+{
+    if (m_selection)
+    {
+        m_previous = m_selection->m_currentReason;
+        m_selection->m_currentReason = reason;
+    }
+}
+
+SelectionSet::ScopedSelectionReason::ScopedSelectionReason(SelectionSet& selection,
+                                                            SelectionChangeReason reason) noexcept
+    : ScopedSelectionReason(&selection, reason)
+{
+}
+
+SelectionSet::ScopedSelectionReason::~ScopedSelectionReason() noexcept
+{
+    if (m_selection)
+    {
+        m_selection->m_currentReason = m_previous;
+    }
+}
+
+SelectionSet::BatchGuard::BatchGuard(SelectionSet* selection) noexcept
+    : m_selection(selection)
+{
+    if (m_selection)
+    {
+        ++m_selection->m_batchDepth;
+    }
+}
+
+SelectionSet::BatchGuard::BatchGuard(SelectionSet& selection) noexcept
+    : BatchGuard(&selection)
+{
+}
+
+SelectionSet::BatchGuard::BatchGuard(SelectionSet* selection, SelectionChangeReason reason) noexcept
+    : m_selection(selection)
+    , m_overrideReason(selection != nullptr)
+{
+    if (m_selection)
+    {
+        m_previousReason = m_selection->m_currentReason;
+        m_selection->m_currentReason = reason;
+        ++m_selection->m_batchDepth;
+    }
+}
+
+SelectionSet::BatchGuard::BatchGuard(SelectionSet& selection, SelectionChangeReason reason) noexcept
+    : BatchGuard(&selection, reason)
+{
+}
+
+SelectionSet::BatchGuard::~BatchGuard()
+{
+    if (!m_selection)
+    {
+        return;
+    }
+    if (m_overrideReason)
+    {
+        m_selection->m_currentReason = m_previousReason;
+    }
+    --m_selection->m_batchDepth;
+    if (m_selection->m_batchDepth == 0 && m_selection->m_batchDirty)
+    {
+        const SelectionChangeReason reason = m_selection->m_batchReason;
+        m_selection->m_batchDirty = false;
+        emit m_selection->changed(reason);
+    }
+}
+
 SelectionSet::SelectionSet(DmDocument& document)
     : m_document(document)
 {
@@ -39,20 +114,18 @@ SelectionSet::~SelectionSet()
 
 void SelectionSet::add(DmEntity* entity)
 {
-    if (canAdd(entity))
+    if (canAdd(entity) && m_ids.insert(entity->getId()).second)
     {
-        m_ids.insert(entity->getId());
+        notifyChanged(m_currentReason);
     }
-    emit changed();
 }
 
 void SelectionSet::remove(DmEntity* entity)
 {
-    if (entity)
+    if (entity && m_ids.erase(entity->getId()) > 0)
     {
-        m_ids.erase(entity->getId());
+        notifyChanged(m_currentReason);
     }
-    emit changed();
 }
 
 void SelectionSet::toggle(DmEntity* entity)
@@ -61,21 +134,29 @@ void SelectionSet::toggle(DmEntity* entity)
     {
         return;
     }
+    bool modified = false;
     if (contains(entity))
     {
-        m_ids.erase(entity->getId());
+        modified = m_ids.erase(entity->getId()) > 0;
     }
     else if (canAdd(entity))
     {
-        m_ids.insert(entity->getId());
+        modified = m_ids.insert(entity->getId()).second;
     }
-    emit changed();
+    if (modified)
+    {
+        notifyChanged(m_currentReason);
+    }
 }
 
 void SelectionSet::clear()
 {
+    if (m_ids.empty())
+    {
+        return;
+    }
     m_ids.clear();
-    emit changed();
+    notifyChanged(m_currentReason);
 }
 
 void SelectionSet::selectWindow(const DmVector& corner1, const DmVector& corner2, bool select, bool cross,
@@ -88,22 +169,27 @@ void SelectionSet::selectWindow(const DmVector& corner1, const DmVector& corner2
     EntityTable* table = m_document.activeSpace();
     const std::vector<DmEntity*> hits =
         cross ? table->entitiesCrossingRect(corner1, corner2, types) : table->entitiesInsideRect(corner1, corner2, types);
+    bool modified = false;
     for (auto e : hits)
     {
         if (!select)
         {
-            m_ids.erase(e->getId());
+            modified = (m_ids.erase(e->getId()) > 0) || modified;
         }
         else if (!e->isLocked())
         {
-            m_ids.insert(e->getId());
+            modified = m_ids.insert(e->getId()).second || modified;
         }
     }
-    emit changed();
+    if (modified)
+    {
+        notifyChanged(m_currentReason);
+    }
 }
 
 void SelectionSet::selectLayer(const QString& layerName, bool select)
 {
+    bool modified = false;
     for (auto e : *m_document.activeSpace())
     {
         if (!e->isVisible() || e->isLocked())
@@ -115,27 +201,34 @@ void SelectionSet::selectLayer(const QString& layerName, bool select)
         {
             if (select)
             {
-                m_ids.insert(e->getId());
+                modified = m_ids.insert(e->getId()).second || modified;
             }
             else
             {
-                m_ids.erase(e->getId());
+                modified = (m_ids.erase(e->getId()) > 0) || modified;
             }
         }
     }
-    emit changed();
+    if (modified)
+    {
+        notifyChanged(m_currentReason);
+    }
 }
 
 void SelectionSet::selectAll()
 {
+    bool modified = false;
     for (auto e : *m_document.activeSpace())
     {
         if (e->isVisible() && !e->isLocked())
         {
-            m_ids.insert(e->getId());
+            modified = m_ids.insert(e->getId()).second || modified;
         }
     }
-    emit changed();
+    if (modified)
+    {
+        notifyChanged(m_currentReason);
+    }
 }
 
 bool SelectionSet::contains(const DmEntity* entity) const
@@ -246,6 +339,17 @@ bool SelectionSet::hasMoreThan(std::size_t count) const
     return false;
 }
 
+void SelectionSet::notifyChanged(SelectionChangeReason reason)
+{
+    if (m_batchDepth > 0)
+    {
+        m_batchDirty = true;
+        m_batchReason = reason;
+        return;
+    }
+    emit changed(reason);
+}
+
 void SelectionSet::documentModified()
 {
     EntityTable* table = m_document.activeSpace();
@@ -264,14 +368,18 @@ void SelectionSet::documentModified()
     }
     if (m_ids.size() != before)
     {
-        emit changed();
+        notifyChanged(SelectionChangeReason::DocumentSync);
     }
 }
 
 void SelectionSet::activeSpaceChanged(DmBlock* /*editingBlock*/)
 {
+    if (m_ids.empty())
+    {
+        return;
+    }
     m_ids.clear();
-    emit changed();
+    notifyChanged(SelectionChangeReason::SpaceChanged);
 }
 
 bool SelectionSet::canAdd(const DmEntity* entity) const

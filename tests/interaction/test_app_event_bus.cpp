@@ -35,6 +35,7 @@
 #include "IExtension.h"
 #include "IExtensionContext.h"
 #include "LineData.h"
+#include "ModifyMTextCommand.h"
 #include "MTextData.h"
 #include "TextExtension.h"
 #include "Transaction.h"
@@ -319,15 +320,58 @@ TEST_F(AppEventExtensionFixture, 文字扩展经事件总线响应选区变化)
     ASSERT_TRUE(doc.activeSpace()->add_direct(mtext));
     selection.add(mtext);
 
-    // 单选多行文字：自动启动属性面板命令
-    extensionHost.events.publish(SelectionChangedEvent{&doc, &view, &selection, &host});
+    // 非 UserIdle 原因一律忽略，不启动属性面板
+    for (SelectionChangeReason ignoredReason : {SelectionChangeReason::SelectionPhase,
+                                                SelectionChangeReason::CommandAction,
+                                                SelectionChangeReason::Programmatic,
+                                                SelectionChangeReason::DocumentSync,
+                                                SelectionChangeReason::SpaceChanged})
+    {
+        extensionHost.events.publish(
+            SelectionChangedEvent{&doc, &view, &selection, &host, ignoredReason, &view, &host});
+        EXPECT_FALSE(bus.hasActiveCommand());
+    }
+
+    // 空闲态单选多行文字：自动启动属性面板命令
+    extensionHost.events.publish(
+        SelectionChangedEvent{&doc, &view, &selection, &host, SelectionChangeReason::UserIdle, &view, &host});
     EXPECT_EQ(bus.activeCommandId(), QStringLiteral("ext.text.modify_mtext"));
 
     // 已有活动命令时再次触发不打断
     IExclusiveCommand* activeBefore = bus.activeCommand();
-    extensionHost.events.publish(SelectionChangedEvent{&doc, &view, &selection, &host});
+    extensionHost.events.publish(
+        SelectionChangedEvent{&doc, &view, &selection, &host, SelectionChangeReason::UserIdle, &view, &host});
     EXPECT_EQ(bus.activeCommand(), activeBefore);
     endCommand();
+
+    // 即使仍有另一处多行文字留在选区，ModifyMTextCommand::deselectAndFinish() 经 CommandAction 移除后也不自触发重入
+    auto* secondMText = new DmMText(nullptr, MTextData());
+    ASSERT_TRUE(doc.activeSpace()->add_direct(secondMText));
+    selection.add(secondMText);
+    const QMetaObject::Connection bridgeConn = QObject::connect(
+        &selection, &SelectionSet::changed,
+        [&](SelectionChangeReason reason)
+        {
+            extensionHost.events.publish(
+                SelectionChangedEvent{&doc, &view, &selection, &host, reason, &view, &host});
+        });
+    std::unique_ptr<IExclusiveCommand> modifyCmd = CommandRegistry::instance().createCommand(
+        QStringLiteral("ext.text.modify_mtext"), CommandContext{&doc, &view, &selection, mtext});
+    ASSERT_NE(modifyCmd, nullptr);
+    ASSERT_TRUE(bus.start(std::move(modifyCmd)));
+    auto* rawModify = dynamic_cast<ModifyMTextCommand*>(bus.activeCommand());
+    ASSERT_NE(rawModify, nullptr);
+    rawModify->deselectAndFinish();
+    for (int i = 0; i < 5 && bus.hasActiveCommand(); ++i)
+    {
+        QCoreApplication::processEvents();
+    }
+    EXPECT_FALSE(bus.hasActiveCommand());
+    EXPECT_FALSE(selection.contains(mtext));
+    EXPECT_TRUE(selection.contains(secondMText));
+    QObject::disconnect(bridgeConn);
+    selection.remove(secondMText);
+    selection.add(mtext);
 
     // 跨图层多选：不启动属性面板
     auto* otherLayer = new DmLayer(QStringLiteral("other_layer"));
@@ -336,13 +380,15 @@ TEST_F(AppEventExtensionFixture, 文字扩展经事件总线响应选区变化)
     line->setLayer(otherLayer);
     ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     selection.add(line);
-    extensionHost.events.publish(SelectionChangedEvent{&doc, &view, &selection, &host});
+    extensionHost.events.publish(
+        SelectionChangedEvent{&doc, &view, &selection, &host, SelectionChangeReason::UserIdle, &view, &host});
     EXPECT_FALSE(bus.hasActiveCommand());
 
     // Shutdown 后自动退订，不再启动属性面板
     selection.remove(line);
     ExtensionManager::instance().Shutdown();
-    extensionHost.events.publish(SelectionChangedEvent{&doc, &view, &selection, &host});
+    extensionHost.events.publish(
+        SelectionChangedEvent{&doc, &view, &selection, &host, SelectionChangeReason::UserIdle, &view, &host});
     EXPECT_FALSE(bus.hasActiveCommand());
 }
 

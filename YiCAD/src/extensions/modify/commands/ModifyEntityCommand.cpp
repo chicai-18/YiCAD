@@ -108,8 +108,11 @@ protected:
         DmEntity* entity = snapper()->catchEntity(e);
         if (entity)
         {
-            command().selection()->add(entity);
-            view()->emitSelectedChanged();
+            {
+                SelectionSet::ScopedSelectionReason reason(command().selection(),
+                                                           SelectionChangeReason::CommandAction);
+                command().selection()->add(entity);
+            }
             m_command.modify(entity);
         }
     }

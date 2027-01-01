@@ -175,8 +175,8 @@ DmEntity* SelectTool::pickAt(int guiX, int guiY)
     DmEntity* en = m_snapService->catchEntity(DmVector(m_docView->toGraphX(guiX), m_docView->toGraphY(guiY)));
     if (en)
     {
+        SelectionSet::ScopedSelectionReason reason(m_selection, SelectionChangeReason::CommandAction);
         m_selection->toggle(en);
-        HOSTUISERVICE->updateSelectionWidget(m_selection->count());
     }
     return en;
 }
@@ -184,19 +184,6 @@ DmEntity* SelectTool::pickAt(int guiX, int guiY)
 SelectTool::Overlay SelectTool::overlay() const
 {
     return m_overlayQuery ? m_overlayQuery() : Overlay::None;
-}
-
-void SelectTool::notifySelectionChanged()
-{
-    if (inSelectionPhase())
-    {
-        HOSTUISERVICE->updateSelectionWidget(m_selection->count());
-    }
-    else
-    {
-        m_docView->emitSelectedChanged();
-    }
-    m_docView->redraw();
 }
 
 void SelectTool::updateButtonHints() const
@@ -285,6 +272,8 @@ ViewToolResult SelectTool::keyPressEvent(QKeyEvent* e)
         deletePreview();
         m_snapService->deleteSnapper();
         setStatus(Neutral);
+        SelectionSet::ScopedSelectionReason reason(
+            m_selection, inSelectionPhase() ? SelectionChangeReason::SelectionPhase : SelectionChangeReason::UserIdle);
         m_selection->clear();
         e->accept();
         break;
@@ -413,8 +402,13 @@ ViewToolResult SelectTool::mouseReleaseEvent(QMouseEvent* e)
             {
                 deletePreview();
 
-                m_selection->toggle(en);
-                notifySelectionChanged();
+                {
+                    SelectionSet::ScopedSelectionReason reason(
+                        m_selection,
+                        inSelectionPhase() ? SelectionChangeReason::SelectionPhase : SelectionChangeReason::UserIdle);
+                    m_selection->toggle(en);
+                }
+                m_docView->redraw();
                 e->accept();
                 setStatus(Neutral);
             }
@@ -433,9 +427,14 @@ ViewToolResult SelectTool::mouseReleaseEvent(QMouseEvent* e)
 
             bool cross = (m_points.v1.x > m_points.v2.x);
             bool select = (e->modifiers() & Qt::ShiftModifier) ? false : true;
-            m_selection->selectWindow(m_points.v1, m_points.v2, select, cross,
-                                      m_phase ? m_phase->entityTypes : EntityTypeList{});
-            notifySelectionChanged();
+            {
+                SelectionSet::ScopedSelectionReason reason(
+                    m_selection,
+                    inSelectionPhase() ? SelectionChangeReason::SelectionPhase : SelectionChangeReason::UserIdle);
+                m_selection->selectWindow(m_points.v1, m_points.v2, select, cross,
+                                          m_phase ? m_phase->entityTypes : EntityTypeList{});
+            }
+            m_docView->redraw();
             setStatus(Neutral);
             e->accept();
         }
