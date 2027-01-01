@@ -148,6 +148,54 @@ public:
     /// @return 订阅句柄；宿主无事件总线或回调为空时返回 kInvalidEventSubscriptionId
     virtual EventSubscriptionId onDocumentClosing(
         std::function<void(const DocumentClosingEvent&)> handler) = 0;
+
+    /// @brief 订阅新建文档完成事件（扩展 Shutdown 后自动退订）。
+    /// @param handler 事件回调
+    /// @return 订阅句柄；宿主无事件总线或回调为空时返回 kInvalidEventSubscriptionId
+    virtual EventSubscriptionId onDocumentCreated(
+        std::function<void(const DocumentCreatedEvent&)> handler) = 0;
+
+    /// @brief 订阅打开文档成功事件（扩展 Shutdown 后自动退订）。
+    /// @param handler 事件回调
+    /// @return 订阅句柄；宿主无事件总线或回调为空时返回 kInvalidEventSubscriptionId
+    virtual EventSubscriptionId onDocumentOpened(
+        std::function<void(const DocumentOpenedEvent&)> handler) = 0;
+
+    /// @brief 订阅文档保存成功事件（扩展 Shutdown 后自动退订）。
+    /// @param handler 事件回调
+    /// @return 订阅句柄；宿主无事件总线或回调为空时返回 kInvalidEventSubscriptionId
+    virtual EventSubscriptionId onDocumentSaved(
+        std::function<void(const DocumentSavedEvent&)> handler) = 0;
+
+    /// @brief 订阅文档已关闭事件（扩展 Shutdown 后自动退订）。
+    /// @param handler 事件回调
+    /// @return 订阅句柄；宿主无事件总线或回调为空时返回 kInvalidEventSubscriptionId
+    virtual EventSubscriptionId onDocumentClosed(
+        std::function<void(const DocumentClosedEvent&)> handler) = 0;
+
+    /// @brief 订阅跨文档实体/符号表变更聚合事件（扩展 Shutdown 后自动退订）。
+    /// @param handler 事件回调
+    /// @return 订阅句柄；宿主无事件总线或回调为空时返回 kInvalidEventSubscriptionId
+    virtual EventSubscriptionId onDocumentChanged(
+        std::function<void(const DocumentChangedEvent&)> handler) = 0;
+
+    /// @brief 订阅文档活动编辑空间变化事件（扩展 Shutdown 后自动退订）。
+    /// @param handler 事件回调
+    /// @return 订阅句柄；宿主无事件总线或回调为空时返回 kInvalidEventSubscriptionId
+    virtual EventSubscriptionId onActiveSpaceChanged(
+        std::function<void(const ActiveSpaceChangedEvent&)> handler) = 0;
+
+    /// @brief 订阅命令即将启动事件（扩展 Shutdown 后自动退订）。
+    /// @param handler 事件回调
+    /// @return 订阅句柄；宿主无事件总线或回调为空时返回 kInvalidEventSubscriptionId
+    virtual EventSubscriptionId onCommandStarting(
+        std::function<void(const CommandStartingEvent&)> handler) = 0;
+
+    /// @brief 订阅命令已结束事件（扩展 Shutdown 后自动退订）。
+    /// @param handler 事件回调
+    /// @return 订阅句柄；宿主无事件总线或回调为空时返回 kInvalidEventSubscriptionId
+    virtual EventSubscriptionId onCommandEnded(
+        std::function<void(const CommandEndedEvent&)> handler) = 0;
 };
 
 #endif  // IEXTENSIONCONTEXT_H

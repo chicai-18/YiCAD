@@ -24,6 +24,7 @@
 #include "DmBlock.h"
 #include "DmBlockReference.h"
 #include "DmBlockTable.h"
+#include "DmChangeSet.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
 #include "DmLine.h"
@@ -450,4 +451,486 @@ TEST_F(AppEventExtensionFixture, 插入块经声明式EndAll触发否决检查)
     EXPECT_EQ(bus.editMode(), nullptr);
     EXPECT_EQ(bus.activeCommandId(), QStringLiteral("ext.block.insert"));
     EXPECT_NE(dynamic_cast<BlockInsertCommand*>(bus.activeCommand()), nullptr);
+}
+
+TEST(AppEventBusTest, 泛型订阅覆盖全部新增领域事件与自定义事件)
+{
+    struct CustomEvent
+    {
+        int value = 0;
+        QString tag;
+    };
+
+    AppEventBus bus;
+    DmDocument doc;
+    DmDocument prevDoc;
+    SelectionSet selection(doc);
+    DmChangeSet changes;
+    changes.layersChanged = true;
+    DmBlock* fakeBlock = reinterpret_cast<DmBlock*>(0x30);
+    auto* fakeView = reinterpret_cast<IDocumentView*>(0x40);
+    auto* fakeHost = reinterpret_cast<ICommandHost*>(0x50);
+    const void* fakeKey = reinterpret_cast<const void*>(0x60);
+
+    // 空回调返回无效 ScopedEventSubscription
+    EXPECT_FALSE(bus.subscribe<CustomEvent>({}).isActive());
+    EXPECT_FALSE(static_cast<bool>(bus.subscribeVetoable<DocumentSavingEvent>({})));
+
+    CustomEvent lastCustom;
+    DocumentCreatedEvent lastCreated;
+    DocumentOpenedEvent lastOpened;
+    ActiveDocumentChangedEvent lastActive;
+    DocumentSavingEvent lastSaving;
+    DocumentSavedEvent lastSaved;
+    DocumentClosingEvent lastClosing;
+    DocumentClosedEvent lastClosed;
+    DocumentChangedEvent lastChanged;
+    DocumentHistoryChangedEvent lastHistory;
+    ActiveSpaceChangedEvent lastSpace;
+    SelectionChangedEvent lastSelection;
+    CommandStartingEvent lastCmdStart;
+    CommandEndedEvent lastCmdEnd;
+    DraftingSettingsChangedEvent lastDrafting;
+
+    auto sCustom = bus.subscribe<CustomEvent>([&](const CustomEvent& e) { lastCustom = e; });
+    auto sCreated = bus.subscribe<DocumentCreatedEvent>([&](const DocumentCreatedEvent& e) { lastCreated = e; });
+    auto sOpened = bus.subscribe<DocumentOpenedEvent>([&](const DocumentOpenedEvent& e) { lastOpened = e; });
+    auto sActive =
+        bus.subscribe<ActiveDocumentChangedEvent>([&](const ActiveDocumentChangedEvent& e) { lastActive = e; });
+    auto sSaving = bus.subscribe<DocumentSavingEvent>([&](const DocumentSavingEvent& e) { lastSaving = e; });
+    auto sSaved = bus.subscribe<DocumentSavedEvent>([&](const DocumentSavedEvent& e) { lastSaved = e; });
+    auto sClosing = bus.subscribe<DocumentClosingEvent>([&](const DocumentClosingEvent& e) { lastClosing = e; });
+    auto sClosed = bus.subscribe<DocumentClosedEvent>([&](const DocumentClosedEvent& e) { lastClosed = e; });
+    auto sChanged = bus.subscribe<DocumentChangedEvent>([&](const DocumentChangedEvent& e) { lastChanged = e; });
+    auto sHistory =
+        bus.subscribe<DocumentHistoryChangedEvent>([&](const DocumentHistoryChangedEvent& e) { lastHistory = e; });
+    auto sSpace = bus.subscribe<ActiveSpaceChangedEvent>([&](const ActiveSpaceChangedEvent& e) { lastSpace = e; });
+    auto sSelection = bus.subscribe<SelectionChangedEvent>([&](const SelectionChangedEvent& e) { lastSelection = e; });
+    auto sCmdStart = bus.subscribe<CommandStartingEvent>([&](const CommandStartingEvent& e) { lastCmdStart = e; });
+    auto sCmdEnd = bus.subscribe<CommandEndedEvent>([&](const CommandEndedEvent& e) { lastCmdEnd = e; });
+    auto sDrafting =
+        bus.subscribe<DraftingSettingsChangedEvent>([&](const DraftingSettingsChangedEvent& e) { lastDrafting = e; });
+
+    EXPECT_TRUE(sCustom.isActive());
+    EXPECT_TRUE(static_cast<bool>(sCreated));
+
+    SnapMode mode;
+    mode.snapEndpoint = true;
+    mode.snapMiddle = true;
+
+    bus.publish(CustomEvent{42, QStringLiteral("custom")});
+    bus.publish(DocumentCreatedEvent{&doc});
+    bus.publish(DocumentOpenedEvent{&doc, QStringLiteral("a.ycd")});
+    bus.publish(ActiveDocumentChangedEvent{&doc, fakeView, &selection, fakeHost, &prevDoc, fakeView, fakeHost});
+    bus.publish(DocumentSavingEvent{&doc, QStringLiteral("b.ycd"), true, false});
+    bus.publish(DocumentSavedEvent{&doc, QStringLiteral("b.ycd"), true});
+    bus.publish(DocumentClosingEvent{&doc});
+    bus.publish(DocumentClosedEvent{fakeKey});
+    bus.publish(DocumentChangedEvent{&doc, &changes});
+    bus.publish(DocumentHistoryChangedEvent{&doc, fakeView, &selection, fakeHost});
+    bus.publish(ActiveSpaceChangedEvent{&doc, fakeBlock});
+    bus.publish(SelectionChangedEvent{&doc, fakeView, &selection, fakeHost, SelectionChangeReason::UserIdle,
+                                      fakeView, fakeHost});
+    bus.publish(CommandStartingEvent{&doc, fakeView, QStringLiteral("ext.draw.line"), CommandKind::Exclusive});
+    bus.publish(CommandEndedEvent{&doc, fakeView, QStringLiteral("ext.draw.line"), CommandKind::Exclusive,
+                                  CommandFinishOutcome::Cancelled});
+    bus.publish(DraftingSettingsChangedEvent{mode});
+
+    EXPECT_EQ(lastCustom.value, 42);
+    EXPECT_EQ(lastCustom.tag, QStringLiteral("custom"));
+    EXPECT_EQ(lastCreated.document, &doc);
+    EXPECT_EQ(lastOpened.document, &doc);
+    EXPECT_EQ(lastOpened.filePath, QStringLiteral("a.ycd"));
+    EXPECT_EQ(lastActive.document, &doc);
+    EXPECT_EQ(lastActive.previousDocument, &prevDoc);
+    EXPECT_EQ(lastActive.activeView, fakeView);
+    EXPECT_EQ(lastActive.activeHost, fakeHost);
+    EXPECT_EQ(lastSaving.document, &doc);
+    EXPECT_EQ(lastSaving.targetPath, QStringLiteral("b.ycd"));
+    EXPECT_TRUE(lastSaving.isAutoSave);
+    EXPECT_FALSE(lastSaving.cancelled);
+    EXPECT_EQ(lastSaved.document, &doc);
+    EXPECT_EQ(lastSaved.filePath, QStringLiteral("b.ycd"));
+    EXPECT_TRUE(lastSaved.isAutoSave);
+    EXPECT_EQ(lastClosing.document, &doc);
+    EXPECT_EQ(lastClosed.documentKey, fakeKey);
+    EXPECT_EQ(lastChanged.document, &doc);
+    EXPECT_EQ(lastChanged.changes, &changes);
+    EXPECT_EQ(lastHistory.document, &doc);
+    EXPECT_EQ(lastSpace.document, &doc);
+    EXPECT_EQ(lastSpace.editingBlock, fakeBlock);
+    EXPECT_EQ(lastSelection.reason, SelectionChangeReason::UserIdle);
+    EXPECT_EQ(lastSelection.sourceView, fakeView);
+    EXPECT_EQ(lastSelection.sourceHost, fakeHost);
+    EXPECT_EQ(lastCmdStart.document, &doc);
+    EXPECT_EQ(lastCmdStart.view, fakeView);
+    EXPECT_EQ(lastCmdStart.commandId, QStringLiteral("ext.draw.line"));
+    EXPECT_EQ(lastCmdStart.kind, CommandKind::Exclusive);
+    EXPECT_EQ(lastCmdEnd.outcome, CommandFinishOutcome::Cancelled);
+    EXPECT_TRUE(lastDrafting.snapMode.snapEndpoint);
+    EXPECT_TRUE(lastDrafting.snapMode.snapMiddle);
+}
+
+TEST(AppEventBusTest, ScopedEventSubscription生命周期与移动语义)
+{
+    AppEventBus bus;
+    int hitsA = 0;
+    int hitsB = 0;
+
+    // 离开作用域自动退订
+    {
+        auto scoped = bus.subscribe<DocumentCreatedEvent>([&](const DocumentCreatedEvent&) { ++hitsA; });
+        EXPECT_TRUE(scoped.isActive());
+        bus.publish(DocumentCreatedEvent{});
+        EXPECT_EQ(hitsA, 1);
+    }
+    bus.publish(DocumentCreatedEvent{});
+    EXPECT_EQ(hitsA, 1);
+
+    // 移动构造转移所有权，原句柄失效
+    auto subA = bus.subscribe<DocumentCreatedEvent>([&](const DocumentCreatedEvent&) { ++hitsA; });
+    ScopedEventSubscription moved(std::move(subA));
+    EXPECT_FALSE(subA.isActive());
+    EXPECT_TRUE(moved.isActive());
+    bus.publish(DocumentCreatedEvent{});
+    EXPECT_EQ(hitsA, 2);
+
+    // 移动赋值立即退订左侧旧订阅
+    auto subB = bus.subscribe<DocumentCreatedEvent>([&](const DocumentCreatedEvent&) { ++hitsB; });
+    subB = std::move(moved);
+    EXPECT_FALSE(moved.isActive());
+    EXPECT_TRUE(subB.isActive());
+    bus.publish(DocumentCreatedEvent{});
+    EXPECT_EQ(hitsA, 3);
+    EXPECT_EQ(hitsB, 0);
+
+    // 自移动安全（经指针引用避免编译期 -Wself-move 告警）
+    ScopedEventSubscription* selfAlias = &subB;
+    subB = std::move(*selfAlias);
+    EXPECT_TRUE(subB.isActive());
+    bus.publish(DocumentCreatedEvent{});
+    EXPECT_EQ(hitsA, 4);
+
+    // reset() 幂等
+    subB.reset();
+    subB.reset();
+    EXPECT_FALSE(subB.isActive());
+    bus.publish(DocumentCreatedEvent{});
+    EXPECT_EQ(hitsA, 4);
+}
+
+TEST(AppEventBusTest, 总线先销毁及回调重入均保持安全)
+{
+    ScopedEventSubscription outerNormal;
+    ScopedEventSubscription outerVeto;
+    int hits = 0;
+
+    {
+        auto bus = std::make_unique<AppEventBus>();
+        outerNormal = bus->subscribe<DocumentCreatedEvent>([&](const DocumentCreatedEvent&) { ++hits; });
+        outerVeto = bus->subscribeVetoable<DocumentSavingEvent>([](DocumentSavingEvent&) { return true; });
+        EXPECT_TRUE(outerNormal.isActive());
+        EXPECT_TRUE(outerVeto.isActive());
+        bus->publish(DocumentCreatedEvent{});
+        EXPECT_EQ(hits, 1);
+
+        // 回调自身持有 ScopedEventSubscription，总线销毁时析构该 lambda 不应产生重入写
+        auto selfHeld = std::make_shared<ScopedEventSubscription>();
+        *selfHeld = bus->subscribe<DocumentOpenedEvent>([selfHeld](const DocumentOpenedEvent&) {});
+        EXPECT_TRUE(selfHeld->isActive());
+    }
+
+    // 总线销毁后，外层句柄自动失效，reset() 与析构均无崩溃
+    EXPECT_FALSE(outerNormal.isActive());
+    EXPECT_FALSE(outerVeto.isActive());
+    outerNormal.reset();
+    outerVeto.reset();
+
+    // 回调内通过 ScopedEventSubscription::reset() 退订自身与后续订阅
+    {
+        AppEventBus bus;
+        std::vector<std::string> log;
+        ScopedEventSubscription subSelf;
+        ScopedEventSubscription subNext;
+        subSelf = bus.subscribe<DocumentClosingEvent>(
+            [&](const DocumentClosingEvent&)
+            {
+                log.push_back("self");
+                subSelf.reset();
+                subNext.reset();
+            });
+        subNext = bus.subscribe<DocumentClosingEvent>([&](const DocumentClosingEvent&) { log.push_back("next"); });
+        auto subThird = bus.subscribe<DocumentClosingEvent>([&](const DocumentClosingEvent&) { log.push_back("third"); });
+        bus.publish(DocumentClosingEvent{});
+        EXPECT_EQ(log, (std::vector<std::string>{"self", "third"}));
+        EXPECT_FALSE(subSelf.isActive());
+        EXPECT_FALSE(subNext.isActive());
+        EXPECT_TRUE(subThird.isActive());
+    }
+
+    // 回调内销毁总线：后续订阅者不得再被调用，无崩溃
+    {
+        auto bus = std::make_unique<AppEventBus>();
+        std::vector<std::string> log;
+        auto sub1 = bus->subscribe<DocumentCreatedEvent>(
+            [&](const DocumentCreatedEvent&)
+            {
+                log.push_back("destroyer");
+                bus.reset();
+            });
+        auto sub2 = bus->subscribe<DocumentCreatedEvent>([&](const DocumentCreatedEvent&) { log.push_back("after"); });
+        bus->publish(DocumentCreatedEvent{});
+        EXPECT_EQ(log, (std::vector<std::string>{"destroyer"}));
+        EXPECT_FALSE(sub1.isActive());
+        EXPECT_FALSE(sub2.isActive());
+    }
+}
+
+TEST(AppEventBusTest, publishVetoable支持短路否决重入与频道隔离)
+{
+    struct PlainVetoEvent
+    {
+        int step = 0;
+    };
+
+    AppEventBus bus;
+
+    // 无订阅者默认放行
+    DocumentSavingEvent noSubEvent;
+    EXPECT_TRUE(bus.publishVetoable(noSubEvent));
+    EXPECT_FALSE(noSubEvent.cancelled);
+
+    // 预设 cancelled = true 直接返回 false
+    DocumentSavingEvent preCancelled;
+    preCancelled.cancelled = true;
+    int preHits = 0;
+    auto sPre = bus.subscribeVetoable<DocumentSavingEvent>(
+        [&](DocumentSavingEvent&)
+        {
+            ++preHits;
+            return true;
+        });
+    EXPECT_FALSE(bus.publishVetoable(preCancelled));
+    EXPECT_EQ(preHits, 0);
+    sPre.reset();
+
+    // 同类型普通频道与可否决频道互不干扰
+    int normalSavingHits = 0;
+    auto sNormal = bus.subscribe<DocumentSavingEvent>([&](const DocumentSavingEvent&) { ++normalSavingHits; });
+
+    // 中间订阅者返回 false 时立即短路并置 cancelled = true
+    std::vector<std::string> order;
+    auto v1 = bus.subscribeVetoable<DocumentSavingEvent>(
+        [&](DocumentSavingEvent&)
+        {
+            order.push_back("v1");
+            return true;
+        });
+    auto v2 = bus.subscribeVetoable<DocumentSavingEvent>(
+        [&](DocumentSavingEvent&)
+        {
+            order.push_back("v2_veto");
+            return false;
+        });
+    auto v3 = bus.subscribeVetoable<DocumentSavingEvent>(
+        [&](DocumentSavingEvent&)
+        {
+            order.push_back("v3");
+            return true;
+        });
+
+    DocumentSavingEvent savingEvent;
+    EXPECT_FALSE(bus.publishVetoable(savingEvent));
+    EXPECT_TRUE(savingEvent.cancelled);
+    EXPECT_EQ(order, (std::vector<std::string>{"v1", "v2_veto"}));
+    EXPECT_EQ(normalSavingHits, 0);
+
+    // 订阅者直接置 cancelled = true 也会中止后续派发
+    v2.reset();
+    v3.reset();
+    order.clear();
+    auto v2Flag = bus.subscribeVetoable<DocumentSavingEvent>(
+        [&](DocumentSavingEvent& e)
+        {
+            order.push_back("v2_flag");
+            e.cancelled = true;
+            return true;
+        });
+    v3 = bus.subscribeVetoable<DocumentSavingEvent>(
+        [&](DocumentSavingEvent&)
+        {
+            order.push_back("v3");
+            return true;
+        });
+    DocumentSavingEvent savingByFlag;
+    EXPECT_FALSE(bus.publishVetoable(savingByFlag));
+    EXPECT_TRUE(savingByFlag.cancelled);
+    EXPECT_EQ(order, (std::vector<std::string>{"v1", "v2_flag"}));
+
+    // 全部允许返回 true
+    v2Flag.reset();
+    order.clear();
+    DocumentSavingEvent savingAllow;
+    EXPECT_TRUE(bus.publishVetoable(savingAllow));
+    EXPECT_FALSE(savingAllow.cancelled);
+    EXPECT_EQ(order, (std::vector<std::string>{"v1", "v3"}));
+
+    // 普通 publish 只触发普通频道，不触发可否决频道
+    order.clear();
+    bus.publish(DocumentSavingEvent{});
+    EXPECT_EQ(normalSavingHits, 1);
+    EXPECT_TRUE(order.empty());
+
+    // 无 cancelled 字段的自定义可否决事件短路
+    int plainHits = 0;
+    auto p1 = bus.subscribeVetoable<PlainVetoEvent>(
+        [&](PlainVetoEvent& e)
+        {
+            ++plainHits;
+            e.step = 1;
+            return false;
+        });
+    auto p2 = bus.subscribeVetoable<PlainVetoEvent>(
+        [&](PlainVetoEvent& e)
+        {
+            ++plainHits;
+            e.step = 2;
+            return true;
+        });
+    PlainVetoEvent plainEvent;
+    EXPECT_FALSE(bus.publishVetoable(plainEvent));
+    EXPECT_EQ(plainHits, 1);
+    EXPECT_EQ(plainEvent.step, 1);
+    p1.reset();
+    p2.reset();
+
+    // 回调中退订后续否决者后应返回 true
+    ScopedEventSubscription vetoLater;
+    auto vetoRemover = bus.subscribeVetoable<DocumentSavingEvent>(
+        [&](DocumentSavingEvent&)
+        {
+            vetoLater.reset();
+            return true;
+        });
+    vetoLater = bus.subscribeVetoable<DocumentSavingEvent>([&](DocumentSavingEvent&) { return false; });
+    v1.reset();
+    v3.reset();
+    DocumentSavingEvent savingReentry;
+    EXPECT_TRUE(bus.publishVetoable(savingReentry));
+    EXPECT_FALSE(savingReentry.cancelled);
+}
+
+TEST(AppEventBusTest, 扩展新增订阅入口自动退订与无总线及总线先销毁安全)
+{
+    // 1. 8 个新增入口均正常到达并在 Shutdown() 后自动退订
+    {
+        FakeExtensionHost host;
+        int created = 0, opened = 0, saved = 0, closed = 0;
+        int changed = 0, space = 0, cmdStart = 0, cmdEnd = 0;
+
+        auto& manager = ExtensionManager::instance();
+        ASSERT_TRUE(manager.Register(std::make_unique<EventTestExtension>(
+            "ext.evtest.new",
+            [&](IExtensionContext& ctx)
+            {
+                EXPECT_NE(ctx.onDocumentCreated([&](const DocumentCreatedEvent&) { ++created; }),
+                          kInvalidEventSubscriptionId);
+                EXPECT_NE(ctx.onDocumentOpened([&](const DocumentOpenedEvent&) { ++opened; }),
+                          kInvalidEventSubscriptionId);
+                EXPECT_NE(ctx.onDocumentSaved([&](const DocumentSavedEvent&) { ++saved; }),
+                          kInvalidEventSubscriptionId);
+                EXPECT_NE(ctx.onDocumentClosed([&](const DocumentClosedEvent&) { ++closed; }),
+                          kInvalidEventSubscriptionId);
+                EXPECT_NE(ctx.onDocumentChanged([&](const DocumentChangedEvent&) { ++changed; }),
+                          kInvalidEventSubscriptionId);
+                EXPECT_NE(ctx.onActiveSpaceChanged([&](const ActiveSpaceChangedEvent&) { ++space; }),
+                          kInvalidEventSubscriptionId);
+                EXPECT_NE(ctx.onCommandStarting([&](const CommandStartingEvent&) { ++cmdStart; }),
+                          kInvalidEventSubscriptionId);
+                EXPECT_NE(ctx.onCommandEnded([&](const CommandEndedEvent&) { ++cmdEnd; }),
+                          kInvalidEventSubscriptionId);
+                // 空回调返回无效句柄
+                EXPECT_EQ(ctx.onDocumentCreated({}), kInvalidEventSubscriptionId);
+                EXPECT_EQ(ctx.onCommandEnded({}), kInvalidEventSubscriptionId);
+            })));
+        manager.BootAll(host);
+
+        host.events.publish(DocumentCreatedEvent{});
+        host.events.publish(DocumentOpenedEvent{});
+        host.events.publish(DocumentSavedEvent{});
+        host.events.publish(DocumentClosedEvent{});
+        host.events.publish(DocumentChangedEvent{});
+        host.events.publish(ActiveSpaceChangedEvent{});
+        host.events.publish(CommandStartingEvent{});
+        host.events.publish(CommandEndedEvent{});
+        EXPECT_EQ(created, 1);
+        EXPECT_EQ(opened, 1);
+        EXPECT_EQ(saved, 1);
+        EXPECT_EQ(closed, 1);
+        EXPECT_EQ(changed, 1);
+        EXPECT_EQ(space, 1);
+        EXPECT_EQ(cmdStart, 1);
+        EXPECT_EQ(cmdEnd, 1);
+
+        manager.Shutdown();
+
+        host.events.publish(DocumentCreatedEvent{});
+        host.events.publish(DocumentOpenedEvent{});
+        host.events.publish(DocumentSavedEvent{});
+        host.events.publish(DocumentClosedEvent{});
+        host.events.publish(DocumentChangedEvent{});
+        host.events.publish(ActiveSpaceChangedEvent{});
+        host.events.publish(CommandStartingEvent{});
+        host.events.publish(CommandEndedEvent{});
+        EXPECT_EQ(created, 1);
+        EXPECT_EQ(opened, 1);
+        EXPECT_EQ(saved, 1);
+        EXPECT_EQ(closed, 1);
+        EXPECT_EQ(changed, 1);
+        EXPECT_EQ(space, 1);
+        EXPECT_EQ(cmdStart, 1);
+        EXPECT_EQ(cmdEnd, 1);
+    }
+
+    // 2. 宿主无事件总线时 8 个新增入口均返回无效句柄且 Shutdown 安全
+    {
+        FakeExtensionHost host;
+        host.eventBusOverride = nullptr;
+        auto& manager = ExtensionManager::instance();
+        ASSERT_TRUE(manager.Register(std::make_unique<EventTestExtension>(
+            "ext.nobus.new",
+            [](IExtensionContext& ctx)
+            {
+                EXPECT_EQ(ctx.onDocumentCreated([](const DocumentCreatedEvent&) {}), kInvalidEventSubscriptionId);
+                EXPECT_EQ(ctx.onDocumentOpened([](const DocumentOpenedEvent&) {}), kInvalidEventSubscriptionId);
+                EXPECT_EQ(ctx.onDocumentSaved([](const DocumentSavedEvent&) {}), kInvalidEventSubscriptionId);
+                EXPECT_EQ(ctx.onDocumentClosed([](const DocumentClosedEvent&) {}), kInvalidEventSubscriptionId);
+                EXPECT_EQ(ctx.onDocumentChanged([](const DocumentChangedEvent&) {}), kInvalidEventSubscriptionId);
+                EXPECT_EQ(ctx.onActiveSpaceChanged([](const ActiveSpaceChangedEvent&) {}),
+                          kInvalidEventSubscriptionId);
+                EXPECT_EQ(ctx.onCommandStarting([](const CommandStartingEvent&) {}), kInvalidEventSubscriptionId);
+                EXPECT_EQ(ctx.onCommandEnded([](const CommandEndedEvent&) {}), kInvalidEventSubscriptionId);
+            })));
+        manager.BootAll(host);
+        manager.Shutdown();
+    }
+
+    // 3. 总线先于 ExtensionManager::Shutdown() 销毁时退订不崩溃
+    {
+        FakeExtensionHost host;
+        auto dynamicBus = std::make_unique<AppEventBus>();
+        host.eventBusOverride = dynamicBus.get();
+        auto& manager = ExtensionManager::instance();
+        ASSERT_TRUE(manager.Register(std::make_unique<EventTestExtension>(
+            "ext.busgone",
+            [](IExtensionContext& ctx)
+            {
+                EXPECT_NE(ctx.onDocumentCreated([](const DocumentCreatedEvent&) {}), kInvalidEventSubscriptionId);
+                EXPECT_NE(ctx.onCommandEnded([](const CommandEndedEvent&) {}), kInvalidEventSubscriptionId);
+            })));
+        manager.BootAll(host);
+        host.eventBusOverride = nullptr;
+        dynamicBus.reset();
+        manager.Shutdown();
+    }
 }

@@ -5,7 +5,7 @@
 > - **创建日期**：2027-01-01
 > - **基准提交**：`3595553`（干净工作区基线，可直接按 Step 1 起顺序实施）
 > - **关联背景文档**：`doc/LAYER_RESTRUCTURE_PLAN.md`、`doc/SELECTION_SET_PLAN.md`、`doc/COMMAND_DISPATCH_REFACTOR_PLAN.md`、`doc/RENDER_PLAN.md`、`doc/UNDO_REFACTOR_PLAN.md`
-> - **状态**：实施中（已完成 Step 1，下一步 Step 2；Step 1 – Step 6 为核心主线，Step 7 为外部 C ABI 插件事件可选扩展）
+> - **状态**：实施中（已完成 Step 1–2，下一步 Step 3；Step 1 – Step 6 为核心主线，Step 7 为外部 C ABI 插件事件可选扩展）
 
 ---
 
@@ -450,7 +450,7 @@ flowchart LR
 
 ---
 
-### Step 2：`AppEventBus` 基础设施升级与完整事件目录 `[ ]`
+### Step 2：`AppEventBus` 基础设施升级与完整事件目录 `[x]`
 
 - **目标**：在不改变既有业务发布路径的前提下，把 `AppEventBus` 升级为带存活令牌保护 RAII 句柄的泛型总线，支持 `publishVetoable`，并定型第 3.2 节全部 14 种领域事件结构体；平滑升级 `IExtensionContext` / `ExtensionManager` 保留向后兼容。
 - **前置依赖**：Step 1。
@@ -674,7 +674,7 @@ cmake --install build/Release --config Release
 | 步骤 | 状态 | 提交哈希 | 实施摘要与偏差 | 验证结果 |
 | :--- | :--- | :--- | :--- | :--- |
 | Step 1 | 已完成 | 本提交 | 1. 删除 `DmObserver.h`、`DmBlockTableListener.h`、`DM::ObserverType`、`DmEntity` 观察者成员/接口及 `DmBlockReference::update()` 无效搬运代码；2. 为 `DmChangeSet` 新增 `DmEntityChangeFlag`（`Added`/`Modified`/`Erased`/`UnErased`）及位运算与 `hasFlag()`，`DmChangeTracker::touchEntity()` 与 `EntityTable::touch()` 透传并在同批重复登记时按位或合并，`EntityTable::add_direct`/`setObjectErased` 分别传 `Added` 与 `Erased`/`UnErased`；3. `DmDocument` 全部 5 个通知方法改为快照拷贝并校验活表存在，更新 `DmDocumentListener.h` 契约注释；4. `tests/interaction/test_change_set.cpp`、`tests/interaction/test_document_listener.cpp` 补齐标志位、同批合并及回调重入注销用例。**偏差**：移除 `#include "DmObserver.h"` 后在 `DmEntity.h` 补回其间接带入的 `class DmEntity;` 前置声明；`test_document_listener.cpp` 新增辅助类改为仅对目标事件计数（因 `beginBlockEdit()` 先发 `activeSpaceChanged()` 再发 `historyChanged()`）。未修改 `GsModel.cpp`。 | 全仓残留检索零匹配；`cmake --build --preset Release` 通过；`python tools/check_layering.py` 通过；`ctest --test-dir build/Release -C Release --output-on-failure` 通过（`test_math`、`test_geometry`、`test_graphics`、`test_persistence`、`test_render`、`test_render_vulkan`、`shader_toolchain` 全过；修复测试辅助计数后重编重跑 `test_interaction` 466 passed / 2 skipped / 0 failed（`1/1 Test #5: test_interaction ... Passed 2.82 sec`））；`cmake --install build/Release --config Release` 通过。 |
-| Step 2 | 未开始 | — | — | — |
+| Step 2 | 已完成 | 本提交 | 1. 升级 `AppEventBus.h/.cpp`：新增 `SelectionChangeReason`、`CommandFinishOutcome` 枚举与第 3.2 节全部 14 种领域事件聚合结构体（`ActiveDocumentChangedEvent`、`DocumentHistoryChangedEvent`、`SelectionChangedEvent` 保留旧字段顺序并追加新字段以兼容既有调用方）；新增受 `weak_ptr<bool>` 存活令牌保护的 RAII 句柄 `ScopedEventSubscription`（不可拷贝、支持 `noexcept` 移动与幂等 `reset()`）；将 4 个手写 `std::vector` 重构为基于 `std::type_index` 的类型擦除普通/可否决双频道表（`erase()` 先移出回调再删槽位防重入析构），提供泛型 `subscribe<Event>()`、`subscribeVetoable<Event>()`、`publish<Event>()`、`publishVetoable<Event>()`（支持 `cancelled` 字段检测/回写与短路否决），保留原有 4 个 `subscribeXxx()` 与 `unsubscribe()` 过渡期兼容薄包装；2. 升级 `IExtensionContext.h` 与 `ExtensionManager.cpp`：内部 `m_subscriptions` 改为 `std::vector<ScopedEventSubscription>`，`subscribeChecked<Event>` 改为泛型实现，`releaseSubscriptions()` 简化为 `m_subscriptions.clear()`；新增 `onDocumentCreated`、`onDocumentOpened`、`onDocumentSaved`、`onDocumentClosed`、`onDocumentChanged`、`onActiveSpaceChanged`、`onCommandStarting`、`onCommandEnded` 8 个订阅入口；3. 扩展 `tests/interaction/test_app_event_bus.cpp`：新增全部 14 种事件与自定义事件字段传递、`ScopedEventSubscription` RAII/移动/自移动语义、总线先销毁及回调重入/销毁总线安全、`publishVetoable` 短路否决与频道隔离、8 个新增扩展订阅入口自动退订及无总线/总线先销毁安全用例。**偏差**：无架构偏差；`test_app_event_bus.cpp` 首次运行因 `v2Flag` 追加在 `v3` 之后导致顺序断言失败，已调整测试顺序以真正覆盖短路后续 `v3` 的场景。未修改 SelectionSet/Render/Shell 既有业务发布路径。 | `python tools/check_layering.py` 通过；`cmake --build --preset Release` 通过；全量 `ctest --test-dir build/Release -C Release --output-on-failure` 中 `test_math`（0.39s）、`test_geometry`（0.82s）、`test_graphics`（0.76s）、`test_persistence`（1.34s）、`test_render`（107.37s）、`test_render_vulkan`（86.11s）、`shader_toolchain`（2.26s）全过，修复新用例顺序后重编并重跑 `test_interaction` 通过（`1/1 Test #5: test_interaction ... Passed 2.76 sec`，对应 471 passed / 2 skipped / 0 failed）；`cmake --install build/Release --config Release` 通过。 |
 | Step 3 | 未开始 | — | — | — |
 | Step 4 | 未开始 | — | — | — |
 | Step 5 | 未开始 | — | — | — |

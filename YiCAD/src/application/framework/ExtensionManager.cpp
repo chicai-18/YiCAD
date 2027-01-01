@@ -120,41 +120,78 @@ public:
     EventSubscriptionId onActiveDocumentChanged(
         std::function<void(const ActiveDocumentChangedEvent&)> handler) override
     {
-        return subscribeChecked([&](AppEventBus& bus)
-                                { return bus.subscribeActiveDocumentChanged(std::move(handler)); });
+        return subscribeChecked<ActiveDocumentChangedEvent>(std::move(handler));
     }
 
     EventSubscriptionId onSelectionChanged(
         std::function<void(const SelectionChangedEvent&)> handler) override
     {
-        return subscribeChecked([&](AppEventBus& bus)
-                                { return bus.subscribeSelectionChanged(std::move(handler)); });
+        return subscribeChecked<SelectionChangedEvent>(std::move(handler));
     }
 
     EventSubscriptionId onDocumentHistoryChanged(
         std::function<void(const DocumentHistoryChangedEvent&)> handler) override
     {
-        return subscribeChecked([&](AppEventBus& bus)
-                                { return bus.subscribeDocumentHistoryChanged(std::move(handler)); });
+        return subscribeChecked<DocumentHistoryChangedEvent>(std::move(handler));
     }
 
     EventSubscriptionId onDocumentClosing(
         std::function<void(const DocumentClosingEvent&)> handler) override
     {
-        return subscribeChecked([&](AppEventBus& bus)
-                                { return bus.subscribeDocumentClosing(std::move(handler)); });
+        return subscribeChecked<DocumentClosingEvent>(std::move(handler));
+    }
+
+    EventSubscriptionId onDocumentCreated(
+        std::function<void(const DocumentCreatedEvent&)> handler) override
+    {
+        return subscribeChecked<DocumentCreatedEvent>(std::move(handler));
+    }
+
+    EventSubscriptionId onDocumentOpened(
+        std::function<void(const DocumentOpenedEvent&)> handler) override
+    {
+        return subscribeChecked<DocumentOpenedEvent>(std::move(handler));
+    }
+
+    EventSubscriptionId onDocumentSaved(
+        std::function<void(const DocumentSavedEvent&)> handler) override
+    {
+        return subscribeChecked<DocumentSavedEvent>(std::move(handler));
+    }
+
+    EventSubscriptionId onDocumentClosed(
+        std::function<void(const DocumentClosedEvent&)> handler) override
+    {
+        return subscribeChecked<DocumentClosedEvent>(std::move(handler));
+    }
+
+    EventSubscriptionId onDocumentChanged(
+        std::function<void(const DocumentChangedEvent&)> handler) override
+    {
+        return subscribeChecked<DocumentChangedEvent>(std::move(handler));
+    }
+
+    EventSubscriptionId onActiveSpaceChanged(
+        std::function<void(const ActiveSpaceChangedEvent&)> handler) override
+    {
+        return subscribeChecked<ActiveSpaceChangedEvent>(std::move(handler));
+    }
+
+    EventSubscriptionId onCommandStarting(
+        std::function<void(const CommandStartingEvent&)> handler) override
+    {
+        return subscribeChecked<CommandStartingEvent>(std::move(handler));
+    }
+
+    EventSubscriptionId onCommandEnded(
+        std::function<void(const CommandEndedEvent&)> handler) override
+    {
+        return subscribeChecked<CommandEndedEvent>(std::move(handler));
     }
 
     /// @brief 退订本扩展登记的全部领域事件，在其 OnShutdown 之后调用。
     void releaseSubscriptions()
     {
-        if (AppEventBus* bus = m_host.eventBus())
-        {
-            for (EventSubscriptionId id : m_subscriptions)
-            {
-                bus->unsubscribe(id);
-            }
-        }
         m_subscriptions.clear();
     }
 
@@ -209,20 +246,22 @@ private:
         return false;
     }
 
-    /// @brief 经宿主事件总线订阅事件并记录句柄，以便扩展关闭时统一退订
-    template <typename Subscribe>
-    EventSubscriptionId subscribeChecked(Subscribe&& doSubscribe)
+    /// @brief 经宿主事件总线泛型订阅事件并保存 RAII 句柄，以便扩展关闭时统一安全退订
+    template <typename Event>
+    EventSubscriptionId subscribeChecked(std::function<void(const Event&)> handler)
     {
         AppEventBus* bus = m_host.eventBus();
         if (!bus)
         {
             return kInvalidEventSubscriptionId;
         }
-        const EventSubscriptionId id = doSubscribe(*bus);
-        if (id != kInvalidEventSubscriptionId)
+        ScopedEventSubscription sub = bus->subscribe<Event>(std::move(handler));
+        if (!sub.isActive())
         {
-            m_subscriptions.push_back(id);
+            return kInvalidEventSubscriptionId;
         }
+        const EventSubscriptionId id = sub.id();
+        m_subscriptions.push_back(std::move(sub));
         return id;
     }
 
@@ -230,7 +269,7 @@ private:
     std::string m_extensionId;
     std::vector<QString> m_commands;
     std::vector<QString> m_entityClasses;
-    std::vector<EventSubscriptionId> m_subscriptions;
+    std::vector<ScopedEventSubscription> m_subscriptions;
 };
 
 ExtensionManager& ExtensionManager::instance()
