@@ -4,7 +4,7 @@
 
 > - **创建日期**：2027-01-01
 > - **基准提交**：`68b5c1d`（干净基线，可直接按阶段 1–5 实施）
-> - **状态**：阶段 1–5 代码重构与自动化全量验收已完成（待人工按第 7.2 节完成 OpenGL/Vulkan 双后端实机走查；设计决策 D1–D10 已定稿）
+> - **状态**：已验收完成（2027-01-01，阶段 1–5 全部实施，第 7.1 节自动化全量验证与第 7.2 节 OpenGL/Vulkan 双后端安装版实机人工走查全部通过；设计决策 D1–D10 均已落地）
 
 ### 给后续 AI 会话的阅读指引
 
@@ -375,7 +375,7 @@ const auto toLogicalPx = [&](const DmVector& p) -> QPointF
 
 ### [x] 阶段 5：清理历史遗留与全量验收
 
-- **完成记录**：已删除旧控件 `MTextEditWidget.{h,cpp}` 与过渡接口 `IMTextEditHost.h`，将 `MTextEditCmd.{h,cpp}` 的 4 个宿主依赖子类直接改接 `MTextEditor*` 并移除 `MTextEditor` 的 `IMTextEditHost` 继承；已将 `GuiPreviewWidget.{h,cpp}` 净化为纯粹的只读小画布（移除 `setCamera()` 与多余 `m_fit`，`container`/`background` 改为私有成员 `m_container`/`m_background`）；已清理 `TextExtension.h`、`MTextEditUndoBase.h`、`DmMTextContentCmd.cpp` 中的过时注释及 `text_zh_cn.ts` 中已废弃的 `MTextEditWidget` 翻译上下文（`text_zh_cn.qm` 编译生成 119/119 已完成译文）。全仓 `doc/` 外零 `MTextEditWidget`/`IMTextEditHost` 引用（区分大小写不敏感）；`python tools/check_layering.py` 通过；`cmake --build --preset Release` 通过；`ctest --test-dir build/Release -C Release --output-on-failure` **8/8 全部通过**（`test_math` 0.40s、`test_geometry` 0.80s、`test_graphics` 0.78s、`test_persistence` 1.34s、`test_interaction` 2.73s、`test_render` 107.94s、`test_render_vulkan` 85.63s、`shader_toolchain` 2.24s，总计 201.86s）；`cmake --install build/Release --config Release` 成功更新 `build/Release/bin/YiCAD.exe`，待人工按第 7.2 节完成 OpenGL/Vulkan 双后端实机走查。
+- **完成记录**：已删除旧控件 `MTextEditWidget.{h,cpp}` 与过渡接口 `IMTextEditHost.h`，将 `MTextEditCmd.{h,cpp}` 的 4 个宿主依赖子类直接改接 `MTextEditor*` 并移除 `MTextEditor` 的 `IMTextEditHost` 继承；已将 `GuiPreviewWidget.{h,cpp}` 净化为纯粹的只读小画布（移除 `setCamera()` 与多余 `m_fit`，`container`/`background` 改为私有成员 `m_container`/`m_background`）；已清理 `TextExtension.h`、`MTextEditUndoBase.h`、`DmMTextContentCmd.cpp` 中的过时注释及 `text_zh_cn.ts` 中已废弃的 `MTextEditWidget` 翻译上下文（`text_zh_cn.qm` 编译生成 119/119 已完成译文）。全仓 `doc/` 外零 `MTextEditWidget`/`IMTextEditHost` 引用（区分大小写不敏感）；`python tools/check_layering.py` 通过；`cmake --build --preset Release` 通过；`ctest --test-dir build/Release -C Release --output-on-failure` **8/8 全部通过**（`test_math` 0.40s、`test_geometry` 0.80s、`test_graphics` 0.78s、`test_persistence` 1.34s、`test_interaction` 2.73s、`test_render` 107.94s、`test_render_vulkan` 85.63s、`shader_toolchain` 2.24s，总计 201.86s）；`cmake --install build/Release --config Release` 成功更新 `build/Release/bin/YiCAD.exe`；第 7.2 节 OpenGL/Vulkan 双后端实机人工走查已全部通过并完成最终验收。
 
 - **目标**：移除已无引用者的旧控件与过渡接口，让代码库保持最干净状态。
 - **涉及文件**：
@@ -405,14 +405,21 @@ cmake --install build/Release --config Release
 
 ### 7.2 安装版实机人工走查清单（OpenGL 与 Vulkan 各一遍）
 
-- [ ] 新建多行文字：拉框预览、进入编辑、输入英文与中文；
-- [ ] 双击已有普通多行文字与旋转多行文字进行编辑、保存与放弃；
-- [ ] **半透明视觉**：编辑框底板 `rgba(100,100,100,80)` 透出底下图纸，1px 细边框清晰；
-- [ ] **选区遮罩**：单行与跨行框选时遮罩半透明叠在文字上方，TrueType 字形与 SHX/下划线/删除线均清晰可读；拖回零宽时遮罩立即消失；
-- [ ] **闪烁光标**：500ms 正常闪烁、方向键移动流畅，不引起图纸或编辑框闪烁；
-- [ ] **原生导航**：编辑过程中滚轮缩放、中键平移画布时，编辑框底板、边框、文字、选区遮罩与光标始终精确重合；
-- [ ] **缩放编辑框**：右边缘、底边缘、右下角拖拽缩放与 Undo/Redo 正常；
-- [ ] **中文输入法（IME）**：候选框位置精确跟随画布上的编辑光标，上屏文字准确插入光标处；
-- [ ] **快捷键**：`Ctrl+Z/Y`、`Ctrl+C/X/V`、`Delete`、`Backspace`、`Enter`、`Tab`、`Esc`（弹出保存/放弃/取消提示）全部落在编辑器内，不误触发主窗口浮动命令行或文档级撤销；
-- [ ] **选项栏联动**：鼠标移到顶部 `UIMTextOptions` 时编辑框不消失；改字体/字高/颜色/粗体/斜体/下划线/对齐/格式刷后文字立即刷新且焦点自动回到画布；
-- [ ] **提交与外部中断**：框外左键单击立即提交；编辑中切换命令/关闭图纸时弹出保存提示且无崩溃、无残留遮罩或隐藏实体。
+- [x] 新建多行文字：拉框预览、进入编辑、输入英文与中文；
+- [x] 双击已有普通多行文字与旋转多行文字进行编辑、保存与放弃；
+- [x] **半透明视觉**：编辑框底板 `rgba(100,100,100,80)` 透出底下图纸，1px 细边框清晰；
+- [x] **选区遮罩**：单行与跨行框选时遮罩半透明叠在文字上方，TrueType 字形与 SHX/下划线/删除线均清晰可读；拖回零宽时遮罩立即消失；
+- [x] **闪烁光标**：500ms 正常闪烁、方向键移动流畅，不引起图纸或编辑框闪烁；
+- [x] **原生导航**：编辑过程中滚轮缩放、中键平移画布时，编辑框底板、边框、文字、选区遮罩与光标始终精确重合；
+- [x] **缩放编辑框**：右边缘、底边缘、右下角拖拽缩放与 Undo/Redo 正常；
+- [x] **中文输入法（IME）**：候选框位置精确跟随画布上的编辑光标，上屏文字准确插入光标处；
+- [x] **快捷键**：`Ctrl+Z/Y`、`Ctrl+C/X/V`、`Delete`、`Backspace`、`Enter`、`Tab`、`Esc`（弹出保存/放弃/取消提示）全部落在编辑器内，不误触发主窗口浮动命令行或文档级撤销；
+- [x] **选项栏联动**：鼠标移到顶部 `UIMTextOptions` 时编辑框不消失；改字体/字高/颜色/粗体/斜体/下划线/对齐/格式刷后文字立即刷新且焦点自动回到画布；
+- [x] **提交与外部中断**：框外左键单击立即提交；编辑中切换命令/关闭图纸时弹出保存提示且无崩溃、无残留遮罩或隐藏实体。
+
+### 7.3 最终验收记录（2027-01-01）
+
+- **提交链**：方案定稿 `165662e` → 阶段 1 `fd9abaf` → 阶段 2 `1188029` → 阶段 3 `ffffe90` → 阶段 4 `de4d68a` → 阶段 5 `f478e47`。
+- **架构与静态核查**：D1–D10 全部落地；`python tools/check_layering.py` 通过；全仓 `doc/` 外零 `MTextEditWidget`/`IMTextEditHost` 引用；`render/`、`application/`、`shell/` 本次改动零 `MText` 业务命名下沉；`extensions/text/` 零禁止内部头文件包含且零 `processEvents()` 残留；`GuiPreviewWidget` 已净化为纯只读预览控件。
+- **自动化验收**：基于 `f478e47` 的 Release 构建与安装（`build/Release/bin/YiCAD.exe`）完成，CTest 8/8 全量通过（含 `test_render` OpenGL 与 `test_render_vulkan` Vulkan 双后端四层叠色测试，以及新增的 15 个渲染/输入/交互回归用例）。
+- **人工实机走查**：OpenGL 与 Vulkan 双后端已按第 7.2 节全部 11 项走查通过，本重构方案正式验收闭环。
