@@ -55,13 +55,13 @@ public:
     /// @brief 添加图层
     void add(DmLayer* e);
     /// @brief 通过 id 移除图层
-    void remove(DmId id);
+    void remove(DmObjectId id);
     /// @brief 移除图层
     void remove(DmLayer* e);
     /// @brief 查找图层（不能获得已删除的图层）
     DmLayer* find(const QString& name);
     /// @brief 通过 id 查找图层，采用此方法可获得已删除的（未从内存删除）图层
-    DmLayer* find(const DmId& id);
+    DmLayer* find(DmObjectId id);
     /// @brief 表中不存在该实体，直接添加
     bool add_direct(DmLayer* e);
     /// @brief 直接删除从表中实体
@@ -84,7 +84,7 @@ public:
     DmLayer* getActive();
 
 private:
-    std::unordered_map<DmId, DmLayer*>  m_layerMap;     ///< 图层字典（包含已删除但未清理的图层）
+    std::unordered_map<DmObjectId, DmLayer*>  m_layerMap;     ///< 图层字典（包含已删除但未清理的图层）
     std::vector<DmLayer*>               m_layers;       ///< 图层列表（包含已删除但未清理的图层）
     DmLayer*                            m_pActiveLayer = nullptr; ///< 当前激活的图层
 };

@@ -40,7 +40,7 @@
 #include "DmTextStyleTable.h"
 #include "DmDimensionStyleTable.h"
 
-#include "DmIdManager.h"
+#include "DmHandleTable.h"
 #include "DmUndoManager.h"
 #include "DmChangeSet.h"
 
@@ -267,10 +267,15 @@ public:
     /// @param variables 待新增或覆盖的变量表
     void modifyVariablesTransactional(const QHash<QString, DmVariable>& variables);
 
-    /// @brief 根据ID查找对象
-    /// @param id 对象ID
-    /// @return 找到的对象指针，未找到返回nullptr
-    DmObject* findObject(const DmId& id);
+    /// @brief 根据运行时对象标识查找对象（含已逻辑删除但尚未物理 GC 的对象）
+    /// @param id 运行时对象标识
+    /// @return 若属于本文档且尚未物理销毁则返回对象指针，否则返回 nullptr
+    DmObject* findObject(DmObjectId id) const;
+
+    /// @brief 根据持久句柄查找对象（含已逻辑删除但尚未物理 GC 的对象）
+    /// @param handle 64 位持久句柄
+    /// @return 若存在于本文档且尚未物理销毁则返回对象指针，否则返回 nullptr
+    DmObject* findObject(DmHandle handle) const;
 
     // ---- 作用域式块编辑会话（支持任意层嵌套） ----
 
@@ -366,9 +371,9 @@ public:
     /// @brief 获取 Undo/Redo 管理器指针（构造/析构期可能为空）
     DmUndoManager* undoManagerPtr() const { return m_undoManager.get(); }
 
-    /// @brief 获取ID管理器
-    /// @return ID管理器指针
-    DmIdManager* getIdManager() { return &m_idManager; }
+    /// @brief 获取文档稳定句柄池
+    DmHandleTable& handleTable() { return m_handleTable; }
+    const DmHandleTable& handleTable() const { return m_handleTable; }
 
     friend class EntityTable;
 
@@ -378,6 +383,9 @@ private:
 
     /// @brief 通知监听者活跃编辑空间切换
     void notifyActiveSpaceChanged();
+
+    // 必须为第一个成员：保证最先构造、最后析构，使所有对象析构期间 DmObjectStub* 仍有效可读
+    DmHandleTable                       m_handleTable; ///< 稳定句柄池与持久句柄映射表
 
     DmLineTypeTable*                    m_LineTypeTable = nullptr; ///< 线型表
     DmLayerTable*                       m_layerTable = nullptr; ///< 层表
@@ -395,7 +403,6 @@ private:
     DmPen                               m_activePen; ///< 文档当前的画笔
     QString                             m_filename; ///< 文档保存路径
     QString                             m_formatType; ///< 保存格式名
-    DmIdManager                         m_idManager; ///< id管理器
 };
 
 #endif

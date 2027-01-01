@@ -65,7 +65,7 @@ DmTriangle::DmTriangle(DmEntity* parent, const TriangleData& d)
 DmEntity* DmTriangle::clone() const
 {
     DmTriangle* s = new DmTriangle(*this);
-    s->m_ulID = DmId();
+    s->resetId();
     return s;
 }
 

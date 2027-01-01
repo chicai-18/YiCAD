@@ -86,7 +86,6 @@ DmFileResult importInto(DmDocument& document, FilterInterface& filter, const QSt
 }  // namespace
 
 DmDocument::DmDocument()
-    : m_idManager(DmIdManager())
 {
     DMSETTINGS->beginGroup("/Defaults");
     setUnit(DmUnits::stringToUnit(DMSETTINGS->readEntry("/Unit", "None")));
@@ -438,9 +437,14 @@ void DmDocument::modifyVariablesTransactional(const QHash<QString, DmVariable>& 
     m_undoManager->recordVariables(std::move(entries));
 }
 
-DmObject* DmDocument::findObject(const DmId& id)
+DmObject* DmDocument::findObject(DmObjectId id) const
 {
-    return m_idManager.getEntity(id);
+    return (id.document() == this) ? id.resolveIncludingErased() : nullptr;
+}
+
+DmObject* DmDocument::findObject(DmHandle handle) const
+{
+    return m_handleTable.findByHandle(handle).resolveIncludingErased();
 }
 
 bool DmDocument::beginBlockEdit(DmBlock* block)

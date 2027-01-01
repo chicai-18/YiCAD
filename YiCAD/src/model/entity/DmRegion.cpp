@@ -56,7 +56,7 @@ DmEntity* DmRegion::clone() const
     DmRegion* r = new DmRegion(*this);
     RegionData d = getCloneData();
     r->setData(d);
-    r->m_ulID = DmId();
+    r->resetId();
     return r;
 }
 

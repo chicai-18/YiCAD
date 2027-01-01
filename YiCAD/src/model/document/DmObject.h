@@ -26,7 +26,7 @@
 #define DMOBJECT_H
 
 #include "Persistence.h"
-#include "DmId.h"
+#include "DmObjectId.h"
 #include <cstdint>
 #include <memory>
 
@@ -52,16 +52,20 @@ public:
     /// @return 已删除返回 true，否则返回 false
     bool isErased() const;
 
-    /// @brief 获取对象唯一标识
-    /// @return 对象ID
-    DmId getId() const;
+    /// @brief 获取对象运行时标识（8 字节按值返回）
+    /// @return 运行时对象标识
+    DmObjectId getId() const noexcept;
 
-    /// @brief 对象唯一标识的引用，不复制（ID 是 UUID 字符串，复制要分配内存）
-    /// @details 只在按 ID 查找的热点路径上用（选择集判断是否选中）；引用随对象失效，不要留到对象释放之后
-    const DmId& getIdRef() const { return m_ulID; }
+    /// @brief 获取对象运行时标识（AutoCAD 风格别名）
+    /// @return 运行时对象标识
+    DmObjectId objectId() const noexcept { return m_objectId; }
 
-    /// @brief 重置对象唯一标识
-    void resetId();
+    /// @brief 获取对象持久句柄（未入文档时为空句柄）
+    /// @return 64 位持久句柄
+    DmHandle handle() const noexcept { return m_objectId.handle(); }
+
+    /// @brief 重置对象标识（仅清空运行时引用，不注销文档句柄表）
+    void resetId() noexcept;
 
     /// @brief 获取所属文档指针
     /// @return 文档指针，可能为 nullptr
@@ -123,17 +127,16 @@ protected:
     /// @brief 仅递增修订号，不触发写屏障校验（供变更跟踪器连带标记所属块缓存等场景使用）
     void bumpRevisionUnchecked() { ++m_revision; }
 
-    friend class DmIdManager;
+    friend class DmHandleTable;
     friend class DmChangeTracker;
-    friend class TableBase;
 
 private:
-    /// @brief 设置对象唯一标识（仅友元类可调用）
-    /// @param id 新的ID值
-    void setId(DmId id);
+    /// @brief 绑定对象运行时标识（仅友元类 DmHandleTable 可调用）
+    /// @param id 新的运行时标识
+    void setObjectId(DmObjectId id) noexcept;
 
 protected:
-    DmId m_ulID;                        ///< 对象id
+    DmObjectId m_objectId;              ///< 运行时对象标识（8 字节 Stub 指针）
     DmDocument* m_pDocument = nullptr;  ///< 对象所属文档
     IDmObjectTable* m_ownerTable = nullptr; ///< 所属对象表（不拥有）
     bool m_bIsErased = false;           ///< 标记是否已删除，已删除对象不立即从内存释放

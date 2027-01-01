@@ -49,7 +49,7 @@ void MetaLayersContainer::saveXML(Writer& wrt) const
 		DmLayer* layer(*i);
 
 		auto layerName = layer->getName().toStdString();
-		std::string id = layer->getId().asString();
+		std::string id = layer->getId().handle().toHexString();
 
 		wrt.Stream() << wrt.ind() << "<Layer" << " name=\"" << encode(layerName) << "\"" << " id=\"" << encode(id) << "\""
 			<< " active=\"" << (bool)(active == layer) << "\"" << " frozen=\"" << layer->isFrozen() << "\"" << " locked=\"" << layer->isLocked()
@@ -101,9 +101,12 @@ void MetaLayersContainer::restoreXML(XMLReader& reader)
 		auto lineWigth = reader.getAttributeAsInteger("width");
 
 		DmLayer* layer = new DmLayer();
-		DmId ID(id);
-		m_pDocument->getIdManager()->assignID(layer, ID);
 		layer->setDocument(m_pDocument);
+		const DmHandle handle = DmHandle::fromHexString(id);
+		if (!handle.isNull())
+		{
+			m_pDocument->handleTable().bindHandle(m_pDocument, handle, layer);
+		}
 		layer->setName(name);
 		layer->freeze(frozen);
 		layer->lock(locked);

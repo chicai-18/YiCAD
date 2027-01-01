@@ -24,7 +24,7 @@
 #include <list>
 #include <vector>
 #include "DmChangeSet.h"
-#include "DmId.h"
+#include "DmObjectId.h"
 #include "DmConstructionLine.h"
 #include "Information.h"
 #include "SpacialSearchTree.h"
@@ -47,11 +47,11 @@ public:
     /// @brief 添加实体
     void add(DmEntity* e);
     /// @brief 通过 id 移除实体
-    void remove(DmId id);
+    void remove(DmObjectId id);
     /// @brief 移除实体
     void remove(DmEntity* e);
     /// @brief 通过 id 查找实体
-    DmEntity* find(DmId id);
+    DmEntity* find(DmObjectId id);
     /// @brief 表中不存在该实体，直接添加
     bool add_direct(DmEntity* e);
     /// @brief 直接删除从表中实体
@@ -109,7 +109,7 @@ private:
     std::vector<DmEntity*> entitiesInRect(const DmVector& corner1, const DmVector& corner2,
         bool crossing, const std::list<DM::EntityType>& types);
 protected:
-    std::unordered_map<DmId, DmEntity*> m_entMap;    ///< 所有实体字典（含已删除）
+    std::unordered_map<DmObjectId, DmEntity*> m_entMap; ///< 所有实体字典（含已删除）
     std::vector<DmEntity*> m_ents;                  ///< 所有实体列表
 private:
     SpacialSearchTree m_searchTree;                 ///< 空间搜索树

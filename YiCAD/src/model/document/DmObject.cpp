@@ -47,7 +47,7 @@ struct DmObjectMemento final : IDmMemento
 
 DmObject::DmObject(const DmObject& other)
     : Persistence(other)
-    , m_ulID()
+    , m_objectId()
     , m_pDocument(other.m_pDocument)
     , m_ownerTable(nullptr)
     , m_bIsErased(false)
@@ -60,7 +60,7 @@ DmObject& DmObject::operator=(const DmObject& other)
     if (this != &other)
     {
         Persistence::operator=(other);
-        m_ulID = other.m_ulID;
+        m_objectId = other.m_objectId;
         m_pDocument = other.m_pDocument;
         m_bIsErased = other.m_bIsErased;
         m_revision = other.m_revision;
@@ -94,16 +94,16 @@ void DmObject::swapMemento(IDmMemento& memento)
     bumpRevision();
 }
 
-/// @brief 获取对象唯一标识
-/// @return 对象ID
-DmId DmObject::getId() const
+/// @brief 获取对象运行时标识
+/// @return 运行时对象标识
+DmObjectId DmObject::getId() const noexcept
 {
-    return m_ulID;
+    return m_objectId;
 }
 
-void DmObject::resetId()
+void DmObject::resetId() noexcept
 {
-    m_ulID = DmId();
+    m_objectId = DmObjectId{};
 }
 
 /// @brief 获取所属文档指针
@@ -120,11 +120,11 @@ bool DmObject::isErased() const
     return m_bIsErased;
 }
 
-/// @brief 设置对象唯一标识
-/// @param id 新的ID值
-void DmObject::setId(DmId id)
+/// @brief 绑定对象运行时标识
+/// @param id 新的运行时标识
+void DmObject::setObjectId(DmObjectId id) noexcept
 {
-    m_ulID = id;
+    m_objectId = id;
 }
 
 /// @brief 设置删除标记
@@ -148,7 +148,7 @@ void DmObject::bumpRevision()
 
 void DmObject::saveStream(OutputStream& wrt) const
 {
-    wrt << (std::string)m_ulID.asString();
+    wrt << static_cast<std::uint64_t>(m_objectId.handle().value);
 }
 
 void DmObject::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
@@ -179,7 +179,14 @@ void DmObject::restoreStreamWithRev(InputStream& rdr, int rev)
 
 void DmObject::restoreStream(InputStream& rdr)
 {
-    std::string idStr;
-    rdr >> (std::string&)idStr;
-    m_ulID = DmId(idStr);
+    std::uint64_t handleVal = 0;
+    rdr >> handleVal;
+    if (m_pDocument && handleVal != 0)
+    {
+        m_pDocument->handleTable().bindHandle(m_pDocument, DmHandle{handleVal}, this);
+    }
+    else
+    {
+        m_objectId = DmObjectId{};
+    }
 }

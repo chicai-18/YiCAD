@@ -401,7 +401,7 @@ TEST_F(BlockEditUndoFixture, 块编辑Discard彻底回滚图元与新建图层�
     // 事务 1：新建临时图层并激活
     auto* tempLayer = new DmLayer(QStringLiteral("TempBlockLayer"));
     tempLayer->setDocument(&doc);
-    DmId tempLayerId;
+    DmObjectId tempLayerId;
     {
         Transaction tx("AddTempLayer", &doc);
         tx.start();
@@ -416,7 +416,7 @@ TEST_F(BlockEditUndoFixture, 块编辑Discard彻底回滚图元与新建图层�
     // 事务 2：修改 origLine1、删除 origLine2、新增 addedLine
     DmLine* addedLine = makeLine(DmVector(1.0, 1.0), DmVector(8.0, 1.0));
     addedLine->setLayer(tempLayer);
-    DmId addedLineId;
+    DmObjectId addedLineId;
     {
         Transaction tx("EditBlkEntities", &doc);
         tx.start();
@@ -496,7 +496,7 @@ TEST_F(BlockEditUndoFixture, 块编辑无修改或编辑后撤回再Save均零�
     mode = dynamic_cast<BlockEditTool*>(bus.editMode());
     ASSERT_NE(mode, nullptr);
     DmLine* tmpLine = makeLine(DmVector(0.0, 0.0), DmVector(5.0, 5.0));
-    DmId tmpId;
+    DmObjectId tmpId;
     {
         Transaction tx("DrawTmp", &doc);
         tx.start();
@@ -544,7 +544,7 @@ TEST_F(BlockEditUndoFixture, 块编辑十步增删改压缩为单条原子事务
 
     DmLine* keptLine = nullptr;
     DmLine* tempLine = nullptr;
-    DmId tempLineId;
+    DmObjectId tempLineId;
     for (int step = 1; step <= 10; ++step)
     {
         Transaction tx("Step_" + std::to_string(step), &doc);
@@ -704,7 +704,7 @@ TEST_F(BlockEditUndoFixture, 三层嵌套块编辑AssemblyDoorHandle交叉Save�
 
     listener.clear();
     DmLine* doorTmpLine = makeLine(DmVector(0.0, 4.0), DmVector(4.0, 4.0));
-    DmId doorTmpId;
+    DmObjectId doorTmpId;
     {
         Transaction tx("AddDoorTmp", &doc);
         tx.start();
@@ -817,10 +817,10 @@ TEST_F(BlockEditUndoFixture, 块编辑期间FilterOcdIO存盘不毁模型空间�
     DmBlockReference* blkRef = makeBlockRef(QStringLiteral("SaveBlk"));
     ASSERT_TRUE(doc.modelSpace()->add_direct(blkRef));
 
-    const DmId idLine1 = modelLine1->getId();
-    const DmId idLine2 = modelLine2->getId();
-    const DmId idCircle = modelCircle->getId();
-    const DmId idRef = blkRef->getId();
+    const DmHandle handleLine1 = modelLine1->getId().handle();
+    const DmHandle handleLine2 = modelLine2->getId().handle();
+    const DmHandle handleCircle = modelCircle->getId().handle();
+    const DmHandle handleRef = blkRef->getId().handle();
 
     // 场景 1：模型空间保存 -> 进块编辑 -> 改 E1 -> Discard -> 干净
     doc.markSaved();
@@ -847,10 +847,10 @@ TEST_F(BlockEditUndoFixture, 块编辑期间FilterOcdIO存盘不毁模型空间�
         FilterOcdIO importer;
         ASSERT_TRUE(importer.fileImport(reloaded, filePath));
         EXPECT_EQ(reloaded.modelSpace()->count(), 4);
-        auto* rLine1 = dynamic_cast<DmLine*>(reloaded.findObject(idLine1));
-        auto* rLine2 = dynamic_cast<DmLine*>(reloaded.findObject(idLine2));
-        auto* rCircle = dynamic_cast<DmCircle*>(reloaded.findObject(idCircle));
-        auto* rRef = dynamic_cast<DmBlockReference*>(reloaded.findObject(idRef));
+        auto* rLine1 = dynamic_cast<DmLine*>(reloaded.findObject(handleLine1));
+        auto* rLine2 = dynamic_cast<DmLine*>(reloaded.findObject(handleLine2));
+        auto* rCircle = dynamic_cast<DmCircle*>(reloaded.findObject(handleCircle));
+        auto* rRef = dynamic_cast<DmBlockReference*>(reloaded.findObject(handleRef));
         ASSERT_NE(rLine1, nullptr);
         ASSERT_NE(rLine2, nullptr);
         ASSERT_NE(rCircle, nullptr);

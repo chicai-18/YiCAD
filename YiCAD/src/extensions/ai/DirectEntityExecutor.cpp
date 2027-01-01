@@ -30,7 +30,7 @@
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
 #include "DmEntity.h"
-#include "DmId.h"
+#include "DmObjectId.h"
 #include "DmLine.h"
 #include "DmPoint.h"
 #include "DmPolyline.h"

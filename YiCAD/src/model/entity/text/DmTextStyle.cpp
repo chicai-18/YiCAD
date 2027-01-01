@@ -82,7 +82,7 @@ DmTextStyle::DmTextStyle(const DmTextStyle& temp, const QString name)
 {
     auto data = new DmTextStyleData(*temp.m_data);
     m_data = std::shared_ptr<DmTextStyleData>(data);
-    m_ulID = DmId();
+    resetId();
     m_data->name = name;
 }
 

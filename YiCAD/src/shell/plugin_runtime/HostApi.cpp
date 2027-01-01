@@ -437,7 +437,7 @@ struct HostApi::EntityHandleRecord
 {
     DmDocument* document = nullptr;
     const DmBlock* owner = nullptr;     ///< 所在的块定义；为空是模型空间
-    DmId id;
+    DmObjectId id;
 };
 
 struct HostApi::EventSubscriptionRecord
@@ -4228,10 +4228,10 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginBlock(
         resource->finalized = false;
         if (session->bulkFileImport)
         {
-            // DmBlockTable::add_direct 不自动分配 ID，必须先调用 assignID
+            // DmBlockTable::add_direct 在无文档或无有效句柄时会分配句柄，这里显式绑定以保持语义清晰
             if (!block->getId().isValid())
             {
-                session->document->getIdManager()->assignID(block.get());
+                session->document->handleTable().bindNew(session->document, block.get());
             }
             DmBlock* rawBlock = block.release();
             table->add_direct(rawBlock);
@@ -5889,7 +5889,7 @@ YiCadEntityHandle HostApi::entityHandleFor(
     const DmBlock* owner,
     DmEntity* entity)
 {
-    const DmId id = entity->getId();
+    const DmObjectId id = entity->getId();
     for (const auto& record : m_entityHandles)
     {
         if (record->document == document && record->owner == owner && record->id == id)

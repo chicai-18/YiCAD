@@ -22,7 +22,7 @@
 /// 高亮改变时重建缓存并重绘，命令结束时清空（D2）。命令经 ICommandHost::highlight()，放置工具经
 /// BasePlaceTool::command() 取得；画布经 IHighlightSource 读取，不认识本类。
 ///
-/// 按实体的 DmId 保存，不存指针，理由同选择集：实体表释放实体时（EntityTable::remove_direct）
+/// 按实体的 DmObjectId 保存，不存指针，理由同选择集：实体表释放实体时（EntityTable::remove_direct）
 /// 不会留下悬空的指针。集合很小，不像选择集那样监听文档：已删除、不可见的实体在查询时过滤，
 /// 命令结束时整体清空。
 
@@ -34,7 +34,7 @@
 
 #include <QObject>
 
-#include "DmId.h"
+#include "DmObjectId.h"
 #include "IHighlightSource.h"
 
 class DmDocument;
@@ -77,7 +77,7 @@ signals:
 
 private:
     DmDocument&              m_document;  ///< 视图的文档
-    std::unordered_set<DmId> m_ids;       ///< 高亮实体的 id；可能含已删除、已释放实体的 id，查询时过滤
+    std::unordered_set<DmObjectId> m_ids; ///< 高亮实体的 id；可能含已删除、已释放实体的 id，查询时过滤
 };
 
 #endif  // HIGHLIGHTSET_H

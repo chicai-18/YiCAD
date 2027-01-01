@@ -177,8 +177,6 @@ DmBlock* DmDocumentTransfer::block(DmBlock* source)
     DmBlock* copy = source->copyInto(*this);
     if (m_missing == Missing::AddDirect)
     {
-        // DmBlockTable::add_direct 不分配 id
-        m_target.getIdManager()->assignID(copy);
         table->add_direct(copy);
     }
     else

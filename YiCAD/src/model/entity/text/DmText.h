@@ -174,7 +174,7 @@ public:
     /// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
     void worldDraw(IGiWorldDraw& wd) const override;
 
-    /// @brief 捕获单行文字纯内存备忘录（文字样式按 DmId 保存）
+    /// @brief 捕获单行文字纯内存备忘录（文字样式按 DmObjectId 保存）
     std::unique_ptr<IDmMemento> captureMemento() const override;
 
     /// @brief 与单行文字备忘录原位交换状态并重建字符
@@ -190,7 +190,7 @@ protected:
     /// @brief 捕获文字公共数据与样式引用（供 DmText 及子类备忘录复用）
     void captureTextState(TextData& outData, DmObjectRef<DmTextStyle>& outStyle) const;
 
-    /// @brief 与文字公共数据及样式引用原位交换（优先按 DmId 还原样式指针）
+    /// @brief 与文字公共数据及样式引用原位交换（优先按 DmObjectId 还原样式指针）
     void swapTextState(TextData& stateData, DmObjectRef<DmTextStyle>& stateStyle);
 
     /// @brief 文字样式换成目标文档的

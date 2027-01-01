@@ -54,7 +54,7 @@ SamplePipeEntity::SamplePipeEntity(const std::vector<DmVector>& vertices, double
 DmEntity* SamplePipeEntity::clone() const
 {
     auto* copy = new SamplePipeEntity(*this);
-    copy->m_ulID = DmId();
+    copy->resetId();
     return copy;
 }
 

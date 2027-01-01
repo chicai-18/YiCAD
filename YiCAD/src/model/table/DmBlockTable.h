@@ -31,7 +31,7 @@
 #include <QString>
 
 #include "TableBase.h"
-#include "DmId.h"
+#include "DmObjectId.h"
 
 class DmBlock;
 class DmDocument;
@@ -85,14 +85,14 @@ public:
     void remove_direct(DmBlock* block);
     virtual bool rename(DmBlock* block, const QString& name);
     DmBlock* find(const QString& name);
-    DmBlock* find(const DmId& id);
+    DmBlock* find(DmObjectId id);
     QString newName(const QString& suggestion = "");
     void toggle(const QString& name);
     void toggle(DmBlock* block);
 
 private:
     std::vector<DmBlock*>           m_blocks;           ///< 文档中的块列表
-    std::unordered_map<DmId, DmBlock*> m_blockMap;      ///< 通过 ID 查找块的映射
+    std::unordered_map<DmObjectId, DmBlock*> m_blockMap; ///< 通过 ID 查找块的映射
     DmBlock*                        m_pActiveBlock = nullptr;  ///< 当前激活的块
 };
 

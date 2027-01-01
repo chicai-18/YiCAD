@@ -112,7 +112,7 @@ public:
     /// @brief 设置图层数据
     void setData(const DmLayerData& d);
 
-    /// @brief 捕获图层纯内存备忘录（线型按 DmId 保存）
+    /// @brief 捕获图层纯内存备忘录（线型按 DmObjectId 保存）
     std::unique_ptr<IDmMemento> captureMemento() const override;
 
     /// @brief 与图层备忘录原位交换状态

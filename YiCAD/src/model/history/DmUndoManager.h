@@ -33,7 +33,7 @@
 #include <vector>
 
 #include "DmDependencyPropagator.h"
-#include "DmId.h"
+#include "DmObjectId.h"
 #include "DmUndoOp.h"
 
 class DmObject;
@@ -176,7 +176,7 @@ public:
     /// @brief 进入子作用域（有未提交事务时拒绝）
     /// @param name 作用域名称
     /// @param targetBlockId 目标块 ID（可为空）
-    bool beginScope(std::string name, DmId targetBlockId = DmId());
+    bool beginScope(std::string name, DmObjectId targetBlockId = DmObjectId());
 
     /// @brief 提交并退出当前子作用域（压缩为父作用域单条原子事务，执行 D2 保存点转移）
     /// @param squashedName 压缩后事务名（为空时使用子作用域名称）
@@ -195,8 +195,8 @@ public:
     /// @brief 是否处于子作用域（如块编辑会话）中
     bool inChildScope() const { return m_scopes.size() > 1; }
 
-    /// @brief 当前作用域关联的目标块 ID（根作用域返回无效 ID）
-    DmId activeScopeBlockId() const;
+    /// @brief 当前作用域关联的目标块 ID（根作用域返回空 ID）
+    DmObjectId activeScopeBlockId() const;
 
     /// @brief 当前作用域自进入以来是否有净变更
     bool hasActiveScopeChanges() const;
@@ -282,7 +282,7 @@ private:
     struct UndoScope
     {
         std::string name;
-        DmId targetBlockId;
+        DmObjectId targetBlockId;
         std::deque<std::unique_ptr<DmTransactionRecord>> undoStack;
         std::deque<std::unique_ptr<DmTransactionRecord>> redoStack;
         std::uint64_t entryToken = 0;

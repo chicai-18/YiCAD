@@ -19,7 +19,7 @@
 /// @brief 上下文解析器 —— 将 LLM 输出中的自然语言引用解析为真实实体 ID
 ///
 /// 职责：
-///   - 接收 ParsedCommand::selection（SelectionSpec），解析出 DmId[] 列表
+///   - 接收 ParsedCommand::selection（SelectionSpec），解析出 DmObjectId[] 列表
 ///   - 支持三类主要上下文来源：
 ///       1. 当前选择集    (SelectionMode::CurrentSelection)
 ///       2. 最近创建对象  (SelectionMode::LastCreated)
@@ -46,7 +46,7 @@
 ///         // 展示 sel.errorMessage
 ///         return;
 ///     }
-///     // 使用 sel.entities 中的 DmId
+///     // 使用 sel.entities 中的 DmObjectId
 ///     // 展示 sel.explanation 给用户
 ///
 ///     // 执行完成后记录本轮
@@ -73,7 +73,7 @@
 #include <QObject>
 #include <QString>
 #include <QVector>
-#include "DmId.h"
+#include "DmObjectId.h"
 
 class DmDocument;
 class DmEntity;
@@ -88,7 +88,7 @@ class SelectionSet;
 /// 记录「哪个实体」、「是什么类型」、「从何而来」。
 struct ResolvedEntityRef
 {
-    DmId    entityId;       ///< 解析出的真实实体 ID（isValid() 为 true）
+    DmObjectId entityId;    ///< 解析出的真实实体 ID（isValid() 为 true）
     QString entityType;     ///< 实体类型可读名（如 "DmLine"、"DmCircle"）
     QString howResolved;    ///< 解析来源标记："selected" / "last_created" / "previous_turn"
 
@@ -109,7 +109,7 @@ struct ResolvedSelection
     QString explanation;            ///< 人类可读的解析说明
 
     /// @brief 便捷方法：获取所有实体 ID
-    QVector<DmId> entityIds() const;
+    QVector<DmObjectId> entityIds() const;
 };
 
 // ============================================================================
@@ -123,8 +123,8 @@ struct TurnRecord
 {
     QString       userInput;          ///< 用户本轮原始输入
     CommandIntent intent;             ///< 本轮执行的命令意图
-    QVector<DmId> createdEntityIds;   ///< 本轮创建的实体 ID 列表
-    QVector<DmId> modifiedEntityIds;  ///< 本轮修改的实体 ID 列表
+    QVector<DmObjectId> createdEntityIds;   ///< 本轮创建的实体 ID 列表
+    QVector<DmObjectId> modifiedEntityIds;  ///< 本轮修改的实体 ID 列表
 };
 
 // ============================================================================
@@ -154,7 +154,7 @@ public:
 
     // ---- 核心解析 ----
 
-    /// @brief 解析 SelectionSpec，将自然语言引用映射为真实 DmId 列表
+    /// @brief 解析 SelectionSpec，将自然语言引用映射为真实 DmObjectId 列表
     /// @param spec  LLM 输出的选择说明（含 mode 和 raw 提示）
     /// @return ResolvedSelection  调用方应首先检查 ok 字段
     ///

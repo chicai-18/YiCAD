@@ -86,11 +86,11 @@ void DmEntity::swapEntityBase(DmEntityBaseState& state)
 
     m_visible = state.visible;
     m_processed = state.processed;
-    layer = (state.layerId.isValid() && m_pDocument)
+    layer = (!state.layerId.isNull() && m_pDocument)
         ? dynamic_cast<DmLayer*>(m_pDocument->findObject(state.layerId))
         : state.layerFallback;
 
-    DmLineType* resolvedLineType = (state.lineTypeId.isValid() && m_pDocument)
+    DmLineType* resolvedLineType = (!state.lineTypeId.isNull() && m_pDocument)
         ? dynamic_cast<DmLineType*>(m_pDocument->findObject(state.lineTypeId))
         : state.lineTypeFallback;
 

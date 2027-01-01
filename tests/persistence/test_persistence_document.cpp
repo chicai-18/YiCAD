@@ -986,13 +986,14 @@ TEST_F(OcdDocumentRoundTrip, 默认条目按文件里的属性读回)
     ASSERT_NO_FATAL_FAILURE(exportTo(original, file));
 
     DmDocument restored;
-    const DmId builtinLayer0 = restored.getLayerTable()->find(QStringLiteral("0"))->getId();
+    const DmObjectId builtinLayer0 = restored.getLayerTable()->find(QStringLiteral("0"))->getId();
     ASSERT_NO_FATAL_FAILURE(importFrom(restored, file));
 
     DmLayer* restoredLayer0 = restored.getLayerTable()->find(QStringLiteral("0"));
     ASSERT_NE(restoredLayer0, nullptr);
-    EXPECT_EQ(restoredLayer0->getId().asString(), layer0->getId().asString()) << "应是文件里的 \"0\" 图层";
-    EXPECT_EQ(restored.findObject(builtinLayer0), nullptr) << "新文档自带的 \"0\" 图层应已删除并注销 id";
+    EXPECT_EQ(restoredLayer0->getId().handle(), layer0->getId().handle()) << "应是文件里的 \"0\" 图层";
+    EXPECT_NE(restoredLayer0->getId(), builtinLayer0) << "新旧同名句柄不得复用同一 Stub";
+    EXPECT_EQ(restored.findObject(builtinLayer0), nullptr) << "新文档自带的 \"0\" 图层应已删除并注销 Stub";
     EXPECT_EQ(restoredLayer0->getPen().getColor().green(), 255);
     EXPECT_EQ(restoredLayer0->getPen().getColor().red(), 0);
     EXPECT_TRUE(restoredLayer0->isLocked());
@@ -1073,7 +1074,7 @@ TEST_F(OcdDocumentRoundTrip, 读进已有内容的文档时以文件为准)
 
     DmDocument doc;
     ASSERT_NO_FATAL_FAILURE(importFrom(doc, sampleFile));
-    const DmId hiddenId = doc.getLayerTable()->find(kLayerHidden)->getId();
+    const DmObjectId hiddenId = doc.getLayerTable()->find(kLayerHidden)->getId();
     ASSERT_NO_FATAL_FAILURE(importFrom(doc, simpleFile));
 
     EXPECT_EQ(countByType(*doc.modelSpace()), (std::map<DM::EntityType, int>{{DM::EntityLine, 1}}));

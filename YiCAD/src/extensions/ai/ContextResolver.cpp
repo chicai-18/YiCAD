@@ -95,7 +95,7 @@ QString ResolvedEntityRef::describe() const
 {
     return QObject::tr("[%1] %2 (resolved via %3)")
         .arg(entityId.isValid()
-                 ? QString::fromStdString(entityId.asString())
+                 ? QString::fromStdString(entityId.handle().toHexString())
                  : QStringLiteral("invalid"))
         .arg(entityType, howResolved);
 }
@@ -104,9 +104,9 @@ QString ResolvedEntityRef::describe() const
 // ResolvedSelection
 // ============================================================================
 
-QVector<DmId> ResolvedSelection::entityIds() const
+QVector<DmObjectId> ResolvedSelection::entityIds() const
 {
-    QVector<DmId> ids;
+    QVector<DmObjectId> ids;
     ids.reserve(entities.size());
     for (const auto& ref : entities) {
         ids.append(ref.entityId);
@@ -242,7 +242,7 @@ ResolvedSelection ContextResolver::resolveLastCreated(
         const TurnRecord& lastTurn = m_history.last();
 
         QVector<ResolvedEntityRef> entities;
-        for (const DmId& id : lastTurn.createdEntityIds) {
+        for (DmObjectId id : lastTurn.createdEntityIds) {
             if (!id.isValid())
                 continue;
 
@@ -454,7 +454,7 @@ void ContextResolver::filterByEntityType(
         if (!ref.entityId.isValid())
             continue;
 
-        // 需要根据 DmId 找到 DmEntity 做实体会员检查
+        // 需要根据 DmObjectId 找到 DmEntity 做实体会员检查
         // 但为了效率，这里用 entityType 字符串做近似匹配
         // （entityType 来自 entityTypeName，与映射表一致）
         const QString expectedType =

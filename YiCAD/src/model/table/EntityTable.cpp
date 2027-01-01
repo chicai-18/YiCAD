@@ -22,7 +22,6 @@
 #include "ScopedTimer.h"
 #include "DmDocument.h"
 #include "DmEntityContainer.h"
-#include "DmIdManager.h"
 #include "DmSolid.h"
 #include "DmTriangle.h"
 #include <algorithm>
@@ -146,15 +145,10 @@ bool EntityTable::add_direct(DmEntity *e)
 {
     if (!m_pDoc || !e)
         return false;
-    DmId id = e->getId();
-    if (!id.isValid())
+    DmObjectId id = e->getId();
+    if (!id.isValid() || id.document() != m_pDoc)
     {
-        id = m_pDoc->getIdManager()->assignID(e);
-    }
-    else if (!m_pDoc->getIdManager()->isExistGUID(id))
-    {
-        // 读盘时对象已携带原 ID，确保登记进 DmIdManager 以便 findObject(id) 命中
-        m_pDoc->getIdManager()->assignID(e, id);
+        id = m_pDoc->handleTable().bindNew(m_pDoc, e);
     }
     auto it = m_entMap.find(id);
     if (it != m_entMap.end())
@@ -333,6 +327,7 @@ bool EntityTable::remove_direct(DmEntity *obj)
 {
     if (!obj)
         return false;
+    const DmObjectId id = obj->getId();
     if (m_pDoc)
     {
         m_pDoc->changeTracker().destroyEntity(obj, m_ownerBlock);
@@ -342,15 +337,16 @@ bool EntityTable::remove_direct(DmEntity *obj)
     {
         m_ents.erase(it2);
     }
-    m_entMap.erase(obj->getId());
+    m_entMap.erase(id);
     if (!obj->isErased() && m_liveCount > 0)
     {
         --m_liveCount;
     }
+    // 须在 detachDestroyed 之前从空间搜索树移除（移除逻辑依赖 entity->getId().isValid()）
     m_searchTree.remove(obj);
     if (m_pDoc)
     {
-        m_pDoc->getIdManager()->removeID(obj->getId());
+        m_pDoc->handleTable().detachDestroyed(id);
     }
     delete obj;
     return true;
@@ -361,15 +357,17 @@ void EntityTable::clear_direct()
 {
     for (auto obj : m_ents)
     {
+        const DmObjectId id = obj->getId();
         if (m_pDoc)
         {
             m_pDoc->changeTracker().destroyEntity(obj, m_ownerBlock);
         }
-        m_entMap.erase(obj->getId());
+        m_entMap.erase(id);
+        // 须在 detachDestroyed 之前从空间搜索树移除
         m_searchTree.remove(obj);
         if (m_pDoc)
         {
-            m_pDoc->getIdManager()->removeID(obj->getId());
+            m_pDoc->handleTable().detachDestroyed(id);
         }
         delete obj;
     }
@@ -428,10 +426,10 @@ void EntityTable::add(DmEntity *e)
     {
         return;
     }
-    DmId id = e->getId();
-    if (!id.isValid())
+    DmObjectId id = e->getId();
+    if (!id.isValid() || id.document() != m_pDoc)
     {
-        id = m_pDoc->getIdManager()->assignID(e);
+        id = m_pDoc->handleTable().bindNew(m_pDoc, e);
     }
     if (find(id) != nullptr)
     {
@@ -443,7 +441,7 @@ void EntityTable::add(DmEntity *e)
 }
 
 /// @brief 通过 id 移除实体
-void EntityTable::remove(DmId id)
+void EntityTable::remove(DmObjectId id)
 {
     if (!m_pDoc)
     {
@@ -468,7 +466,7 @@ void EntityTable::remove(DmEntity *e)
 }
 
 /// @brief 通过 id 查找实体
-DmEntity *EntityTable::find(DmId id)
+DmEntity *EntityTable::find(DmObjectId id)
 {
     auto it = m_entMap.find(id);
     if (it == m_entMap.end())

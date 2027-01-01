@@ -70,7 +70,7 @@ DmPoint::DmPoint(DmEntity* parent, const PointData& d)
 DmEntity* DmPoint::clone() const
 {
     DmPoint* p = new DmPoint(*this);
-    p->m_ulID = DmId();
+    p->resetId();
     return p;
 }
 

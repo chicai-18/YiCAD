@@ -1259,16 +1259,16 @@ TEST(UndoManagerTest, RealDocumentBidirectionalGcStress)
     GcChangeListener listener;
     doc.addListener(&listener);
 
-    std::unordered_map<const void*, DmId> liveEntities;
+    std::unordered_map<const void*, DmObjectId> liveEntities;
     std::vector<DmEntity*> liveEntityOrder;
-    std::unordered_map<const void*, DmId> erasedEntities;
+    std::unordered_map<const void*, DmObjectId> erasedEntities;
 
-    std::unordered_map<const void*, DmId> liveBlocks;
+    std::unordered_map<const void*, DmObjectId> liveBlocks;
     std::vector<DmBlock*> liveBlockOrder;
-    std::unordered_map<const void*, DmId> erasedBlocks;
-    std::unordered_map<const void*, DmId> erasedBlockChildren;
+    std::unordered_map<const void*, DmObjectId> erasedBlocks;
+    std::unordered_map<const void*, DmObjectId> erasedBlockChildren;
 
-    std::unordered_map<DmBlock*, std::pair<DmEntity*, DmId>> blockChildMap;
+    std::unordered_map<DmBlock*, std::pair<DmEntity*, DmObjectId>> blockChildMap;
 
     std::size_t destroyedEntityCount = 0;
     std::size_t destroyedBlockCount = 0;
@@ -1281,7 +1281,7 @@ TEST(UndoManagerTest, RealDocumentBidirectionalGcStress)
             auto itEnt = erasedEntities.find(ptr);
             if (itEnt != erasedEntities.end())
             {
-                EXPECT_EQ(doc.findObject(itEnt->second), nullptr) << "已销毁实体残留 DmId";
+                EXPECT_EQ(doc.findObject(itEnt->second), nullptr) << "已销毁实体仍可经 DmObjectId 解析";
                 erasedEntities.erase(itEnt);
                 ++destroyedEntityCount;
                 continue;
@@ -1289,7 +1289,7 @@ TEST(UndoManagerTest, RealDocumentBidirectionalGcStress)
             auto itChild = erasedBlockChildren.find(ptr);
             if (itChild != erasedBlockChildren.end())
             {
-                EXPECT_EQ(doc.findObject(itChild->second), nullptr) << "已销毁块内实体残留 DmId";
+                EXPECT_EQ(doc.findObject(itChild->second), nullptr) << "已销毁块内实体仍可经 DmObjectId 解析";
                 erasedBlockChildren.erase(itChild);
                 ++destroyedEntityCount;
             }
@@ -1300,7 +1300,7 @@ TEST(UndoManagerTest, RealDocumentBidirectionalGcStress)
             auto itBlk = erasedBlocks.find(ptr);
             if (itBlk != erasedBlocks.end())
             {
-                EXPECT_EQ(doc.findObject(itBlk->second), nullptr) << "已销毁块残留 DmId";
+                EXPECT_EQ(doc.findObject(itBlk->second), nullptr) << "已销毁块仍可经 DmObjectId 解析";
                 erasedBlocks.erase(itBlk);
                 ++destroyedBlockCount;
             }
@@ -1328,13 +1328,13 @@ TEST(UndoManagerTest, RealDocumentBidirectionalGcStress)
         return { blk, child };
     };
 
-    // 1. 专项验证规则 A：清 Redo 立即销毁新建实体与新建块（含块内子图元）并注销 DmId
+    // 1. 专项验证规则 A：清 Redo 立即销毁新建实体与新建块（含块内子图元）并注销句柄
     {
         DmLine* ruleALine = makeModelLine(-10.0);
         auto [ruleABlk, ruleAChild] = makeBlockWithLine(QStringLiteral("RuleABlock"));
-        DmId ruleALineId;
-        DmId ruleABlkId;
-        DmId ruleAChildId;
+        DmObjectId ruleALineId;
+        DmObjectId ruleABlkId;
+        DmObjectId ruleAChildId;
         {
             DmTransaction tx("RuleA_Add", &doc, true);
             doc.modelSpace()->add(ruleALine);
@@ -1407,7 +1407,7 @@ TEST(UndoManagerTest, RealDocumentBidirectionalGcStress)
         {
             DmEntity* victim = liveEntityOrder.front();
             liveEntityOrder.erase(liveEntityOrder.begin());
-            const DmId victimId = victim->getId();
+            const DmObjectId victimId = victim->getId();
             {
                 DmTransaction tx("Remove_" + std::to_string(round), &doc, true);
                 doc.modelSpace()->remove(victim);
@@ -1436,7 +1436,7 @@ TEST(UndoManagerTest, RealDocumentBidirectionalGcStress)
             {
                 DmBlock* victimBlk = liveBlockOrder.front();
                 liveBlockOrder.erase(liveBlockOrder.begin());
-                const DmId victimBlkId = victimBlk->getId();
+                const DmObjectId victimBlkId = victimBlk->getId();
                 const auto childEntry = blockChildMap.at(victimBlk);
                 blockChildMap.erase(victimBlk);
                 {
@@ -1455,7 +1455,7 @@ TEST(UndoManagerTest, RealDocumentBidirectionalGcStress)
         if (round % 5 == 0)
         {
             DmLine* branchEnt = makeModelLine(-static_cast<double>(round + 100));
-            DmId branchId;
+            DmObjectId branchId;
             {
                 DmTransaction tx("BranchTmp_" + std::to_string(round), &doc, true);
                 doc.modelSpace()->add(branchEnt);

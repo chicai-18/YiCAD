@@ -67,7 +67,10 @@ void DmDimensionStyleTable::clear_direct()
 {
     for (DmDimensionStyle* style : m_styles)
     {
-        m_pDoc->getIdManager()->removeID(style->getId());
+        if (m_pDoc)
+        {
+            m_pDoc->handleTable().detachDestroyed(style->getId());
+        }
         delete style;
     }
     m_styles.clear();
@@ -93,10 +96,10 @@ void DmDimensionStyleTable::add(DmDimensionStyle *e)
     {
         return;
     }
-    DmId id = e->getId();
-    if (!id.isValid())
+    DmObjectId id = e->getId();
+    if (!id.isValid() || id.document() != m_pDoc)
     {
-        id = m_pDoc->getIdManager()->assignID(e);
+        id = m_pDoc->handleTable().bindNew(m_pDoc, e);
     }
     if (find(id) != nullptr)
     {
@@ -107,7 +110,7 @@ void DmDimensionStyleTable::add(DmDimensionStyle *e)
 }
 
 /// @brief 通过 id 移除标注样式
-void DmDimensionStyleTable::remove(DmId id)
+void DmDimensionStyleTable::remove(DmObjectId id)
 {
     if (!m_pDoc)
     {
@@ -145,7 +148,7 @@ DmDimensionStyle *DmDimensionStyleTable::find(const QString &name)
 }
 
 /// @brief 通过 id 查找标注样式
-DmDimensionStyle *DmDimensionStyleTable::find(const DmId &id)
+DmDimensionStyle *DmDimensionStyleTable::find(DmObjectId id)
 {
     auto it = m_dimStyleMap.find(id);
     if (it == m_dimStyleMap.end())
@@ -158,15 +161,10 @@ bool DmDimensionStyleTable::add_direct(DmDimensionStyle *e)
 {
     if (!m_pDoc || !e)
         return false;
-    DmId id = e->getId();
-    if (!id.isValid())
+    DmObjectId id = e->getId();
+    if (!id.isValid() || id.document() != m_pDoc)
     {
-        id = m_pDoc->getIdManager()->assignID(e);
-    }
-    else if (!m_pDoc->getIdManager()->isExistGUID(id))
-    {
-        // 读盘时对象已携带原 ID，确保登记进 DmIdManager 以便 findObject(id) 命中
-        m_pDoc->getIdManager()->assignID(e, id);
+        id = m_pDoc->handleTable().bindNew(m_pDoc, e);
     }
     auto it = m_dimStyleMap.find(id);
     if (it != m_dimStyleMap.end())
@@ -183,6 +181,7 @@ bool DmDimensionStyleTable::remove_direct(DmDimensionStyle* e)
 {
     if (!e)
         return false;
+    const DmObjectId id = e->getId();
     if (m_pDoc)
     {
         m_pDoc->changeTracker().touchTable(DmSymbolTableKind::DimensionStyle);
@@ -192,14 +191,14 @@ bool DmDimensionStyleTable::remove_direct(DmDimensionStyle* e)
     {
         m_styles.erase(it2);
     }
-    m_dimStyleMap.erase(e->getId());
+    m_dimStyleMap.erase(id);
     if (m_pActiveStyle == e)
     {
         m_pActiveStyle = nullptr;
     }
     if (m_pDoc)
     {
-        m_pDoc->getIdManager()->removeID(e->getId());
+        m_pDoc->handleTable().detachDestroyed(id);
     }
     delete e;
     return true;
@@ -602,7 +601,6 @@ void DmDimensionStyleTable::addArrowBlock(DmBlock* blk)
         delete blk;
         return;
     }
-    m_pDoc->getIdManager()->assignID(blk);
     m_pDoc->getBlockTable()->add_direct(blk);
 }
 

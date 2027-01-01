@@ -46,10 +46,10 @@ void DmTextStyleTable::add(DmTextStyle* e)
     {
         return;
     }
-    DmId id = e->getId();
-    if (!id.isValid())
+    DmObjectId id = e->getId();
+    if (!id.isValid() || id.document() != m_pDoc)
     {
-        id = m_pDoc->getIdManager()->assignID(e);
+        id = m_pDoc->handleTable().bindNew(m_pDoc, e);
     }
     if (find(id) != nullptr)
     {
@@ -106,7 +106,10 @@ void DmTextStyleTable::clear_direct()
 {
     for (DmTextStyle* style : m_styles)
     {
-        m_pDoc->getIdManager()->removeID(style->getId());
+        if (m_pDoc)
+        {
+            m_pDoc->handleTable().detachDestroyed(style->getId());
+        }
         delete style;
     }
     m_styles.clear();
@@ -189,7 +192,7 @@ void DmTextStyleTable::activate_direct(DmTextStyle *textStyle)
 }
 
 /// @brief 通过 id 移除文字样式
-void DmTextStyleTable::remove(DmId id)
+void DmTextStyleTable::remove(DmObjectId id)
 {
     if (!m_pDoc)
     {
@@ -218,6 +221,7 @@ bool DmTextStyleTable::remove_direct(DmTextStyle* e)
 {
     if (!e)
         return false;
+    const DmObjectId id = e->getId();
     if (m_pDoc)
     {
         m_pDoc->changeTracker().touchTable(DmSymbolTableKind::TextStyle);
@@ -227,21 +231,21 @@ bool DmTextStyleTable::remove_direct(DmTextStyle* e)
     {
         m_styles.erase(it2);
     }
-    m_textStyleMap.erase(e->getId());
+    m_textStyleMap.erase(id);
     if (m_pActiveStyle == e)
     {
         m_pActiveStyle = nullptr;
     }
     if (m_pDoc)
     {
-        m_pDoc->getIdManager()->removeID(e->getId());
+        m_pDoc->handleTable().detachDestroyed(id);
     }
     delete e;
     return true;
 }
 
 /// @brief 通过 id 查找文字样式
-DmTextStyle *DmTextStyleTable::find(const DmId &id)
+DmTextStyle *DmTextStyleTable::find(DmObjectId id)
 {
     auto it = m_textStyleMap.find(id);
     if (it == m_textStyleMap.end())
@@ -254,15 +258,10 @@ bool DmTextStyleTable::add_direct(DmTextStyle *e)
 {
     if (!m_pDoc || !e)
         return false;
-    DmId id = e->getId();
-    if (!id.isValid())
+    DmObjectId id = e->getId();
+    if (!id.isValid() || id.document() != m_pDoc)
     {
-        id = m_pDoc->getIdManager()->assignID(e);
-    }
-    else if (!m_pDoc->getIdManager()->isExistGUID(id))
-    {
-        // 读盘时对象已携带原 ID，确保登记进 DmIdManager 以便 findObject(id) 命中
-        m_pDoc->getIdManager()->assignID(e, id);
+        id = m_pDoc->handleTable().bindNew(m_pDoc, e);
     }
     auto it = m_textStyleMap.find(id);
     if (it != m_textStyleMap.end())

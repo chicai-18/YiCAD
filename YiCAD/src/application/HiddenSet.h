@@ -21,7 +21,7 @@
 /// 渲染方案第 4.3.9 节（P18）：修剪、延伸、打断时光标下的实体要换成修剪后的预览，多行文字在位编辑时原文字要让给
 /// 编辑器。原先命令直接改实体的可见性（持久属性），再要求画布整图重建；现在交给本集合，与高亮集同样的设计：
 /// 每个视图一个，由 UIView 持有，交给画布（经 IHiddenSource 读取），命令结束时清空。命令经 ICommandHost::hidden()
-/// 取得。按实体的 DmId 保存，理由同高亮集（HighlightSet.h）。
+/// 取得。按实体的 DmObjectId 保存，理由同高亮集（HighlightSet.h）。
 
 #ifndef HIDDENSET_H
 #define HIDDENSET_H
@@ -31,7 +31,7 @@
 
 #include <QObject>
 
-#include "DmId.h"
+#include "DmObjectId.h"
 #include "IHiddenSource.h"
 
 class DmDocument;
@@ -71,7 +71,7 @@ signals:
 
 private:
     DmDocument&              m_document;  ///< 视图的文档
-    std::unordered_set<DmId> m_ids;       ///< 隐藏实体的 id；可能含已删除实体的 id，查询时过滤
+    std::unordered_set<DmObjectId> m_ids; ///< 隐藏实体的 id；可能含已删除实体的 id，查询时过滤
 };
 
 #endif  // HIDDENSET_H

@@ -121,7 +121,7 @@ DmSpline::~DmSpline()
 DmEntity* DmSpline::clone() const
 {
 	DmSpline* l = new DmSpline(*this);
-    l->m_ulID = DmId();
+    l->resetId();
 	l->pLineStrip = new DmLineStrip(l);
 	l->update();
 	return l;

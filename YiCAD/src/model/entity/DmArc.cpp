@@ -75,7 +75,7 @@ DmArc::DmArc(DmEntity* parent, const ArcData& d)
 DmEntity* DmArc::clone() const
 {
     DmArc* a = new DmArc(*this);
-    a->m_ulID = DmId();
+    a->resetId();
     return a;
 }
 

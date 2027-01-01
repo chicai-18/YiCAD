@@ -235,13 +235,13 @@ bool SelectionSet::contains(const DmEntity* entity) const
 {
     // 集合为空是常态，先判断，画布重建缓存时对每个实体都要问一次
     return entity && !m_ids.empty() && entity->isVisible() && !entity->isErased()
-           && m_ids.find(entity->getIdRef()) != m_ids.end();
+           && m_ids.find(entity->getId()) != m_ids.end();
 }
 
 int SelectionSet::count() const
 {
     int n = 0;
-    for (const DmId& id : m_ids)
+    for (DmObjectId id : m_ids)
     {
         if (findVisible(id))
         {
@@ -253,7 +253,7 @@ int SelectionSet::count() const
 
 bool SelectionSet::isEmpty() const
 {
-    for (const DmId& id : m_ids)
+    for (DmObjectId id : m_ids)
     {
         if (findVisible(id))
         {
@@ -312,7 +312,7 @@ std::vector<DmEntity*> SelectionSet::selectedEntities() const
 {
     std::vector<DmEntity*> selected;
     selected.reserve(m_ids.size());
-    for (const DmId& id : m_ids)
+    for (DmObjectId id : m_ids)
     {
         if (DmEntity* e = findVisible(id))
         {
@@ -329,7 +329,7 @@ bool SelectionSet::hasMoreThan(std::size_t count) const
         return false;
     }
     std::size_t n = 0;
-    for (const DmId& id : m_ids)
+    for (DmObjectId id : m_ids)
     {
         if (findVisible(id) && ++n > count)
         {
@@ -388,12 +388,12 @@ bool SelectionSet::canAdd(const DmEntity* entity) const
     {
         return false;
     }
-    // 预览里的实体、克隆出来还没加入实体表的实体 id 都无效（"0"），不能记录，否则它们会彼此算作选中
-    const DmId id = entity->getId();
+    // 预览里的实体、克隆出来还没加入实体表的实体 id 都无效，不能记录，否则它们会彼此算作选中
+    const DmObjectId id = entity->getId();
     return id.isValid() && m_document.activeSpace()->find(id) == entity;
 }
 
-DmEntity* SelectionSet::findVisible(const DmId& id) const
+DmEntity* SelectionSet::findVisible(DmObjectId id) const
 {
     DmEntity* e = m_document.activeSpace()->find(id);
     return (e && !e->isErased() && e->isVisible()) ? e : nullptr;

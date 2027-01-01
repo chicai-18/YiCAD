@@ -63,7 +63,7 @@ DM::EntityType DmConstructionLine::getEntityType() const
 DmEntity* DmConstructionLine::clone() const
 {
     DmConstructionLine* c = new DmConstructionLine(*this);
-    c->m_ulID = DmId();
+    c->resetId();
     return c;
 }
 

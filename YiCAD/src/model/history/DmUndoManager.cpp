@@ -499,7 +499,7 @@ std::size_t DmUndoManager::approxMemoryBytes() const
     return total;
 }
 
-bool DmUndoManager::beginScope(std::string name, DmId targetBlockId)
+bool DmUndoManager::beginScope(std::string name, DmObjectId targetBlockId)
 {
     if (!m_txStack.empty())
     {
@@ -647,7 +647,7 @@ bool DmUndoManager::discardScope()
     return true;
 }
 
-DmId DmUndoManager::activeScopeBlockId() const
+DmObjectId DmUndoManager::activeScopeBlockId() const
 {
     return activeScope().targetBlockId;
 }
@@ -839,7 +839,7 @@ bool DmUndoManager::verifyObjectRecorded(const DmObject* obj) const
     YICAD_LOG(yicad::log::model(), yicad::LogLevel::Warning)
         << "写屏障检测到未登记到活动事务的对象修改: class="
         << obj->getTypeId().getName()
-        << ", id=" << obj->getId().asString();
+        << ", id=" << obj->getId().handle().toHexString();
     return false;
 }
 

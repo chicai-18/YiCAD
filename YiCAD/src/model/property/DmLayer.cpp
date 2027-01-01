@@ -76,7 +76,7 @@ void DmLayer::swapMemento(IDmMemento& memento)
     DmObjectRef<DmLineType> currentLineType = makeDmObjectRef(currentData.pen.getLineType());
 
     swapObjectBase(m->base);
-    DmLineType* resolvedLineType = (m->lineType.id.isValid() && m_pDocument)
+    DmLineType* resolvedLineType = (!m->lineType.id.isNull() && m_pDocument)
         ? dynamic_cast<DmLineType*>(m_pDocument->findObject(m->lineType.id))
         : m->lineType.fallback;
     m->data.pen.setLineType(resolvedLineType);
@@ -112,7 +112,7 @@ DmLayer::DmLayer(const QString& name)
 DmLayer* DmLayer::clone() const
 {
     auto l = new DmLayer(*this);
-    l->m_ulID = DmId();
+    l->resetId();
     l->m_data = std::shared_ptr<DmLayerData>(
         new DmLayerData(*m_data));
     return l;

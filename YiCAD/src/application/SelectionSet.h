@@ -22,7 +22,7 @@
 /// ICommandHost::selection()，即时命令经 CommandContext::selection，控件与扩展经
 /// IDocumentManager::selection() 取得；画布经 ISelectionSource 读取，不认识本类。
 ///
-/// 按实体的 DmId 保存，不存指针：实体表释放实体时（EntityTable::remove_direct、clear_direct）
+/// 按实体的 DmObjectId 保存，不存指针：实体表释放实体时（EntityTable::remove_direct、clear_direct）
 /// 选择集里不会留下悬空的指针。查询只算当前实体表（块编辑时是块的）里可见、未删除的实体，
 /// 按实体表的顺序给出。本类登记为文档的监听者：文档通知修改（事务提交、撤销、重做）时剔除
 /// 已删除或已不在当前实体表里的实体，所以删除后撤销，实体回来时是未选中的；进出块编辑时清空。
@@ -40,7 +40,7 @@
 #include "AppEventBus.h"
 #include "Datamodel.h"
 #include "DmDocumentListener.h"
-#include "DmId.h"
+#include "DmObjectId.h"
 #include "DmVector.h"
 #include "ISelectionSource.h"
 
@@ -180,10 +180,10 @@ private:
     /// @brief 实体在当前实体表里、未删除，且不在锁定图层上，可以加入
     bool canAdd(const DmEntity* entity) const;
     /// @brief 按 id 在当前实体表里找可见、未删除的实体；没有时返回空
-    DmEntity* findVisible(const DmId& id) const;
+    DmEntity* findVisible(DmObjectId id) const;
 
-    DmDocument&              m_document;                                            ///< 所属的文档
-    std::unordered_set<DmId> m_ids;                                                 ///< 选中实体的 id；可能含已删除实体的 id，查询时过滤、文档通知修改时剔除
+    DmDocument&                    m_document;                                      ///< 所属的文档
+    std::unordered_set<DmObjectId> m_ids;                                           ///< 选中实体的 id；可能含已删除实体的 id，查询时过滤、文档通知修改时剔除
     SelectionChangeReason    m_currentReason = SelectionChangeReason::Programmatic; ///< 当前主动修改使用的默认原因
     SelectionChangeReason    m_batchReason = SelectionChangeReason::Programmatic;   ///< 批量守卫期间记录的最近原因
     int                      m_batchDepth = 0;                                      ///< 批量守卫嵌套深度

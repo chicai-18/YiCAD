@@ -427,7 +427,7 @@ namespace FindClosedRegion
 
     private:
         std::vector<DmEntityPtr> m_splitEnts;            ///< 添加的实体（添加过程中会按交点分割，这是保存的分割的实体）
-        std::set<DmId> m_precessedEntityIds;              ///< 已处理的实体id（对于样条线，包含重合的）
+        std::set<DmObjectId> m_precessedEntityIds;        ///< 已处理的实体id（对于样条线，包含重合的）
         std::vector<DmEntity*> m_addedEntities;           ///< 已添加的实体（对于样条线，不包含重合的）
         std::vector<RegionPtr> m_regions;                 ///< 经计算后，区域是分层的，有所属关系
         std::vector<EdgePtr> m_edges;                     ///< 生成的边界

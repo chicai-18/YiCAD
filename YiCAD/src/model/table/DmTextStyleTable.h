@@ -58,13 +58,13 @@ public:
     /// @brief 添加文字样式
     void add(DmTextStyle* e);
     /// @brief 通过 id 移除文字样式
-    void remove(DmId id);
+    void remove(DmObjectId id);
     /// @brief 移除文字样式
     void remove(DmTextStyle* e);
     /// @brief 查找文字样式（不能获得已删除的文字样式）
     DmTextStyle* find(const QString& name);
     /// @brief 通过 id 查找文字样式，采用此方法可获得已删除的文字样式
-    DmTextStyle* find(const DmId& id);
+    DmTextStyle* find(DmObjectId id);
     /// @brief 表中不存在该实体，直接添加
     bool add_direct(DmTextStyle* e);
     /// @brief 直接删除从表中实体
@@ -90,7 +90,7 @@ public:
     static bool isDefaultStyleInit();
 
 private:
-    std::unordered_map<DmId, DmTextStyle*> m_textStyleMap;       ///< 文字样式字典
+    std::unordered_map<DmObjectId, DmTextStyle*> m_textStyleMap; ///< 文字样式字典
     std::vector<DmTextStyle*>              m_styles;             ///< 文字样式列表
     DmTextStyle*                           m_pActiveStyle = nullptr; ///< 当前激活的文字样式
 

@@ -88,7 +88,7 @@ DmProxyEntity::DmProxyEntity(const QString& originalClassName, DmProxyFlags prox
 DmEntity* DmProxyEntity::clone() const
 {
     auto* copy = new DmProxyEntity(*this);
-    copy->m_ulID = DmId();
+    copy->resetId();
     return copy;
 }
 

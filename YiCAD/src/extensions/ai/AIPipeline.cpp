@@ -576,7 +576,7 @@ QString AIPipeline::executeCommand(const ParsedCommand& cmd)
             {
                 msg += QStringLiteral("\n  • %1 [%2]")
                            .arg(e.entityType)
-                           .arg(QString::fromStdString(e.entityId.asString()));
+                           .arg(QString::fromStdString(e.entityId.handle().toHexString()));
             }
         }
         return msg;
@@ -604,7 +604,7 @@ QString AIPipeline::executeCommand(const ParsedCommand& cmd)
             {
                 msg += QStringLiteral("\n  • %1 [%2]")
                            .arg(e.entityType)
-                           .arg(QString::fromStdString(e.entityId.asString()));
+                           .arg(QString::fromStdString(e.entityId.handle().toHexString()));
             }
         }
         return msg;

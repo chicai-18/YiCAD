@@ -146,7 +146,7 @@ void DmImage::swapMemento(IDmMemento& memento)
 DmEntity* DmImage::clone() const
 {
     DmImage* i = new DmImage(*this);
-    i->m_ulID = DmId();
+    i->resetId();
     i->setHandle(getHandle());
     i->update();
     return i;

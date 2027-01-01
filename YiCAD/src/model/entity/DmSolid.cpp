@@ -89,7 +89,7 @@ DmSolid::DmSolid(DmEntity* parent, const SolidData& d)
 DmEntity* DmSolid::clone() const
 {
 	DmSolid* s = new DmSolid(*this);
-    s->m_ulID = DmId();
+    s->resetId();
 	return s;
 }
 

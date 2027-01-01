@@ -532,6 +532,11 @@ DmCustomEntity* DmCustomEntity::readRecord(InputStream& in, DmDocument* document
         {
             return entity;
         }
+        // 解除 Stub 绑定但保留句柄映射，以便随后的代理实体无缝复用同一前向 Stub
+        if (document && !entity->getId().isNull())
+        {
+            document->handleTable().unbindObject(entity->getId(), entity);
+        }
         delete entity;
     }
 

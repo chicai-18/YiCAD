@@ -101,7 +101,7 @@ void DmText::swapTextState(TextData& stateData, DmObjectRef<DmTextStyle>& stateS
     TextData currentData = *m_data;
     DmObjectRef<DmTextStyle> currentStyle = makeDmObjectRef(currentData.getTextStyle());
 
-    DmTextStyle* resolvedStyle = (stateStyle.id.isValid() && m_pDocument)
+    DmTextStyle* resolvedStyle = (!stateStyle.id.isNull() && m_pDocument)
         ? dynamic_cast<DmTextStyle*>(m_pDocument->findObject(stateStyle.id))
         : stateStyle.fallback;
     stateData.setTextStyle(resolvedStyle);

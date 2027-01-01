@@ -935,8 +935,8 @@ TEST(MementoTest, 所有权表绑定计数与块表销毁通知)
     EXPECT_EQ(doc.modelSpace()->count(), 1);
 
     // DmBlockTable::remove_direct() 登记 destroyedBlocks/destroyedEntities 并注销 ID
-    const DmId blkId = blk->getId();
-    const DmId blkLineId = blkLine->getId();
+    const DmObjectId blkId = blk->getId();
+    const DmObjectId blkLineId = blkLine->getId();
     const void* rawBlk = blk;
     const void* rawBlkLine = blkLine;
     doc.flushChanges();
@@ -963,7 +963,7 @@ TEST(MementoTest, 读盘对象登记ID且块编辑期间存盘不毁模型空间
     auto* modelLine = new DmLine(nullptr, DmVector(1.0, 2.0), DmVector(3.0, 4.0));
     modelLine->setDocument(&doc);
     doc.modelSpace()->add_direct(modelLine);
-    const DmId modelLineId = modelLine->getId();
+    const DmHandle modelLineHandle = modelLine->getId().handle();
 
     auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("EditBlk"), DmVector(0.0, 0.0), false));
     auto* blkCircle = new DmCircle(nullptr, CircleData(DmVector(5.0, 5.0), 2.0));
@@ -979,12 +979,12 @@ TEST(MementoTest, 读盘对象登记ID且块编辑期间存盘不毁模型空间
     FilterOcdIO io;
     ASSERT_TRUE(io.fileExport(doc, filePath, DOCDEFAULTFORMAT));
 
-    // 重新导入新文档：模型空间必须完整无损，且 findObject(id) 可命中
+    // 重新导入新文档：模型空间必须完整无损，且 findObject(handle) 可命中
     DmDocument restored;
     FilterOcdIO reader;
     ASSERT_TRUE(reader.fileImport(restored, filePath));
     EXPECT_EQ(restored.modelSpace()->count(), 1);
-    DmObject* foundModelLine = restored.findObject(modelLineId);
+    DmObject* foundModelLine = restored.findObject(modelLineHandle);
     ASSERT_NE(foundModelLine, nullptr);
     auto* restoredLine = dynamic_cast<DmLine*>(foundModelLine);
     ASSERT_NE(restoredLine, nullptr);
@@ -1162,9 +1162,9 @@ TEST(MementoTest, 关键高危场景经文档事务UndoRedo往返)
     isoBlk->getEntityTable().add_direct(isoImg);
     isoBlk->getEntityTable().add_direct(isoTri);
     doc.getBlockTable()->add_direct(isoBlk);
-    const DmId isoLineId = isoLine->getId();
-    const DmId isoImgId = isoImg->getId();
-    const DmId isoTriId = isoTri->getId();
+    const DmObjectId isoLineId = isoLine->getId();
+    const DmObjectId isoImgId = isoImg->getId();
+    const DmObjectId isoTriId = isoTri->getId();
 
     {
         Transaction tx("ModifyBlockMeta", &doc);

@@ -174,7 +174,7 @@ DmEllipse::DmEllipse(DmEntity* parent, const EllipseData& d)
 DmEntity* DmEllipse::clone() const
 {
     DmEllipse* e = new DmEllipse(*this);
-    e->m_ulID = DmId();
+    e->resetId();
     return e;
 }
 

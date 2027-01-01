@@ -30,7 +30,7 @@
 
 #include "Datamodel.h"
 #include "DmColor.h"
-#include "DmId.h"
+#include "DmObjectId.h"
 
 class DmLayer;
 class DmLineType;
@@ -51,15 +51,15 @@ struct DmObjectBaseState
 {
 };
 
-/// @brief 跨表对象引用：优先按稳定 DmId 在文档中还原，无有效 ID 的独立/静态对象回退 fallback
+/// @brief 跨表对象引用：优先按稳定 DmObjectId 在文档中还原，从未入文档的独立/静态对象回退 fallback
 template <typename T>
 struct DmObjectRef
 {
-    DmId id;
+    DmObjectId id;
     T* fallback = nullptr;
 
     DmObjectRef() = default;
-    DmObjectRef(DmId objectId, T* objectFallback)
+    DmObjectRef(DmObjectId objectId, T* objectFallback)
         : id(std::move(objectId))
         , fallback(objectFallback)
     {
@@ -68,7 +68,7 @@ struct DmObjectRef
 
 /// @brief 根据对象指针构造跨表引用
 /// @param ptr 目标对象指针，可为空
-/// @return 携带稳定 DmId 与回退指针的引用结构
+/// @return 携带稳定 DmObjectId 与回退指针的引用结构
 template <typename T>
 inline DmObjectRef<T> makeDmObjectRef(T* ptr)
 {
@@ -87,17 +87,17 @@ struct DmDimStyleRefs
     DmObjectRef<DmLineType> boundLineType;
 };
 
-/// @brief DmEntity 基类公共属性快照（跨表引用统一保存 DmId，重命名与撤销均安全）
+/// @brief DmEntity 基类公共属性快照（跨表引用统一保存 DmObjectId，重命名与撤销均安全）
 struct DmEntityBaseState
 {
     bool visible = true;                           ///< 实体自身可见性
     bool processed = false;                        ///< 算法处理标记
-    DmId layerId;                                  ///< 图层 ID（空表示无图层或未入文档）
-    DmLayer* layerFallback = nullptr;              ///< 无有效 ID 时的图层回退指针
+    DmObjectId layerId;                            ///< 图层 ID（空表示无图层或未入文档）
+    DmLayer* layerFallback = nullptr;              ///< 从未入文档时的图层回退指针
     DmColor color;                                 ///< 画笔颜色
     DM::LineWidth lineWidth = DM::WidthByLayer;    ///< 画笔线宽
-    DmId lineTypeId;                               ///< 线型 ID（空表示随块/无指定或静态线型）
-    DmLineType* lineTypeFallback = nullptr;        ///< 无有效 ID 时的线型回退指针（如静态 Continuous）
+    DmObjectId lineTypeId;                         ///< 线型 ID（空表示随块/无指定或静态线型）
+    DmLineType* lineTypeFallback = nullptr;        ///< 从未入文档时的线型回退指针（如静态 Continuous）
     bool penInvalid = false;                       ///< 画笔是否无效（!DmPen::isValid()）
     double lineTypeScale = 1.0;                    ///< 实体线型比例
     std::map<QString, QString> userVars;           ///< 实体扩展属性集合（XData）

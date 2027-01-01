@@ -61,13 +61,13 @@ public:
     /// @brief 添加标注样式
     void add(DmDimensionStyle* e);
     /// @brief 通过 id 移除标注样式
-    void remove(DmId id);
+    void remove(DmObjectId id);
     /// @brief 移除标注样式
     void remove(DmDimensionStyle* e);
     /// @brief 查找标注样式（不能获得已删除的标注样式）
     DmDimensionStyle* find(const QString& name);
     /// @brief 通过 id 查找标注样式，采用此方法可获得已删除的（未从内存删除）标注样式
-    DmDimensionStyle* find(const DmId& id);
+    DmDimensionStyle* find(DmObjectId id);
     /// @brief 表中不存在该实体，直接添加
     bool add_direct(DmDimensionStyle* e);
     /// @brief 直接删除从表中实体
@@ -97,7 +97,7 @@ private:
     void createFillCircle(DmBlock* blk, const DmPen& pen, const DmVector& center, double r);
 
 private:
-    std::unordered_map<DmId, DmDimensionStyle*>    m_dimStyleMap;      ///< 标注样式字典
+    std::unordered_map<DmObjectId, DmDimensionStyle*> m_dimStyleMap;    ///< 标注样式字典
     std::vector<DmDimensionStyle*>                  m_styles;           ///< 标注样式列表
     DmDimensionStyle*                               m_pActiveStyle = nullptr; ///< 当前激活的标注样式
 

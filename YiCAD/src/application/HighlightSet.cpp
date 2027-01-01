@@ -38,7 +38,7 @@ void HighlightSet::add(DmEntity* entity)
         return;
     }
     // 预览里的克隆、刚克隆出来的实体 id 无效（"0"），拾取到的子实体不在实体表里，都不加入
-    const DmId id = entity->getId();
+    const DmObjectId id = entity->getId();
     if (!id.isValid() || m_document.activeSpace()->find(id) != entity)
     {
         return;
@@ -72,7 +72,7 @@ bool HighlightSet::contains(const DmEntity* entity) const
     {
         return false;
     }
-    const DmId id = entity->getId();
+    const DmObjectId id = entity->getId();
     return m_ids.find(id) != m_ids.end() && m_document.activeSpace()->find(id) == entity;
 }
 
@@ -81,7 +81,7 @@ std::vector<DmEntity*> HighlightSet::entities() const
     // 画布每次重建缓存都取一次，开销只随集合大小（D3）：先按 id 在实体表里查
     std::vector<DmEntity*> found;
     EntityTable* table = m_document.activeSpace();
-    for (const DmId& id : m_ids)
+    for (DmObjectId id : m_ids)
     {
         DmEntity* e = table->find(id);
         if (e && !e->isErased() && e->isVisible())

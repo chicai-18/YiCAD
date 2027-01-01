@@ -109,10 +109,10 @@ void DmLayerTable::add(DmLayer *e)
     {
         return;
     }
-    DmId id = e->getId();
-    if (!id.isValid())
+    DmObjectId id = e->getId();
+    if (!id.isValid() || id.document() != m_pDoc)
     {
-        id = m_pDoc->getIdManager()->assignID(e);
+        id = m_pDoc->handleTable().bindNew(m_pDoc, e);
     }
     if (find(id) != nullptr)
     {
@@ -124,7 +124,7 @@ void DmLayerTable::add(DmLayer *e)
 }
 
 /// @brief 通过 id 移除图层
-void DmLayerTable::remove(DmId id)
+void DmLayerTable::remove(DmObjectId id)
 {
     if (!m_pDoc)
     {
@@ -153,15 +153,10 @@ bool DmLayerTable::add_direct(DmLayer *e)
 {
     if (!m_pDoc || !e)
         return false;
-    DmId id = e->getId();
-    if (!id.isValid())
+    DmObjectId id = e->getId();
+    if (!id.isValid() || id.document() != m_pDoc)
     {
-        id = m_pDoc->getIdManager()->assignID(e);
-    }
-    else if (!m_pDoc->getIdManager()->isExistGUID(id))
-    {
-        // 读盘时对象已携带原 ID，确保登记进 DmIdManager 以便 findObject(id) 命中
-        m_pDoc->getIdManager()->assignID(e, id);
+        id = m_pDoc->handleTable().bindNew(m_pDoc, e);
     }
     auto it = m_layerMap.find(id);
     if (it != m_layerMap.end())
@@ -178,6 +173,7 @@ bool DmLayerTable::remove_direct(DmLayer* e)
 {
     if (!e)
         return false;
+    const DmObjectId id = e->getId();
     if (m_pDoc)
     {
         m_pDoc->changeTracker().touchTable(DmSymbolTableKind::Layer);
@@ -187,14 +183,14 @@ bool DmLayerTable::remove_direct(DmLayer* e)
     {
         m_layers.erase(it2);
     }
-    m_layerMap.erase(e->getId());
+    m_layerMap.erase(id);
     if (m_pActiveLayer == e)
     {
         m_pActiveLayer = nullptr;
     }
     if (m_pDoc)
     {
-        m_pDoc->getIdManager()->removeID(e->getId());
+        m_pDoc->handleTable().detachDestroyed(id);
     }
     delete e;
     return true;
@@ -268,7 +264,7 @@ void DmLayerTable::activate_direct(const QString& name)
 }
 
 /// @brief 通过 id 查找图层
-DmLayer *DmLayerTable::find(const DmId &id)
+DmLayer *DmLayerTable::find(DmObjectId id)
 {
     auto it = m_layerMap.find(id);
     if (it == m_layerMap.end())
@@ -304,7 +300,10 @@ void DmLayerTable::clear_direct()
 {
     for (DmLayer* layer : m_layers)
     {
-        m_pDoc->getIdManager()->removeID(layer->getId());
+        if (m_pDoc)
+        {
+            m_pDoc->handleTable().detachDestroyed(layer->getId());
+        }
         delete layer;
     }
     m_layers.clear();

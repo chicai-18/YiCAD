@@ -129,7 +129,7 @@ TEST_F(CustomEntityPersistence, 类注册时读回原实体)
         expectNear(back->vertices()[i], pipe->vertices()[i]);
     }
     EXPECT_DOUBLE_EQ(back->diameter(), 1.5);
-    EXPECT_EQ(back->getId(), pipe->getId());
+    EXPECT_EQ(back->getId().handle(), pipe->getId().handle());
     ASSERT_NE(back->getLayer(false), nullptr);
     EXPECT_EQ(back->getLayer(false)->getName(), QStringLiteral("轮廓"));
     EXPECT_EQ(back->getPen(false).getColor(), DmColor(255, 0, 0));

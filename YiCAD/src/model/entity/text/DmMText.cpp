@@ -86,7 +86,7 @@ void DmMText::swapMemento(IDmMemento& memento)
     DmObjectRef<DmTextStyle> currentStyle = makeDmObjectRef(currentData.getTextStyle());
 
     swapEntityBase(m->base);
-    DmTextStyle* resolvedStyle = (m->style.id.isValid() && m_pDocument)
+    DmTextStyle* resolvedStyle = (!m->style.id.isNull() && m_pDocument)
         ? dynamic_cast<DmTextStyle*>(m_pDocument->findObject(m->style.id))
         : m->style.fallback;
     m->data.setTextStyle(resolvedStyle);

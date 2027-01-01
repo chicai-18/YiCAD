@@ -103,10 +103,10 @@ void DmLineTypeTable::add(DmLineType* e)
     {
         return;
     }
-    DmId id = e->getId();
-    if (!id.isValid())
+    DmObjectId id = e->getId();
+    if (!id.isValid() || id.document() != m_pDoc)
     {
-        id = m_pDoc->getIdManager()->assignID(e);
+        id = m_pDoc->handleTable().bindNew(m_pDoc, e);
     }
     if (find(id) != nullptr)
     {
@@ -117,7 +117,7 @@ void DmLineTypeTable::add(DmLineType* e)
 }
 
 /// @brief 通过 id 移除线型
-void DmLineTypeTable::remove(DmId id)
+void DmLineTypeTable::remove(DmObjectId id)
 {
     if (!m_pDoc)
     {
@@ -161,7 +161,7 @@ DmLineType* DmLineTypeTable::find(const QString& name)
 }
 
 /// @brief 通过 id 查找线型
-DmLineType* DmLineTypeTable::find(const DmId& id)
+DmLineType* DmLineTypeTable::find(DmObjectId id)
 {
     auto it = m_lineTypeMap.find(id);
     if (it == m_lineTypeMap.end())
@@ -174,15 +174,10 @@ bool DmLineTypeTable::add_direct(DmLineType* e)
 {
     if (!m_pDoc || !e)
         return false;
-    DmId id = e->getId();
-    if (!id.isValid())
+    DmObjectId id = e->getId();
+    if (!id.isValid() || id.document() != m_pDoc)
     {
-        id = m_pDoc->getIdManager()->assignID(e);
-    }
-    else if (!m_pDoc->getIdManager()->isExistGUID(id))
-    {
-        // 读盘时对象已携带原 ID，确保登记进 DmIdManager 以便 findObject(id) 命中
-        m_pDoc->getIdManager()->assignID(e, id);
+        id = m_pDoc->handleTable().bindNew(m_pDoc, e);
     }
     auto it = m_lineTypeMap.find(id);
     if (it != m_lineTypeMap.end())
@@ -200,6 +195,7 @@ bool DmLineTypeTable::remove_direct(DmLineType* e)
 {
     if (!e)
         return false;
+    const DmObjectId id = e->getId();
     if (m_pDoc)
     {
         m_pDoc->changeTracker().touchTable(DmSymbolTableKind::LineType);
@@ -209,14 +205,14 @@ bool DmLineTypeTable::remove_direct(DmLineType* e)
     {
         m_lineTypes.erase(it2);
     }
-    m_lineTypeMap.erase(e->getId());
+    m_lineTypeMap.erase(id);
     if (m_pActLineType == e)
     {
         m_pActLineType = nullptr;
     }
     if (m_pDoc)
     {
-        m_pDoc->getIdManager()->removeID(e->getId());
+        m_pDoc->handleTable().detachDestroyed(id);
     }
     delete e;
     return true;

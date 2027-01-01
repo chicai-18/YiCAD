@@ -130,7 +130,7 @@ DmPluginEntity::~DmPluginEntity()
 DmEntity* DmPluginEntity::clone() const
 {
     auto* copy = new DmPluginEntity(*this);
-    copy->m_ulID = DmId();
+    copy->resetId();
     return copy;
 }
 

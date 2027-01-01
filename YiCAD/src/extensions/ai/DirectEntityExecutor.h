@@ -44,11 +44,10 @@
 #include <QString>
 #include <QVector>
 #include "DmVector.h"
-#include "DmId.h"
+#include "DmObjectId.h"
 
 class DmDocument;
 class DmEntity;
-class DmId;
 class DmPoint;
 class DmLine;
 class DmCircle;
@@ -64,7 +63,7 @@ class DmText;
 /// @brief 单个实体创建结果
 struct EntityCreateResult
 {
-    DmId    entityId;       ///< 创建的实体 ID（失败时无效）
+    DmObjectId entityId;    ///< 创建的实体 ID（失败时无效）
     QString entityType;     ///< 实体类型名（如 "DmLine"），调试用
 };
 

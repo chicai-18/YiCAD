@@ -26,7 +26,7 @@
 #include <iterator>
 #include <type_traits>
 #include <unordered_map>
-#include "DmId.h"
+#include "DmObjectId.h"
 #include "DmObject.h"
 
 class DmBlock;
@@ -72,7 +72,7 @@ public:
     virtual void onObjectModified(DmObject* obj) = 0;
 
     /// @brief Undo 垃圾回收：永久释放不再被任何历史可达的已删除对象
-    /// @details 必须完成：登记 destroyEntity/destroyBlock -> 移出容器与映射 -> 注销 DmId -> delete obj
+    /// @details 必须完成：登记 destroyEntity/destroyBlock -> 移出容器与映射 -> handleTable().detachDestroyed(id) -> delete obj
     virtual void destroyObject(DmObject* obj) = 0;
 
     /// @brief 获取符号表当前激活项（非符号表返回 nullptr）

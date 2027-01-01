@@ -1066,7 +1066,7 @@ TEST_F(ModifyFixture, 延伸提交就地更新几何并支持撤销重做)
 {
     DmLine* boundary = addLine(DmVector(10.0, -10.0), DmVector(10.0, 10.0));
     DmLine* target = addLine(DmVector(0.0, 0.0), DmVector(5.0, 0.0));
-    const DmId originalId = target->getId();
+    const DmObjectId originalId = target->getId();
     selection.add(boundary);
 
     ASSERT_TRUE(start("ext.modify.extend"));
@@ -1093,7 +1093,7 @@ TEST_F(ModifyFixture, 延伸提交就地更新几何并支持撤销重做)
 TEST_F(ModifyFixture, 单点打断直线保留原实体ID并支持撤销重做)
 {
     DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
-    const DmId originalId = line->getId();
+    const DmObjectId originalId = line->getId();
 
     ASSERT_TRUE(start("ext.modify.cut"));
     click(2, 0);
@@ -1154,7 +1154,7 @@ TEST_F(ModifyFixture, 两点打断圆替换为圆弧并支持撤销重做)
     auto* circle = new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 10.0));
     circle->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(circle));
-    const DmId circleId = circle->getId();
+    const DmObjectId circleId = circle->getId();
 
     ASSERT_TRUE(start("ext.modify.cut_2p"));
     click(10, 0);
@@ -1215,7 +1215,7 @@ TEST_F(ModifyFixture, 修剪提交后随层实体保留段维持ByLayer并支持
     target->setDocument(&doc);
     target->setLayer(colorLayer);
     target->setPen(byLayerPen);
-    const DmId originalId = target->getId();
+    const DmObjectId originalId = target->getId();
 
     DmLine* b1 = addLine(DmVector(5.0, -10.0), DmVector(5.0, 10.0));
     DmLine* b2 = addLine(DmVector(15.0, -10.0), DmVector(15.0, 10.0));
@@ -1313,7 +1313,7 @@ TEST_F(ModifyFixture, 复制嵌套块参照正常提交并支持撤销重做)
     origRef->setDocument(&doc);
     origRef->update();
     ASSERT_TRUE(doc.activeSpace()->add_direct(origRef));
-    const DmId origId = origRef->getId();
+    const DmObjectId origId = origRef->getId();
     ASSERT_TRUE(origId.isValid());
     ASSERT_EQ(doc.activeSpace()->count(), 1);
 

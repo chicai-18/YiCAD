@@ -76,13 +76,13 @@ public:
     /// @brief 添加线型
     void add(DmLineType* e);
     /// @brief 通过 id 移除线型
-    void remove(DmId id);
+    void remove(DmObjectId id);
     /// @brief 移除线型
     void remove(DmLineType* e);
     /// @brief 查找线型（不能获得已删除的线型）
     DmLineType* find(const QString& name);
     /// @brief 通过 id 查找线型，采用此方法可获得已删除的线型
-    DmLineType* find(const DmId& id);
+    DmLineType* find(DmObjectId id);
     /// @brief 表中不存在该实体，直接添加
     bool add_direct(DmLineType* e);
     /// @brief 直接删除从表中实体
@@ -125,7 +125,7 @@ private:
     /// @brief lineType 是否为本表的保留记录
     bool isReserved(const DmLineType* lineType) const;
 
-    std::unordered_map<DmId, DmLineType*>   m_lineTypeMap;      ///< 线型字典
+    std::unordered_map<DmObjectId, DmLineType*> m_lineTypeMap;  ///< 线型字典
     std::vector<DmLineType*>                m_lineTypes;        ///< 线型列表
     DmLineType*                             m_pActLineType;     ///< 当前激活的线型
     DmLineType*                             m_byLayer = nullptr;     ///< 保留记录 ByLayer

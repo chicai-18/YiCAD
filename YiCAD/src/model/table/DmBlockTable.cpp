@@ -115,12 +115,13 @@ void DmBlockTable::clear_direct()
         {
             continue;
         }
-        // 块内图元加入时在文档登记了 id，EntityTable 的析构不注销，先清空再删块
+        // 块内图元加入时在文档登记了句柄，EntityTable 的析构不注销，先清空再删块
+        const DmObjectId id = block->getId();
         block->getEntityTable().clear_direct();
         if (m_pDoc)
         {
             m_pDoc->changeTracker().destroyBlock(block);
-            m_pDoc->getIdManager()->removeID(block->getId());
+            m_pDoc->handleTable().detachDestroyed(id);
         }
         delete block;
     }
@@ -175,10 +176,10 @@ bool DmBlockTable::add(DmBlock* block, bool notify)
     }
 
     // 通过 Undo 引擎添加
-    DmId id = block->getId();
-    if (!id.isValid())
+    DmObjectId id = block->getId();
+    if (!id.isValid() || id.document() != m_pDoc)
     {
-        id = m_pDoc->getIdManager()->assignID(block);
+        id = m_pDoc->handleTable().bindNew(m_pDoc, block);
     }
     if (find(id) != nullptr)
     {
@@ -210,15 +211,10 @@ void DmBlockTable::add_direct(DmBlock* block)
     }
     if (m_pDoc)
     {
-        DmId id = block->getId();
-        if (!id.isValid())
+        DmObjectId id = block->getId();
+        if (!id.isValid() || id.document() != m_pDoc)
         {
-            id = m_pDoc->getIdManager()->assignID(block);
-        }
-        else if (!m_pDoc->getIdManager()->isExistGUID(id))
-        {
-            // 读盘时对象已携带原 ID，确保登记进 DmIdManager 以便 findObject(id) 命中
-            m_pDoc->getIdManager()->assignID(block, id);
+            id = m_pDoc->handleTable().bindNew(m_pDoc, block);
         }
         if (m_blockMap.find(id) != m_blockMap.end())
         {
@@ -244,7 +240,8 @@ void DmBlockTable::remove_direct(DmBlock* block)
     {
         return;
     }
-    // 先清空块内图元并登记 destroyBlock（须在 delete block 之前），再从容器与 ID 管理器移除并释放
+    // 先清空块内图元并登记 destroyBlock（须在 delete block 之前），再从容器与句柄表移除并释放
+    const DmObjectId id = block->getId();
     block->getEntityTable().clear_direct();
     if (m_pDoc)
     {
@@ -255,14 +252,14 @@ void DmBlockTable::remove_direct(DmBlock* block)
     {
         m_blocks.erase(it2);
     }
-    m_blockMap.erase(block->getId());
+    m_blockMap.erase(id);
     if (m_pActiveBlock == block)
     {
         m_pActiveBlock = nullptr;
     }
     if (m_pDoc)
     {
-        m_pDoc->getIdManager()->removeID(block->getId());
+        m_pDoc->handleTable().detachDestroyed(id);
     }
     delete block;
 }
@@ -303,7 +300,7 @@ DmBlock* DmBlockTable::find(const QString& name)
     return nullptr;
 }
 
-DmBlock* DmBlockTable::find(const DmId& id)
+DmBlock* DmBlockTable::find(DmObjectId id)
 {
     auto it = m_blockMap.find(id);
     if (it == m_blockMap.end())

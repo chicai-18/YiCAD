@@ -591,7 +591,7 @@ TEST(CurveSplitTest, 六种曲线copyGeometryFrom更新几何与包围盒并拒�
 {
     // 直线
     DmLine dstLine(DmVector(0.0, 0.0), DmVector(1.0, 0.0));
-    const DmId lineId = dstLine.getId();
+    const DmObjectId lineId = dstLine.getId();
     DmLine srcLine(DmVector(10.0, 20.0), DmVector(30.0, 40.0));
     ASSERT_TRUE(dstLine.copyGeometryFrom(srcLine));
     EXPECT_EQ(dstLine.getId(), lineId);

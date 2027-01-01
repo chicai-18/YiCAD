@@ -24,7 +24,7 @@
 #include <functional>
 #include <unordered_map>
 #include "DmVector.h"
-#include "DmId.h"
+#include "DmObjectId.h"
 
 class SpacialSearchTreePrivate;
 class DmEntity;

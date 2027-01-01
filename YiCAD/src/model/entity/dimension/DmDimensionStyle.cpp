@@ -71,7 +71,7 @@ DmDimStyleRefs captureDimStyleRefs(const DmDimensionStyleData& data)
 template <typename T>
 T* resolveObjectRef(DmDocument* doc, const DmObjectRef<T>& ref)
 {
-	return (ref.id.isValid() && doc)
+	return (!ref.id.isNull() && doc)
 		? dynamic_cast<T*>(doc->findObject(ref.id))
 		: ref.fallback;
 }

@@ -32,7 +32,7 @@
 #include "DmObject.h"
 #include "DmPen.h"
 #include "DmVector.h"
-#include "DmId.h"
+#include "DmObjectId.h"
 #include "IGiDrawable.h"
 
 class DmArc;
@@ -42,7 +42,6 @@ class DmEntity;
 class DmEntityContainer;
 class DmDocument;
 class DmDocumentTransfer;
-class DmIdManager;
 class DmBlockReference;
 class DmLine;
 class DmPoint;
@@ -281,7 +280,7 @@ protected:
     /// @brief 捕获 DmEntity 公共属性快照（图层、画笔、线型比例、标志位、扩展属性）
     DmEntityBaseState captureEntityBase() const;
 
-    /// @brief 与实体公共属性快照原位交换（优先按 DmId 还原跨表指针，保留画笔有效性）
+    /// @brief 与实体公共属性快照原位交换（优先按 DmObjectId 还原跨表指针，保留画笔有效性）
     void swapEntityBase(DmEntityBaseState& state);
 
     /// @brief 派生类改归自己引用的样式、块以及自己持有的子实体；默认什么也不做

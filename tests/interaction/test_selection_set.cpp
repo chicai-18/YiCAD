@@ -1,7 +1,7 @@
 /// @file test_selection_set.cpp
 /// @brief 文档的选择集 SelectionSet（doc/SELECTION_SET_PLAN.md 第 3、4 步）
 ///
-/// 第 3 步锁住的语义，第 4 步改存 DmId 后照样成立：框选可反选（原在 test_geometry_spatial_query，
+/// 第 3 步锁住的语义，改存 8B DmObjectId 后照样成立：框选可反选（原在 test_geometry_spatial_query，
 /// 随 Selection 移来）、锁定图层上的实体选不中、不可见的实体不算选中但记录保留、entities() 按
 /// 实体表的顺序。第 4 步新增：只记当前实体表里的实体、取消全部连不可见的一起清掉、已删除的实体
 /// 掉出（删除后撤销回来是未选中）、被撤销修改的实体留下、实体释放后不留悬空记录、进出块编辑清空。
@@ -418,4 +418,48 @@ TEST_F(SelectionSetFixture, BatchGuard合并变更支持嵌套空操作静默与
                            SelectionChangeReason::CommandAction,
                            SelectionChangeReason::Programmatic,
                        }));
+}
+
+TEST_F(SelectionSetFixture, 八字节对象ID增删与撤销及GC销毁安全剔除)
+{
+    static_assert(sizeof(DmObjectId) == sizeof(void*));
+    DmLine* a = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* b = addLine(DmVector(0.0, 5.0), DmVector(10.0, 5.0));
+    const DmObjectId idA = a->getId();
+    const DmObjectId idB = b->getId();
+    ASSERT_TRUE(idA.isValid());
+    ASSERT_TRUE(idB.isValid());
+    EXPECT_NE(idA, idB);
+
+    selection.add(a);
+    selection.add(b);
+    EXPECT_EQ(selection.count(), 2);
+    EXPECT_TRUE(selection.contains(a));
+    EXPECT_TRUE(selection.contains(b));
+
+    selection.remove(a);
+    EXPECT_EQ(selection.count(), 1);
+    EXPECT_FALSE(selection.contains(a));
+    EXPECT_TRUE(selection.contains(b));
+
+    // 删除选中实体后撤销：选择集自动剔除且撤销恢复后不会自动重选
+    {
+        Transaction tx("DeleteB", &doc);
+        tx.start();
+        doc.activeSpace()->remove(b);
+        tx.commit();
+    }
+    EXPECT_EQ(selection.count(), 0);
+    doc.undo();
+    EXPECT_EQ(selection.count(), 0);
+    EXPECT_FALSE(selection.contains(b));
+
+    // 物理销毁（Undo GC 路径）后选择集安全失效，无悬空访问
+    selection.add(a);
+    ASSERT_TRUE(selection.contains(a));
+    doc.activeSpace()->remove_direct(a);
+    EXPECT_FALSE(idA.isValid());
+    EXPECT_EQ(idA.resolve(), nullptr);
+    EXPECT_EQ(selection.count(), 0);
+    EXPECT_TRUE(selection.selectedEntities().empty());
 }

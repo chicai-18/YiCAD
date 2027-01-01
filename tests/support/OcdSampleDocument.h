@@ -188,7 +188,7 @@ inline void buildSample(DmDocument& doc)
 
     // 块定义：圆、直线、属性定义
     auto* block = new DmBlock(&doc, DmBlockData(kBlockName, DmVector(0.0, 0.0), false));
-    doc.getIdManager()->assignID(block);
+    doc.handleTable().bindNew(&doc, block);
     doc.getBlockTable()->add_direct(block);
     EntityTable& blockTable = block->getEntityTable();
     addTo(blockTable, doc, new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 5.0)), layer0);

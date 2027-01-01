@@ -87,7 +87,7 @@ DmLine::DmLine(const DmVector& pStart, const DmVector& pEnd)
 DmEntity* DmLine::clone() const
 {
     DmLine* l = new DmLine(*this);
-    l->m_ulID = DmId();
+    l->resetId();
     return l;
 }
 

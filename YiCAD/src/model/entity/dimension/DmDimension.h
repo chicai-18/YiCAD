@@ -137,7 +137,7 @@ public:
 		DmDimStyleRefs overrideRefs;
 	};
 
-	/// @brief 捕获标注基类纯内存备忘录（样式与替代线型按 DmId 保存）
+	/// @brief 捕获标注基类纯内存备忘录（样式与替代线型按 DmObjectId 保存）
 	std::unique_ptr<IDmMemento> captureMemento() const override;
 
 	/// @brief 与标注基类备忘录原位交换状态
@@ -152,10 +152,10 @@ public:
     virtual void restoreStream(InputStream& rdr) override;
 
 protected:
-	/// @brief 捕获标注基类状态（样式与替代线型/文字样式按 DmId 保存）
+	/// @brief 捕获标注基类状态（样式与替代线型/文字样式按 DmObjectId 保存）
 	DmDimensionState captureDimensionState() const;
 
-	/// @brief 与标注基类状态原位交换（优先按 DmId 还原指针）
+	/// @brief 与标注基类状态原位交换（优先按 DmObjectId 还原指针）
 	void swapDimensionState(DmDimensionState& state);
 
 	/// @brief 标注样式与替代属性里的文字样式换成目标文档的；箭头块在 update() 时从所属文档取

@@ -11,6 +11,7 @@ yicad_add_test(persistence
         test_persistence_document.cpp
         test_persistence_filter_registry.cpp
         test_persistence_custom.cpp
+        test_object_id.cpp
         test_memento.cpp
         test_undo_manager.cpp
         ../support/SamplePipeEntity.cpp

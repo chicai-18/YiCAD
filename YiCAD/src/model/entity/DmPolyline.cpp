@@ -105,7 +105,7 @@ DmPolyline::~DmPolyline()
 DmEntity* DmPolyline::clone() const
 {
     DmPolyline* p = new DmPolyline(*this);
-    p->m_ulID = DmId();
+    p->resetId();
     p->entities.clear();
     p->update();
     return p;

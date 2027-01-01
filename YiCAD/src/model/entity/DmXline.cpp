@@ -96,7 +96,7 @@ void DmXline::calculateBorders()
 DmEntity* DmXline::clone() const
 {
 	DmXline* c = new DmXline(*this);
-    c->m_ulID = DmId();
+    c->resetId();
 	return c;
 }
 

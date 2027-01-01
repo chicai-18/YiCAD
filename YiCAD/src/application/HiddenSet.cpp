@@ -35,7 +35,7 @@ void HiddenSet::add(DmEntity* entity)
     {
         return;
     }
-    const DmId id = entity->getId();
+    const DmObjectId id = entity->getId();
     if (!id.isValid() || m_document.activeSpace()->find(id) != entity)
     {
         return;
@@ -67,7 +67,7 @@ std::vector<DmEntity*> HiddenSet::hiddenEntities() const
 {
     std::vector<DmEntity*> found;
     EntityTable* table = m_document.activeSpace();
-    for (const DmId& id : m_ids)
+    for (DmObjectId id : m_ids)
     {
         DmEntity* e = table->find(id);
         if (e && !e->isErased())
@@ -84,6 +84,6 @@ bool HiddenSet::isHidden(const DmEntity& entity) const
     {
         return false;
     }
-    const DmId id = entity.getId();
+    const DmObjectId id = entity.getId();
     return m_ids.find(id) != m_ids.end() && m_document.activeSpace()->find(id) == &entity;
 }

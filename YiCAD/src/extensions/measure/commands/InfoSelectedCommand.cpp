@@ -73,7 +73,7 @@ private:
         info.append(QString::fromStdString(DmEntityHelper::getEntityNameByType(e->getEntityType())));
         info.append("\n");
         info.append(tr("ID: "));
-        info.append(QString::fromStdString(e->getId().asString()));
+        info.append(QString::fromStdString(e->getId().handle().toHexString()));
         info.append("\n");
         info.append(tr("Layer: "));
         DmLayer* layer = e->getLayer(false);
