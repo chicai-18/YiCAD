@@ -22,7 +22,8 @@
 /// 撤销系统在提交、撤销、重做、回滚时补登命令直接改动的对象。文档在这些时刻与读盘结束时把累积的登记
 /// 打包成 DmChangeSet，经 DmDocumentListener::entitiesChanged() 交给监听者（图形系统据此只更新变化的部分）。
 ///
-/// 实体不区分增、删、改：接收方按实体当前是否已删除（isErased）判断是去掉还是重建。
+/// 实体变更通过 DmEntityChange::flags 记录新增、修改、软删与恢复（位掩码，同批可叠加）；
+/// 接收方也可继续按实体当前是否已删除（isErased）判断最终状态。
 /// 释放了的实体另列，接收方只拿它的地址当键，不能解引用；同一地址之后又分配给新实体时，
 /// 新实体同时出现在 entities 里，接收方先处理释放的，再处理改动的。
 
@@ -38,11 +39,59 @@ class DmBlock;
 class DmEntity;
 class DmObject;
 
+/// @brief 实体在本次变更集内经历的操作位掩码（允许同批次叠加，如 Added | Modified）
+enum class DmEntityChangeFlag : std::uint8_t
+{
+    None     = 0,
+    Added    = 1 << 0,  ///< 新加入实体表（含 add_direct 与 add）
+    Modified = 1 << 1,  ///< 属性或几何发生修改
+    Erased   = 1 << 2,  ///< 被标记为已删除（软删）
+    UnErased = 1 << 3,  ///< 经撤销从已删除恢复为可见
+};
+
+/// @brief 合并两个实体变更标志位
+/// @param a 左操作数
+/// @param b 右操作数
+/// @return 按位或后的标志组合
+inline DmEntityChangeFlag operator|(DmEntityChangeFlag a, DmEntityChangeFlag b) noexcept
+{
+    return static_cast<DmEntityChangeFlag>(static_cast<std::uint8_t>(a) | static_cast<std::uint8_t>(b));
+}
+
+/// @brief 计算两个实体变更标志位的交集
+/// @param a 左操作数
+/// @param b 右操作数
+/// @return 按位与后的标志组合
+inline DmEntityChangeFlag operator&(DmEntityChangeFlag a, DmEntityChangeFlag b) noexcept
+{
+    return static_cast<DmEntityChangeFlag>(static_cast<std::uint8_t>(a) & static_cast<std::uint8_t>(b));
+}
+
+/// @brief 原地按位或合并实体变更标志位
+/// @param a 目标标志位
+/// @param b 要并入的标志位
+/// @return 更新后的目标标志位引用
+inline DmEntityChangeFlag& operator|=(DmEntityChangeFlag& a, DmEntityChangeFlag b) noexcept
+{
+    a = a | b;
+    return a;
+}
+
+/// @brief 判断标志掩码中是否包含指定标志位
+/// @param flags 标志掩码
+/// @param bit 要检测的标志位
+/// @return 包含时返回 true
+inline bool hasFlag(DmEntityChangeFlag flags, DmEntityChangeFlag bit) noexcept
+{
+    return (flags & bit) != DmEntityChangeFlag::None;
+}
+
 /// @brief 改动过的实体与它所在的实体表
 struct DmEntityChange
 {
-    DmEntity* entity = nullptr;         ///< 实体，在变更集交出时仍然存在
-    const DmBlock* ownerBlock = nullptr; ///< 所在的块定义；为空表示模型空间（文档的实体表）
+    DmEntity* entity = nullptr;                              ///< 实体，在变更集交出时仍然存在
+    const DmBlock* ownerBlock = nullptr;                     ///< 所在的块定义；为空表示模型空间（文档的实体表）
+    DmEntityChangeFlag flags = DmEntityChangeFlag::Modified; ///< 本批次内实体经历的操作位掩码
 };
 
 /// @brief 一批变更
@@ -90,7 +139,9 @@ public:
     /// @brief 实体增、删、改：记下它与所在的实体表，递增它的修订号
     /// @param entity 实体
     /// @param ownerBlock 所在的块定义；为空表示模型空间。非空时块定义同时记为改过
-    void touchEntity(DmEntity* entity, const DmBlock* ownerBlock);
+    /// @param flags 本次操作对应的变更标志位；同一实体同批多次登记时按位或合并
+    void touchEntity(DmEntity* entity, const DmBlock* ownerBlock,
+                     DmEntityChangeFlag flags = DmEntityChangeFlag::Modified);
 
     /// @brief 实体即将释放
     void destroyEntity(const DmEntity* entity, const DmBlock* ownerBlock);

@@ -812,45 +812,6 @@ DmVector DmEntity::getNearestRef(const DmVector& coord, double* dist) const
     return s.getClosest(coord, dist);
 }
 
-void DmEntity::setObserver(DmObserver* ob)
-{
-    if (ob->getObserverType() == DM::ArrayRectObserver)
-    {
-        for (auto observer : m_observerList)
-        {
-            if ((*observer).getObserverType() == DM::ArrayRectObserver)
-            {
-                m_observerList.remove(observer);
-                break;
-            }
-        }
-    }
-    m_observerList.emplace_back(ob);
-}
-
-void DmEntity::setObserver(std::list<DmObserver*> ob)
-{
-    m_observerList.insert(m_observerList.end(), ob.begin(), ob.end());
-}
-
-std::list<DmObserver*> DmEntity::getObserver() const
-{
-    return m_observerList;
-}
-
-void DmEntity::clearObserver()
-{
-    m_observerList.clear();
-}
-
-void DmEntity::notify()
-{
-    for (auto ob : m_observerList)
-    {
-        (*ob).respond(this);
-    }
-}
-
 void DmEntity::saveStream(OutputStream& wrt) const
 {
     DmObject::saveStream(wrt);

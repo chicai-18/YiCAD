@@ -372,3 +372,153 @@ TEST_F(ChangeSetFixture, 事务修改当前画笔登记activePenChanged并通知
     EXPECT_GT(recorder.historyChangedCount, 0);
     EXPECT_EQ(doc.getActivePen().getColor().red(), 255);
 }
+
+TEST_F(ChangeSetFixture, 实体变更标志位运算与辅助函数)
+{
+    DmEntityChangeFlag flags = DmEntityChangeFlag::None;
+    EXPECT_FALSE(hasFlag(flags, DmEntityChangeFlag::Added));
+    EXPECT_FALSE(hasFlag(flags, DmEntityChangeFlag::Modified));
+
+    flags = DmEntityChangeFlag::Added | DmEntityChangeFlag::Modified;
+    EXPECT_TRUE(hasFlag(flags, DmEntityChangeFlag::Added));
+    EXPECT_TRUE(hasFlag(flags, DmEntityChangeFlag::Modified));
+    EXPECT_FALSE(hasFlag(flags, DmEntityChangeFlag::Erased));
+    EXPECT_EQ(flags & DmEntityChangeFlag::Added, DmEntityChangeFlag::Added);
+    EXPECT_EQ(flags & DmEntityChangeFlag::Erased, DmEntityChangeFlag::None);
+
+    flags |= DmEntityChangeFlag::Erased;
+    EXPECT_TRUE(hasFlag(flags, DmEntityChangeFlag::Erased));
+    EXPECT_TRUE(hasFlag(flags, DmEntityChangeFlag::Added));
+}
+
+TEST_F(ChangeSetFixture, 添加修改删除恢复携带正确的变更标志位)
+{
+    // add_direct -> Added
+    DmLine* directLine = makeLine(0.0);
+    ASSERT_TRUE(doc.activeSpace()->add_direct(directLine));
+    doc.flushChanges();
+    ASSERT_EQ(recorder.changes.size(), 1u);
+    ASSERT_EQ(recorder.changes[0].entities.size(), 1u);
+    EXPECT_EQ(recorder.changes[0].entities[0].flags, DmEntityChangeFlag::Added);
+
+    // notifyEntityModified -> Modified
+    recorder.changes.clear();
+    doc.activeSpace()->notifyEntityModified(directLine);
+    doc.flushChanges();
+    ASSERT_EQ(recorder.changes.size(), 1u);
+    ASSERT_EQ(recorder.changes[0].entities.size(), 1u);
+    EXPECT_EQ(recorder.changes[0].entities[0].flags, DmEntityChangeFlag::Modified);
+
+    // 事务 add -> Added；undo -> Erased；redo -> UnErased
+    recorder.changes.clear();
+    DmLine* txLine = makeLine(2.0);
+    {
+        Transaction t("Add", &doc);
+        t.start();
+        doc.activeSpace()->add(txLine);
+        t.commit();
+    }
+    ASSERT_EQ(recorder.changes.size(), 1u);
+    ASSERT_EQ(recorder.changes[0].entities.size(), 1u);
+    EXPECT_EQ(recorder.changes[0].entities[0].entity, txLine);
+    EXPECT_EQ(recorder.changes[0].entities[0].flags, DmEntityChangeFlag::Added);
+
+    recorder.changes.clear();
+    doc.undo();
+    ASSERT_EQ(recorder.changes.size(), 1u);
+    ASSERT_EQ(recorder.changes[0].entities.size(), 1u);
+    EXPECT_EQ(recorder.changes[0].entities[0].entity, txLine);
+    EXPECT_EQ(recorder.changes[0].entities[0].flags, DmEntityChangeFlag::Erased);
+
+    recorder.changes.clear();
+    doc.redo();
+    ASSERT_EQ(recorder.changes.size(), 1u);
+    ASSERT_EQ(recorder.changes[0].entities.size(), 1u);
+    EXPECT_EQ(recorder.changes[0].entities[0].entity, txLine);
+    EXPECT_EQ(recorder.changes[0].entities[0].flags, DmEntityChangeFlag::UnErased);
+
+    // 事务 startModify -> Modified；undo -> Modified；redo -> Modified
+    recorder.changes.clear();
+    {
+        Transaction t("Move", &doc);
+        t.start();
+        doc.activeSpace()->startModify(txLine);
+        txLine->move(DmVector(1.0, 0.0));
+        t.commit();
+    }
+    ASSERT_EQ(recorder.changes.size(), 1u);
+    ASSERT_EQ(recorder.changes[0].entities.size(), 1u);
+    EXPECT_EQ(recorder.changes[0].entities[0].flags, DmEntityChangeFlag::Modified);
+
+    recorder.changes.clear();
+    doc.undo();
+    ASSERT_EQ(recorder.changes.size(), 1u);
+    EXPECT_EQ(recorder.changes[0].entities[0].flags, DmEntityChangeFlag::Modified);
+
+    recorder.changes.clear();
+    doc.redo();
+    ASSERT_EQ(recorder.changes.size(), 1u);
+    EXPECT_EQ(recorder.changes[0].entities[0].flags, DmEntityChangeFlag::Modified);
+
+    // 事务 remove -> Erased；undo -> UnErased；redo -> Erased
+    recorder.changes.clear();
+    {
+        Transaction t("Delete", &doc);
+        t.start();
+        doc.activeSpace()->remove(txLine);
+        t.commit();
+    }
+    ASSERT_EQ(recorder.changes.size(), 1u);
+    ASSERT_EQ(recorder.changes[0].entities.size(), 1u);
+    EXPECT_EQ(recorder.changes[0].entities[0].flags, DmEntityChangeFlag::Erased);
+
+    recorder.changes.clear();
+    doc.undo();
+    ASSERT_EQ(recorder.changes.size(), 1u);
+    EXPECT_EQ(recorder.changes[0].entities[0].flags, DmEntityChangeFlag::UnErased);
+
+    recorder.changes.clear();
+    doc.redo();
+    ASSERT_EQ(recorder.changes.size(), 1u);
+    EXPECT_EQ(recorder.changes[0].entities[0].flags, DmEntityChangeFlag::Erased);
+}
+
+TEST_F(ChangeSetFixture, 同批次重复登记实体时变更标志按位或合并)
+{
+    // 1. add_direct + notifyEntityModified -> Added | Modified
+    DmLine* addedAndModified = makeLine(0.0);
+    ASSERT_TRUE(doc.activeSpace()->add_direct(addedAndModified));
+    doc.activeSpace()->notifyEntityModified(addedAndModified);
+    doc.flushChanges();
+    ASSERT_EQ(recorder.changes.size(), 1u);
+    ASSERT_EQ(recorder.changes[0].entities.size(), 1u);
+    EXPECT_EQ(recorder.changes[0].entities[0].flags,
+              DmEntityChangeFlag::Added | DmEntityChangeFlag::Modified);
+
+    // 2. 已有实体同事务 startModify + remove -> Modified | Erased
+    recorder.changes.clear();
+    {
+        Transaction t("ModifyAndRemove", &doc);
+        t.start();
+        doc.activeSpace()->startModify(addedAndModified);
+        addedAndModified->move(DmVector(0.0, 3.0));
+        doc.activeSpace()->remove(addedAndModified);
+        t.commit();
+    }
+    ASSERT_EQ(recorder.changes.size(), 1u);
+    ASSERT_EQ(recorder.changes[0].entities.size(), 1u);
+    EXPECT_EQ(recorder.changes[0].entities[0].flags,
+              DmEntityChangeFlag::Modified | DmEntityChangeFlag::Erased);
+
+    // 3. add_direct + 软删 + 恢复 -> Added | Erased | UnErased
+    recorder.changes.clear();
+    DmLine* toggled = makeLine(5.0);
+    ASSERT_TRUE(doc.activeSpace()->add_direct(toggled));
+    doc.activeSpace()->setObjectErased(toggled, true);
+    doc.activeSpace()->setObjectErased(toggled, false);
+    doc.flushChanges();
+    ASSERT_EQ(recorder.changes.size(), 1u);
+    ASSERT_EQ(recorder.changes[0].entities.size(), 1u);
+    EXPECT_EQ(recorder.changes[0].entities[0].flags,
+              DmEntityChangeFlag::Added | DmEntityChangeFlag::Erased | DmEntityChangeFlag::UnErased);
+}

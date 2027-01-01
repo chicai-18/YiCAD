@@ -43,7 +43,7 @@ void DmChangeTracker::setEnabled(bool enabled)
     }
 }
 
-void DmChangeTracker::touchEntity(DmEntity* entity, const DmBlock* ownerBlock)
+void DmChangeTracker::touchEntity(DmEntity* entity, const DmBlock* ownerBlock, DmEntityChangeFlag flags)
 {
     if (!entity)
     {
@@ -54,9 +54,16 @@ void DmChangeTracker::touchEntity(DmEntity* entity, const DmBlock* ownerBlock)
     {
         return;
     }
-    if (m_touchedEntities.emplace(entity, m_pending.entities.size()).second)
+    auto [it, inserted] = m_touchedEntities.emplace(entity, m_pending.entities.size());
+    if (inserted)
     {
-        m_pending.entities.push_back({entity, ownerBlock});
+        m_pending.entities.push_back({entity, ownerBlock, flags});
+    }
+    else
+    {
+        DmEntityChange& existing = m_pending.entities[it->second];
+        existing.ownerBlock = ownerBlock;
+        existing.flags |= flags;
     }
     if (ownerBlock)
     {

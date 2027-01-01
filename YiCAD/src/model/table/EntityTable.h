@@ -23,6 +23,7 @@
 
 #include <list>
 #include <vector>
+#include "DmChangeSet.h"
 #include "DmId.h"
 #include "DmConstructionLine.h"
 #include "Information.h"
@@ -97,7 +98,9 @@ public:
     const DmBlock* ownerBlock() const override { return m_ownerBlock; }
 
     /// @brief 向文档的变更跟踪器登记实体增、删、改（RENDER_PLAN.md 第 4.3.6 节）；没有文档时什么也不做
-    void touch(DmEntity* e);
+    /// @param e 发生变更的实体
+    /// @param flags 本次操作对应的变更标志位
+    void touch(DmEntity* e, DmEntityChangeFlag flags = DmEntityChangeFlag::Modified);
 private:
     /// @brief 获得第一个未被删除的索引，没有则返回 -1
     int getFirstValidIndex() const;

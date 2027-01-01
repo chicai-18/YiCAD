@@ -167,7 +167,7 @@ bool EntityTable::add_direct(DmEntity *e)
         m_searchTree.insert(e);
         ++m_liveCount;
     }
-    touch(e);
+    touch(e, DmEntityChangeFlag::Added);
     return true;
 }
 
@@ -398,7 +398,7 @@ void EntityTable::setObjectErased(DmObject* obj, bool erased)
         m_searchTree.insert(e);
         ++m_liveCount;
     }
-    touch(e);
+    touch(e, erased ? DmEntityChangeFlag::Erased : DmEntityChangeFlag::UnErased);
 }
 
 void EntityTable::onObjectModified(DmObject* obj)
@@ -494,11 +494,11 @@ void EntityTable::notifyEntityModified(DmEntity* e)
     touch(e);
 }
 
-void EntityTable::touch(DmEntity* e)
+void EntityTable::touch(DmEntity* e, DmEntityChangeFlag flags)
 {
     if (m_pDoc)
     {
-        m_pDoc->changeTracker().touchEntity(e, m_ownerBlock);
+        m_pDoc->changeTracker().touchEntity(e, m_ownerBlock, flags);
     }
 }
 

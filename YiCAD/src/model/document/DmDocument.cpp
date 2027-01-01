@@ -328,9 +328,13 @@ void DmDocument::removeListener(DmDocumentListener* listener)
 void DmDocument::notifyDocumentModified()
 {
     flushChanges();
-    for (DmDocumentListener* listener : m_listeners)
+    const auto listeners = m_listeners;
+    for (DmDocumentListener* listener : listeners)
     {
-        listener->documentModified();
+        if (std::find(m_listeners.begin(), m_listeners.end(), listener) != m_listeners.end())
+        {
+            listener->documentModified();
+        }
     }
 }
 
@@ -341,9 +345,13 @@ void DmDocument::flushChanges()
         return;
     }
     const DmChangeSet changes = m_changeTracker.takeChanges();
-    for (DmDocumentListener* listener : m_listeners)
+    const auto listeners = m_listeners;
+    for (DmDocumentListener* listener : listeners)
     {
-        listener->entitiesChanged(changes);
+        if (std::find(m_listeners.begin(), m_listeners.end(), listener) != m_listeners.end())
+        {
+            listener->entitiesChanged(changes);
+        }
     }
 }
 
@@ -354,9 +362,13 @@ void DmDocument::requestFullRebuild()
 
 void DmDocument::requestRedraw()
 {
-    for (DmDocumentListener* listener : m_listeners)
+    const auto listeners = m_listeners;
+    for (DmDocumentListener* listener : listeners)
     {
-        listener->redrawRequested();
+        if (std::find(m_listeners.begin(), m_listeners.end(), listener) != m_listeners.end())
+        {
+            listener->redrawRequested();
+        }
     }
 }
 
@@ -365,7 +377,10 @@ void DmDocument::notifyHistoryChanged()
     const auto listeners = m_listeners;
     for (DmDocumentListener* listener : listeners)
     {
-        listener->historyChanged();
+        if (std::find(m_listeners.begin(), m_listeners.end(), listener) != m_listeners.end())
+        {
+            listener->historyChanged();
+        }
     }
 }
 
@@ -375,7 +390,10 @@ void DmDocument::notifyActiveSpaceChanged()
     const auto listeners = m_listeners;
     for (DmDocumentListener* listener : listeners)
     {
-        listener->activeSpaceChanged(currentBlock);
+        if (std::find(m_listeners.begin(), m_listeners.end(), listener) != m_listeners.end())
+        {
+            listener->activeSpaceChanged(currentBlock);
+        }
     }
 }
 

@@ -218,19 +218,11 @@ void DmBlockReference::update()
 
     // 把属性留下，其余踢掉
     std::list<DmEntity*> otherEnts;
-    std::list<DmObserver*> ob;
-    bool obModify = false;
     for (auto e : m_subEntities)
     {
         if (e->getEntityType() != DM::EntityAttribute)
         {
             otherEnts.emplace_back(e);
-        }
-        if (e->getObserver().size() > 0)
-        {
-            obModify = true;
-            ob = e->getObserver();
-            e->clearObserver();
         }
     }
     for (auto e : otherEnts)
@@ -293,7 +285,6 @@ void DmBlockReference::update()
                 else
                 {
                     ne = e->clone();
-                    ne->clearObserver();
                 }
                 ne->setUpdateEnabled(false);
                 DmLayer* l = ne->getLayer(); // 特殊字体字符块可能没有图层
@@ -354,14 +345,6 @@ void DmBlockReference::update()
         }
     }
     calculateBorders();
-
-    if (obModify)
-    {
-        for (auto e : m_subEntities)
-        {
-            (*e).setObserver(ob);
-        }
-    }
 }
 
 QString DmBlockReference::getName() const

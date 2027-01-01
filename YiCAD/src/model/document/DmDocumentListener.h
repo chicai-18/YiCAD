@@ -32,7 +32,7 @@ struct DmChangeSet;
 /// @brief 文档监听者
 ///
 /// 文档不拥有监听者；监听者析构前必须调 DmDocument::removeListener() 注销。
-/// 通知期间不得增删同一文档的监听者。
+/// 回调期间注销监听者安全，被注销者不会再收到后续回调；回调期间新注册的监听者从下一次通知生效。
 class DmDocumentListener
 {
 public:

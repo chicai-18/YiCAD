@@ -443,12 +443,6 @@ namespace DM
         None,                   //无
         UserArrow,              //用户箭头...
     };
-
-    enum ObserverType
-    {
-        ArrayRectObserver,
-        ArrayPolarObserver
-    };
 };
 
 #endif

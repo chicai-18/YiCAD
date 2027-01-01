@@ -32,13 +32,13 @@
 #include "DmObject.h"
 #include "DmPen.h"
 #include "DmVector.h"
-#include "DmObserver.h"
 #include "DmId.h"
 #include "IGiDrawable.h"
 
 class DmArc;
 class DmBlock;
 class DmCircle;
+class DmEntity;
 class DmEntityContainer;
 class DmDocument;
 class DmDocumentTransfer;
@@ -273,12 +273,6 @@ public:
     /// @brief 获取该实体的子实体
     virtual std::list<DmEntity*> getSubEntities() const = 0;
 
-    void setObserver(DmObserver* ob);
-    void setObserver(std::list<DmObserver*>);
-    std::list<DmObserver*> getObserver() const;
-    void clearObserver();
-    void notify();
-
     // persistent helper
     virtual void saveStream(OutputStream& wrt) const override;
     virtual void restoreStream(InputStream& rdr, const std::vector<PAIR>& revs) override;
@@ -321,7 +315,6 @@ protected:
 private:
     double                          m_lineTypeScale = 1.0;          ///< 实体线型比例
     std::map<QString, QString>      m_varList;                      ///< 实体扩展属性集合(类似于AutoCAD的XData)
-    std::list<DmObserver*>          m_observerList;                 ///< 观察者列表
 };
 
 #endif

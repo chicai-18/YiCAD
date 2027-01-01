@@ -256,3 +256,160 @@ TEST(DocumentViewListenerTest, 画布析构时从文档注销)
 
     doc.removeListener(&listener);
 }
+
+TEST(DocumentListenerReentrancyTest, 回调内注销自身不崩溃且其他监听者仍收到通知)
+{
+    struct UnsubscribingListener : DmDocumentListener
+    {
+        DmDocument* doc = nullptr;
+        enum class EventKind
+        {
+            EntitiesChanged,
+            DocumentModified,
+            RedrawRequested,
+            HistoryChanged,
+            ActiveSpaceChanged,
+        };
+        EventKind target = EventKind::DocumentModified;
+        int callCount = 0;
+
+        void maybeUnsubscribe(EventKind kind)
+        {
+            if (doc && kind == target)
+            {
+                ++callCount;
+                doc->removeListener(this);
+            }
+        }
+
+        void entitiesChanged(const DmChangeSet&) override { maybeUnsubscribe(EventKind::EntitiesChanged); }
+        void documentModified() override { maybeUnsubscribe(EventKind::DocumentModified); }
+        void redrawRequested() override { maybeUnsubscribe(EventKind::RedrawRequested); }
+        void historyChanged() override { maybeUnsubscribe(EventKind::HistoryChanged); }
+        void activeSpaceChanged(DmBlock*) override { maybeUnsubscribe(EventKind::ActiveSpaceChanged); }
+    };
+
+    DmDocument doc;
+    RecordingListener survivor;
+    doc.addListener(&survivor);
+
+    // 1. documentModified
+    {
+        UnsubscribingListener self;
+        self.doc = &doc;
+        self.target = UnsubscribingListener::EventKind::DocumentModified;
+        doc.addListener(&self);
+        doc.notifyDocumentModified();
+        EXPECT_EQ(self.callCount, 1);
+        EXPECT_EQ(survivor.modifiedCount, 1);
+        doc.notifyDocumentModified();
+        EXPECT_EQ(self.callCount, 1);
+        EXPECT_EQ(survivor.modifiedCount, 2);
+    }
+
+    // 2. entitiesChanged
+    {
+        UnsubscribingListener self;
+        self.doc = &doc;
+        self.target = UnsubscribingListener::EventKind::EntitiesChanged;
+        doc.addListener(&self);
+        auto* line = new DmLine(DmVector(0.0, 0.0), DmVector(1.0, 0.0));
+        line->setDocument(&doc);
+        line->setLayer(QStringLiteral("0"));
+        ASSERT_TRUE(doc.activeSpace()->add_direct(line));
+        doc.flushChanges();
+        EXPECT_EQ(self.callCount, 1);
+        doc.activeSpace()->notifyEntityModified(line);
+        doc.flushChanges();
+        EXPECT_EQ(self.callCount, 1);
+    }
+
+    // 3. redrawRequested
+    {
+        UnsubscribingListener self;
+        self.doc = &doc;
+        self.target = UnsubscribingListener::EventKind::RedrawRequested;
+        doc.addListener(&self);
+        const int before = survivor.redrawCount;
+        doc.requestRedraw();
+        EXPECT_EQ(self.callCount, 1);
+        EXPECT_EQ(survivor.redrawCount, before + 1);
+        doc.requestRedraw();
+        EXPECT_EQ(self.callCount, 1);
+        EXPECT_EQ(survivor.redrawCount, before + 2);
+    }
+
+    // 4. historyChanged 与 activeSpaceChanged
+    {
+        DmBlockData data;
+        data.name = QStringLiteral("ReentBlock");
+        auto* block = new DmBlock(&doc, data);
+        doc.getBlockTable()->add_direct(block);
+
+        UnsubscribingListener selfHistory;
+        selfHistory.doc = &doc;
+        selfHistory.target = UnsubscribingListener::EventKind::HistoryChanged;
+        doc.addListener(&selfHistory);
+        ASSERT_TRUE(doc.beginBlockEdit(block));
+        EXPECT_EQ(selfHistory.callCount, 1);
+        doc.removeListener(&selfHistory);
+
+        UnsubscribingListener selfSpace;
+        selfSpace.doc = &doc;
+        selfSpace.target = UnsubscribingListener::EventKind::ActiveSpaceChanged;
+        doc.addListener(&selfSpace);
+        ASSERT_TRUE(doc.discardBlockEdit());
+        EXPECT_EQ(selfSpace.callCount, 1);
+        EXPECT_EQ(survivor.activeBlocks.back(), nullptr);
+        doc.removeListener(&selfSpace);
+    }
+
+    doc.removeListener(&survivor);
+}
+
+TEST(DocumentListenerReentrancyTest, 监听者A回调内注销尚未通知的监听者B则B不会被调用)
+{
+    struct CancellingListener : DmDocumentListener
+    {
+        DmDocument* doc = nullptr;
+        DmDocumentListener* target = nullptr;
+        int callCount = 0;
+
+        void documentModified() override
+        {
+            ++callCount;
+            if (doc && target)
+            {
+                doc->removeListener(target);
+            }
+        }
+        void redrawRequested() override
+        {
+            ++callCount;
+            if (doc && target)
+            {
+                doc->removeListener(target);
+            }
+        }
+    };
+
+    DmDocument doc;
+    CancellingListener listenerA;
+    RecordingListener listenerB;
+    listenerA.doc = &doc;
+    listenerA.target = &listenerB;
+
+    doc.addListener(&listenerA);
+    doc.addListener(&listenerB);
+
+    doc.notifyDocumentModified();
+    EXPECT_EQ(listenerA.callCount, 1);
+    EXPECT_EQ(listenerB.modifiedCount, 0);
+
+    doc.addListener(&listenerB);
+    doc.requestRedraw();
+    EXPECT_EQ(listenerA.callCount, 2);
+    EXPECT_EQ(listenerB.redrawCount, 0);
+
+    doc.removeListener(&listenerA);
+}
