@@ -32,7 +32,6 @@
 #include <QVariant>
 
 #include "DmVector.h"
-#include "IMTextEditHost.h"
 #include "MTextEditCmdManager.h"
 
 class DmChar;
@@ -50,7 +49,7 @@ class QString;
 class QTimer;
 
 /// @brief 脱离 QWidget 的多行文字就地编辑核心，经 IDocumentView 叠层图元绘制底板、边框、选区与光标
-class MTextEditor : public QObject, public IMTextEditHost
+class MTextEditor : public QObject
 {
     Q_OBJECT
 
@@ -102,7 +101,7 @@ public:
     DmVector getLeftTop() const;
 
     /// @brief 编辑框右下角世界坐标
-    DmVector getRightBottom() const override;
+    DmVector getRightBottom() const;
 
     /// @brief 当前光标基准位置（字符下部中心，世界坐标）
     DmVector getCursorPos() const;
@@ -143,14 +142,22 @@ public:
     /// @brief 翻转一次光标闪烁显示相位并仅刷新叠层（供定时器与单元测试复用）
     void toggleCursorBlink();
 
-    // ---- IMTextEditHost ----
+    /// @brief 读取当前选区的 4 个字符缝隙端点
     void getSelectionBounds(DmChar*& beginPre, DmChar*& beginPost,
-                            DmChar*& endPre, DmChar*& endPost) const override;
+                            DmChar*& endPre, DmChar*& endPost) const;
+
+    /// @brief 写入当前选区的 4 个字符缝隙端点
     void setSelectionBounds(DmChar* beginPre, DmChar* beginPost,
-                            DmChar* endPre, DmChar* endPost) override;
-    DmChar* createChar(QString& charStr, const DmChar* preChar, const DmChar* postChar) override;
-    void setRightBottom(const DmVector& rightBottom) override;
-    void onBoundsChanged() override;
+                            DmChar* endPre, DmChar* endPost);
+
+    /// @brief 按前后字符格式创建新字符（例如换行符）
+    DmChar* createChar(QString& charStr, const DmChar* preChar, const DmChar* postChar);
+
+    /// @brief 设置编辑框右下角世界坐标
+    void setRightBottom(const DmVector& rightBottom);
+
+    /// @brief 通知编辑器编辑框边界已变化，需要刷新叠层
+    void onBoundsChanged();
 
 public slots:
     /// @brief 视图缩放或平移后仅刷新叠层（不触发 preview 重建）

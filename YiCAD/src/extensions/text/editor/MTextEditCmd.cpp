@@ -23,7 +23,7 @@
 #include "DmMTextParagraph.h"
 #include "DmMTextLine.h"
 #include "DmChar.h"
-#include "IMTextEditHost.h"
+#include "MTextEditor.h"
 #include "DmMTextContentCmd.h"
 #include "DmFontList.h"
 
@@ -499,27 +499,27 @@ void MTextEdit_RemoveNewLineCharCmd::clear()
 }
 
 /// @brief 构造清空选中区域命令
-MTextEdit_SetSelectBeginEndToNull_Cmd::MTextEdit_SetSelectBeginEndToNull_Cmd(DmMText *mtext, IMTextEditHost* host)
+MTextEdit_SetSelectBeginEndToNull_Cmd::MTextEdit_SetSelectBeginEndToNull_Cmd(DmMText *mtext, MTextEditor* editor)
     : m_pMText(mtext)
-    , m_host(host)
+    , m_editor(editor)
 {
-    m_host->getSelectionBounds(m_originSelectBeginPreChar, m_originSelectBeginPostChar,
-                               m_originSelectEndPreChar, m_originSelectEndPostChar);
+    m_editor->getSelectionBounds(m_originSelectBeginPreChar, m_originSelectBeginPostChar,
+                                 m_originSelectEndPreChar, m_originSelectEndPostChar);
 }
 
 /// @brief 执行清空选中区域
 void MTextEdit_SetSelectBeginEndToNull_Cmd::execute()
 {
     //重置选择的实体
-    m_host->setSelectionBounds(nullptr, nullptr, nullptr, nullptr);
+    m_editor->setSelectionBounds(nullptr, nullptr, nullptr, nullptr);
     ICmd::execute();
 }
 
 /// @brief 撤销清空选中区域
 void MTextEdit_SetSelectBeginEndToNull_Cmd::undo()
 {
-    m_host->setSelectionBounds(m_originSelectBeginPreChar, m_originSelectBeginPostChar,
-                               m_originSelectEndPreChar, m_originSelectEndPostChar);
+    m_editor->setSelectionBounds(m_originSelectBeginPreChar, m_originSelectBeginPostChar,
+                                 m_originSelectEndPreChar, m_originSelectEndPostChar);
     ICmd::undo();
 }
 
@@ -527,7 +527,7 @@ void MTextEdit_SetSelectBeginEndToNull_Cmd::undo()
 void MTextEdit_SetSelectBeginEndToNull_Cmd::redo()
 {
     //重置选择的实体
-    m_host->setSelectionBounds(nullptr, nullptr, nullptr, nullptr);
+    m_editor->setSelectionBounds(nullptr, nullptr, nullptr, nullptr);
     ICmd::redo();
 }
 
@@ -566,7 +566,7 @@ void MTextEdit_SetParaAlignmentCmd::clear()
 void MTextEdit_InsertLineFeedCmd::execute()
 {
     QString newLineStr("\n");
-    DmChar* newLineChar = m_host->createChar(newLineStr, m_preChar, m_postChar);
+    DmChar* newLineChar = m_editor->createChar(newLineStr, m_preChar, m_postChar);
 
     DmMTextParagraph* newPara = nullptr;
     DmMTextParagraph* lastPara = nullptr;
@@ -942,8 +942,8 @@ MTextEdit_ContentPasteCmd::generateEntitiesByOneCmd(const MTextContentCmd *cmd, 
             break;
         case MTextContentCmd::CmdType::AddParagraph:
         {
-            //参考：MTextEditWidget::keyPressEvent_Enter()
-            MTextEdit_InsertLineFeedCmd* insertCmd = new MTextEdit_InsertLineFeedCmd(m_pMText, preChar, postChar, m_host);
+            //参考：MTextEditor::keyPressEvent_Enter()
+            MTextEdit_InsertLineFeedCmd* insertCmd = new MTextEdit_InsertLineFeedCmd(m_pMText, preChar, postChar, m_editor);
             insertCmd->execute();
             m_cmds.emplace_back(insertCmd);
             DmMTextParagraph* afterPara = insertCmd->getAfterPara();
@@ -1065,17 +1065,17 @@ void MTextEdit_ContentPasteCmd::insertStringEntities(DmMTextParagraph* para, con
     }
 }
 
-/// @brief 构造调整大小命令（自动读取宿主原始右下角世界坐标）
-MTextEdit_ResizeCmd::MTextEdit_ResizeCmd(IMTextEditHost* host, const DmVector& newRightBottom)
-    : m_host(host)
-    , m_originRightBottom(host ? host->getRightBottom() : DmVector(false))
+/// @brief 构造调整大小命令（自动读取编辑器原始右下角世界坐标）
+MTextEdit_ResizeCmd::MTextEdit_ResizeCmd(MTextEditor* editor, const DmVector& newRightBottom)
+    : m_editor(editor)
+    , m_originRightBottom(editor ? editor->getRightBottom() : DmVector(false))
     , m_newRightBottom(newRightBottom)
 {
 }
 
 /// @brief 构造调整大小命令（显式指定起止右下角世界坐标）
-MTextEdit_ResizeCmd::MTextEdit_ResizeCmd(IMTextEditHost* host, const DmVector& originRightBottom, const DmVector& newRightBottom)
-    : m_host(host)
+MTextEdit_ResizeCmd::MTextEdit_ResizeCmd(MTextEditor* editor, const DmVector& originRightBottom, const DmVector& newRightBottom)
+    : m_editor(editor)
     , m_originRightBottom(originRightBottom)
     , m_newRightBottom(newRightBottom)
 {
@@ -1084,16 +1084,16 @@ MTextEdit_ResizeCmd::MTextEdit_ResizeCmd(IMTextEditHost* host, const DmVector& o
 /// @brief 执行调整大小
 void MTextEdit_ResizeCmd::execute()
 {
-    m_host->setRightBottom(m_newRightBottom);
-    m_host->onBoundsChanged();
+    m_editor->setRightBottom(m_newRightBottom);
+    m_editor->onBoundsChanged();
     ICmd::execute();
 }
 
 /// @brief 撤销调整大小
 void MTextEdit_ResizeCmd::undo()
 {
-    m_host->setRightBottom(m_originRightBottom);
-    m_host->onBoundsChanged();
+    m_editor->setRightBottom(m_originRightBottom);
+    m_editor->onBoundsChanged();
     ICmd::undo();
 }
 

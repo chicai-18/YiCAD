@@ -16,7 +16,7 @@
  */
 
 /// @file MTextEditUndoBase.h
-/// @brief 多行文字编辑器私有撤销命令基础设施（从 model/history/ 迁出，仅服务 MTextEditWidget）
+/// @brief 多行文字编辑器私有撤销命令基础设施（从 model/history/ 迁出，仅服务 MTextEditor）
 
 #ifndef MTEXTEDITUNDOBASE_H
 #define MTEXTEDITUNDOBASE_H

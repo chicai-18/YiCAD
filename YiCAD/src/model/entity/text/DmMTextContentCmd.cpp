@@ -1037,7 +1037,7 @@ void MTextContentCmdMgr::generateEntitiesByOneCmd(const MTextContentCmd* cmd, bo
             break;
         case MTextContentCmd::CmdType::AddParagraph:
         {
-            // 参考：MTextEditWidget::keyPressEvent_Enter()
+            // 参考：MTextEditor::keyPressEvent_Enter()
             QString newLineStr("\n");
             DmChar* newLineChar = DmMText::createChar(newLineStr, style, color, height, widthFactor, slashAngle, fontName, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
             auto afterPara = m_pMText->newParagraph(preChar, postChar, newLineChar);

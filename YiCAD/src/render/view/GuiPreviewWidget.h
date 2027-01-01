@@ -16,7 +16,7 @@
  */
 
 /// @file GuiPreviewWidget.h
-/// @brief 预览控件：块面板、块对话框、样式对话框里的小画布，以及多行文字编辑器的基类
+/// @brief 预览控件：块面板、块对话框、样式对话框里的只读小画布
 ///
 /// 用图形系统的视图 GsView 画（RENDER_PLAN.md 第 4.8 步），两种内容：
 /// - 块定义（setBlock）：直接画文档图形模型里这个块的共享几何，与画布共用，不克隆实体、不重新编译；
@@ -90,9 +90,6 @@ public:
     void specifyModified();
 
 protected:
-    /// @brief 相机：控件中心的世界坐标与每个（逻辑）像素的世界长度；设了就不再自动适屏
-    void setCamera(const DmVector& center, double worldPerPixel);
-
     // ---- GuiCanvasHost ----
     void renderCanvas(RhiSurface& surface, double dpr) override;
     /// @brief 第一次显示时建后端表面
@@ -101,18 +98,15 @@ protected:
     void resizeEvent(QResizeEvent* e) override;
 
 private:
-    /// @brief 容器模式下容器换了（派生类直接改 container）时换模型
+    /// @brief 确保容器模式下 m_model 与 m_container 同步
     void syncContainerModel();
     /// @brief 内容的包围框
     bool contentBounds(DmVector& minCorner, DmVector& maxCorner) const;
     /// @brief 按当前尺寸与内容算适屏的相机
     void fitCamera();
 
-protected:
-    DmEntityContainer*  container = nullptr;                ///< 预览的实体容器（容器模式），归调用方
-    DmColor             background = DmColor(30, 30, 30, 255);///< 背景色
-
-private:
+    DmEntityContainer*                  m_container = nullptr;  ///< 预览的实体容器（容器模式），归调用方
+    DmColor                             m_background = DmColor(30, 30, 30, 255); ///< 背景色
     std::unique_ptr<GsView>             m_view;
     std::unique_ptr<GuiCanvasSurface>   m_canvas;           ///< 后端表面（第一次显示时建）
     std::shared_ptr<GsModel>            m_model;            ///< 文档的图形模型（块模式）或容器模型
@@ -123,7 +117,6 @@ private:
     bool                                m_hasBlockBounds = false;
     DmVector                            m_center = DmVector(0.0, 0.0);
     double                              m_worldPerPixel = 1.0;
-    bool                                m_fit = true;       ///< 自动适屏
 };
 
 #endif

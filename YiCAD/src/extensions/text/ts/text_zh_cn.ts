@@ -82,19 +82,6 @@
     </message>
 </context>
 <context>
-    <name>MTextEditWidget</name>
-    <message>
-        <location filename="../editor/MTextEditWidget.cpp" line="1470"/>
-        <source>Tips</source>
-        <translation>提示</translation>
-    </message>
-    <message>
-        <location filename="../editor/MTextEditWidget.cpp" line="1470"/>
-        <source>Save the changes?</source>
-        <translation>是否保存改变？</translation>
-    </message>
-</context>
-<context>
     <name>ModifyMTextCommand</name>
     <message>
         <location filename="../commands/ModifyMTextCommand.cpp" line="150"/>

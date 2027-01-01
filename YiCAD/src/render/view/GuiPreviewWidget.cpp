@@ -125,7 +125,7 @@ void GuiPreviewWidget::showEvent(QShowEvent* e)
 
 void GuiPreviewWidget::setContainer(DmEntityContainer* container)
 {
-    this->container = container;
+    m_container = container;
     m_block = nullptr;
     syncContainerModel();
     if (m_model)
@@ -137,7 +137,7 @@ void GuiPreviewWidget::setContainer(DmEntityContainer* container)
 
 void GuiPreviewWidget::setBlock(std::shared_ptr<GsModel> model, const DmBlock* block)
 {
-    container = nullptr;
+    m_container = nullptr;
     m_modelContainer = nullptr;
     m_block = block;
     m_hasBlockBounds = computeBlockBounds(block, m_blockMin, m_blockMax);
@@ -215,17 +215,16 @@ void GuiPreviewWidget::syncContainerModel()
     {
         return;
     }
-    if (container != m_modelContainer || !m_model)
+    if (m_container != m_modelContainer || !m_model)
     {
-        m_modelContainer = container;
-        m_model = std::make_shared<GsModel>(container);
+        m_modelContainer = m_container;
+        m_model = std::make_shared<GsModel>(m_container);
         m_view->setModel(m_model, false);
     }
 }
 
 void GuiPreviewWidget::zoomAuto()
 {
-    m_fit = true;
     redraw();
 }
 
@@ -246,14 +245,6 @@ void GuiPreviewWidget::specifyModified()
     redraw();
 }
 
-void GuiPreviewWidget::setCamera(const DmVector& center, double worldPerPixel)
-{
-    m_fit = false;
-    m_center = center;
-    m_worldPerPixel = worldPerPixel;
-    redraw();
-}
-
 bool GuiPreviewWidget::contentBounds(DmVector& minCorner, DmVector& maxCorner) const
 {
     if (m_block)
@@ -262,12 +253,12 @@ bool GuiPreviewWidget::contentBounds(DmVector& minCorner, DmVector& maxCorner) c
         maxCorner = m_blockMax;
         return m_hasBlockBounds;
     }
-    if (!container)
+    if (!m_container)
     {
         return false;
     }
-    minCorner = container->getMin();
-    maxCorner = container->getMax();
+    minCorner = m_container->getMin();
+    maxCorner = m_container->getMax();
     return minCorner.valid && maxCorner.valid && maxCorner.x >= minCorner.x && maxCorner.y >= minCorner.y;
 }
 
@@ -285,12 +276,9 @@ void GuiPreviewWidget::fitCamera()
 void GuiPreviewWidget::renderCanvas(RhiSurface& surface, double dpr)
 {
     syncContainerModel();
-    if (m_fit)
-    {
-        fitCamera();
-    }
+    fitCamera();
     GsViewStyle style;
-    style.background = QColor(background.red(), background.green(), background.blue(), background.alpha());
+    style.background = QColor(m_background.red(), m_background.green(), m_background.blue(), m_background.alpha());
     m_view->setStyle(style);
     m_view->setCamera(m_center, m_worldPerPixel);
     m_view->overlay().clear();

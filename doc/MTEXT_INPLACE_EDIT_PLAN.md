@@ -4,7 +4,7 @@
 
 > - **创建日期**：2027-01-01
 > - **基准提交**：`68b5c1d`（干净基线，可直接按阶段 1–5 实施）
-> - **状态**：阶段 1–4 已完成（阶段 5 待开始；设计决策 D1–D10 已定稿）
+> - **状态**：阶段 1–5 代码重构与自动化全量验收已完成（待人工按第 7.2 节完成 OpenGL/Vulkan 双后端实机走查；设计决策 D1–D10 已定稿）
 
 ### 给后续 AI 会话的阅读指引
 
@@ -373,7 +373,9 @@ const auto toLogicalPx = [&](const DmVector& p) -> QPointF
   - `python tools/check_layering.py`、`cmake --build --preset Release`、`ctest --test-dir build/Release -C Release --output-on-failure`、`cmake --install build/Release --config Release` 全部通过；
   - 按第 7.2 节在安装版 `YiCAD.exe` 完成 OpenGL + Vulkan 双后端核心交互走查。
 
-### [ ] 阶段 5：清理历史遗留与全量验收
+### [x] 阶段 5：清理历史遗留与全量验收
+
+- **完成记录**：已删除旧控件 `MTextEditWidget.{h,cpp}` 与过渡接口 `IMTextEditHost.h`，将 `MTextEditCmd.{h,cpp}` 的 4 个宿主依赖子类直接改接 `MTextEditor*` 并移除 `MTextEditor` 的 `IMTextEditHost` 继承；已将 `GuiPreviewWidget.{h,cpp}` 净化为纯粹的只读小画布（移除 `setCamera()` 与多余 `m_fit`，`container`/`background` 改为私有成员 `m_container`/`m_background`）；已清理 `TextExtension.h`、`MTextEditUndoBase.h`、`DmMTextContentCmd.cpp` 中的过时注释及 `text_zh_cn.ts` 中已废弃的 `MTextEditWidget` 翻译上下文（`text_zh_cn.qm` 编译生成 119/119 已完成译文）。全仓 `doc/` 外零 `MTextEditWidget`/`IMTextEditHost` 引用（区分大小写不敏感）；`python tools/check_layering.py` 通过；`cmake --build --preset Release` 通过；`ctest --test-dir build/Release -C Release --output-on-failure` **8/8 全部通过**（`test_math` 0.40s、`test_geometry` 0.80s、`test_graphics` 0.78s、`test_persistence` 1.34s、`test_interaction` 2.73s、`test_render` 107.94s、`test_render_vulkan` 85.63s、`shader_toolchain` 2.24s，总计 201.86s）；`cmake --install build/Release --config Release` 成功更新 `build/Release/bin/YiCAD.exe`，待人工按第 7.2 节完成 OpenGL/Vulkan 双后端实机走查。
 
 - **目标**：移除已无引用者的旧控件与过渡接口，让代码库保持最干净状态。
 - **涉及文件**：
