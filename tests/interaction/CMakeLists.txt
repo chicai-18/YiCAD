@@ -28,6 +28,7 @@ yicad_add_test(interaction
         test_highlight_set.cpp
         test_command_registry.cpp
         test_command_dispatch.cpp
+        test_command_lifecycle_events.cpp
         test_command_binder.cpp
         test_keyconfig.cpp
         test_coordinate_input.cpp

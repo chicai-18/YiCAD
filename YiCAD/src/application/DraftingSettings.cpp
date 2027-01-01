@@ -20,11 +20,13 @@
 
 #include "DraftingSettings.h"
 
+#include "AppEventBus.h"
 #include "DmSettings.h"
 
-DraftingSettings::DraftingSettings(bool persistToSettings, QObject* parent)
+DraftingSettings::DraftingSettings(bool persistToSettings, AppEventBus* eventBus, QObject* parent)
     : QObject(parent)
     , m_persistToSettings(persistToSettings)
+    , m_eventBus(eventBus)
 {
     // SnapMode 构造默认 snapFree 为 false，此处显式保持默认开启（与原捕捉工具栏一致）
     m_snapMode.snapFree = true;
@@ -56,6 +58,10 @@ void DraftingSettings::setSnapMode(const SnapMode& mode)
         saveToSettings();
     }
     emit snapModeChanged(m_snapMode);
+    if (m_eventBus)
+    {
+        m_eventBus->publish(DraftingSettingsChangedEvent{.snapMode = m_snapMode});
+    }
 }
 
 void DraftingSettings::toggleSnapFree()

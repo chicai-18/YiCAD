@@ -404,9 +404,9 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 	m_documentManager = std::make_unique<ApplicationWindowDocumentManager>(*this);
 	m_eventBus = std::make_unique<AppEventBus>();
 	m_documentLifecycle = std::make_unique<DocumentLifecycleCoordinator>(*m_eventBus);
-	m_draftingSettings = std::make_unique<DraftingSettings>(true);
+	m_draftingSettings = std::make_unique<DraftingSettings>(true, m_eventBus.get());
 	m_coreCommands = std::make_unique<CoreCommandsScope>(*m_draftingSettings, m_documentManager.get());
-	m_commandDispatcher = std::make_unique<CommandDispatcher>(m_documentManager.get());
+	m_commandDispatcher = std::make_unique<CommandDispatcher>(m_documentManager.get(), m_eventBus.get());
 	m_commandLineController =
 		std::make_unique<CommandLineController>(*m_commandDispatcher, m_documentManager.get(), COMMANDS);
 	m_commandBinder =
@@ -419,14 +419,14 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 				m_ribbonManager->evaluateActivation();
 			}
 		});
-	connect(m_draftingSettings.get(), &DraftingSettings::snapModeChanged, this,
-		[this](const SnapMode& mode)
+	m_draftingSettingsChangedSub = m_eventBus->subscribe<DraftingSettingsChangedEvent>(
+		[this](const DraftingSettingsChangedEvent& event)
 		{
 			for (GuiDocumentView* view : m_documentManager->documentViews())
 			{
 				if (view)
 				{
-					view->setDefaultSnapMode(mode);
+					view->setDefaultSnapMode(event.snapMode);
 				}
 			}
 		});
@@ -1308,6 +1308,7 @@ ApplicationWindow::~ApplicationWindow()
     m_documentChangedSub.reset();
     m_documentHistoryChangedSub.reset();
     m_documentClosingSub.reset();
+    m_draftingSettingsChangedSub.reset();
     // 须在子控件和 Ribbon 管理器销毁前释放绑定器，避免析构期间触发刷新。
     m_commandBinder.reset();
 

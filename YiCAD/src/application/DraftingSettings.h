@@ -25,6 +25,8 @@
 
 #include "ISnapService.h"
 
+class AppEventBus;
+
 /// @brief 持有并持久化全局捕捉模式与正交/方向约束状态
 class DraftingSettings : public QObject
 {
@@ -33,8 +35,19 @@ class DraftingSettings : public QObject
 public:
     /// @brief 构造草图辅助设置
     /// @param persistToSettings 是否从 DMSETTINGS 的 /Snap 组读取并在变更时写回；单测可传 false
+    /// @param eventBus 应用级领域事件总线（可为空）；变更时同步发布 DraftingSettingsChangedEvent
     /// @param parent 父对象
-    explicit DraftingSettings(bool persistToSettings = true, QObject* parent = nullptr);
+    explicit DraftingSettings(bool persistToSettings = true,
+                              AppEventBus* eventBus = nullptr,
+                              QObject* parent = nullptr);
+
+    /// @brief 设置或替换草图设置变更事件的发布总线
+    /// @param eventBus 应用级领域事件总线（可为空）；非空时生命周期须覆盖本对象
+    void setEventBus(AppEventBus* eventBus) noexcept { m_eventBus = eventBus; }
+
+    /// @brief 获取当前绑定的事件总线
+    /// @return 事件总线指针，未绑定时返回 nullptr
+    AppEventBus* eventBus() const noexcept { return m_eventBus; }
 
     /// @brief 当前捕捉模式（包含约束）
     /// @return 捕捉模式的只读引用
@@ -91,6 +104,7 @@ private:
 
     SnapMode m_snapMode;
     bool m_persistToSettings = true;
+    AppEventBus* m_eventBus = nullptr;
 };
 
 #endif  // DRAFTINGSETTINGS_H

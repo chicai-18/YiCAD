@@ -30,6 +30,7 @@
 #include "CommandArgs.h"
 #include "CommandRegistry.h"
 
+class AppEventBus;
 class ICommandHost;
 class IDocumentManager;
 
@@ -63,11 +64,17 @@ class CommandDispatcher : public QObject
 public:
     /// @brief 构造全局命令路由器
     /// @param documents 打开图纸管理器（可为空，此时仅支持无文档应用级命令或显式 targetHost）
+    /// @param eventBus 应用级领域事件总线（可为空）；即时命令起止事件由此总线发布
     /// @param registry 命令注册表，默认使用全局单例
     /// @param parent 父对象
     explicit CommandDispatcher(IDocumentManager* documents = nullptr,
+                               AppEventBus* eventBus = nullptr,
                                CommandRegistry& registry = CommandRegistry::instance(),
                                QObject* parent = nullptr);
+
+    /// @brief 设置或替换即时命令起止事件的发布总线
+    /// @param eventBus 应用级领域事件总线（可为空）；非空时生命周期须覆盖本对象
+    void setEventBus(AppEventBus* eventBus) noexcept { m_eventBus = eventBus; }
 
     /// @brief 按请求派发命令
     /// @param request 命令请求
@@ -117,6 +124,7 @@ private:
     CommandQueryContext buildQueryContext(ICommandHost* targetHost) const;
 
     IDocumentManager* m_documents = nullptr;
+    AppEventBus* m_eventBus = nullptr;
     CommandRegistry& m_registry;
     QString m_lastCommandId;
 };

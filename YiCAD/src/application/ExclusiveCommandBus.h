@@ -39,11 +39,13 @@
 #define EXCLUSIVECOMMANDBUS_H
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <QObject>
 #include <QString>
 
+#include "AppEventBus.h"
 #include "IExclusiveCommand.h"
 
 class ICommandHost;
@@ -73,12 +75,17 @@ public:
     };
 
     /// @param host 所在视图：命令激活时拿到它，编辑模式的工具经它的工具控制器常驻栈底
-    explicit ExclusiveCommandBus(ICommandHost& host);
+    /// @param eventBus 应用级领域事件总线（可为空）；非空时生命周期须覆盖本总线
+    explicit ExclusiveCommandBus(ICommandHost& host, AppEventBus* eventBus = nullptr);
     /// @brief 析构时结束活动命令（不回调 onEndRequested()，照常发 commandFinished()）并退出编辑模式
     ~ExclusiveCommandBus() override;
 
     ExclusiveCommandBus(const ExclusiveCommandBus&) = delete;
     ExclusiveCommandBus& operator=(const ExclusiveCommandBus&) = delete;
+
+    /// @brief 设置或替换命令生命周期事件的发布总线
+    /// @param eventBus 应用级领域事件总线（可为空）；非空时生命周期须覆盖本总线
+    void setEventBus(AppEventBus* eventBus) noexcept { m_eventBus = eventBus; }
 
     // ---- 命令生命周期 ----
 
@@ -157,6 +164,7 @@ private:
     void leaveScope();
 
     ICommandHost& m_host;
+    AppEventBus* m_eventBus = nullptr; ///< 领域事件总线，不持有
 
     std::unique_ptr<IExclusiveCommand> m_active;
     std::unique_ptr<IEditMode> m_mode;
@@ -169,6 +177,8 @@ private:
     bool m_optionsVisible = false; ///< 当前活动命令的选项条是否已显示
     bool m_exitModePending = false;
     bool m_inCallback = false;
+    CommandFinishOutcome m_pendingOutcome = CommandFinishOutcome::Completed; ///< 待发布的活动命令结束结果
+    std::optional<CommandEndReason> m_callbackEndReason; ///< 正在回调 onEndRequested() 时的外部结束原因
     /// @brief 每启动一个命令加一，定时器据此确认结束的还是同一个命令
     unsigned m_generation = 0;
 };

@@ -87,10 +87,9 @@ private:
     void refreshEntry(const Entry& entry) const;
 
     CommandDispatcher& m_dispatcher;
-    AppEventBus* m_eventBus = nullptr;
-    EventSubscriptionId m_activeDocumentChangedSub = kInvalidEventSubscriptionId;
-    EventSubscriptionId m_historyChangedSub = kInvalidEventSubscriptionId;
     std::vector<Entry> m_entries;
+    /// @brief RAII 订阅句柄：置于 m_entries 之后，确保析构时先退订再清理绑定表
+    std::vector<ScopedEventSubscription> m_subscriptions;
 };
 
 #endif  // UICOMMANDBINDER_H

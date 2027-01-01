@@ -37,40 +37,29 @@ UICommandBinder::UICommandBinder(CommandDispatcher& dispatcher,
                                  QObject* parent)
     : QObject(parent)
     , m_dispatcher(dispatcher)
-    , m_eventBus(eventBus)
 {
     connect(&m_dispatcher, &CommandDispatcher::commandStatesChanged, this, &UICommandBinder::refreshAll);
 
-    if (draftingSettings)
+    // 若 draftingSettings 未绑定到同一个事件总线，回退直连 snapModeChanged，避免遗漏或重复刷新
+    if (draftingSettings && (!eventBus || draftingSettings->eventBus() != eventBus))
     {
         connect(draftingSettings, &DraftingSettings::snapModeChanged, this, &UICommandBinder::refreshAll);
     }
 
-    if (m_eventBus)
+    if (eventBus)
     {
-        m_activeDocumentChangedSub = m_eventBus->subscribeActiveDocumentChanged(
-            [this](const ActiveDocumentChangedEvent&) { refreshAll(); });
-        m_historyChangedSub = m_eventBus->subscribeDocumentHistoryChanged(
-            [this](const DocumentHistoryChangedEvent&) { refreshAll(); });
+        m_subscriptions.push_back(eventBus->subscribe<ActiveDocumentChangedEvent>(
+            [this](const ActiveDocumentChangedEvent&) { refreshAll(); }));
+        m_subscriptions.push_back(eventBus->subscribe<DocumentHistoryChangedEvent>(
+            [this](const DocumentHistoryChangedEvent&) { refreshAll(); }));
+        m_subscriptions.push_back(eventBus->subscribe<CommandEndedEvent>(
+            [this](const CommandEndedEvent&) { refreshAll(); }));
+        m_subscriptions.push_back(eventBus->subscribe<DraftingSettingsChangedEvent>(
+            [this](const DraftingSettingsChangedEvent&) { refreshAll(); }));
     }
 }
 
-UICommandBinder::~UICommandBinder()
-{
-    if (m_eventBus)
-    {
-        if (m_activeDocumentChangedSub != kInvalidEventSubscriptionId)
-        {
-            m_eventBus->unsubscribe(m_activeDocumentChangedSub);
-            m_activeDocumentChangedSub = kInvalidEventSubscriptionId;
-        }
-        if (m_historyChangedSub != kInvalidEventSubscriptionId)
-        {
-            m_eventBus->unsubscribe(m_historyChangedSub);
-            m_historyChangedSub = kInvalidEventSubscriptionId;
-        }
-    }
-}
+UICommandBinder::~UICommandBinder() = default;
 
 void UICommandBinder::bindAction(QAction* action, QString commandId, ArgsProvider argsProvider)
 {

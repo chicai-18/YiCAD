@@ -378,6 +378,7 @@ private:
     ScopedEventSubscription                         m_documentChangedSub;
     ScopedEventSubscription                         m_documentHistoryChangedSub;
     ScopedEventSubscription                         m_documentClosingSub;
+    ScopedEventSubscription                         m_draftingSettingsChangedSub;
 
     /// @brief 新插件运行时；声明顺序保证插件格式与命令最先注销、Manager 随后析构，宿主上下文
     /// 最后析构（析构函数里另按同样的顺序显式释放）。

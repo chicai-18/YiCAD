@@ -104,7 +104,7 @@ bool isTextEditingShortcutKey(const QKeyEvent* e)
 }
 }  // namespace
 
-UIView::UIView(QWidget* parent, Qt::WindowFlags fl, AppDocument* doc)
+UIView::UIView(QWidget* parent, Qt::WindowFlags fl, AppDocument* doc, AppEventBus* eventBus)
     : GuiDocumentView(parent, fl, doc ? &doc->document() : nullptr)
 {
     m_pPanZoomTool = std::make_unique<PanZoomTool>(this);
@@ -158,7 +158,7 @@ UIView::UIView(QWidget* parent, Qt::WindowFlags fl, AppDocument* doc)
         // 与 DS 的 UIView 构造时 Activate(m_editTool) 相同
         m_pViewToolControl->activate(m_pEditTool.get());
 
-        m_pCommandBus = std::make_unique<ExclusiveCommandBus>(*this);
+        m_pCommandBus = std::make_unique<ExclusiveCommandBus>(*this, eventBus);
         connect(m_pCommandBus.get(), &ExclusiveCommandBus::commandStarting, this, &UIView::onCommandStarting);
         connect(m_pCommandBus.get(), &ExclusiveCommandBus::commandFinished, this, &UIView::onCommandFinished);
         // 选择层之上有命令时提示与光标归命令（选择阶段除外），有编辑模式时提示归模式

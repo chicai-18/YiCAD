@@ -36,13 +36,15 @@
 /// @param [in] documents 宿主管理的打开图纸，交给文档文件服务取未命名文档的名字；必须比本窗口活得久
 /// @param [in] parent 父窗口QMdiArea实例
 /// @param [in] wflags 窗口标志
-MDIWindow::MDIWindow(const IDocumentManager& documents, QWidget* parent, Qt::WindowFlags wflags)
+/// @param [in] eventBus 应用级领域事件总线（可为空），透传给视图的命令总线
+MDIWindow::MDIWindow(const IDocumentManager& documents, QWidget* parent, Qt::WindowFlags wflags,
+                     AppEventBus* eventBus)
     : QMdiSubWindow(parent, wflags)
     , appDocument(std::make_unique<AppDocument>(documents))
 {
     setAttribute(Qt::WA_DeleteOnClose);
 
-    docView = new UIView(this, Qt::WindowFlags(), appDocument.get());
+    docView = new UIView(this, Qt::WindowFlags(), appDocument.get(), eventBus);
     docView->setObjectName("documentview");
 
     setWidget(docView);

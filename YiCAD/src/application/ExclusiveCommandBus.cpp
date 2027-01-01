@@ -45,14 +45,37 @@ ExclusiveCommandBus::DispatchScope::~DispatchScope()
     }
 }
 
-ExclusiveCommandBus::ExclusiveCommandBus(ICommandHost& host)
+namespace
+{
+/// @brief 将外部结束原因映射为领域事件的命令结束结果
+/// @param reason 外部结束原因
+/// @return 对应的 CommandFinishOutcome
+CommandFinishOutcome toFinishOutcome(CommandEndReason reason) noexcept
+{
+    switch (reason)
+    {
+    case CommandEndReason::Replaced:
+        return CommandFinishOutcome::Replaced;
+    case CommandEndReason::Cancelled:
+        return CommandFinishOutcome::Cancelled;
+    case CommandEndReason::ViewClosing:
+        return CommandFinishOutcome::ViewClosed;
+    }
+    return CommandFinishOutcome::Completed;
+}
+}  // namespace
+
+ExclusiveCommandBus::ExclusiveCommandBus(ICommandHost& host, AppEventBus* eventBus)
     : m_host(host)
+    , m_eventBus(eventBus)
 {
 }
 
 ExclusiveCommandBus::~ExclusiveCommandBus()
 {
     m_inCallback = false;
+    m_callbackEndReason.reset();
+    m_pendingOutcome = CommandFinishOutcome::ViewClosed;
     finishActive();
     exitEditMode();
     m_retired.clear();
@@ -78,9 +101,26 @@ bool ExclusiveCommandBus::start(std::unique_ptr<IExclusiveCommand> command)
 
     m_active = std::move(command);
     m_finishPending = false;
+    m_pendingOutcome = CommandFinishOutcome::Completed;
     m_optionsVisible = false;
     ++m_generation;
+    const unsigned startGeneration = m_generation;
+    const QString startingCommandId = m_active->commandId();
     emit commandStarting();
+    if (m_eventBus)
+    {
+        m_eventBus->publish(CommandStartingEvent{
+            .document = m_host.document(),
+            .view = m_host.view(),
+            .commandId = startingCommandId,
+            .kind = CommandKind::Exclusive,
+        });
+    }
+    // 回调期间若已结束或替换当前命令，则不再激活旧命令
+    if (!m_active || m_generation != startGeneration)
+    {
+        return false;
+    }
     // 编辑模式里启动的命令叠在模式之上：收起模式的界面，命令结束后恢复
     if (m_mode)
     {
@@ -89,12 +129,13 @@ bool ExclusiveCommandBus::start(std::unique_ptr<IExclusiveCommand> command)
 
     // 激活期间请求的结束（已有选择集时直接完成的命令）延迟到激活返回后
     enterScope();
-    const bool activated = m_active->activate(m_host) && m_active->isActive();
-    if (!activated)
+    const bool activated = m_active && m_active->activate(m_host) && m_active->isActive();
+    if (!activated && m_active)
     {
+        m_pendingOutcome = CommandFinishOutcome::Failed;
         m_finishPending = true;
     }
-    else if (!m_finishPending && m_active->autoShowOptions())
+    else if (activated && !m_finishPending && m_active->autoShowOptions())
     {
         showCommandOptions(m_active.get(), false);
     }
@@ -108,6 +149,10 @@ void ExclusiveCommandBus::requestFinish(IExclusiveCommand* command)
     {
         return;
     }
+    // 若在 onEndRequested(reason) 回调内部自结束，保留外部结束原因而非 Completed
+    m_pendingOutcome = m_callbackEndReason.has_value()
+        ? toFinishOutcome(*m_callbackEndReason)
+        : CommandFinishOutcome::Completed;
     m_finishPending = true;
     if (m_scopeDepth > 0)
     {
@@ -159,6 +204,7 @@ bool ExclusiveCommandBus::endCommand(CommandEndReason reason)
     {
         return false;
     }
+    m_pendingOutcome = toFinishOutcome(reason);
     finishActive();
     return true;
 }
@@ -174,6 +220,7 @@ bool ExclusiveCommandBus::endAll(CommandEndReason reason)
     {
         return false;
     }
+    m_pendingOutcome = toFinishOutcome(reason);
     finishActive();
     exitEditMode();
     return true;
@@ -190,7 +237,9 @@ bool ExclusiveCommandBus::approveCommand(CommandEndReason reason)
         // 回调里命令自己请求的结束，延迟到回调返回后
         DispatchScope scope(this);
         m_inCallback = true;
+        m_callbackEndReason = reason;
         approved = m_active->onEndRequested(reason);
+        m_callbackEndReason.reset();
         m_inCallback = false;
     }
     return approved || reason == CommandEndReason::ViewClosing;
@@ -273,6 +322,9 @@ void ExclusiveCommandBus::finishActive()
         return;
     }
 
+    const CommandFinishOutcome outcome = m_pendingOutcome;
+    m_pendingOutcome = CommandFinishOutcome::Completed;
+
     // 先收起选项条：选项条析构时可能读取命令保存配置（如 UICloudLineOptions），
     // 必须在命令停用/销毁前完成，且早于 m_mode->resumeMode() 以免隐藏编辑模式的选项条容器
     if (m_optionsVisible)
@@ -281,6 +333,7 @@ void ExclusiveCommandBus::finishActive()
         HOSTUISERVICE->requestCommandOptions(m_active.get(), false);
     }
 
+    const QString endedCommandId = m_active->commandId();
     // 先把 m_active 移出再 deactivate()：回调里查询总线时它已不是活动命令
     std::unique_ptr<IExclusiveCommand> command = std::move(m_active);
     command->deactivate();
@@ -295,6 +348,22 @@ void ExclusiveCommandBus::finishActive()
     {
         // 它的工具可能还在这次分发的调用栈上，范围结束时再销毁
         m_retired.push_back(std::move(command));
+    }
+    else
+    {
+        command.reset();
+    }
+
+    // 在停用、视图回收与编辑模式恢复全部完成后再发布领域事件，避免订阅者重入扰乱状态
+    if (m_eventBus)
+    {
+        m_eventBus->publish(CommandEndedEvent{
+            .document = m_host.document(),
+            .view = m_host.view(),
+            .commandId = endedCommandId,
+            .kind = CommandKind::Exclusive,
+            .outcome = outcome,
+        });
     }
 }
 

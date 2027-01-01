@@ -26,6 +26,7 @@
 #include <QMdiSubWindow>
 
 class AppDocument;
+class AppEventBus;
 class GuiDocumentView;
 class DmDocument;
 class IDocumentManager;
@@ -39,7 +40,8 @@ class MDIWindow : public QMdiSubWindow
 
 public:
     MDIWindow(const IDocumentManager& documents, QWidget* parent,
-              Qt::WindowFlags wflags = Qt::WindowType::Widget);
+              Qt::WindowFlags wflags = Qt::WindowType::Widget,
+              AppEventBus* eventBus = nullptr);
     ~MDIWindow();
 
 public slots:

@@ -626,7 +626,8 @@ void UITabDrawWidget::closeTab(SingleTabDrawDataRibbon* newTab)
 
 MDIWindow* UITabDrawWidget::createMdiWindow()
 {
-	MDIWindow* w = new MDIWindow(m_documents, m_pDrawBackWidget, Qt::WindowType::Widget);
+	MDIWindow* w = new MDIWindow(m_documents, m_pDrawBackWidget, Qt::WindowType::Widget,
+	                             &m_documentLifecycle.eventBus());
 	if (GuiDocumentView* view = w->getDocumentView())
 	{
 		view->setDefaultSnapMode(m_draftingSettings.snapMode());

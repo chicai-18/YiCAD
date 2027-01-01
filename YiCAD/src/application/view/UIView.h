@@ -56,6 +56,7 @@
 #include "ICommandHost.h"
 
 class AppDocument;
+class AppEventBus;
 class EditTool;
 class ExclusiveCommandBus;
 class HiddenSet;
@@ -80,7 +81,9 @@ public:
     /// @param fl 窗口标志
     /// @param doc 显示的图纸：画它的文档，选择与命令作用于它的选择集；为空时不建选择层与命令总线。
     ///            必须比本视图活得久
-    UIView(QWidget* parent = nullptr, Qt::WindowFlags fl = Qt::WindowFlags(), AppDocument* doc = nullptr);
+    /// @param eventBus 应用级领域事件总线（可为空），透传给命令总线发布命令起止事件
+    UIView(QWidget* parent = nullptr, Qt::WindowFlags fl = Qt::WindowFlags(), AppDocument* doc = nullptr,
+           AppEventBus* eventBus = nullptr);
     ~UIView() override;
 
     /// @brief 启动交互命令（CommandDispatcher 经 ICommandHost 分派到这里）

@@ -22,16 +22,19 @@
 
 #include <utility>
 
+#include "AppEventBus.h"
 #include "GuiDocumentView.h"
 #include "ICommandHost.h"
 #include "IDocumentManager.h"
 #include "IExclusiveCommand.h"
 
 CommandDispatcher::CommandDispatcher(IDocumentManager* documents,
+                                     AppEventBus* eventBus,
                                      CommandRegistry& registry,
                                      QObject* parent)
     : QObject(parent)
     , m_documents(documents)
+    , m_eventBus(eventBus)
     , m_registry(registry)
 {
 }
@@ -133,7 +136,27 @@ DispatchStatus CommandDispatcher::dispatch(const CommandRequest& request)
         {
             return DispatchStatus::BlockedByInterrupt;
         }
-        if (!m_registry.runInstant(request.commandId, ctx))
+        if (m_eventBus)
+        {
+            m_eventBus->publish(CommandStartingEvent{
+                .document = ctx.document,
+                .view = ctx.view,
+                .commandId = request.commandId,
+                .kind = CommandKind::Instant,
+            });
+        }
+        const bool ran = m_registry.runInstant(request.commandId, ctx);
+        if (m_eventBus)
+        {
+            m_eventBus->publish(CommandEndedEvent{
+                .document = ctx.document,
+                .view = ctx.view,
+                .commandId = request.commandId,
+                .kind = CommandKind::Instant,
+                .outcome = ran ? CommandFinishOutcome::Completed : CommandFinishOutcome::Failed,
+            });
+        }
+        if (!ran)
         {
             return DispatchStatus::NotFound;
         }
