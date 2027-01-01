@@ -20,12 +20,14 @@
 
 #include "GuiDocumentView.h"
 
+#include <algorithm>
 #include <climits>
 #include <cmath>
 
 #include <QApplication>
 #include <QAction>
 #include <QMouseEvent>
+#include <QPointF>
 #include <QVBoxLayout>
 #include <QtAlgorithms>
 #include <QNativeGestureEvent>
@@ -58,6 +60,7 @@
 #include <utility>
 #include "QString"
 #include "RhiFrameStats.h"
+#include "RhiResources.h"
 #include "GsModel.h"
 #include "GsView.h"
 #include "IHiddenSource.h"
@@ -89,7 +92,9 @@ GuiDocumentView::GuiDocumentView(QWidget* parent, Qt::WindowFlags f, DmDocument*
     , relativeZeroLocked(false)
     , m_gsView(std::make_unique<GsView>())
     , m_bIsCleanUp(false)
-    , m_pPreviewEntityContainer(new DmEntityContainer())
+    , m_pTransientRoot(new DmEntityContainer(nullptr, false))
+    , m_pPreviewEntityContainer(new DmEntityContainer(nullptr, true))
+    , m_pBorrowedPreviewContainer(new DmEntityContainer(nullptr, false))
     , m_currentMousePt(DmVector(false))
     , m_eCursorType(DM::CadCursor)
     , m_selEntityCurcorStyle(new QCursor(QPixmap(":/ribbon/cursor_style/select_entity.svg"), CURSOR_SIZE, CURSOR_SIZE))
@@ -128,8 +133,10 @@ GuiDocumentView::GuiDocumentView(QWidget* parent, Qt::WindowFlags f, DmDocument*
     m_snapTooltipTimer->setSingleShot(true);
     connect(m_snapTooltipTimer, &QTimer::timeout, this, &GuiDocumentView::hideSnapTooltip);
 
-    // 图形系统：预览容器的模型（文档模型由 AppDocument 注入或第一帧时自建）
-    m_gsPreview = std::make_unique<GsModel>(m_pPreviewEntityContainer);
+    // 图形系统：非持有根容器下挂拥有型与非持有借用预览容器（文档模型由 AppDocument 注入或第一帧时自建）
+    m_pTransientRoot->addEntity(m_pPreviewEntityContainer);
+    m_pTransientRoot->addEntity(m_pBorrowedPreviewContainer);
+    m_gsPreview = std::make_unique<GsModel>(m_pTransientRoot);
     m_gsView->setTransient(m_gsPreview.get());
 }
 
@@ -143,6 +150,18 @@ GuiDocumentView::~GuiDocumentView()
     setDocument(nullptr);
     cleanUp();
 
+    if (m_pTransientRoot)
+    {
+        m_pTransientRoot->clear();
+        delete m_pTransientRoot;
+        m_pTransientRoot = nullptr;
+    }
+    if (m_pBorrowedPreviewContainer)
+    {
+        m_pBorrowedPreviewContainer->clear();
+        delete m_pBorrowedPreviewContainer;
+        m_pBorrowedPreviewContainer = nullptr;
+    }
     if (m_pPreviewEntityContainer)
     {
         delete m_pPreviewEntityContainer;
@@ -497,6 +516,22 @@ void GuiDocumentView::disableOverlayBox()
     m_isDrawOverlayBox = false;
 }
 
+void GuiDocumentView::setToolOverlays(std::vector<GuiOverlayItem> items)
+{
+    m_toolOverlays = std::move(items);
+    redraw();
+}
+
+void GuiDocumentView::clearToolOverlays()
+{
+    if (m_toolOverlays.empty())
+    {
+        return;
+    }
+    m_toolOverlays.clear();
+    redraw();
+}
+
 DM::SnapRestriction GuiDocumentView::getSnapRestriction() const
 {
     return defaultSnapRes;
@@ -625,7 +660,41 @@ DmEntityContainer* GuiDocumentView::getPreviewContainer()
 
 void GuiDocumentView::specifyPreviewModified()
 {
+    if (m_pPreviewEntityContainer)
+    {
+        m_pPreviewEntityContainer->adjustBorders();
+    }
+    if (m_pBorrowedPreviewContainer)
+    {
+        m_pBorrowedPreviewContainer->adjustBorders();
+    }
     m_gsPreview->invalidate();
+}
+
+void GuiDocumentView::setBorrowedPreviewEntity(DmEntity* entity)
+{
+    if (!m_pBorrowedPreviewContainer)
+    {
+        return;
+    }
+    m_pBorrowedPreviewContainer->clear();
+    if (entity)
+    {
+        m_pBorrowedPreviewContainer->addEntity(entity);
+    }
+    specifyPreviewModified();
+    redraw();
+}
+
+void GuiDocumentView::clearBorrowedPreview()
+{
+    if (!m_pBorrowedPreviewContainer || m_pBorrowedPreviewContainer->isEmpty())
+    {
+        return;
+    }
+    m_pBorrowedPreviewContainer->clear();
+    specifyPreviewModified();
+    redraw();
 }
 
 void GuiDocumentView::specifySelectChanged()
@@ -946,7 +1015,7 @@ bool GuiDocumentView::isCleanUp(void) const
     return m_bIsCleanUp;
 }
 
-void GuiDocumentView::prepareFrame()
+void GuiDocumentView::prepareFrame(std::uint32_t pixelWidth, std::uint32_t pixelHeight, double dpr)
 {
     graphicsModel();  // 没有注入时为自己的文档建一个
 
@@ -968,7 +1037,7 @@ void GuiDocumentView::prepareFrame()
         m_gsView->setGrips(collectGrips());
         m_gsGripsDirty = false;
     }
-    fillOverlay();
+    fillOverlay(pixelWidth, pixelHeight, dpr);
 }
 
 void GuiDocumentView::renderCanvas(RhiSurface& surface, double dpr)
@@ -984,7 +1053,7 @@ void GuiDocumentView::renderCanvas(RhiSurface& surface, double dpr)
         nextFrameTimer.emplace(*nextFrameCounter);
     }
     RhiFrameStats::beginFrame();
-    prepareFrame();
+    prepareFrame(std::max(surface.width(), 1u), std::max(surface.height(), 1u), dpr);
     m_gsView->render(surface, dpr);
     RhiFrameStats::endFrame();
 
@@ -1002,11 +1071,11 @@ void GuiDocumentView::renderCanvas(RhiSurface& surface, double dpr)
 
 QImage GuiDocumentView::grabFrame()
 {
-    prepareFrame();
     const double dpr = devicePixelRatioF();
-    const QImage image = m_gsView->renderImage(static_cast<std::uint32_t>(std::lround(width() * dpr)),
-                                               static_cast<std::uint32_t>(std::lround(height() * dpr)),
-                                               kMultisampleCount, dpr);
+    const std::uint32_t pixelW = static_cast<std::uint32_t>(std::max<long>(std::lround(width() * dpr), 1L));
+    const std::uint32_t pixelH = static_cast<std::uint32_t>(std::max<long>(std::lround(height() * dpr), 1L));
+    prepareFrame(pixelW, pixelH, dpr);
+    const QImage image = m_gsView->renderImage(pixelW, pixelH, kMultisampleCount, dpr);
     return image.convertToFormat(QImage::Format_RGB32);
 }
 
@@ -1118,10 +1187,54 @@ std::vector<DmVector> GuiDocumentView::collectGrips() const
     return grips;
 }
 
-void GuiDocumentView::fillOverlay()
+void GuiDocumentView::fillOverlay(std::uint32_t pixelWidth, std::uint32_t pixelHeight, double dpr)
 {
+    GsOverlay& underlay = m_gsView->underlay();
+    underlay.clear();
     GsOverlay& overlay = m_gsView->overlay();
     overlay.clear();
+
+    const double effectiveDpr = dpr > 0.0 ? dpr : 1.0;
+    const double logicalW = static_cast<double>(std::max(pixelWidth, 1u)) / effectiveDpr;
+    const double logicalH = static_cast<double>(std::max(pixelHeight, 1u)) / effectiveDpr;
+    const auto toLogicalPx = [&](const DmVector& p) -> QPointF
+    {
+        return QPointF((p.x - m_viewCenter.x) / m_unitsPerPixel + logicalW * 0.5,
+                       logicalH * 0.5 - (p.y - m_viewCenter.y) / m_unitsPerPixel);
+    };
+    const auto emitOverlayItem = [&](GsOverlay& target, const GuiOverlayItem& item)
+    {
+        if (!item.color.isValid() || item.color.alpha() == 0)
+        {
+            return;
+        }
+        const QPointF a = toLogicalPx(item.p0);
+        const QPointF b = toLogicalPx(item.p1);
+        if (item.kind == GuiOverlayKind::FillRect)
+        {
+            const double x0 = std::min(a.x(), b.x());
+            const double x1 = std::max(a.x(), b.x());
+            const double y0 = std::min(a.y(), b.y());
+            const double y1 = std::max(a.y(), b.y());
+            if (x1 > x0 && y1 > y0)
+            {
+                target.fillRect(x0, y0, x1, y1, item.color);
+            }
+        }
+        else if (item.kind == GuiOverlayKind::Line && item.widthPx > 0.0)
+        {
+            target.line(a.x(), a.y(), b.x(), b.y(), item.widthPx, item.color, item.dashed);
+        }
+    };
+
+    // 工具底层叠层（位于临时预览实体之下、场景底图之上）
+    for (const GuiOverlayItem& item : m_toolOverlays)
+    {
+        if (item.layer == GuiOverlayLayer::Underlay)
+        {
+            emitOverlayItem(underlay, item);
+        }
+    }
 
     // 原点标记（同 drawAbsoluteZero）：长度单位 zr 为 20 像素，世界坐标的 y 向上即像素的 y 向下
     {
@@ -1144,6 +1257,15 @@ void GuiDocumentView::fillOverlay()
         seg(0.0, 2.5, 0.0, 2.2, green);
         seg(2.2, 0.3, 2.5, -0.3, red);
         seg(2.2, -0.3, 2.5, 0.3, red);
+    }
+
+    // 工具顶层叠层（位于临时预览实体之上）
+    for (const GuiOverlayItem& item : m_toolOverlays)
+    {
+        if (item.layer == GuiOverlayLayer::Overlay)
+        {
+            emitOverlayItem(overlay, item);
+        }
     }
 
     // 选择框（同 drawOverlayBox）：从右往左为交叉选，绿色、虚线边；从左往右为窗选，蓝色、实线边

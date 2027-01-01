@@ -22,8 +22,8 @@
 /// 1. 模型处理累积的变更（GsModel::update）；
 /// 2. 场景作废时（模型内容、相机、尺寸、显示设置、大高亮集或临时隐藏变了）裁剪出可见分块，画进离屏的场景底图：
 ///    网格 → 几何（深度测试表达绘图次序，选中的画在最上面）；
-/// 3. 叠加通道每帧都画，画到画布上：贴场景底图 → 高亮（重画被高亮的对象，不测深度）→ 临时模型（预览）→
-///    叠加层的动态批次（夹点、原点标记、选择框、光标、捕捉标记）。
+/// 3. 叠加通道每帧都画，画到画布上：贴场景底图 → 高亮（重画被高亮的对象，不测深度）→
+///    底层叠层（underlay）→ 临时模型（预览）→ 叠加层的动态批次（夹点、原点标记、选择框、光标、捕捉标记）。
 /// 只移动光标时场景不作废，这一帧的开销与图纸大小无关（R1）。
 
 #ifndef GSVIEW_H
@@ -109,6 +109,9 @@ public:
     void setHidden(std::vector<DmEntity*> entities);
     /// @brief 选中实体的夹点（世界坐标），叠加层里画成蓝色方块
     void setGrips(std::vector<DmVector> grips);
+
+    /// @brief 底层叠层（位于临时预览实体之下、场景底图之上）：画布每帧按逻辑像素重新填
+    GsOverlay& underlay() { return m_underlay; }
 
     /// @brief 叠加层：画布每帧按逻辑像素重新填
     GsOverlay& overlay() { return m_overlay; }
@@ -205,6 +208,7 @@ private:
     bool m_highlightDirty = true;
     bool m_useBitmapHighlight = false;
     std::vector<std::uint32_t> m_viewBits;
+    GsOverlay m_underlay;
     GsOverlay m_overlay;
 
     // 场景是否作废
@@ -253,6 +257,7 @@ private:
     RhiBufferPtr m_sceneIndirect;         ///< 场景的间接参数，重画场景时上传
     std::vector<RhiDrawIndirectArgs> m_sceneIndirectData;  ///< 组装场景间接参数的 CPU 缓冲（复用容量）
     std::vector<RhiDrawIndirectArgs> m_indirectData;
+    RhiBufferPtr m_underlayVertices;
     RhiBufferPtr m_overlayVertices;
     RhiBufferPtr m_blockInstanceBuffer;
     RhiTexturePtr m_sceneColor;          ///< 场景底图（多重采样时为多重采样的附件）

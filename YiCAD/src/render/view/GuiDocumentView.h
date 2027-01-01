@@ -21,11 +21,14 @@
 #ifndef GUIDOCUMENTVIEW_H
 #define GUIDOCUMENTVIEW_H
 
+#include <cstdint>
+#include <memory>
+#include <vector>
+
 #include <QColor>
 #include <QImage>
 #include <QString>
 #include <QWidget>
-#include <memory>
 
 #include "DmDocumentListener.h"
 #include "DmRect.h"
@@ -39,6 +42,7 @@ class QCursor;
 class QLabel;
 class QTimer;
 class DmDocument;
+class DmEntity;
 class DmEntityContainer;
 class GsModel;
 class GsView;
@@ -188,6 +192,11 @@ public:
     /// @brief 禁用选择框
     void disableOverlayBox() override;
 
+    /// @brief 设置工具叠层图元列表（按 Underlay / Overlay 分层绘制）并请求重绘
+    void setToolOverlays(std::vector<GuiOverlayItem> items) override;
+    /// @brief 清空工具叠层图元（非空时请求重绘）
+    void clearToolOverlays() override;
+
     /// @brief 获取网格对象
     GuiGrid* getGrid() const override;
 
@@ -263,6 +272,11 @@ public:
     /// @brief 预览的整体变换：预览几何只生成一次，拖动只改变换（RENDER_PLAN.md 第 4.3.9 节）
     void setPreviewTransform(const GiTransform& transform) override;
 
+    /// @brief 设置非持有临时预览实体（不转移所有权，Preview::clear() 不会删除它）
+    void setBorrowedPreviewEntity(DmEntity* entity) override;
+    /// @brief 清空非持有临时预览槽位（不 delete 实体，仅解除模型引用并标脏预览模型）
+    void clearBorrowedPreview() override;
+
     // ---- DmDocumentListener ----
     /// @brief 文档已修改：选中的实体可能动了，夹点跟着重取（几何由图形模型按变更集更新）
     void documentModified() override;
@@ -311,11 +325,11 @@ private:
     /// @brief 建后端表面（第一次显示时）
     void ensureCanvas();
     /// @brief 一帧之前：样式、相机、夹点、叠加层交给 GsView
-    void prepareFrame();
+    void prepareFrame(std::uint32_t pixelWidth, std::uint32_t pixelHeight, double dpr);
     /// @brief 相机改了：重绘并发出 viewChanged（场景底图由 GsView 比对相机后作废）
     void cameraChanged();
-    /// @brief 叠加层（原点标记、选择框、光标、捕捉标记）填进 GsView 的动态批次
-    void fillOverlay();
+    /// @brief 底层叠层与叠加层（原点标记、工具叠层、选择框、光标、捕捉标记）填进 GsView 的动态批次
+    void fillOverlay(std::uint32_t pixelWidth, std::uint32_t pixelHeight, double dpr);
     /// @brief 选中实体的夹点：参考点超过 100 个时一个也不画（与原先相同）
     std::vector<DmVector> collectGrips() const;
 
@@ -359,7 +373,10 @@ private:
 
     bool                                m_bIsCleanUp;           ///< 如果为 true 则清理 docView
 
-    DmEntityContainer*                  m_pPreviewEntityContainer;  ///< 预览实体容器
+    DmEntityContainer*                  m_pTransientRoot = nullptr; ///< 临时预览模型的非持有根容器
+    DmEntityContainer*                  m_pPreviewEntityContainer;  ///< 拥有型预览实体容器
+    DmEntityContainer*                  m_pBorrowedPreviewContainer = nullptr; ///< 非持有借用预览实体容器
+    std::vector<GuiOverlayItem>         m_toolOverlays;             ///< 工具提交的世界坐标叠层图元
     const ISelectionSource*             m_pDocumentSelection = nullptr; ///< 判断选中的来源
     const IHighlightSource*             m_pDocumentHighlight = nullptr; ///< 取高亮实体的来源
 

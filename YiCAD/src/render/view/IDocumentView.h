@@ -35,16 +35,19 @@
 #define IDOCUMENTVIEW_H
 
 #include <memory>
+#include <vector>
 
 #include <QString>
 
 #include "DmRect.h"
 #include "GiTransform.h"
+#include "GuiOverlayPrimitive.h"
 #include "ISnapService.h"
 
 class QCursor;
 class QObject;
 class DmDocument;
+class DmEntity;
 class DmEntityContainer;
 class GsModel;
 class GuiGrid;
@@ -77,6 +80,11 @@ public:
     virtual void setOverlayCorners(const DmVector& corner1, const DmVector& corner2) = 0;
     /// @brief 禁用选择框
     virtual void disableOverlayBox() = 0;
+
+    /// @brief 设置工具叠层图元列表（按 Underlay / Overlay 分层绘制）并请求重绘
+    virtual void setToolOverlays(std::vector<GuiOverlayItem> items) = 0;
+    /// @brief 清空工具叠层图元（非空时请求重绘）
+    virtual void clearToolOverlays() = 0;
 
     /// @brief 获取网格对象
     virtual GuiGrid* getGrid() const = 0;
@@ -112,6 +120,11 @@ public:
     virtual void specifyPreviewModified() = 0;
     /// @brief 预览的整体变换：移动、复制、旋转、缩放拖动时预览几何只生成一次，拖动只改变换（RENDER_PLAN.md 第 4.3.9 节）
     virtual void setPreviewTransform(const GiTransform& transform) = 0;
+
+    /// @brief 设置非持有临时预览实体（不转移所有权，Preview::clear() 不会删除它）
+    virtual void setBorrowedPreviewEntity(DmEntity* entity) = 0;
+    /// @brief 清空非持有临时预览槽位（不 delete 实体，仅解除模型引用并标脏预览模型）
+    virtual void clearBorrowedPreview() = 0;
 
     /// @brief 视图画的文档图形模型（块预览与画布共用块的几何）；没有时为空
     virtual std::shared_ptr<GsModel> graphicsModel() const = 0;

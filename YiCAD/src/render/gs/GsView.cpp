@@ -164,6 +164,7 @@ void GsView::release()
     m_viewBitsBuffer.reset();
     m_indirect.reset();
     m_sceneIndirect.reset();
+    m_underlayVertices.reset();
     m_overlayVertices.reset();
     m_blockInstanceBuffer.reset();
     m_blitGroup.reset();
@@ -931,6 +932,25 @@ bool GsView::renderFrame(RhiSurface* surface, std::uint32_t width, std::uint32_t
         }
     }
 
+    // 底层叠层（位于临时预览实体之下）：逻辑像素乘设备像素比
+    std::vector<GsOverlayVertex> underlay = m_underlay.vertices();
+    for (GsOverlayVertex& v : underlay)
+    {
+        v.x = static_cast<float>(v.x * dpr);
+        v.y = static_cast<float>(v.y * dpr);
+    }
+    if (!underlay.empty())
+    {
+        ensureBuffer(m_underlayVertices, underlay.size() * sizeof(GsOverlayVertex), RhiBufferUsage::Vertex,
+                     "gs underlay");
+        if (m_underlayVertices)
+        {
+            rhi.upload(*m_underlayVertices, 0,
+                       std::span<const std::byte>(reinterpret_cast<const std::byte*>(underlay.data()),
+                                                  underlay.size() * sizeof(GsOverlayVertex)));
+        }
+    }
+
     // 叠加层：夹点在前（画在下面），画布的叠加层在后
     std::vector<GsOverlayVertex> overlay;
     {
@@ -1108,6 +1128,18 @@ bool GsView::renderFrame(RhiSurface* surface, std::uint32_t width, std::uint32_t
     {
         drawList(commands, m_highlightList, wholeRange(m_highlightList), *m_indirect, highlightBase, *m_model, *highlightGroup,
                  *m_model->instanceBuffer(), samples, false, false);
+    }
+    if (!underlay.empty() && m_underlayVertices)
+    {
+        const RhiPipelinePtr& pipeline = m_device->pipeline(GsProgram::Overlay, GsPipelineVariant::Blend, samples);
+        if (pipeline)
+        {
+            commands.setPipeline(*pipeline);
+            commands.setBindGroup(0, *plainGroup);
+            const RhiVertexBufferBinding binding{m_underlayVertices.get(), 0};
+            commands.setVertexBuffers(0, std::span<const RhiVertexBufferBinding>(&binding, 1));
+            commands.draw(static_cast<std::uint32_t>(underlay.size()), 1, 0, 0);
+        }
     }
     if (m_transient && m_transient->isReady() && transientGroup && m_transient->instanceBuffer())
     {

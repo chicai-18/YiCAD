@@ -28,6 +28,13 @@ public:
     int lastPanDx = 0;
     int lastPanDy = 0;
     int selectedChangedCount = 0;
+    std::vector<GuiOverlayItem> toolOverlays;
+    int setToolOverlaysCount = 0;
+    int clearToolOverlaysCount = 0;
+    DmEntity* borrowedPreviewEntity = nullptr;
+    int setBorrowedPreviewCount = 0;
+    int clearBorrowedPreviewCount = 0;
+    int specifyPreviewModifiedCount = 0;
 
     std::optional<DM::CursorType> lastCursor() const
     {
@@ -52,6 +59,24 @@ public:
 
     void setOverlayCorners(const DmVector&, const DmVector&) override {}
     void disableOverlayBox() override {}
+
+    void setToolOverlays(std::vector<GuiOverlayItem> items) override
+    {
+        toolOverlays = std::move(items);
+        ++setToolOverlaysCount;
+        ++redrawCount;
+    }
+
+    void clearToolOverlays() override
+    {
+        if (toolOverlays.empty())
+        {
+            return;
+        }
+        toolOverlays.clear();
+        ++clearToolOverlaysCount;
+        ++redrawCount;
+    }
 
     // Snapper::getSnapRange()/init() 无条件解引用 getGrid() 的返回值，
     // 不能给 nullptr；用一个真实的默认构造 GuiGrid 满足它。
@@ -79,8 +104,28 @@ public:
     bool isCleanUp() const override { return false; }
 
     DmEntityContainer* getPreviewContainer() override { return &m_previewContainer; }
-    void specifyPreviewModified() override {}
+    void specifyPreviewModified() override { ++specifyPreviewModifiedCount; }
     void setPreviewTransform(const GiTransform& transform) override { previewTransform = transform; }
+
+    void setBorrowedPreviewEntity(DmEntity* entity) override
+    {
+        borrowedPreviewEntity = entity;
+        ++setBorrowedPreviewCount;
+        ++specifyPreviewModifiedCount;
+        ++redrawCount;
+    }
+
+    void clearBorrowedPreview() override
+    {
+        if (!borrowedPreviewEntity)
+        {
+            return;
+        }
+        borrowedPreviewEntity = nullptr;
+        ++clearBorrowedPreviewCount;
+        ++specifyPreviewModifiedCount;
+        ++redrawCount;
+    }
     std::shared_ptr<GsModel> graphicsModel() const override { return nullptr; }
 
     /// @brief 最近一次设置的预览变换（移动、复制等拖动时只改它）

@@ -4,7 +4,7 @@
 
 > - **创建日期**：2027-01-01
 > - **基准提交**：`68b5c1d`（干净基线，可直接按阶段 1–5 实施）
-> - **状态**：待开始（阶段 1–5 均未开始；设计决策 D1–D10 已定稿）
+> - **状态**：阶段 1 已完成（阶段 2–5 待开始；设计决策 D1–D10 已定稿）
 
 ### 给后续 AI 会话的阅读指引
 
@@ -292,7 +292,9 @@ const auto toLogicalPx = [&](const DmVector& p) -> QPointF
 
 ## 6. 分步实施计划（阶段 1 – 阶段 5）
 
-### [ ] 阶段 1：主画布渲染基础设施（`render/gs/` + `render/view/`）
+### [x] 阶段 1：主画布渲染基础设施（`render/gs/` + `render/view/`）
+
+- **完成记录**：已完成 `GsView` 底层混合层 `m_underlay`、通用世界坐标叠层图元头文件 `GuiOverlayPrimitive.h`、`IDocumentView`/`GuiDocumentView` 的叠层图元与非持有借用预览槽位（`m_pTransientRoot` 下挂拥有型与非持有容器）、`FakeDocumentView` 补齐以及 OpenGL/Vulkan 双后端四层叠色像素测试 `RenderCanvasTest.主画布四层叠色与非持有借用预览`；分层检查、Release 构建、全部 8 项 CTest（含 `test_render` 与 `test_render_vulkan`）及安装均通过。
 
 - **目标**：为 `GsView` 增加 `underlay` 混合层，为 `IDocumentView` / `GuiDocumentView` 增加通用叠层图元协议与非持有临时预览槽位；完全与业务解耦，不触碰 `MTextEditWidget` 与 `DrawMTextCommand`。
 - **涉及文件**：

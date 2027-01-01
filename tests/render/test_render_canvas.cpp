@@ -31,12 +31,19 @@
 #include "DmLayerTable.h"
 #include "DmLine.h"
 #include "DmLineTypeTable.h"
+#include "DmMText.h"
 #include "DmPolyline.h"
+#include "DmSolid.h"
+#include "DmTextStyleTable.h"
 #include "GsDevice.h"
 #include "GsModel.h"
+#include "GsView.h"
 #include "GuiDocumentView.h"
+#include "GuiOverlayPrimitive.h"
 #include "GuiPreviewWidget.h"
+#include "MTextData.h"
 #include "RenderHarness.h"
+#include "SolidData.h"
 
 using namespace yicad_test;
 
@@ -245,4 +252,202 @@ TEST(RenderCanvasTest, 嵌套块批量离屏缩略图与保存重读后均包含
     reloaded.initDoc();
     ASSERT_TRUE(reloaded.readNativeFile(ycdPath).ok());
     verifyPreviews(reloaded);
+}
+
+TEST(RenderCanvasTest, 主画布四层叠色与非持有借用预览)
+{
+    struct TrackedMText : public DmMText
+    {
+        bool& destroyed;
+
+        TrackedMText(const MTextData& data, bool& flag)
+            : DmMText(nullptr, data)
+            , destroyed(flag)
+        {
+        }
+
+        ~TrackedMText() override { destroyed = true; }
+    };
+
+    DmDocument doc;
+    doc.initDoc();
+    doc.setGridOn(false);
+    DmLayer* layer0 = doc.getLayerTable()->find(QStringLiteral("0"));
+    DmTextStyle* style = doc.getTextStyleTable()->getActive();
+    ASSERT_NE(layer0, nullptr);
+    ASSERT_NE(style, nullptr);
+
+    // 第 1 层（Scene）：红色实心矩形，覆盖 (120, 100) - (280, 200)
+    auto* sceneSolid = new DmSolid(
+        nullptr,
+        SolidData({DmVector(120.0, 100.0), DmVector(280.0, 100.0), DmVector(280.0, 200.0), DmVector(120.0, 200.0)}));
+    sceneSolid->setDocument(&doc);
+    sceneSolid->setLayer(layer0);
+    sceneSolid->setPen(DmPen(DmColor(200, 40, 40), DM::Width00, doc.getLineTypeTable()->getLineTypeByLayer()));
+    sceneSolid->update();
+    ASSERT_TRUE(doc.modelSpace()->add_direct(sceneSolid));
+
+    GuiDocumentView view(nullptr, Qt::WindowFlags(), &doc);
+    view.setBackground(QColor(30, 30, 30, 255));
+    view.setIsDrawCursor(false);
+    view.setDraftMode(true);
+    view.resize(400, 300);
+    const DmVector viewCenter(200.0, 150.0);
+    view.setView(viewCenter, 1.0);
+
+    const double dpr = view.devicePixelRatioF() > 0.0 ? view.devicePixelRatioF() : 1.0;
+    auto worldToPx = [&](const QImage& img, const DmVector& world) -> QPoint
+    {
+        const double logicalW = static_cast<double>(img.width()) / dpr;
+        const double logicalH = static_cast<double>(img.height()) / dpr;
+        const double lx = (world.x - viewCenter.x) + logicalW * 0.5;
+        const double ly = logicalH * 0.5 - (world.y - viewCenter.y);
+        return QPoint(std::clamp(static_cast<int>(std::lround(lx * dpr)), 0, img.width() - 1),
+                      std::clamp(static_cast<int>(std::lround(ly * dpr)), 0, img.height() - 1));
+    };
+    auto expectNearColor = [&](const QImage& img, const DmVector& world, const QColor& expected, const char* label)
+    {
+        const QPoint pt = worldToPx(img, world);
+        const QColor actual = img.pixelColor(pt);
+        EXPECT_NEAR(actual.red(), expected.red(), 4) << label << " at (" << pt.x() << "," << pt.y() << ")";
+        EXPECT_NEAR(actual.green(), expected.green(), 4) << label << " at (" << pt.x() << "," << pt.y() << ")";
+        EXPECT_NEAR(actual.blue(), expected.blue(), 4) << label << " at (" << pt.x() << "," << pt.y() << ")";
+    };
+    auto countMatchingInWorldRect = [&](const QImage& img, double x0, double y0, double x1, double y1,
+                                        const QColor& target, int tol) -> int
+    {
+        const QPoint pA = worldToPx(img, DmVector(x0, y1));
+        const QPoint pB = worldToPx(img, DmVector(x1, y0));
+        const int minX = std::min(pA.x(), pB.x());
+        const int maxX = std::max(pA.x(), pB.x());
+        const int minY = std::min(pA.y(), pB.y());
+        const int maxY = std::max(pA.y(), pB.y());
+        int count = 0;
+        for (int y = minY; y <= maxY; ++y)
+        {
+            for (int x = minX; x <= maxX; ++x)
+            {
+                const QColor c = img.pixelColor(x, y);
+                if (std::abs(c.red() - target.red()) <= tol && std::abs(c.green() - target.green()) <= tol
+                    && std::abs(c.blue() - target.blue()) <= tol)
+                {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    };
+
+    // 第 3 层（Transient）：拥有型预览亮绿粗线 + 非持有借用黄色多行文字
+    auto* ownedGreenLine = new DmLine(nullptr, LineData(DmVector(145.0, 130.0), DmVector(255.0, 130.0)));
+    ownedGreenLine->setDocument(&doc);
+    ownedGreenLine->setLayer(layer0);
+    ownedGreenLine->setPen(DmPen(DmColor(0, 255, 0), DM::Width17, doc.getLineTypeTable()->getLineTypeByLayer()));
+    ownedGreenLine->update();
+    view.getPreviewContainer()->addEntity(ownedGreenLine);
+    view.specifyPreviewModified();
+
+    bool destroyed = false;
+    MTextData mtextData(DmVector(145.0, 184.0), 16.0, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 1.0, 110.0,
+                        QStringLiteral("\\c65535;HHHHHH"), style, 0.0);
+    auto borrowedText = std::make_unique<TrackedMText>(mtextData, destroyed);
+    borrowedText->setDocument(&doc);
+    borrowedText->setLayer(layer0);
+    borrowedText->setPen(DmPen(DmColor(255, 255, 0), DM::Width00, doc.getLineTypeTable()->getLineTypeByLayer()));
+    borrowedText->update();
+    ASSERT_TRUE(borrowedText->getMin().valid);
+    ASSERT_TRUE(borrowedText->getMax().valid);
+    ASSERT_GT(borrowedText->getMin().y, 145.0) << "单行测试文字不应换行压到下方绿线";
+    view.setBorrowedPreviewEntity(borrowedText.get());
+
+    // 第 2 层（Underlay）与第 4 层（Overlay）
+    auto makeOverlays = [](bool withCursor) -> std::vector<GuiOverlayItem>
+    {
+        std::vector<GuiOverlayItem> items;
+        // 半透明底板（Underlay）
+        items.push_back({GuiOverlayLayer::Underlay, GuiOverlayKind::FillRect, DmVector(140.0, 110.0),
+                         DmVector(260.0, 190.0), QColor(100, 100, 100, 80)});
+        // 1px 细边框（Overlay）
+        const QColor borderColor(210, 210, 210, 200);
+        items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::Line, DmVector(140.0, 110.0),
+                         DmVector(260.0, 110.0), borderColor, 1.0});
+        items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::Line, DmVector(260.0, 110.0),
+                         DmVector(260.0, 190.0), borderColor, 1.0});
+        items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::Line, DmVector(260.0, 190.0),
+                         DmVector(140.0, 190.0), borderColor, 1.0});
+        items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::Line, DmVector(140.0, 190.0),
+                         DmVector(140.0, 110.0), borderColor, 1.0});
+        // 半透明选区遮罩（Overlay）：覆盖绿线与黄字右半部分
+        items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::FillRect, DmVector(200.0, 115.0),
+                         DmVector(255.0, 188.0), QColor(121, 144, 169, 100)});
+        // 白色光标（Overlay）
+        if (withCursor)
+        {
+            items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::Line, DmVector(185.0, 118.0),
+                             DmVector(185.0, 185.0), QColor(255, 255, 255, 255), 3.0});
+        }
+        return items;
+    };
+
+    view.setToolOverlays(makeOverlays(true));
+    const QImage full = view.grabFrame();
+    ASSERT_FALSE(full.isNull());
+
+    const QColor pureRed(200, 40, 40);
+    const QColor redPlusUnderlay(169, 59, 59);
+    const QColor pureGreen(0, 255, 0);
+    const QColor greenPlusMask(47, 211, 66);
+    const QColor underlayPlusMask(150, 92, 102);
+    const QColor pureYellow(255, 255, 0);
+    const QColor yellowPlusMask(202, 211, 66);
+    const QColor pureWhite(255, 255, 255);
+
+    expectNearColor(full, DmVector(130.0, 150.0), pureRed, "Scene 裸露区");
+    expectNearColor(full, DmVector(160.0, 145.0), redPlusUnderlay, "Scene + Underlay 底板");
+    expectNearColor(full, DmVector(165.0, 130.0), pureGreen, "拥有型预览绿线左半");
+    expectNearColor(full, DmVector(225.0, 130.0), greenPlusMask, "拥有型预览绿线右半 + Overlay 遮罩");
+    expectNearColor(full, DmVector(225.0, 145.0), underlayPlusMask, "Scene + Underlay + Overlay 遮罩空白区");
+    expectNearColor(full, DmVector(185.0, 145.0), pureWhite, "Overlay 白色光标");
+
+    EXPECT_GT(countMatchingInWorldRect(full, 145.0, 150.0, 195.0, 188.0, pureYellow, 6), 10)
+        << "借用 DmMText 左半应在 Underlay 之上呈现纯黄字形";
+    EXPECT_GT(countMatchingInWorldRect(full, 205.0, 150.0, 250.0, 188.0, yellowPlusMask, 8), 10)
+        << "借用 DmMText 右半应与 Overlay 半透明遮罩混合";
+    EXPECT_EQ(countMatchingInWorldRect(full, 205.0, 150.0, 250.0, 188.0, pureYellow, 6), 0)
+        << "借用 DmMText 右半不应漏出未混合的纯黄像素";
+
+    // 仅更新叠层（移除光标）不应重画场景底图
+    view.setToolOverlays(makeOverlays(false));
+    const QImage noCursor = view.grabFrame();
+    EXPECT_FALSE(view.graphicsView().lastFrameRedrewScene());
+    expectNearColor(noCursor, DmVector(185.0, 145.0), redPlusUnderlay, "移除光标后恢复底板混合色");
+
+    // 拥有型预览清空不应影响借用预览
+    view.getPreviewContainer()->clear();
+    view.specifyPreviewModified();
+    const QImage noOwnedLine = view.grabFrame();
+    expectNearColor(noOwnedLine, DmVector(165.0, 130.0), redPlusUnderlay, "拥有型预览清空后绿线消失");
+    EXPECT_GT(countMatchingInWorldRect(noOwnedLine, 145.0, 150.0, 195.0, 188.0, pureYellow, 6), 10)
+        << "拥有型预览清空不应影响借用 DmMText";
+    EXPECT_FALSE(destroyed);
+
+    // clearBorrowedPreview() 不 delete 实体
+    view.clearBorrowedPreview();
+    EXPECT_FALSE(destroyed);
+    const QImage noBorrowedText = view.grabFrame();
+    EXPECT_EQ(countMatchingInWorldRect(noBorrowedText, 145.0, 150.0, 195.0, 188.0, pureYellow, 6), 0);
+
+    // clearToolOverlays() 不重画场景底图，画面恢复纯红 Scene
+    view.clearToolOverlays();
+    const QImage sceneOnly = view.grabFrame();
+    EXPECT_FALSE(view.graphicsView().lastFrameRedrewScene());
+    expectNearColor(sceneOnly, DmVector(160.0, 145.0), pureRed, "清空叠层后左区恢复纯红 Scene");
+    expectNearColor(sceneOnly, DmVector(225.0, 145.0), pureRed, "清空叠层后右区恢复纯红 Scene");
+
+    // 视图析构不 delete 仍挂接的借用实体
+    {
+        GuiDocumentView tempView(nullptr, Qt::WindowFlags(), &doc);
+        tempView.setBorrowedPreviewEntity(borrowedText.get());
+    }
+    EXPECT_FALSE(destroyed);
 }
