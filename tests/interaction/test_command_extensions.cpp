@@ -52,7 +52,7 @@ TEST_F(CommandExtensionsFixture, 各扩展的命令类型与打断方式)
         EXPECT_EQ(registry.kind(id), CommandKind::Exclusive) << id;
     }
     for (const char* id : {"ext.modify.delete_no_select", "ext.measure.selected", "ext.edit.undo", "ext.edit.redo",
-                           "ext.view.zoom_in", "ext.view.zoom_out"})
+                           "ext.edit.select_all", "ext.view.zoom_in", "ext.view.zoom_out"})
     {
         EXPECT_EQ(registry.kind(id), CommandKind::Instant) << id;
     }
@@ -63,6 +63,7 @@ TEST_F(CommandExtensionsFixture, 各扩展的命令类型与打断方式)
     EXPECT_EQ(registry.instantInterrupt("ext.view.zoom_in"), InstantInterrupt::KeepAll);
     EXPECT_EQ(registry.instantInterrupt("ext.view.zoom_out"), InstantInterrupt::KeepAll);
     EXPECT_EQ(registry.instantInterrupt("ext.edit.undo"), InstantInterrupt::EndUninterruptible);
+    EXPECT_EQ(registry.instantInterrupt("ext.edit.select_all"), InstantInterrupt::EndUninterruptible);
     EXPECT_EQ(registry.instantInterrupt("ext.modify.delete_no_select"), InstantInterrupt::EndUninterruptible);
 }
 

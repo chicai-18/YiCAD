@@ -21,6 +21,8 @@
 #include <QPushButton>
 #include <QStandardPaths>
 #include <QString>
+#include <QStyle>
+#include <QStyleOptionButton>
 #include <QTemporaryDir>
 #include <QWidget>
 
@@ -642,4 +644,91 @@ TEST_F(TabLifecycleFixture, 关闭前关闭后严格成对且不传悬空前文�
     EXPECT_EQ(log.closed[0].documentKey, doc2Key);
     EXPECT_EQ(log.activeChanged[0].document, nullptr);
     EXPECT_EQ(log.activeChanged[0].previousDocument, nullptr);
+}
+
+TEST_F(TabLifecycleFixture, 修改撤销重做保存自动保存与长文件名同步标签星号标记)
+{
+    SingleTabDrawDataRibbon* tab1 = tabs->getCurrentTabDrawData();
+    ASSERT_NE(tab1, nullptr);
+    ASSERT_NE(tab1->mdiWindow, nullptr);
+    ASSERT_NE(tab1->textBtn, nullptr);
+    DmDocument* doc1 = tab1->mdiWindow->getDocument();
+    ASSERT_NE(doc1, nullptr);
+
+    // 1. 新建标签页初始无 * 且窗口未标记修改
+    EXPECT_EQ(tab1->textBtn->text(), QStringLiteral("Drawing1"));
+    EXPECT_FALSE(tab1->mdiWindow->isWindowModified());
+
+    // 2. 事务新增实体后显示 * 且同步窗口修改标记
+    addLineInTransaction(*doc1);
+    EXPECT_EQ(tab1->textBtn->text(), QStringLiteral("Drawing1*"));
+    EXPECT_TRUE(tab1->mdiWindow->isWindowModified());
+
+    // 3. 撤销回到已保存状态后 * 消失
+    doc1->undo();
+    EXPECT_EQ(tab1->textBtn->text(), QStringLiteral("Drawing1"));
+    EXPECT_FALSE(tab1->mdiWindow->isWindowModified());
+
+    // 4. 重做后 * 重新出现
+    doc1->redo();
+    EXPECT_EQ(tab1->textBtn->text(), QStringLiteral("Drawing1*"));
+    EXPECT_TRUE(tab1->mdiWindow->isWindowModified());
+
+    // 5. 手动另存为后 * 清除
+    const QString savedFile = tempDir.filePath(QStringLiteral("star_check.ycd"));
+    ASSERT_TRUE(tab1->mdiWindow->getAppDocument()->fileService().saveAs(savedFile, kOcdFormat, true));
+    EXPECT_EQ(tab1->textBtn->text(), QStringLiteral("star_check"));
+    EXPECT_FALSE(tab1->mdiWindow->isWindowModified());
+
+    // 6. 再次修改并执行自动保存后 * 仍保留
+    addLineInTransaction(*doc1, 30.0);
+    EXPECT_EQ(tab1->textBtn->text(), QStringLiteral("star_check*"));
+    const QString autoCopy = autoSaveCopyPath(QStringLiteral("star_check"), savedFile);
+    QFile::remove(autoCopy);
+    ASSERT_TRUE(tab1->mdiWindow->getAppDocument()->fileService().save(true, true));
+    EXPECT_EQ(tab1->textBtn->text(), QStringLiteral("star_check*"));
+    EXPECT_TRUE(tab1->mdiWindow->isWindowModified());
+    QFile::remove(autoCopy);
+
+    // 7. 多标签下修改非活动文档，其标签页同样同步出现 *，活动标签不受影响
+    tabs->slotFileNew(QString());
+    SingleTabDrawDataRibbon* tab2 = tabs->getCurrentTabDrawData();
+    ASSERT_NE(tab2, nullptr);
+    ASSERT_NE(tab2, tab1);
+    EXPECT_EQ(tab2->textBtn->text(), QStringLiteral("Drawing2"));
+    ASSERT_TRUE(tab1->mdiWindow->getAppDocument()->fileService().save(false, true));
+    EXPECT_EQ(tab1->textBtn->text(), QStringLiteral("star_check"));
+    addLineInTransaction(*doc1, 40.0);
+    EXPECT_EQ(tab1->textBtn->text(), QStringLiteral("star_check*"));
+    EXPECT_EQ(tab2->textBtn->text(), QStringLiteral("Drawing2"));
+    EXPECT_FALSE(tab2->mdiWindow->isWindowModified());
+
+    // 8. 模拟 light.qss 内边距样式，超长文件名无论是否修改都不越过内容区域宽度且尾部保留 *
+    tab1->textBtn->setStyleSheet(QStringLiteral(
+        "QPushButton { border: 0px; padding: 0px 4px 0px 8px; text-align: left; }"));
+    tab1->textBtn->style()->unpolish(tab1->textBtn);
+    tab1->textBtn->style()->polish(tab1->textBtn);
+    tab1->textBtn->ensurePolished();
+
+    const QString longFile = tempDir.filePath(QStringLiteral("benchmark_small_very_long_drawing_name.ycd"));
+    ASSERT_TRUE(tab1->mdiWindow->getAppDocument()->fileService().saveAs(longFile, kOcdFormat, true));
+
+    QStyleOptionButton opt;
+    opt.initFrom(tab1->textBtn);
+    const int contentWidth = tab1->textBtn->style()->subElementRect(
+        QStyle::SE_PushButtonContents, &opt, tab1->textBtn).width();
+    const QFontMetrics fm = tab1->textBtn->fontMetrics();
+    EXPECT_FALSE(tab1->textBtn->text().endsWith(QLatin1Char('*')));
+    EXPECT_LE(fm.horizontalAdvance(tab1->textBtn->text()), contentWidth);
+
+    addLineInTransaction(*doc1, 50.0);
+    EXPECT_TRUE(tab1->textBtn->text().endsWith(QLatin1Char('*')));
+    EXPECT_LE(fm.horizontalAdvance(tab1->textBtn->text()), contentWidth);
+
+    tabs->layoutWidgets(0, 640, 480, 24);
+    opt.initFrom(tab1->textBtn);
+    const int relaidContentWidth = tab1->textBtn->style()->subElementRect(
+        QStyle::SE_PushButtonContents, &opt, tab1->textBtn).width();
+    EXPECT_TRUE(tab1->textBtn->text().endsWith(QLatin1Char('*')));
+    EXPECT_LE(tab1->textBtn->fontMetrics().horizontalAdvance(tab1->textBtn->text()), relaidContentWidth);
 }

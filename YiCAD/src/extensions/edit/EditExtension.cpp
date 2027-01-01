@@ -23,6 +23,20 @@
 #include "DmSystem.h"
 #include "EditCommands.h"
 #include "IExtensionContext.h"
+#include "SelectionSet.h"
+
+InstantCommand EditCommands::selectAll()
+{
+    return [](const CommandContext& ctx)
+    {
+        if (!ctx.selection)
+        {
+            return;
+        }
+        SelectionSet::ScopedSelectionReason reason(ctx.selection, SelectionChangeReason::Programmatic);
+        ctx.selection->selectAll();
+    };
+}
 
 void EditExtension::OnRegister(IExtensionContext& ctx)
 {
@@ -49,6 +63,16 @@ void EditExtension::OnRegister(IExtensionContext& ctx)
             .canExecute = [](const CommandQueryContext& qctx)
             {
                 return qctx.document && qctx.document->canRedo();
+            },
+            .recordInHistory = false,
+        });
+    ctx.registerInstantCommand(
+        QStringLiteral("ext.edit.select_all"), EditCommands::selectAll(),
+        {
+            .scope = CommandScope::Document,
+            .canExecute = [](const CommandQueryContext& qctx)
+            {
+                return qctx.document != nullptr && qctx.selection != nullptr;
             },
             .recordInHistory = false,
         });

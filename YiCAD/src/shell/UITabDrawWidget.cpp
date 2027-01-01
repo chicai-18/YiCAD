@@ -53,6 +53,7 @@
 #include <QImageWriter>
 #include <QPainter>
 #include <QPointer>
+#include <QStyleOptionButton>
 #include "SelectionSet.h"
 #include "UICurrentActivePen.h"
 #include "DmBlockReference.h"
@@ -190,11 +191,14 @@ UITabDrawWidget::UITabDrawWidget(QWidget* parent, const IDocumentManager& docume
 {
 	m_documentSavedSub = m_documentLifecycle.eventBus().subscribe<DocumentSavedEvent>(
 		[this](const DocumentSavedEvent& event) { onDocumentSaved(event); });
+	m_documentHistoryChangedSub = m_documentLifecycle.eventBus().subscribe<DocumentHistoryChangedEvent>(
+		[this](const DocumentHistoryChangedEvent& event) { onDocumentHistoryChanged(event); });
 }
 
 UITabDrawWidget::~UITabDrawWidget()
 {
 	m_documentSavedSub.reset();
+	m_documentHistoryChangedSub.reset();
 	if (m_pTabDrawList)
 	{
 		for (SingleTabDrawDataRibbon* tab : *m_pTabDrawList)
@@ -421,9 +425,6 @@ void UITabDrawWidget::newTabDraw(SingleTabDrawDataRibbon* newTab)
 	const int initialCloseX = kDefaultTabWidth - kTabCloseButtonSize - kTabCloseButtonRightMargin;
 	textBtn->resize(initialCloseX, kTabBarHeight);
 	textBtn->show();
-	// 超长的文字自动显示省略号
-	QFontMetrics elideFont(textBtn->font());
-	textBtn->setText(elideFont.elidedText(newTab->name, Qt::ElideMiddle, textBtn->width())); //省略号显示在右边
 	textBtn->setToolTip(newTab->fullPath);
 	connect(textBtn, &QPushButton::clicked, drawWidget, [this, textBtn, drawWidget] {
 		// 设置其他按钮为不选中
@@ -498,6 +499,7 @@ void UITabDrawWidget::newTabDraw(SingleTabDrawDataRibbon* newTab)
 	}
 	// 刷新stylesheet
 	updateTabStyleSheet(newTab);
+	updateTabTitle(newTab);
 	m_pTabDrawList->emplace_back(newTab);
 	m_btnIndex = static_cast<int>((*m_pTabDrawList).size()) - 1;
 	layoutTabButtons();
@@ -518,12 +520,11 @@ void UITabDrawWidget::renameTabDraw(SingleTabDrawDataRibbon* tab, const QString&
 	tab->name = copyFileName;
 	tab->fullPath = fullFileName;
 
-	// 过长名字显示省略号
+	// 过长名字显示省略号，并保留未保存 * 标记
 	if (tab->textBtn)
 	{
-		QFontMetrics elideFont(tab->textBtn->font());
-		tab->textBtn->setText(elideFont.elidedText(copyFileName, Qt::ElideMiddle, tab->textBtn->width()));
 		tab->textBtn->setToolTip(fullFileName);
+		updateTabTitle(tab);
 	}
 }
 
@@ -669,6 +670,7 @@ void UITabDrawWidget::onDocumentSaved(const DocumentSavedEvent& event)
 	const QString savedPath = !event.filePath.isEmpty() ? event.filePath : event.document->getFilename();
 	if (savedPath.isEmpty())
 	{
+		updateTabTitle(tabData);
 		return;
 	}
 	const QString fileName = QFileInfo(savedPath).fileName();
@@ -679,6 +681,58 @@ void UITabDrawWidget::onDocumentSaved(const DocumentSavedEvent& event)
 		w->setWindowTitle(w->windowTitle() + " [" + tr("Draft Mode") + "]");
 	}
 	renameTabDraw(tabData, fileName, savedPath);
+}
+
+void UITabDrawWidget::onDocumentHistoryChanged(const DocumentHistoryChangedEvent& event)
+{
+	if (!event.document)
+	{
+		return;
+	}
+	if (SingleTabDrawDataRibbon* tabData = getTabDrawDataOfDocument(event.document))
+	{
+		updateTabTitle(tabData);
+	}
+}
+
+void UITabDrawWidget::updateTabTitle(SingleTabDrawDataRibbon* tabData)
+{
+	if (!tabData)
+	{
+		return;
+	}
+	const bool modified = (tabData->mdiWindow && tabData->mdiWindow->getDocument())
+		? tabData->mdiWindow->getDocument()->isModified()
+		: false;
+	if (tabData->mdiWindow)
+	{
+		tabData->mdiWindow->setWindowModified(modified);
+	}
+	if (!tabData->textBtn)
+	{
+		return;
+	}
+
+	// 扣除 QSS padding 等内容边距，避免右侧文字和未保存 * 标记被裁切
+	QStyleOptionButton opt;
+	opt.initFrom(tabData->textBtn);
+	const QRect contentRect = tabData->textBtn->style()->subElementRect(
+		QStyle::SE_PushButtonContents, &opt, tabData->textBtn);
+	constexpr int kTextSafetyMarginPx = 2;
+	int availableWidth = contentRect.width();
+	if (availableWidth <= 0 && tabData->textBtn->width() > 0)
+	{
+		availableWidth = tabData->textBtn->width();
+	}
+	availableWidth = qMax(0, availableWidth - kTextSafetyMarginPx);
+
+	const QFontMetrics elideFont = tabData->textBtn->fontMetrics();
+	const QString suffix = modified ? QStringLiteral("*") : QString();
+	const int suffixWidth = modified ? elideFont.horizontalAdvance(suffix) : 0;
+	const int nameMaxWidth = qMax(0, availableWidth - suffixWidth);
+	const QString displayText =
+		elideFont.elidedText(tabData->name, Qt::ElideMiddle, nameMaxWidth) + suffix;
+	tabData->textBtn->setText(displayText);
 }
 
 QWidget* UITabDrawWidget::getBackTabDrawWidget()
@@ -752,19 +806,22 @@ void UITabDrawWidget::soltSetDrawingTabName(const QString& fileName)
 	auto name = file.fileName();
 	QString copyName = name;
 	int index = copyName.lastIndexOf(".");
-	copyName.truncate(index);
+	if (index >= 0)
+	{
+		copyName.truncate(index);
+	}
 	for (int i = 0; i < m_pTabDrawList->size(); ++i)
 	{
 		SingleTabDrawDataRibbon* tabData = (*m_pTabDrawList)[i];
 		if (tabData->isCurrent == true)
 		{
 			tabData->name = copyName;
-			tabData->textBtn->setText(copyName);
-
-			// 超长的文字自动显示省略号
-			QFontMetrics elideFont(tabData->textBtn->font());
-			tabData->textBtn->setText(elideFont.elidedText(tabData->textBtn->text(), Qt::ElideMiddle, tabData->textBtn->width())); //省略号显示在右边
-			tabData->textBtn->setToolTip(fileName);
+			tabData->fullPath = fileName;
+			if (tabData->textBtn)
+			{
+				tabData->textBtn->setToolTip(fileName);
+			}
+			updateTabTitle(tabData);
 		}
 	}
 }
@@ -1031,6 +1088,7 @@ void UITabDrawWidget::slotFileOpen(const QString& fileName)
 	newTabDraw(addSingleTabDraw);
 	w->show();
 
+	w->setWindowTitle(actualFileName + "[*]");
 	if (GuiDocumentView* view = w->getDocumentView())
 	{
 		view->zoomAuto();
@@ -1296,8 +1354,7 @@ void UITabDrawWidget::layoutTabButtons()
 		{
 			const int textWidth = qMax(0, tabWidth - kTabCloseButtonSize - kTabCloseButtonRightMargin);
 			tabData->textBtn->resize(textWidth, kTabBarHeight);
-			QFontMetrics elideFont(tabData->textBtn->font());
-			tabData->textBtn->setText(elideFont.elidedText(tabData->name, Qt::ElideMiddle, tabData->textBtn->width()));
+			updateTabTitle(tabData);
 		}
 
 		if (tabData->closeDraw)

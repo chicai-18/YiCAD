@@ -780,6 +780,15 @@ void ApplicationWindow::keyPressEvent(QKeyEvent* e)
 	{
 		m_commandDispatcher->dispatch(QStringLiteral("ext.edit.paste"));
 	}
+	else if (e->matches(QKeySequence::SelectAll))
+	{
+		if (!textInputActive)
+		{
+			m_commandDispatcher->dispatch(QStringLiteral("ext.edit.select_all"));
+		}
+		e->accept();
+		return;
+	}
 	else if (e->matches(QKeySequence::New))
 	{
 		m_commandDispatcher->dispatch(QStringLiteral("ext.file.new"));
@@ -914,7 +923,11 @@ void ApplicationWindow::keyPressEvent(QKeyEvent* e)
         case Qt::Key_Plus:      // +号
         case Qt::Key_Equal:     // =号
         case Qt::Key_Minus:     // -号
-			if (!textInputActive && pointInPolygon(m_presentPos, m_pointVec))
+		{
+			const bool hasShortcutModifier =
+				(e->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) != 0;
+			if (!textInputActive && !hasShortcutModifier && !e->text().isEmpty()
+				&& e->text().at(0).isPrint() && pointInPolygon(m_presentPos, m_pointVec))
 			{
 				m_editLine->raise();
 				m_editLine->show();
@@ -923,6 +936,7 @@ void ApplicationWindow::keyPressEvent(QKeyEvent* e)
 				m_cmdWin->getEditline()->setText(e->text());
 			}
 			break;
+		}
 		default:
 			break;
 		}

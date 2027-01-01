@@ -18,14 +18,23 @@
 #include <QString>
 #include <QStringList>
 
+#include "AppDocument.h"
+#include "AppEventBus.h"
 #include "BaseExclusiveCommand.h"
 #include "CommandDispatcher.h"
 #include "CommandLineController.h"
 #include "CommandRegistry.h"
 #include "Commands.h"
 #include "CoreCommands.h"
+#include "DmColor.h"
 #include "DmDocument.h"
+#include "DmLayer.h"
+#include "DmLayerTable.h"
 #include "DmLine.h"
+#include "DmLineTypeTable.h"
+#include "DmMText.h"
+#include "DmPen.h"
+#include "DocumentLifecycleCoordinator.h"
 #include "DraftingSettings.h"
 #include "EditExtension.h"
 #include "EntityTable.h"
@@ -33,6 +42,10 @@
 #include "FileExtension.h"
 #include "IEditMode.h"
 #include "LineData.h"
+#include "MTextData.h"
+#include "SelectFirstCommand.h"
+#include "SelectionSet.h"
+#include "TextExtension.h"
 #include "Transaction.h"
 #include "support/CommandTestFixture.h"
 #include "support/FakeDocumentManager.h"
@@ -426,6 +439,153 @@ TEST(CommandDispatcherTest, 撤销重做与文件命令声明式元数据)
     EXPECT_TRUE(dispatcher.canExecute(QStringLiteral("ext.edit.undo")));
     EXPECT_FALSE(dispatcher.canExecute(QStringLiteral("ext.edit.redo")));
 
+    manager.Shutdown();
+}
+
+TEST_F(CommandFixture, EditExtension全选命令元数据与事件语义)
+{
+    FakeExtensionHost extHost;
+    FakeDocumentManager docs;
+    extHost.documents = &docs;
+
+    AppEventBus& eventBus = extHost.events;
+    DocumentLifecycleCoordinator coordinator(eventBus);
+    auto& manager = ExtensionManager::instance();
+    ASSERT_TRUE(manager.Register(std::make_unique<EditExtension>()));
+    ASSERT_TRUE(manager.Register(std::make_unique<TextExtension>()));
+    manager.BootAll(extHost);
+
+    CommandDispatcher dispatcher(&docs, &eventBus);
+    const CommandRegistry& registry = CommandRegistry::instance();
+    const QString selectAllId = QStringLiteral("ext.edit.select_all");
+
+    EXPECT_EQ(registry.kind(selectAllId), CommandKind::Instant);
+    EXPECT_EQ(registry.scope(selectAllId), CommandScope::Document);
+    EXPECT_EQ(registry.instantInterrupt(selectAllId), InstantInterrupt::EndUninterruptible);
+    EXPECT_FALSE(registry.recordInHistory(selectAllId));
+
+    // 1. 无文档或无选择集时禁用
+    EXPECT_FALSE(dispatcher.canExecute(selectAllId));
+    EXPECT_EQ(dispatcher.dispatch(selectAllId), DispatchStatus::Disabled);
+
+    AppDocument appDoc(docs);
+    DmDocument& targetDoc = appDoc.document();
+    SelectionSet& targetSel = appDoc.selection();
+    docs.current = &targetDoc;
+    EXPECT_FALSE(dispatcher.canExecute(selectAllId));
+    EXPECT_EQ(dispatcher.dispatch(selectAllId), DispatchStatus::Disabled);
+
+    // 接入选择集与生命周期协调器（模拟真实视图/宿主链）
+    FakeDocumentView targetView;
+    Preview targetPreview(&targetSel, &targetView);
+    Snapper targetSnapper(&targetDoc, &targetView);
+    PanZoomTool targetPanTool(&targetView);
+    SelectTool targetSelectTool(&targetDoc, &targetSel, &targetView, &targetSnapper, &targetPreview, &targetPanTool);
+    EditTool targetEditTool(&targetDoc, &targetSel, &targetView, &targetSnapper, &targetPreview, &targetPanTool);
+    ViewToolControl targetControl(&targetView);
+    targetControl.setNavigationTool(&targetPanTool);
+    targetControl.setSelectionTool(&targetSelectTool);
+    TestCommandHost targetHost(targetDoc, targetSel, targetView, targetControl, targetSelectTool, &targetEditTool);
+    ExclusiveCommandBus targetBus(targetHost, &eventBus);
+    targetHost.attach(targetBus);
+
+    docs.currentView = nullptr;
+    docs.currentHost = &targetHost;
+    docs.selections[&targetDoc] = &targetSel;
+    coordinator.registerDocument(appDoc, &targetView, &targetHost);
+
+    // 2. 记录一条 history 命令，确保全选不覆盖 lastCommandId
+    ScopedCommandRegistration reg;
+    ASSERT_TRUE(reg.registerInstant(QStringLiteral("test.sa.prev"), [](const CommandContext&) {},
+                                    {.recordInHistory = true}));
+    EXPECT_EQ(dispatcher.dispatch(QStringLiteral("test.sa.prev")), DispatchStatus::Executed);
+    EXPECT_EQ(dispatcher.lastCommandId(), QStringLiteral("test.sa.prev"));
+
+    // 3. 仅有 1 个 DmMText 时全选：以 Programmatic 原因触发且不误弹 TextExtension 属性面板
+    std::vector<SelectionChangeReason> reasons;
+    auto selSub = eventBus.subscribe<SelectionChangedEvent>(
+        [&](const SelectionChangedEvent& event)
+        {
+            if (event.document == &targetDoc)
+            {
+                reasons.push_back(event.reason);
+            }
+        });
+
+    auto* mtext = new DmMText(nullptr, MTextData());
+    targetDoc.activeSpace()->add_direct(mtext);
+    EXPECT_TRUE(dispatcher.canExecute(selectAllId));
+    EXPECT_EQ(dispatcher.dispatch(selectAllId), DispatchStatus::Executed);
+    EXPECT_EQ(targetSel.count(), 1);
+    EXPECT_TRUE(targetSel.contains(mtext));
+    ASSERT_EQ(reasons.size(), 1u);
+    EXPECT_EQ(reasons[0], SelectionChangeReason::Programmatic);
+    EXPECT_FALSE(targetBus.hasActiveCommand());
+    EXPECT_EQ(dispatcher.lastCommandId(), QStringLiteral("test.sa.prev"));
+
+    // 4. 跳过隐藏与锁定实体，仅选中可见未锁定实体
+    targetSel.clear();
+    reasons.clear();
+    auto* lockedLayer = new DmLayer();
+    lockedLayer->setDocument(&targetDoc);
+    lockedLayer->setData(
+        DmLayerData(QStringLiteral("LockedLayer"),
+                    DmPen(DmColor(255, 0, 0), DM::Width05, DmLineTypeTable::Continuous), false, true));
+    targetDoc.getLayerTable()->add_direct(lockedLayer);
+
+    auto* visibleLine = new DmLine(nullptr, LineData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));
+    auto* hiddenLine = new DmLine(nullptr, LineData(DmVector(0.0, 5.0), DmVector(10.0, 5.0)));
+    hiddenLine->setVisible(false);
+    auto* lockedLine = new DmLine(nullptr, LineData(DmVector(0.0, 10.0), DmVector(10.0, 10.0)));
+    lockedLine->setLayer(lockedLayer);
+    lockedLayer->lock(true);
+    targetDoc.activeSpace()->add_direct(visibleLine);
+    targetDoc.activeSpace()->add_direct(hiddenLine);
+    targetDoc.activeSpace()->add_direct(lockedLine);
+
+    EXPECT_EQ(dispatcher.dispatch(selectAllId), DispatchStatus::Executed);
+    EXPECT_EQ(targetSel.count(), 2);
+    EXPECT_TRUE(targetSel.contains(mtext));
+    EXPECT_TRUE(targetSel.contains(visibleLine));
+    EXPECT_FALSE(targetSel.contains(hiddenLine));
+    EXPECT_FALSE(targetSel.contains(lockedLine));
+    ASSERT_EQ(reasons.size(), 1u);
+    EXPECT_EQ(reasons[0], SelectionChangeReason::Programmatic);
+
+    // 5. 不打断可打断命令（如 SelectFirstCommand 选择阶段）
+    class DummySelectFirstCommand final : public SelectFirstCommand
+    {
+    public:
+        DummySelectFirstCommand()
+            : SelectFirstCommand(SelectionEntry::Always)
+        {
+        }
+        bool onSelectionReady() override { return true; }
+    };
+    targetSel.clear();
+    ASSERT_TRUE(targetHost.startCommand(std::make_unique<DummySelectFirstCommand>()));
+    EXPECT_TRUE(targetBus.hasActiveCommand());
+    EXPECT_EQ(dispatcher.dispatch(selectAllId), DispatchStatus::Executed);
+    EXPECT_TRUE(targetBus.hasActiveCommand());
+    EXPECT_EQ(targetSel.count(), 2);
+    EXPECT_TRUE(targetHost.killAllActions());
+
+    // 6. 会结束不可打断命令（isUninterruptible() == true）
+    class UninterruptibleCommand final : public BaseExclusiveCommand
+    {
+    public:
+        bool isUninterruptible() const override { return true; }
+    protected:
+        bool onActivate() override { return true; }
+        bool onEndRequested(CommandEndReason) override { return true; }
+        void onDeactivate() override {}
+    };
+    ASSERT_TRUE(targetHost.startCommand(std::make_unique<UninterruptibleCommand>()));
+    EXPECT_TRUE(targetBus.hasActiveCommand());
+    EXPECT_EQ(dispatcher.dispatch(selectAllId), DispatchStatus::Executed);
+    EXPECT_FALSE(targetBus.hasActiveCommand());
+
+    coordinator.unregisterDocument(&targetDoc);
     manager.Shutdown();
 }
 

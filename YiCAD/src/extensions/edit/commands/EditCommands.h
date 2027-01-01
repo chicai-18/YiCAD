@@ -38,6 +38,8 @@ ExclusiveCommandFactory paste();
 InstantCommand undo();
 /// @brief 即时命令 ext.edit.redo（EditUndoCommand.cpp）
 InstantCommand redo();
+/// @brief 即时命令 ext.edit.select_all（EditExtension.cpp）
+InstantCommand selectAll();
 }  // namespace EditCommands
 
 #endif  // EDITCOMMANDS_H

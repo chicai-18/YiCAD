@@ -196,6 +196,14 @@ private:
 	/// @param event 保存成功事件
 	void onDocumentSaved(const DocumentSavedEvent& event);
 
+	/// @brief 响应文档历史变更事件，同步对应标签页的未保存 * 标记与窗口修改状态
+	/// @param event 文档历史变更事件
+	void onDocumentHistoryChanged(const DocumentHistoryChangedEvent& event);
+
+	/// @brief 按按钮实际内容区域宽度与文档修改状态刷新标签页显示文本（保留尾部 * 不被省略）
+	/// @param tabData 目标标签页数据
+	void updateTabTitle(SingleTabDrawDataRibbon* tabData);
+
 	/// @brief 当前活动窗口发生变化时经协调器发布 ActiveDocumentChangedEvent
 	void publishActiveDocumentChanged();
 
@@ -217,6 +225,7 @@ private:
 	const IDocumentManager&						m_documents;						///< 宿主管理的打开图纸
 	DocumentLifecycleCoordinator&				m_documentLifecycle;				///< 文档生命周期协调器
 	ScopedEventSubscription						m_documentSavedSub;					///< 保存成功事件订阅句柄
+	ScopedEventSubscription						m_documentHistoryChangedSub;		///< 文档历史变更事件订阅句柄（同步未保存 * 标记）
 	const DraftingSettings&						m_draftingSettings;					///< 全局捕捉与约束设置
 	MDIWindow*									m_currentMdiWindow = nullptr;		///< 当前绘图画布
 	MDIWindow*									m_openingMdiWindow = nullptr;		///< 正在读盘的隐藏绘图画布（读盘期间对插件导入可见）
