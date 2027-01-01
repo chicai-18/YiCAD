@@ -19,11 +19,12 @@
 /// @brief 单行文字数据类实现
 
 #include "TextData.h"
+#include "DmTextStyle.h"
 
 TextData::TextData()
 	: EntityData()
 	, m_strTextString("")
-	, m_pTextStyle(nullptr)
+	, m_textStyleId()
 	, m_dAngle(0.0)
 	, m_ptPosition(DmVector(0.0, 0, 0))
 	, m_eTextHorzMode(ETextHorzMode::kTextLeft)
@@ -35,14 +36,28 @@ TextData::TextData()
 }
 
 TextData::TextData(const DmVector& insertionPoint, double height, ETextVertMode valign, ETextHorzMode halign,
-	const QString& text, DmTextStyle* style, double angle, EUpdateMode updateMode /*= EUpdateMode::Update*/)
-	: m_ptPosition(insertionPoint)
-	, m_dTextHeight(height)
-	, m_eTextVertMode(valign)
-	, m_eTextHorzMode(halign)
-	, m_strTextString(text)
-	, m_pTextStyle(style)
+	const QString& text, DmTypedId<DmTextStyle> styleId, double angle, EUpdateMode updateMode /*= EUpdateMode::Update*/)
+	: m_strTextString(text)
+	, m_textStyleId(styleId)
 	, m_dAngle(angle)
+	, m_ptPosition(insertionPoint)
+	, m_eTextHorzMode(halign)
+	, m_eTextVertMode(valign)
+	, m_dTextHeight(height)
+	, m_updateMode(updateMode)
+{
+	setEntityType(EEntityType::eText);
+}
+
+TextData::TextData(const DmVector& insertionPoint, double height, ETextVertMode valign, ETextHorzMode halign,
+	const QString& text, DmTextStyle* style, double angle, EUpdateMode updateMode /*= EUpdateMode::Update*/)
+	: m_strTextString(text)
+	, m_textStyleId(style ? DmTypedId<DmTextStyle>(style->getId()) : DmTypedId<DmTextStyle>{})
+	, m_dAngle(angle)
+	, m_ptPosition(insertionPoint)
+	, m_eTextHorzMode(halign)
+	, m_eTextVertMode(valign)
+	, m_dTextHeight(height)
 	, m_updateMode(updateMode)
 {
 	setEntityType(EEntityType::eText);
@@ -58,14 +73,24 @@ void TextData::setTextString(const QString& strTextString)
 	m_strTextString = strTextString;
 }
 
+DmTypedId<DmTextStyle> TextData::textStyleId() const noexcept
+{
+	return m_textStyleId;
+}
+
+void TextData::setTextStyleId(DmTypedId<DmTextStyle> styleId) noexcept
+{
+	m_textStyleId = styleId;
+}
+
 DmTextStyle* TextData::getTextStyle() const
 {
-	return m_pTextStyle;
+	return m_textStyleId.get();
 }
 
 void TextData::setTextStyle(DmTextStyle* pStyle)
 {
-	m_pTextStyle = pStyle;
+	m_textStyleId = pStyle ? DmTypedId<DmTextStyle>(pStyle->getId()) : DmTypedId<DmTextStyle>{};
 }
 
 double TextData::getAngle() const

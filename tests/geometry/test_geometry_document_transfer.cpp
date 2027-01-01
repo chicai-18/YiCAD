@@ -43,7 +43,7 @@ void copySampleToClipboard()
     auto* unusedLayer = new DmLayer();
     unusedLayer->setDocument(&source);
     unusedLayer->setData(
-        DmLayerData(kUnusedLayer, DmPen(DmColor(0, 0, 0), DM::Width05, DmLineTypeTable::Continuous), false, false));
+        DmLayerData(kUnusedLayer, DmPen(DmColor(0, 0, 0), DM::Width05, source.getLineTypeTable()->continuousId()), false, false));
     ASSERT_TRUE(source.getLayerTable()->add_direct(unusedLayer));
     auto* unusedStyle = new DmTextStyle(*source.getTextStyleTable()->find(QStringLiteral("Standard")), kUnusedTextStyle);
     unusedStyle->setDocument(&source);
@@ -133,7 +133,7 @@ TEST_F(DocumentTransfer, 复制到剪贴板的实体与来源图纸无关)
     EXPECT_EQ(dim->getStyle(), dimStyle);
     auto* leader = first<DmLeader>(table, DM::EntityDimLeader);
     ASSERT_NE(leader, nullptr);
-    EXPECT_EQ(leader->getData().pStyle, dimStyle);
+    EXPECT_EQ(leader->dimStyle(), dimStyle);
 
     // 随层线型是剪贴板文档线型表里的 ByLayer 保留记录（来源图纸已关闭，不能还指着它的记录）：
     // 实体的画笔、标注与引线的尺寸线与尺寸界线（加入来源图纸时取了它的随层线型）、标注样式
@@ -181,7 +181,7 @@ TEST_F(DocumentTransfer, 粘贴时同名条目用目标文档的缺的才复制)
     auto* outline = new DmLayer();
     outline->setDocument(&target);
     outline->setData(
-        DmLayerData(kLayerOutline, DmPen(DmColor(0, 0, 255), DM::Width05, DmLineTypeTable::Continuous), false, false));
+        DmLayerData(kLayerOutline, DmPen(DmColor(0, 0, 255), DM::Width05, target.getLineTypeTable()->continuousId()), false, false));
     ASSERT_TRUE(target.getLayerTable()->add_direct(outline));
 
     ASSERT_NO_FATAL_FAILURE(pasteInto(target, DmDocumentTransfer::Missing::AddDirect));
@@ -191,7 +191,7 @@ TEST_F(DocumentTransfer, 粘贴时同名条目用目标文档的缺的才复制)
     // 同名图层用目标文档的，不改动它
     EXPECT_EQ(target.getLayerTable()->find(kLayerOutline), outline);
     EXPECT_EQ(outline->getPen().getColor().blue(), 255);
-    EXPECT_EQ(outline->getPen().getLineType(), DmLineTypeTable::Continuous);
+    EXPECT_EQ(outline->getPen().lineTypeId(), target.getLineTypeTable()->continuousId());
     auto* circle = first<DmCircle>(table, DM::EntityCircle);
     ASSERT_NE(circle, nullptr);
     EXPECT_EQ(circle->getLayer(false), outline);

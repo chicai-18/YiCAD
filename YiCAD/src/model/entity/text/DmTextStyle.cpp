@@ -79,6 +79,7 @@ DmTextStyle::DmTextStyle(const DmTextStyleData& data)
 }
 
 DmTextStyle::DmTextStyle(const DmTextStyle& temp, const QString name)
+    : DmObject(temp)
 {
     auto data = new DmTextStyleData(*temp.m_data);
     m_data = std::shared_ptr<DmTextStyleData>(data);
@@ -243,7 +244,7 @@ void DmTextStyle::getPreview(DmEntityContainer* previewContainer) const
     data.setWidthFactor(m_data->widhFactor);
     data.setSlashAngle(m_data->slashAngle);
     DmText* text = new DmText(previewContainer, data);
-    text->update();
+    text->updateWithStyle(const_cast<DmTextStyle*>(this));
     previewContainer->addEntity(text);
 }
 

@@ -159,7 +159,7 @@ inline void buildSample(DmDocument& doc)
 
     auto* hidden = new DmLayer();
     hidden->setDocument(&doc);
-    DmLayerData hiddenData(kLayerHidden, DmPen(DmColor(0, 128, 255), DM::Width05, DmLineTypeTable::Continuous), true,
+    DmLayerData hiddenData(kLayerHidden, DmPen(DmColor(0, 128, 255), DM::Width05, doc.getLineTypeTable()->continuousId()), true,
                            true);
     hiddenData.print = false;
     hidden->setData(hiddenData);

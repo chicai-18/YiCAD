@@ -20,25 +20,41 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <cstdint>
 #include <limits>
 #include <set>
 #include <sstream>
+#include <thread>
 #include <type_traits>
 #include <unordered_set>
 #include <vector>
 
+#include "DmAttribute.h"
+#include "DmAttributeDefinition.h"
 #include "DmBlock.h"
+#include "DmBlockReference.h"
 #include "DmBlockTable.h"
+#include "DmDimLinear.h"
+#include "DmDimensionStyle.h"
+#include "DmDimensionStyleTable.h"
 #include "DmDocument.h"
 #include "DmHandle.h"
 #include "DmHandleTable.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
+#include "DmLeader.h"
 #include "DmLine.h"
+#include "DmLineType.h"
+#include "DmLineTypeTable.h"
+#include "DmMText.h"
 #include "DmObjectId.h"
+#include "DmText.h"
+#include "DmTextStyle.h"
+#include "DmTextStyleTable.h"
 #include "EntityTable.h"
 #include "Stream.h"
+#include "Transaction.h"
 
 namespace
 {
@@ -308,4 +324,347 @@ TEST(ObjectIdTest, 句柄池万级扩容Stub地址稳定)
         EXPECT_EQ(doc.handleTable().findByHandle(handles[i]), ids[i]);
         doc.handleTable().detachDestroyed(ids[i]);
     }
+}
+
+TEST(ObjectIdTest, 跨表引用在重命名与撤销及彻底销毁下零悬空)
+{
+    DmDocument doc;
+
+    auto* lt = new DmLineType(DmLineTypeData(QStringLiteral("LT_ORIG"), QStringLiteral("dash"), QStringLiteral("--"), {2.0, -1.0}));
+    ASSERT_TRUE(doc.getLineTypeTable()->add_direct(lt));
+    const DmTypedId<DmLineType> ltId(lt->getId());
+    const DmHandle ltHandle = ltId.handle();
+
+    auto* layer = new DmLayer();
+    layer->setDocument(&doc);
+    layer->setData(DmLayerData(QStringLiteral("LAYER_ORIG"), DmPen(DmColor(255, 0, 0), DM::Width05, ltId), false, false));
+    ASSERT_TRUE(doc.getLayerTable()->add_direct(layer));
+    const DmTypedId<DmLayer> layerId(layer->getId());
+    const DmHandle layerHandle = layerId.handle();
+
+    DmTextStyle* stdTs = doc.getTextStyleTable()->find(QStringLiteral("Standard"));
+    ASSERT_NE(stdTs, nullptr);
+    auto* ts = new DmTextStyle(*stdTs, QStringLiteral("TS_ORIG"));
+    ASSERT_TRUE(doc.getTextStyleTable()->add_direct(ts));
+    const DmTypedId<DmTextStyle> tsId(ts->getId());
+    const DmHandle tsHandle = tsId.handle();
+
+    auto* ds = new DmDimensionStyle(QStringLiteral("DS_ORIG"), tsId);
+    ds->getDataRef().setDimLineTypeId(ltId);
+    ds->getDataRef().setBoundLineTypeId(ltId);
+    ASSERT_TRUE(doc.getDimStyleTable()->add_direct(ds));
+    const DmTypedId<DmDimensionStyle> dsId(ds->getId());
+    const DmHandle dsHandle = dsId.handle();
+
+    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("BLK_ORIG"), DmVector(0.0, 0.0), false));
+    doc.getBlockTable()->add_direct(blk);
+    const DmTypedId<DmBlock> blkId(blk->getId());
+    ASSERT_TRUE(blkId.isValid());
+    const DmHandle blkHandle = blkId.handle();
+
+    auto* blkLine = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(5.0, 0.0));
+    blkLine->setDocument(&doc);
+    blkLine->setLayerId(layerId);
+    blkLine->setPen(DmPen(DmColor::byLayer(), DM::WidthByLayer, ltId));
+    ASSERT_TRUE(blk->getEntityTable().add_direct(blkLine));
+
+    auto* attDef = new DmAttributeDefinition(
+        nullptr,
+        TextData(DmVector(0.0, 1.0), 1.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, QStringLiteral("DEF"), tsId,
+                 0.0, EUpdateMode::NoUpdate),
+        AttributeDefinitionData(QStringLiteral("TAG"), QStringLiteral("PROMPT")));
+    attDef->setDocument(&doc);
+    attDef->setLayerId(layerId);
+    ASSERT_TRUE(blk->getEntityTable().add_direct(attDef));
+
+    auto* line = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    line->setDocument(&doc);
+    line->setLayerId(layerId);
+    line->setPen(DmPen(DmColor(0, 255, 0), DM::Width02, ltId));
+    ASSERT_TRUE(doc.modelSpace()->add_direct(line));
+
+    auto* text = new DmText(
+        nullptr,
+        TextData(DmVector(0.0, 2.0), 1.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, QStringLiteral("Hello"), tsId,
+                 0.0, EUpdateMode::NoUpdate));
+    text->setDocument(&doc);
+    text->setLayerId(layerId);
+    text->setPen(DmPen(DmColor(0, 0, 255), DM::Width00, ltId));
+    ASSERT_TRUE(doc.modelSpace()->add_direct(text));
+
+    MTextData mtd(DmVector(0.0, 4.0), 1.0, EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextLeft,
+                  1.0, 10.0, QStringLiteral("World"), tsId, 0.0, EUpdateMode::NoUpdate);
+    auto* mtext = new DmMText(nullptr, mtd);
+    mtext->setDocument(&doc);
+    mtext->setLayerId(layerId);
+    ASSERT_TRUE(doc.modelSpace()->add_direct(mtext));
+
+    const DmDimensionData dimData(DmVector(0.0, 5.0), DmVector(5.0, 5.0), EMTextVertMode::kTextVertMid,
+                                  EMTextHorzMode::kTextCenter, 1.0, QStringLiteral("<>"), 0.0, dsId);
+    auto* dim = new DmDimLinear(nullptr, dimData, DmDimLinearData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));
+    dim->setDocument(&doc);
+    dim->setLayerId(layerId);
+    ASSERT_TRUE(doc.modelSpace()->add_direct(dim));
+
+    DmLeaderData leaderData(dsId, {DmVector(0.0, 0.0), DmVector(5.0, 5.0)});
+    auto* leader = new DmLeader(nullptr, leaderData);
+    leader->setDocument(&doc);
+    leader->setLayerId(layerId);
+    ASSERT_TRUE(doc.modelSpace()->add_direct(leader));
+
+    auto* ref = new DmBlockReference(
+        nullptr, DmBlockReferenceData(QStringLiteral("BLK_ORIG"), DmVector(20.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1,
+                                      DmVector(0.0, 0.0), doc.getBlockTable(), DM::NoUpdate));
+    ref->setDocument(&doc);
+    ref->setLayerId(layerId);
+    ref->setBlockId(blkId);
+    auto* attr = new DmAttribute(
+        ref,
+        TextData(DmVector(20.0, 1.0), 1.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, QStringLiteral("VAL"), tsId,
+                 0.0, EUpdateMode::NoUpdate),
+        AttributeData(QStringLiteral("TAG")));
+    attr->setDocument(&doc);
+    attr->setLayerId(layerId);
+    ref->addAttributes({attr});
+    ASSERT_TRUE(doc.modelSpace()->add_direct(ref));
+
+    // 1. 事务中重命名 5 条符号表记录：强类型 ID 引用自动跟随新名称
+    {
+        Transaction tx("RenameRecords", &doc);
+        tx.start();
+        doc.getLineTypeTable()->startModify(lt);
+        lt->setLineTypeName(QStringLiteral("LT_NEW"));
+        doc.getLayerTable()->startModify(layer);
+        layer->setName(QStringLiteral("LAYER_NEW"));
+        doc.getTextStyleTable()->startModify(ts);
+        ts->setName(QStringLiteral("TS_NEW"));
+        doc.getDimStyleTable()->startModify(ds);
+        ds->setName(QStringLiteral("DS_NEW"));
+        doc.getBlockTable()->startModify(blk);
+        blk->setName(QStringLiteral("BLK_NEW"));
+        tx.commit();
+    }
+
+    EXPECT_EQ(line->layer(), layer);
+    EXPECT_EQ(line->layer()->getName(), QStringLiteral("LAYER_NEW"));
+    EXPECT_EQ(line->getPen(false).getLineType(), lt);
+    EXPECT_EQ(line->getPen(false).getLineType()->getLineTypeName(), QStringLiteral("LT_NEW"));
+    EXPECT_EQ(layer->lineType(), lt);
+    EXPECT_EQ(text->textStyle(), ts);
+    EXPECT_EQ(text->textStyle()->getName(), QStringLiteral("TS_NEW"));
+    EXPECT_EQ(mtext->textStyle(), ts);
+    EXPECT_EQ(attDef->textStyle(), ts);
+    EXPECT_EQ(attr->textStyle(), ts);
+    EXPECT_EQ(ds->getDataConstRef().textStyle(), ts);
+    EXPECT_EQ(dim->getStyle(), ds);
+    EXPECT_EQ(dim->getStyle()->getName(), QStringLiteral("DS_NEW"));
+    EXPECT_EQ(leader->dimStyle(), ds);
+    EXPECT_EQ(ref->block(), blk);
+    EXPECT_EQ(ref->getName(), QStringLiteral("BLK_NEW"));
+
+    // 2. 事务中软删除 + Undo 恢复不断链
+    {
+        Transaction tx("EraseRecords", &doc);
+        tx.start();
+        doc.getLayerTable()->remove(layer);
+        doc.getLineTypeTable()->remove(lt);
+        doc.getTextStyleTable()->remove(ts);
+        doc.getDimStyleTable()->remove(ds);
+        doc.getBlockTable()->remove(blk);
+        tx.commit();
+    }
+    EXPECT_TRUE(layer->isErased());
+    EXPECT_TRUE(lt->isErased());
+    EXPECT_TRUE(ts->isErased());
+    EXPECT_TRUE(ds->isErased());
+    EXPECT_TRUE(blk->isErased());
+
+    doc.undo();
+    EXPECT_FALSE(layer->isErased());
+    EXPECT_FALSE(lt->isErased());
+    EXPECT_FALSE(ts->isErased());
+    EXPECT_FALSE(ds->isErased());
+    EXPECT_FALSE(blk->isErased());
+    EXPECT_EQ(line->layer(), layer);
+    EXPECT_EQ(line->getPen(false).getLineType(), lt);
+    EXPECT_EQ(text->textStyle(), ts);
+    EXPECT_EQ(mtext->textStyle(), ts);
+    EXPECT_EQ(dim->getStyle(), ds);
+    EXPECT_EQ(leader->dimStyle(), ds);
+    EXPECT_EQ(ref->block(), blk);
+
+    // 3. 彻底销毁后：Stub 仍在且 handle() 安全可读，所有 DmTypedId<T> 均失效并返回 nullptr（零悬空）
+    doc.getBlockTable()->remove_direct(blk);
+    ASSERT_TRUE(doc.getDimStyleTable()->remove_direct(ds));
+    ASSERT_TRUE(doc.getTextStyleTable()->remove_direct(ts));
+    ASSERT_TRUE(doc.getLayerTable()->remove_direct(layer));
+    ASSERT_TRUE(doc.getLineTypeTable()->remove_direct(lt));
+
+    EXPECT_FALSE(layerId.isValid());
+    EXPECT_EQ(layerId.get(), nullptr);
+    EXPECT_EQ(layerId.handle(), layerHandle);
+    EXPECT_FALSE(ltId.isValid());
+    EXPECT_EQ(ltId.get(), nullptr);
+    EXPECT_EQ(ltId.handle(), ltHandle);
+    EXPECT_FALSE(tsId.isValid());
+    EXPECT_EQ(tsId.get(), nullptr);
+    EXPECT_EQ(tsId.handle(), tsHandle);
+    EXPECT_FALSE(dsId.isValid());
+    EXPECT_EQ(dsId.get(), nullptr);
+    EXPECT_EQ(dsId.handle(), dsHandle);
+    EXPECT_FALSE(blkId.isValid());
+    EXPECT_EQ(blkId.get(), nullptr);
+    EXPECT_EQ(blkId.handle(), blkHandle);
+
+    EXPECT_EQ(line->layer(), nullptr);
+    EXPECT_EQ(line->getPen(false).getLineType(), nullptr);
+    EXPECT_EQ(text->textStyle(), nullptr);
+    EXPECT_EQ(mtext->textStyle(), nullptr);
+    EXPECT_EQ(attr->textStyle(), nullptr);
+    EXPECT_EQ(dim->getStyle(), nullptr);
+    EXPECT_EQ(leader->dimStyle(), nullptr);
+    EXPECT_EQ(ref->block(), nullptr);
+}
+
+TEST(ObjectIdTest, 符号表记录支持XData读写与克隆和撤销重做)
+{
+    DmDocument doc;
+
+    auto* layer = new DmLayer(QStringLiteral("XDATA_LAYER"));
+    layer->setDocument(&doc);
+    ASSERT_TRUE(doc.getLayerTable()->add_direct(layer));
+
+    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("XDATA_BLK"), DmVector(0.0, 0.0), false));
+    doc.getBlockTable()->add_direct(block);
+
+    // 读写、覆盖写入、删除、getAllKeys
+    layer->setUserDefVar(QStringLiteral("k1"), QStringLiteral("v1"));
+    layer->setUserDefVar(QStringLiteral("k2"), QStringLiteral("v2"));
+    layer->setUserDefVar(QStringLiteral("k1"), QStringLiteral("v1_new"));
+    EXPECT_EQ(layer->getUserDefVar(QStringLiteral("k1")), QStringLiteral("v1_new"));
+    EXPECT_EQ(layer->getUserDefVar(QStringLiteral("k2")), QStringLiteral("v2"));
+    EXPECT_EQ(layer->getAllKeys().size(), 2u);
+    layer->delUserDefVar(QStringLiteral("k2"));
+    EXPECT_EQ(layer->getAllKeys().size(), 1u);
+    EXPECT_TRUE(layer->getUserDefVar(QStringLiteral("k2")).isEmpty());
+
+    block->setUserDefVar(QStringLiteral("app"), QStringLiteral("yicad"));
+    EXPECT_EQ(block->getUserDefVar(QStringLiteral("app")), QStringLiteral("yicad"));
+
+    // clone 深拷贝互不影响
+    std::unique_ptr<DmLayer> layerCopy(layer->clone());
+    ASSERT_NE(layerCopy, nullptr);
+    EXPECT_EQ(layerCopy->getUserDefVar(QStringLiteral("k1")), QStringLiteral("v1_new"));
+    layerCopy->setUserDefVar(QStringLiteral("k1"), QStringLiteral("copy_only"));
+    EXPECT_EQ(layer->getUserDefVar(QStringLiteral("k1")), QStringLiteral("v1_new"));
+
+    std::unique_ptr<DmBlock> blockCopy(block->clone());
+    ASSERT_NE(blockCopy, nullptr);
+    EXPECT_EQ(blockCopy->getUserDefVar(QStringLiteral("app")), QStringLiteral("yicad"));
+    blockCopy->setUserDefVar(QStringLiteral("app"), QStringLiteral("other"));
+    EXPECT_EQ(block->getUserDefVar(QStringLiteral("app")), QStringLiteral("yicad"));
+
+    // Transaction + Undo/Redo 往返
+    {
+        Transaction tx("ModifyXData", &doc);
+        tx.start();
+        doc.getLayerTable()->startModify(layer);
+        layer->setUserDefVar(QStringLiteral("k1"), QStringLiteral("v1_tx"));
+        layer->setUserDefVar(QStringLiteral("k3"), QStringLiteral("v3_tx"));
+        doc.getBlockTable()->startModify(block);
+        block->setUserDefVar(QStringLiteral("app"), QStringLiteral("yicad_tx"));
+        block->setUserDefVar(QStringLiteral("ver"), QStringLiteral("3"));
+        tx.commit();
+    }
+    EXPECT_EQ(layer->getUserDefVar(QStringLiteral("k1")), QStringLiteral("v1_tx"));
+    EXPECT_EQ(layer->getUserDefVar(QStringLiteral("k3")), QStringLiteral("v3_tx"));
+    EXPECT_EQ(block->getUserDefVar(QStringLiteral("app")), QStringLiteral("yicad_tx"));
+    EXPECT_EQ(block->getUserDefVar(QStringLiteral("ver")), QStringLiteral("3"));
+
+    doc.undo();
+    EXPECT_EQ(layer->getUserDefVar(QStringLiteral("k1")), QStringLiteral("v1_new"));
+    EXPECT_TRUE(layer->getUserDefVar(QStringLiteral("k3")).isEmpty());
+    EXPECT_EQ(block->getUserDefVar(QStringLiteral("app")), QStringLiteral("yicad"));
+    EXPECT_TRUE(block->getUserDefVar(QStringLiteral("ver")).isEmpty());
+
+    doc.redo();
+    EXPECT_EQ(layer->getUserDefVar(QStringLiteral("k1")), QStringLiteral("v1_tx"));
+    EXPECT_EQ(layer->getUserDefVar(QStringLiteral("k3")), QStringLiteral("v3_tx"));
+    EXPECT_EQ(block->getUserDefVar(QStringLiteral("app")), QStringLiteral("yicad_tx"));
+    EXPECT_EQ(block->getUserDefVar(QStringLiteral("ver")), QStringLiteral("3"));
+}
+
+TEST(ObjectIdTest, 多线程并发只读解析DmTypedId无竞态)
+{
+    DmDocument doc;
+    auto* lt = new DmLineType(DmLineTypeData(QStringLiteral("DASH"), QStringLiteral("dash"), QStringLiteral("--"), {2.0, -1.0}));
+    ASSERT_TRUE(doc.getLineTypeTable()->add_direct(lt));
+    const DmTypedId<DmLineType> ltId(lt->getId());
+    const DmTypedId<DmLineType> byLayerId = doc.getLineTypeTable()->byLayerId();
+    const DmTypedId<DmLineType> byBlockId = doc.getLineTypeTable()->byBlockId();
+
+    auto* layer = new DmLayer();
+    layer->setDocument(&doc);
+    layer->setData(DmLayerData(QStringLiteral("CONC"), DmPen(DmColor(10, 20, 30), DM::Width05, ltId), false, false));
+    ASSERT_TRUE(doc.getLayerTable()->add_direct(layer));
+    const DmTypedId<DmLayer> layerId(layer->getId());
+
+    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("CONC_BLK"), DmVector(0.0, 0.0), false));
+    doc.getBlockTable()->add_direct(blk);
+    const DmTypedId<DmBlock> blkId(blk->getId());
+    ASSERT_TRUE(blkId.isValid());
+
+    auto* line = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    line->setDocument(&doc);
+    line->setLayerId(layerId);
+    line->setPen(DmPen(DmColor(255, 0, 0), DM::Width00, ltId));
+    ASSERT_TRUE(doc.modelSpace()->add_direct(line));
+
+    auto* ref = new DmBlockReference(
+        nullptr, DmBlockReferenceData(QStringLiteral("CONC_BLK"), DmVector(0.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1,
+                                      DmVector(0.0, 0.0), doc.getBlockTable(), DM::NoUpdate));
+    ref->setDocument(&doc);
+    ref->setLayerId(layerId);
+    ref->setBlockId(blkId);
+    ASSERT_TRUE(doc.modelSpace()->add_direct(ref));
+
+    std::atomic<bool> ok{true};
+    std::vector<std::thread> threads;
+    constexpr int kThreads = 6;
+    constexpr int kIterations = 2000;
+    threads.reserve(kThreads);
+    for (int t = 0; t < kThreads; ++t)
+    {
+        threads.emplace_back([&]() {
+            for (int i = 0; i < kIterations; ++i)
+            {
+                if (layerId.get() != layer || ltId.get() != lt || blkId.get() != blk)
+                {
+                    ok.store(false, std::memory_order_relaxed);
+                    break;
+                }
+                if (line->layer() != layer || line->getPen(false).getLineType() != lt)
+                {
+                    ok.store(false, std::memory_order_relaxed);
+                    break;
+                }
+                if (ref->getBlockForInsert() != blk || ref->getName() != QStringLiteral("CONC_BLK"))
+                {
+                    ok.store(false, std::memory_order_relaxed);
+                    break;
+                }
+                if (!DmLineTypeTable::isByLayer(byLayerId) || !DmLineTypeTable::isByBlock(byBlockId) ||
+                    DmLineTypeTable::isByLayer(ltId) || DmLineTypeTable::isByBlock(ltId))
+                {
+                    ok.store(false, std::memory_order_relaxed);
+                    break;
+                }
+            }
+        });
+    }
+    for (auto& th : threads)
+    {
+        th.join();
+    }
+    EXPECT_TRUE(ok.load());
 }

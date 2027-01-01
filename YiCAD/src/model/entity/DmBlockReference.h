@@ -69,8 +69,18 @@ public:
     /// @return 返回定义该块参照的数据副本
     DmBlockReferenceData getData() const;
 
-    // 重写 setParent，并使块缓存指针失效。
+    /// @brief 绑定所属文档；若块引用 ID 为空则按名称在文档或来源块表中补绑
+    void setDocument(DmDocument* pDoc) override;
+
+    // 重写 setParent
     virtual void setParent(DmEntityContainer* parent);
+
+    /// @brief 获取关联块定义强类型 ID
+    DmTypedId<DmBlock> blockId() const noexcept { return m_blockId; }
+    /// @brief 设置关联块定义强类型 ID（若解析到活块则同步块名）
+    void setBlockId(DmTypedId<DmBlock> id);
+    /// @brief 获取关联块定义指针（严格纯只读便捷包装）
+    DmBlock* block() const { return getBlockForInsert(); }
 
     DmBlock* getBlockForInsert() const;
     void setBlock(DmBlock* blc);
@@ -156,7 +166,7 @@ protected:
     void transferReferences(DmDocumentTransfer& transfer) override;
 
     DmBlockReferenceData        data;
-    mutable DmBlock*    block = nullptr; ///< 缓存关联的块定义指针
+    DmTypedId<DmBlock>          m_blockId; ///< 关联块定义强类型 ID（严格纯只读解引用，零并发写）
 
 private:
     QList<DmEntity*> m_subEntities;  ///< 展开的子实体，始终拥有所有权

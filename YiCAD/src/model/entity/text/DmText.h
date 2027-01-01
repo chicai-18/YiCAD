@@ -29,8 +29,6 @@
 #include "TextData.h"
 
 class DmTextStyleData;
-template <typename T>
-struct DmObjectRef;
 class DmCharTemplate;
 class DmChar;
 
@@ -68,6 +66,9 @@ public:
     /// @brief 更新文字实体
     void update() override;
 
+    /// @brief 使用指定文字样式更新文字实体（供未入文档的样式预览使用）
+    void updateWithStyle(DmTextStyle* style);
+
     /// @brief 获得位置
     DmVector getPosition() const;
 
@@ -100,6 +101,15 @@ public:
 
     /// @brief 获得文字内容
     QString getText() const;
+
+    /// @brief 设置文字样式强类型 ID
+    void setTextStyleId(DmTypedId<DmTextStyle> styleId);
+
+    /// @brief 获得文字样式强类型 ID
+    DmTypedId<DmTextStyle> textStyleId() const noexcept;
+
+    /// @brief 获得文字样式指针（便捷只读包装）
+    DmTextStyle* textStyle() const;
 
     /// @brief 设置文字样式
     void setStyle(DmTextStyle* style);
@@ -174,7 +184,7 @@ public:
     /// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
     void worldDraw(IGiWorldDraw& wd) const override;
 
-    /// @brief 捕获单行文字纯内存备忘录（文字样式按 DmObjectId 保存）
+    /// @brief 捕获单行文字纯内存备忘录（文字样式随 TextData 以强类型 DmTypedId 保存）
     std::unique_ptr<IDmMemento> captureMemento() const override;
 
     /// @brief 与单行文字备忘录原位交换状态并重建字符
@@ -187,17 +197,17 @@ public:
     virtual void restoreStream(InputStream& rdr) override;
 
 protected:
-    /// @brief 捕获文字公共数据与样式引用（供 DmText 及子类备忘录复用）
-    void captureTextState(TextData& outData, DmObjectRef<DmTextStyle>& outStyle) const;
+    /// @brief 捕获文字公共数据（供 DmText 及子类备忘录复用）
+    void captureTextState(TextData& outData) const;
 
-    /// @brief 与文字公共数据及样式引用原位交换（优先按 DmObjectId 还原样式指针）
-    void swapTextState(TextData& stateData, DmObjectRef<DmTextStyle>& stateStyle);
+    /// @brief 与文字公共数据原位交换
+    void swapTextState(TextData& stateData);
 
     /// @brief 文字样式换成目标文档的
     void transferReferences(DmDocumentTransfer& transfer) override;
 
     /// @brief 根据文字内容添加实体
-    void addEntitiesOfText(const QString& text);
+    void addEntitiesOfText(const QString& text, DmTextStyle* overrideStyle = nullptr);
 
     /// @brief 移动所有字符
     void moveChars(const DmVector& offset);

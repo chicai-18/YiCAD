@@ -35,24 +35,28 @@ DmGiReferenceCodec::DmGiReferenceCodec(DmDocument& document)
 {
 }
 
-std::string DmGiReferenceCodec::layerName(const DmLayer* layer) const
+std::string DmGiReferenceCodec::layerName(DmTypedId<DmLayer> layerId) const
 {
+    DmLayer* layer = layerId.get();
     return layer ? layer->getName().toStdString() : std::string();
 }
 
-const DmLayer* DmGiReferenceCodec::findLayer(const std::string& name) const
+DmTypedId<DmLayer> DmGiReferenceCodec::findLayer(const std::string& name) const
 {
-    return m_document.getLayerTable()->find(QString::fromStdString(name));
+    DmLayer* layer = m_document.getLayerTable()->find(QString::fromStdString(name));
+    return layer ? DmTypedId<DmLayer>(layer->getId()) : DmTypedId<DmLayer>{};
 }
 
-std::string DmGiReferenceCodec::lineTypeName(const DmLineType* lineType) const
+std::string DmGiReferenceCodec::lineTypeName(DmTypedId<DmLineType> lineTypeId) const
 {
-    return lineType ? const_cast<DmLineType*>(lineType)->getLineTypeName().toStdString() : std::string();
+    DmLineType* lineType = lineTypeId.get();
+    return lineType ? lineType->getLineTypeName().toStdString() : std::string();
 }
 
-const DmLineType* DmGiReferenceCodec::findLineType(const std::string& name) const
+DmTypedId<DmLineType> DmGiReferenceCodec::findLineType(const std::string& name) const
 {
-    return m_document.getLineTypeTable()->find(QString::fromStdString(name));
+    DmLineType* lineType = m_document.getLineTypeTable()->find(QString::fromStdString(name));
+    return lineType ? DmTypedId<DmLineType>(lineType->getId()) : DmTypedId<DmLineType>{};
 }
 
 std::string DmGiReferenceCodec::drawableName(const IGiDrawable* drawable) const

@@ -34,11 +34,11 @@ public:
     /// @param document 引用所属的文档，须比本对象活得久
     explicit DmGiReferenceCodec(DmDocument& document);
 
-    std::string layerName(const DmLayer* layer) const override;
-    const DmLayer* findLayer(const std::string& name) const override;
+    std::string layerName(DmTypedId<DmLayer> layerId) const override;
+    DmTypedId<DmLayer> findLayer(const std::string& name) const override;
 
-    std::string lineTypeName(const DmLineType* lineType) const override;
-    const DmLineType* findLineType(const std::string& name) const override;
+    std::string lineTypeName(DmTypedId<DmLineType> lineTypeId) const override;
+    DmTypedId<DmLineType> findLineType(const std::string& name) const override;
 
     std::string drawableName(const IGiDrawable* drawable) const override;
     const IGiDrawable* findDrawable(const std::string& name) const override;

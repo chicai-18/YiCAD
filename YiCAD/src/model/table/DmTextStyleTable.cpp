@@ -266,6 +266,10 @@ bool DmTextStyleTable::add_direct(DmTextStyle *e)
     auto it = m_textStyleMap.find(id);
     if (it != m_textStyleMap.end())
         return false;
+    if (e->getDocument() != m_pDoc)
+    {
+        e->setDocument(m_pDoc);
+    }
     e->setOwnerTable(this);
     m_textStyleMap[id] = e;
     m_styles.emplace_back(e);

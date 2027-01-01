@@ -24,6 +24,7 @@
 
 #include "DmLayer.h"
 #include "DmDocument.h"
+#include "DmLineTypeTable.h"
 #include "DmMemento.h"
 
 #include <cassert>
@@ -34,19 +35,7 @@ TYPESYSTEM_SOURCE(DmLayer, DmObject, 0)
 
 namespace
 {
-struct DmLayerMemento final : IDmMemento
-{
-    DmObjectBaseState base;
-    DmLayerData data;
-    DmObjectRef<DmLineType> lineType;
-
-    DmLayerMemento(DmObjectBaseState b, DmLayerData d, DmObjectRef<DmLineType> lt)
-        : base(std::move(b))
-        , data(std::move(d))
-        , lineType(std::move(lt))
-    {
-    }
-};
+using DmLayerMemento = DmDataMemento<DmObjectBaseState, DmLayerData>;
 }  // namespace
 
 std::unique_ptr<IDmMemento> DmLayer::captureMemento() const
@@ -54,8 +43,7 @@ std::unique_ptr<IDmMemento> DmLayer::captureMemento() const
     DmLayerData snapshot = m_data ? *m_data : DmLayerData();
     return std::make_unique<DmLayerMemento>(
         captureObjectBase(),
-        std::move(snapshot),
-        makeDmObjectRef(snapshot.pen.getLineType()));
+        std::move(snapshot));
 }
 
 void DmLayer::swapMemento(IDmMemento& memento)
@@ -72,18 +60,8 @@ void DmLayer::swapMemento(IDmMemento& memento)
         m_data = std::make_shared<DmLayerData>();
     }
 
-    DmLayerData currentData = *m_data;
-    DmObjectRef<DmLineType> currentLineType = makeDmObjectRef(currentData.pen.getLineType());
-
     swapObjectBase(m->base);
-    DmLineType* resolvedLineType = (!m->lineType.id.isNull() && m_pDocument)
-        ? dynamic_cast<DmLineType*>(m_pDocument->findObject(m->lineType.id))
-        : m->lineType.fallback;
-    m->data.pen.setLineType(resolvedLineType);
-    *m_data = std::move(m->data);
-
-    m->data = std::move(currentData);
-    m->lineType = std::move(currentLineType);
+    std::swap(*m_data, m->data);
     bumpRevision();
 }
 
@@ -105,8 +83,35 @@ DmLayer::DmLayer(const QString& name)
 {
     m_data = std::make_shared<DmLayerData>(name,
         DmPen(DmColor(255, 255, 255), DM::Width00,
-            DmLineTypeTable::Continuous),
+            DmTypedId<DmLineType>{}),
         false, false);
+}
+
+void DmLayer::setDocument(DmDocument* pDoc)
+{
+    DmObject::setDocument(pDoc);
+    if (pDoc && pDoc->getLineTypeTable() && m_data && m_data->pen.lineTypeId().isNull())
+    {
+        m_data->pen.setLineTypeId(pDoc->getLineTypeTable()->continuousId());
+    }
+}
+
+DmTypedId<DmLineType> DmLayer::lineTypeId() const noexcept
+{
+    return m_data ? m_data->pen.lineTypeId() : DmTypedId<DmLineType>{};
+}
+
+void DmLayer::setLineTypeId(DmTypedId<DmLineType> id)
+{
+    if (m_data)
+    {
+        m_data->pen.setLineTypeId(id);
+    }
+}
+
+DmLineType* DmLayer::lineType() const
+{
+    return m_data ? m_data->pen.getLineType() : nullptr;
 }
 
 DmLayer* DmLayer::clone() const
@@ -194,8 +199,8 @@ void DmLayer::saveStream(OutputStream& wrt) const
         << (bool)m_data->print;
     const DmColor& c = m_data->pen.getColor();
     wrt << static_cast<std::uint8_t>(c.method()) << c.red() << c.green() << c.blue() << c.alpha();
-    std::string lineTypeName =
-        m_data->pen.getLineType()->getLineTypeName().toStdString();
+    DmLineType* lt = m_data->pen.getLineType();
+    std::string lineTypeName = lt ? lt->getLineTypeName().toStdString() : LineType::Continuous.toStdString();
     int lineWidth = (int)m_data->pen.getWidth();
     wrt << (std::string)lineTypeName << lineWidth;
 }
@@ -264,12 +269,12 @@ void DmLayer::restoreStream(InputStream& rdr)
     }
     rdr >> (std::string&)lineTypeName >> (int&)lineWidth;
     DmDocument* doc = getDocument();
-    DmLineType* lineType = DmLineTypeTable::Continuous;
-    if (doc)
+    DmTypedId<DmLineType> lineTypeId;
+    if (doc && doc->getLineTypeTable())
     {
-        lineType = doc->getLineTypeTable()->find(
-            QString::fromStdString(lineTypeName));
+        DmLineType* found = doc->getLineTypeTable()->find(QString::fromStdString(lineTypeName));
+        lineTypeId = found ? DmTypedId<DmLineType>(found->getId()) : doc->getLineTypeTable()->continuousId();
     }
-    auto pen = DmPen(color, (DM::LineWidth)lineWidth, lineType);
+    auto pen = DmPen(color, (DM::LineWidth)lineWidth, lineTypeId);
     this->setPen(std::move(pen));
 }

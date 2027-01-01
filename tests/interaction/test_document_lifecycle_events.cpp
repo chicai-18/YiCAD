@@ -348,7 +348,7 @@ TEST(DocumentLifecycleCoordinatorTest, 多文档下非活动文档变更聚合�
         layer->setDocument(&app2.document());
         layer->setData(
             DmLayerData(QStringLiteral("Doc2Layer"),
-                        DmPen(DmColor(255, 0, 0), DM::Width05, DmLineTypeTable::Continuous), false, false));
+                        DmPen(DmColor(255, 0, 0), DM::Width05, app2.document().getLineTypeTable()->continuousId()), false, false));
         app2.document().getLayerTable()->add(layer);
         tx.commit();
     }

@@ -36,9 +36,6 @@ bool LineType::isLinetypeContinuousName(const QString& name)
     return name.compare(Continuous, Qt::CaseInsensitive) == 0;
 }
 
-DmLineType* DmLineTypeTable::Continuous = new DmLineType(DmLineTypeData(LineType::Continuous, "Continuous __________", "__________", {}));
-DmLineType* DmLineTypeTable::DashLine = new DmLineType(DmLineTypeData(LineType::DashLine, "DashLine _ _ _ _ _ ", "_ _ _ _ _ ", { 5,-5 }));
-
 DmLineTypeTable::DmLineTypeTable()
     : m_lineTypes(),
       m_pActLineType(nullptr)
@@ -61,23 +58,36 @@ void DmLineTypeTable::setDocument(DmDocument *pDoc)
     // ByLayer、ByBlock 只有名字（同 AutoCAD/ODA），外观只给线型下拉框显示一条实线；Continuous 是没有图案的实线
     m_byLayer = new DmLineType(DmLineTypeData(LineType::ByLayer, QString(), "__________", {}));
     add_direct(m_byLayer);
+    m_byLayerId = DmTypedId<DmLineType>(m_byLayer->getId());
     m_byBlock = new DmLineType(DmLineTypeData(LineType::ByBlock, QString(), "__________", {}));
     add_direct(m_byBlock);
-    m_continuous = new DmLineType(DmLineTypeTable::Continuous);
+    m_byBlockId = DmTypedId<DmLineType>(m_byBlock->getId());
+    m_continuous = new DmLineType(DmLineTypeData(LineType::Continuous, "Continuous __________", "__________", {}));
     add_direct(m_continuous);
+    m_continuousId = DmTypedId<DmLineType>(m_continuous->getId());
     activate_direct(m_byLayer); // 与初始（第一个）一致
+}
+
+bool DmLineTypeTable::isByLayer(DmTypedId<DmLineType> lineTypeId) noexcept
+{
+    DmDocument* doc = lineTypeId.document();
+    return doc && doc->getLineTypeTable() && lineTypeId == doc->getLineTypeTable()->byLayerId();
+}
+
+bool DmLineTypeTable::isByBlock(DmTypedId<DmLineType> lineTypeId) noexcept
+{
+    DmDocument* doc = lineTypeId.document();
+    return doc && doc->getLineTypeTable() && lineTypeId == doc->getLineTypeTable()->byBlockId();
 }
 
 bool DmLineTypeTable::isByLayer(const DmLineType* lineType)
 {
-    DmDocument* doc = lineType ? lineType->getDocument() : nullptr;
-    return doc && lineType == doc->getLineTypeTable()->getLineTypeByLayer();
+    return lineType && isByLayer(DmTypedId<DmLineType>(lineType->getId()));
 }
 
 bool DmLineTypeTable::isByBlock(const DmLineType* lineType)
 {
-    DmDocument* doc = lineType ? lineType->getDocument() : nullptr;
-    return doc && lineType == doc->getLineTypeTable()->getLineTypeByBlock();
+    return lineType && isByBlock(DmTypedId<DmLineType>(lineType->getId()));
 }
 
 bool DmLineTypeTable::isReserved(const DmLineType* lineType) const
@@ -312,19 +322,4 @@ void DmLineTypeTable::activate_direct(DmLineType* layer)
 DmLineType* DmLineTypeTable::getActive()
 {
     return m_pActLineType;
-}
-
-/// @brief 删除所有静态线型实例
-void DmLineTypeTable::deleteStaticLineTypes()
-{
-    if (Continuous)
-    {
-        delete Continuous;
-        Continuous = nullptr;
-    }
-    if (DashLine)
-    {
-        delete DashLine;
-        DashLine = nullptr;
-    }
 }

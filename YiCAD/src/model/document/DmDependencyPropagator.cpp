@@ -141,7 +141,7 @@ void DmDependencyPropagator::propagate(DmDocument& doc, DmDependencyDirty dirty)
                 else if (type == DM::EntityDimLeader)
                 {
                     auto* leader = static_cast<DmLeader*>(e);
-                    DmDimensionStyle* ds = leader->getDataRef().pStyle;
+                    DmDimensionStyle* ds = leader->dimStyle();
                     matched = dirty.dimStyles.count(ds) > 0
                         || dirty.textStyles.count(leader->getDataRef().textStyle()) > 0
                         || (ds && dirty.textStyles.count(ds->getDataConstRef().textStyle()) > 0);
@@ -225,7 +225,11 @@ void DmDependencyPropagator::propagate(DmDocument& doc, DmDependencyDirty dirty)
                     continue;
                 }
                 auto* ref = static_cast<DmBlockReference*>(e);
-                DmBlock* child = blockTable->find(ref->getName());
+                DmBlock* child = ref->blockId().get();
+                if (!child)
+                {
+                    child = blockTable->find(ref->getName());
+                }
                 if (!child)
                 {
                     DmBlock* cached = ref->getBlockForInsert();
@@ -356,7 +360,8 @@ void DmDependencyPropagator::propagate(DmDocument& doc, DmDependencyDirty dirty)
 
         auto matchesBlockRef = [&](DmBlockReference* ref, DmBlock** outTarget) -> bool
         {
-            DmBlock* target = blockTable->find(ref->getName());
+            DmBlock* byId = ref->blockId().get();
+            DmBlock* target = byId ? byId : blockTable->find(ref->getName());
             if (outTarget)
             {
                 *outTarget = target;
@@ -405,7 +410,10 @@ void DmDependencyPropagator::propagate(DmDocument& doc, DmDependencyDirty dirty)
                 {
                     continue;
                 }
-                ref->setBlock(nullptr);
+                if (ref->blockId().isNull() && target && !target->isErased())
+                {
+                    ref->setBlock(target);
+                }
                 blk->getEntityTable().onObjectModified(ref);
             }
         }
@@ -432,7 +440,8 @@ void DmDependencyPropagator::propagate(DmDocument& doc, DmDependencyDirty dirty)
             continue;
         }
         auto* ref = static_cast<DmBlockReference*>(e);
-        DmBlock* target = blockTable ? blockTable->find(ref->getName()) : nullptr;
+        DmBlock* byId = ref->blockId().get();
+        DmBlock* target = byId ? byId : (blockTable ? blockTable->find(ref->getName()) : nullptr);
         bool matched = false;
         if (target && affectedBlocks.count(target) > 0)
         {
@@ -462,7 +471,10 @@ void DmDependencyPropagator::propagate(DmDocument& doc, DmDependencyDirty dirty)
         {
             continue;
         }
-        ref->setBlock(nullptr);
+        if (ref->blockId().isNull() && target && !target->isErased())
+        {
+            ref->setBlock(target);
+        }
         model->onObjectModified(ref);
     }
 }

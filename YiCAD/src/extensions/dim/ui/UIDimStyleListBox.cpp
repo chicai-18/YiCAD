@@ -129,7 +129,7 @@ bool UIDimStyleListBox::canRemoveDimStyle(DmDimensionStyle* style)
             }
             else if (auto* leader = dynamic_cast<DmLeader*>(entity))
             {
-                if (leader->getDataRef().pStyle == style)
+                if (leader->dimStyle() == style)
                 {
                     found = true;
                     break;

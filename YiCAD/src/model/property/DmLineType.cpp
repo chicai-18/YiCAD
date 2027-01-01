@@ -98,7 +98,11 @@ DmLineType::DmLineType(DmLineTypeData _data)
 
 DmLineType::DmLineType(DmLineType* _linetype)
 {
-    data = _linetype->data;
+    if (_linetype)
+    {
+        data = _linetype->data;
+        m_varList = _linetype->m_varList;
+    }
 }
 
 QString DmLineType::getLineTypeName()

@@ -291,8 +291,11 @@ void DmHatch::update()
         return;
     }
 
+    const DmTypedId<DmLineType> continuousId = (getDocument() && getDocument()->getLineTypeTable())
+        ? getDocument()->getLineTypeTable()->continuousId()
+        : DmTypedId<DmLineType>{};
     m_filledEntities.reset(new DmEntityContainer(this));
-    m_filledEntities->setPen(DmPen(DmColor::byBlock(), DM::Width00, DmLineTypeTable::Continuous));
+    m_filledEntities->setPen(DmPen(DmColor::byBlock(), DM::Width00, continuousId));
     m_filledEntities->setLayer(nullptr);
     pat->scale(data.getPatternScale());
     pat->angle(Math2d::rad2deg(data.getPatternAngle()));
@@ -341,8 +344,10 @@ void DmHatch::fillSolid()
     }
     std::vector<DmTriangle*> triangles;
     data.getBoundary()->getTriangles<DmTriangle*>(triangles, true);
-    DmPen pen(DmColor::byBlock(), DM::Width00,
-        DmLineTypeTable::Continuous);
+    const DmTypedId<DmLineType> continuousId = (getDocument() && getDocument()->getLineTypeTable())
+        ? getDocument()->getLineTypeTable()->continuousId()
+        : DmTypedId<DmLineType>{};
+    DmPen pen(DmColor::byBlock(), DM::Width00, continuousId);
     for (auto tri : triangles)
     {
         tri->setParent(m_filledEntities.get());
@@ -354,7 +359,10 @@ void DmHatch::fillSolid()
 
 void DmHatch::addDashEntities(const DmHatchPatternRun& run)
 {
-    DmPen pen(DmColor::byBlock(), DM::Width00, DmLineTypeTable::Continuous);
+    const DmTypedId<DmLineType> continuousId = (getDocument() && getDocument()->getLineTypeTable())
+        ? getDocument()->getLineTypeTable()->continuousId()
+        : DmTypedId<DmLineType>{};
+    DmPen pen(DmColor::byBlock(), DM::Width00, continuousId);
     auto addLine = [this, &pen](const DmVector& a, const DmVector& b) {
         DmLine* line = new DmLine(m_filledEntities.get(), LineData(a, b));
         line->setPen(pen);

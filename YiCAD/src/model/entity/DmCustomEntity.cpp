@@ -94,10 +94,10 @@ namespace
 class NullReferenceCodec final : public IGiReferenceCodec
 {
 public:
-    std::string layerName(const DmLayer*) const override { return {}; }
-    const DmLayer* findLayer(const std::string&) const override { return nullptr; }
-    std::string lineTypeName(const DmLineType*) const override { return {}; }
-    const DmLineType* findLineType(const std::string&) const override { return nullptr; }
+    std::string layerName(DmTypedId<DmLayer>) const override { return {}; }
+    DmTypedId<DmLayer> findLayer(const std::string&) const override { return {}; }
+    std::string lineTypeName(DmTypedId<DmLineType>) const override { return {}; }
+    DmTypedId<DmLineType> findLineType(const std::string&) const override { return {}; }
     std::string drawableName(const IGiDrawable*) const override { return {}; }
     const IGiDrawable* findDrawable(const std::string&) const override { return nullptr; }
     std::string fontName(const IGiFont*) const override { return {}; }

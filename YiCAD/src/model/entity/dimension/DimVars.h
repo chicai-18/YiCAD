@@ -29,8 +29,9 @@
 #include "Datamodel.h"
 #include <QString>
 #include "DmLineTypeTable.h"
+#include "DmObjectId.h"
+#include "DmTextStyle.h"
 
-class DmTextStyle;
 class DmDimensionStyle;
 //线
 class DmDimensionStyleLineData
@@ -38,13 +39,13 @@ class DmDimensionStyleLineData
 public:
 	DmColor dimLineColor{ DmColor::byLayer() };						//尺寸线颜色
 	DM::LineWidth dimLineWidth{ DM::WidthByLayer };			//尺寸线线宽
-	DmLineType* dimLineType{ nullptr };				//尺寸线线型；空为未指定，加入文档时取文档的随层线型（fillUnsetLineTypes）
+	DmTypedId<DmLineType> dimLineTypeId{};				//尺寸线线型强类型 ID；空为未指定，加入文档时取文档的随层线型（fillUnsetLineTypes）
 	bool hideDimLine1{ false };								//隐藏尺寸线1
 	bool hideDimLine2{ false };								//隐藏尺寸线2
 
 	DmColor boundLineColor{ DmColor::byLayer() };					//尺寸界线颜色
 	DM::LineWidth boundLineWidth{ DM::WidthByLayer };	    //尺寸界线线宽
-	DmLineType* boundLineType{ nullptr };			//尺寸界线线型；空同上
+	DmTypedId<DmLineType> boundLineTypeId{};			//尺寸界线线型强类型 ID；空同上
 	bool hideBoundLine1{ false };							//隐藏尺寸界线1
 	bool hideBoundLine2{ false };							//隐藏尺寸界线2
 
@@ -53,19 +54,25 @@ public:
 	bool isFixedBoundLineLength{ false };			//尺寸界线是否固定长度
 	double fixedBoundLineLength{ 1.0 };			//尺寸界线固定长度值
 
-	/// @brief 没指定（为空）的尺寸线、尺寸界线线型取 byLayer
+	/// @brief 没指定（为空）的尺寸线、尺寸界线线型取 byLayerId
 	/// @details 线型是文档线型表里的记录，构造标注数据时还不知道文档；标注样式、标注加入文档时
-	///          （setDocument）以文档的 ByLayer 记录补上，与原先的缺省值"随层"相同
+	///          （setDocument）以文档的 ByLayer 记录 ID 补上，与原先的缺省值"随层"相同
+	void fillUnsetLineTypes(DmTypedId<DmLineType> byLayerId)
+	{
+		if (dimLineTypeId.isNull())
+		{
+			dimLineTypeId = byLayerId;
+		}
+		if (boundLineTypeId.isNull())
+		{
+			boundLineTypeId = byLayerId;
+		}
+	}
+
+	/// @brief 没指定（为空）的尺寸线、尺寸界线线型取 byLayer 指针对应的 ID
 	void fillUnsetLineTypes(DmLineType* byLayer)
 	{
-		if (!dimLineType)
-		{
-			dimLineType = byLayer;
-		}
-		if (!boundLineType)
-		{
-			boundLineType = byLayer;
-		}
+		fillUnsetLineTypes(byLayer ? DmTypedId<DmLineType>(byLayer->getId()) : DmTypedId<DmLineType>{});
 	}
 };
 
@@ -83,7 +90,7 @@ public:
 class DmDimensionStyleTextData
 {
 public:
-	DmTextStyle* pTextStyle{ nullptr };					//文字样式
+	DmTypedId<DmTextStyle> textStyleId{};				//文字样式强类型 ID
 	DmColor textColor{ DmColor::byLayer() };								//文字颜色
 	DmColor textFillColor{ DmColor::byLayer() };							//填充颜色(todo: CAD默认是无)
 	double textHeight{ 2.5 };								//文字高度
@@ -214,6 +221,8 @@ virtual void setDimLineColor(const DmColor& c); \
 virtual DM::LineWidth dimLineWidth() const; \
 virtual void setDimLineWidth(const DM::LineWidth& w); \
 /*dimltype*/ \
+virtual DmTypedId<DmLineType> dimLineTypeId() const; \
+virtual void setDimLineTypeId(DmTypedId<DmLineType> lineTypeId); \
 virtual DmLineType* dimLineType() const; \
 virtual void setDimLineType(DmLineType* lineType); \
 /*dimsd1*/ \
@@ -229,6 +238,8 @@ virtual void setBoundLineColor(const DmColor& c); \
 virtual DM::LineWidth boundLineWidth() const; \
 virtual void setBoundLineWidth(const DM::LineWidth& w); \
 /*dimltex1 及 dimltex2*/ \
+virtual DmTypedId<DmLineType> boundLineTypeId() const; \
+virtual void setBoundLineTypeId(DmTypedId<DmLineType> lineTypeId); \
 virtual DmLineType* boundLineType() const; \
 virtual void setBoundLineType(DmLineType* lineType); \
 /*dimse1*/ \
@@ -263,6 +274,8 @@ virtual void setLeaderArrow(const DM::ArrowType& arrow); \
 virtual double arrowSize() const; \
 virtual void setArrowSize(const double& size); \
 /*文字*/ \
+virtual DmTypedId<DmTextStyle> textStyleId() const; \
+virtual void setTextStyleId(DmTypedId<DmTextStyle> styleId); \
 virtual DmTextStyle* textStyle() const; \
 virtual void setTextStyle(DmTextStyle* style); \
 /*dimclrt*/ \
@@ -402,13 +415,21 @@ void host_class::setDimLineWidth(const DM::LineWidth& w) \
 { \
 	lineData.dimLineWidth = w; \
 } \
+DmTypedId<DmLineType> host_class::dimLineTypeId() const \
+{ \
+	return lineData.dimLineTypeId; \
+} \
+void host_class::setDimLineTypeId(DmTypedId<DmLineType> lineTypeId) \
+{ \
+	lineData.dimLineTypeId = lineTypeId; \
+} \
 DmLineType* host_class::dimLineType() const \
 { \
-	return lineData.dimLineType; \
+	return lineData.dimLineTypeId.get(); \
 } \
 void host_class::setDimLineType(DmLineType* lineType ) \
 { \
-	lineData.dimLineType = lineType; \
+	lineData.dimLineTypeId = lineType ? DmTypedId<DmLineType>(lineType->getId()) : DmTypedId<DmLineType>{}; \
 } \
 bool host_class::hideDimLine1() const \
 { \
@@ -442,13 +463,21 @@ void host_class::setBoundLineWidth(const DM::LineWidth& w) \
 { \
 	lineData.boundLineWidth = w; \
 } \
+DmTypedId<DmLineType> host_class::boundLineTypeId() const \
+{ \
+	return lineData.boundLineTypeId; \
+} \
+void host_class::setBoundLineTypeId(DmTypedId<DmLineType> lineTypeId) \
+{ \
+	lineData.boundLineTypeId = lineTypeId; \
+} \
 DmLineType* host_class::boundLineType() const \
 { \
-	return lineData.boundLineType; \
+	return lineData.boundLineTypeId.get(); \
 } \
 void host_class::setBoundLineType(DmLineType* lineType) \
 { \
-	lineData.boundLineType = lineType; \
+	lineData.boundLineTypeId = lineType ? DmTypedId<DmLineType>(lineType->getId()) : DmTypedId<DmLineType>{}; \
 } \
 bool host_class::hideBoundLine1() const \
 { \
@@ -530,13 +559,21 @@ void host_class::setArrowSize(const double& size) \
 { \
 	arrowData.arrowSize = size; \
 } \
+DmTypedId<DmTextStyle> host_class::textStyleId() const \
+{ \
+	return textData.textStyleId; \
+} \
+void host_class::setTextStyleId(DmTypedId<DmTextStyle> styleId) \
+{ \
+	textData.textStyleId = styleId; \
+} \
 DmTextStyle* host_class::textStyle() const\
 { \
-	return textData.pTextStyle; \
+	return textData.textStyleId.get(); \
 } \
 void host_class::setTextStyle(DmTextStyle* style) \
 { \
-	textData.pTextStyle = style; \
+	textData.textStyleId = style ? DmTypedId<DmTextStyle>(style->getId()) : DmTypedId<DmTextStyle>{}; \
 } \
 DmColor host_class::textColor() const \
 { \

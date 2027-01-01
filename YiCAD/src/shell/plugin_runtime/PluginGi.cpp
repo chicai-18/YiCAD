@@ -139,7 +139,8 @@ YiCadResult YICAD_PLUGIN_CALL setLayer(YiCadGiContextHandle ctx, YiCadReadResour
         {
             return false;
         }
-        c.wd().traits().setLayer(static_cast<const DmLayer*>(layer));
+        const auto* layerObj = static_cast<const DmLayer*>(layer);
+        c.wd().traits().setLayer(DmTypedId<DmLayer>(layerObj->getId()));
         return true;
     });
 }
@@ -152,8 +153,10 @@ YiCadResult YICAD_PLUGIN_CALL setLineType(YiCadGiContextHandle ctx, YiCadReadRes
         {
             return false;
         }
-        c.lineType = static_cast<const DmLineType*>(lineType);
-        c.wd().traits().setLineType(c.lineType);
+        c.lineTypeId = lineType
+            ? DmTypedId<DmLineType>(static_cast<const DmLineType*>(lineType)->getId())
+            : DmTypedId<DmLineType>{};
+        c.wd().traits().setLineType(c.lineTypeId);
         return true;
     });
 }
@@ -590,7 +593,7 @@ YiCadResult YICAD_PLUGIN_CALL drawBlock(YiCadGiContextHandle ctx, YiCadReadResou
             GiByBlockTraits byBlock;
             byBlock.color = c.color;
             byBlock.lineWeight = c.lineWeight;
-            byBlock.lineType = c.lineType;
+            byBlock.lineTypeId = c.lineTypeId;
             c.wd().geometry().drawShared(*static_cast<const DmBlock*>(block), toGiTransform(*transform), byBlock);
         }
         return true;
@@ -737,7 +740,7 @@ PluginGiContext::PluginGiContext(IGiWorldDraw& wd, const DmEntity* entity, const
         {
             color = pen.getColor();
             lineWeight = pen.getWidth();
-            lineType = pen.getLineType();
+            lineTypeId = pen.lineTypeId();
         }
     }
 }

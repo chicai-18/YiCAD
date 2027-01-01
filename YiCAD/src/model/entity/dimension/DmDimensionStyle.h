@@ -65,6 +65,7 @@ class DmDimensionStyle : public DmObject
 
 public:
 	DmDimensionStyle() = default;
+	explicit DmDimensionStyle(const QString& name, DmTypedId<DmTextStyle> textStyleId);
 	explicit DmDimensionStyle(const QString& name , DmTextStyle* pTextStyle);
 	explicit DmDimensionStyle(const DmDimensionStyleData& data);
 	explicit DmDimensionStyle(const DmDimensionStyle& style);
@@ -99,7 +100,7 @@ public:
 
 	DM::ArrowType stringToArrow(const std::string& arrowName);
 
-	/// @brief 捕获标注样式纯内存备忘录（文字样式与线型按 DmObjectId 保存）
+	/// @brief 捕获标注样式纯内存备忘录（文字样式与线型随 DmDimensionStyleData 以强类型 DmTypedId 保存）
 	std::unique_ptr<IDmMemento> captureMemento() const override;
 
 	/// @brief 与标注样式备忘录原位交换状态

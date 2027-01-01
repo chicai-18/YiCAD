@@ -46,19 +46,7 @@ TYPESYSTEM_SOURCE(DmMText, DmEntity, 0);
 
 namespace
 {
-struct DmMTextMemento final : IDmMemento
-{
-    DmEntityBaseState base;
-    MTextData data;
-    DmObjectRef<DmTextStyle> style;
-
-    DmMTextMemento(DmEntityBaseState b, MTextData d, DmObjectRef<DmTextStyle> s)
-        : base(std::move(b))
-        , data(std::move(d))
-        , style(std::move(s))
-    {
-    }
-};
+using DmMTextMemento = DmDataMemento<DmEntityBaseState, MTextData>;
 }  // namespace
 
 std::unique_ptr<IDmMemento> DmMText::captureMemento() const
@@ -66,8 +54,7 @@ std::unique_ptr<IDmMemento> DmMText::captureMemento() const
     MTextData snapshot = m_data ? *m_data : MTextData();
     return std::make_unique<DmMTextMemento>(
         captureEntityBase(),
-        snapshot,
-        makeDmObjectRef(snapshot.getTextStyle()));
+        std::move(snapshot));
 }
 
 void DmMText::swapMemento(IDmMemento& memento)
@@ -82,18 +69,8 @@ void DmMText::swapMemento(IDmMemento& memento)
     {
         m_data = std::make_shared<MTextData>();
     }
-    MTextData currentData = *m_data;
-    DmObjectRef<DmTextStyle> currentStyle = makeDmObjectRef(currentData.getTextStyle());
-
     swapEntityBase(m->base);
-    DmTextStyle* resolvedStyle = (!m->style.id.isNull() && m_pDocument)
-        ? dynamic_cast<DmTextStyle*>(m_pDocument->findObject(m->style.id))
-        : m->style.fallback;
-    m->data.setTextStyle(resolvedStyle);
-    *m_data = std::move(m->data);
-
-    m->data = std::move(currentData);
-    m->style = std::move(currentStyle);
+    std::swap(*m_data, m->data);
     if (m_data && m_data->getTextStyle())
     {
         update();
@@ -1699,7 +1676,11 @@ DmChar* DmMText::createCharWithFont(const QString& charStr, const DmTextStyle* s
     {
         return nullptr;
     }
-    DmPen pen(color, DM::Width00, DmLineTypeTable::Continuous);
+    DmDocument* doc = style ? (style->getDocument() ? style->getDocument() : style->getId().document()) : nullptr;
+    DmTypedId<DmLineType> lineTypeId = (doc && doc->getLineTypeTable())
+        ? doc->getLineTypeTable()->continuousId()
+        : DmTypedId<DmLineType>{};
+    DmPen pen(color, DM::Width00, lineTypeId);
     DmChar* c = nullptr;
     DmFont* font = primaryFont;
     bool isShx = font->isShxFont();
@@ -2009,6 +1990,21 @@ void DmMText::setJustification(EMTextMode justification)
     m_data->setJustification(justification);
 }
 
+DmTypedId<DmTextStyle> DmMText::textStyleId() const noexcept
+{
+    return m_data ? m_data->textStyleId() : DmTypedId<DmTextStyle>{};
+}
+
+void DmMText::setTextStyleId(DmTypedId<DmTextStyle> styleId)
+{
+    m_data->setTextStyleId(styleId);
+}
+
+DmTextStyle* DmMText::textStyle() const
+{
+    return m_data ? m_data->getTextStyle() : nullptr;
+}
+
 DmTextStyle* DmMText::getTextStyle() const
 {
     return m_data->getTextStyle();
@@ -2021,7 +2017,7 @@ void DmMText::setTextStyle(DmTextStyle* style)
 
 void DmMText::transferReferences(DmDocumentTransfer& transfer)
 {
-    m_data->setTextStyle(transfer.textStyle(m_data->getTextStyle()));
+    m_data->setTextStyleId(transfer.textStyleId(m_data->textStyleId()));
 }
 
 double DmMText::getLineSpacingFactor() const
@@ -2326,7 +2322,8 @@ void DmMText::saveStream(OutputStream& str) const
     DmEntity::saveStream(str);
 
     std::string content = m_data->getTextString().toStdString();
-    std::string style = m_data->getTextStyle()->getName().toStdString();
+    DmTextStyle* ts = m_data->getTextStyle();
+    std::string style = ts ? ts->getName().toStdString() : std::string();
     double angle = m_data->getAngle();
     DmVector pos = m_data->getPosition();
     int hMode = (int)m_data->getTextHorzMode();

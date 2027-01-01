@@ -28,34 +28,47 @@
 #include <type_traits>
 #include "Datamodel.h"
 #include "DmColor.h"
+#include "DmLineType.h"
+#include "DmObjectId.h"
 #include "HashCombine.h"
 
-#include "DmLineType.h"
-#include "DmLineTypeTable.h"
-
-/// @brief 画笔类（纯值类型），存储线宽、线型、颜色与有效性标记
+/// @brief 画笔类（纯值类型），存储线宽、线型强类型 ID、颜色与有效性标记
 class DmPen
 {
 public:
-    /// @brief 创建默认画笔（黑色、实线、线宽0、有效）
-    DmPen();
+    /// @brief 创建默认画笔（黑色、空线型 ID、线宽0、有效）
+    DmPen() noexcept;
 
-    /// @brief 创建指定属性的有效画笔
+    /// @brief 创建指定属性的有效画笔（强类型线型 ID）
+    /// @param c 颜色
+    /// @param w 线宽
+    /// @param lineTypeId 线型强类型 ID（为空表示未指定或 GI 随块）
+    DmPen(const DmColor& c, DM::LineWidth w, DmTypedId<DmLineType> lineTypeId = {}) noexcept;
+
+    /// @brief 创建指定属性的有效画笔（指针便捷重载）
     /// @param c 颜色
     /// @param w 线宽
     /// @param t 线型指针
-    DmPen(const DmColor& c, DM::LineWidth w, DmLineType* t);
+    DmPen(const DmColor& c, DM::LineWidth w, DmLineType* t) noexcept;
 
     /// @brief 创建无效画笔（无文档时用于表示颜色、线宽、线型全部继承自外层）
-    static DmPen invalid();
+    static DmPen invalid() noexcept;
 
-    /// @brief 获取线型
-    /// @return 线型指针
+    /// @brief 获取线型强类型 ID
+    /// @return 线型强类型 ID
+    DmTypedId<DmLineType> lineTypeId() const noexcept;
+
+    /// @brief 设置线型强类型 ID
+    /// @param id 线型强类型 ID
+    void setLineTypeId(DmTypedId<DmLineType> id) noexcept;
+
+    /// @brief 获取线型指针（纯只读解引用）
+    /// @return 线型指针；为空或已删除返回 nullptr
     DmLineType* getLineType() const;
 
-    /// @brief 设置线型
+    /// @brief 设置线型指针（内部提取其强类型 ID）
     /// @param t 线型指针
-    void setLineType(DmLineType* t);
+    void setLineType(DmLineType* t) noexcept;
 
     /// @brief 获取线宽
     /// @return 线宽枚举值
@@ -89,10 +102,10 @@ public:
     bool operator!=(const DmPen& p) const;
 
 protected:
-    DM::LineWidth width = DM::Width00; ///< 线宽
-    DmColor color;                     ///< 颜色
-    DmLineType* lineType = nullptr;    ///< 线型指针
-    bool m_valid = true;               ///< 画笔有效性标记
+    DM::LineWidth width = DM::Width00;        ///< 线宽
+    DmColor color;                            ///< 颜色
+    DmTypedId<DmLineType> m_lineTypeId;       ///< 线型强类型 ID
+    bool m_valid = true;                      ///< 画笔有效性标记
 };
 
 static_assert(!std::is_polymorphic_v<DmPen>);
@@ -100,7 +113,7 @@ static_assert(std::is_trivially_copyable_v<DmPen>);
 
 inline bool DmPen::operator==(const DmPen& p) const
 {
-    return (m_valid == p.m_valid && lineType == p.lineType && width == p.width && color == p.color);
+    return (m_valid == p.m_valid && m_lineTypeId == p.m_lineTypeId && width == p.width && color == p.color);
 }
 
 inline bool DmPen::operator!=(const DmPen& p) const
@@ -108,14 +121,24 @@ inline bool DmPen::operator!=(const DmPen& p) const
     return !(*this == p);
 }
 
-inline DmLineType* DmPen::getLineType() const
+inline DmTypedId<DmLineType> DmPen::lineTypeId() const noexcept
 {
-    return lineType;
+    return m_lineTypeId;
 }
 
-inline void DmPen::setLineType(DmLineType* t)
+inline void DmPen::setLineTypeId(DmTypedId<DmLineType> id) noexcept
 {
-    lineType = t;
+    m_lineTypeId = id;
+}
+
+inline DmLineType* DmPen::getLineType() const
+{
+    return m_lineTypeId.get();
+}
+
+inline void DmPen::setLineType(DmLineType* t) noexcept
+{
+    m_lineTypeId = t ? DmTypedId<DmLineType>(t->getId()) : DmTypedId<DmLineType>{};
 }
 
 inline DM::LineWidth DmPen::getWidth() const
@@ -153,6 +176,6 @@ inline size_t DmPen::hashColor() const
     return std::hash<DmColor>()(color);
 }
 
-MAKE_HASHABLE(DmPen, t.isValid(), t.getLineType(), t.getWidth(), t.hashColor());
+MAKE_HASHABLE(DmPen, t.isValid(), t.lineTypeId(), t.getWidth(), t.hashColor());
 
 #endif

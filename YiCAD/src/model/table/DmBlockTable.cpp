@@ -226,6 +226,10 @@ void DmBlockTable::add_direct(DmBlock* block)
     {
         m_blockMap[block->getId()] = block;
     }
+    if (m_pDoc && block->getDocument() != m_pDoc)
+    {
+        block->setDocument(m_pDoc);
+    }
     block->setOwnerTable(this);
     m_blocks.emplace_back(block);
     if (m_pDoc)

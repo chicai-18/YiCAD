@@ -335,8 +335,8 @@ namespace
 class LinetypeContext final : public GsCompileContext
 {
 public:
-    std::uint16_t layerIndex(const DmLayer*) override { return kGsLayerNone; }
-    std::uint16_t lineTypeIndex(const DmLineType*) override { return 1; }
+    std::uint16_t layerIndex(DmTypedId<DmLayer>) override { return kGsLayerNone; }
+    std::uint16_t lineTypeIndex(DmTypedId<DmLineType>) override { return 1; }
     std::shared_ptr<const std::vector<DmVector>> sampleNurbs(const GiNurbs&, double) override
     {
         return std::make_shared<std::vector<DmVector>>();
@@ -363,9 +363,11 @@ public:
 
 TEST(RenderLinetypeTest, 编译器按double分段并给出各段的参数)
 {
-    DmLineType dashed(DmLineTypeData(QStringLiteral("DASHED"), QString(), QString(), {0.5, -0.25}));
+    DmDocument doc;
+    auto* dashed = new DmLineType(DmLineTypeData(QStringLiteral("DASHED"), QString(), QString(), {0.5, -0.25}));
+    ASSERT_TRUE(doc.getLineTypeTable()->add_direct(dashed));
     DmLine line(DmVector(0.0, 0.0), DmVector(15000.3, 0.0));
-    line.setPen(DmPen(DmColor(255, 0, 0), DM::Width00, &dashed));
+    line.setPen(DmPen(DmColor(255, 0, 0), DM::Width00, dashed));
     LinetypeContext context;
     GsCompiler compiler(context);
     GsCompiled out;

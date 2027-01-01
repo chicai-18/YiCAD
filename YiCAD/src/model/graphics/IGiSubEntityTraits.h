@@ -24,6 +24,7 @@
 #include <cstdint>
 
 #include "Datamodel.h"
+#include "DmObjectId.h"
 
 class DmColor;
 class DmLayer;
@@ -44,11 +45,11 @@ public:
     /// @brief 颜色，含 ByLayer、ByBlock、真彩色
     virtual void setColor(const DmColor& color) = 0;
 
-    /// @brief 图层；为空表示取外层的图层
-    virtual void setLayer(const DmLayer* layer) = 0;
+    /// @brief 图层强类型 ID；为空表示取外层的图层
+    virtual void setLayer(DmTypedId<DmLayer> layerId) = 0;
 
-    /// @brief 线型，可以是文档线型表里的 ByLayer、ByBlock 保留记录（DmLineTypeTable::isByLayer）；为空视为 ByBlock
-    virtual void setLineType(const DmLineType* lineType) = 0;
+    /// @brief 线型强类型 ID，可以是文档线型表里的 ByLayer、ByBlock 保留记录（DmLineTypeTable::isByLayer）；为空视为 ByBlock
+    virtual void setLineType(DmTypedId<DmLineType> lineTypeId) = 0;
 
     /// @brief 实体线型比例，初值为 1；嵌套绘制、drawShared 的对象里与外层的比例相乘
     virtual void setLineTypeScale(double scale) = 0;

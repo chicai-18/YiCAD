@@ -236,15 +236,15 @@ void GsCompiler::setColor(const DmColor& color)
     frame().resolvedValid = false;
 }
 
-void GsCompiler::setLayer(const DmLayer* layer)
+void GsCompiler::setLayer(DmTypedId<DmLayer> layerId)
 {
-    frame().layer = layer;
+    frame().layerId = layerId;
     frame().resolvedValid = false;
 }
 
-void GsCompiler::setLineType(const DmLineType* lineType)
+void GsCompiler::setLineType(DmTypedId<DmLineType> lineTypeId)
 {
-    frame().lineType = lineType;
+    frame().lineTypeId = lineTypeId;
     frame().resolvedValid = false;
 }
 
@@ -327,9 +327,9 @@ GsAttributes GsCompiler::resolve(const Frame& f)
     // 规则同 DmEntity::getPen(true)：ByBlock 取外层解析后的属性，再按图层解析 ByLayer；图层为空取外层的图层。
     // 顶层没有外层，ByBlock 与解析不了的 ByLayer 保持原样，旧渲染器把它们画成 RGB 全 0（即 ACI 7）、1 像素、连续线
     GsAttributes r;
-    if (f.layer)
+    if (!f.layerId.isNull())
     {
-        r.layer = m_context.layerIndex(f.layer);
+        r.layer = m_context.layerIndex(f.layerId);
     }
     else if (f.hasParent)
     {
@@ -415,8 +415,8 @@ GsAttributes GsCompiler::resolve(const Frame& f)
     }
 
     // 线型：空视为 ByBlock（GI 的约定）；随层、随块是线型所属文档线型表里的保留记录
-    const DmLineType* lineType = f.lineType;
-    if (!lineType || DmLineTypeTable::isByBlock(lineType))
+    const DmTypedId<DmLineType> lineTypeId = f.lineTypeId;
+    if (lineTypeId.isNull() || DmLineTypeTable::isByBlock(lineTypeId))
     {
         if (f.hasParent)
         {
@@ -431,7 +431,7 @@ GsAttributes GsCompiler::resolve(const Frame& f)
             r.lineType.kind = GsKind::ByBlock;
         }
     }
-    else if (DmLineTypeTable::isByLayer(lineType))
+    else if (DmLineTypeTable::isByLayer(lineTypeId))
     {
         if (r.layer != kGsLayerNone)
         {
@@ -441,7 +441,7 @@ GsAttributes GsCompiler::resolve(const Frame& f)
     }
     else
     {
-        r.lineType.index = m_context.lineTypeIndex(lineType);
+        r.lineType.index = m_context.lineTypeIndex(lineTypeId);
     }
     if (r.lineType.kind == GsKind::ByLayer && r.lineType.layer == kGsLayerNone)
     {
@@ -651,8 +651,8 @@ void GsCompiler::drawShared(const IGiDrawable& drawable, const GiTransform& tran
     Frame caller;
     caller.color = byBlock.color;
     caller.width = byBlock.lineWeight;
-    caller.lineType = byBlock.lineType;
-    caller.layer = frame().layer;
+    caller.lineTypeId = byBlock.lineTypeId;
+    caller.layerId = frame().layerId;
     caller.hasParent = frame().hasParent;
     caller.parent = frame().parent;
     caller.sharedTop = frame().sharedTop;

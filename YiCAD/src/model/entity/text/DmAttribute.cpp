@@ -35,16 +35,13 @@ struct DmAttributeMemento final : IDmMemento
 {
 	DmEntityBaseState base;
 	TextData textData;
-	DmObjectRef<DmTextStyle> style;
 	AttributeData attrData;
 
 	DmAttributeMemento(DmEntityBaseState b,
 					   TextData td,
-					   DmObjectRef<DmTextStyle> s,
 					   AttributeData ad)
 		: base(std::move(b))
 		, textData(std::move(td))
-		, style(std::move(s))
 		, attrData(std::move(ad))
 	{
 	}
@@ -54,10 +51,9 @@ struct DmAttributeMemento final : IDmMemento
 std::unique_ptr<IDmMemento> DmAttribute::captureMemento() const
 {
 	TextData textSnapshot;
-	DmObjectRef<DmTextStyle> styleRef;
-	captureTextState(textSnapshot, styleRef);
+	captureTextState(textSnapshot);
 	return std::make_unique<DmAttributeMemento>(
-		captureEntityBase(), std::move(textSnapshot), std::move(styleRef), data);
+		captureEntityBase(), std::move(textSnapshot), data);
 }
 
 void DmAttribute::swapMemento(IDmMemento& memento)
@@ -69,7 +65,7 @@ void DmAttribute::swapMemento(IDmMemento& memento)
 		return;
 	}
 	swapEntityBase(m->base);
-	swapTextState(m->textData, m->style);
+	swapTextState(m->textData);
 	std::swap(data, m->attrData);
 	if (m_data && m_data->getTextStyle())
 	{

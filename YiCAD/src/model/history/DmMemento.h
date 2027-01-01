@@ -29,13 +29,10 @@
 #include <QString>
 
 #include "Datamodel.h"
-#include "DmColor.h"
 #include "DmObjectId.h"
+#include "DmPen.h"
 
 class DmLayer;
-class DmLineType;
-class DmTextStyle;
-class DmDimensionStyle;
 
 /// @brief 纯内存对象状态备忘录基类（Undo/Redo 专用，不走 saveStream）
 struct IDmMemento
@@ -46,61 +43,21 @@ struct IDmMemento
     virtual std::size_t memoryBytes() const { return sizeof(*this); }
 };
 
-/// @brief DmObject 基类公共状态快照（不含 ID、文档指针、删除标记与修订号；S3 阶段承接上移的 XData）
+/// @brief DmObject 基类公共状态快照（不含 ID、文档指针、删除标记与修订号）
 struct DmObjectBaseState
 {
+    std::map<QString, QString> userVars; ///< 对象扩展属性集合（XData）
 };
 
-/// @brief 跨表对象引用：优先按稳定 DmObjectId 在文档中还原，从未入文档的独立/静态对象回退 fallback
-template <typename T>
-struct DmObjectRef
-{
-    DmObjectId id;
-    T* fallback = nullptr;
-
-    DmObjectRef() = default;
-    DmObjectRef(DmObjectId objectId, T* objectFallback)
-        : id(std::move(objectId))
-        , fallback(objectFallback)
-    {
-    }
-};
-
-/// @brief 根据对象指针构造跨表引用
-/// @param ptr 目标对象指针，可为空
-/// @return 携带稳定 DmObjectId 与回退指针的引用结构
-template <typename T>
-inline DmObjectRef<T> makeDmObjectRef(T* ptr)
-{
-    if (!ptr)
-    {
-        return DmObjectRef<T>();
-    }
-    return DmObjectRef<T>(ptr->getId(), ptr);
-}
-
-/// @brief 标注、引线与标注样式共用的三项跨表引用
-struct DmDimStyleRefs
-{
-    DmObjectRef<DmTextStyle> textStyle;
-    DmObjectRef<DmLineType> dimLineType;
-    DmObjectRef<DmLineType> boundLineType;
-};
-
-/// @brief DmEntity 基类公共属性快照（跨表引用统一保存 DmObjectId，重命名与撤销均安全）
+/// @brief DmEntity 基类公共属性快照（跨表引用统一保存强类型 DmTypedId，重命名与撤销均安全）
 struct DmEntityBaseState
 {
+    DmObjectBaseState objectBase;                  ///< 基类 DmObject 状态快照（含 XData）
     bool visible = true;                           ///< 实体自身可见性
     bool processed = false;                        ///< 算法处理标记
-    DmObjectId layerId;                            ///< 图层 ID（空表示无图层或未入文档）
-    DmLayer* layerFallback = nullptr;              ///< 从未入文档时的图层回退指针
-    DmColor color;                                 ///< 画笔颜色
-    DM::LineWidth lineWidth = DM::WidthByLayer;    ///< 画笔线宽
-    DmObjectId lineTypeId;                         ///< 线型 ID（空表示随块/无指定或静态线型）
-    DmLineType* lineTypeFallback = nullptr;        ///< 从未入文档时的线型回退指针（如静态 Continuous）
-    bool penInvalid = false;                       ///< 画笔是否无效（!DmPen::isValid()）
+    DmTypedId<DmLayer> layerId;                    ///< 图层强类型 ID（空表示无图层或继承外层）
+    DmPen pen;                                     ///< 实体画笔（含强类型线型 ID 与有效性标记）
     double lineTypeScale = 1.0;                    ///< 实体线型比例
-    std::map<QString, QString> userVars;           ///< 实体扩展属性集合（XData）
 };
 
 /// @brief 泛型数据备忘录模板：适用于持有单一值语义 Data 结构的实体与表记录

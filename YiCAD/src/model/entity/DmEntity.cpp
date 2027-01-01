@@ -36,6 +36,7 @@
 #include "DmBlockReference.h"
 #include "DmLayer.h"
 #include "DmLine.h"
+#include "DmLineTypeTable.h"
 #include "DmMemento.h"
 #include "DmVector.h"
 #include "IGiSubEntityTraits.h"
@@ -60,47 +61,23 @@ struct DmEntityBaseMemento final : IDmMemento
 DmEntityBaseState DmEntity::captureEntityBase() const
 {
     DmEntityBaseState state;
+    state.objectBase = captureObjectBase();
     state.visible = m_visible;
     state.processed = m_processed;
-    if (layer)
-    {
-        state.layerId = layer->getId();
-        state.layerFallback = layer;
-    }
-    state.penInvalid = !pen.isValid();
-    state.color = pen.getColor();
-    state.lineWidth = pen.getWidth();
-    if (DmLineType* lt = pen.getLineType())
-    {
-        state.lineTypeId = lt->getId();
-        state.lineTypeFallback = lt;
-    }
+    state.layerId = m_layerId;
+    state.pen = pen;
     state.lineTypeScale = m_lineTypeScale;
-    state.userVars = m_varList;
     return state;
 }
 
 void DmEntity::swapEntityBase(DmEntityBaseState& state)
 {
-    DmEntityBaseState current = captureEntityBase();
-
-    m_visible = state.visible;
-    m_processed = state.processed;
-    layer = (!state.layerId.isNull() && m_pDocument)
-        ? dynamic_cast<DmLayer*>(m_pDocument->findObject(state.layerId))
-        : state.layerFallback;
-
-    DmLineType* resolvedLineType = (!state.lineTypeId.isNull() && m_pDocument)
-        ? dynamic_cast<DmLineType*>(m_pDocument->findObject(state.lineTypeId))
-        : state.lineTypeFallback;
-
-    DmPen restoredPen(state.color, state.lineWidth, resolvedLineType);
-    restoredPen.setValid(!state.penInvalid);
-    pen = restoredPen;
-    m_lineTypeScale = state.lineTypeScale;
-    m_varList = std::move(state.userVars);
-
-    state = std::move(current);
+    swapObjectBase(state.objectBase);
+    std::swap(m_visible, state.visible);
+    std::swap(m_processed, state.processed);
+    std::swap(m_layerId, state.layerId);
+    std::swap(pen, state.pen);
+    std::swap(m_lineTypeScale, state.lineTypeScale);
 }
 
 std::unique_ptr<IDmMemento> DmEntity::captureMemento() const
@@ -132,15 +109,15 @@ void DmEntity::setAttributes(IGiSubEntityTraits& traits) const
     {
         traits.setColor(DmColor::byBlock());
         traits.setLineWeight(DM::WidthByBlock);
-        traits.setLineType(nullptr);  // GI 里线型为空即随块
+        traits.setLineType(DmTypedId<DmLineType>{});  // GI 里线型为空即随块
     }
     else
     {
         traits.setColor(pen.getColor());
         traits.setLineWeight(pen.getWidth());
-        traits.setLineType(pen.getLineType());
+        traits.setLineType(pen.lineTypeId());
     }
-    traits.setLayer(layer);
+    traits.setLayer(m_layerId);
     if (m_lineTypeScale != 1.0)
     {
         traits.setLineTypeScale(m_lineTypeScale);
@@ -289,44 +266,8 @@ bool DmEntity::isVisible() const
     {
         return false;
     }
-
-    if (!getLayer())
-    {
-        return true;
-    }
-
-    if (layer)
-    {
-        if (!layer->isFrozen())
-        {
-            return true;
-        }
-        else
-        {
-            return false;
-        }
-    }
-
-    if (!layer)
-    {
-        if (!getLayer())
-        {
-            return true;
-        }
-        else
-        {
-            if (!getLayer()->isFrozen())
-            {
-                return true;
-            }
-            else
-            {
-                return false;
-            }
-        }
-    }
-
-    return false;
+    DmLayer* l = getLayer(true);
+    return !l || !l->isFrozen();
 }
 
 void DmEntity::setVisible(bool v)
@@ -404,8 +345,8 @@ void DmEntity::transferTo(DmDocumentTransfer& transfer)
     // 派生类先按原来的文档解析自己的引用（例如块参照经所属文档找块），再改所属文档
     transferReferences(transfer);
     m_pDocument = &transfer.target();
-    layer = transfer.layer(layer);
-    pen.setLineType(transfer.lineType(pen.getLineType()));
+    m_layerId = transfer.layerId(m_layerId);
+    pen.setLineTypeId(transfer.lineTypeId(pen.lineTypeId()));
     update();
 }
 
@@ -423,23 +364,19 @@ Quadratic DmEntity::getQuadratic() const
 /// false: the layer of the entity is returned.
 /// @return pointer to the layer this entity is on. If the layer is set to nullptr the layer of the next parent that is not on
 /// layer nullptr is returned. If all parents are on layer nullptr, nullptr is returned.
+DmLayer* DmEntity::layer() const
+{
+    return m_layerId.get();
+}
+
 DmLayer* DmEntity::getLayer(bool resolve) const
 {
-    if (resolve)
+    DmLayer* resolved = m_layerId.get();
+    if (resolve && !resolved && parent)
     {
-        if (!layer)
-        {
-            if (parent)
-            {
-                return parent->getLayer(true);
-            }
-            else
-            {
-                return nullptr;
-            }
-        }
+        return parent->getLayer(true);
     }
-    return layer;
+    return resolved;
 }
 
 // Sets the layer of this entity to the layer with the given name
@@ -447,18 +384,23 @@ void DmEntity::setLayer(const QString& name)
 {
     if (m_pDocument)
     {
-        layer = m_pDocument->getLayerTable()->find(name);
+        setLayer(m_pDocument->getLayerTable()->find(name));
     }
     else
     {
-        layer = nullptr;
+        setLayerId(DmTypedId<DmLayer>{});
     }
 }
 
 // Sets the layer of this entity to the layer given.
 void DmEntity::setLayer(DmLayer* l)
 {
-    layer = l;
+    setLayerId(l ? DmTypedId<DmLayer>(l->getId()) : DmTypedId<DmLayer>{});
+}
+
+void DmEntity::setLayerId(DmTypedId<DmLayer> id)
+{
+    m_layerId = id;
 }
 
 // Sets the layer of this entity to the current layer of the document this entity is in. If this entity (and none
@@ -521,11 +463,11 @@ DmPen DmEntity::getPen(bool resolve) const
                 }
             }
             ep = parent;
-            while (DmLineTypeTable::isByBlock(p.getLineType()))
+            while (DmLineTypeTable::isByBlock(p.lineTypeId()))
             {
                 if (ep)
                 {
-                    p.setLineType(parent->getPen().getLineType());
+                    p.setLineTypeId(parent->getPen().lineTypeId());
                     ep = ep->parent;
                 }
                 else
@@ -550,9 +492,9 @@ DmPen DmEntity::getPen(bool resolve) const
             }
 
             // use layer's linetype:
-            if (DmLineTypeTable::isByLayer(p.getLineType()))
+            if (DmLineTypeTable::isByLayer(p.lineTypeId()))
             {
-                p.setLineType(l->getPen().getLineType());
+                p.setLineTypeId(l->getPen().lineTypeId());
             }
         }
 
@@ -575,44 +517,10 @@ void DmEntity::setPenToActive()
     }
 }
 
-/// @return User defined variable connected to this entity or nullptr if not found.
-QString DmEntity::getUserDefVar(const QString& key) const
-{
-    auto it = m_varList.find(key);
-    if (it == m_varList.end())
-    {
-        return nullptr;
-    }
-    return m_varList.at(key);
-}
-
 /// return a line tangent to entity and orthogonal to the line (*normal)
 DmVector DmEntity::getNearestOrthTan(const DmVector& /*coord*/, const DmLine& /*normal*/, bool /*onEntity = false*/) const
 {
     return DmVector(false);
-}
-
-// Add a user defined variable to this entity.
-void DmEntity::setUserDefVar(QString key, QString val)
-{
-    m_varList.insert(std::make_pair(key, val));
-}
-
-// Deletes the given user defined variable.
-void DmEntity::delUserDefVar(QString key)
-{
-    m_varList.erase(key);
-}
-
-/// @return A list of all keys connected to this entity.
-std::vector<QString> DmEntity::getAllKeys() const
-{
-    std::vector<QString> ret(0);
-    for (auto const& v : m_varList)
-    {
-        ret.push_back(v.first);
-    }
-    return ret;
 }
 
 DmVectorSolutions DmEntity::getRefPoints() const
@@ -806,7 +714,7 @@ void DmEntity::saveStream(OutputStream& wrt) const
     {
         bool bhaveLayer = true;
         wrt << (bool)bhaveLayer;
-        std::string layerName = getLayer()->getName().toStdString();
+        std::string layerName = d_layer->getName().toStdString();
         wrt << (std::string)layerName;
     }
 
@@ -816,7 +724,8 @@ void DmEntity::saveStream(OutputStream& wrt) const
     int color_r = pen.getColor().red();
     int color_g = pen.getColor().green();
     int color_b = pen.getColor().blue();
-    auto lineTypeName = pen.getLineType()->getLineTypeName().toStdString();
+    DmLineType* lt = pen.getLineType();
+    auto lineTypeName = lt ? lt->getLineTypeName().toStdString() : LineType::Continuous.toStdString();
     int lineWidth = (int)pen.getWidth();
 
     wrt << (bool)byBlock << (bool)byLayer << (int)color_r << (int)color_g << (int)color_b << (std::string)lineTypeName << (int)lineWidth;
@@ -892,12 +801,13 @@ void DmEntity::restoreStream(InputStream& reader)
     {
         color = DmColor::byBlock();
     }
-    DmLineType* lineType = DmLineTypeTable::Continuous;
-    if (doc)
+    DmTypedId<DmLineType> lineTypeId;
+    if (doc && doc->getLineTypeTable())
     {
-        lineType = doc->getLineTypeTable()->find(QString::fromStdString(lineTypeName));
+        DmLineType* found = doc->getLineTypeTable()->find(QString::fromStdString(lineTypeName));
+        lineTypeId = found ? DmTypedId<DmLineType>(found->getId()) : doc->getLineTypeTable()->continuousId();
     }
-    auto pen = DmPen(color, (DM::LineWidth)lineWidth, lineType);
+    auto pen = DmPen(color, (DM::LineWidth)lineWidth, lineTypeId);
     this->setPen(std::move(pen));
     reader >> (double&)m_lineTypeScale;
     reader >> (bool&)m_visible;

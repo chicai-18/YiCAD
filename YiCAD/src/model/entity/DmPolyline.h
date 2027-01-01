@@ -72,6 +72,10 @@ public:
     /// @return 起点坐标
     DmVector getStartpoint() const override;
 
+    /// @brief 设置图层强类型 ID（同时设置子实体图层）
+    /// @param id 图层强类型 ID
+    void setLayerId(DmTypedId<DmLayer> id) override;
+
     /// @brief 设置图层名称（同时设置子实体图层）
     /// @param name 图层名称
     void setLayer(const QString& name);

@@ -25,6 +25,7 @@
 #include "TextConsts.h"
 #include "DmMTextLine.h"
 #include "DmChar.h"
+#include "DmDocument.h"
 #include "DmMText.h"
 #include <cmath>
 
@@ -34,7 +35,19 @@ constexpr double LINE_HEIGHT_SPACING_FACTOR = 5.0 / 3.0;
 DmMTextLine::DmMTextLine(DmEntity* parent)
     : DmEntity(parent), m_dHeight(0.0), m_dDescender(0.0), m_dWidth(0.0)
 {
-    DmPen pen(DmColor::byBlock(), DM::LineWidth::Width00, DmLineTypeTable::Continuous);
+    DmTypedId<DmLineType> lineTypeId;
+    for (const DmEntity* cur = this; cur != nullptr; cur = cur->getParent())
+    {
+        if (DmDocument* doc = cur->getDocument())
+        {
+            if (DmLineTypeTable* table = doc->getLineTypeTable())
+            {
+                lineTypeId = table->continuousId();
+                break;
+            }
+        }
+    }
+    DmPen pen(DmColor::byBlock(), DM::LineWidth::Width00, lineTypeId);
     setPen(pen);
     setLayer(nullptr);
 }

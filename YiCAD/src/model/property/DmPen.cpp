@@ -23,25 +23,32 @@
 /// @brief 画笔类实现：构造函数和析构函数
 
 #include "DmPen.h"
-#include "DmLineTypeTable.h"
 
-DmPen::DmPen()
+DmPen::DmPen() noexcept
     : width(DM::Width00)
     , color(0, 0, 0)
-    , lineType(DmLineTypeTable::Continuous)
+    , m_lineTypeId()
     , m_valid(true)
 {
 }
 
-DmPen::DmPen(const DmColor& c, DM::LineWidth w, DmLineType* t)
+DmPen::DmPen(const DmColor& c, DM::LineWidth w, DmTypedId<DmLineType> lineTypeId) noexcept
     : width(w)
     , color(c)
-    , lineType(t)
+    , m_lineTypeId(lineTypeId)
     , m_valid(true)
 {
 }
 
-DmPen DmPen::invalid()
+DmPen::DmPen(const DmColor& c, DM::LineWidth w, DmLineType* t) noexcept
+    : width(w)
+    , color(c)
+    , m_lineTypeId(t ? DmTypedId<DmLineType>(t->getId()) : DmTypedId<DmLineType>{})
+    , m_valid(true)
+{
+}
+
+DmPen DmPen::invalid() noexcept
 {
     DmPen pen;
     pen.m_valid = false;

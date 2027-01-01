@@ -48,19 +48,13 @@ struct DmLeaderMemento final : IDmMemento
 {
 	DmEntityBaseState base;
 	DmLeaderData data;
-	DmObjectRef<DmDimensionStyle> dimStyle;
-	DmDimStyleRefs overrideRefs;
 	bool empty = true;
 
 	DmLeaderMemento(DmEntityBaseState b,
 					DmLeaderData d,
-					DmObjectRef<DmDimensionStyle> ds,
-					DmDimStyleRefs refs,
 					bool e)
 		: base(std::move(b))
 		, data(std::move(d))
-		, dimStyle(std::move(ds))
-		, overrideRefs(std::move(refs))
 		, empty(e)
 	{
 	}
@@ -70,27 +64,18 @@ struct DmLeaderMemento final : IDmMemento
 		return sizeof(*this) + data.vertextes.capacity() * sizeof(DmVector);
 	}
 };
-
-template <typename T>
-T* resolveLeaderRef(DmDocument* doc, const DmObjectRef<T>& ref)
-{
-	return (!ref.id.isNull() && doc)
-		? dynamic_cast<T*>(doc->findObject(ref.id))
-		: ref.fallback;
-}
 }  // namespace
+
+void DmLeaderData::setDimStyle(DmDimensionStyle* style)
+{
+	dimStyleId = style ? DmTypedId<DmDimensionStyle>(style->getId()) : DmTypedId<DmDimensionStyle>{};
+}
 
 std::unique_ptr<IDmMemento> DmLeader::captureMemento() const
 {
-	DmDimStyleRefs overrideRefs;
-	overrideRefs.textStyle = makeDmObjectRef(data.textStyle());
-	overrideRefs.dimLineType = makeDmObjectRef(data.dimLineType());
-	overrideRefs.boundLineType = makeDmObjectRef(data.boundLineType());
 	return std::make_unique<DmLeaderMemento>(
 		captureEntityBase(),
 		data,
-		makeDmObjectRef(data.pStyle),
-		std::move(overrideRefs),
 		empty);
 }
 
@@ -103,22 +88,9 @@ void DmLeader::swapMemento(IDmMemento& memento)
 		return;
 	}
 
-	DmObjectRef<DmDimensionStyle> currentDimStyle = makeDmObjectRef(data.pStyle);
-	DmDimStyleRefs currentOverrides;
-	currentOverrides.textStyle = makeDmObjectRef(data.textStyle());
-	currentOverrides.dimLineType = makeDmObjectRef(data.dimLineType());
-	currentOverrides.boundLineType = makeDmObjectRef(data.boundLineType());
-
 	swapEntityBase(m->base);
 	std::swap(data, m->data);
 	std::swap(empty, m->empty);
-	data.pStyle = resolveLeaderRef(m_pDocument, m->dimStyle);
-	data.setTextStyle(resolveLeaderRef(m_pDocument, m->overrideRefs.textStyle));
-	data.setDimLineType(resolveLeaderRef(m_pDocument, m->overrideRefs.dimLineType));
-	data.setBoundLineType(resolveLeaderRef(m_pDocument, m->overrideRefs.boundLineType));
-
-	m->dimStyle = std::move(currentDimStyle);
-	m->overrideRefs = std::move(currentOverrides);
 
 	if (getDocument() && data.vertextes.size() >= 2)
 	{
@@ -173,9 +145,9 @@ DM::EntityType DmLeader::getEntityType() const
 void DmLeader::setDocument(DmDocument* pDoc)
 {
 	DmEntity::setDocument(pDoc);
-	if (pDoc)
+	if (pDoc && pDoc->getLineTypeTable())
 	{
-		data.lineDataRef().fillUnsetLineTypes(pDoc->getLineTypeTable()->getLineTypeByLayer());
+		data.lineDataRef().fillUnsetLineTypes(pDoc->getLineTypeTable()->byLayerId());
 	}
 }
 
@@ -264,10 +236,10 @@ DmLeaderData& DmLeader::getDataRef()
 
 void DmLeader::transferReferences(DmDocumentTransfer& transfer)
 {
-	data.pStyle = transfer.dimStyle(data.pStyle);
-	data.setTextStyle(transfer.textStyle(data.textStyle()));
-	data.setDimLineType(transfer.lineType(data.dimLineType()));
-	data.setBoundLineType(transfer.lineType(data.boundLineType()));
+	data.dimStyleId = transfer.dimStyleId(data.dimStyleId);
+	data.setTextStyleId(transfer.textStyleId(data.textStyleId()));
+	data.setDimLineTypeId(transfer.lineTypeId(data.dimLineTypeId()));
+	data.setBoundLineTypeId(transfer.lineTypeId(data.boundLineTypeId()));
 }
 
 DmVectorSolutions DmLeader::getRefPoints() const
@@ -597,7 +569,8 @@ void DmLeader::saveStream(OutputStream& wrt) const
 {
 	DmEntity::saveStream(wrt);
 
-	std::string dimStyleName = data.pStyle->getName().toStdString();
+	DmDimensionStyle* stylePtr = data.dimStyle();
+	std::string dimStyleName = stylePtr ? stylePtr->getName().toStdString() : std::string();
 
 	// 替代属性
 	std::string Dimldrblk = arrowToString(data.leaderArrow());
@@ -661,7 +634,7 @@ void DmLeader::restoreStream(InputStream& rdr)
 
     rdr >> (std::string&)dimStyleName >> (std::string&)Dimldrblk >> (double&)Dimasz >> (int&)Dimclrd >> (int&)Dimclrd_r >> (int&)Dimclrd_g >> (int&)Dimclrd_b >> (int&)Dimlwd >> (double&)Dimgap >> (int&)Dimtad;
 
-    data.pStyle = getDocument()->getDimStyleTable()->find(QString::fromStdString(dimStyleName));
+    data.setDimStyle(getDocument()->getDimStyleTable()->find(QString::fromStdString(dimStyleName)));
     data.setLeaderArrow(stringToArrow(Dimldrblk));
     data.setArrowSize(Dimasz);
     data.setDimLineColor(DmColor::fromCAD(Dimclrd, Dimclrd_r, Dimclrd_g, Dimclrd_b));
@@ -688,10 +661,16 @@ void DmLeader::restoreStream(InputStream& rdr)
 //	arrowHead = arrowHeadFlag;
 //}
 
-DmLeaderData::DmLeaderData(DmDimensionStyle* style, const std::vector<DmVector>& _vertexes)
+DmLeaderData::DmLeaderData(DmTypedId<DmDimensionStyle> styleId, const std::vector<DmVector>& _vertexes)
+	: dimStyleId(styleId)
+	, vertextes(_vertexes)
 {
-	pStyle = style;
-	vertextes = _vertexes;
+}
+
+DmLeaderData::DmLeaderData(DmDimensionStyle* style, const std::vector<DmVector>& _vertexes)
+	: dimStyleId(style ? DmTypedId<DmDimensionStyle>(style->getId()) : DmTypedId<DmDimensionStyle>{})
+	, vertextes(_vertexes)
+{
 }
 
 void DmLeader::worldDraw(IGiWorldDraw& wd) const

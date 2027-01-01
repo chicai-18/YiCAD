@@ -161,6 +161,10 @@ bool DmLayerTable::add_direct(DmLayer *e)
     auto it = m_layerMap.find(id);
     if (it != m_layerMap.end())
         return false;
+    if (e->getDocument() != m_pDoc)
+    {
+        e->setDocument(m_pDoc);
+    }
     e->setOwnerTable(this);
     m_layerMap[id] = e;
     m_layers.emplace_back(e);

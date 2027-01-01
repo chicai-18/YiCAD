@@ -846,17 +846,19 @@ TEST(MementoTest, 样式重命名不断链且保留画笔与扩展属性)
     EXPECT_TRUE(text->isProcessed());
     EXPECT_EQ(text->getUserDefVar(QStringLiteral("k2")), QStringLiteral("v2"));
 
-    // 正常画笔配 nullptr 线型（GI 随块）与静态 Continuous 往返
+    // 正常画笔配空线型 ID（GI 随块）与文档 Continuous ID 往返
+    const DmTypedId<DmLineType> continuousId = doc.getLineTypeTable()->continuousId();
     DmLine line(nullptr, DmVector(0.0, 0.0), DmVector(1.0, 1.0));
     line.setDocument(&doc);
-    line.setPen(DmPen(DmColor(0, 255, 0), DM::Width00, nullptr));
+    line.setPen(DmPen(DmColor(0, 255, 0), DM::Width00, DmTypedId<DmLineType>{}));
     auto mNullLt = line.captureMemento();
-    line.setPen(DmPen(DmColor(0, 0, 255), DM::Width02, DmLineTypeTable::Continuous));
+    line.setPen(DmPen(DmColor(0, 0, 255), DM::Width02, continuousId));
     line.swapMemento(*mNullLt);
+    EXPECT_TRUE(line.getPen(false).lineTypeId().isNull());
     EXPECT_EQ(line.getPen(false).getLineType(), nullptr);
     EXPECT_TRUE(line.getPen(false).isValid());
     line.swapMemento(*mNullLt);
-    EXPECT_EQ(line.getPen(false).getLineType(), DmLineTypeTable::Continuous);
+    EXPECT_EQ(line.getPen(false).lineTypeId(), continuousId);
 
     // 标注样式重命名后引用不断链
     auto mDs = ds->captureMemento();
@@ -1124,7 +1126,7 @@ TEST(MementoTest, 关键高危场景经文档事务UndoRedo往返)
         tx.modify(dimEnt);
         dimEnt->setLayer(otherLayer);
         dimEnt->setPen(DmPen(DmColor(4, 5, 6), DM::Width00, nullptr));
-        dimEnt->getDataRef().pDimStyle = otherDs;
+        dimEnt->setStyle(otherDs);
         tx.commit();
     }
 

@@ -75,17 +75,18 @@ std::string weight(DM::LineWidth w)
     }
 }
 
-std::string lineType(const DmLineType* lt)
+std::string lineType(DmTypedId<DmLineType> ltId)
 {
-    if (!lt || DmLineTypeTable::isByBlock(lt))
+    if (ltId.isNull() || DmLineTypeTable::isByBlock(ltId))
     {
         return "ByBlock";
     }
-    if (DmLineTypeTable::isByLayer(lt))
+    if (DmLineTypeTable::isByLayer(ltId))
     {
         return "ByLayer";
     }
-    return const_cast<DmLineType*>(lt)->getLineTypeName().toStdString();
+    DmLineType* lt = ltId.get();
+    return lt ? lt->getLineTypeName().toStdString() : "ByBlock";
 }
 
 std::string code(char32_t c)
@@ -129,11 +130,12 @@ public:
 
     // IGiSubEntityTraits
     void setColor(const DmColor& c) override { line("color " + color(c)); }
-    void setLayer(const DmLayer* layer) override
+    void setLayer(DmTypedId<DmLayer> layerId) override
     {
+        DmLayer* layer = layerId.get();
         line("layer " + (layer ? layer->getName().toStdString() : std::string("-")));
     }
-    void setLineType(const DmLineType* lt) override { line("linetype " + lineType(lt)); }
+    void setLineType(DmTypedId<DmLineType> ltId) override { line("linetype " + lineType(ltId)); }
     void setLineTypeScale(double scale) override { line("linetypescale " + num(scale)); }
     void setLinePattern(const GiLinePattern& pattern) override
     {
@@ -315,7 +317,7 @@ public:
         const auto* block = dynamic_cast<const DmBlock*>(&drawable);
         line("drawShared " + (block ? block->getName().toStdString() : std::string("?")) + " xf=" + xf(transform) +
              " byBlock color=" + color(byBlock.color) + " lineweight=" + weight(byBlock.lineWeight) +
-             " linetype=" + lineType(byBlock.lineType));
+             " linetype=" + lineType(byBlock.lineTypeId));
     }
 
     void pushTransform(const GiTransform& transform) override { line("pushTransform " + xf(transform)); }

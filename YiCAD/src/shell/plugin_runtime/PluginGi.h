@@ -8,6 +8,7 @@
 
 #include "Datamodel.h"
 #include "DmColor.h"
+#include "DmObjectId.h"
 
 #include <cstddef>
 
@@ -42,7 +43,7 @@ public:
 
     DmColor color;                              ///< 当前颜色
     DM::LineWidth lineWeight = DM::WidthByBlock;///< 当前线宽
-    const DmLineType* lineType = nullptr;       ///< 当前线型，为空即随块
+    DmTypedId<DmLineType> lineTypeId;           ///< 当前线型强类型 ID，为空即随块
     int transformDepth = 0;                     ///< 插件压入、还没弹出的变换个数
     bool screenSpace = false;                   ///< 是否以像素为单位
 

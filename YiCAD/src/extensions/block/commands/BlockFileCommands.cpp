@@ -36,6 +36,7 @@
 #include "DmEntityContainer.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
+#include "DmLeader.h"
 #include "DmLineType.h"
 #include "DmLineTypeTable.h"
 #include "DmMText.h"
@@ -108,8 +109,22 @@ void BlockFileCommands::copyStyles(DmDocument* src, DmDocument* dst)
         if (!dst->getLayerTable()->find(
                 layer->getName()))
         {
-            dst->getLayerTable()->add_direct(
-                layer->clone());
+            DmLayer* copy = layer->clone();
+            DmPen pen = copy->getPen();
+            if (DmLineType* lt = pen.getLineType())
+            {
+                if (DmLineType* dstLt = dst->getLineTypeTable()->find(lt->getLineTypeName()))
+                {
+                    pen.setLineTypeId(DmTypedId<DmLineType>(dstLt->getId()));
+                }
+                else
+                {
+                    pen.setLineTypeId(dst->getLineTypeTable()->continuousId());
+                }
+                copy->setPen(pen);
+            }
+            copy->setDocument(dst);
+            dst->getLayerTable()->add_direct(copy);
         }
     }
     // 文字样式
@@ -128,8 +143,31 @@ void BlockFileCommands::copyStyles(DmDocument* src, DmDocument* dst)
         if (!dst->getDimStyleTable()->find(
                 style->getName()))
         {
-            dst->getDimStyleTable()->add_direct(
-                new DmDimensionStyle(*style));
+            auto* copy = new DmDimensionStyle(*style);
+            auto& data = copy->getDataRef();
+            if (DmTextStyle* ts = data.textStyle())
+            {
+                if (DmTextStyle* dstTs = dst->getTextStyleTable()->find(ts->getName()))
+                {
+                    data.setTextStyle(dstTs);
+                }
+            }
+            if (DmLineType* lt = data.dimLineType())
+            {
+                if (DmLineType* dstLt = dst->getLineTypeTable()->find(lt->getLineTypeName()))
+                {
+                    data.setDimLineType(dstLt);
+                }
+            }
+            if (DmLineType* lt = data.boundLineType())
+            {
+                if (DmLineType* dstLt = dst->getLineTypeTable()->find(lt->getLineTypeName()))
+                {
+                    data.setBoundLineType(dstLt);
+                }
+            }
+            copy->setDocument(dst);
+            dst->getDimStyleTable()->add_direct(copy);
         }
     }
 }
@@ -249,6 +287,20 @@ void BlockFileCommands::importBlocks(DmDocument* doc, QWidget* parent)
         if (!dstLayerTable->find(src->getName()))
         {
             DmLayer* clone = src->clone();
+            DmPen pen = clone->getPen();
+            if (DmLineType* lt = pen.getLineType())
+            {
+                if (DmLineType* dstLt = dstLineTypeTable->find(lt->getLineTypeName()))
+                {
+                    pen.setLineTypeId(DmTypedId<DmLineType>(dstLt->getId()));
+                }
+                else
+                {
+                    pen.setLineTypeId(dstLineTypeTable->continuousId());
+                }
+                clone->setPen(pen);
+            }
+            clone->setDocument(doc);
             dstLayerTable->add(clone);
         }
     }
@@ -262,11 +314,12 @@ void BlockFileCommands::importBlocks(DmDocument* doc, QWidget* parent)
         if (!dstTextStyleTable->find(src->getName()))
         {
             DmTextStyle* clone = src->clone();
+            clone->setDocument(doc);
             dstTextStyleTable->add(clone);
         }
     }
 
-    // 3d. 导入标注样式，重定向内部的文字样式指针
+    // 3d. 导入标注样式，重定向内部的文字样式与线型 ID
     DmDimensionStyleTable* srcDimStyleTable = tempDoc.getDimStyleTable();
     DmDimensionStyleTable* dstDimStyleTable = doc->getDimStyleTable();
     for (auto it = srcDimStyleTable->begin(); it != srcDimStyleTable->end(); ++it)
@@ -284,6 +337,21 @@ void BlockFileCommands::importBlocks(DmDocument* doc, QWidget* parent)
                     clone->getDataRef().setTextStyle(dstTextStyle);
                 }
             }
+            if (DmLineType* lt = clone->getDataRef().dimLineType())
+            {
+                if (DmLineType* dstLt = dstLineTypeTable->find(lt->getLineTypeName()))
+                {
+                    clone->getDataRef().setDimLineType(dstLt);
+                }
+            }
+            if (DmLineType* lt = clone->getDataRef().boundLineType())
+            {
+                if (DmLineType* dstLt = dstLineTypeTable->find(lt->getLineTypeName()))
+                {
+                    clone->getDataRef().setBoundLineType(dstLt);
+                }
+            }
+            clone->setDocument(doc);
             dstDimStyleTable->add(clone);
         }
     }
@@ -410,7 +478,7 @@ void BlockFileCommands::repointEntityStyles(DmDocument* doc, DmEntity* entity)
         }
     }
 
-    // 重定向 DmDimension 的标注样式
+    // 重定向 DmDimension 的标注样式与替代属性
     if (auto* dim = dynamic_cast<DmDimension*>(entity))
     {
         DmDimensionStyle* srcDimStyle = dim->getStyle();
@@ -419,7 +487,64 @@ void BlockFileCommands::repointEntityStyles(DmDocument* doc, DmEntity* entity)
             DmDimensionStyle* dstDimStyle = doc->getDimStyleTable()->find(srcDimStyle->getName());
             if (dstDimStyle && dstDimStyle != srcDimStyle)
             {
-                dim->getDataRef().pDimStyle = dstDimStyle;
+                dim->setStyle(dstDimStyle);
+            }
+        }
+        auto& data = dim->getDataRef();
+        if (DmTextStyle* srcTs = data.textStyle())
+        {
+            if (DmTextStyle* dstTs = doc->getTextStyleTable()->find(srcTs->getName()))
+            {
+                data.setTextStyle(dstTs);
+            }
+        }
+        if (DmLineType* srcLt = data.dimLineType())
+        {
+            if (DmLineType* dstLt = doc->getLineTypeTable()->find(srcLt->getLineTypeName()))
+            {
+                data.setDimLineType(dstLt);
+            }
+        }
+        if (DmLineType* srcLt = data.boundLineType())
+        {
+            if (DmLineType* dstLt = doc->getLineTypeTable()->find(srcLt->getLineTypeName()))
+            {
+                data.setBoundLineType(dstLt);
+            }
+        }
+    }
+
+    // 重定向 DmLeader 的标注样式与替代属性
+    if (auto* leader = dynamic_cast<DmLeader*>(entity))
+    {
+        DmDimensionStyle* srcDimStyle = leader->dimStyle();
+        if (srcDimStyle)
+        {
+            if (DmDimensionStyle* dstDimStyle = doc->getDimStyleTable()->find(srcDimStyle->getName()))
+            {
+                leader->setStyle(dstDimStyle);
+            }
+        }
+        auto& data = leader->getDataRef();
+        if (DmTextStyle* srcTs = data.textStyle())
+        {
+            if (DmTextStyle* dstTs = doc->getTextStyleTable()->find(srcTs->getName()))
+            {
+                data.setTextStyle(dstTs);
+            }
+        }
+        if (DmLineType* srcLt = data.dimLineType())
+        {
+            if (DmLineType* dstLt = doc->getLineTypeTable()->find(srcLt->getLineTypeName()))
+            {
+                data.setDimLineType(dstLt);
+            }
+        }
+        if (DmLineType* srcLt = data.boundLineType())
+        {
+            if (DmLineType* dstLt = doc->getLineTypeTable()->find(srcLt->getLineTypeName()))
+            {
+                data.setBoundLineType(dstLt);
             }
         }
     }

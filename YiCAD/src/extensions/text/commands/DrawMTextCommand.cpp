@@ -372,7 +372,10 @@ void DrawMTextCommand::previewBox(const DmVector& corner1, const DmVector& corne
     preview().clear();
     const DmColor color(BOUNDING_BOX_PREVIEW_RGB, BOUNDING_BOX_PREVIEW_RGB, BOUNDING_BOX_PREVIEW_RGB);
     auto* poly = new DmPolyline(nullptr, PolylineData());
-    poly->setPen(DmPen(color, DM::Width00, DmLineTypeTable::Continuous));
+    const DmTypedId<DmLineType> continuousId = (document() && document()->getLineTypeTable())
+        ? document()->getLineTypeTable()->continuousId()
+        : DmTypedId<DmLineType>{};
+    poly->setPen(DmPen(color, DM::Width00, continuousId));
     poly->appendVertex(corner1);
     poly->appendVertex(DmVector(corner2.x, corner1.y));
     poly->appendVertex(corner2);

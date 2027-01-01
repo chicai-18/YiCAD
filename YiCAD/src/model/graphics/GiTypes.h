@@ -28,6 +28,7 @@
 
 #include "Datamodel.h"
 #include "DmColor.h"
+#include "DmObjectId.h"
 #include "DmVector.h"
 #include "GiTransform.h"
 
@@ -147,7 +148,7 @@ struct GiByBlockTraits
 {
     DmColor color = DmColor::byBlock();       ///< 颜色
     DM::LineWidth lineWeight = DM::WidthByBlock;    ///< 线宽
-    const DmLineType* lineType = nullptr;           ///< 线型；为空视为 ByBlock
+    DmTypedId<DmLineType> lineTypeId;               ///< 线型强类型 ID；为空视为 ByBlock
 };
 
 /// @brief 一个已排版的字形：字符码与从字形坐标系到当前坐标系的变换

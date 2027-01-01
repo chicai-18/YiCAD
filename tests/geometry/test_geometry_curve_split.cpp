@@ -144,7 +144,7 @@ DmLayer* attachCustomByLayerStyle(DmDocument& doc, DmEntity& ent, const QString&
     layer->setDocument(&doc);
     layer->setData(DmLayerData(
         layerName,
-        DmPen(DmColor(255, 0, 128), DM::Width05, DmLineTypeTable::Continuous),
+        DmPen(DmColor(255, 0, 128), DM::Width05, doc.getLineTypeTable()->continuousId()),
         false, false));
     if (!doc.getLayerTable()->add_direct(layer))
     {
@@ -780,7 +780,7 @@ TEST(CurveTrimTest, 修剪保留随层画笔与显式颜色且不上预览灰)
 
     // 显式颜色不被改成预览灰 (70, 70, 70)
     DmLine coloredLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
-    coloredLine.setPen(DmPen(DmColor(200, 10, 20), DM::Width05, DmLineTypeTable::Continuous));
+    coloredLine.setPen(DmPen(DmColor(200, 10, 20), DM::Width05, DmTypedId<DmLineType>{}));
     ASSERT_TRUE(CurveTrim::trim(bounds, &coloredLine, DmVector(2.0, 0.0), result));
     ASSERT_NE(result.removed, nullptr);
     EXPECT_EQ(result.removed->getPen(false).getColor().red(), 200);
@@ -802,7 +802,7 @@ TEST(CurveTrimTest, 修剪拒绝锁定隐藏冻结及无效输入并清空输出
     stateLayer->setDocument(&doc);
     stateLayer->setData(DmLayerData(
         QStringLiteral("TrimStateLayer"),
-        DmPen(DmColor(255, 255, 255), DM::Width05, DmLineTypeTable::Continuous),
+        DmPen(DmColor(255, 255, 255), DM::Width05, doc.getLineTypeTable()->continuousId()),
         false, false));
     ASSERT_TRUE(doc.getLayerTable()->add_direct(stateLayer));
 
@@ -893,7 +893,7 @@ TEST(CurveTrimTest, 两点打断支持开曲线与闭合曲线并保留原画笔
 
     // 显式颜色 removed 不改为预览灰
     DmLine colored(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
-    colored.setPen(DmPen(DmColor(10, 200, 30), DM::Width05, DmLineTypeTable::Continuous));
+    colored.setPen(DmPen(DmColor(10, 200, 30), DM::Width05, DmTypedId<DmLineType>{}));
     ASSERT_TRUE(CurveTrim::breakBetween(&colored, DmVector(2.0, 0.0), DmVector(6.0, 0.0), result));
     ASSERT_NE(result.removed, nullptr);
     EXPECT_EQ(result.removed->getPen(false).getColor().red(), 10);

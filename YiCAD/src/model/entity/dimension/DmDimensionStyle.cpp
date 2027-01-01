@@ -45,35 +45,22 @@ TYPESYSTEM_SOURCE(DmDimensionStyle, DmObject, 0)
 
 namespace
 {
-struct DmDimensionStyleMemento final : IDmMemento
-{
-	DmObjectBaseState base;
-	DmDimensionStyleData data;
-	DmDimStyleRefs refs;
+using DmDimensionStyleMemento = DmDataMemento<DmObjectBaseState, DmDimensionStyleData>;
 
-	DmDimensionStyleMemento(DmObjectBaseState b, DmDimensionStyleData d, DmDimStyleRefs r)
-		: base(std::move(b))
-		, data(std::move(d))
-		, refs(std::move(r))
+/// @brief 沿实体父链查找所属文档的 Continuous 线型强类型 ID
+DmTypedId<DmLineType> findContinuousLineTypeId(const DmEntity* entity)
+{
+	for (const DmEntity* cur = entity; cur != nullptr; cur = cur->getParent())
 	{
+		if (DmDocument* doc = cur->getDocument())
+		{
+			if (DmLineTypeTable* table = doc->getLineTypeTable())
+			{
+				return table->continuousId();
+			}
+		}
 	}
-};
-
-DmDimStyleRefs captureDimStyleRefs(const DmDimensionStyleData& data)
-{
-	DmDimStyleRefs refs;
-	refs.textStyle = makeDmObjectRef(data.textStyle());
-	refs.dimLineType = makeDmObjectRef(data.dimLineType());
-	refs.boundLineType = makeDmObjectRef(data.boundLineType());
-	return refs;
-}
-
-template <typename T>
-T* resolveObjectRef(DmDocument* doc, const DmObjectRef<T>& ref)
-{
-	return (!ref.id.isNull() && doc)
-		? dynamic_cast<T*>(doc->findObject(ref.id))
-		: ref.fallback;
+	return DmTypedId<DmLineType>{};
 }
 }  // namespace
 
@@ -81,8 +68,7 @@ std::unique_ptr<IDmMemento> DmDimensionStyle::captureMemento() const
 {
 	return std::make_unique<DmDimensionStyleMemento>(
 		captureObjectBase(),
-		m_styleData,
-		captureDimStyleRefs(m_styleData));
+		m_styleData);
 }
 
 void DmDimensionStyle::swapMemento(IDmMemento& memento)
@@ -94,13 +80,8 @@ void DmDimensionStyle::swapMemento(IDmMemento& memento)
 		return;
 	}
 
-	DmDimStyleRefs currentRefs = captureDimStyleRefs(m_styleData);
 	swapObjectBase(m->base);
 	std::swap(m_styleData, m->data);
-	m_styleData.setTextStyle(resolveObjectRef(m_pDocument, m->refs.textStyle));
-	m_styleData.setDimLineType(resolveObjectRef(m_pDocument, m->refs.dimLineType));
-	m_styleData.setBoundLineType(resolveObjectRef(m_pDocument, m->refs.boundLineType));
-	m->refs = std::move(currentRefs);
 	bumpRevision();
 }
 
@@ -115,10 +96,17 @@ DmDimensionStyleData::DmDimensionStyleData(const DmDimensionData* dimData)
 void DmDimensionStyle::setDocument(DmDocument* pDoc)
 {
 	DmObject::setDocument(pDoc);
-	if (pDoc)
+	if (pDoc && pDoc->getLineTypeTable())
 	{
-		m_styleData.lineDataRef().fillUnsetLineTypes(pDoc->getLineTypeTable()->getLineTypeByLayer());
+		m_styleData.lineDataRef().fillUnsetLineTypes(pDoc->getLineTypeTable()->byLayerId());
 	}
+}
+
+DmDimensionStyle::DmDimensionStyle(const QString& name, DmTypedId<DmTextStyle> textStyleId)
+{
+	m_styleData.name = name;
+	m_styleData.setTextStyleId(textStyleId);
+	m_pDocument = nullptr;
 }
 
 DmDimensionStyle::DmDimensionStyle(const QString& name, DmTextStyle* pTextStyle)
@@ -135,12 +123,14 @@ DmDimensionStyle::DmDimensionStyle(const DmDimensionStyleData& data)
 }
 
 DmDimensionStyle::DmDimensionStyle(const DmDimensionStyle& style)
+	: DmObject(style)
 {
 	m_styleData = style.m_styleData;
 	m_pDocument = nullptr;
 }
 
 DmDimensionStyle::DmDimensionStyle(const DmDimensionStyle& temp, const QString& name)
+	: DmObject(temp)
 {
 	m_styleData = temp.m_styleData;
 	m_styleData.name = name;
@@ -306,8 +296,8 @@ DmEntityContainer* DmDimensionStyle::getText(const DmDimensionStyleData& styleDa
 
 	DmVector intersectionPt(0.0, 0.0);
 	double letterSpace = styleData.textHeight() * 0.1;
-	DmPen textLinePen(styleData.textColor(), DM::Width00, DmLineTypeTable::Continuous);
-	TextData textData(intersectionPt, styleData.textHeight(), ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, label, styleData.textStyle(), 0.0);
+	DmPen textLinePen(styleData.textColor(), DM::Width00, findContinuousLineTypeId(parent));
+	TextData textData(intersectionPt, styleData.textHeight(), ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, label, styleData.textStyleId(), 0.0);
 	DmText* text = new DmText(pContainer, textData);
 	text->setLayer(pContainer->getLayer());
 	text->setPen(textLinePen);
@@ -562,7 +552,8 @@ void DmDimensionStyle::saveStream(OutputStream& wrt) const
 	double Dimasz = m_styleData.arrowSize();
 
 	//文字
-	std::string Dimtxsty = m_styleData.textStyle()->getName().toStdString();
+	DmTextStyle* ts = m_styleData.textStyle();
+	std::string Dimtxsty = ts ? ts->getName().toStdString() : std::string();
 
 	DmColor clrt = m_styleData.textColor();
 	int clrtIdx, clrtR, clrtG, clrtB;
@@ -1092,7 +1083,7 @@ void DmDimensionStyle::createTextForStrs(const DmDimensionStyleData& styleData, 
 	DmVector intersectionPt(0.0, 0.0);
 	const DmVector originIntersectionPt = intersectionPt;
 	double letterSpace = styleData.textHeight() * 0.1;
-	DmPen textLinePen(styleData.textColor(), DM::Width00, DmLineTypeTable::Continuous);
+	DmPen textLinePen(styleData.textColor(), DM::Width00, findContinuousLineTypeId(contaner));
 	for (auto& str : strs)
 	{
 		bool normalDraw = true;	//“非分数”及“非堆叠分数”按一般文字处理

@@ -417,7 +417,7 @@ TEST(UiRefreshSchedulerTest, 多域事件经调度器合并且不依赖临时Cha
         layer->setDocument(&app.document());
         layer->setData(
             DmLayerData(QStringLiteral("Layer%1").arg(i),
-                        DmPen(DmColor(255, 0, 0), DM::Width05, DmLineTypeTable::Continuous), false, false));
+                        DmPen(DmColor(255, 0, 0), DM::Width05, app.document().getLineTypeTable()->continuousId()), false, false));
         app.document().getLayerTable()->add(layer);
         tx.commit();
     }

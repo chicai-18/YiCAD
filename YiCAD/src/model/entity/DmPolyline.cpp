@@ -304,26 +304,25 @@ DmVector DmPolyline::getStartpoint() const
     }
 }
 
+void DmPolyline::setLayerId(DmTypedId<DmLayer> id)
+{
+    DmEntity::setLayerId(id);
+
+    // 同步设置子实体图层 ID
+    for (auto* e : entities)
+    {
+        e->setLayerId(m_layerId);
+    }
+}
+
 void DmPolyline::setLayer(const QString& name)
 {
     DmEntity::setLayer(name);
-
-    // set layer for sub-entities
-    for (auto* e : entities)
-    {
-        e->setLayer(layer);
-    }
 }
 
 void DmPolyline::setLayer(DmLayer* l)
 {
-    layer = l;
-
-    // set layer for sub-entities
-    for (auto* e : entities)
-    {
-        e->setLayer(layer);
-    }
+    DmEntity::setLayer(l);
 }
 
 DmVector DmPolyline::getEndpoint() const

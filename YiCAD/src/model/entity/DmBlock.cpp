@@ -120,6 +120,7 @@ DmBlock* DmBlock::clone() const
 {
     auto* blk = new DmBlock(getDocument(), data);
     blk->setOwnerTable(nullptr);
+    blk->m_varList = m_varList;
     for (DmEntity* e : m_entityTable)
     {
         if (!e)
@@ -145,6 +146,7 @@ void DmBlock::setDocument(DmDocument* pDoc)
 DmBlock* DmBlock::copyInto(DmDocumentTransfer& transfer) const
 {
     auto* copy = new DmBlock(&transfer.target(), data);
+    copy->m_varList = m_varList;
     for (DmEntity* e : m_entityTable)
     {
         DmEntity* c = e->clone();

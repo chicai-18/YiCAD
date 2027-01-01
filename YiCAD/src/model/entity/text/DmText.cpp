@@ -71,53 +71,45 @@ TYPESYSTEM_SOURCE(DmText, DmEntity, 0);
 
 namespace
 {
-struct DmTextMemento final : IDmMemento
-{
-    DmEntityBaseState base;
-    TextData data;
-    DmObjectRef<DmTextStyle> style;
+using DmTextMemento = DmDataMemento<DmEntityBaseState, TextData>;
 
-    DmTextMemento(DmEntityBaseState b, TextData d, DmObjectRef<DmTextStyle> s)
-        : base(std::move(b))
-        , data(std::move(d))
-        , style(std::move(s))
+/// @brief 沿实体父链查找所属文档的 Continuous 线型强类型 ID
+DmTypedId<DmLineType> findContinuousLineTypeId(const DmEntity* entity)
+{
+    for (const DmEntity* cur = entity; cur != nullptr; cur = cur->getParent())
     {
+        if (DmDocument* doc = cur->getDocument())
+        {
+            if (DmLineTypeTable* table = doc->getLineTypeTable())
+            {
+                return table->continuousId();
+            }
+        }
     }
-};
+    return DmTypedId<DmLineType>{};
+}
 }  // namespace
 
-void DmText::captureTextState(TextData& outData, DmObjectRef<DmTextStyle>& outStyle) const
+void DmText::captureTextState(TextData& outData) const
 {
     outData = m_data ? *m_data : TextData();
-    outStyle = makeDmObjectRef(outData.getTextStyle());
 }
 
-void DmText::swapTextState(TextData& stateData, DmObjectRef<DmTextStyle>& stateStyle)
+void DmText::swapTextState(TextData& stateData)
 {
     if (!m_data)
     {
         m_data = std::make_shared<TextData>();
     }
-    TextData currentData = *m_data;
-    DmObjectRef<DmTextStyle> currentStyle = makeDmObjectRef(currentData.getTextStyle());
-
-    DmTextStyle* resolvedStyle = (!stateStyle.id.isNull() && m_pDocument)
-        ? dynamic_cast<DmTextStyle*>(m_pDocument->findObject(stateStyle.id))
-        : stateStyle.fallback;
-    stateData.setTextStyle(resolvedStyle);
-    *m_data = std::move(stateData);
-
-    stateData = std::move(currentData);
-    stateStyle = std::move(currentStyle);
+    std::swap(*m_data, stateData);
 }
 
 std::unique_ptr<IDmMemento> DmText::captureMemento() const
 {
     TextData dataSnapshot;
-    DmObjectRef<DmTextStyle> styleRef;
-    captureTextState(dataSnapshot, styleRef);
+    captureTextState(dataSnapshot);
     return std::make_unique<DmTextMemento>(
-        captureEntityBase(), std::move(dataSnapshot), std::move(styleRef));
+        captureEntityBase(), std::move(dataSnapshot));
 }
 
 void DmText::swapMemento(IDmMemento& memento)
@@ -129,7 +121,7 @@ void DmText::swapMemento(IDmMemento& memento)
         return;
     }
     swapEntityBase(m->base);
-    swapTextState(m->data, m->style);
+    swapTextState(m->data);
     if (m_data && m_data->getTextStyle())
     {
         update();
@@ -187,6 +179,21 @@ QString DmText::getText() const
     return m_data->getTextString();
 }
 
+void DmText::setTextStyleId(DmTypedId<DmTextStyle> styleId)
+{
+    m_data->setTextStyleId(styleId);
+}
+
+DmTypedId<DmTextStyle> DmText::textStyleId() const noexcept
+{
+    return m_data ? m_data->textStyleId() : DmTypedId<DmTextStyle>{};
+}
+
+DmTextStyle* DmText::textStyle() const
+{
+    return m_data ? m_data->getTextStyle() : nullptr;
+}
+
 void DmText::setStyle(DmTextStyle* style)
 {
     m_data->setTextStyle(style);
@@ -194,7 +201,19 @@ void DmText::setStyle(DmTextStyle* style)
 
 void DmText::transferReferences(DmDocumentTransfer& transfer)
 {
-    m_data->setTextStyle(transfer.textStyle(m_data->getTextStyle()));
+    m_data->setTextStyleId(transfer.textStyleId(m_data->textStyleId()));
+}
+
+void DmText::updateWithStyle(DmTextStyle* style)
+{
+    bumpRevision();
+    clear();
+    if (!m_data)
+    {
+        resetBorders();
+        return;
+    }
+    addEntitiesOfText(m_data->getTextString(), style);
 }
 
 DmTextStyle* DmText::getStyle() const
@@ -563,12 +582,17 @@ std::list<DmEntity*> DmText::getSubEntities() const
     return subEnts;
 }
 
-void DmText::addEntitiesOfText(const QString& text)
+void DmText::addEntitiesOfText(const QString& text, DmTextStyle* overrideStyle)
 {
     usedTextWidth = 0.0;
     usedTextHeight = 0.0;
 
-    DmTextStyle* pStyle = getStyle();
+    DmTextStyle* pStyle = overrideStyle ? overrideStyle : getStyle();
+    if (!pStyle)
+    {
+        resetBorders();
+        return;
+    }
     DmTextStyleData styleData = pStyle->getData();
 
     if (styleData.isVertical)
@@ -749,7 +773,7 @@ void DmText::createTextVertical(const QString& text, DmTextStyle* pStyle, const 
     DmVector spaceVec(0.0, space);
     double letterSpace = VERTICALLETTERSPACEFACTOR;
 
-    DmPen pen(DmColor::byBlock(), DM::Width00, DmLineTypeTable::Continuous);
+    DmPen pen(DmColor::byBlock(), DM::Width00, findContinuousLineTypeId(this));
     int i = 0;
     while (i < (int)text.length())
     {
@@ -986,7 +1010,7 @@ void DmText::createTextHorizontal(const QString& text, DmTextStyle* pStyle, cons
     DmVector spaceVec(space, 0.0);
     double letterSpace = HORIZONTALLETTERSPACEFACTOR * widthFactor;
 
-    DmPen pen(DmColor::byBlock(), DM::Width00, DmLineTypeTable::Continuous);
+    DmPen pen(DmColor::byBlock(), DM::Width00, findContinuousLineTypeId(this));
     int i = 0;
     while (i < (int)text.length())
     {
@@ -1141,7 +1165,8 @@ void DmText::saveStream(OutputStream& wrt) const
     DmVector position = m_data->getPosition();
     double height = m_data->getTextHeight();
     double angle = m_data->getAngle();
-    std::string style = m_data->getTextStyle()->getName().toStdString();
+    DmTextStyle* ts = m_data->getTextStyle();
+    std::string style = ts ? ts->getName().toStdString() : std::string();
     int textHorzMode = (int)m_data->getTextHorzMode();
     int textVertMode = (int)m_data->getTextVertMode();
     bool isMirrorInX = m_data->getUpsideDown();

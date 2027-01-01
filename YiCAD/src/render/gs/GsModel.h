@@ -277,8 +277,8 @@ private:
     /// @brief 重读文档变量 $LTSCALE
     /// @return 变了
     bool readLineTypeScale();
-    std::uint16_t layerIndexOf(const DmLayer* layer);
-    std::uint16_t lineTypeIndexOf(const DmLineType* lineType);
+    std::uint16_t layerIndexOf(DmTypedId<DmLayer> layerId);
+    std::uint16_t lineTypeIndexOf(DmTypedId<DmLineType> lineTypeId);
     /// @brief 内联图案（填充图案线）在线型表里的序号；同样的图案只有一项
     std::uint16_t patternIndexOf(const std::vector<double>& dashes);
     /// @brief 线型表的一项（序号 index）按 dashes 写入，并记下 double 的周期与第一段划线中点
@@ -336,9 +336,9 @@ private:
     std::unordered_map<const IGiDrawable*, std::unique_ptr<Shared>> m_shared;
     std::unordered_set<Shared*> m_dirtyShared;
 
-    std::unordered_map<const DmLayer*, std::uint16_t> m_layerIndex;
+    std::unordered_map<DmTypedId<DmLayer>, std::uint16_t> m_layerIndex;
     std::vector<GsLayerRecord> m_layers;
-    std::unordered_map<const DmLineType*, std::uint16_t> m_lineTypeIndex;
+    std::unordered_map<DmTypedId<DmLineType>, std::uint16_t> m_lineTypeIndex;
     std::map<std::vector<double>, std::uint16_t> m_patternIndex;   ///< 内联图案 -> 线型表里的序号
     std::vector<GsLineTypeRecord> m_lineTypes;
     std::vector<bool> m_lineTypeDashed;

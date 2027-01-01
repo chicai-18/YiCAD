@@ -36,6 +36,7 @@
 #include <string>
 #include <vector>
 
+#include "DmObjectId.h"
 #include "IGiDrawable.h"
 
 class DmLayer;
@@ -62,11 +63,11 @@ class IGiReferenceCodec
 public:
     virtual ~IGiReferenceCodec() = default;
 
-    virtual std::string layerName(const DmLayer* layer) const = 0;
-    virtual const DmLayer* findLayer(const std::string& name) const = 0;
+    virtual std::string layerName(DmTypedId<DmLayer> layerId) const = 0;
+    virtual DmTypedId<DmLayer> findLayer(const std::string& name) const = 0;
 
-    virtual std::string lineTypeName(const DmLineType* lineType) const = 0;
-    virtual const DmLineType* findLineType(const std::string& name) const = 0;
+    virtual std::string lineTypeName(DmTypedId<DmLineType> lineTypeId) const = 0;
+    virtual DmTypedId<DmLineType> findLineType(const std::string& name) const = 0;
 
     virtual std::string drawableName(const IGiDrawable* drawable) const = 0;
     virtual const IGiDrawable* findDrawable(const std::string& name) const = 0;
@@ -99,26 +100,30 @@ public:
     /// @brief 读回；版本号不认识时返回 false，流保持为空
     bool read(InputStream& in, const IGiReferenceCodec& codec);
 
-    /// @brief 逐个替换引用表里的对象，记录不变
+    /// @brief 逐个替换引用表里的指针对象与强类型对象 ID，记录不变
     /// @details 代理实体改归另一份文档时，把图层、线型、块换成目标文档的（DmProxyEntity::transferReferences）
-    /// @param map 收到引用的种类与原对象，返回新对象（可为空）
-    void remapReferences(const std::function<const void*(GiReferenceKind, const void*)>& map);
+    /// @param mapObject 收到非数据库对象引用（Drawable/Font/Image）的种类与原指针，返回新指针（可为空）
+    /// @param mapObjectId 收到数据库对象引用（Layer/LineType）的种类与原对象 ID，返回新对象 ID（可为空）
+    void remapReferences(
+        const std::function<const void*(GiReferenceKind, const void*)>& mapObject,
+        const std::function<DmObjectId(GiReferenceKind, DmObjectId)>& mapObjectId = {});
 
     /// @brief 记录与引用都相同
     bool operator==(const GiStream& other) const = default;
-
-private:
-    friend class GiStreamRecorder;
-    friend class GiStreamReader;
 
     /// @brief 引用表的一项
     struct Reference
     {
         GiReferenceKind kind = GiReferenceKind::Layer;
         const void* object = nullptr;
+        DmObjectId objectId;
 
         bool operator==(const Reference& other) const = default;
     };
+
+private:
+    friend class GiStreamRecorder;
+    friend class GiStreamReader;
 
     std::vector<std::byte> m_bytes;         ///< 记录
     std::vector<Reference> m_references;    ///< 引用表

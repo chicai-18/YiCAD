@@ -22,6 +22,7 @@
 #define MTEXTDATA_H
 
 #include "EntityData.h"
+#include "DmObjectId.h"
 #include "DmVector.h"
 #include <QString>
 
@@ -45,6 +46,9 @@ public:
     /// @param [in] angle 旋转角度
     /// @param [in] updateMode 更新模式
     MTextData(const DmVector& insertionPoint, double charHeight, EMTextVertMode valign, EMTextHorzMode halign,
+        double lineSpace, double defineWidth, const QString& text, DmTypedId<DmTextStyle> styleId, double angle,
+        EUpdateMode updateMode = EUpdateMode::Update);
+    MTextData(const DmVector& insertionPoint, double charHeight, EMTextVertMode valign, EMTextHorzMode halign,
         double lineSpace, double defineWidth, const QString& text, DmTextStyle* style, double angle,
         EUpdateMode updateMode = EUpdateMode::Update);
 
@@ -55,6 +59,14 @@ public:
     /// @brief 设置文字内容
     /// @param [in] strTextString 文字内容
     void setTextString(const QString& strTextString);
+
+    /// @brief 获取文字样式强类型 ID
+    /// @return 文字样式强类型 ID
+    DmTypedId<DmTextStyle> textStyleId() const noexcept;
+
+    /// @brief 设置文字样式强类型 ID
+    /// @param [in] styleId 文字样式强类型 ID
+    void setTextStyleId(DmTypedId<DmTextStyle> styleId) noexcept;
 
     /// @brief 获取文字样式
     /// @return 文字样式指针
@@ -153,8 +165,8 @@ public:
     void setUpdateMode(EUpdateMode updateMode);
 
 private:
-    QString         m_strTextString;        ///< 文字内容
-    DmTextStyle*    m_pTextStyle;           ///< 字体样式
+    QString                m_strTextString;        ///< 文字内容
+    DmTypedId<DmTextStyle> m_textStyleId;          ///< 文字样式强类型 ID
     double          m_dAngle;               ///< 旋转角度（弧度）
     DmVector        m_ptPosition;           ///< 定位点
     EMTextHorzMode  m_eTextHorzMode;        ///< 横向对齐

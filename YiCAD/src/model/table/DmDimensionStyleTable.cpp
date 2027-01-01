@@ -169,6 +169,10 @@ bool DmDimensionStyleTable::add_direct(DmDimensionStyle *e)
     auto it = m_dimStyleMap.find(id);
     if (it != m_dimStyleMap.end())
         return false;
+    if (e->getDocument() != m_pDoc)
+    {
+        e->setDocument(m_pDoc);
+    }
     e->setOwnerTable(this);
     m_dimStyleMap[id] = e;
     m_styles.emplace_back(e);

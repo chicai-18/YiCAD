@@ -183,34 +183,41 @@ void DmProxyEntity::applyStoredTransform(const GiTransform& transform)
 
 void DmProxyEntity::transferReferences(DmDocumentTransfer& transfer)
 {
-    m_graphics.remapReferences([&transfer](GiReferenceKind kind, const void* object) -> const void*
-    {
-        if (!object)
+    m_graphics.remapReferences(
+        [&transfer](GiReferenceKind kind, const void* object) -> const void*
         {
-            return object;
-        }
-        switch (kind)
-        {
-        case GiReferenceKind::Layer:
-            return transfer.layer(const_cast<DmLayer*>(static_cast<const DmLayer*>(object)));
-        case GiReferenceKind::LineType:
-            return transfer.lineType(const_cast<DmLineType*>(static_cast<const DmLineType*>(object)));
-        case GiReferenceKind::Drawable:
-        {
-            const auto* block = dynamic_cast<const DmBlock*>(static_cast<const IGiDrawable*>(object));
-            if (!block)
+            if (!object)
             {
                 return object;
             }
-            return static_cast<const IGiDrawable*>(transfer.block(const_cast<DmBlock*>(block)));
-        }
-        case GiReferenceKind::Font:
-        case GiReferenceKind::Image:
+            if (kind == GiReferenceKind::Drawable)
+            {
+                const auto* block = dynamic_cast<const DmBlock*>(static_cast<const IGiDrawable*>(object));
+                if (!block)
+                {
+                    return object;
+                }
+                return static_cast<const IGiDrawable*>(transfer.block(const_cast<DmBlock*>(block)));
+            }
             // 字体是全进程的；图片像素不属于文档
             return object;
-        }
-        return object;
-    });
+        },
+        [&transfer](GiReferenceKind kind, DmObjectId id) -> DmObjectId
+        {
+            if (id.isNull())
+            {
+                return id;
+            }
+            switch (kind)
+            {
+            case GiReferenceKind::Layer:
+                return transfer.layerId(DmTypedId<DmLayer>(id)).untyped();
+            case GiReferenceKind::LineType:
+                return transfer.lineTypeId(DmTypedId<DmLineType>(id)).untyped();
+            default:
+                return id;
+            }
+        });
 }
 
 bool DmProxyEntity::allows(const DmEntity* entity, DmProxyFlags operation)

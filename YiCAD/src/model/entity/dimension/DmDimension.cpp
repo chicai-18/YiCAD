@@ -51,45 +51,25 @@ DIM_FUNCS_IMPLEMENT(DmDimensionData)
 namespace
 {
 using DmDimensionMemento = DmDataMemento<DmDimension::DmDimensionState, int>;
-
-template <typename T>
-T* resolveDimRef(DmDocument* doc, const DmObjectRef<T>& ref)
-{
-	return (!ref.id.isNull() && doc)
-		? dynamic_cast<T*>(doc->findObject(ref.id))
-		: ref.fallback;
-}
 }  // namespace
+
+void DmDimensionData::setDimStyle(DmDimensionStyle* pStyle)
+{
+	dimStyleId = pStyle ? DmTypedId<DmDimensionStyle>(pStyle->getId()) : DmTypedId<DmDimensionStyle>{};
+}
 
 DmDimension::DmDimensionState DmDimension::captureDimensionState() const
 {
 	DmDimensionState state;
 	state.base = captureEntityBase();
 	state.data = data;
-	state.dimStyle = makeDmObjectRef(data.pDimStyle);
-	state.overrideRefs.textStyle = makeDmObjectRef(data.textStyle());
-	state.overrideRefs.dimLineType = makeDmObjectRef(data.dimLineType());
-	state.overrideRefs.boundLineType = makeDmObjectRef(data.boundLineType());
 	return state;
 }
 
 void DmDimension::swapDimensionState(DmDimensionState& state)
 {
-	DmObjectRef<DmDimensionStyle> currentDimStyle = makeDmObjectRef(data.pDimStyle);
-	DmDimStyleRefs currentOverrides;
-	currentOverrides.textStyle = makeDmObjectRef(data.textStyle());
-	currentOverrides.dimLineType = makeDmObjectRef(data.dimLineType());
-	currentOverrides.boundLineType = makeDmObjectRef(data.boundLineType());
-
 	swapEntityBase(state.base);
 	std::swap(data, state.data);
-	data.pDimStyle = resolveDimRef(m_pDocument, state.dimStyle);
-	data.setTextStyle(resolveDimRef(m_pDocument, state.overrideRefs.textStyle));
-	data.setDimLineType(resolveDimRef(m_pDocument, state.overrideRefs.dimLineType));
-	data.setBoundLineType(resolveDimRef(m_pDocument, state.overrideRefs.boundLineType));
-
-	state.dimStyle = std::move(currentDimStyle);
-	state.overrideRefs = std::move(currentOverrides);
 }
 
 std::unique_ptr<IDmMemento> DmDimension::captureMemento() const
@@ -127,6 +107,16 @@ void DmDimension::swapMemento(IDmMemento& memento)
 /// @param style Dimension style name.
 /// @param angle Rotation angle of dimension text away from  default orientation.
 DmDimensionData::DmDimensionData(const DmVector& _definitionPoint, const DmVector& _middleOfText, EMTextVertMode _valign, EMTextHorzMode _halign,
+	double _lineSpacingFactor, QString _text, double _angle, DmTypedId<DmDimensionStyle> styleId)
+	: DmDimensionData(_definitionPoint, _middleOfText, _valign, _halign, _lineSpacingFactor, std::move(_text), _angle, styleId.get())
+{
+	if (dimStyleId.isNull())
+	{
+		dimStyleId = styleId;
+	}
+}
+
+DmDimensionData::DmDimensionData(const DmVector& _definitionPoint, const DmVector& _middleOfText, EMTextVertMode _valign, EMTextHorzMode _halign,
 	double _lineSpacingFactor, QString _text, double _angle, DmDimensionStyle* pStyle)
 	: definitionPoint(_definitionPoint)
 	, textCenter(_middleOfText)
@@ -135,17 +125,17 @@ DmDimensionData::DmDimensionData(const DmVector& _definitionPoint, const DmVecto
 	, lineSpacingFactor(_lineSpacingFactor)
 	, text(_text)
 	, angle(_angle)
-	, pDimStyle(pStyle)
+	, dimStyleId(pStyle ? DmTypedId<DmDimensionStyle>(pStyle->getId()) : DmTypedId<DmDimensionStyle>{})
 {
 	//从标注样式中复制信息到替代属性
-	if (pDimStyle != nullptr) 
+	if (pStyle != nullptr)
 	{
-		const DmDimensionStyleData& styleData = pDimStyle->getDataConstRef();
-		setLineData(const_cast<DmDimensionStyleData&>(styleData).lineDataRef()); 
-		setArrowData(const_cast<DmDimensionStyleData&>(styleData).arrowDataRef()); 
-		setTextData(const_cast<DmDimensionStyleData&>(styleData).textDataRef()); 
-		setUnitData(const_cast<DmDimensionStyleData&>(styleData).unitDataRef()); 
-	}	
+		const DmDimensionStyleData& styleData = pStyle->getDataConstRef();
+		setLineData(const_cast<DmDimensionStyleData&>(styleData).lineDataRef());
+		setArrowData(const_cast<DmDimensionStyleData&>(styleData).arrowDataRef());
+		setTextData(const_cast<DmDimensionStyleData&>(styleData).textDataRef());
+		setUnitData(const_cast<DmDimensionStyleData&>(styleData).unitDataRef());
+	}
 }
 
 DmDimension::DmDimension()
@@ -206,9 +196,9 @@ void DmDimension::setLabel(const QString& l)
 void DmDimension::setDocument(DmDocument* pDoc)
 {
 	DmEntity::setDocument(pDoc);
-	if (pDoc)
+	if (pDoc && pDoc->getLineTypeTable())
 	{
-		data.lineDataRef().fillUnsetLineTypes(pDoc->getLineTypeTable()->getLineTypeByLayer());
+		data.lineDataRef().fillUnsetLineTypes(pDoc->getLineTypeTable()->byLayerId());
 	}
 }
 
@@ -272,20 +262,25 @@ double DmDimension::getLineSpacingFactor() const
 
 DmDimensionStyle* DmDimension::getStyle()
 {
-	return data.pDimStyle;
+	return data.dimStyle();
 }
 
 DmDimensionStyle* DmDimension::getStyle() const
 {
-	return data.pDimStyle;
+	return data.dimStyle();
+}
+
+void DmDimension::setStyle(DmDimensionStyle* pStyle)
+{
+	data.setDimStyle(pStyle);
 }
 
 void DmDimension::transferReferences(DmDocumentTransfer& transfer)
 {
-	data.pDimStyle = transfer.dimStyle(data.pDimStyle);
-	data.setTextStyle(transfer.textStyle(data.textStyle()));
-	data.setDimLineType(transfer.lineType(data.dimLineType()));
-	data.setBoundLineType(transfer.lineType(data.boundLineType()));
+	data.dimStyleId = transfer.dimStyleId(data.dimStyleId);
+	data.setTextStyleId(transfer.textStyleId(data.textStyleId()));
+	data.setDimLineTypeId(transfer.lineTypeId(data.dimLineTypeId()));
+	data.setBoundLineTypeId(transfer.lineTypeId(data.boundLineTypeId()));
 }
 
 double DmDimension::getAngle()
@@ -555,7 +550,8 @@ void DmDimension::saveStream(OutputStream& wrt) const
 	}
 
 	DmVector textPt = getMiddleOfText();
-	std::string dimStyle = getStyle()->getName().toStdString();
+	DmDimensionStyle* stylePtr = getStyle();
+	std::string dimStyle = stylePtr ? stylePtr->getName().toStdString() : std::string();
 	int textAlignMode = attachmentPoint;
 	int textLineStyle = 1;	//kAtLeast
 	std::string textString = getLabel().toStdString();
@@ -637,7 +633,8 @@ void DmDimension::saveStream(OutputStream& wrt) const
 	double Dimasz = data.arrowSize();
 
 	//文字
-	std::string Dimtxsty = data.textStyle()->getName().toStdString();
+	DmTextStyle* txsty = data.textStyle();
+	std::string Dimtxsty = txsty ? txsty->getName().toStdString() : std::string();
 
 	DmColor clrt = data.textColor();
 	int clrtIdx, clrtR, clrtG, clrtB;
@@ -796,7 +793,7 @@ void DmDimension::restoreStream(InputStream& rdr)
     QString strText = QString::fromStdString(textString);
 
     DmDimensionStyle* pStyle = getDocument()->getDimStyleTable()->find(sty);
-    data.pDimStyle = pStyle;
+    data.setDimStyle(pStyle);
     data.definitionPoint = defP;
     data.textCenter = midP;
     data.valign = valign;
@@ -1072,7 +1069,8 @@ double DmDimension::angleBetween(const double startAngle, const double endAngle)
 DmEntityContainer* DmDimension::getTextEntity(const double& textValue)
 {
 	DmEntityContainer* pText = nullptr;
-	if (data.pDimStyle == nullptr)
+	DmDimensionStyle* style = getStyle();
+	if (style == nullptr)
 	{
 		//如果标注样式为空，用替代属性去绘制
 		DmDimensionStyleData tempData(&data);
@@ -1090,12 +1088,12 @@ DmEntityContainer* DmDimension::getTextEntity(const double& textValue)
 		//存在标注样式
 		if (data.text.isEmpty())
 		{
-			pText = data.pDimStyle->getText(textValue, this, getEntityType());
+			pText = style->getText(textValue, this, getEntityType());
 		}
 		else
 		{
 			//替代文字
-			pText = data.pDimStyle->getText(data.text, this);
+			pText = style->getText(data.text, this);
 		}
 	}
 	return pText;

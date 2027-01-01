@@ -109,17 +109,24 @@ public:
     /// @brief 保留的 Continuous 记录（同 OdDbDatabase::getLinetypeContinuousId()）；setDocument 之前为空
     DmLineType* getLineTypeContinuous() const { return m_continuous; }
 
+    /// @brief 保留的 ByLayer 记录强类型 ID；setDocument 之前为空
+    DmTypedId<DmLineType> byLayerId() const noexcept { return m_byLayerId; }
+    /// @brief 保留的 ByBlock 记录强类型 ID；setDocument 之前为空
+    DmTypedId<DmLineType> byBlockId() const noexcept { return m_byBlockId; }
+    /// @brief 保留的 Continuous 记录强类型 ID；setDocument 之前为空
+    DmTypedId<DmLineType> continuousId() const noexcept { return m_continuousId; }
+
+    /// @brief lineTypeId 是否为它所属文档的 ByLayer 记录（纯只读 O(1)）
+    static bool isByLayer(DmTypedId<DmLineType> lineTypeId) noexcept;
+    /// @brief lineTypeId 是否为它所属文档的 ByBlock 记录（纯只读 O(1)）
+    static bool isByBlock(DmTypedId<DmLineType> lineTypeId) noexcept;
+
     /// @brief lineType 是否为它所属文档的 ByLayer 记录
     /// @details 由记录找到所属文档（记录加入线型表时记下），再与该文档的 ByLayer 记录比较，
     ///          如同 ODA 由对象 ID 找到数据库再比较 getLinetypeByLayerId()；不属于任何文档的线型都不是
     static bool isByLayer(const DmLineType* lineType);
     /// @brief lineType 是否为它所属文档的 ByBlock 记录，见 isByLayer()
     static bool isByBlock(const DmLineType* lineType);
-
-    /// @brief 删除静态线型
-    static void deleteStaticLineTypes();
-    static DmLineType* Continuous;  ///< 不属于任何文档的实线（文字、填充等内部生成的子实体用）
-    static DmLineType* DashLine;
 
 private:
     /// @brief lineType 是否为本表的保留记录
@@ -131,6 +138,9 @@ private:
     DmLineType*                             m_byLayer = nullptr;     ///< 保留记录 ByLayer
     DmLineType*                             m_byBlock = nullptr;     ///< 保留记录 ByBlock
     DmLineType*                             m_continuous = nullptr;  ///< 保留记录 Continuous
+    DmTypedId<DmLineType>                   m_byLayerId;             ///< 保留记录 ByLayer 强类型 ID
+    DmTypedId<DmLineType>                   m_byBlockId;             ///< 保留记录 ByBlock 强类型 ID
+    DmTypedId<DmLineType>                   m_continuousId;          ///< 保留记录 Continuous 强类型 ID
 };
 
 #endif // !DMLINETYPETABLE_H

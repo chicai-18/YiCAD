@@ -26,6 +26,8 @@
 #ifndef DMDOCUMENTTRANSFER_H
 #define DMDOCUMENTTRANSFER_H
 
+#include "DmObjectId.h"
+
 class DmBlock;
 class DmDimensionStyle;
 class DmDocument;
@@ -52,12 +54,26 @@ public:
     /// @brief 目标文档
     DmDocument& target() const;
 
+    /// @brief 图层强类型 ID 在目标文档里的对应 ID；复制时图层画笔的线型一并解析
+    DmTypedId<DmLayer> layerId(DmTypedId<DmLayer> sourceId);
+
+    /// @brief 线型强类型 ID 在目标文档里的对应 ID
+    DmTypedId<DmLineType> lineTypeId(DmTypedId<DmLineType> sourceId);
+
+    /// @brief 文字样式强类型 ID 在目标文档里的对应 ID
+    DmTypedId<DmTextStyle> textStyleId(DmTypedId<DmTextStyle> sourceId);
+
+    /// @brief 标注样式强类型 ID 在目标文档里的对应 ID；复制时它的文字样式与线型一并解析
+    DmTypedId<DmDimensionStyle> dimStyleId(DmTypedId<DmDimensionStyle> sourceId);
+
+    /// @brief 块定义强类型 ID 在目标文档里的对应 ID；复制时块内图元逐个改归，嵌套的块随之复制
+    DmTypedId<DmBlock> blockId(DmTypedId<DmBlock> sourceId);
+
     /// @brief 图层在目标文档里对应的图层；复制时图层画笔的线型一并解析
     /// @return 来源为空时返回空
     DmLayer* layer(DmLayer* source);
 
     /// @brief 线型在目标文档里对应的线型
-    /// @details DmLineTypeTable 的静态线型（ByLayer、ByBlock 等）不属于任何文档，原样返回
     DmLineType* lineType(DmLineType* source);
 
     /// @brief 文字样式在目标文档里对应的文字样式

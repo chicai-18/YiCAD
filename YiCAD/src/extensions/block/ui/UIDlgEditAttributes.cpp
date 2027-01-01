@@ -21,6 +21,8 @@
 #include "UIDlgEditAttributes.h"
 #include "DmAttributeDefinition.h"
 #include "DmAttribute.h"
+#include "DmDocument.h"
+#include "DmLineTypeTable.h"
 #include "UIDialogRunner.h"
 
 UIDlgEditAttributes::UIDlgEditAttributes(QWidget* parent, Qt::WindowFlags fl)
@@ -80,7 +82,10 @@ void UIDlgEditAttributes::slotCancel()
     {
         auto item = m_attrDefs.at(i);
         DmAttribute* attr = new DmAttribute(nullptr, item->getData(), AttributeData(item->getTag()));
-        attr->setPen(DmPen(DmColor::byBlock(), DM::LineWidth::Width00, DmLineTypeTable::Continuous));
+        const DmTypedId<DmLineType> continuousId = (item->getDocument() && item->getDocument()->getLineTypeTable())
+            ? item->getDocument()->getLineTypeTable()->continuousId()
+            : DmTypedId<DmLineType>{};
+        attr->setPen(DmPen(DmColor::byBlock(), DM::LineWidth::Width00, continuousId));
         attr->setLayer(nullptr);
         attr->setText(item->getText());
         attr->update();
@@ -97,7 +102,10 @@ void UIDlgEditAttributes::slotOk()
         auto item = m_attrDefs.at(i);
         QString val = tblAttributes->item(i, 1)->text().trimmed();
         DmAttribute* attr = new DmAttribute(nullptr, item->getData(), AttributeData(item->getTag()));
-        attr->setPen(DmPen(DmColor::byBlock(), DM::LineWidth::Width00, DmLineTypeTable::Continuous));
+        const DmTypedId<DmLineType> continuousId = (item->getDocument() && item->getDocument()->getLineTypeTable())
+            ? item->getDocument()->getLineTypeTable()->continuousId()
+            : DmTypedId<DmLineType>{};
+        attr->setPen(DmPen(DmColor::byBlock(), DM::LineWidth::Width00, continuousId));
         attr->setLayer(nullptr);
         attr->setText(val);
         attr->update();

@@ -530,7 +530,7 @@ TEST_F(CommandFixture, EditExtension全选命令元数据与事件语义)
     lockedLayer->setDocument(&targetDoc);
     lockedLayer->setData(
         DmLayerData(QStringLiteral("LockedLayer"),
-                    DmPen(DmColor(255, 0, 0), DM::Width05, DmLineTypeTable::Continuous), false, true));
+                    DmPen(DmColor(255, 0, 0), DM::Width05, targetDoc.getLineTypeTable()->continuousId()), false, true));
     targetDoc.getLayerTable()->add_direct(lockedLayer);
 
     auto* visibleLine = new DmLine(nullptr, LineData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));

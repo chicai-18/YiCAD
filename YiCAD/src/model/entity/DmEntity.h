@@ -118,9 +118,19 @@ public:
     ///          （见 DmDocumentTransfer）。最后 update()，按目标文档重新生成子实体
     void transferTo(DmDocumentTransfer& transfer);
 
+    /// @brief 设置所属图层名称
     void setLayer(const QString& name);
+    /// @brief 设置所属图层指针（内部提取其强类型 ID）
     void setLayer(DmLayer* l);
+    /// @brief 设置所属图层强类型 ID
+    virtual void setLayerId(DmTypedId<DmLayer> id);
+    /// @brief 设置为当前文档活动图层
     void setLayerToActive();
+    /// @brief 获取所属图层强类型 ID（未解析父实体链）
+    DmTypedId<DmLayer> layerId() const noexcept { return m_layerId; }
+    /// @brief 获取所属图层指针（便捷只读包装）
+    DmLayer* layer() const;
+    /// @brief 获取所属图层指针；resolve 为 true 且自身为空时沿父实体链向上解析
     DmLayer* getLayer(bool resolve = true) const;
 
     void setPen(const DmPen& pen);
@@ -257,12 +267,6 @@ public:
     /// @return 类型匹配且更新成功返回 true；默认返回 false
     virtual bool copyGeometryFrom(const DmEntity& other);
 
-    // 实体扩展属性集合(类似于AutoCAD的XData)
-    QString getUserDefVar(const QString& key) const;
-    std::vector<QString> getAllKeys() const;
-    void setUserDefVar(QString key, QString val);
-    void delUserDefVar(QString key);
-
     /// @brief 重新计算实体的边界
     virtual void calculateBorders() = 0;
     virtual Quadratic getQuadratic() const;
@@ -305,7 +309,7 @@ protected:
     DmEntity*                       parent = nullptr;              ///< 该实体的父实体
     DmVector                        minV;                           ///< 实体的最小坐标
     DmVector                        maxV;                           ///< 实体的最大坐标
-    DmLayer*                        layer = nullptr;               ///< 实体所属图层
+    DmTypedId<DmLayer>              m_layerId;                      ///< 实体所属图层强类型 ID
     DmPen                           pen;                            ///< 实体的画笔
     bool                            updateEnabled = true;           ///< 是否启用自动更新（当前由 DmBlockReference::update 与 DmPolyline 多步变换使用，待 S5/S8 移除）
 
@@ -313,7 +317,6 @@ private:
     double                          m_lineTypeScale = 1.0;          ///< 实体线型比例
     bool                            m_visible = true;               ///< 实体自身可见性标记
     bool                            m_processed = false;            ///< 算法处理标记
-    std::map<QString, QString>      m_varList;                      ///< 实体扩展属性集合(类似于AutoCAD的XData)
 };
 
 #endif

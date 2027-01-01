@@ -10,8 +10,11 @@
 
 #include "DmBlock.h"
 #include "DmColor.h"
+#include "DmDocument.h"
 #include "DmLayer.h"
+#include "DmLayerTable.h"
 #include "DmLineType.h"
+#include "DmLineTypeTable.h"
 #include "GiNurbs.h"
 #include "GiStream.h"
 #include "GiTextDump.h"
@@ -58,10 +61,10 @@ public:
 class Everything final : public IGiDrawable
 {
 public:
-    Everything(const DmLayer* layer, const DmLineType* lineType, const IGiDrawable* shared, const IGiFont* font,
+    Everything(DmTypedId<DmLayer> layerId, DmTypedId<DmLineType> lineTypeId, const IGiDrawable* shared, const IGiFont* font,
                const QImage* pixels)
-        : m_layer(layer)
-        , m_lineType(lineType)
+        : m_layerId(layerId)
+        , m_lineTypeId(lineTypeId)
         , m_shared(shared)
         , m_font(font)
         , m_pixels(pixels)
@@ -71,8 +74,8 @@ public:
     void setAttributes(IGiSubEntityTraits& traits) const override
     {
         traits.setColor(DmColor::byLayer());
-        traits.setLayer(m_layer);
-        traits.setLineType(m_lineType);
+        traits.setLayer(m_layerId);
+        traits.setLineType(m_lineTypeId);
         traits.setLineWeight(DM::WidthByLayer);
     }
 
@@ -129,13 +132,13 @@ public:
         GiByBlockTraits byBlock;
         byBlock.color = DmColor(200, 100, 0);
         byBlock.lineWeight = DM::Width13;
-        byBlock.lineType = m_lineType;
+        byBlock.lineTypeId = m_lineTypeId;
         g.drawShared(*m_shared, GiTransform::scaling(DmVector(2.0, 1.0), DmVector(1.0, 1.0)), byBlock);
     }
 
 private:
-    const DmLayer* m_layer;
-    const DmLineType* m_lineType;
+    DmTypedId<DmLayer> m_layerId;
+    DmTypedId<DmLineType> m_lineTypeId;
     const IGiDrawable* m_shared;
     const IGiFont* m_font;
     const QImage* m_pixels;
@@ -147,6 +150,8 @@ class NameCodec final : public IGiReferenceCodec
 public:
     std::map<std::string, const void*> objects;     ///< 读回时按名字找
     std::map<const void*, std::string> names;       ///< 写出时按对象取名
+    std::map<std::string, DmObjectId> ids;          ///< 读回图层/线型时按名字找回 ID
+    std::map<DmObjectId, std::string> idNames;      ///< 写出图层/线型时按 ID 取名
 
     void add(const std::string& name, const void* object)
     {
@@ -154,10 +159,22 @@ public:
         names[object] = name;
     }
 
-    std::string layerName(const DmLayer* layer) const override { return nameOf(layer); }
-    const DmLayer* findLayer(const std::string& name) const override { return find<DmLayer>(name); }
-    std::string lineTypeName(const DmLineType* lineType) const override { return nameOf(lineType); }
-    const DmLineType* findLineType(const std::string& name) const override { return find<DmLineType>(name); }
+    void addId(const std::string& name, DmObjectId id)
+    {
+        ids[name] = id;
+        idNames[id] = name;
+    }
+
+    std::string layerName(DmTypedId<DmLayer> layerId) const override { return nameOfId(layerId.untyped()); }
+    DmTypedId<DmLayer> findLayer(const std::string& name) const override { return DmTypedId<DmLayer>(findId(name)); }
+    std::string lineTypeName(DmTypedId<DmLineType> lineTypeId) const override
+    {
+        return nameOfId(lineTypeId.untyped());
+    }
+    DmTypedId<DmLineType> findLineType(const std::string& name) const override
+    {
+        return DmTypedId<DmLineType>(findId(name));
+    }
     std::string drawableName(const IGiDrawable* drawable) const override { return nameOf(drawable); }
     const IGiDrawable* findDrawable(const std::string& name) const override { return find<IGiDrawable>(name); }
     std::string fontName(const IGiFont* font) const override { return nameOf(font); }
@@ -172,6 +189,18 @@ private:
         return it == names.end() ? std::string() : it->second;
     }
 
+    std::string nameOfId(DmObjectId id) const
+    {
+        auto it = idNames.find(id);
+        return it == idNames.end() ? std::string() : it->second;
+    }
+
+    DmObjectId findId(const std::string& name) const
+    {
+        auto it = ids.find(name);
+        return it == ids.end() ? DmObjectId{} : it->second;
+    }
+
     template<typename T>
     const T* find(const std::string& name) const
     {
@@ -182,19 +211,34 @@ private:
 
 struct GiStreamFixture : ::testing::Test
 {
-    DmLayer layer{ QStringLiteral("L1") };
-    DmLineType dashed{ QStringLiteral("DASHED") };
+    DmDocument doc;
+    DmLayer* layer = nullptr;
+    DmLineType* dashed = nullptr;
     DmBlock block{ nullptr, DmBlockData(QStringLiteral("BLK"), DmVector(0.0, 0.0), false) };
     OneGlyphFont font;
     QImage pixels{ 4, 4, QImage::Format_ARGB32 };
-    Everything drawable{ &layer, &dashed, &block, &font, &pixels };
+    std::unique_ptr<Everything> drawablePtr;
+
+    void SetUp() override
+    {
+        layer = new DmLayer(QStringLiteral("L1"));
+        layer->setDocument(&doc);
+        ASSERT_TRUE(doc.getLayerTable()->add_direct(layer));
+        dashed = new DmLineType(QStringLiteral("DASHED"));
+        dashed->setDocument(&doc);
+        ASSERT_TRUE(doc.getLineTypeTable()->add_direct(dashed));
+        drawablePtr = std::make_unique<Everything>(DmTypedId<DmLayer>(layer->getId()),
+                                                   DmTypedId<DmLineType>(dashed->getId()), &block, &font, &pixels);
+    }
+
+    const Everything& drawable() const { return *drawablePtr; }
 
     NameCodec codec()
     {
         NameCodec c;
         // 块名要与 GiTextDump 写出的一致；这里只为序列化取名，读回时按名字找回同一个对象
-        c.add("L1", static_cast<const DmLayer*>(&layer));
-        c.add("DASHED", static_cast<const DmLineType*>(&dashed));
+        c.addId("L1", layer->getId());
+        c.addId("DASHED", dashed->getId());
         c.add("BLK", static_cast<const IGiDrawable*>(&block));
         c.add("FONT", static_cast<const IGiFont*>(&font));
         c.add("PIXELS", static_cast<const QImage*>(&pixels));
@@ -206,14 +250,14 @@ struct GiStreamFixture : ::testing::Test
 
 TEST_F(GiStreamFixture, 记录后重放与直接绘制一致)
 {
-    const GiStream stream = GiStreamRecorder::record(drawable);
+    const GiStream stream = GiStreamRecorder::record(drawable());
     ASSERT_FALSE(stream.isEmpty());
-    EXPECT_EQ(giDump(GiStreamDrawable(stream)), giDump(drawable));
+    EXPECT_EQ(giDump(GiStreamDrawable(stream)), giDump(drawable()));
 }
 
 TEST_F(GiStreamFixture, 嵌套绘制重放后仍是一个带属性的嵌套段)
 {
-    const GiStream stream = GiStreamRecorder::record(drawable);
+    const GiStream stream = GiStreamRecorder::record(drawable());
     const std::string text = giDump(GiStreamDrawable(stream));
     EXPECT_NE(text.find("pushTransform [0.877583 0.479426 -0.479426 0.877583 0 0]\n"
                         "draw {\n"
@@ -232,7 +276,7 @@ TEST_F(GiStreamFixture, 嵌套绘制重放后仍是一个带属性的嵌套段)
 
 TEST_F(GiStreamFixture, 属性段与图元段分开重放)
 {
-    const GiStream stream = GiStreamRecorder::record(drawable);
+    const GiStream stream = GiStreamRecorder::record(drawable());
     const std::string text = giDump(GiStreamDrawable(stream));
     // setAttributes 的四项在 "---" 之前，worldDraw 里改的颜色在之后
     EXPECT_EQ(text.substr(0, text.find("---")), "color ByLayer\nlayer L1\nlinetype DASHED\nlineweight ByLayer\n");
@@ -241,7 +285,7 @@ TEST_F(GiStreamFixture, 属性段与图元段分开重放)
 
 TEST_F(GiStreamFixture, 序列化往返)
 {
-    const GiStream stream = GiStreamRecorder::record(drawable);
+    const GiStream stream = GiStreamRecorder::record(drawable());
     const NameCodec names = codec();
 
     std::ostringstream bytes(std::ios::binary);
@@ -253,19 +297,19 @@ TEST_F(GiStreamFixture, 序列化往返)
     GiStream back;
     ASSERT_TRUE(back.read(reader, names));
     EXPECT_EQ(back, stream);
-    EXPECT_EQ(giDump(GiStreamDrawable(back)), giDump(drawable));
+    EXPECT_EQ(giDump(GiStreamDrawable(back)), giDump(drawable()));
 }
 
 TEST_F(GiStreamFixture, 读回时找不到的引用为空且共享对象跳过)
 {
-    const GiStream stream = GiStreamRecorder::record(drawable);
+    const GiStream stream = GiStreamRecorder::record(drawable());
     std::ostringstream bytes(std::ios::binary);
     OutputStream out(bytes);
     stream.write(out, codec());
 
     // 读回时只认图层
     NameCodec partial;
-    partial.add("L1", static_cast<const DmLayer*>(&layer));
+    partial.addId("L1", layer->getId());
     std::istringstream in(bytes.str(), std::ios::binary);
     InputStream reader(in);
     GiStream back;

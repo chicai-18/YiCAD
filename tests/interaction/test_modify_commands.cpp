@@ -642,7 +642,7 @@ TEST_F(ModifyFixture, 粘贴提交时只复制用到的图层并随撤销移除)
             auto* layer = new DmLayer();
             layer->setDocument(&source);
             layer->setData(
-                DmLayerData(name, DmPen(DmColor(255, 0, 0), DM::Width05, DmLineTypeTable::Continuous), false, false));
+                DmLayerData(name, DmPen(DmColor(255, 0, 0), DM::Width05, source.getLineTypeTable()->continuousId()), false, false));
             EXPECT_TRUE(source.getLayerTable()->add_direct(layer));
             return layer;
         };
@@ -957,7 +957,7 @@ TEST_F(ModifyFixture, 单点打断第一步拒绝圆闭合椭圆与锁定实体)
     auto* lockedLayer = new DmLayer();
     lockedLayer->setDocument(&doc);
     lockedLayer->setData(
-        DmLayerData(QStringLiteral("锁定层"), DmPen(DmColor(255, 0, 0), DM::Width05, DmLineTypeTable::Continuous), false, false));
+        DmLayerData(QStringLiteral("锁定层"), DmPen(DmColor(255, 0, 0), DM::Width05, doc.getLineTypeTable()->continuousId()), false, false));
     lockedLayer->lock(true);
     ASSERT_TRUE(doc.getLayerTable()->add_direct(lockedLayer));
 
@@ -996,7 +996,7 @@ TEST_F(ModifyFixture, 修剪与两点打断预览以灰色标出待删段且保�
     auto* colorLayer = new DmLayer();
     colorLayer->setDocument(&doc);
     colorLayer->setData(
-        DmLayerData(QStringLiteral("随层测试"), DmPen(DmColor(255, 0, 0), DM::Width05, DmLineTypeTable::Continuous), false, false));
+        DmLayerData(QStringLiteral("随层测试"), DmPen(DmColor(255, 0, 0), DM::Width05, doc.getLineTypeTable()->continuousId()), false, false));
     ASSERT_TRUE(doc.getLayerTable()->add_direct(colorLayer));
 
     const DmPen byLayerPen(DmColor::byLayer(), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer());
@@ -1207,7 +1207,7 @@ TEST_F(ModifyFixture, 修剪提交后随层实体保留段维持ByLayer并支持
     auto* colorLayer = new DmLayer();
     colorLayer->setDocument(&doc);
     colorLayer->setData(
-        DmLayerData(QStringLiteral("随层修剪"), DmPen(DmColor(255, 0, 0), DM::Width05, DmLineTypeTable::Continuous), false, false));
+        DmLayerData(QStringLiteral("随层修剪"), DmPen(DmColor(255, 0, 0), DM::Width05, doc.getLineTypeTable()->continuousId()), false, false));
     ASSERT_TRUE(doc.getLayerTable()->add_direct(colorLayer));
 
     const DmPen byLayerPen(DmColor::byLayer(), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer());
@@ -1400,7 +1400,7 @@ TEST_F(ModifyFixture, 克隆复杂实体重置对象ID与删除标记且镜像�
     ASSERT_TRUE(doc.activeSpace()->add_direct(dim));
 
     DmLeaderData leaderData;
-    leaderData.pStyle = ds;
+    leaderData.setDimStyle(ds);
     leaderData.vertextes = {DmVector(0.0, 0.0), DmVector(5.0, 5.0)};
     auto* leader = new DmLeader(nullptr, leaderData);
     leader->setDocument(&doc);

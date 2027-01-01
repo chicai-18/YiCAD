@@ -75,7 +75,7 @@ TEST(GiEntityTest, 属性按实体自身的画笔与图层给出)
                          "---\n"
                          "point (0,0)\n");
 
-    p.setPen(DmPen(DmColor(10, 20, 30), DM::Width07, DmLineTypeTable::Continuous));
+    p.setPen(DmPen(DmColor(10, 20, 30), DM::Width07, doc.getLineTypeTable()->continuousId()));
     p.setLayer(static_cast<DmLayer*>(nullptr));
     EXPECT_EQ(giDump(p), "color rgb(10,20,30)\n"
                          "lineweight 25\n"
@@ -455,9 +455,10 @@ TEST(GiEntityTest, 区域画边界与孔洞的轮廓)
 
 TEST(GiEntityTest, 容器里的实体逐个嵌套绘制)
 {
+    DmDocument doc;
     DmEntityContainer container(nullptr);
     auto* line = new DmLine(DmVector(0.0, 0.0), DmVector(1.0, 0.0));
-    line->setPen(DmPen(DmColor::byBlock(), DM::Width00, DmLineTypeTable::Continuous));
+    line->setPen(DmPen(DmColor::byBlock(), DM::Width00, doc.getLineTypeTable()->continuousId()));
     container.addEntity(line);
     EXPECT_EQ(giDumpGeometry(container), "draw {\n"
                                          "  color ByBlock\n"
@@ -489,7 +490,7 @@ TEST(GiEntityTest, 块参照按阵列逐格引用块定义)
                                                           90.0 * kDeg, 2, 1, DmVector(5.0, 0.0), doc.getBlockTable(),
                                                           DM::NoUpdate));
     insert.setBlock(block);
-    insert.setPen(DmPen(DmColor(255, 0, 0), DM::Width11, DmLineTypeTable::Continuous));
+    insert.setPen(DmPen(DmColor(255, 0, 0), DM::Width11, doc.getLineTypeTable()->continuousId()));
     // p → 插入点 + 旋转(缩放(p - 基点) + 阵列偏移)：线性部分 [0 2 -3 0]，平移 (13,-2)；第二格偏移 (5,0) 转 90° 为 (0,5)
     EXPECT_EQ(giDumpGeometry(insert),
               "drawShared B xf=[0 2 -3 0 13 -2] byBlock color=rgb(255,0,0) lineweight=50 linetype=Continuous\n"

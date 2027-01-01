@@ -35,13 +35,6 @@
 
 namespace
 {
-/// @brief DmLineTypeTable 的静态线型：全局对象，不属于任何文档
-/// @details 随层、随块线型是各文档线型表里的保留记录，与其他线型一样按名字换成目标文档的记录
-bool isStaticLineType(const DmLineType* lineType)
-{
-    return lineType == DmLineTypeTable::Continuous || lineType == DmLineTypeTable::DashLine;
-}
-
 /// @brief 按约定把复制出的条目放进目标表：直接放入，或经命令放入
 template <typename Table, typename Entry>
 void addTo(Table* table, Entry* entry, DmDocumentTransfer::Missing missing)
@@ -68,111 +61,116 @@ DmDocument& DmDocumentTransfer::target() const
     return m_target;
 }
 
-DmLayer* DmDocumentTransfer::layer(DmLayer* source)
+DmTypedId<DmLayer> DmDocumentTransfer::layerId(DmTypedId<DmLayer> sourceId)
 {
+    DmLayer* source = sourceId.get();
     if (!source)
     {
-        return nullptr;
+        return DmTypedId<DmLayer>{};
     }
     DmLayerTable* table = m_target.getLayerTable();
     if (DmLayer* found = table->find(source->getName()))
     {
-        return found;
+        return DmTypedId<DmLayer>(found->getId());
     }
     if (m_missing == Missing::KeepSource)
     {
-        return source;
+        return sourceId;
     }
     DmLayer* copy = source->clone();
-    copy->setDocument(&m_target);
     DmPen pen = copy->getPen();
-    pen.setLineType(lineType(pen.getLineType()));
+    pen.setLineTypeId(lineTypeId(pen.lineTypeId()));
     copy->setPen(pen);
+    copy->setDocument(&m_target);
     addTo(table, copy, m_missing);
-    return copy;
+    return DmTypedId<DmLayer>(copy->getId());
 }
 
-DmLineType* DmDocumentTransfer::lineType(DmLineType* source)
+DmTypedId<DmLineType> DmDocumentTransfer::lineTypeId(DmTypedId<DmLineType> sourceId)
 {
-    if (!source || isStaticLineType(source))
+    DmLineType* source = sourceId.get();
+    if (!source)
     {
-        return source;
+        return DmTypedId<DmLineType>{};
     }
     DmLineTypeTable* table = m_target.getLineTypeTable();
     if (DmLineType* found = table->find(source->getLineTypeName()))
     {
-        return found;
+        return DmTypedId<DmLineType>(found->getId());
     }
     if (m_missing == Missing::KeepSource)
     {
-        return source;
+        return sourceId;
     }
     auto* copy = new DmLineType(source);  // 只复制线型数据，id 由目标表分配
     copy->setDocument(&m_target);
     addTo(table, copy, m_missing);
-    return copy;
+    return DmTypedId<DmLineType>(copy->getId());
 }
 
-DmTextStyle* DmDocumentTransfer::textStyle(DmTextStyle* source)
+DmTypedId<DmTextStyle> DmDocumentTransfer::textStyleId(DmTypedId<DmTextStyle> sourceId)
 {
+    DmTextStyle* source = sourceId.get();
     if (!source)
     {
-        return nullptr;
+        return DmTypedId<DmTextStyle>{};
     }
     DmTextStyleTable* table = m_target.getTextStyleTable();
     if (DmTextStyle* found = table->find(source->getName()))
     {
-        return found;
+        return DmTypedId<DmTextStyle>(found->getId());
     }
     if (m_missing == Missing::KeepSource)
     {
-        return source;
+        return sourceId;
     }
     DmTextStyle* copy = source->clone();
     copy->resetId();
     copy->setDocument(&m_target);
     addTo(table, copy, m_missing);
-    return copy;
+    return DmTypedId<DmTextStyle>(copy->getId());
 }
 
-DmDimensionStyle* DmDocumentTransfer::dimStyle(DmDimensionStyle* source)
+DmTypedId<DmDimensionStyle> DmDocumentTransfer::dimStyleId(DmTypedId<DmDimensionStyle> sourceId)
 {
+    DmDimensionStyle* source = sourceId.get();
     if (!source)
     {
-        return nullptr;
+        return DmTypedId<DmDimensionStyle>{};
     }
     DmDimensionStyleTable* table = m_target.getDimStyleTable();
     if (DmDimensionStyle* found = table->find(source->getName()))
     {
-        return found;
+        return DmTypedId<DmDimensionStyle>(found->getId());
     }
     if (m_missing == Missing::KeepSource)
     {
-        return source;
+        return sourceId;
     }
     auto* copy = new DmDimensionStyle(*source);  // 只复制样式数据，id 由目标表分配
-    copy->getDataRef().setTextStyle(textStyle(source->getDataConstRef().textStyle()));
-    copy->getDataRef().setDimLineType(lineType(source->getDataConstRef().dimLineType()));
-    copy->getDataRef().setBoundLineType(lineType(source->getDataConstRef().boundLineType()));
+    copy->getDataRef().setTextStyleId(textStyleId(source->getDataConstRef().textStyleId()));
+    copy->getDataRef().setDimLineTypeId(lineTypeId(source->getDataConstRef().dimLineTypeId()));
+    copy->getDataRef().setBoundLineTypeId(lineTypeId(source->getDataConstRef().boundLineTypeId()));
     copy->setDocument(&m_target);
     addTo(table, copy, m_missing);
-    return copy;
+    return DmTypedId<DmDimensionStyle>(copy->getId());
 }
 
-DmBlock* DmDocumentTransfer::block(DmBlock* source)
+DmTypedId<DmBlock> DmDocumentTransfer::blockId(DmTypedId<DmBlock> sourceId)
 {
+    DmBlock* source = sourceId.get();
     if (!source)
     {
-        return nullptr;
+        return DmTypedId<DmBlock>{};
     }
     DmBlockTable* table = m_target.getBlockTable();
     if (DmBlock* found = table->find(source->getName()))
     {
-        return found;
+        return DmTypedId<DmBlock>(found->getId());
     }
     if (m_missing == Missing::KeepSource)
     {
-        return source;
+        return sourceId;
     }
     DmBlock* copy = source->copyInto(*this);
     if (m_missing == Missing::AddDirect)
@@ -183,5 +181,30 @@ DmBlock* DmDocumentTransfer::block(DmBlock* source)
     {
         table->add(copy);
     }
-    return copy;
+    return DmTypedId<DmBlock>(copy->getId());
+}
+
+DmLayer* DmDocumentTransfer::layer(DmLayer* source)
+{
+    return source ? layerId(DmTypedId<DmLayer>(source->getId())).get() : nullptr;
+}
+
+DmLineType* DmDocumentTransfer::lineType(DmLineType* source)
+{
+    return source ? lineTypeId(DmTypedId<DmLineType>(source->getId())).get() : nullptr;
+}
+
+DmTextStyle* DmDocumentTransfer::textStyle(DmTextStyle* source)
+{
+    return source ? textStyleId(DmTypedId<DmTextStyle>(source->getId())).get() : nullptr;
+}
+
+DmDimensionStyle* DmDocumentTransfer::dimStyle(DmDimensionStyle* source)
+{
+    return source ? dimStyleId(DmTypedId<DmDimensionStyle>(source->getId())).get() : nullptr;
+}
+
+DmBlock* DmDocumentTransfer::block(DmBlock* source)
+{
+    return source ? blockId(DmTypedId<DmBlock>(source->getId())).get() : nullptr;
 }

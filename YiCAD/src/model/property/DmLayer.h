@@ -82,6 +82,18 @@ public:
     /// @brief 获取图层画笔
     DmPen getPen() const;
 
+    /// @brief 获取图层线型强类型 ID
+    DmTypedId<DmLineType> lineTypeId() const noexcept;
+
+    /// @brief 设置图层线型强类型 ID
+    void setLineTypeId(DmTypedId<DmLineType> id);
+
+    /// @brief 获取图层线型指针（便捷只读包装）
+    DmLineType* lineType() const;
+
+    /// @brief 绑定所属文档；若线型未指定则补全为文档的 Continuous 保留记录
+    void setDocument(DmDocument* pDoc) override;
+
     /// @brief 是否冻结（不可见）
     bool isFrozen() const;
 
@@ -112,7 +124,7 @@ public:
     /// @brief 设置图层数据
     void setData(const DmLayerData& d);
 
-    /// @brief 捕获图层纯内存备忘录（线型按 DmObjectId 保存）
+    /// @brief 捕获图层纯内存备忘录（线型随 DmPen 以强类型 DmTypedId 保存）
     std::unique_ptr<IDmMemento> captureMemento() const override;
 
     /// @brief 与图层备忘录原位交换状态

@@ -283,7 +283,7 @@ private:
 class StreamWriter final : public IGiWorldDraw, public IGiGeometry, public IGiSubEntityTraits
 {
 public:
-    StreamWriter(std::vector<std::byte>& bytes, std::vector<std::pair<GiReferenceKind, const void*>>& refs,
+    StreamWriter(std::vector<std::byte>& bytes, std::vector<GiStream::Reference>& refs,
                  GiRegenType regenType, double deviation)
         : m_out(bytes)
         , m_refs(refs)
@@ -314,16 +314,16 @@ public:
         m_out.color(color);
     }
 
-    void setLayer(const DmLayer* layer) override
+    void setLayer(DmTypedId<DmLayer> layerId) override
     {
         m_out.op(GiOp::SetLayer);
-        m_out.put(reference(GiReferenceKind::Layer, layer));
+        m_out.put(referenceId(GiReferenceKind::Layer, layerId.untyped()));
     }
 
-    void setLineType(const DmLineType* lineType) override
+    void setLineType(DmTypedId<DmLineType> lineTypeId) override
     {
         m_out.op(GiOp::SetLineType);
-        m_out.put(reference(GiReferenceKind::LineType, lineType));
+        m_out.put(referenceId(GiReferenceKind::LineType, lineTypeId.untyped()));
     }
 
     void setLineTypeScale(double scale) override
@@ -522,7 +522,7 @@ public:
         m_out.transform(transform);
         m_out.color(byBlock.color);
         m_out.put(static_cast<std::int32_t>(byBlock.lineWeight));
-        m_out.put(reference(GiReferenceKind::LineType, byBlock.lineType));
+        m_out.put(referenceId(GiReferenceKind::LineType, byBlock.lineTypeId.untyped()));
     }
 
     void pushTransform(const GiTransform& transform) override
@@ -537,7 +537,7 @@ public:
     }
 
 private:
-    /// @brief 引用在引用表里的下标，没有就追加；空引用是 kNullReference
+    /// @brief 指针引用在引用表里的下标，没有就追加；空引用是 kNullReference
     std::uint32_t reference(GiReferenceKind kind, const void* object)
     {
         if (!object)
@@ -546,17 +546,35 @@ private:
         }
         for (std::size_t i = 0; i < m_refs.size(); ++i)
         {
-            if (m_refs[i].first == kind && m_refs[i].second == object)
+            if (m_refs[i].kind == kind && m_refs[i].object == object)
             {
                 return static_cast<std::uint32_t>(i);
             }
         }
-        m_refs.emplace_back(kind, object);
+        m_refs.push_back(GiStream::Reference{kind, object, DmObjectId{}});
+        return static_cast<std::uint32_t>(m_refs.size() - 1);
+    }
+
+    /// @brief 对象 ID 引用在引用表里的下标，没有就追加；空 ID 是 kNullReference
+    std::uint32_t referenceId(GiReferenceKind kind, DmObjectId id)
+    {
+        if (id.isNull())
+        {
+            return kNullReference;
+        }
+        for (std::size_t i = 0; i < m_refs.size(); ++i)
+        {
+            if (m_refs[i].kind == kind && m_refs[i].objectId == id)
+            {
+                return static_cast<std::uint32_t>(i);
+            }
+        }
+        m_refs.push_back(GiStream::Reference{kind, nullptr, id});
         return static_cast<std::uint32_t>(m_refs.size() - 1);
     }
 
     ByteWriter m_out;
-    std::vector<std::pair<GiReferenceKind, const void*>>& m_refs;
+    std::vector<GiStream::Reference>& m_refs;
     GiRegenType m_regenType;
     double m_deviation;
 };
@@ -613,6 +631,16 @@ private:
         return static_cast<const T*>(m_stream.m_references[index].object);
     }
 
+    template<typename T>
+    DmTypedId<T> typedId(std::uint32_t index, GiReferenceKind kind) const
+    {
+        if (index >= m_stream.m_references.size() || m_stream.m_references[index].kind != kind)
+        {
+            return DmTypedId<T>{};
+        }
+        return DmTypedId<T>(m_stream.m_references[index].objectId);
+    }
+
     /// @brief 重放一条属性记录；code 不是属性记录时返回 false
     bool replayTrait(GiOp code, ByteReader& in, IGiSubEntityTraits& traits) const
     {
@@ -622,10 +650,10 @@ private:
             traits.setColor(in.color());
             return true;
         case GiOp::SetLayer:
-            traits.setLayer(object<DmLayer>(in.get<std::uint32_t>(), GiReferenceKind::Layer));
+            traits.setLayer(typedId<DmLayer>(in.get<std::uint32_t>(), GiReferenceKind::Layer));
             return true;
         case GiOp::SetLineType:
-            traits.setLineType(object<DmLineType>(in.get<std::uint32_t>(), GiReferenceKind::LineType));
+            traits.setLineType(typedId<DmLineType>(in.get<std::uint32_t>(), GiReferenceKind::LineType));
             return true;
         case GiOp::SetLineTypeScale:
             traits.setLineTypeScale(in.get<double>());
@@ -718,8 +746,8 @@ public:
         {
         public:
             void setColor(const DmColor&) override {}
-            void setLayer(const DmLayer*) override {}
-            void setLineType(const DmLineType*) override {}
+            void setLayer(DmTypedId<DmLayer>) override {}
+            void setLineType(DmTypedId<DmLineType>) override {}
             void setLineTypeScale(double) override {}
             void setLinePattern(const GiLinePattern&) override {}
             void setFill(const GiHatchPattern*) override {}
@@ -919,7 +947,7 @@ void GiStreamReader::replayBody(const std::byte* first, const std::byte* last, I
             GiByBlockTraits byBlock;
             byBlock.color = in.color();
             byBlock.lineWeight = static_cast<DM::LineWidth>(in.get<std::int32_t>());
-            byBlock.lineType = object<DmLineType>(in.get<std::uint32_t>(), GiReferenceKind::LineType);
+            byBlock.lineTypeId = typedId<DmLineType>(in.get<std::uint32_t>(), GiReferenceKind::LineType);
             // 读回时找不到共享对象（名字换不回来）就跳过
             if (drawable && !in.failed())
             {
@@ -960,10 +988,10 @@ void GiStream::write(OutputStream& out, const IGiReferenceCodec& codec) const
         switch (ref.kind)
         {
         case GiReferenceKind::Layer:
-            name = codec.layerName(static_cast<const DmLayer*>(ref.object));
+            name = codec.layerName(DmTypedId<DmLayer>(ref.objectId));
             break;
         case GiReferenceKind::LineType:
-            name = codec.lineTypeName(static_cast<const DmLineType*>(ref.object));
+            name = codec.lineTypeName(DmTypedId<DmLineType>(ref.objectId));
             break;
         case GiReferenceKind::Drawable:
             name = codec.drawableName(static_cast<const IGiDrawable*>(ref.object));
@@ -1009,10 +1037,10 @@ bool GiStream::read(InputStream& in, const IGiReferenceCodec& codec)
             switch (ref.kind)
             {
             case GiReferenceKind::Layer:
-                ref.object = codec.findLayer(name);
+                ref.objectId = codec.findLayer(name).untyped();
                 break;
             case GiReferenceKind::LineType:
-                ref.object = codec.findLineType(name);
+                ref.objectId = codec.findLineType(name).untyped();
                 break;
             case GiReferenceKind::Drawable:
                 ref.object = codec.findDrawable(name);
@@ -1039,11 +1067,23 @@ bool GiStream::read(InputStream& in, const IGiReferenceCodec& codec)
     return true;
 }
 
-void GiStream::remapReferences(const std::function<const void*(GiReferenceKind, const void*)>& map)
+void GiStream::remapReferences(
+    const std::function<const void*(GiReferenceKind, const void*)>& mapObject,
+    const std::function<DmObjectId(GiReferenceKind, DmObjectId)>& mapObjectId)
 {
     for (Reference& ref : m_references)
     {
-        ref.object = map(ref.kind, ref.object);
+        if (ref.kind == GiReferenceKind::Layer || ref.kind == GiReferenceKind::LineType)
+        {
+            if (mapObjectId)
+            {
+                ref.objectId = mapObjectId(ref.kind, ref.objectId);
+            }
+        }
+        else if (mapObject)
+        {
+            ref.object = mapObject(ref.kind, ref.object);
+        }
     }
 }
 
@@ -1054,14 +1094,8 @@ void GiStream::remapReferences(const std::function<const void*(GiReferenceKind, 
 GiStream GiStreamRecorder::record(const IGiDrawable& drawable, GiRegenType regenType, double deviation)
 {
     GiStream stream;
-    std::vector<std::pair<GiReferenceKind, const void*>> refs;
-    StreamWriter writer(stream.m_bytes, refs, regenType, deviation);
+    StreamWriter writer(stream.m_bytes, stream.m_references, regenType, deviation);
     writer.recordDrawable(drawable);
-    stream.m_references.reserve(refs.size());
-    for (const auto& [kind, object] : refs)
-    {
-        stream.m_references.push_back(GiStream::Reference{kind, object});
-    }
     return stream;
 }
 

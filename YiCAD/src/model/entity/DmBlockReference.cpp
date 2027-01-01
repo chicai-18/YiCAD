@@ -52,13 +52,16 @@ struct DmBlockRefMemento final : IDmMemento
 {
     DmEntityBaseState base;
     DmBlockReferenceData data;
+    DmTypedId<DmBlock> blockId;
     std::vector<std::unique_ptr<IDmMemento>> attributes;
 
     DmBlockRefMemento(DmEntityBaseState b,
                       DmBlockReferenceData d,
+                      DmTypedId<DmBlock> blkId,
                       std::vector<std::unique_ptr<IDmMemento>> attrs)
         : base(std::move(b))
         , data(std::move(d))
+        , blockId(blkId)
         , attributes(std::move(attrs))
     {
     }
@@ -88,7 +91,7 @@ std::unique_ptr<IDmMemento> DmBlockReference::captureMemento() const
             attrs.push_back(e->captureMemento());
         }
     }
-    return std::make_unique<DmBlockRefMemento>(captureEntityBase(), data, std::move(attrs));
+    return std::make_unique<DmBlockRefMemento>(captureEntityBase(), data, m_blockId, std::move(attrs));
 }
 
 void DmBlockReference::swapMemento(IDmMemento& memento)
@@ -102,7 +105,7 @@ void DmBlockReference::swapMemento(IDmMemento& memento)
 
     swapEntityBase(m->base);
     std::swap(data, m->data);
-    block = nullptr;
+    std::swap(m_blockId, m->blockId);
 
     std::vector<std::unique_ptr<IDmMemento>> currentAttrs;
     for (DmEntity* e : m_subEntities)
@@ -167,11 +170,33 @@ DmBlockReference::DmBlockReference(DmEntity* parent, const DmBlockReferenceData&
     : DmEntity(parent)
     , data(d)
 {
-    block = nullptr;
+    if (data.blockSource && !data.name.isEmpty())
+    {
+        if (DmBlock* found = data.blockSource->find(data.name))
+        {
+            m_blockId = DmTypedId<DmBlock>(found->getId());
+        }
+    }
 
     if (data.updateMode != DM::NoUpdate)
     {
         update();
+    }
+}
+
+void DmBlockReference::setDocument(DmDocument* pDoc)
+{
+    DmEntity::setDocument(pDoc);
+    if (m_blockId.isNull() && !data.name.isEmpty())
+    {
+        DmBlockTable* table = data.blockSource ? data.blockSource : (pDoc ? pDoc->getBlockTable() : nullptr);
+        if (table)
+        {
+            if (DmBlock* found = table->find(data.name))
+            {
+                m_blockId = DmTypedId<DmBlock>(found->getId());
+            }
+        }
     }
 }
 
@@ -184,8 +209,7 @@ DmBlockReference::~DmBlockReference()
 DmEntity* DmBlockReference::clone() const
 {
     DmBlockReference* i = new DmBlockReference(*this);
-    i->block = nullptr;
-    // 深拷贝子实体
+    // 深拷贝子实体，保留 m_blockId
     i->m_subEntities.clear();
     for (auto e : m_subEntities)
     {
@@ -232,6 +256,10 @@ void DmBlockReference::update()
     }
 
     DmBlock* blk = getBlockForInsert();
+    if (m_blockId.isNull() && blk)
+    {
+        m_blockId = DmTypedId<DmBlock>(blk->getId());
+    }
     if (!blk)
     {
         return;
@@ -328,9 +356,9 @@ void DmBlockReference::update()
                 }
 
                 // 处理来自块的线型（独立存储）
-                if (DmLineTypeTable::isByBlock(tmpPen.getLineType()))
+                if (DmLineTypeTable::isByBlock(tmpPen.lineTypeId()))
                 {
-                    tmpPen.setLineType(getPen().getLineType());
+                    tmpPen.setLineTypeId(getPen().lineTypeId());
                 }
                 ne->setPen(tmpPen);
 
@@ -349,12 +377,28 @@ void DmBlockReference::update()
 
 QString DmBlockReference::getName() const
 {
+    if (DmBlock* blk = m_blockId.get())
+    {
+        return blk->getName();
+    }
     return data.name;
 }
 
 void DmBlockReference::setName(const QString& newName)
 {
     data.name = newName;
+    DmBlockTable* table = data.blockSource
+        ? data.blockSource
+        : (getDocument() ? getDocument()->getBlockTable() : nullptr);
+    if (table)
+    {
+        DmBlock* found = table->find(newName);
+        m_blockId = found ? DmTypedId<DmBlock>(found->getId()) : DmTypedId<DmBlock>{};
+    }
+    else
+    {
+        m_blockId = DmTypedId<DmBlock>{};
+    }
     update();
 }
 
@@ -539,51 +583,35 @@ std::list<DmAttribute*> DmBlockReference::getAttributes() const
 void DmBlockReference::setParent(DmEntityContainer* parent)
 {
     DmEntity::setParent(parent);
-    block = NULL;
 }
 
-/// @return 返回与该块参照关联的块定义指针；若未找到则返回 nullptr。
-///         若指定了 blockSource，则优先从其中查找；否则从最近的父文档中查找。
+void DmBlockReference::setBlockId(DmTypedId<DmBlock> id)
+{
+    m_blockId = id;
+    if (DmBlock* blk = m_blockId.get())
+    {
+        data.name = blk->getName();
+    }
+}
+
+/// @return 返回与该块参照关联的块定义指针（严格纯只读，无并发写）；
+///         优先通过 m_blockId 解析；为空或失效时回退按名称在 blockSource 或所属文档块表中查找。
 DmBlock* DmBlockReference::getBlockForInsert() const
 {
-    DmBlock* blk = nullptr;
-    if (block)
+    if (DmBlock* blk = m_blockId.get())
     {
-        blk = block;
         return blk;
     }
 
-    DmBlockTable* blockTable = nullptr;
-
-    if (!data.blockSource)
-    {
-        if (getDocument())
-        {
-            blockTable = getDocument()->getBlockTable();
-        }
-        else
-        {
-            blockTable = nullptr;
-        }
-    }
-    else
-    {
-        blockTable = data.blockSource;
-    }
-
-    if (blockTable)
-    {
-        blk = blockTable->find(data.name);
-    }
-
-    block = blk;
-
-    return blk;
+    DmBlockTable* blockTable = data.blockSource
+        ? data.blockSource
+        : (getDocument() ? getDocument()->getBlockTable() : nullptr);
+    return blockTable ? blockTable->find(data.name) : nullptr;
 }
 
 void DmBlockReference::setBlock(DmBlock* blc)
 {
-    block = blc;
+    setBlockId(blc ? DmTypedId<DmBlock>(blc->getId()) : DmTypedId<DmBlock>{});
 }
 
 void DmBlockReference::transferReferences(DmDocumentTransfer& transfer)
@@ -595,9 +623,21 @@ void DmBlockReference::transferReferences(DmDocumentTransfer& transfer)
             e->transferTo(transfer);
         }
     }
-    // 这时仍属于原来的文档，getBlockForInsert 找到的是原来的块
-    DmBlock* target = transfer.block(getBlockForInsert());
-    block = nullptr;
+    // 这时仍属于原来的文档，先取原块 ID（为空则按当前文档查找）
+    DmTypedId<DmBlock> srcId = m_blockId;
+    if (srcId.isNull())
+    {
+        if (DmBlock* current = getBlockForInsert())
+        {
+            srcId = DmTypedId<DmBlock>(current->getId());
+        }
+    }
+    m_blockId = transfer.blockId(srcId);
+    DmBlock* target = m_blockId.get();
+    if (target)
+    {
+        data.name = target->getName();
+    }
     // 目标文档没有这个块且不复制时（粘贴预览），target 仍是原来的块，从它所在的块表取
     DmDocument* blockDoc = target ? target->getDocument() : nullptr;
     data.blockSource = blockDoc ? blockDoc->getBlockTable() : nullptr;
@@ -888,7 +928,8 @@ void DmBlockReference::saveStream(OutputStream& wrt) const
         DmVector position = text_noConst.getPosition();
         double height = text_noConst.getTextHeight();
         double angle = text_noConst.getAngle() * 180 / M_PI;
-        std::string style = text_noConst.getTextStyle()->getName().toStdString();
+        DmTextStyle* ts = text_noConst.getTextStyle();
+        std::string style = ts ? ts->getName().toStdString() : std::string();
         int textHorzMode = (int)text_noConst.getTextHorzMode();
         int textVertMode = (int)text_noConst.getTextVertMode();
         bool isMirrorInX = text_noConst.getUpsideDown();
@@ -898,7 +939,8 @@ void DmBlockReference::saveStream(OutputStream& wrt) const
         DmVector alignment = text_noConst.getAlignment();
         std::string textString = text_noConst.getTextString().toStdString();
         std::string tag = att->getTag().toStdString();
-        std::string layerName = att->getLayer()->getName().toStdString();
+        DmLayer* attLayer = att->getLayer();
+        std::string layerName = attLayer ? attLayer->getName().toStdString() : std::string();
 
         wrt << (double)position.x << (double)position.y << (double)height << (double)angle << style << (int)textHorzMode << (int)textVertMode << (bool)isMirrorInX << (bool)isMirrorInY << (double)widthFactor << (double)oblique << (double)alignment.x << (double)alignment.y << textString << tag << layerName;
     }
@@ -929,6 +971,10 @@ void DmBlockReference::restoreStream(InputStream& reader, const std::vector<PAIR
         setRows(1);
         setCols(1);
         setName(QString::fromStdString(name));
+        if (blockReference)
+        {
+            setBlock(blockReference);
+        }
         setInsertionPoint(insertionPoint);
         setScale(scaleFactor);
         setSpacing(sp);
@@ -1031,7 +1077,7 @@ void DmBlockReference::worldDraw(IGiWorldDraw& wd) const
         {
             byBlock.color = pen.getColor();
             byBlock.lineWeight = pen.getWidth();
-            byBlock.lineType = pen.getLineType();
+            byBlock.lineTypeId = pen.lineTypeId();
         }
         // 块坐标 p 到世界：插入点 + 旋转(缩放(p - 基点) + 阵列偏移)，与原先生成子实体时的顺序相同
         const GiTransform placement = GiTransform::translation(data.insertionPoint) * GiTransform::rotation(data.angle);

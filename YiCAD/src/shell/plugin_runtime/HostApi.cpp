@@ -1932,7 +1932,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
             data->vertices = {iterator->points.data(),
                 static_cast<uint32_t>(iterator->points.size())};
             data->hasArrow = source.vertextes.empty() ? 0U : 1U;
-            data->dimensionStyle = source.pStyle;
+            data->dimensionStyle = source.dimStyle();
             return YICAD_SUCCESS;
         }
         if (auto* value = dynamic_cast<DmDimension*>(entity))

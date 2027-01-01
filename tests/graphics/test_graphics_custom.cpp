@@ -100,7 +100,7 @@ SamplePipeEntity makePipe()
 {
     ensureSampleType();
     SamplePipeEntity pipe({DmVector(0, 0), DmVector(10, 0)}, 2.0);
-    pipe.setPen(DmPen(DmColor(0, 255, 0), DM::Width00, DmLineTypeTable::Continuous));
+    pipe.setPen(DmPen(DmColor(0, 255, 0), DM::Width00, DmTypedId<DmLineType>{}));
     pipe.update();
     return pipe;
 }
@@ -200,7 +200,7 @@ TEST(GiExplodeTest, 嵌套绘制的随块取外层且外层随层时按外层图
     FunctionDrawable child;
     child.attributes = [inner](IGiSubEntityTraits& t)
     {
-        t.setLayer(inner);
+        t.setLayer(DmTypedId<DmLayer>(inner->getId()));
         t.setColor(DmColor::byBlock());
     };
     child.draw = [](IGiWorldDraw& wd)
@@ -211,7 +211,7 @@ TEST(GiExplodeTest, 嵌套绘制的随块取外层且外层随层时按外层图
     FunctionDrawable parent;
     parent.attributes = [outer](IGiSubEntityTraits& t)
     {
-        t.setLayer(outer);
+        t.setLayer(DmTypedId<DmLayer>(outer->getId()));
         t.setColor(DmColor::byLayer());
         t.setLineTypeScale(2.0);
     };

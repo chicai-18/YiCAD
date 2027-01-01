@@ -62,7 +62,9 @@ void MetaLayersContainer::saveXML(Writer& wrt) const
 		wrt.Stream() << wrt.ind() << "<Color" << " r=\"" << (int)pen.getColor().red() << "\"" << " g=\"" << (int)pen.getColor().green() << "\"" << " b=\"" << (int)pen.getColor().blue() << "\"/>" << std::endl;
 
 		// lineType
-		wrt.Stream() << wrt.ind() << "<LineType" << " name=\"" << pen.getLineType()->getLineTypeName().toStdString() << "\"/>" << std::endl;
+		DmLineType* lt = pen.getLineType();
+		const std::string lineTypeName = lt ? lt->getLineTypeName().toStdString() : LineType::Continuous.toStdString();
+		wrt.Stream() << wrt.ind() << "<LineType" << " name=\"" << lineTypeName << "\"/>" << std::endl;
 
 		// lineWigth
 		wrt.Stream() << wrt.ind() << "<LineWigth" << " width=\"" << (int)pen.getWidth() << "\"/>" << std::endl;

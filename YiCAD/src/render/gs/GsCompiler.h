@@ -183,11 +183,11 @@ class GsCompileContext
 public:
     virtual ~GsCompileContext() = default;
 
-    /// @brief 图层的序号；空指针为 kGsLayerNone
-    virtual std::uint16_t layerIndex(const DmLayer* layer) = 0;
+    /// @brief 图层的序号；空 ID 为 kGsLayerNone
+    virtual std::uint16_t layerIndex(DmTypedId<DmLayer> layerId) = 0;
 
     /// @brief 线型的序号；连续线（含名为 continuous 的与没有图案的）为 0。ByLayer、ByBlock 不经这里
-    virtual std::uint16_t lineTypeIndex(const DmLineType* lineType) = 0;
+    virtual std::uint16_t lineTypeIndex(DmTypedId<DmLineType> lineTypeId) = 0;
 
     /// @brief 样条按弦高容差的离散点（缓存，同样的曲线与容差只离散一次）；可能在多个线程上同时调用
     virtual std::shared_ptr<const std::vector<DmVector>> sampleNurbs(const GiNurbs& curve, double tolerance) = 0;
@@ -245,8 +245,8 @@ public:
 
     // IGiSubEntityTraits
     void setColor(const DmColor& color) override;
-    void setLayer(const DmLayer* layer) override;
-    void setLineType(const DmLineType* lineType) override;
+    void setLayer(DmTypedId<DmLayer> layerId) override;
+    void setLineType(DmTypedId<DmLineType> lineTypeId) override;
     void setLineTypeScale(double scale) override;
     void setLinePattern(const GiLinePattern& pattern) override;
     void setFill(const GiHatchPattern* pattern) override;
@@ -282,8 +282,8 @@ private:
     {
         DmColor color = DmColor::byBlock();
         DM::LineWidth width = DM::WidthByBlock;
-        const DmLineType* lineType = nullptr;   ///< 空为 ByBlock
-        const DmLayer* layer = nullptr;         ///< 空取外层
+        DmTypedId<DmLineType> lineTypeId;       ///< 空为 ByBlock
+        DmTypedId<DmLayer> layerId;             ///< 空取外层
         bool hasParent = false;                 ///< 有外层（嵌套绘制）
         bool sharedTop = false;                 ///< 共享对象的最外层：ByBlock 取实例记录，图层为空取实例图层
         GsAttributes parent;                    ///< 外层解析后的属性

@@ -79,8 +79,8 @@ public:
     bool isDragging() const override { return false; }
 
     void setColor(const DmColor&) override {}
-    void setLayer(const DmLayer*) override {}
-    void setLineType(const DmLineType*) override {}
+    void setLayer(DmTypedId<DmLayer>) override {}
+    void setLineType(DmTypedId<DmLineType>) override {}
     void setLineTypeScale(double) override {}
     void setLinePattern(const GiLinePattern&) override {}
     void setFill(const GiHatchPattern*) override {}

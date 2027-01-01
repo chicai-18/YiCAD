@@ -541,9 +541,13 @@ TEST(LineTypeTableTest, 随层随块是线型表里不能删除的保留记录)
 
     // 判断按所属文档的保留记录：别的文档的记录、同名的独立对象都不是本文档的随层
     EXPECT_TRUE(DmLineTypeTable::isByLayer(byLayer));
+    EXPECT_TRUE(DmLineTypeTable::isByLayer(table->byLayerId()));
     EXPECT_FALSE(DmLineTypeTable::isByLayer(byBlock));
+    EXPECT_FALSE(DmLineTypeTable::isByLayer(DmTypedId<DmLineType>{}));
     EXPECT_TRUE(DmLineTypeTable::isByBlock(byBlock));
+    EXPECT_TRUE(DmLineTypeTable::isByBlock(table->byBlockId()));
     EXPECT_FALSE(DmLineTypeTable::isByBlock(nullptr));
+    EXPECT_FALSE(DmLineTypeTable::isByBlock(DmTypedId<DmLineType>{}));
     DmLineType loose(LineType::ByLayer);
     EXPECT_FALSE(DmLineTypeTable::isByLayer(&loose)) << "不属于任何文档的线型不是随层";
     DmDocument other;
@@ -972,7 +976,7 @@ TEST_F(OcdDocumentRoundTrip, 默认条目按文件里的属性读回)
     ASSERT_NO_FATAL_FAILURE(build(original));
     DmLayer* layer0 = original.getLayerTable()->find(QStringLiteral("0"));
     ASSERT_NE(layer0, nullptr);
-    layer0->setPen(DmPen(DmColor(0, 255, 0), DM::Width05, DmLineTypeTable::Continuous));
+    layer0->setPen(DmPen(DmColor(0, 255, 0), DM::Width05, original.getLineTypeTable()->continuousId()));
     layer0->lock(true);
     DmTextStyle* standard = original.getTextStyleTable()->find(QStringLiteral("Standard"));
     ASSERT_NE(standard, nullptr);
@@ -1065,7 +1069,7 @@ TEST_F(OcdDocumentRoundTrip, 读进已有内容的文档时以文件为准)
     auto* onlyLayer = new DmLayer();
     onlyLayer->setDocument(&simple);
     onlyLayer->setData(DmLayerData(QStringLiteral("唯一"), DmPen(DmColor(0, 0, 255), DM::Width05,
-                                                                  DmLineTypeTable::Continuous),
+                                                                  simple.getLineTypeTable()->continuousId()),
                                    false, false));
     ASSERT_TRUE(simple.getLayerTable()->add_direct(onlyLayer));
     addTo(*simple.modelSpace(), simple, new DmLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0)), onlyLayer);

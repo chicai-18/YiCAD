@@ -28,7 +28,10 @@
 #include "Persistence.h"
 #include "DmObjectId.h"
 #include <cstdint>
+#include <map>
 #include <memory>
+#include <vector>
+#include <QString>
 
 class DmDocument;
 class IDmObjectTable;
@@ -111,6 +114,18 @@ public:
     /// @brief 递增修订号（开启 YICAD_UNDO_VERIFY=1 时同步校验对象是否已登记到活动事务）
     void bumpRevision();
 
+    /// @brief 获取扩展属性（XData）；键不存在时返回空 QString
+    QString getUserDefVar(const QString& key) const;
+
+    /// @brief 获取扩展属性的全部键名
+    std::vector<QString> getAllKeys() const;
+
+    /// @brief 设置扩展属性（键已存在时覆写）
+    void setUserDefVar(QString key, QString val);
+
+    /// @brief 删除指定键的扩展属性
+    void delUserDefVar(QString key);
+
     // persistent helper
     virtual void saveStream(OutputStream& wrt) const override;
     virtual void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;
@@ -141,6 +156,7 @@ protected:
     IDmObjectTable* m_ownerTable = nullptr; ///< 所属对象表（不拥有）
     bool m_bIsErased = false;           ///< 标记是否已删除，已删除对象不立即从内存释放
     std::uint64_t m_revision = 0;       ///< 修订号，见 revision()
+    std::map<QString, QString> m_varList; ///< 对象扩展属性集合（类似于 AutoCAD 的 XData）
 };
 
 #endif // DMOBJECT_H

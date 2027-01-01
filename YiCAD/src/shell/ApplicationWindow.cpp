@@ -1395,7 +1395,6 @@ ApplicationWindow::~ApplicationWindow()
 	delete HostUiService::instance();
 	DMSYSTEM->deleteDmSystem();
 	DMFONTLIST->deleteFontList();
-    DmLineTypeTable::deleteStaticLineTypes();
 	DEBUG->deleteInstance();
 	
 	if (m_pBottomWidget)

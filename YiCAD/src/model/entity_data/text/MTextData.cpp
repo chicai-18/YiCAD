@@ -19,22 +19,42 @@
 /// @brief 多行文字数据类实现
 
 #include "MTextData.h"
+#include "DmTextStyle.h"
 #include "TextConsts.h"
 
 MTextData::MTextData()
     : EntityData()
     , m_strTextString("")
+    , m_textStyleId()
     , m_dAngle(0)
     , m_ptPosition(DmVector(0, 0, 0))
+    , m_eTextHorzMode(EMTextHorzMode::kTextLeft)
+    , m_eTextVertMode(EMTextVertMode::kTextBottom)
     , m_dLineSpacingFactor(1.0)
     , m_dLineSpace(3.5)
     , m_dCharHeight(2.5)
-    , m_pTextStyle(nullptr)
     , m_dDefineWidth(1.0)
     , m_dDefineHeight(0.0)
-    , m_eTextVertMode(EMTextVertMode::kTextBottom)
-    , m_eTextHorzMode(EMTextHorzMode::kTextLeft)
     , m_updateMode(EUpdateMode::Update)
+{
+    setEntityType(EEntityType::eMText);
+}
+
+MTextData::MTextData(const DmVector& insertionPoint, double charHeight, EMTextVertMode valign, EMTextHorzMode halign
+    , double lineSpace, double defineWidth, const QString& text, DmTypedId<DmTextStyle> styleId, double angle, EUpdateMode updateMode)
+    : EntityData()
+    , m_strTextString(text)
+    , m_textStyleId(styleId)
+    , m_dAngle(angle)
+    , m_ptPosition(insertionPoint)
+    , m_eTextHorzMode(halign)
+    , m_eTextVertMode(valign)
+    , m_dLineSpacingFactor(1.0)
+    , m_dLineSpace(lineSpace)
+    , m_dCharHeight(charHeight)
+    , m_dDefineWidth(defineWidth)
+    , m_dDefineHeight(0.0)
+    , m_updateMode(updateMode)
 {
     setEntityType(EEntityType::eMText);
 }
@@ -43,16 +63,16 @@ MTextData::MTextData(const DmVector& insertionPoint, double charHeight, EMTextVe
     , double lineSpace, double defineWidth, const QString& text, DmTextStyle* style, double angle, EUpdateMode updateMode)
     : EntityData()
     , m_strTextString(text)
+    , m_textStyleId(style ? DmTypedId<DmTextStyle>(style->getId()) : DmTypedId<DmTextStyle>{})
     , m_dAngle(angle)
     , m_ptPosition(insertionPoint)
+    , m_eTextHorzMode(halign)
+    , m_eTextVertMode(valign)
     , m_dLineSpacingFactor(1.0)
     , m_dLineSpace(lineSpace)
     , m_dCharHeight(charHeight)
-    , m_pTextStyle(style)
     , m_dDefineWidth(defineWidth)
     , m_dDefineHeight(0.0)
-    , m_eTextVertMode(valign)
-    , m_eTextHorzMode(halign)
     , m_updateMode(updateMode)
 {
     setEntityType(EEntityType::eMText);
@@ -68,14 +88,24 @@ void MTextData::setTextString(const QString& strTextString)
     m_strTextString = strTextString;
 }
 
+DmTypedId<DmTextStyle> MTextData::textStyleId() const noexcept
+{
+    return m_textStyleId;
+}
+
+void MTextData::setTextStyleId(DmTypedId<DmTextStyle> styleId) noexcept
+{
+    m_textStyleId = styleId;
+}
+
 DmTextStyle* MTextData::getTextStyle() const
 {
-    return m_pTextStyle;
+    return m_textStyleId.get();
 }
 
 void MTextData::setTextStyle(DmTextStyle* pStyle)
 {
-    m_pTextStyle = pStyle;
+    m_textStyleId = pStyle ? DmTypedId<DmTextStyle>(pStyle->getId()) : DmTypedId<DmTextStyle>{};
 }
 
 double MTextData::getAngle() const

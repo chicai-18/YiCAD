@@ -80,14 +80,14 @@ void bulgeArc(const DmVector& p1, const DmVector& p2, double bulge, DmVector& ce
     startAngle = std::atan2(from.y - center.y, from.x - center.x);
 }
 
-bool isByBlockLineType(const DmLineType* lineType)
+bool isByBlockLineType(DmTypedId<DmLineType> lineTypeId)
 {
-    return lineType == nullptr || DmLineTypeTable::isByBlock(lineType);
+    return lineTypeId.isNull() || DmLineTypeTable::isByBlock(lineTypeId);
 }
 
-bool isByLayerLineType(const DmLineType* lineType)
+bool isByLayerLineType(DmTypedId<DmLineType> lineTypeId)
 {
-    return lineType != nullptr && DmLineTypeTable::isByLayer(lineType);
+    return !lineTypeId.isNull() && DmLineTypeTable::isByLayer(lineTypeId);
 }
 
 /// @brief 点是否在多边形里（射线法，按弦近似带凸度的边）
@@ -112,8 +112,8 @@ struct Attributes
 {
     DmColor color = DmColor::byBlock();
     DM::LineWidth width = DM::WidthByBlock;
-    const DmLineType* lineType = nullptr;
-    const DmLayer* layer = nullptr;
+    DmTypedId<DmLineType> lineTypeId;
+    DmTypedId<DmLayer> layerId;
     double lineTypeScale = 1.0;
 };
 
@@ -144,8 +144,8 @@ public:
 
     // IGiSubEntityTraits
     void setColor(const DmColor& color) override { frame().set.color = color; }
-    void setLayer(const DmLayer* layer) override { frame().set.layer = layer; }
-    void setLineType(const DmLineType* lineType) override { frame().set.lineType = lineType; }
+    void setLayer(DmTypedId<DmLayer> layerId) override { frame().set.layerId = layerId; }
+    void setLineType(DmTypedId<DmLineType> lineTypeId) override { frame().set.lineTypeId = lineTypeId; }
     void setLineTypeScale(double scale) override { frame().set.lineTypeScale = scale; }
     /// 内联图案做不成实体的线型；几何照样做成实体，按当前线型
     void setLinePattern(const GiLinePattern&) override {}
@@ -243,19 +243,19 @@ void ExplodeDraw::drawInFrame(const IGiDrawable& drawable)
 Attributes ExplodeDraw::resolve(const Frame& f) const
 {
     Attributes r;
-    r.layer = f.set.layer ? f.set.layer : (f.hasParent ? f.parent.layer : nullptr);
+    r.layerId = !f.set.layerId.isNull() ? f.set.layerId : (f.hasParent ? f.parent.layerId : DmTypedId<DmLayer>{});
     r.lineTypeScale = f.hasParent ? f.parent.lineTypeScale * f.set.lineTypeScale : f.set.lineTypeScale;
     r.color = f.set.color;
     r.width = f.set.width;
-    r.lineType = f.set.lineType;
+    r.lineTypeId = f.set.lineTypeId;
     if (!f.hasParent)
     {
         // 可绘制对象自己的属性原样给出
         return r;
     }
     // ByBlock 取外层；外层是 ByLayer 而所在图层不同时，按外层的图层解析成具体值
-    const DmLayer* outerLayer = f.parent.layer;
-    const bool otherLayer = outerLayer && r.layer != outerLayer;
+    const DmLayer* outerLayer = f.parent.layerId.get();
+    const bool otherLayer = outerLayer && r.layerId != f.parent.layerId;
     if (r.color.isByBlock())
     {
         r.color = f.parent.color;
@@ -272,12 +272,12 @@ Attributes ExplodeDraw::resolve(const Frame& f) const
             r.width = outerLayer->getPen().getWidth();
         }
     }
-    if (isByBlockLineType(r.lineType))
+    if (isByBlockLineType(r.lineTypeId))
     {
-        r.lineType = f.parent.lineType;
-        if (otherLayer && isByLayerLineType(r.lineType))
+        r.lineTypeId = f.parent.lineTypeId;
+        if (otherLayer && isByLayerLineType(r.lineTypeId))
         {
-            r.lineType = outerLayer->getPen().getLineType();
+            r.lineTypeId = outerLayer->getPen().lineTypeId();
         }
     }
     return r;
@@ -290,15 +290,15 @@ void ExplodeDraw::addEntityWith(DmEntity* entity, const Attributes& a)
         // 先归文档（它会设成当前图层、当前画笔），再设成解析出的属性
         entity->setDocument(m_document);
     }
-    entity->setLayer(const_cast<DmLayer*>(a.layer));
-    DmLineType* lineType = const_cast<DmLineType*>(a.lineType);
-    if (!lineType && m_document)
+    entity->setLayerId(a.layerId);
+    DmTypedId<DmLineType> lineTypeId = a.lineTypeId;
+    if (lineTypeId.isNull() && m_document && m_document->getLineTypeTable())
     {
-        lineType = m_document->getLineTypeTable()->getLineTypeByBlock();
+        lineTypeId = m_document->getLineTypeTable()->byBlockId();
     }
-    if (lineType)
+    if (!lineTypeId.isNull())
     {
-        entity->setPen(DmPen(a.color, a.width, lineType));
+        entity->setPen(DmPen(a.color, a.width, lineTypeId));
     }
     else if (a.color.isByBlock() && a.width == DM::WidthByBlock)
     {
@@ -307,7 +307,7 @@ void ExplodeDraw::addEntityWith(DmEntity* entity, const Attributes& a)
     }
     else
     {
-        entity->setPen(DmPen(a.color, a.width, DmLineTypeTable::Continuous));
+        entity->setPen(DmPen(a.color, a.width, DmTypedId<DmLineType>{}));
     }
     entity->setLineTypeScale(a.lineTypeScale);
     entity->update();
@@ -621,8 +621,8 @@ void ExplodeDraw::drawShared(const IGiDrawable& drawable, const GiTransform& tra
     Frame caller;
     caller.set.color = byBlock.color;
     caller.set.width = byBlock.lineWeight;
-    caller.set.lineType = byBlock.lineType;
-    caller.set.layer = frame().set.layer;
+    caller.set.lineTypeId = byBlock.lineTypeId;
+    caller.set.layerId = frame().set.layerId;
     caller.set.lineTypeScale = frame().set.lineTypeScale;
     caller.hasParent = frame().hasParent;
     caller.parent = frame().parent;

@@ -16,12 +16,23 @@
 #include <QImage>
 
 #include "DmBlock.h"
+#include "DmBlockReference.h"
 #include "DmBlockTable.h"
 #include "DmCircle.h"
+#include "DmDimLinear.h"
+#include "DmDimensionStyle.h"
+#include "DmDimensionStyleTable.h"
 #include "DmDocument.h"
 #include "DmEntityContainer.h"
+#include "DmLayer.h"
+#include "DmLayerTable.h"
 #include "DmLine.h"
+#include "DmLineType.h"
+#include "DmLineTypeTable.h"
 #include "DmSettings.h"
+#include "DmText.h"
+#include "DmTextStyle.h"
+#include "DmTextStyleTable.h"
 #include "EntityTable.h"
 #include "GiTransform.h"
 #include "GsDevice.h"
@@ -655,5 +666,167 @@ TEST(RenderIncrementalTest, 块编辑放弃回滚与保存后撤销重做逐像�
     yicad_test::expectIdenticalImage(QStringLiteral("incremental_block_edit_redo_full"), fullRebuild(scene), afterRedo);
     (void)scene.grab();
     EXPECT_EQ(scene.view().graphicsModel()->verifyMismatches(), 0u);
+    EXPECT_EQ(document.undoManager().verifyViolations(), 0u);
+}
+
+TEST(RenderIncrementalTest, 多线程GsModel编译与跨表引用增量变更零偏差)
+{
+    ProfilerOn profiler;
+    ScopedEnvVar gsVerify("YICAD_GS_VERIFY", "1");
+    ScopedEnvVar undoVerify("YICAD_UNDO_VERIFY", "1");
+    RenderScene scene(request("blocks.dxf"));
+    ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
+    DmDocument& document = scene.document();
+    std::shared_ptr<GsModel> model = scene.view().graphicsModel();
+    ASSERT_NE(model, nullptr);
+
+    // 准备自定义线型、图层、文字样式、标注样式与块定义
+    auto* dashed = new DmLineType(DmLineTypeData(QStringLiteral("S3_DASH"), QStringLiteral("dash"), QStringLiteral("--"), {2.0, -1.0}));
+    ASSERT_TRUE(document.getLineTypeTable()->add_direct(dashed));
+    const DmTypedId<DmLineType> dashedId(dashed->getId());
+
+    auto* customLayer = new DmLayer();
+    customLayer->setDocument(&document);
+    customLayer->setData(DmLayerData(QStringLiteral("S3_LAYER"), DmPen(DmColor(255, 80, 0), DM::Width05, dashedId), false, false));
+    ASSERT_TRUE(document.getLayerTable()->add_direct(customLayer));
+    const DmTypedId<DmLayer> layerId(customLayer->getId());
+
+    DmTextStyle* stdTs = document.getTextStyleTable()->find(QStringLiteral("Standard"));
+    ASSERT_NE(stdTs, nullptr);
+    auto* customTs = new DmTextStyle(*stdTs, QStringLiteral("S3_TS"));
+    ASSERT_TRUE(document.getTextStyleTable()->add_direct(customTs));
+    const DmTypedId<DmTextStyle> tsId(customTs->getId());
+
+    auto* customDs = new DmDimensionStyle(QStringLiteral("S3_DS"), tsId);
+    customDs->getDataRef().setDimLineTypeId(dashedId);
+    customDs->getDataRef().setBoundLineTypeId(dashedId);
+    ASSERT_TRUE(document.getDimStyleTable()->add_direct(customDs));
+    const DmTypedId<DmDimensionStyle> dsId(customDs->getId());
+
+    auto* customBlk = new DmBlock(&document, DmBlockData(QStringLiteral("S3_BLK"), DmVector(0.0, 0.0), false));
+    document.getBlockTable()->add_direct(customBlk);
+    const DmTypedId<DmBlock> blkId(customBlk->getId());
+    ASSERT_TRUE(blkId.isValid());
+    auto* blkLine = new DmLine(nullptr, DmVector(-1.5, -1.5), DmVector(1.5, 1.5));
+    blkLine->setDocument(&document);
+    blkLine->setLayerId(layerId);
+    blkLine->setPen(DmPen(DmColor::byBlock(), DM::WidthByBlock, document.getLineTypeTable()->byBlockId()));
+    ASSERT_TRUE(customBlk->getEntityTable().add_direct(blkLine));
+
+    // 在 20x16 网格放置 320 个多类型实体（跨多个空间分块，触发 GsModel 并行录制与分块编译）
+    std::vector<DmLine*> createdLines;
+    std::vector<DmEntity*> toRemove;
+    for (int gy = 0; gy < 16; ++gy)
+    {
+        for (int gx = 0; gx < 20; ++gx)
+        {
+            const double x = static_cast<double>(gx) * 10.0;
+            const double y = static_cast<double>(gy) * 10.0;
+            const int idx = gy * 20 + gx;
+            if ((idx % 4) == 0)
+            {
+                auto* l = new DmLine(nullptr, DmVector(x, y), DmVector(x + 6.0, y + 3.0));
+                l->setDocument(&document);
+                l->setLayerId(layerId);
+                l->setPen(DmPen(DmColor::byLayer(), DM::WidthByLayer, document.getLineTypeTable()->byLayerId()));
+                ASSERT_TRUE(document.modelSpace()->add_direct(l));
+                createdLines.push_back(l);
+                if (toRemove.size() < 4)
+                {
+                    toRemove.push_back(l);
+                }
+            }
+            else if ((idx % 4) == 1)
+            {
+                auto* t = new DmText(
+                    nullptr,
+                    TextData(DmVector(x, y), 1.5, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+                             QStringLiteral("A"), tsId, 0.0, EUpdateMode::Update));
+                t->setDocument(&document);
+                t->setLayerId(layerId);
+                t->setPen(DmPen(DmColor(0, 200, 255), DM::Width00, dashedId));
+                t->update();
+                ASSERT_TRUE(document.modelSpace()->add_direct(t));
+            }
+            else if ((idx % 4) == 2)
+            {
+                const DmDimensionData dimData(DmVector(x, y + 4.0), DmVector(x + 3.0, y + 4.0),
+                                              EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 1.0,
+                                              QStringLiteral("6"), 0.0, dsId);
+                auto* d = new DmDimLinear(nullptr, dimData, DmDimLinearData(DmVector(x, y), DmVector(x + 6.0, y)));
+                d->setDocument(&document);
+                d->setLayerId(layerId);
+                d->update();
+                ASSERT_TRUE(document.modelSpace()->add_direct(d));
+            }
+            else
+            {
+                auto* ref = new DmBlockReference(
+                    nullptr, DmBlockReferenceData(QStringLiteral("S3_BLK"), DmVector(x + 3.0, y + 3.0),
+                                                  DmVector(1.0, 1.0), 0.0, 1, 1, DmVector(0.0, 0.0),
+                                                  document.getBlockTable(), DM::Update));
+                ref->setDocument(&document);
+                ref->setLayerId(layerId);
+                ref->setBlockId(blkId);
+                ref->setPen(DmPen(DmColor(255, 255, 0), DM::Width02, dashedId));
+                ref->update();
+                ASSERT_TRUE(document.modelSpace()->add_direct(ref));
+            }
+        }
+    }
+    ASSERT_GE(createdLines.size(), 80u);
+
+    scene.view().setView(DmVector(100.0, 80.0), 0.4);
+    const QImage initial = fullRebuild(scene);
+    const QImage initialAgain = scene.grab();
+    yicad_test::expectIdenticalImage(QStringLiteral("s3_parallel_initial"), initial, initialAgain);
+    EXPECT_EQ(model->verifyMismatches(), 0u);
+    EXPECT_EQ(document.undoManager().verifyViolations(), 0u);
+
+    // 事务：改图层颜色与名、改线型名、改块名、改部分实体、删部分实体
+    inTransaction(document, [&]() {
+        document.getLayerTable()->startModify(customLayer);
+        customLayer->setName(QStringLiteral("S3_LAYER_RENAMED"));
+        DmPen lp = customLayer->getPen();
+        lp.setColor(DmColor(0, 255, 120));
+        customLayer->setPen(lp);
+
+        document.getLineTypeTable()->startModify(dashed);
+        dashed->setLineTypeName(QStringLiteral("S3_DASH_RENAMED"));
+
+        document.getBlockTable()->startModify(customBlk);
+        customBlk->setName(QStringLiteral("S3_BLK_RENAMED"));
+
+        for (std::size_t i = 4; i < 8 && i < createdLines.size(); ++i)
+        {
+            document.modelSpace()->startModify(createdLines[i]);
+            createdLines[i]->move(DmVector(2.0, 2.0));
+            createdLines[i]->update();
+        }
+        for (DmEntity* e : toRemove)
+        {
+            document.modelSpace()->remove(e);
+        }
+    });
+
+    const QImage afterTx = scene.grab();
+    EXPECT_NE(initial, afterTx);
+    yicad_test::expectIdenticalImage(QStringLiteral("s3_parallel_after_tx"), fullRebuild(scene), afterTx);
+    EXPECT_EQ(model->verifyMismatches(), 0u);
+    EXPECT_EQ(document.undoManager().verifyViolations(), 0u);
+
+    // Undo / Redo 均与整图重建逐像素一致
+    document.undo();
+    const QImage afterUndo = scene.grab();
+    yicad_test::expectIdenticalImage(QStringLiteral("s3_parallel_after_undo"), initial, afterUndo);
+    yicad_test::expectIdenticalImage(QStringLiteral("s3_parallel_after_undo_full"), fullRebuild(scene), afterUndo);
+    EXPECT_EQ(model->verifyMismatches(), 0u);
+    EXPECT_EQ(document.undoManager().verifyViolations(), 0u);
+
+    document.redo();
+    const QImage afterRedo = scene.grab();
+    yicad_test::expectIdenticalImage(QStringLiteral("s3_parallel_after_redo"), afterTx, afterRedo);
+    yicad_test::expectIdenticalImage(QStringLiteral("s3_parallel_after_redo_full"), fullRebuild(scene), afterRedo);
+    EXPECT_EQ(model->verifyMismatches(), 0u);
     EXPECT_EQ(document.undoManager().verifyViolations(), 0u);
 }

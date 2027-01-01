@@ -115,15 +115,16 @@ void rebasePrims(GsClass c, std::vector<GsTexel>& records, std::size_t first, st
 }
 
 /// @brief 线型是否画成连续线：没有图案（Continuous 与随层、随块的保留记录都没有图案）
-bool isContinuous(const DmLineType* lineType)
+bool isContinuous(DmTypedId<DmLineType> lineTypeId)
 {
-    return !lineType || const_cast<DmLineType*>(lineType)->getNum() == 0;
+    DmLineType* lineType = lineTypeId.get();
+    return !lineType || lineType->getNum() == 0;
 }
 
 /// @brief 随层、随块的保留记录：图层不该以它们为线型（读入的图纸里可能有），图层表里当作连续线
-bool isByLayerOrByBlock(const DmLineType* lineType)
+bool isByLayerOrByBlock(DmTypedId<DmLineType> lineTypeId)
 {
-    return DmLineTypeTable::isByLayer(lineType) || DmLineTypeTable::isByBlock(lineType);
+    return DmLineTypeTable::isByLayer(lineTypeId) || DmLineTypeTable::isByBlock(lineTypeId);
 }
 
 /// @brief 线型表的一项：图案（最多 12 个元素）、周期与第一段划线的起止
@@ -420,8 +421,8 @@ class GsModel::CompileContext final : public GsCompileContext
 public:
     explicit CompileContext(GsModel& model) : m_model(model) {}
 
-    std::uint16_t layerIndex(const DmLayer* layer) override { return m_model.layerIndexOf(layer); }
-    std::uint16_t lineTypeIndex(const DmLineType* lineType) override { return m_model.lineTypeIndexOf(lineType); }
+    std::uint16_t layerIndex(DmTypedId<DmLayer> layerId) override { return m_model.layerIndexOf(layerId); }
+    std::uint16_t lineTypeIndex(DmTypedId<DmLineType> lineTypeId) override { return m_model.lineTypeIndexOf(lineTypeId); }
     std::shared_ptr<const std::vector<DmVector>> sampleNurbs(const GiNurbs& curve, double tolerance) override
     {
         return m_nurbs.sample(curve, tolerance);
@@ -468,25 +469,25 @@ class GsModel::WorkerContext final : public GsCompileContext
 public:
     explicit WorkerContext(GsModel& model) : m_model(model) {}
 
-    std::uint16_t layerIndex(const DmLayer* layer) override
+    std::uint16_t layerIndex(DmTypedId<DmLayer> layerId) override
     {
-        auto it = m_layers.find(layer);
+        auto it = m_layers.find(layerId);
         if (it != m_layers.end())
         {
             return it->second;
         }
         const std::lock_guard<std::recursive_mutex> lock(m_model.m_mutex);
-        return m_layers[layer] = m_model.layerIndexOf(layer);
+        return m_layers[layerId] = m_model.layerIndexOf(layerId);
     }
-    std::uint16_t lineTypeIndex(const DmLineType* lineType) override
+    std::uint16_t lineTypeIndex(DmTypedId<DmLineType> lineTypeId) override
     {
-        auto it = m_lineTypes.find(lineType);
+        auto it = m_lineTypes.find(lineTypeId);
         if (it != m_lineTypes.end())
         {
             return it->second;
         }
         const std::lock_guard<std::recursive_mutex> lock(m_model.m_mutex);
-        return m_lineTypes[lineType] = m_model.lineTypeIndexOf(lineType);
+        return m_lineTypes[lineTypeId] = m_model.lineTypeIndexOf(lineTypeId);
     }
     std::shared_ptr<const std::vector<DmVector>> sampleNurbs(const GiNurbs& curve, double tolerance) override
     {
@@ -540,8 +541,8 @@ public:
 
 private:
     GsModel& m_model;
-    std::unordered_map<const DmLayer*, std::uint16_t> m_layers;
-    std::unordered_map<const DmLineType*, std::uint16_t> m_lineTypes;
+    std::unordered_map<DmTypedId<DmLayer>, std::uint16_t> m_layers;
+    std::unordered_map<DmTypedId<DmLineType>, std::uint16_t> m_lineTypes;
     std::unordered_map<const IGiDrawable*, Shared*> m_shared;
 };
 
@@ -583,8 +584,8 @@ public:
     bool isDragging() const override { return false; }
 
     void setColor(const DmColor&) override {}
-    void setLayer(const DmLayer*) override {}
-    void setLineType(const DmLineType*) override {}
+    void setLayer(DmTypedId<DmLayer>) override {}
+    void setLineType(DmTypedId<DmLineType>) override {}
     void setLineTypeScale(double) override {}
     void setLinePattern(const GiLinePattern&) override {}
     void setFill(const GiHatchPattern*) override {}
@@ -1185,7 +1186,15 @@ void GsModel::applyNodeState(Node& node)
 {
     DmEntity* e = node.entity;
     GsObjectState& state = m_states[node.slot];
-    state.layer = layerIndexOf(e->getLayer());
+    DmTypedId<DmLayer> layerId = e->layerId();
+    if (layerId.isNull())
+    {
+        if (DmLayer* resolved = e->getLayer(true))
+        {
+            layerId = DmTypedId<DmLayer>(resolved->getId());
+        }
+    }
+    state.layer = layerIndexOf(layerId);
     // 包围框较长的一边：屏幕上小于阈值时画成一个点；射线、构造线等无限大的不算
     state.size = node.global ? std::numeric_limits<float>::max()
                              : static_cast<float>(std::max(node.maxCorner.x - node.minCorner.x,
@@ -2218,25 +2227,26 @@ std::vector<GsInstanceRecord> GsModel::instanceRecords(const Cell& cell) const
 // 表
 // ---------------------------------------------------------------------------
 
-std::uint16_t GsModel::layerIndexOf(const DmLayer* layer)
+std::uint16_t GsModel::layerIndexOf(DmTypedId<DmLayer> layerId)
 {
+    DmLayer* layer = layerId.get();
     if (!layer)
     {
         return kGsLayerNone;
     }
-    auto it = m_layerIndex.find(layer);
+    auto it = m_layerIndex.find(layerId);
     if (it != m_layerIndex.end())
     {
         return it->second;
     }
     const std::uint16_t index = static_cast<std::uint16_t>(m_layers.size());
-    m_layerIndex[layer] = index;
+    m_layerIndex[layerId] = index;
     GsLayerRecord record;
     const DmPen pen = layer->getPen();
     const DmColor& color = pen.getColor();
     record.color = gsPackColor(color.red(), color.green(), color.blue(), color.alpha());
-    const DmLineType* lt = pen.getLineType();
-    const std::uint16_t lineType = isByLayerOrByBlock(lt) ? 0 : lineTypeIndexOf(lt);
+    const DmTypedId<DmLineType> ltId = pen.lineTypeId();
+    const std::uint16_t lineType = isByLayerOrByBlock(ltId) ? 0 : lineTypeIndexOf(ltId);
     record.lineTypeAndWeight = gsPackLineTypeAndWeight(lineType, pen.getWidth());
     record.flags = layer->isFrozen() ? kGsLayerFrozen : 0;
     m_layers.push_back(record);
@@ -2244,7 +2254,7 @@ std::uint16_t GsModel::layerIndexOf(const DmLayer* layer)
     return index;
 }
 
-std::uint16_t GsModel::lineTypeIndexOf(const DmLineType* lineType)
+std::uint16_t GsModel::lineTypeIndexOf(DmTypedId<DmLineType> lineTypeId)
 {
     if (m_lineTypes.empty())
     {
@@ -2252,18 +2262,23 @@ std::uint16_t GsModel::lineTypeIndexOf(const DmLineType* lineType)
         m_lineTypeDashed.push_back(false);
         m_lineTypeMetrics.emplace_back(0.0, 0.0);
     }
-    if (isContinuous(lineType))
+    if (isContinuous(lineTypeId))
     {
         return 0;
     }
-    auto it = m_lineTypeIndex.find(lineType);
+    auto it = m_lineTypeIndex.find(lineTypeId);
     if (it != m_lineTypeIndex.end())
     {
         return it->second;
     }
+    DmLineType* lineType = lineTypeId.get();
+    if (!lineType)
+    {
+        return 0;
+    }
     const std::uint16_t index = static_cast<std::uint16_t>(m_lineTypes.size());
-    m_lineTypeIndex[lineType] = index;
-    setLineTypeEntry(index, const_cast<DmLineType*>(lineType)->getLineTypeData());
+    m_lineTypeIndex[lineTypeId] = index;
+    setLineTypeEntry(index, lineType->getLineTypeData());
     return index;
 }
 
@@ -2271,7 +2286,7 @@ std::uint16_t GsModel::patternIndexOf(const std::vector<double>& dashes)
 {
     if (m_lineTypes.empty())
     {
-        lineTypeIndexOf(nullptr);
+        lineTypeIndexOf(DmTypedId<DmLineType>{});
     }
     auto it = m_patternIndex.find(dashes);
     if (it != m_patternIndex.end())
@@ -2371,34 +2386,25 @@ bool GsModel::readLayers()
     {
         for (DmLayer* layer : *m_document->getLayerTable())
         {
-            layerIndexOf(layer);
+            if (layer)
+            {
+                layerIndexOf(DmTypedId<DmLayer>(layer->getId()));
+            }
         }
     }
-    for (auto& [layer, index] : m_layerIndex)
+    for (auto& [layerId, index] : m_layerIndex)
     {
-        if (m_document)
+        DmLayer* layer = layerId.get();
+        if (!layer)
         {
-            // 已删除的图层不再读（指针可能已释放）
-            bool alive = false;
-            for (DmLayer* l : *m_document->getLayerTable())
-            {
-                if (l == layer)
-                {
-                    alive = true;
-                    break;
-                }
-            }
-            if (!alive)
-            {
-                continue;
-            }
+            continue;
         }
         const DmPen pen = layer->getPen();
         const DmColor& color = pen.getColor();
         GsLayerRecord& record = m_layers[index];
         record.color = gsPackColor(color.red(), color.green(), color.blue(), color.alpha());
-        const DmLineType* lt = pen.getLineType();
-        const std::uint16_t lineType = isByLayerOrByBlock(lt) ? 0 : lineTypeIndexOf(lt);
+        const DmTypedId<DmLineType> ltId = pen.lineTypeId();
+        const std::uint16_t lineType = isByLayerOrByBlock(ltId) ? 0 : lineTypeIndexOf(ltId);
         lineTypeChanged = lineTypeChanged || (record.lineTypeAndWeight & 0xFFFFu) != lineType;
         record.lineTypeAndWeight = gsPackLineTypeAndWeight(lineType, pen.getWidth());
         record.flags = layer->isFrozen() ? kGsLayerFrozen : 0;
@@ -2410,21 +2416,14 @@ bool GsModel::readLayers()
 void GsModel::readLineTypes()
 {
     // 线型的图案改了：已知的线型原地重读（序号不变，编译过的几何里的序号仍然对）
-    std::unordered_set<const DmLineType*> alive;
-    if (m_document && m_document->getLineTypeTable())
+    for (auto& [ltId, index] : m_lineTypeIndex)
     {
-        for (DmLineType* lt : *m_document->getLineTypeTable())
-        {
-            alive.insert(lt);
-        }
-    }
-    for (auto& [lt, index] : m_lineTypeIndex)
-    {
-        if (m_document && !alive.count(lt))
+        DmLineType* lt = ltId.get();
+        if (!lt)
         {
             continue;
         }
-        setLineTypeEntry(index, const_cast<DmLineType*>(lt)->getLineTypeData());
+        setLineTypeEntry(index, lt->getLineTypeData());
     }
     m_tablesDirty = true;
 }
@@ -2908,7 +2907,7 @@ void GsModel::uploadStates(GsDevice& device)
         }
         if (m_lineTypes.empty())
         {
-            lineTypeIndexOf(nullptr);
+            lineTypeIndexOf(DmTypedId<DmLineType>{});
         }
         const std::size_t layerBytes = m_layers.size() * sizeof(GsLayerRecord);
         if (!m_layerBuffer || m_layerBuffer->size() < layerBytes)

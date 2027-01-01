@@ -533,7 +533,8 @@ void BlockInsertCommand::previewInsert(const DmVector& pos)
         for (DmAttributeDefinition* def : m_block->getAttributeDefinitions())
         {
             auto* attr = new DmAttribute(nullptr, def->getData(), AttributeData(def->getTag()));
-            attr->setPen(DmPen(DmColor::byBlock(), DM::LineWidth::Width00, DmLineTypeTable::Continuous));
+            attr->setPen(DmPen(DmColor::byBlock(), DM::LineWidth::Width00,
+                document()->getLineTypeTable()->continuousId()));
             attr->setLayer(nullptr);
             attr->setText(def->getText());
             attr->update();

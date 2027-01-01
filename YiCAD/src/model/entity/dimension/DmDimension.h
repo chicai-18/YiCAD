@@ -46,6 +46,8 @@ struct DmDimensionData
 	/// @param style Dimension style name.
 	/// @param angle Rotation angle of dimension text away from default orientation.
 	DmDimensionData(const DmVector& definitionPoint, const DmVector& middleOfText, EMTextVertMode valign, EMTextHorzMode halign,
+		double lineSpacingFactor, QString text, double angle, DmTypedId<DmDimensionStyle> styleId);
+	DmDimensionData(const DmVector& definitionPoint, const DmVector& middleOfText, EMTextVertMode valign, EMTextHorzMode halign,
 		double lineSpacingFactor, QString text, double angle, DmDimensionStyle* pStyle);
 
 	/// @brief 定义点。对于对齐标注，为标注界线2起点到标注线的投影
@@ -57,7 +59,12 @@ struct DmDimensionData
 	//角度（弧度）。对于对齐标注，表示旋转角度
 	double angle = 0.0;
 	DmVector textCenter{false};
-	DmDimensionStyle* pDimStyle = nullptr;
+	DmTypedId<DmDimensionStyle> dimStyleId{};
+
+	/// @brief 获取标注样式指针（便捷只读包装）
+	DmDimensionStyle* dimStyle() const { return dimStyleId.get(); }
+	/// @brief 设置标注样式指针（内部提取其强类型 ID）
+	void setDimStyle(DmDimensionStyle* pStyle);
 
 	///////以下为替代属性
 public:
@@ -104,8 +111,11 @@ public:
 	double getLineSpacingFactor();
 	double getLineSpacingFactor() const;
 
+	DmTypedId<DmDimensionStyle> dimStyleId() const noexcept { return data.dimStyleId; }
+	void setDimStyleId(DmTypedId<DmDimensionStyle> id) { data.dimStyleId = id; }
 	DmDimensionStyle* getStyle();
 	DmDimensionStyle* getStyle() const;
+	void setStyle(DmDimensionStyle* pStyle);
 
 	double getAngle();
 
@@ -133,11 +143,9 @@ public:
 	{
 		DmEntityBaseState base;
 		DmDimensionData data;
-		DmObjectRef<DmDimensionStyle> dimStyle;
-		DmDimStyleRefs overrideRefs;
 	};
 
-	/// @brief 捕获标注基类纯内存备忘录（样式与替代线型按 DmObjectId 保存）
+	/// @brief 捕获标注基类纯内存备忘录（样式与替代线型随数据以强类型 DmTypedId 保存）
 	std::unique_ptr<IDmMemento> captureMemento() const override;
 
 	/// @brief 与标注基类备忘录原位交换状态
@@ -152,10 +160,10 @@ public:
     virtual void restoreStream(InputStream& rdr) override;
 
 protected:
-	/// @brief 捕获标注基类状态（样式与替代线型/文字样式按 DmObjectId 保存）
+	/// @brief 捕获标注基类状态（样式与替代线型/文字样式以强类型 DmTypedId 保存）
 	DmDimensionState captureDimensionState() const;
 
-	/// @brief 与标注基类状态原位交换（优先按 DmObjectId 还原指针）
+	/// @brief 与标注基类状态原位交换
 	void swapDimensionState(DmDimensionState& state);
 
 	/// @brief 标注样式与替代属性里的文字样式换成目标文档的；箭头块在 update() 时从所属文档取

@@ -27,13 +27,26 @@
 #include "DmMTextLine.h"
 #include "DmChar.h"
 #include "DmCharTemplate.h"
+#include "DmDocument.h"
 #include "DmMText.h"
 #include "DmMTextLine.h"
 
 DmMTextParagraph::DmMTextParagraph(DmEntity* parent)
     : DmEntity(parent), m_eAlign(DmMTextParagraph::Alignment::Default), m_leftTop(0.0, 0.0)
 {
-    DmPen pen(DmColor::byBlock(), DM::LineWidth::Width00, DmLineTypeTable::Continuous);
+    DmTypedId<DmLineType> lineTypeId;
+    for (const DmEntity* cur = this; cur != nullptr; cur = cur->getParent())
+    {
+        if (DmDocument* doc = cur->getDocument())
+        {
+            if (DmLineTypeTable* table = doc->getLineTypeTable())
+            {
+                lineTypeId = table->continuousId();
+                break;
+            }
+        }
+    }
+    DmPen pen(DmColor::byBlock(), DM::LineWidth::Width00, lineTypeId);
     setPen(pen);
     setLayer(nullptr);
     DmMTextLine* line = new DmMTextLine(this);

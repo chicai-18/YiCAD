@@ -33,9 +33,15 @@ class DmLeaderData
 {
 public:
 	DmLeaderData() = default;
+	DmLeaderData(DmTypedId<DmDimensionStyle> styleId, const std::vector<DmVector>& _vertexes);
 	DmLeaderData(DmDimensionStyle* style, const std::vector<DmVector>& _vertexes);
-	DmDimensionStyle* pStyle;
+	DmTypedId<DmDimensionStyle> dimStyleId{};
 	std::vector<DmVector> vertextes;
+
+	/// @brief 获取标注样式指针（便捷只读包装）
+	DmDimensionStyle* dimStyle() const { return dimStyleId.get(); }
+	/// @brief 设置标注样式指针（内部提取其强类型 ID）
+	void setDimStyle(DmDimensionStyle* style);
 
 	///////以下为替代属性
 public:
@@ -60,6 +66,11 @@ public:
 	void setDocument(DmDocument* pDoc) override;
 	DmLeaderData getData() const;
 	DmLeaderData& getDataRef();
+	DmTypedId<DmDimensionStyle> dimStyleId() const noexcept { return data.dimStyleId; }
+	void setDimStyleId(DmTypedId<DmDimensionStyle> id) { data.dimStyleId = id; }
+	DmDimensionStyle* dimStyle() const { return data.dimStyle(); }
+	DmDimensionStyle* getStyle() const { return data.dimStyle(); }
+	void setStyle(DmDimensionStyle* style) { data.setDimStyle(style); }
 	DmVectorSolutions getRefPoints() const override;
 
 	void addEntity(DmEntity* e);
@@ -87,7 +98,7 @@ public:
 	/// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
 	void worldDraw(IGiWorldDraw& wd) const override;
 
-	/// @brief 捕获引线纯内存备忘录（样式与替代线型按 DmObjectId 保存）
+	/// @brief 捕获引线纯内存备忘录（样式与替代线型随数据以强类型 DmTypedId 保存）
 	std::unique_ptr<IDmMemento> captureMemento() const override;
 
 	/// @brief 与引线备忘录原位交换状态

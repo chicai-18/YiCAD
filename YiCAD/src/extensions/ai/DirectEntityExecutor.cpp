@@ -470,6 +470,9 @@ DmText* DirectEntityExecutor::createTextEntity(const QJsonObject& params, QStrin
         if (styleTable) {
             style = styleTable->getActive();
             if (!style) {
+                style = styleTable->find(DEFAULT_TEXTSTYLE_NAME);
+            }
+            if (!style) {
                 style = DmTextStyleTable::getDefaultStyle();
             }
         }

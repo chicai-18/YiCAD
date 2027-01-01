@@ -146,7 +146,7 @@ DmDocument::DmDocument()
     m_LineTypeTable = new DmLineTypeTable();
     m_LineTypeTable->setDocument(this);
     // 当前画笔：随层（线型为本文档线型表里的 ByLayer 记录）
-    m_activePen = DmPen(DmColor::byLayer(), DM::WidthByLayer, m_LineTypeTable->getLineTypeByLayer());
+    m_activePen = DmPen(DmColor::byLayer(), DM::WidthByLayer, m_LineTypeTable->byLayerId());
     // 层表
     m_layerTable = new DmLayerTable();
     m_layerTable->setDocument(this);
