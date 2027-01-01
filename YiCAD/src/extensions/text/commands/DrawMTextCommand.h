@@ -22,10 +22,10 @@
 /// @brief 多行文字命令，取代原 ActionDrawMText：新建（ext.text.mtext，先拉编辑框再编辑）与
 ///        就地编辑已有的多行文字（ext.text.edit_mtext，双击时由选择层启动）
 ///
-/// 编辑时在画布上叠一个编辑框（MTextEditWidget），主窗口左上显示选项条
-/// （UIMTextOptions），两者经 MTextEditContext 同步。在画布上按下提交并结束；编辑框里
-/// 按 Esc 按用户选择提交或放弃。编辑中被外部结束（新命令、结束全部命令、关闭视图、
-/// 撤销等即时命令）时弹出"Save the changes?"（5.1 节）。
+/// 编辑时直接在主画布通过无控件编辑器 MTextEditor 与 IDocumentView 借用预览/叠层就地编辑，
+/// 主窗口左上显示选项条（UIMTextOptions），两者经 MTextEditContext 同步。在编辑框外左键按下
+/// 提交并结束；编辑中按 Esc 按用户选择提交或放弃。编辑中被外部结束（新命令、结束全部命令、
+/// 关闭视图、撤销等即时命令）时弹出"Save the changes?"（5.1 节）。
 
 #ifndef DRAWMTEXTCOMMAND_H
 #define DRAWMTEXTCOMMAND_H
@@ -41,7 +41,7 @@
 class DmDocument;
 class DmMText;
 class MTextEditContext;
-class MTextEditWidget;
+class MTextEditor;
 class QWidget;
 class UIMTextOptions;
 
@@ -59,11 +59,13 @@ public:
     DrawMTextCommand(DmMText* originText, const DmVector& clickPt);
     ~DrawMTextCommand() override;
 
-    // ---- 编辑框与选项条（MTextEditWidget、UIMTextOptions）----
+    // ---- 编辑器与选项条（MTextEditor、UIMTextOptions）----
 
     /// @brief 编辑上下文；只在编辑时有效
     MTextEditContext* getContext();
-    /// @brief 焦点交还编辑框（选项条改了设置之后）
+    /// @brief 无控件主画布多行文字编辑器；只在编辑中有效
+    MTextEditor* editor() const { return m_editor.get(); }
+    /// @brief 焦点交还主画布（选项条改了设置之后）
     void focusEditWidget();
     /// @brief 文档
     DmDocument* getDocument() const { return document(); }
@@ -74,10 +76,10 @@ public:
     void previewBox(const DmVector& corner1, const DmVector& corner2);
     /// @brief 编辑框的两个角点定好后显示选项条与编辑框，进入编辑
     void startEditing(const DmVector& topLeft, const DmVector& bottomRight);
-    /// @brief 编辑中在画布上按下：提交并结束
+    /// @brief 编辑中在编辑框外按下：提交并结束
     void commitAndFinish();
 
-    /// @brief 关闭编辑框与选项条，恢复十字光标（原 freeUI；工具结束时调用）
+    /// @brief 关闭编辑会话与选项条，恢复十字光标（原 freeUI；工具结束时调用）
     void freeUI();
 
     /// @brief 编辑中不可打断：撤销、删除等即时命令先结束它
@@ -91,7 +93,7 @@ protected:
     bool onStarted() override;
 
 private:
-    /// @brief 显示选项条与编辑框（就地编辑时经 HiddenSet 临时隐藏原文字，不开启事务）
+    /// @brief 显示选项条并挂接主画布编辑器（就地编辑时经 HiddenSet 临时隐藏原文字，不开启事务）
     void initDisplayDialogs();
     /// @brief 提交编辑结果（原 trigger()）
     void commit();
@@ -109,8 +111,9 @@ private:
     DmMText* m_pOriginText = nullptr;             ///< 原文字，仅就地编辑时有效
     DmMText* m_pEditingText = nullptr;            ///< 正在编辑的文字
     std::unique_ptr<MTextEditContext> m_context;  ///< 编辑上下文
-    QPointer<MTextEditWidget> m_pEditWidget;      ///< 编辑框
+    std::unique_ptr<MTextEditor> m_editor;        ///< 无控件主画布编辑器
     QPointer<QWidget> m_pOptionBack;              ///< 选项条的底板
+    bool m_editSessionActive = false;             ///< 是否已开启借用预览/文本输入等主画布编辑会话态
     bool m_done = false;                          ///< 已提交或放弃，只等结束
 };
 

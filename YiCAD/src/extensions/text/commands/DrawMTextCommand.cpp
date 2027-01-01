@@ -25,6 +25,8 @@
 
 #include <algorithm>
 
+#include <QInputMethodEvent>
+#include <QKeyEvent>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QWidget>
@@ -43,14 +45,14 @@
 #include "EntityTable.h"
 #include "HiddenSet.h"
 #include "HostUiService.h"
-#include "GuiDocumentView.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "MTextEditContext.h"
-#include "MTextEditWidget.h"
+#include "MTextEditor.h"
 #include "Preview.h"
 #include "SelectionSet.h"
 #include "TextConsts.h"
+#include "UIDialogRunner.h"
 #include "UIMTextOptions.h"
 
 namespace
@@ -80,8 +82,16 @@ public:
     {
     }
 
-    /// @brief 进入编辑
-    void setEditing() { setStatus(Editing); }
+    /// @brief 进入编辑并清理拉框阶段残留的捕捉状态
+    void setEditing()
+    {
+        setStatus(Editing);
+        // 清除拉框阶段残留的捕捉点与捕捉提示，避免编辑态继续显示捕捉标记/浮标
+        if (snapper())
+        {
+            snapper()->init();
+        }
+    }
     bool isEditing() const { return status() == Editing; }
 
     /// @brief 编辑时保持直接设置的系统箭头光标（返回 nullopt 避免仲裁覆盖），拉框时用十字光标
@@ -92,6 +102,26 @@ public:
             return std::nullopt;
         }
         return DM::CadCursor;
+    }
+
+    /// @brief 编辑态回到画布（或 focusView 触发 focusInEvent）时不恢复捕捉器与预览
+    void enterEvent() override
+    {
+        if (status() == Editing)
+        {
+            return;
+        }
+        BasePlaceTool::enterEvent();
+    }
+
+    /// @brief 编辑态离开画布（如移向顶部选项条）时不清空预览与叠层
+    void leaveEvent() override
+    {
+        if (status() == Editing)
+        {
+            return;
+        }
+        BasePlaceTool::leaveEvent();
     }
 
 protected:
@@ -116,6 +146,18 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
+        if (status() == Editing)
+        {
+            if (e)
+            {
+                if (MTextEditor* editor = m_command.editor())
+                {
+                    const DmVector worldPos = view()->toGraph(e->pos().x(), e->pos().y());
+                    editor->handleMouseMove(worldPos);
+                }
+            }
+            return;
+        }
         if (status() != DrawingBoundingBox)
         {
             return;
@@ -129,6 +171,18 @@ protected:
 
     void onMouseRelease(QMouseEvent* e) override
     {
+        if (status() == Editing)
+        {
+            if (e && e->button() == Qt::LeftButton)
+            {
+                if (MTextEditor* editor = m_command.editor())
+                {
+                    const DmVector worldPos = view()->toGraph(e->pos().x(), e->pos().y());
+                    editor->handleMouseRelease(worldPos, e->button());
+                }
+            }
+            return;
+        }
         if (status() != DrawingBoundingBox)
         {
             return;
@@ -144,13 +198,80 @@ protected:
         }
     }
 
-    /// @brief 编辑中在画布上按下（编辑框里的按下归编辑框）：提交并结束
-    void onMousePress(QMouseEvent*) override
+    /// @brief 编辑中左键按下：框内或缩放边缘交给 MTextEditor，框外提交并结束
+    void onMousePress(QMouseEvent* e) override
+    {
+        if (status() != Editing || !e || e->button() != Qt::LeftButton)
+        {
+            return;
+        }
+        const DmVector worldPos = view()->toGraph(e->pos().x(), e->pos().y());
+        if (MTextEditor* editor = m_command.editor(); editor && editor->handleMousePress(worldPos, e->button()))
+        {
+            return;
+        }
+        m_command.commitAndFinish();
+    }
+
+    /// @brief 编辑态左键连点按普通按下交给编辑器，不落回选择层
+    ViewToolResult onMouseDoubleClick(QMouseEvent* e) override
+    {
+        if (status() == Editing && e && e->button() == Qt::LeftButton)
+        {
+            onMousePress(e);
+        }
+        return ViewToolResult::Handled;
+    }
+
+    /// @brief 编辑态按键交给 MTextEditor
+    void onKeyPress(QKeyEvent* e) override
     {
         if (status() == Editing)
         {
-            m_command.commitAndFinish();
+            MTextEditor* editor = m_command.editor();
+            if (editor && editor->handleKeyPress(e))
+            {
+                return;
+            }
+            if (e)
+            {
+                e->ignore();
+            }
+            return;
         }
+        BasePlaceTool::onKeyPress(e);
+    }
+
+    /// @brief 编辑态输入法事件交给 MTextEditor
+    void onInputMethodEvent(QInputMethodEvent* e) override
+    {
+        if (status() == Editing)
+        {
+            MTextEditor* editor = m_command.editor();
+            if (editor && editor->handleInputMethodEvent(e))
+            {
+                return;
+            }
+            if (e)
+            {
+                e->ignore();
+            }
+            return;
+        }
+        BasePlaceTool::onInputMethodEvent(e);
+    }
+
+    /// @brief 编辑态输入法查询交给 MTextEditor
+    QVariant onInputMethodQuery(Qt::InputMethodQuery query) const override
+    {
+        if (status() == Editing)
+        {
+            if (MTextEditor* editor = m_command.editor())
+            {
+                return editor->handleInputMethodQuery(query);
+            }
+        }
+        return BasePlaceTool::onInputMethodQuery(query);
     }
 
     void onCoordinate(const DmVector& coord) override
@@ -191,7 +312,7 @@ DrawMTextCommand::DrawMTextCommand(DmMText* originText, const DmVector& clickPt)
     , m_pOriginText(originText)
 {
     m_pEditingText = static_cast<DmMText*>(originText->clone());
-    // 文字不正时放正后编辑，提交时再转回去
+    // 文字不正时放正后编辑，提交时再转回去，双击定位点同步旋转
     const double angle = m_pEditingText->getDataConstPtr()->getAngle();
     if (angle != 0.0)
     {
@@ -199,6 +320,10 @@ DrawMTextCommand::DrawMTextCommand(DmMText* originText, const DmVector& clickPt)
         m_pEditingText->moveEntities(-pos);
         m_pEditingText->rotateEntities(DmVector(0.0, 0.0), -angle);
         m_pEditingText->moveEntities(pos);
+        if (m_clickPt.valid)
+        {
+            m_clickPt.rotate(pos, -angle);
+        }
     }
 }
 
@@ -230,9 +355,9 @@ MTextEditContext* DrawMTextCommand::getContext()
 
 void DrawMTextCommand::focusEditWidget()
 {
-    if (m_pEditWidget)
+    if (view())
     {
-        m_pEditWidget->setFocus();
+        view()->focusView();
     }
 }
 
@@ -267,10 +392,8 @@ void DrawMTextCommand::startEditing(const DmVector& topLeft, const DmVector& bot
 
 void DrawMTextCommand::initDisplayDialogs()
 {
-    auto* docView = dynamic_cast<GuiDocumentView*>(view());
-    if (!docView)
+    if (!view())
     {
-        // 没有真正的画布（测试用的假视图）：无法编辑
         m_done = true;
         finish();
         return;
@@ -288,18 +411,22 @@ void DrawMTextCommand::initDisplayDialogs()
 
     m_context = std::make_unique<MTextEditContext>();
     m_context->init(document());
-    // Esc 在编辑框的按键处理里发出；结束请求在分发之外，由总线延后执行
+    // Esc 在编辑器的按键处理里发出；结束请求在分发之外，由总线延后执行
     QObject::connect(m_context.get(), &MTextEditContext::escPressed, [this](bool save) { onEscPressed(save); });
 
-    // 选项条挂在主窗口上
-    m_pOptionBack = new QWidget(docView->window());
-    m_pOptionBack->setObjectName("mTextOptionBackWidget");
-    auto* options = new UIMTextOptions(m_pOptionBack);
-    options->setCommand(this);
-    m_pOptionBack->setGeometry(OPTION_PANEL_X, OPTION_PANEL_Y, OPTION_PANEL_WIDTH, OPTION_PANEL_HEIGHT);
-    m_pOptionBack->show();
+    // 选项条挂在主窗口上；测试用的假视图没有 QWidget 窗口时跳过界面控件创建
+    QWidget* canvas = view()->asQObject() ? qobject_cast<QWidget*>(view()->asQObject()) : nullptr;
+    if (canvas)
+    {
+        m_pOptionBack = new QWidget(canvas->window());
+        m_pOptionBack->setObjectName("mTextOptionBackWidget");
+        auto* options = new UIMTextOptions(m_pOptionBack);
+        options->setCommand(this);
+        m_pOptionBack->setGeometry(OPTION_PANEL_X, OPTION_PANEL_Y, OPTION_PANEL_WIDTH, OPTION_PANEL_HEIGHT);
+        m_pOptionBack->show();
+    }
 
-    // 编辑框
+    // 准备编辑文字实体（新建态或修改态）
     if (m_isModify)
     {
         const DmVector pos = m_pEditingText->getPosition();
@@ -320,8 +447,6 @@ void DrawMTextCommand::initDisplayDialogs()
             mtextData->setDefineWidth(defineWidth);
         }
         m_secPos = pos + DmVector(defineWidth, -defineHeight);
-        m_pEditWidget = new MTextEditWidget(m_pEditingText, docView, this, docView);
-        m_pEditWidget->setCornersForModify(m_pos, m_secPos, m_clickPt);
     }
     else
     {
@@ -332,29 +457,36 @@ void DrawMTextCommand::initDisplayDialogs()
                        LINE_HEIGHT_PER_CHAR_HEIGHT * defaultHeight, defineWidth, "", activeStyle, 0.0);
         m_pEditingText = new DmMText(nullptr, data);
         m_pEditingText->setDocument(document());
-        m_pEditWidget = new MTextEditWidget(m_pEditingText, docView, this, docView);
-        m_pEditWidget->setCornersForNew(m_pos, m_secPos);
     }
 
-    m_pEditWidget->setFocus();
-    m_pEditWidget->show();
-    // 系统箭头光标，关掉渲染绘制的十字光标
-    view()->setCursor(Qt::ArrowCursor);
-    view()->setIsDrawCursor(false);
+    m_editSessionActive = true;
+    view()->setBorrowedPreviewEntity(m_pEditingText);
+    m_editor = std::make_unique<MTextEditor>(m_pEditingText, view(), m_context.get());
+    if (m_isModify)
+    {
+        m_editor->setCornersForModify(m_pos, m_secPos, m_clickPt);
+    }
+    else
+    {
+        m_editor->setCornersForNew(m_pos, m_secPos);
+    }
+
+    // 必须先切换工具状态为 Editing，再开启文本输入并 focusView()：
+    // 否则 focusView() 同步触发 UIView::focusInEvent() -> enterEvent()/refreshCursor() 时，
+    // 工具仍处于 DrawingBoundingBox，会用 DM::CadCursor（BlankCursor）覆盖 Qt::ArrowCursor。
     static_cast<DrawMTextTool*>(placeTool())->setEditing();
+    view()->setIsDrawCursor(false);
+    view()->setCursor(Qt::ArrowCursor);
+    view()->setTextInputActive(true);
+    view()->focusView();
 }
 
 void DrawMTextCommand::commit()
 {
     preview().clear();
+    // 先解除编辑器、借用预览槽位与 HiddenSet，再旋转、update() 或删除 m_pEditingText
+    freeUI();
 
-    if (m_isModify && m_pOriginText)
-    {
-        if (HiddenSet* hiddenSet = hidden())
-        {
-            hiddenSet->remove(m_pOriginText);
-        }
-    }
     if (!m_pEditingText)
     {
         m_done = true;
@@ -378,8 +510,6 @@ void DrawMTextCommand::commit()
             DmTransaction t(tr("Create MText").toStdString(), document());
             t.start();
             m_pEditingText->updateContent();
-            // 先解除编辑框和选项条对 m_pEditingText 的绑定，再调用 update() 重建段落
-            freeUI();
             m_pEditingText->update();
             document()->activeSpace()->add(m_pEditingText);
             t.commit();
@@ -392,7 +522,6 @@ void DrawMTextCommand::commit()
             t.start();
             m_pEditingText->updateContent();
             const MTextData editedData = m_pEditingText->getData();
-            freeUI();
             t.modify(m_pOriginText);
             m_pOriginText->setData(editedData);
             if (selection())
@@ -407,7 +536,6 @@ void DrawMTextCommand::commit()
     }
     else
     {
-        freeUI();
         // 文字为空：修改时删除原文字，新建时什么也不做
         if (m_isModify)
         {
@@ -468,10 +596,11 @@ bool DrawMTextCommand::onEndRequested(CommandEndReason)
 {
     if (isEditing())
     {
-        const auto button = QMessageBox::critical(nullptr, tr("Tips"), tr("Save the changes?"),
-                                                  QMessageBox::StandardButton::Yes | QMessageBox::StandardButton::No,
-                                                  QMessageBox::StandardButton::Yes);
-        if (button == QMessageBox::StandardButton::Yes)
+        QMessageBox msgBox(QMessageBox::Critical, tr("Tips"), tr("Save the changes?"),
+                           QMessageBox::Yes | QMessageBox::No, UIDialogRunner::parentOf(view()));
+        msgBox.setDefaultButton(QMessageBox::Yes);
+        const int button = UIDialogRunner::exec(msgBox);
+        if (button == QMessageBox::Yes)
         {
             commit();
         }
@@ -495,13 +624,13 @@ void DrawMTextCommand::freeUI()
             hiddenSet->remove(m_pOriginText);
         }
     }
-    const bool hadUi = m_pEditWidget || m_pOptionBack;
-    if (m_pEditWidget)
+    const bool hadUi = m_editSessionActive || (m_editor != nullptr) || (m_pOptionBack != nullptr);
+    m_editSessionActive = false;
+    if (m_editor)
     {
-        // 先解除绑定与内部命令栈，再关闭（WA_DeleteOnClose 会在事件循环中释放）
-        m_pEditWidget->detach();
-        m_pEditWidget->close();
-        m_pEditWidget.clear();
+        // 先解除绑定与内部命令栈，再延后释放：onEscPressed() 可能在 MTextEditor 成员函数调用栈内同步触发
+        m_editor->detach();
+        m_editor.release()->deleteLater();
     }
     if (m_pOptionBack)
     {
@@ -515,6 +644,9 @@ void DrawMTextCommand::freeUI()
     }
     if (hadUi && view())
     {
+        view()->clearBorrowedPreview();
+        view()->clearToolOverlays();
+        view()->setTextInputActive(false);
         view()->setIsDrawCursor(true);
     }
 }

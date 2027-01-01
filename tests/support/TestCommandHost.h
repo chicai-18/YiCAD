@@ -190,6 +190,9 @@ private:
     {
         m_highlight.clear();
         m_hidden.clear();
+        m_view.setTextInputActive(false);
+        m_view.clearToolOverlays();
+        m_view.clearBorrowedPreview();
         if (m_selectTool.inSelectionPhase())
         {
             m_selectTool.endSelectionPhase();

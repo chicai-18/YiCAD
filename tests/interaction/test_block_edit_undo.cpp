@@ -50,9 +50,10 @@
 #include "ExtensionManager.h"
 #include "FilterOcdIO.h"
 #include "GuiDocumentView.h"
+#include "GuiPreviewWidget.h"
 #include "HiddenSet.h"
 #include "MTextEditContext.h"
-#include "MTextEditWidget.h"
+#include "MTextEditor.h"
 #include "TextExtension.h"
 #include "Transaction.h"
 #include "UIBlockEditOptions.h"
@@ -1114,23 +1115,41 @@ TEST_F(BlockEditUndoFixture, 多行文字就地编辑D4经HiddenSet隐藏且实�
         QCoreApplication::processEvents();
     };
 
+    auto hasPreviewWidgetChild = [&docView]()
+    {
+        for (QWidget* w : docView.findChildren<QWidget*>())
+        {
+            if (dynamic_cast<GuiPreviewWidget*>(w) != nullptr)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+
     // 1. 实际输入文本后取消：HiddenSet 隐藏原文字且 visible==true，取消后无脏无事务且原文不变
     DrawMTextCommand* cmd = startEdit();
     ASSERT_NE(cmd, nullptr);
     ASSERT_NE(cmd->getContext(), nullptr);
     EXPECT_TRUE(mhost.hidden()->isHidden(*mtext));
     EXPECT_TRUE(mtext->isVisible());
+    EXPECT_TRUE(docView.isTextInputActive());
+    EXPECT_TRUE(docView.hasBorrowedPreview());
+    EXPECT_TRUE(docView.hasToolOverlays());
+    EXPECT_FALSE(hasPreviewWidgetChild());
     EXPECT_FALSE(mdoc.undoManager().hasActiveTransaction());
     EXPECT_FALSE(mdoc.isModified());
 
-    auto* editWidget = docView.findChild<MTextEditWidget*>();
-    ASSERT_NE(editWidget, nullptr);
-    editWidget->insertTextAtCursor(QStringLiteral("CAD"));
+    MTextEditor* editor = cmd->editor();
+    ASSERT_NE(editor, nullptr);
+    editor->insertTextAtCursor(QStringLiteral("CAD"));
 
     cmd->getContext()->emitEscPressed(false);
     pumpEvents();
     EXPECT_FALSE(mbus.hasActiveCommand());
-    EXPECT_EQ(docView.findChild<MTextEditWidget*>(), nullptr);
+    EXPECT_FALSE(docView.isTextInputActive());
+    EXPECT_FALSE(docView.hasBorrowedPreview());
+    EXPECT_FALSE(docView.hasToolOverlays());
     EXPECT_FALSE(mhost.hidden()->isHidden(*mtext));
     EXPECT_TRUE(mtext->isVisible());
     EXPECT_EQ(mtext->getContent(), QStringLiteral("Hello"));
@@ -1142,16 +1161,22 @@ TEST_F(BlockEditUndoFixture, 多行文字就地编辑D4经HiddenSet隐藏且实�
     ASSERT_NE(cmd, nullptr);
     EXPECT_TRUE(mhost.hidden()->isHidden(*mtext));
     EXPECT_TRUE(mtext->isVisible());
+    EXPECT_TRUE(docView.isTextInputActive());
+    EXPECT_TRUE(docView.hasBorrowedPreview());
+    EXPECT_TRUE(docView.hasToolOverlays());
+    EXPECT_FALSE(hasPreviewWidgetChild());
     EXPECT_FALSE(mdoc.undoManager().hasActiveTransaction());
 
-    editWidget = docView.findChild<MTextEditWidget*>();
-    ASSERT_NE(editWidget, nullptr);
-    editWidget->insertTextAtCursor(QStringLiteral("CAD"));
+    editor = cmd->editor();
+    ASSERT_NE(editor, nullptr);
+    editor->insertTextAtCursor(QStringLiteral("CAD"));
 
     cmd->commitAndFinish();
     pumpEvents();
     EXPECT_FALSE(mbus.hasActiveCommand());
-    EXPECT_EQ(docView.findChild<MTextEditWidget*>(), nullptr);
+    EXPECT_FALSE(docView.isTextInputActive());
+    EXPECT_FALSE(docView.hasBorrowedPreview());
+    EXPECT_FALSE(docView.hasToolOverlays());
     EXPECT_FALSE(mhost.hidden()->isHidden(*mtext));
     EXPECT_TRUE(mtext->isVisible());
     EXPECT_EQ(mdoc.undoManager().undoCount(), 1u);

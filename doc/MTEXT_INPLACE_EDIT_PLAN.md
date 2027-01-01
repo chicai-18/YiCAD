@@ -4,7 +4,7 @@
 
 > - **创建日期**：2027-01-01
 > - **基准提交**：`68b5c1d`（干净基线，可直接按阶段 1–5 实施）
-> - **状态**：阶段 1–3 已完成（阶段 4–5 待开始；设计决策 D1–D10 已定稿）
+> - **状态**：阶段 1–4 已完成（阶段 5 待开始；设计决策 D1–D10 已定稿）
 
 ### 给后续 AI 会话的阅读指引
 
@@ -353,7 +353,9 @@ const auto toLogicalPx = [&](const DmVector& p) -> QPointF
   - `python tools/check_layering.py`、`cmake --build --preset Release`、`ctest --test-dir build/Release -C Release --output-on-failure` 全部通过；
   - `MTextEditWidget` 仍可正常工作，无死循环或回归。
 
-### [ ] 阶段 4：`DrawMTextCommand` / `DrawMTextTool` 切换至主画布就地编辑（`extensions/text/`）
+### [x] 阶段 4：`DrawMTextCommand` / `DrawMTextTool` 切换至主画布就地编辑（`extensions/text/`）
+
+- **完成记录**：已将 `DrawMTextCommand` / `DrawMTextTool` 彻底切换至主画布无控件编辑器 `MTextEditor` 与非持有借用预览/叠层/文本输入模式（移除 `MTextEditWidget` 与 `GuiDocumentView` 强转，旋转文字构造同步旋转 `m_clickPt`，严格按 `setEditing()`→`setIsDrawCursor(false)`→`setCursor(ArrowCursor)`→`setTextInputActive(true)`→`focusView()` 切换，`freeUI()` 先 `detach()` 再 `deleteLater()` 并对称复位会话态，`commit()` 前先调 `freeUI()`，`onEndRequested()` 改用 `UIDialogRunner`，`DrawMTextTool` 覆写 `enterEvent()`/`leaveEvent()` 并委托鼠标/键盘/IME、框外左键提交、右键不误结束、中键放行平移）；已同步补齐 `TestCommandHost::onCommandFinished()` 三项兜底清理；已将 `test_block_edit_undo.cpp` 与 `test_text_extension.cpp` 既有 `MTextEditWidget` 用例迁移到主画布 `MTextEditor` 路径（假视图同样支持进入编辑态）并新增 4 组阶段 4 专项集成测试。分层检查、Release 构建、全部 8 项 CTest（含 `test_interaction` 461/461、`test_render`、`test_render_vulkan`、`shader_toolchain`）及 `cmake --install` 均通过，安装版 `build/Release/bin/YiCAD.exe` 已更新，待人工按第 7.2 节完成 OpenGL/Vulkan 双后端实机走查。
 
 - **目标**：正式切换多行文字新建与双击就地编辑命令到主画布 `MTextEditor`，彻底停止构造 `MTextEditWidget`。
 - **涉及文件**：

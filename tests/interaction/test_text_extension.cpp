@@ -3,9 +3,9 @@
 ///
 /// 覆盖：注册的命令类型、打断方式与别名、多行文字的双击编辑登记（Shutdown 后随命令注销）、
 /// 原内置 ID 不再存在、按钮挂进宿主占位的"绘图/文字"面板；单行文字取消对话框
-/// 时启动失败；多行文字拉编辑框的提示与预览（假视图没有画布，进入编辑时直接结束）；
-/// 属性面板不可打断、单击取消选中并结束；选择层双击实体按登记的编辑命令经视图启动，没有
-/// 登记时弹出属性对话框。编辑框本身要真正的画布，不在单测范围内。
+/// 时启动失败；多行文字拉编辑框的提示与预览（阶段 4 起直接在主画布 via MTextEditor
+/// 进入就地编辑，假视图同样支持）；属性面板不可打断、单击取消选中并结束；选择层双击实体
+/// 按登记的编辑命令经视图启动，没有登记时弹出属性对话框。
 
 #include <gtest/gtest.h>
 
@@ -28,6 +28,7 @@
 #include "DrawMTextCommand.h"
 #include "ExtensionManager.h"
 #include "GuiDocumentView.h"
+#include "GuiPreviewWidget.h"
 #include "HiddenSet.h"
 #include "LineData.h"
 #include "ModifyMTextCommand.h"
@@ -35,7 +36,6 @@
 #include "MTextEditCmd.h"
 #include "MTextEditContext.h"
 #include "MTextEditor.h"
-#include "MTextEditWidget.h"
 #include "TextExtension.h"
 #include "UIRibbonRegistry.h"
 #include "support/CommandTestFixture.h"
@@ -70,6 +70,19 @@ struct StartRecord
     DmEntity* entity = nullptr;
     DmVector point;
 };
+
+/// @brief 判断画布控件下是否存在任何 GuiPreviewWidget 子控件（GuiPreviewWidget 无 Q_OBJECT）
+bool hasPreviewWidgetChild(const QWidget& root)
+{
+    for (QWidget* w : root.findChildren<QWidget*>())
+    {
+        if (dynamic_cast<GuiPreviewWidget*>(w) != nullptr)
+        {
+            return true;
+        }
+    }
+    return false;
+}
 }  // namespace
 
 TEST_F(TextFixture, 注册的命令类型打断方式与别名)
@@ -153,10 +166,38 @@ TEST_F(TextFixture, 多行文字拉编辑框)
     move(20, -10);
     EXPECT_EQ(previewCount(), 1);
 
-    // 假视图没有画布，进入编辑时直接结束
+    // 假视图同样通过 MTextEditor 进入主画布就地编辑
     typeCoordinate(20, -10);
-    EXPECT_FALSE(bus.hasActiveCommand());
+    EXPECT_TRUE(bus.hasActiveCommand());
     EXPECT_EQ(previewCount(), 0);
+    EXPECT_NE(view.borrowedPreviewEntity, nullptr);
+    EXPECT_TRUE(view.isTextInputActive());
+    EXPECT_GT(view.focusViewCount, 0);
+    EXPECT_FALSE(view.toolOverlays.empty());
+    ASSERT_NE(mtext->editor(), nullptr);
+
+    // 经工具栈输入文本后按 Esc 选择放弃，验证会话态对称清空且文档未被写入
+    {
+        QKeyEvent keyA(QEvent::KeyPress, Qt::Key_A, Qt::NoModifier, QStringLiteral("A"));
+        dispatch([&] { return control.keyPressEvent(&keyA); });
+        EXPECT_TRUE(keyA.isAccepted());
+    }
+    dialogs.result = QMessageBox::No;
+    {
+        QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        dispatch([&] { return control.keyPressEvent(&esc); });
+    }
+    for (int i = 0; i < 5 && bus.hasActiveCommand(); ++i)
+    {
+        QCoreApplication::processEvents();
+    }
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCoreApplication::processEvents();
+    EXPECT_FALSE(bus.hasActiveCommand());
+    EXPECT_EQ(view.borrowedPreviewEntity, nullptr);
+    EXPECT_FALSE(view.isTextInputActive());
+    EXPECT_TRUE(view.toolOverlays.empty());
+    EXPECT_EQ(doc.activeSpace()->count(), 0);
 }
 
 TEST_F(TextFixture, 多行文字拉编辑框时右键结束)
@@ -306,12 +347,16 @@ TEST_F(TextFixture, 就地编辑多行文字使用HiddenSet隐藏原文字且取
         return dynamic_cast<DrawMTextCommand*>(mbus.activeCommand());
     };
 
-    // 1. 进入就地编辑并取消：原文字进入 HiddenSet 但 visible 仍为 true，无活动事务，取消后零脏零历史
+    // 1. 进入就地编辑并取消：原文字进入 HiddenSet 但 visible 仍为 true，无活动事务，无子预览控件，取消后零脏零历史
     DrawMTextCommand* cmd = startEdit();
     ASSERT_NE(cmd, nullptr);
     ASSERT_NE(cmd->getContext(), nullptr);
     EXPECT_TRUE(mhost.hidden()->isHidden(*mtext));
     EXPECT_TRUE(mtext->isVisible());
+    EXPECT_TRUE(docView.isTextInputActive());
+    EXPECT_TRUE(docView.hasBorrowedPreview());
+    EXPECT_TRUE(docView.hasToolOverlays());
+    EXPECT_FALSE(hasPreviewWidgetChild(docView));
     EXPECT_FALSE(mdoc.undoManager().hasActiveTransaction());
     EXPECT_FALSE(mdoc.isModified());
 
@@ -322,6 +367,9 @@ TEST_F(TextFixture, 就地编辑多行文字使用HiddenSet隐藏原文字且取
     }
     EXPECT_FALSE(mbus.hasActiveCommand());
     EXPECT_FALSE(mhost.hidden()->isHidden(*mtext));
+    EXPECT_FALSE(docView.isTextInputActive());
+    EXPECT_FALSE(docView.hasBorrowedPreview());
+    EXPECT_FALSE(docView.hasToolOverlays());
     EXPECT_TRUE(mtext->isVisible());
     EXPECT_FALSE(mdoc.isModified());
     EXPECT_FALSE(mdoc.canUndo());
@@ -331,6 +379,10 @@ TEST_F(TextFixture, 就地编辑多行文字使用HiddenSet隐藏原文字且取
     ASSERT_NE(cmd, nullptr);
     EXPECT_TRUE(mhost.hidden()->isHidden(*mtext));
     EXPECT_TRUE(mtext->isVisible());
+    EXPECT_TRUE(docView.isTextInputActive());
+    EXPECT_TRUE(docView.hasBorrowedPreview());
+    EXPECT_TRUE(docView.hasToolOverlays());
+    EXPECT_FALSE(hasPreviewWidgetChild(docView));
     EXPECT_FALSE(mdoc.undoManager().hasActiveTransaction());
 
     cmd->commitAndFinish();
@@ -340,6 +392,9 @@ TEST_F(TextFixture, 就地编辑多行文字使用HiddenSet隐藏原文字且取
     }
     EXPECT_FALSE(mbus.hasActiveCommand());
     EXPECT_FALSE(mhost.hidden()->isHidden(*mtext));
+    EXPECT_FALSE(docView.isTextInputActive());
+    EXPECT_FALSE(docView.hasBorrowedPreview());
+    EXPECT_FALSE(docView.hasToolOverlays());
     EXPECT_TRUE(mtext->isVisible());
     EXPECT_FALSE(mdoc.undoManager().hasActiveTransaction());
     EXPECT_TRUE(mdoc.canUndo());
@@ -425,6 +480,10 @@ TEST_F(TextFixture, 多行文字拉编辑框首点前移动刷新光标且编辑
     }
     EXPECT_TRUE(mbus.hasActiveCommand());
     EXPECT_EQ(docView.cursor().shape(), Qt::ArrowCursor);
+    EXPECT_TRUE(docView.isTextInputActive());
+    EXPECT_TRUE(docView.hasBorrowedPreview());
+    EXPECT_TRUE(docView.hasToolOverlays());
+    EXPECT_FALSE(hasPreviewWidgetChild(docView));
 
     auto* active = dynamic_cast<DrawMTextCommand*>(mbus.activeCommand());
     ASSERT_NE(active, nullptr);
@@ -437,6 +496,9 @@ TEST_F(TextFixture, 多行文字拉编辑框首点前移动刷新光标且编辑
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QCoreApplication::processEvents();
     EXPECT_FALSE(mbus.hasActiveCommand());
+    EXPECT_FALSE(docView.isTextInputActive());
+    EXPECT_FALSE(docView.hasBorrowedPreview());
+    EXPECT_FALSE(docView.hasToolOverlays());
 }
 
 TEST_F(TextFixture, 双击未选中多行文字退出属性面板并直接进入就地编辑)
@@ -525,6 +587,10 @@ TEST_F(TextFixture, 双击未选中多行文字退出属性面板并直接进入
     ASSERT_NE(active, nullptr);
     ASSERT_NE(active->getContext(), nullptr);
     EXPECT_TRUE(mhost.hidden()->isHidden(*mtext));
+    EXPECT_TRUE(docView.isTextInputActive());
+    EXPECT_TRUE(docView.hasBorrowedPreview());
+    EXPECT_TRUE(docView.hasToolOverlays());
+    EXPECT_FALSE(hasPreviewWidgetChild(docView));
 
     active->getContext()->emitEscPressed(false);
     for (int i = 0; i < 10 && mbus.hasActiveCommand(); ++i)
@@ -534,7 +600,9 @@ TEST_F(TextFixture, 双击未选中多行文字退出属性面板并直接进入
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QCoreApplication::processEvents();
     EXPECT_FALSE(mbus.hasActiveCommand());
-    EXPECT_EQ(docView.findChild<MTextEditWidget*>(), nullptr);
+    EXPECT_FALSE(docView.isTextInputActive());
+    EXPECT_FALSE(docView.hasBorrowedPreview());
+    EXPECT_FALSE(docView.hasToolOverlays());
     EXPECT_FALSE(mhost.hidden()->isHidden(*mtext));
     EXPECT_TRUE(mtext->isVisible());
 }
@@ -594,11 +662,12 @@ TEST_F(TextFixture, 多行文字双击编辑中段落拆分合并与内部UndoRe
         QCoreApplication::processEvents();
     };
 
-    auto sendKey = [](MTextEditWidget* w, int key, Qt::KeyboardModifiers mods = Qt::NoModifier,
-                      const QString& text = QString())
+    auto sendKey = [&](int key, Qt::KeyboardModifiers mods = Qt::NoModifier,
+                       const QString& text = QString())
     {
         QKeyEvent e(QEvent::KeyPress, key, mods, text);
-        QCoreApplication::sendEvent(w, &e);
+        ExclusiveCommandBus::DispatchScope scope(&mbus);
+        mcontrol.keyPressEvent(&e);
     };
 
     // 1. locateChar(..., force=true) 在无尾换行符的行外定位不应产生 preChar == postChar
@@ -632,15 +701,16 @@ TEST_F(TextFixture, 多行文字双击编辑中段落拆分合并与内部UndoRe
 
     DrawMTextCommand* cmd = startEdit(mtext, DmVector(1000.0, -1000.0));
     ASSERT_NE(cmd, nullptr);
-    auto* editWidget = docView.findChild<MTextEditWidget*>();
-    ASSERT_NE(editWidget, nullptr);
-    sendKey(editWidget, Qt::Key_Left);
-    sendKey(editWidget, Qt::Key_Left);
-    sendKey(editWidget, Qt::Key_Return);
+    ASSERT_NE(cmd->editor(), nullptr);
+    EXPECT_FALSE(hasPreviewWidgetChild(docView));
+    sendKey(Qt::Key_Left);
+    sendKey(Qt::Key_Left);
+    sendKey(Qt::Key_Return);
     cmd->commitAndFinish();
     flushDeferred();
     EXPECT_FALSE(mbus.hasActiveCommand());
-    EXPECT_EQ(docView.findChild<MTextEditWidget*>(), nullptr);
+    EXPECT_FALSE(docView.hasBorrowedPreview());
+    EXPECT_FALSE(docView.isTextInputActive());
     EXPECT_EQ(mtext->size(), 2);
     EXPECT_TRUE(mtext->getContent().contains(QStringLiteral("\\P")));
     EXPECT_EQ(plainTextOf(mtext), QStringLiteral("AB\nCD"));
@@ -649,30 +719,29 @@ TEST_F(TextFixture, 多行文字双击编辑中段落拆分合并与内部UndoRe
     DmMText* mtextUndo = makeMText(QStringLiteral("ABCD"));
     cmd = startEdit(mtextUndo, DmVector(1000.0, -1000.0));
     ASSERT_NE(cmd, nullptr);
-    editWidget = docView.findChild<MTextEditWidget*>();
-    ASSERT_NE(editWidget, nullptr);
-    sendKey(editWidget, Qt::Key_Left);
-    sendKey(editWidget, Qt::Key_Left);
-    sendKey(editWidget, Qt::Key_Return);
-    sendKey(editWidget, Qt::Key_Z, Qt::ControlModifier);
-    sendKey(editWidget, Qt::Key_Y, Qt::ControlModifier);
-    sendKey(editWidget, Qt::Key_Z, Qt::ControlModifier);
-    sendKey(editWidget, Qt::Key_X, Qt::NoModifier, QStringLiteral("X"));
+    ASSERT_NE(cmd->editor(), nullptr);
+    sendKey(Qt::Key_Left);
+    sendKey(Qt::Key_Left);
+    sendKey(Qt::Key_Return);
+    sendKey(Qt::Key_Z, Qt::ControlModifier);
+    sendKey(Qt::Key_Y, Qt::ControlModifier);
+    sendKey(Qt::Key_Z, Qt::ControlModifier);
+    sendKey(Qt::Key_X, Qt::NoModifier, QStringLiteral("X"));
     cmd->commitAndFinish();
     flushDeferred();
     EXPECT_FALSE(mbus.hasActiveCommand());
-    EXPECT_EQ(docView.findChild<MTextEditWidget*>(), nullptr);
+    EXPECT_FALSE(docView.hasBorrowedPreview());
+    EXPECT_FALSE(docView.isTextInputActive());
     EXPECT_TRUE(mtextUndo->getContent().contains(QStringLiteral("X")));
     EXPECT_FALSE(mtextUndo->getContent().contains(QStringLiteral("\\P")));
 
     // 4. 第二段段首按 Backspace 合并回第一段并提交，冲刷 DeferredDelete 无双重释放
     cmd = startEdit(mtext, DmVector(1000.0, -1000.0));
     ASSERT_NE(cmd, nullptr);
-    editWidget = docView.findChild<MTextEditWidget*>();
-    ASSERT_NE(editWidget, nullptr);
-    sendKey(editWidget, Qt::Key_Left);
-    sendKey(editWidget, Qt::Key_Left);
-    sendKey(editWidget, Qt::Key_Backspace);
+    ASSERT_NE(cmd->editor(), nullptr);
+    sendKey(Qt::Key_Left);
+    sendKey(Qt::Key_Left);
+    sendKey(Qt::Key_Backspace);
     cmd->commitAndFinish();
     flushDeferred();
     EXPECT_FALSE(mbus.hasActiveCommand());
@@ -793,28 +862,44 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         QCoreApplication::processEvents();
     };
 
-    auto sendKey = [](MTextEditWidget* w, int key, Qt::KeyboardModifiers mods = Qt::NoModifier,
-                      const QString& text = QString())
+    auto sendKey = [&](int key, Qt::KeyboardModifiers mods = Qt::NoModifier,
+                       const QString& text = QString())
     {
         QKeyEvent e(QEvent::KeyPress, key, mods, text);
-        QCoreApplication::sendEvent(w, &e);
+        ExclusiveCommandBus::DispatchScope scope(&mbus);
+        mcontrol.keyPressEvent(&e);
     };
 
-    auto sendWidgetMouse = [](MTextEditWidget* w, QEvent::Type type, const QPointF& pos,
-                              Qt::MouseButtons buttons = Qt::NoButton)
+    auto sendCanvasMouse = [&](QEvent::Type type, const DmVector& worldPos,
+                               Qt::MouseButtons buttons = Qt::NoButton)
     {
+        const DmVector guiPt = docView.toGui(worldPos);
+        const QPointF pos(guiPt.x, guiPt.y);
         const Qt::MouseButton btn = (type == QEvent::MouseMove) ? Qt::NoButton : Qt::LeftButton;
-        QMouseEvent e(type, pos, w->mapToGlobal(pos.toPoint()), btn, buttons, Qt::NoModifier);
-        QCoreApplication::sendEvent(w, &e);
+        QMouseEvent e(type, pos, docView.mapToGlobal(pos.toPoint()), btn, buttons, Qt::NoModifier);
+        ExclusiveCommandBus::DispatchScope scope(&mbus);
+        switch (type)
+        {
+        case QEvent::MouseButtonPress:
+            mcontrol.mousePressEvent(&e);
+            break;
+        case QEvent::MouseMove:
+            mcontrol.mouseMoveEvent(&e);
+            break;
+        case QEvent::MouseButtonRelease:
+            mcontrol.mouseReleaseEvent(&e);
+            break;
+        default:
+            break;
+        }
     };
 
-    auto charEdgeInWidget = [&](const DmMText* mt, const DmMTextLine* line, const DmChar* ch, bool afterChar)
+    auto charEdgeWorld = [](const DmMTextLine* line, const DmChar* ch, bool afterChar)
     {
-        const DmVector origin = mt->getPosition();
         const double worldX = afterChar ? (ch->getPosition().x + ch->getWidth() + ch->getNominalHeight() * 0.2)
                                         : (ch->getPosition().x - ch->getNominalHeight() * 0.1);
         const double worldY = line->getLeftTop().y - line->getHeightWithSpace() * 0.5;
-        return QPointF(docView.toGuiDX(worldX - origin.x), docView.toGuiDY(origin.y - worldY));
+        return DmVector(worldX, worldY);
     };
 
     // 1. 直接验证 DmMText 选区边界与 getSelectedCover / getSelectCharCount 防护
@@ -866,22 +951,21 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         DmMText* mt = makeMText(QStringLiteral("AB\\PCD"));
         DrawMTextCommand* cmd = startEdit(mt, DmVector(1000.0, -1000.0));
         ASSERT_NE(cmd, nullptr);
-        auto* editWidget = docView.findChild<MTextEditWidget*>();
-        ASSERT_NE(editWidget, nullptr);
-        // 定位到第二段段首：光标从末尾 ("CD|") 左移两次到达 "|CD"，并在该处模拟无拖动单击
-        sendKey(editWidget, Qt::Key_Left);
-        sendKey(editWidget, Qt::Key_Left);
-        sendWidgetMouse(editWidget, QEvent::MouseButtonPress, QPointF(15.0, 25.0), Qt::LeftButton);
-        sendWidgetMouse(editWidget, QEvent::MouseButtonRelease, QPointF(15.0, 25.0), Qt::NoButton);
+        ASSERT_NE(cmd->editor(), nullptr);
+        // 定位到第二段段首：光标从末尾 ("CD|") 左移两次到达 "|CD"，并在框内模拟无拖动单击
+        sendKey(Qt::Key_Left);
+        sendKey(Qt::Key_Left);
+        const DmVector pInside = mt->getPosition() + DmVector(3.0, -5.0);
+        sendCanvasMouse(QEvent::MouseButtonPress, pInside, Qt::LeftButton);
+        sendCanvasMouse(QEvent::MouseButtonRelease, pInside, Qt::NoButton);
 
-        // 改为精准点击第二段段首：用克隆前几何位置近似点击（至少确保编辑框已走完 press/release 不拖动路径）
-        // 重新点击编辑框第二段 'C' 左侧，确保确实命中第二段段首后再 Backspace 合并两段
+        // 精准点击编辑框第二段 'C' 左侧，确保命中第二段段首后再 Backspace 合并两段
         DmMTextLine* origLine1 = mt->paraAt(1)->lineAt(0);
-        const QPointF pStart2 = charEdgeInWidget(mt, origLine1, origLine1->charAt(0), false);
-        sendWidgetMouse(editWidget, QEvent::MouseButtonPress, pStart2, Qt::LeftButton);
-        sendWidgetMouse(editWidget, QEvent::MouseButtonRelease, pStart2, Qt::NoButton);
+        const DmVector pStart2 = charEdgeWorld(origLine1, origLine1->charAt(0), false);
+        sendCanvasMouse(QEvent::MouseButtonPress, pStart2, Qt::LeftButton);
+        sendCanvasMouse(QEvent::MouseButtonRelease, pStart2, Qt::NoButton);
 
-        sendKey(editWidget, Qt::Key_Backspace);
+        sendKey(Qt::Key_Backspace);
         cmd->getContext()->emitUiUndo();
         cmd->getContext()->emitUiRedo();
         cmd->getContext()->emitUiUndo();
@@ -897,13 +981,12 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         DmMText* mtSingle = makeMText(QStringLiteral("ABCD"));
         DrawMTextCommand* cmd = startEdit(mtSingle, DmVector(1000.0, -1000.0));
         ASSERT_NE(cmd, nullptr);
-        auto* editWidget = docView.findChild<MTextEditWidget*>();
-        ASSERT_NE(editWidget, nullptr);
+        ASSERT_NE(cmd->editor(), nullptr);
         DmMTextLine* origLine0 = mtSingle->paraAt(0)->lineAt(0);
-        const QPointF pAfterD = charEdgeInWidget(mtSingle, origLine0, origLine0->charAt(3), true);
-        sendWidgetMouse(editWidget, QEvent::MouseButtonPress, pAfterD, Qt::LeftButton);
-        sendWidgetMouse(editWidget, QEvent::MouseButtonRelease, pAfterD, Qt::NoButton);
-        sendKey(editWidget, Qt::Key_Backspace);
+        const DmVector pAfterD = charEdgeWorld(origLine0, origLine0->charAt(3), true);
+        sendCanvasMouse(QEvent::MouseButtonPress, pAfterD, Qt::LeftButton);
+        sendCanvasMouse(QEvent::MouseButtonRelease, pAfterD, Qt::NoButton);
+        sendKey(Qt::Key_Backspace);
         cmd->getContext()->emitUiUndo();
         cmd->commitAndFinish();
         flushDeferred();
@@ -915,20 +998,19 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         DmMText* mtDel = makeMText(QStringLiteral("AB\\PCD"));
         DrawMTextCommand* cmd = startEdit(mtDel, DmVector(1000.0, -1000.0));
         ASSERT_NE(cmd, nullptr);
-        auto* editWidget = docView.findChild<MTextEditWidget*>();
-        ASSERT_NE(editWidget, nullptr);
+        ASSERT_NE(cmd->editor(), nullptr);
         // 光标在 'D' 后，左移 3 次到达第一段末尾换行符前 ("AB|\nCD")
-        sendKey(editWidget, Qt::Key_Left);
-        sendKey(editWidget, Qt::Key_Left);
-        sendKey(editWidget, Qt::Key_Left);
-        sendKey(editWidget, Qt::Key_X, Qt::NoModifier, QStringLiteral("X"));
-        sendKey(editWidget, Qt::Key_Delete);
+        sendKey(Qt::Key_Left);
+        sendKey(Qt::Key_Left);
+        sendKey(Qt::Key_Left);
+        sendKey(Qt::Key_X, Qt::NoModifier, QStringLiteral("X"));
+        sendKey(Qt::Key_Delete);
         // 连续两次 Undo：先撤 Delete 换行，再撤输入 'X'
-        sendKey(editWidget, Qt::Key_Z, Qt::ControlModifier);
-        sendKey(editWidget, Qt::Key_Z, Qt::ControlModifier);
+        sendKey(Qt::Key_Z, Qt::ControlModifier);
+        sendKey(Qt::Key_Z, Qt::ControlModifier);
         // 再两次 Redo：恢复 'X' 与 Delete 换行
-        sendKey(editWidget, Qt::Key_Y, Qt::ControlModifier);
-        sendKey(editWidget, Qt::Key_Y, Qt::ControlModifier);
+        sendKey(Qt::Key_Y, Qt::ControlModifier);
+        sendKey(Qt::Key_Y, Qt::ControlModifier);
         cmd->commitAndFinish();
         flushDeferred();
         EXPECT_EQ(plainTextOf(mtDel), QStringLiteral("ABXCD"));
@@ -939,13 +1021,12 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         DmMText* mtEmptyMid = makeMText(QStringLiteral("A\\P\\PB"));
         DrawMTextCommand* cmd = startEdit(mtEmptyMid, DmVector(1000.0, -1000.0));
         ASSERT_NE(cmd, nullptr);
-        auto* editWidget = docView.findChild<MTextEditWidget*>();
-        ASSERT_NE(editWidget, nullptr);
-        sendKey(editWidget, Qt::Key_Left);
-        sendKey(editWidget, Qt::Key_Left);
-        sendKey(editWidget, Qt::Key_Delete);
-        sendKey(editWidget, Qt::Key_Z, Qt::ControlModifier);
-        sendKey(editWidget, Qt::Key_Y, Qt::ControlModifier);
+        ASSERT_NE(cmd->editor(), nullptr);
+        sendKey(Qt::Key_Left);
+        sendKey(Qt::Key_Left);
+        sendKey(Qt::Key_Delete);
+        sendKey(Qt::Key_Z, Qt::ControlModifier);
+        sendKey(Qt::Key_Y, Qt::ControlModifier);
         cmd->commitAndFinish();
         flushDeferred();
         EXPECT_EQ(plainTextOf(mtEmptyMid), QStringLiteral("A\nB"));
@@ -954,43 +1035,51 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         DmMText* mtEmptyEnd = makeMText(QStringLiteral("AB"));
         DrawMTextCommand* cmd = startEdit(mtEmptyEnd, DmVector(1000.0, -1000.0));
         ASSERT_NE(cmd, nullptr);
-        auto* editWidget = docView.findChild<MTextEditWidget*>();
-        ASSERT_NE(editWidget, nullptr);
-        sendKey(editWidget, Qt::Key_Return);
-        sendKey(editWidget, Qt::Key_Left);
-        sendKey(editWidget, Qt::Key_Delete);
-        sendKey(editWidget, Qt::Key_Z, Qt::ControlModifier);
-        sendKey(editWidget, Qt::Key_Y, Qt::ControlModifier);
+        ASSERT_NE(cmd->editor(), nullptr);
+        sendKey(Qt::Key_Return);
+        sendKey(Qt::Key_Left);
+        sendKey(Qt::Key_Delete);
+        sendKey(Qt::Key_Z, Qt::ControlModifier);
+        sendKey(Qt::Key_Y, Qt::ControlModifier);
         cmd->commitAndFinish();
         flushDeferred();
         EXPECT_EQ(plainTextOf(mtEmptyEnd), QStringLiteral("AB"));
     }
 
-    // 6. 拖动选区后直接 Undo（removeSelectCover 清理）与跨段选区删除 -> 内部 Undo/Redo -> 提交 -> 文档级 Undo/Redo
+    // 6. 拖动选区遮罩叠层、零宽清除、直接 Undo（removeSelectCover 清理）与跨段选区删除 -> 内部 Undo/Redo -> 提交 -> 文档级 Undo/Redo
     {
         DmMText* mtSel = makeMText(QStringLiteral("AB\\PCD"));
         mdoc.markSaved();
         DrawMTextCommand* cmd = startEdit(mtSel, DmVector(1000.0, -1000.0));
         ASSERT_NE(cmd, nullptr);
-        auto* editWidget = docView.findChild<MTextEditWidget*>();
-        ASSERT_NE(editWidget, nullptr);
+        MTextEditor* editor = cmd->editor();
+        ASSERT_NE(editor, nullptr);
         DmMTextLine* origLine0 = mtSel->paraAt(0)->lineAt(0);
         DmMTextLine* origLine1 = mtSel->paraAt(1)->lineAt(0);
-        const QPointF pB = charEdgeInWidget(mtSel, origLine0, origLine0->charAt(1), false);
-        const QPointF pAfterC = charEdgeInWidget(mtSel, origLine1, origLine1->charAt(0), true);
+        const DmVector pB = charEdgeWorld(origLine0, origLine0->charAt(1), false);
+        const DmVector pAfterC = charEdgeWorld(origLine1, origLine1->charAt(0), true);
 
-        // 先输入一次产生可撤销记录，再拖选后直接触发 Undo
-        sendKey(editWidget, Qt::Key_Z, Qt::NoModifier, QStringLiteral("Z"));
-        sendWidgetMouse(editWidget, QEvent::MouseButtonPress, pB, Qt::LeftButton);
-        sendWidgetMouse(editWidget, QEvent::MouseMove, pAfterC, Qt::LeftButton);
-        sendWidgetMouse(editWidget, QEvent::MouseButtonRelease, pAfterC, Qt::NoButton);
+        // 先输入一次产生可撤销记录，再拖选验证选区遮罩与退回零宽清除
+        sendKey(Qt::Key_Z, Qt::NoModifier, QStringLiteral("Z"));
+        sendCanvasMouse(QEvent::MouseButtonPress, pB, Qt::LeftButton);
+        sendCanvasMouse(QEvent::MouseMove, pAfterC, Qt::LeftButton);
+        EXPECT_TRUE(editor->hasSelectedChar());
+        EXPECT_EQ(editor->selectionRects().size(), 2u);
+        // 退回零宽选区：遮罩立即清空
+        sendCanvasMouse(QEvent::MouseMove, pB, Qt::LeftButton);
+        EXPECT_FALSE(editor->hasSelectedChar());
+        EXPECT_TRUE(editor->selectionRects().empty());
+        // 再拖选后直接触发 Undo
+        sendCanvasMouse(QEvent::MouseMove, pAfterC, Qt::LeftButton);
+        EXPECT_TRUE(editor->hasSelectedChar());
+        sendCanvasMouse(QEvent::MouseButtonRelease, pAfterC, Qt::NoButton);
         cmd->getContext()->emitUiUndo();
 
         // 再拖选跨换行范围 ("B\nC") 并删除 -> 内部 Undo -> 内部 Redo -> 提交
-        sendWidgetMouse(editWidget, QEvent::MouseButtonPress, pB, Qt::LeftButton);
-        sendWidgetMouse(editWidget, QEvent::MouseMove, pAfterC, Qt::LeftButton);
-        sendWidgetMouse(editWidget, QEvent::MouseButtonRelease, pAfterC, Qt::NoButton);
-        sendKey(editWidget, Qt::Key_Backspace);
+        sendCanvasMouse(QEvent::MouseButtonPress, pB, Qt::LeftButton);
+        sendCanvasMouse(QEvent::MouseMove, pAfterC, Qt::LeftButton);
+        sendCanvasMouse(QEvent::MouseButtonRelease, pAfterC, Qt::NoButton);
+        sendKey(Qt::Key_Backspace);
         cmd->getContext()->emitUiUndo();
         cmd->getContext()->emitUiRedo();
         cmd->commitAndFinish();
@@ -1369,4 +1458,311 @@ TEST_F(TextFixture, MTextEditor_边缘命中拖拽缩放与UndoRedo及IME输入�
     shortCtx.emitUiUndo();
     shortText->updateContent();
     EXPECT_FALSE(shortText->getContent().contains(QStringLiteral("测试")));
+}
+
+TEST_F(TextFixture, 主画布就地编辑框外单击提交边缘缩放不提交与右键不误结束)
+{
+    ASSERT_TRUE(start("ext.text.mtext"));
+    typeCoordinate(0.0, 0.0);
+    typeCoordinate(40.0, -20.0);
+
+    auto* cmd = dynamic_cast<DrawMTextCommand*>(bus.activeCommand());
+    ASSERT_NE(cmd, nullptr);
+    ASSERT_NE(cmd->editor(), nullptr);
+    EXPECT_TRUE(view.isTextInputActive());
+    EXPECT_NE(view.borrowedPreviewEntity, nullptr);
+    EXPECT_FALSE(view.toolOverlays.empty());
+
+    {
+        QKeyEvent a(QEvent::KeyPress, Qt::Key_A, Qt::NoModifier, QStringLiteral("A"));
+        dispatch([&] { return control.keyPressEvent(&a); });
+    }
+
+    // 右键按下释放不误提交、不结束编辑
+    {
+        QMouseEvent pressR = makeMouse(QEvent::MouseButtonPress, 100, -100, Qt::RightButton);
+        QMouseEvent relR = makeMouse(QEvent::MouseButtonRelease, 100, -100, Qt::RightButton);
+        dispatch([&] { return control.mousePressEvent(&pressR); });
+        dispatch([&] { return control.mouseReleaseEvent(&relR); });
+    }
+    EXPECT_TRUE(bus.hasActiveCommand());
+
+    // 拖拽右边缘（10 逻辑像素容差内）缩放编辑框，不触发提交
+    {
+        QMouseEvent pressEdge = makeMouse(QEvent::MouseButtonPress, 42, -10, Qt::LeftButton);
+        QMouseEvent moveEdge = makeMouse(QEvent::MouseMove, 60, -10, Qt::NoButton);
+        QMouseEvent relEdge = makeMouse(QEvent::MouseButtonRelease, 60, -10, Qt::LeftButton);
+        dispatch([&] { return control.mousePressEvent(&pressEdge); });
+        dispatch([&] { return control.mouseMoveEvent(&moveEdge); });
+        dispatch([&] { return control.mouseReleaseEvent(&relEdge); });
+    }
+    EXPECT_TRUE(bus.hasActiveCommand());
+    EXPECT_NEAR(cmd->editor()->getRightBottom().x, 60.0, 1e-6);
+
+    // 左键点击编辑框外部：立即提交并写入文档，清空会话态
+    click(120, -120, Qt::LeftButton);
+    for (int i = 0; i < 5 && bus.hasActiveCommand(); ++i)
+    {
+        QCoreApplication::processEvents();
+    }
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCoreApplication::processEvents();
+    EXPECT_FALSE(bus.hasActiveCommand());
+    EXPECT_FALSE(view.isTextInputActive());
+    EXPECT_EQ(view.borrowedPreviewEntity, nullptr);
+    EXPECT_TRUE(view.toolOverlays.empty());
+    ASSERT_EQ(doc.activeSpace()->count(), 1);
+    auto* created = dynamic_cast<DmMText*>(*doc.activeSpace()->begin());
+    ASSERT_NE(created, nullptr);
+    EXPECT_TRUE(created->getContent().contains(QStringLiteral("A")));
+    EXPECT_NEAR(created->getWidth(), 60.0, 1e-6);
+}
+
+TEST_F(TextFixture, 主画布编辑态移向选项条不清空编辑态)
+{
+    ASSERT_TRUE(start("ext.text.mtext"));
+    typeCoordinate(0.0, 0.0);
+    typeCoordinate(40.0, -20.0);
+    auto* cmd = dynamic_cast<DrawMTextCommand*>(bus.activeCommand());
+    ASSERT_NE(cmd, nullptr);
+    ASSERT_NE(cmd->editor(), nullptr);
+
+    {
+        QKeyEvent h(QEvent::KeyPress, Qt::Key_H, Qt::NoModifier, QStringLiteral("H"));
+        dispatch([&] { return control.keyPressEvent(&h); });
+    }
+
+    DmEntity* borrowedBefore = view.borrowedPreviewEntity;
+    const auto overlaysBefore = view.toolOverlays.size();
+    ASSERT_NE(borrowedBefore, nullptr);
+    ASSERT_GT(overlaysBefore, 0u);
+
+    // 模拟鼠标移向顶部 UIMTextOptions 后再返回画布
+    dispatch([&] { control.leaveEvent(); return ViewToolResult::Handled; });
+    EXPECT_TRUE(bus.hasActiveCommand());
+    EXPECT_EQ(view.borrowedPreviewEntity, borrowedBefore);
+    EXPECT_EQ(view.toolOverlays.size(), overlaysBefore);
+    EXPECT_TRUE(view.isTextInputActive());
+
+    dispatch([&] { control.enterEvent(); return ViewToolResult::Handled; });
+    EXPECT_TRUE(bus.hasActiveCommand());
+    EXPECT_EQ(view.borrowedPreviewEntity, borrowedBefore);
+    EXPECT_EQ(view.toolOverlays.size(), overlaysBefore);
+    EXPECT_TRUE(view.isTextInputActive());
+
+    {
+        QKeyEvent i(QEvent::KeyPress, Qt::Key_I, Qt::NoModifier, QStringLiteral("I"));
+        dispatch([&] { return control.keyPressEvent(&i); });
+    }
+    cmd->commitAndFinish();
+    for (int i = 0; i < 5 && bus.hasActiveCommand(); ++i)
+    {
+        QCoreApplication::processEvents();
+    }
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCoreApplication::processEvents();
+    ASSERT_EQ(doc.activeSpace()->count(), 1);
+    auto* created = dynamic_cast<DmMText*>(*doc.activeSpace()->begin());
+    ASSERT_NE(created, nullptr);
+    EXPECT_TRUE(created->getContent().contains(QStringLiteral("HI")));
+}
+
+TEST_F(TextFixture, 主画布编辑中缩放与中键平移后点击命中与格式刷仍准确)
+{
+    DmDocument mdoc;
+    SelectionSet mselection{mdoc};
+    GuiDocumentView docView(nullptr, Qt::WindowFlags(), &mdoc);
+    docView.resize(800, 600);
+    docView.setView(DmVector(20.0, -10.0), 0.25);
+    Preview mpreview{&mselection, &docView};
+    Snapper msnapper{&mdoc, &docView};
+    PanZoomTool mpan{&docView};
+    SelectTool mselect{&mdoc, &mselection, &docView, &msnapper, &mpreview, &mpan};
+    EditTool medit{&mdoc, &mselection, &docView, &msnapper, &mpreview, &mpan};
+    ViewToolControl mcontrol{&docView};
+    TestCommandHost mhost{mdoc, mselection, docView, mcontrol, mselect, &medit};
+    ExclusiveCommandBus mbus{mhost};
+    mcontrol.setNavigationTool(&mpan);
+    mcontrol.setSelectionTool(&mselect);
+    mhost.attach(mbus);
+
+    DmTextStyle* style = mdoc.getTextStyleTable()->getActive();
+    ASSERT_NE(style, nullptr);
+    MTextData data(DmVector(0.0, 0.0), 4.0, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+                   LINE_HEIGHT_PER_CHAR_HEIGHT * 4.0, 80.0, QStringLiteral("ABCD"), style, 0.0);
+    auto* mtext = new DmMText(nullptr, data);
+    mtext->setDocument(&mdoc);
+    mtext->update();
+    ASSERT_TRUE(mdoc.modelSpace()->add_direct(mtext));
+
+    CommandContext ctx{&mdoc, &docView, &mselection, mtext, DmVector(1000.0, -1000.0)};
+    ctx.host = &mhost;
+    auto createdCmd = CommandRegistry::instance().createCommand(QStringLiteral("ext.text.edit_mtext"), ctx);
+    ASSERT_NE(createdCmd, nullptr);
+    ASSERT_TRUE(mbus.start(std::move(createdCmd)));
+    auto* cmd = dynamic_cast<DrawMTextCommand*>(mbus.activeCommand());
+    ASSERT_NE(cmd, nullptr);
+    MTextEditor* editor = cmd->editor();
+    ASSERT_NE(editor, nullptr);
+
+    // 1. 中键平移（超过 8px 阈值触发 PanZoomTool::zoomPan），不应退出编辑
+    const DmRect rectBeforePan = docView.getViewRect();
+    const DmVector centerBeforePan = (rectBeforePan.minP() + rectBeforePan.maxP()) * 0.5;
+    {
+        QMouseEvent pressM = makeMouse(QEvent::MouseButtonPress, 400, 300, Qt::MiddleButton);
+        QMouseEvent moveM(QEvent::MouseMove, QPointF(440, 320), QPointF(440, 320),
+                          Qt::NoButton, Qt::MiddleButton, Qt::NoModifier);
+        QMouseEvent relM = makeMouse(QEvent::MouseButtonRelease, 440, 320, Qt::MiddleButton);
+        ExclusiveCommandBus::DispatchScope scope(&mbus);
+        mcontrol.mousePressEvent(&pressM);
+        mcontrol.mouseMoveEvent(&moveM);
+        mcontrol.mouseReleaseEvent(&relM);
+    }
+    EXPECT_TRUE(mbus.hasActiveCommand());
+    EXPECT_TRUE(docView.isTextInputActive());
+    const DmRect rectAfterPan = docView.getViewRect();
+    const DmVector centerAfterPan = (rectAfterPan.minP() + rectAfterPan.maxP()) * 0.5;
+    EXPECT_GT(centerAfterPan.distanceTo(centerBeforePan), 1.0);
+
+    // 2. 缩放视图后按最新 toGui() 定位拖选第 1 个字符 'A' 并应用格式刷到 'B'
+    docView.zoomOut(1.5, DmVector(10.0, -2.0));
+    EXPECT_TRUE(mbus.hasActiveCommand());
+
+    auto sendCanvasMouse = [&](QEvent::Type type, const DmVector& worldPos, Qt::MouseButtons buttons)
+    {
+        const DmVector guiPt = docView.toGui(worldPos);
+        const QPointF pos(guiPt.x, guiPt.y);
+        const Qt::MouseButton btn = (type == QEvent::MouseMove) ? Qt::NoButton : Qt::LeftButton;
+        QMouseEvent e(type, pos, docView.mapToGlobal(pos.toPoint()), btn, buttons, Qt::NoModifier);
+        ExclusiveCommandBus::DispatchScope scope(&mbus);
+        if (type == QEvent::MouseButtonPress)
+        {
+            mcontrol.mousePressEvent(&e);
+        }
+        else if (type == QEvent::MouseMove)
+        {
+            mcontrol.mouseMoveEvent(&e);
+        }
+        else if (type == QEvent::MouseButtonRelease)
+        {
+            mcontrol.mouseReleaseEvent(&e);
+        }
+    };
+
+    DmMTextLine* line0 = mtext->paraAt(0)->lineAt(0);
+    ASSERT_NE(line0, nullptr);
+    // 用字形真实垂直中线（不含下方行间距空白），避免单行文字落在底边 25% 缩放容差带内
+    const double lineMidY = line0->getLeftTop().y - mtext->getCharHeight() * 0.5;
+    const DmVector pBeforeB(line0->charAt(1)->getPosition().x - 0.4, lineMidY);
+    const DmVector pAfterB(line0->charAt(1)->getPosition().x + line0->charAt(1)->getWidth() + 0.4, lineMidY);
+    const DmVector pBeforeC(line0->charAt(2)->getPosition().x - 0.4, lineMidY);
+    const DmVector pAfterC(line0->charAt(2)->getPosition().x + line0->charAt(2)->getWidth() + 0.4, lineMidY);
+
+    // 选中 'B' 设红色并开启格式刷（避开贴近左边界 x=0 的像素取整误差）
+    ASSERT_EQ(editor->hitTestPosition(docView.toGraph(docView.toGui(pBeforeB).x, docView.toGui(pBeforeB).y)),
+              MTextEditor::Position::Inside);
+    sendCanvasMouse(QEvent::MouseButtonPress, pBeforeB, Qt::LeftButton);
+    ASSERT_TRUE(mbus.hasActiveCommand());
+    sendCanvasMouse(QEvent::MouseMove, pAfterB, Qt::LeftButton);
+    sendCanvasMouse(QEvent::MouseButtonRelease, pAfterB, Qt::NoButton);
+    ASSERT_TRUE(editor->hasSelectedChar());
+    const DmColor red(255, 0, 0);
+    cmd->getContext()->setCurColor(red);
+    cmd->getContext()->emitUiColorChanged();
+    cmd->getContext()->setIsMatching(true);
+    cmd->getContext()->emitUiMatching();
+    ASSERT_TRUE(editor->isMatching());
+
+    // 拖选 'C' 完成格式刷
+    sendCanvasMouse(QEvent::MouseButtonPress, pBeforeC, Qt::LeftButton);
+    sendCanvasMouse(QEvent::MouseMove, pAfterC, Qt::LeftButton);
+    sendCanvasMouse(QEvent::MouseButtonRelease, pAfterC, Qt::NoButton);
+
+    // 缩放平移后点击框外仍准确提交
+    sendCanvasMouse(QEvent::MouseButtonPress, DmVector(200.0, -200.0), Qt::LeftButton);
+    for (int i = 0; i < 10 && mbus.hasActiveCommand(); ++i)
+    {
+        QCoreApplication::processEvents();
+    }
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCoreApplication::processEvents();
+    EXPECT_FALSE(mbus.hasActiveCommand());
+    EXPECT_FALSE(docView.isTextInputActive());
+    EXPECT_FALSE(docView.hasBorrowedPreview());
+    EXPECT_FALSE(docView.hasToolOverlays());
+    EXPECT_NE(mtext->paraAt(0)->lineAt(0)->charAt(0)->getPen(false).getColor(), red);
+    EXPECT_EQ(mtext->paraAt(0)->lineAt(0)->charAt(1)->getPen(false).getColor(), red);
+    EXPECT_EQ(mtext->paraAt(0)->lineAt(0)->charAt(2)->getPen(false).getColor(), red);
+}
+
+TEST_F(TextFixture, 旋转多行文字就地编辑与外部中断onEndRequested支持Yes和No)
+{
+    DmTextStyle* style = doc.getTextStyleTable()->getActive();
+    ASSERT_NE(style, nullptr);
+
+    constexpr double kAngle = M_PI / 4.0;
+    MTextData data(DmVector(10.0, 20.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+                   LINE_HEIGHT_PER_CHAR_HEIGHT * 2.5, 40.0, QStringLiteral("ROT"), style, kAngle);
+    auto* mtext = new DmMText(nullptr, data);
+    mtext->setDocument(&doc);
+    mtext->update();
+    ASSERT_TRUE(doc.activeSpace()->add_direct(mtext));
+    doc.markSaved();
+
+    auto startModify = [&](const DmVector& clickPt) -> DrawMTextCommand*
+    {
+        CommandContext ctx{&doc, &view, &selection, mtext, clickPt};
+        ctx.host = &host;
+        auto cmd = CommandRegistry::instance().createCommand(QStringLiteral("ext.text.edit_mtext"), ctx);
+        EXPECT_NE(cmd, nullptr);
+        if (!cmd || !bus.start(std::move(cmd)))
+        {
+            return nullptr;
+        }
+        return dynamic_cast<DrawMTextCommand*>(bus.activeCommand());
+    };
+
+    // 1. 旋转 45° 文字进入编辑、插入字符并外部中断选择 No：不保存、角度与内容保持原样
+    DrawMTextCommand* cmd = startModify(DmVector(1000.0, -1000.0));
+    ASSERT_NE(cmd, nullptr);
+    ASSERT_NE(cmd->editor(), nullptr);
+    cmd->editor()->insertTextAtCursor(QStringLiteral("!"));
+    dialogs.result = QMessageBox::No;
+    dialogs.shown.clear();
+    endCommand();
+    for (int i = 0; i < 5 && bus.hasActiveCommand(); ++i)
+    {
+        QCoreApplication::processEvents();
+    }
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCoreApplication::processEvents();
+    EXPECT_EQ(dialogs.shown.size(), 1u);
+    EXPECT_FALSE(bus.hasActiveCommand());
+    EXPECT_FALSE(view.isTextInputActive());
+    EXPECT_EQ(view.borrowedPreviewEntity, nullptr);
+    EXPECT_TRUE(view.toolOverlays.empty());
+    EXPECT_NEAR(mtext->getAngle(), kAngle, 1e-6);
+    EXPECT_EQ(mtext->getContent(), QStringLiteral("ROT"));
+
+    // 2. 再次进入编辑并外部中断选择 Yes：提交修改且角度仍保持 45°
+    cmd = startModify(DmVector(1000.0, -1000.0));
+    ASSERT_NE(cmd, nullptr);
+    ASSERT_NE(cmd->editor(), nullptr);
+    cmd->editor()->insertTextAtCursor(QStringLiteral("!"));
+    dialogs.result = QMessageBox::Yes;
+    dialogs.shown.clear();
+    endCommand();
+    for (int i = 0; i < 5 && bus.hasActiveCommand(); ++i)
+    {
+        QCoreApplication::processEvents();
+    }
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCoreApplication::processEvents();
+    EXPECT_EQ(dialogs.shown.size(), 1u);
+    EXPECT_FALSE(bus.hasActiveCommand());
+    EXPECT_FALSE(view.isTextInputActive());
+    EXPECT_EQ(view.borrowedPreviewEntity, nullptr);
+    EXPECT_TRUE(view.toolOverlays.empty());
+    EXPECT_NEAR(mtext->getAngle(), kAngle, 1e-6);
+    EXPECT_TRUE(mtext->getContent().contains(QStringLiteral("ROT!")));
 }
