@@ -235,8 +235,8 @@ void MTextEditWidget::increaseHeightIfNotEnough()
 	if (defineHeight < minHeight)	//如果定义高度为比较小，计算真实高度来代替
 	{
 		defineHeight = minHeight;
-        double guiHeight = m_pDocumentView->toGuiDY(defineHeight);
-        auto resizeCmd = new MTextEdit_ResizeCmd(this, width(), (int)guiHeight);
+        const DmVector newRightBottom(m_rightBottom.x, m_leftTop.y - defineHeight);
+        auto resizeCmd = new MTextEdit_ResizeCmd(this, newRightBottom);
         m_cmdManager.addAndExecuteCmd(resizeCmd);
 
         double originHeight = m_pMText->getHeight();
@@ -308,6 +308,39 @@ DmChar* MTextEditWidget::createChar(QString& charStr, const DmChar* preChar, con
         DmChar* c = DmMText::createChar(charStr, style, color, height, widthFactor, slashAngle, fontName, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
         return c;
     }
+}
+
+void MTextEditWidget::getSelectionBounds(DmChar*& beginPre, DmChar*& beginPost,
+                                         DmChar*& endPre, DmChar*& endPost) const
+{
+    beginPre = m_selectBeginPreChar;
+    beginPost = m_selectBeginPostChar;
+    endPre = m_selectEndPreChar;
+    endPost = m_selectEndPostChar;
+}
+
+void MTextEditWidget::setSelectionBounds(DmChar* beginPre, DmChar* beginPost,
+                                         DmChar* endPre, DmChar* endPost)
+{
+    m_selectBeginPreChar = beginPre;
+    m_selectBeginPostChar = beginPost;
+    m_selectEndPreChar = endPre;
+    m_selectEndPostChar = endPost;
+}
+
+DmVector MTextEditWidget::getRightBottom() const
+{
+    return m_rightBottom;
+}
+
+void MTextEditWidget::setRightBottom(const DmVector& rightBottom)
+{
+    m_rightBottom = rightBottom;
+}
+
+void MTextEditWidget::onBoundsChanged()
+{
+    updateGeometry();
 }
 
 void MTextEditWidget::setSelectBeginEndToNull(bool needUndo)

@@ -24,6 +24,7 @@
 #include "GuiPreviewWidget.h"
 #include "GuiDocumentView.h"
 #include "DmMText.h"
+#include "IMTextEditHost.h"
 #include "MTextEditCmdManager.h"
 
 class DrawMTextCommand;
@@ -31,7 +32,7 @@ class MTextEditContext;
 class QTimer;
 class DmChar;
 
-class MTextEditWidget : public GuiPreviewWidget
+class MTextEditWidget : public GuiPreviewWidget, public IMTextEditHost
 {
     Q_OBJECT
 public:
@@ -66,7 +67,17 @@ public:
     /// @brief 通过上下文创建字符
     DmChar* createChar(QString& charStr);
     /// @brief 通过前后字符的格式创建字符
-    DmChar* createChar(QString& charStr, const DmChar* preChar, const DmChar* postChar);
+    DmChar* createChar(QString& charStr, const DmChar* preChar, const DmChar* postChar) override;
+    /// @brief 读取当前选区的 4 个字符缝隙端点
+    void getSelectionBounds(DmChar*& beginPre, DmChar*& beginPost, DmChar*& endPre, DmChar*& endPost) const override;
+    /// @brief 写入当前选区的 4 个字符缝隙端点
+    void setSelectionBounds(DmChar* beginPre, DmChar* beginPost, DmChar* endPre, DmChar* endPost) override;
+    /// @brief 获取编辑框右下角世界坐标
+    DmVector getRightBottom() const override;
+    /// @brief 设置编辑框右下角世界坐标
+    void setRightBottom(const DmVector& rightBottom) override;
+    /// @brief 边界变化后刷新控件几何与相机
+    void onBoundsChanged() override;
     /// @brief 将选择的起点终点设置为null（采用命令，支持undo）
     void setSelectBeginEndToNull(bool needUndo);
     void insertTextAtCursor(const QString& str);
@@ -165,9 +176,6 @@ private slots:
     void slotRedo();
     /// @brief 发生命令commit或undo，redo时响应
     void slotCmdChanged();
-
-    friend class MTextEdit_SetSelectBeginEndToNull_Cmd;
-    friend class MTextEdit_ResizeCmd;
 
 private:
     GuiDocumentView*                    m_pDocumentView = nullptr;

@@ -14,7 +14,9 @@
 
 #include <QCoreApplication>
 #include <QEvent>
+#include <QInputMethodEvent>
 #include <QKeyEvent>
+#include <QMessageBox>
 #include <QMouseEvent>
 
 #include "DmChar.h"
@@ -32,6 +34,7 @@
 #include "MTextData.h"
 #include "MTextEditCmd.h"
 #include "MTextEditContext.h"
+#include "MTextEditor.h"
 #include "MTextEditWidget.h"
 #include "TextExtension.h"
 #include "UIRibbonRegistry.h"
@@ -1001,4 +1004,369 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         mdoc.redo();
         EXPECT_EQ(plainTextOf(mtSel), QStringLiteral("AD"));
     }
+}
+
+TEST_F(TextFixture, MTextEditor_无控件插入删除换行与UndoRedo及预览计数)
+{
+    DmTextStyle* style = doc.getTextStyleTable()->getActive();
+    ASSERT_NE(style, nullptr);
+
+    auto plainTextOf = [](const DmMText* mt)
+    {
+        QString out;
+        for (const DmMTextParagraph* para : *mt)
+        {
+            for (const DmMTextLine* line : *para)
+            {
+                for (const DmChar* ch : *line)
+                {
+                    out.append(ch->isNewLine() ? QStringLiteral("\n") : ch->getName());
+                }
+            }
+        }
+        return out;
+    };
+
+    auto countItems = [&](GuiOverlayLayer layer, GuiOverlayKind kind, const QColor& color)
+    {
+        int count = 0;
+        for (const GuiOverlayItem& item : view.toolOverlays)
+        {
+            if (item.layer == layer && item.kind == kind && item.color == color)
+            {
+                ++count;
+            }
+        }
+        return count;
+    };
+
+    MTextData data(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+                   LINE_HEIGHT_PER_CHAR_HEIGHT * 2.5, 100.0, QString(), style, 0.0);
+    auto mtext = std::make_unique<DmMText>(nullptr, data);
+    mtext->setDocument(&doc);
+    MTextEditContext context;
+    context.init(&doc);
+    MTextEditor editor(mtext.get(), &view, &context);
+
+    editor.setCornersForNew(DmVector(0.0, 0.0), DmVector(100.0, -40.0));
+    EXPECT_EQ(countItems(GuiOverlayLayer::Underlay, GuiOverlayKind::FillRect, QColor(100, 100, 100, 80)), 1);
+    EXPECT_EQ(countItems(GuiOverlayLayer::Overlay, GuiOverlayKind::Line, QColor(210, 210, 210, 200)), 4);
+    EXPECT_EQ(countItems(GuiOverlayLayer::Overlay, GuiOverlayKind::Line, QColor(255, 255, 255, 255)), 1);
+    EXPECT_TRUE(editor.isCursorVisible());
+
+    // 光标闪烁只更新叠层，不触发预览模型重建
+    const int previewBeforeBlink = view.specifyPreviewModifiedCount;
+    const int overlayBeforeBlink = view.setToolOverlaysCount;
+    editor.toggleCursorBlink();
+    EXPECT_FALSE(editor.isCursorVisible());
+    EXPECT_EQ(countItems(GuiOverlayLayer::Overlay, GuiOverlayKind::Line, QColor(255, 255, 255, 255)), 0);
+    EXPECT_EQ(view.setToolOverlaysCount, overlayBeforeBlink + 1);
+    EXPECT_EQ(view.specifyPreviewModifiedCount, previewBeforeBlink);
+    editor.toggleCursorBlink();
+    EXPECT_TRUE(editor.isCursorVisible());
+    EXPECT_EQ(countItems(GuiOverlayLayer::Overlay, GuiOverlayKind::Line, QColor(255, 255, 255, 255)), 1);
+    EXPECT_EQ(view.setToolOverlaysCount, overlayBeforeBlink + 2);
+    EXPECT_EQ(view.specifyPreviewModifiedCount, previewBeforeBlink);
+
+    auto sendKey = [&](int key, Qt::KeyboardModifiers mods = Qt::NoModifier, const QString& text = QString())
+    {
+        QKeyEvent e(QEvent::KeyPress, key, mods, text);
+        EXPECT_TRUE(editor.handleKeyPress(&e));
+        EXPECT_TRUE(e.isAccepted());
+    };
+
+    // 插入文本触发预览刷新；方向键移动零预览重建
+    sendKey(Qt::Key_A, Qt::NoModifier, QStringLiteral("A"));
+    sendKey(Qt::Key_B, Qt::NoModifier, QStringLiteral("B"));
+    sendKey(Qt::Key_C, Qt::NoModifier, QStringLiteral("C"));
+    sendKey(Qt::Key_D, Qt::NoModifier, QStringLiteral("D"));
+    EXPECT_EQ(plainTextOf(mtext.get()), QStringLiteral("ABCD"));
+    EXPECT_GT(view.specifyPreviewModifiedCount, previewBeforeBlink);
+
+    const int previewBeforeMove = view.specifyPreviewModifiedCount;
+    sendKey(Qt::Key_Left);
+    sendKey(Qt::Key_Left);
+    EXPECT_EQ(view.specifyPreviewModifiedCount, previewBeforeMove);
+
+    // 拆段、合并与 Delete 往返
+    sendKey(Qt::Key_Return);
+    EXPECT_EQ(plainTextOf(mtext.get()), QStringLiteral("AB\nCD"));
+    sendKey(Qt::Key_Backspace);
+    EXPECT_EQ(plainTextOf(mtext.get()), QStringLiteral("ABCD"));
+    sendKey(Qt::Key_Delete);
+    EXPECT_EQ(plainTextOf(mtext.get()), QStringLiteral("ABD"));
+
+    // 连续 Undo / Redo 同步恢复内容
+    sendKey(Qt::Key_Z, Qt::ControlModifier);
+    EXPECT_EQ(plainTextOf(mtext.get()), QStringLiteral("ABCD"));
+    sendKey(Qt::Key_Z, Qt::ControlModifier);
+    EXPECT_EQ(plainTextOf(mtext.get()), QStringLiteral("AB\nCD"));
+    sendKey(Qt::Key_Y, Qt::ControlModifier);
+    EXPECT_EQ(plainTextOf(mtext.get()), QStringLiteral("ABCD"));
+    sendKey(Qt::Key_Y, Qt::ControlModifier);
+    EXPECT_EQ(plainTextOf(mtext.get()), QStringLiteral("ABD"));
+
+    const int clearBeforeDetach = view.clearToolOverlaysCount;
+    editor.detach();
+    EXPECT_TRUE(view.toolOverlays.empty());
+    EXPECT_EQ(view.clearToolOverlaysCount, clearBeforeDetach + 1);
+}
+
+TEST_F(TextFixture, MTextEditor_跨段选区叠层零宽清除与格式修改不触发拖选预览重建)
+{
+    DmTextStyle* style = doc.getTextStyleTable()->getActive();
+    ASSERT_NE(style, nullptr);
+
+    MTextData data(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+                   LINE_HEIGHT_PER_CHAR_HEIGHT * 2.5, 100.0, QStringLiteral("AB\\PCD"), style, 0.0);
+    auto mtext = std::make_unique<DmMText>(nullptr, data);
+    mtext->setDocument(&doc);
+    mtext->update();
+    ASSERT_EQ(mtext->size(), 2);
+
+    MTextEditContext context;
+    context.init(&doc);
+    MTextEditor editor(mtext.get(), &view, &context);
+    editor.setCornersForModify(DmVector(0.0, 0.0), DmVector(100.0, -40.0), DmVector(false));
+
+    auto charPoint = [](const DmMTextLine* line, const DmChar* ch, bool afterChar)
+    {
+        const double x = afterChar ? (ch->getPosition().x + ch->getWidth() + ch->getNominalHeight() * 0.2)
+                                   : (ch->getPosition().x - ch->getNominalHeight() * 0.1);
+        const double y = line->getLeftTop().y - line->getHeightWithSpace() * 0.5;
+        return DmVector(x, y);
+    };
+
+    auto countSelectionRects = [&]()
+    {
+        int count = 0;
+        for (const GuiOverlayItem& item : view.toolOverlays)
+        {
+            if (item.layer == GuiOverlayLayer::Overlay && item.kind == GuiOverlayKind::FillRect
+                && item.color == QColor(121, 144, 169, 100))
+            {
+                ++count;
+            }
+        }
+        return count;
+    };
+
+    auto countCursorLines = [&]()
+    {
+        int count = 0;
+        for (const GuiOverlayItem& item : view.toolOverlays)
+        {
+            if (item.layer == GuiOverlayLayer::Overlay && item.kind == GuiOverlayKind::Line
+                && item.color == QColor(255, 255, 255, 255))
+            {
+                ++count;
+            }
+        }
+        return count;
+    };
+
+    DmMTextLine* line0 = mtext->paraAt(0)->lineAt(0);
+    DmMTextLine* line1 = mtext->paraAt(1)->lineAt(0);
+    ASSERT_NE(line0, nullptr);
+    ASSERT_NE(line1, nullptr);
+    const DmVector pBeforeB = charPoint(line0, line0->charAt(1), false);
+    const DmVector pAfterC = charPoint(line1, line1->charAt(0), true);
+
+    // 1. 跨段拖选 "B\nC"：零预览重建，2 个半透明遮罩矩形，隐藏闪烁光标
+    const int previewBeforeSelect = view.specifyPreviewModifiedCount;
+    ASSERT_TRUE(editor.handleMousePress(pBeforeB, Qt::LeftButton));
+    ASSERT_TRUE(editor.handleMouseMove(pAfterC));
+    EXPECT_TRUE(editor.hasSelectedChar());
+    EXPECT_EQ(editor.selectionRects().size(), 2u);
+    EXPECT_EQ(countSelectionRects(), 2);
+    EXPECT_EQ(countCursorLines(), 0);
+    EXPECT_EQ(view.specifyPreviewModifiedCount, previewBeforeSelect);
+
+    // 2. 拖动退回起点形成零宽选区：遮罩立即清零且递增叠层更新计数，仍零预览重建
+    const int overlayBeforeCollapse = view.setToolOverlaysCount;
+    ASSERT_TRUE(editor.handleMouseMove(pBeforeB));
+    EXPECT_FALSE(editor.hasSelectedChar());
+    EXPECT_EQ(countSelectionRects(), 0);
+    EXPECT_GT(view.setToolOverlaysCount, overlayBeforeCollapse);
+    EXPECT_EQ(view.specifyPreviewModifiedCount, previewBeforeSelect);
+    ASSERT_TRUE(editor.handleMouseRelease(pBeforeB, Qt::LeftButton));
+    EXPECT_EQ(view.specifyPreviewModifiedCount, previewBeforeSelect);
+
+    // 3. 重新选中 "B\nC" 并修改颜色与下划线：仅目标字符变化，且支持 Undo/Redo
+    ASSERT_TRUE(editor.handleMousePress(pBeforeB, Qt::LeftButton));
+    ASSERT_TRUE(editor.handleMouseMove(pAfterC));
+    ASSERT_TRUE(editor.handleMouseRelease(pAfterC, Qt::LeftButton));
+    ASSERT_TRUE(editor.hasSelectedChar());
+
+    const int previewBeforeFmt = view.specifyPreviewModifiedCount;
+    const DmColor red(255, 0, 0);
+    context.setCurColor(red);
+    context.emitUiColorChanged();
+    context.setHasUnderline(true);
+    context.emitUiUnderlineChanged();
+    EXPECT_GT(view.specifyPreviewModifiedCount, previewBeforeFmt);
+
+    DmChar* chA = mtext->paraAt(0)->lineAt(0)->charAt(0);
+    DmChar* chB = mtext->paraAt(0)->lineAt(0)->charAt(1);
+    DmChar* chC = mtext->paraAt(1)->lineAt(0)->charAt(0);
+    DmChar* chD = mtext->paraAt(1)->lineAt(0)->charAt(1);
+    EXPECT_NE(chA->getPen(false).getColor(), red);
+    EXPECT_EQ(chB->getPen(false).getColor(), red);
+    EXPECT_EQ(chC->getPen(false).getColor(), red);
+    EXPECT_NE(chD->getPen(false).getColor(), red);
+    EXPECT_FALSE(chA->hasUnderline());
+    EXPECT_TRUE(chB->hasUnderline());
+    EXPECT_TRUE(chC->hasUnderline());
+    EXPECT_FALSE(chD->hasUnderline());
+
+    context.emitUiUndo();
+    EXPECT_FALSE(chB->hasUnderline());
+    context.emitUiUndo();
+    EXPECT_NE(chB->getPen(false).getColor(), red);
+    context.emitUiRedo();
+    EXPECT_EQ(chB->getPen(false).getColor(), red);
+    context.emitUiRedo();
+    EXPECT_TRUE(chB->hasUnderline());
+
+    // 4. 格式刷态按 Esc 只退出格式刷，不弹保存框
+    int escCount = 0;
+    bool lastSave = false;
+    QObject::connect(&context, &MTextEditContext::escPressed, [&](bool save)
+    {
+        ++escCount;
+        lastSave = save;
+    });
+
+    context.setIsMatching(true);
+    context.emitUiMatching();
+    EXPECT_TRUE(editor.isMatching());
+    {
+        QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        EXPECT_TRUE(editor.handleKeyPress(&esc));
+    }
+    EXPECT_FALSE(editor.isMatching());
+    EXPECT_EQ(escCount, 0);
+    EXPECT_TRUE(dialogs.shown.empty());
+
+    // 5. 非格式刷态按 Esc：Cancel / Yes / No 三个分支
+    dialogs.result = QMessageBox::Cancel;
+    {
+        QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        EXPECT_TRUE(editor.handleKeyPress(&esc));
+    }
+    EXPECT_EQ(escCount, 0);
+
+    dialogs.result = QMessageBox::Yes;
+    {
+        QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        EXPECT_TRUE(editor.handleKeyPress(&esc));
+    }
+    EXPECT_EQ(escCount, 1);
+    EXPECT_TRUE(lastSave);
+
+    dialogs.result = QMessageBox::No;
+    {
+        QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        EXPECT_TRUE(editor.handleKeyPress(&esc));
+    }
+    EXPECT_EQ(escCount, 2);
+    EXPECT_FALSE(lastSave);
+}
+
+TEST_F(TextFixture, MTextEditor_边缘命中拖拽缩放与UndoRedo及IME输入与光标矩形)
+{
+    DmTextStyle* style = doc.getTextStyleTable()->getActive();
+    ASSERT_NE(style, nullptr);
+
+    view.factor = DmVector(0.5, 0.5);
+    MTextData data(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+                   LINE_HEIGHT_PER_CHAR_HEIGHT * 2.5, 40.0, QString(), style, 0.0);
+    auto mtext = std::make_unique<DmMText>(nullptr, data);
+    mtext->setDocument(&doc);
+    MTextEditContext context;
+    context.init(&doc);
+    MTextEditor editor(mtext.get(), &view, &context);
+    editor.setCornersForNew(DmVector(0.0, 0.0), DmVector(40.0, -20.0));
+
+    // 1. 边缘命中（10 逻辑像素 * 0.5 = 5 世界单位）与悬停光标
+    EXPECT_EQ(editor.hitTestPosition(DmVector(15.0, -10.0)), MTextEditor::Position::Inside);
+    EXPECT_TRUE(editor.handleMouseMove(DmVector(15.0, -10.0)));
+    EXPECT_EQ(view.lastQtCursor, Qt::IBeamCursor);
+
+    EXPECT_EQ(editor.hitTestPosition(DmVector(42.0, -10.0)), MTextEditor::Position::Right);
+    EXPECT_TRUE(editor.handleMouseMove(DmVector(42.0, -10.0)));
+    EXPECT_EQ(view.lastQtCursor, Qt::SizeHorCursor);
+
+    EXPECT_EQ(editor.hitTestPosition(DmVector(20.0, -22.0)), MTextEditor::Position::Bottom);
+    EXPECT_TRUE(editor.handleMouseMove(DmVector(20.0, -22.0)));
+    EXPECT_EQ(view.lastQtCursor, Qt::SizeVerCursor);
+
+    EXPECT_EQ(editor.hitTestPosition(DmVector(42.0, -22.0)), MTextEditor::Position::BottomRight);
+    EXPECT_TRUE(editor.handleMouseMove(DmVector(42.0, -22.0)));
+    EXPECT_EQ(view.lastQtCursor, Qt::SizeFDiagCursor);
+
+    EXPECT_EQ(editor.hitTestPosition(DmVector(80.0, -80.0)), MTextEditor::Position::Outside);
+    EXPECT_FALSE(editor.handleMouseMove(DmVector(80.0, -80.0)));
+    EXPECT_EQ(view.lastQtCursor, Qt::ArrowCursor);
+    EXPECT_FALSE(editor.handleMousePress(DmVector(80.0, -80.0), Qt::LeftButton));
+
+    // 2. 拖拽右下角缩放编辑框及 Undo/Redo
+    const int previewBeforeResize = view.specifyPreviewModifiedCount;
+    ASSERT_TRUE(editor.handleMousePress(DmVector(40.0, -20.0), Qt::LeftButton));
+    ASSERT_TRUE(editor.handleMouseMove(DmVector(60.0, -35.0)));
+    ASSERT_TRUE(editor.handleMouseRelease(DmVector(60.0, -35.0), Qt::LeftButton));
+    EXPECT_NEAR(editor.getRightBottom().x, 60.0, 1e-6);
+    EXPECT_NEAR(editor.getRightBottom().y, -35.0, 1e-6);
+    EXPECT_NEAR(mtext->getWidth(), 60.0, 1e-6);
+    EXPECT_NEAR(mtext->getHeight(), 35.0, 1e-6);
+    EXPECT_GT(view.specifyPreviewModifiedCount, previewBeforeResize);
+
+    context.emitUiUndo();
+    EXPECT_NEAR(editor.getRightBottom().x, 40.0, 1e-6);
+    EXPECT_NEAR(editor.getRightBottom().y, -20.0, 1e-6);
+    EXPECT_NEAR(mtext->getWidth(), 40.0, 1e-6);
+    EXPECT_NEAR(mtext->getHeight(), 20.0, 1e-6);
+
+    context.emitUiRedo();
+    EXPECT_NEAR(editor.getRightBottom().x, 60.0, 1e-6);
+    EXPECT_NEAR(editor.getRightBottom().y, -35.0, 1e-6);
+
+    // 3. 矮编辑框连续换行触发自动增高，Undo 恢复原高度
+    editor.detach();
+    auto shortText = std::make_unique<DmMText>(nullptr, data);
+    shortText->setDocument(&doc);
+    MTextEditContext shortCtx;
+    shortCtx.init(&doc);
+    MTextEditor shortEditor(shortText.get(), &view, &shortCtx);
+    shortEditor.setCornersForNew(DmVector(0.0, 0.0), DmVector(40.0, -3.0));
+    const double initialBottom = shortEditor.getRightBottom().y;
+    for (int i = 0; i < 4; ++i)
+    {
+        QKeyEvent ret(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+        ASSERT_TRUE(shortEditor.handleKeyPress(&ret));
+    }
+    EXPECT_LT(shortEditor.getRightBottom().y, initialBottom);
+    const double expandedBottom = shortEditor.getRightBottom().y;
+    shortCtx.emitUiUndo();
+    EXPECT_GT(shortEditor.getRightBottom().y, expandedBottom);
+
+    // 4. IME 提交与光标矩形查询
+    EXPECT_TRUE(shortEditor.handleInputMethodQuery(Qt::ImEnabled).toBool());
+    QInputMethodEvent imeEvent;
+    imeEvent.setCommitString(QStringLiteral("测试"));
+    EXPECT_TRUE(shortEditor.handleInputMethodEvent(&imeEvent));
+    EXPECT_TRUE(imeEvent.isAccepted());
+    shortText->updateContent();
+    EXPECT_TRUE(shortText->getContent().contains(QStringLiteral("测试")));
+
+    const QVariant cursorRectVar = shortEditor.handleInputMethodQuery(Qt::ImCursorRectangle);
+    ASSERT_TRUE(cursorRectVar.isValid());
+    const QRect cursorRect = cursorRectVar.toRect();
+    EXPECT_GE(cursorRect.height(), 1);
+    const DmVector guiPos = view.toGui(shortEditor.getCursorPos());
+    EXPECT_NEAR(cursorRect.x(), guiPos.x, 1.5);
+
+    shortCtx.emitUiUndo();
+    shortText->updateContent();
+    EXPECT_FALSE(shortText->getContent().contains(QStringLiteral("测试")));
 }

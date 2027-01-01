@@ -14,6 +14,8 @@
 #include <optional>
 #include <vector>
 
+#include <QCursor>
+
 #include "DmEntityContainer.h"
 #include "GuiGrid.h"
 #include "IDocumentView.h"
@@ -23,6 +25,8 @@ class FakeDocumentView : public IDocumentView
 public:
     // ---- 供测试断言的记录 ----
     std::vector<DM::CursorType> cursorHistory;
+    std::optional<Qt::CursorShape> lastQtCursor;
+    DmVector factor{1.0, 1.0};
     int redrawCount = 0;
     int zoomPanCount = 0;
     int lastPanDx = 0;
@@ -47,7 +51,7 @@ public:
     // ---- IDocumentView ----
     void redraw() override { ++redrawCount; }
     void setMouseCursor(DM::CursorType c) override { cursorHistory.push_back(c); }
-    void setCursor(const QCursor&) override {}
+    void setCursor(const QCursor& cursor) override { lastQtCursor = cursor.shape(); }
     QObject* asQObject() override { return nullptr; }
 
     void zoomIn(double, const DmVector&) override {}
@@ -155,7 +159,7 @@ public:
     void disableCoordinateInput() override {}
 
     DmDocument* getDocument() const override { return nullptr; }
-    DmVector getFactor() const override { return DmVector(1.0, 1.0); }
+    DmVector getFactor() const override { return factor; }
 
 private:
     DmVector m_relativeZero{false};

@@ -4,7 +4,7 @@
 
 > - **创建日期**：2027-01-01
 > - **基准提交**：`68b5c1d`（干净基线，可直接按阶段 1–5 实施）
-> - **状态**：阶段 1–2 已完成（阶段 3–5 待开始；设计决策 D1–D10 已定稿）
+> - **状态**：阶段 1–3 已完成（阶段 4–5 待开始；设计决策 D1–D10 已定稿）
 
 ### 给后续 AI 会话的阅读指引
 
@@ -332,7 +332,9 @@ const auto toLogicalPx = [&](const DmVector& p) -> QPointF
   - `python tools/check_layering.py`、`cmake --build --preset Release`、`ctest --test-dir build/Release -C Release --output-on-failure` 全部通过；
   - 现有命令的快捷键（`Ctrl+Z/C/X/V/S/O/N`）、回车确认、Delete 删除、字母弹命令行行为零回退。
 
-### [ ] 阶段 3：剥离无控件编辑器核心 `MTextEditor`（`extensions/text/editor/`）
+### [x] 阶段 3：剥离无控件编辑器核心 `MTextEditor`（`extensions/text/editor/`）
+
+- **完成记录**：已新建过渡薄接口 `IMTextEditHost.h`，将 `MTextEditCmd` 的 4 个宿主依赖子类改接 `IMTextEditHost*`（`MTextEdit_ResizeCmd` 改为纯世界坐标构造）并由旧 `MTextEditWidget` 实现兼容；已新建脱离 `QWidget` 的 `MTextEditor.{h,cpp}`（叠层底板/边框/选区遮罩/光标全部走 `IDocumentView::setToolOverlays()`，零 `processEvents()`，光标闪烁与拖选零 `specifyPreviewModified()`，复用 `DrawMTextCommand` 已有保存提示文案，支持 10px 边缘容差命中/拖拽缩放 Undo/Redo 及 IME `commitString`/`ImCursorRectangle`）；已在 `FakeDocumentView` 补齐光标与缩放系数观测并在 `tests/interaction/test_text_extension.cpp` 新增 3 组无控件 `MTextEditor` 单测；分层检查、Release 构建、全部 8 项 CTest 与安装均通过。
 
 - **目标**：抽离脱离 `QWidget` 的核心编辑器 `MTextEditor`，并通过过渡薄接口 `IMTextEditHost` 解耦 `MTextEditCmd` 的 4 个子类，保证旧 `MTextEditWidget` 在本阶段仍完整可编译可运行。
 - **涉及文件**：

@@ -18,11 +18,9 @@
 /// @file MTextEditCmd.h
 /// @brief 多行文字编辑器命令，包含字符/段落添加、删除、格式修改等Undo/Redo命令
 ///
-/// 多数 Cmd 子类只读写 DmMText 数据；MTextEdit_SetSelectBeginEndToNull_Cmd 与
-/// MTextEdit_ResizeCmd 直接读写 MTextEditWidget 的公开成员（选区字符指针、缩放边界），
-/// 是编辑框自身交互状态的一部分。唯一调用方是 MTextEditWidget，业务工具化第三步第⑦批
-/// 随编辑框从 kernel/actions/ 搬进文字扩展（原先阶段 3 从 kernel/history/ 移到
-/// kernel/actions/）。
+/// 多数 Cmd 子类只读写 DmMText 数据；MTextEdit_SetSelectBeginEndToNull_Cmd、
+/// MTextEdit_InsertLineFeedCmd、MTextEdit_ContentPasteCmd 与 MTextEdit_ResizeCmd
+/// 经过渡薄接口 IMTextEditHost 与编辑宿主交互（阶段 5 移除接口后直接改接 MTextEditor*）。
 
 #ifndef MTEXTEDITCMD_H
 #define MTEXTEDITCMD_H
@@ -37,7 +35,7 @@ class DmMText;
 class DmMTextParagraph;
 class DmChar;
 class DmEntityContainer;
-class MTextEditWidget;
+class IMTextEditHost;
 class MTextContentCmd;
 class DmTextStyle;
 
@@ -299,8 +297,8 @@ class MTextEdit_SetSelectBeginEndToNull_Cmd : public ICmd
 public:
     /// @brief 构造清空选中区域命令
     /// @param mtext 多行文字对象
-    /// @param editWidget 编辑控件
-    MTextEdit_SetSelectBeginEndToNull_Cmd(DmMText* mtext, MTextEditWidget* editWidget);
+    /// @param host 编辑宿主
+    MTextEdit_SetSelectBeginEndToNull_Cmd(DmMText* mtext, IMTextEditHost* host);
 
     void execute() override;
     void undo() override;
@@ -309,7 +307,7 @@ public:
 
 protected:
     DmMText* m_pMText;                              ///< 多行文字对象
-    MTextEditWidget* m_editWidget;                  ///< 编辑控件
+    IMTextEditHost* m_host;                         ///< 编辑宿主
     DmChar* m_originSelectBeginPreChar;             ///< 原来选择起始前置字符
     DmChar* m_originSelectBeginPostChar;            ///< 原来选择起始后置字符
     DmChar* m_originSelectEndPreChar;               ///< 原来选择结束前置字符
@@ -352,12 +350,12 @@ public:
     /// @param mtext 多行文字对象
     /// @param preChar 插入位置前置字符
     /// @param postChar 插入位置后置字符
-    /// @param editWidget 编辑控件
-    MTextEdit_InsertLineFeedCmd(DmMText* mtext, DmChar* preChar, DmChar* postChar, MTextEditWidget* editWidget)
+    /// @param host 编辑宿主
+    MTextEdit_InsertLineFeedCmd(DmMText* mtext, DmChar* preChar, DmChar* postChar, IMTextEditHost* host)
         : m_pMText(mtext)
         , m_preChar(preChar)
         , m_postChar(postChar)
-        , m_editWidget(editWidget)
+        , m_host(host)
         , m_afterPara(nullptr)
     {
     }
@@ -377,7 +375,7 @@ protected:
     DmChar* m_postChar;                     ///< 插入的位置后置字符
     DmMTextParagraph* m_afterPara;          ///< 插入换行后后面那个段落（供外部使用）
     std::vector<ICmd*> m_cmds;              ///< 子命令
-    MTextEditWidget* m_editWidget;          ///< 编辑控件
+    IMTextEditHost* m_host;                 ///< 编辑宿主
 };
 
 /// @brief 粘贴内容
@@ -389,13 +387,13 @@ public:
     /// @param preChar 粘贴位置前置字符
     /// @param postChar 粘贴位置后置字符
     /// @param pasteContent 粘贴内容字符串
-    /// @param editWidget 编辑控件
-    MTextEdit_ContentPasteCmd(DmMText* mtext, DmChar* preChar, DmChar* postChar, const QString& pasteContent, MTextEditWidget* editWidget)
+    /// @param host 编辑宿主
+    MTextEdit_ContentPasteCmd(DmMText* mtext, DmChar* preChar, DmChar* postChar, const QString& pasteContent, IMTextEditHost* host)
         : m_pMText(mtext)
         , m_originPreChar(preChar)
         , m_originPostChar(postChar)
         , m_strPasteContent(pasteContent)
-        , m_editWidget(editWidget)
+        , m_host(host)
         , m_newPreChar(nullptr)
         , m_newPostChar(nullptr)
     {
@@ -461,7 +459,7 @@ protected:
     DmMText* m_pMText;                      ///< 多行文字对象
     std::vector<ICmd*> m_cmds;              ///< 子命令
     QString m_strPasteContent;              ///< 粘贴内容字符串
-    MTextEditWidget* m_editWidget;          ///< 编辑控件
+    IMTextEditHost* m_host;                 ///< 编辑宿主
     DmChar* m_originPreChar;                ///< 原始前置字符
     DmChar* m_originPostChar;               ///< 原始后置字符
     DmChar* m_newPreChar;                   ///< 粘贴后的新前置字符
@@ -472,11 +470,16 @@ protected:
 class MTextEdit_ResizeCmd : public ICmd
 {
 public:
-    /// @brief 构造调整大小命令
-    /// @param editWidget 编辑控件
-    /// @param newWidth 新宽度
-    /// @param newHeight 新高度
-    MTextEdit_ResizeCmd(MTextEditWidget* editWidget, int newWidth, int newHeight);
+    /// @brief 构造调整大小命令（自动从宿主读取原始右下角世界坐标）
+    /// @param host 编辑宿主
+    /// @param newRightBottom 新编辑框右下角世界坐标
+    MTextEdit_ResizeCmd(IMTextEditHost* host, const DmVector& newRightBottom);
+
+    /// @brief 构造调整大小命令（显式指定起止右下角世界坐标）
+    /// @param host 编辑宿主
+    /// @param originRightBottom 原始编辑框右下角世界坐标
+    /// @param newRightBottom 新编辑框右下角世界坐标
+    MTextEdit_ResizeCmd(IMTextEditHost* host, const DmVector& originRightBottom, const DmVector& newRightBottom);
 
     void execute() override;
     void undo() override;
@@ -484,7 +487,7 @@ public:
     void clear() override;
 
 protected:
-    MTextEditWidget* m_editWidget;          ///< 编辑控件
+    IMTextEditHost* m_host;                 ///< 编辑宿主
     DmVector m_originRightBottom;           ///< 原始的编辑框右下角世界坐标（不保存UI的宽高）
     DmVector m_newRightBottom;              ///< 新编辑框右下角世界坐标
 };
