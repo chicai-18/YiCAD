@@ -76,6 +76,11 @@ SelectionSet* MDIWindow::getSelection() const
     return &appDocument->selection();
 }
 
+AppDocument* MDIWindow::getAppDocument() const
+{
+    return appDocument.get();
+}
+
 /// @brief 关闭事件处理（由Qt在用户关闭此MDI窗口时调用）
 /// @param [in] ce 关闭事件
 void MDIWindow::closeEvent(QCloseEvent* ce)
@@ -124,6 +129,11 @@ bool MDIWindow::slotFileSave(bool& cancelled, bool isAutoSave)
     if (isAutoSave)
     {
         ret = appDocument->fileService().save(true);
+        if (!ret && appDocument->fileService().wasLastSaveCancelled())
+        {
+            cancelled = true;
+            ret = true;
+        }
     }
     else
     {
@@ -142,6 +152,11 @@ bool MDIWindow::slotFileSave(bool& cancelled, bool isAutoSave)
             QApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
             ret = appDocument->fileService().save();
             QApplication::restoreOverrideCursor();
+            if (!ret && appDocument->fileService().wasLastSaveCancelled())
+            {
+                cancelled = true;
+                ret = true;
+            }
         }
     }
 
@@ -164,6 +179,11 @@ bool MDIWindow::slotFileSaveAs(bool& cancelled)
         QApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
         ret = appDocument->fileService().saveAs(fn, formatType, true);
         QApplication::restoreOverrideCursor();
+        if (!ret && appDocument->fileService().wasLastSaveCancelled())
+        {
+            cancelled = true;
+            ret = true;
+        }
     }
     else
     {

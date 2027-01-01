@@ -74,6 +74,10 @@ public:
     /// @return 选择集指针，不为空
     SelectionSet* getSelection() const;
 
+    /// @brief 获取本窗口持有的打开图纸对象
+    /// @return 打开图纸对象指针
+    AppDocument* getAppDocument() const;
+
 signals:
     void signalClosing(MDIWindow*);
 

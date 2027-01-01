@@ -61,6 +61,7 @@ class ApplicationPluginHostContext;
 class ApplicationWindowDocumentManager;
 class ApplicationWindowExtensionHost;
 class CoreCommandsScope;
+class DocumentLifecycleCoordinator;
 class DraftingSettings;
 class ExtensionManager;
 class UIRibbonManager;
@@ -350,8 +351,10 @@ private:
     // 第一张图纸的文档文件服务与画笔栏在创建选项卡时就要用它。扩展宿主引用它，声明在其前。
     std::unique_ptr<ApplicationWindowDocumentManager> m_documentManager;
 
-    // 应用级领域事件总线：先于选项卡与扩展宿主创建，晚于 ExtensionManager::Shutdown() 销毁。
+    // 应用级领域事件总线与文档生命周期协调器：
+    // 总线先于协调器、选项卡与扩展宿主创建，晚于 ExtensionManager::Shutdown() 销毁。
     std::unique_ptr<AppEventBus>                      m_eventBus;
+    std::unique_ptr<DocumentLifecycleCoordinator>     m_documentLifecycle;
 
     // 捕捉与正交/方向约束的单一真值，及 14 条宿主内置命令的 RAII 注册守卫：
     // CoreCommandsScope 引用 m_draftingSettings 与 m_documentManager，必须先于它们析构。
@@ -370,8 +373,11 @@ private:
     std::unique_ptr<ApplicationWindowExtensionHost>   m_extensionHost;
     std::unique_ptr<UIRibbonManager>                  m_ribbonManager;
 
-    EventSubscriptionId                             m_selectionChangedSub = kInvalidEventSubscriptionId;
-    EventSubscriptionId                             m_activeDocumentChangedSub = kInvalidEventSubscriptionId;
+    ScopedEventSubscription                         m_selectionChangedSub;
+    ScopedEventSubscription                         m_activeDocumentChangedSub;
+    ScopedEventSubscription                         m_documentChangedSub;
+    ScopedEventSubscription                         m_documentHistoryChangedSub;
+    ScopedEventSubscription                         m_documentClosingSub;
 
     /// @brief 新插件运行时；声明顺序保证插件格式与命令最先注销、Manager 随后析构，宿主上下文
     /// 最后析构（析构函数里另按同样的顺序显式释放）。

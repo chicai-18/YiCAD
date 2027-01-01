@@ -89,14 +89,27 @@ DocumentFileService* DocumentFileService::find(const DmDocument* document)
     return nullptr;
 }
 
+void DocumentFileService::setSaveHooks(SaveHooks hooks)
+{
+    m_saveHooks = std::move(hooks);
+}
+
+void DocumentFileService::clearSaveHooks()
+{
+    m_saveHooks = {};
+}
+
 void DocumentFileService::autoSave()
 {
-    save(true);
-    m_bHasAutoSaved = true;
+    if (save(true))
+    {
+        m_bHasAutoSaved = true;
+    }
 }
 
 bool DocumentFileService::save(bool isAutoSave, bool force)
 {
+    m_lastSaveCancelled = false;
     const QString filename = m_document.getFilename();
 
     // 判断后缀名和保存格式是否一致
@@ -158,6 +171,16 @@ bool DocumentFileService::save(bool isAutoSave, bool force)
     //保存文件
     if (!actualName.isEmpty())
     {
+        // 先拷贝回调再执行，防止回调内注销钩子导致自毁悬空
+        if (auto beforeSave = m_saveHooks.beforeSave)
+        {
+            if (!beforeSave(actualName, isAutoSave))
+            {
+                m_lastSaveCancelled = true;
+                return false;
+            }
+        }
+
         // 自动保存只保存ocd格式
         if (isAutoSave)
         {
@@ -251,11 +274,19 @@ bool DocumentFileService::save(bool isAutoSave, bool force)
         // Tell that drawing file is no more modified.
         m_document.markSaved();
     }
+    if (ret)
+    {
+        if (auto afterSave = m_saveHooks.afterSave)
+        {
+            afterSave(actualName, isAutoSave);
+        }
+    }
     return ret;
 }
 
 bool DocumentFileService::saveAs(const QString& filename, const QString& formatType, bool force)
 {
+    m_lastSaveCancelled = false;
     bool ret = false;
 
     // Check/memorize if file name we want to use as new file

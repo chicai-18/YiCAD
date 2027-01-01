@@ -83,6 +83,8 @@
 
 #include "CommandRegistry.h"
 #include "CoreCommands.h"
+#include "DmChangeSet.h"
+#include "DocumentLifecycleCoordinator.h"
 #include "DraftingSettings.h"
 #include "ExtensionManager.h"
 #include "IDocumentManager.h"
@@ -144,19 +146,15 @@ public:
     {
         const auto* tabs = m_window.getTabDrawWidget();
         return document != nullptr && tabs != nullptr &&
-               tabs->getTabDrawDataOfDocument(document) != nullptr;
+               tabs->findWindowOfDocument(document) != nullptr;
     }
 
     GuiDocumentView* documentView(
         const DmDocument* document) const noexcept override
     {
         auto* tabs = m_window.getTabDrawWidget();
-        auto* tab = tabs == nullptr
-            ? nullptr
-            : tabs->getTabDrawDataOfDocument(document);
-        return tab == nullptr || tab->mdiWindow == nullptr
-            ? nullptr
-            : tab->mdiWindow->getDocumentView();
+        auto* mdi = tabs == nullptr ? nullptr : tabs->findWindowOfDocument(document);
+        return mdi == nullptr ? nullptr : mdi->getDocumentView();
     }
 
 private:
@@ -405,6 +403,7 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 	// 打开的图纸：选项卡的图纸窗口、画笔栏与此后构造的线型框都经它取当前文档
 	m_documentManager = std::make_unique<ApplicationWindowDocumentManager>(*this);
 	m_eventBus = std::make_unique<AppEventBus>();
+	m_documentLifecycle = std::make_unique<DocumentLifecycleCoordinator>(*m_eventBus);
 	m_draftingSettings = std::make_unique<DraftingSettings>(true);
 	m_coreCommands = std::make_unique<CoreCommandsScope>(*m_draftingSettings, m_documentManager.get());
 	m_commandDispatcher = std::make_unique<CommandDispatcher>(m_documentManager.get());
@@ -432,8 +431,8 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 			}
 		});
 	UILineTypeBox::setDocumentManager(m_documentManager.get());
-	// 状态栏选中实体数与图层下拉框均由领域事件（AppEventBus）驱动
-	m_selectionChangedSub = m_eventBus->subscribeSelectionChanged(
+	// 状态栏选中实体数、图层下拉框、画笔栏、Undo/Redo、选项卡切换与插件导入回滚均由领域事件总线驱动
+	m_selectionChangedSub = m_eventBus->subscribe<SelectionChangedEvent>(
 		[this](const SelectionChangedEvent& event)
 		{
 			if (!event.document || event.document != getDocument())
@@ -446,12 +445,46 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 			}
 			updateLayerTable();
 		});
-	m_activeDocumentChangedSub = m_eventBus->subscribeActiveDocumentChanged(
-		[](const ActiveDocumentChangedEvent& event)
+	m_activeDocumentChangedSub = m_eventBus->subscribe<ActiveDocumentChangedEvent>(
+		[this](const ActiveDocumentChangedEvent& event)
 		{
 			if (HOSTUISERVICE)
 			{
 				HOSTUISERVICE->updateSelectionWidget(event.selection ? event.selection->count() : 0);
+			}
+			slotsTabChangeEvent();
+		});
+	m_documentChangedSub = m_eventBus->subscribe<DocumentChangedEvent>(
+		[this](const DocumentChangedEvent& event)
+		{
+			if (!event.document || !event.changes || event.document != getDocument())
+			{
+				return;
+			}
+			if (event.changes->layersChanged)
+			{
+				updateLayerTable();
+			}
+			if (event.changes->activePenChanged || event.changes->lineTypesChanged)
+			{
+				updateCurrentPenWidget();
+			}
+		});
+	m_documentHistoryChangedSub = m_eventBus->subscribe<DocumentHistoryChangedEvent>(
+		[this](const DocumentHistoryChangedEvent& event)
+		{
+			if (!event.document || event.document != getDocument())
+			{
+				return;
+			}
+			updateUndoRedo();
+		});
+	m_documentClosingSub = m_eventBus->subscribe<DocumentClosingEvent>(
+		[this](const DocumentClosingEvent& event)
+		{
+			if (m_pluginHostApi != nullptr && event.document != nullptr)
+			{
+				m_pluginHostApi->rollbackImportsForDocument(event.document);
 			}
 		});
 	PRINT_COST_START();
@@ -476,7 +509,7 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 	pDialogBackWidget->hide();
 
 	// 绘图区域选项卡
-	m_pTabDrawWidget = new UITabDrawWidget(this, *m_documentManager, *m_eventBus, *m_draftingSettings);
+	m_pTabDrawWidget = new UITabDrawWidget(this, *m_documentManager, *m_documentLifecycle, *m_draftingSettings);
 	m_pTabDrawWidget->createTabDrawWidget(m_pDrawingArea, m_commandDispatcher.get(), m_pBottomWidget);
 	// 获取当前绘图画布
 	m_pCurrentMdiWin = m_pTabDrawWidget->getCurrentMdiWindow();
@@ -497,9 +530,6 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 	m_pHostUiService->setCommandWidget(m_cmdWin);
 	m_cmdWin->getCommandWidget()->setFixedWidth(400);
 	m_cmdWin->getInfoWidget()->resize(400, 100);
-
-	// 选项卡切换事件
-	connect(m_pTabDrawWidget, SIGNAL(tabChangeSignals()), this, SLOT(slotsTabChangeEvent()));
 
 	// 基类
 	m_pRibbon = ribbonBar();
@@ -554,13 +584,6 @@ void ApplicationWindow::loadPlugins()
     m_pluginRegistry = std::make_unique<PluginRegistry>();
     m_pluginHostApi = std::make_unique<HostApi>(
         *m_pluginHostContext, *m_pluginRegistry);
-    connect(m_pTabDrawWidget, &UITabDrawWidget::documentAboutToClose,
-        this, [this](DmDocument* document) {
-            if (m_pluginHostApi != nullptr)
-            {
-                m_pluginHostApi->rollbackImportsForDocument(document);
-            }
-        });
     m_pluginManager = std::make_unique<PluginManager>(
         *m_pluginHostApi, *m_pluginRegistry);
     m_pluginManager->loadAll();
@@ -1003,6 +1026,10 @@ void ApplicationWindow::updateLayerTable()
     }
 
 	DmDocument* document = m_pCurrentMdiWin->getDocument();
+	if (!document)
+	{
+		return;
+	}
 	ComboBoxData* curData = nullptr;
 	DmLayer* activeLayer = document->getLayerTable()->getActive();
 	// 加载当前图纸图层
@@ -1078,7 +1105,7 @@ void ApplicationWindow::updateLayerTable()
 
 void ApplicationWindow::updateCurrentPenWidget()
 {
-	if (m_pCurrentMdiWin)
+	if (m_pCurrentMdiWin && m_pTabDrawWidget)
 	{
 		m_pTabDrawWidget->updateUICurrentActivePen();
 	}
@@ -1086,6 +1113,10 @@ void ApplicationWindow::updateCurrentPenWidget()
 
 void ApplicationWindow::slotsTabChangeEvent()
 {
+	if (!m_pTabDrawWidget)
+	{
+		return;
+	}
 	//当前没有打开文档，设置UI不可用。有打开文档时，设置UI可用
 	MDIWindow* oldMdiWin = m_pCurrentMdiWin;
 	m_pCurrentMdiWin = m_pTabDrawWidget->getCurrentMdiWindow();
@@ -1272,11 +1303,11 @@ ApplicationWindow::~ApplicationWindow()
     /// @brief 先关扩展（会触发 AIExtension::OnShutdown() 等），再关插件，
     /// 最后才删其它全局单例——与下面插件关闭的注释是同一个约束的延伸。
     ExtensionManager::instance().Shutdown();
-    if (m_eventBus)
-    {
-        m_eventBus->unsubscribe(m_selectionChangedSub);
-        m_eventBus->unsubscribe(m_activeDocumentChangedSub);
-    }
+    m_selectionChangedSub.reset();
+    m_activeDocumentChangedSub.reset();
+    m_documentChangedSub.reset();
+    m_documentHistoryChangedSub.reset();
+    m_documentClosingSub.reset();
     // 须在子控件和 Ribbon 管理器销毁前释放绑定器，避免析构期间触发刷新。
     m_commandBinder.reset();
 
@@ -1688,7 +1719,8 @@ void ApplicationWindow::enableButtons(const bool enable)
 	// （见 slotsTabChangeEvent），这里只处理画笔栏、命令框和状态栏。
 
 	//当前画笔
-	if (nullptr != m_pTabDrawWidget)
+	if (m_pTabDrawWidget && m_pTabDrawWidget->getCurrentActivePen() &&
+	    m_pTabDrawWidget->getCurrentActivePen()->parentWidget())
 	{
 		m_pTabDrawWidget->getCurrentActivePen()->parentWidget()->setEnabled(enable);
 	}

@@ -22,6 +22,7 @@ yicad_add_test(interaction
         test_document_listener.cpp
         test_change_set.cpp
         test_document_file_service.cpp
+        test_document_lifecycle_events.cpp
         test_app_document.cpp
         test_selection_set.cpp
         test_highlight_set.cpp

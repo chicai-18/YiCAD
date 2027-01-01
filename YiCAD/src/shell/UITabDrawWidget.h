@@ -24,11 +24,12 @@
 #include <QWidget>
 #include <QMdiArea>
 
+#include "AppEventBus.h"
 #include "Datamodel.h"
 #include "SAWindowButtonGroup.h"
 
-class AppEventBus;
 class CommandDispatcher;
+class DocumentLifecycleCoordinator;
 class DraftingSettings;
 class QToolButton;
 class QPushButton;
@@ -62,9 +63,10 @@ class UITabDrawWidget : public QWidget
 public:
 	/// @param parent 主窗口，选项卡底板与画笔栏挂在它上面
 	/// @param documents 宿主管理的打开图纸，交给图纸窗口与当前画笔栏；必须比本对象活得久
-	/// @param eventBus 应用级领域事件总线，用于发布文档切换、选区变化、历史变化与关闭事件；必须比本对象活得久
+	/// @param documentLifecycle 文档生命周期协调器，用于注册文档与发布生命周期事件；必须比本对象活得久
 	/// @param draftingSettings 全局捕捉与约束设置，用于新建视图同步默认捕捉模式；必须比本对象活得久
-	UITabDrawWidget(QWidget* parent, const IDocumentManager& documents, AppEventBus& eventBus,
+	UITabDrawWidget(QWidget* parent, const IDocumentManager& documents,
+	                DocumentLifecycleCoordinator& documentLifecycle,
 	                const DraftingSettings& draftingSettings);
 	~UITabDrawWidget();
 
@@ -83,6 +85,11 @@ public:
 
 	/// @brief 获得指定文档的选项卡信息
 	SingleTabDrawDataRibbon* getTabDrawDataOfDocument(const DmDocument* document) const;
+
+	/// @brief 查找指定文档对应的绘图窗口（含正在读盘中的隐藏窗口，供插件导入校验）
+	/// @param document 文档指针
+	/// @return 对应的 MDIWindow，未找到时返回 nullptr
+	MDIWindow* findWindowOfDocument(const DmDocument* document) const;
 
 	/// @brief 获取所有选项卡列表
 	std::vector<SingleTabDrawDataRibbon*>* getTabDrawList();
@@ -118,11 +125,6 @@ public:
 	/// @brief 选项卡切换刷新菜单和左右栏ui
 	void tabChangeEvent();
 
-signals:
-	void tabChangeSignals();
-	/// @brief 文档对象销毁前通知宿主清理非拥有句柄和活动事务。
-	void documentAboutToClose(DmDocument* document);
-
 public:
 	/// @brief 新建指定名字的图纸，名字为空则自动指定
 	void slotFileNew(const QString& fileName);
@@ -132,6 +134,10 @@ public:
 
 	/// @brief 选择并打开图纸
 	void slotFileOpen();
+
+	/// @brief 打开指定路径的图纸（读盘失败时不创建标签页、不发任何生命周期事件）
+	/// @param fileName 目标文件路径
+	void slotFileOpen(const QString& fileName);
 
 	/// @brief 导出图片
 	void slotFileExportImage();
@@ -155,9 +161,6 @@ public:
 	void closeTab(SingleTabDrawDataRibbon* childTab);
 
 private:
-	/// @brief 打开图纸
-	void slotFileOpen(const QString& fileName);
-
 	/// @brief 导出图纸
 	bool slotFileExport(const QString& name, const QString& format, QSize size, QSize borders, bool black, bool bw = true);
 
@@ -176,7 +179,15 @@ private:
 	/// @brief 选项卡清空事件
 	void tabClearEvent();
 
-	/// @brief 当前活动窗口发生变化时向事件总线发布 ActiveDocumentChangedEvent
+	/// @brief 将窗口持有的图纸注册到生命周期协调器
+	/// @param w 目标图纸窗口
+	void registerMdiDocument(MDIWindow* w);
+
+	/// @brief 响应文档保存成功事件，更新对应标签页名与窗口标题（忽略自动保存）
+	/// @param event 保存成功事件
+	void onDocumentSaved(const DocumentSavedEvent& event);
+
+	/// @brief 当前活动窗口发生变化时经协调器发布 ActiveDocumentChangedEvent
 	void publishActiveDocumentChanged();
 
 	/// @brief 根据当前选项卡栏宽度重排所有图纸选项卡
@@ -195,10 +206,11 @@ public:
 private:
 	QWidget*									m_pWidget = nullptr;
 	const IDocumentManager&						m_documents;						///< 宿主管理的打开图纸
-	AppEventBus&								m_eventBus;							///< 应用级领域事件总线
+	DocumentLifecycleCoordinator&				m_documentLifecycle;				///< 文档生命周期协调器
+	ScopedEventSubscription						m_documentSavedSub;					///< 保存成功事件订阅句柄
 	const DraftingSettings&						m_draftingSettings;					///< 全局捕捉与约束设置
 	MDIWindow*									m_currentMdiWindow = nullptr;		///< 当前绘图画布
-	MDIWindow*									m_lastActiveMdiWindow = nullptr;	///< 上次已发布的活动画布，避免重复发事件
+	MDIWindow*									m_openingMdiWindow = nullptr;		///< 正在读盘的隐藏绘图画布（读盘期间对插件导入可见）
 	std::vector<SingleTabDrawDataRibbon*>*		m_pTabDrawList = nullptr;			///< 选项卡和绘图区域集合
 	QWidget*									m_pBackTabDrawWidget = nullptr;		///< 选项卡底板
 	QWidget*									m_pPenWidget = nullptr;				///< 当前画笔栏底板

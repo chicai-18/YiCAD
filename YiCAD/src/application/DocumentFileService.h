@@ -35,6 +35,8 @@
 #ifndef DOCUMENT_FILE_SERVICE_H
 #define DOCUMENT_FILE_SERVICE_H
 
+#include <functional>
+
 #include <QDateTime>
 #include <QString>
 #include <QTimer>
@@ -63,6 +65,26 @@ public:
 
     /// @brief 所管理的文档
     DmDocument& document() const { return m_document; }
+
+    /// @brief 文档保存前/后的生命周期回调（由 DocumentLifecycleCoordinator 在注册时挂载、注销时清空）
+    struct SaveHooks
+    {
+        /// @brief 写盘前调用；返回 false 表示本次保存被否决
+        std::function<bool(const QString& targetPath, bool isAutoSave)> beforeSave;
+        /// @brief 写盘并更新文档已保存状态后调用
+        std::function<void(const QString& filePath, bool isAutoSave)> afterSave;
+    };
+
+    /// @brief 安装保存前后钩子
+    /// @param hooks 保存前/后回调函数集合
+    void setSaveHooks(SaveHooks hooks);
+
+    /// @brief 清空保存前后钩子
+    void clearSaveHooks();
+
+    /// @brief 上一次 save()/saveAs() 是否因 beforeSave 钩子否决而中止
+    /// @return 被否决返回 true
+    bool wasLastSaveCancelled() const noexcept { return m_lastSaveCancelled; }
 
     /// @brief 保存文件
     /// @param isAutoSave 是否为自动保存
@@ -110,6 +132,8 @@ private:
     bool                    m_bHasAutoSaved = false;   ///< 是否已自动保存
     QDateTime               m_modifiedTime;            ///< 上次保存或打开时文件在磁盘上的修改时间
     QString                 m_strCurrentFileName;      ///< 保存文件名副本，用于检测外部修改
+    SaveHooks               m_saveHooks;               ///< 可选保存前后生命周期钩子
+    bool                    m_lastSaveCancelled = false; ///< 上一次保存是否被 beforeSave 钩子否决
 };
 
 #endif

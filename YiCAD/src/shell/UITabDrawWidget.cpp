@@ -30,11 +30,9 @@
 #include <QMdiSubWindow>
 #include <QRegularExpression>
 
-#include "AppEventBus.h"
-#include "ApplicationWindow.h"
-#include "DmChangeSet.h"
+#include "AppDocument.h"
 #include "DmDocument.h"
-#include "DmDocumentListener.h"
+#include "DocumentLifecycleCoordinator.h"
 #include "DraftingSettings.h"
 #include "GuiDocumentView.h"
 #include "MDIWindow.h"
@@ -72,95 +70,6 @@ constexpr int kMinimumTabWidth = 78;
 constexpr int kTabCloseButtonSize = 20;
 constexpr int kTabCloseIconSize = 12;
 constexpr int kTabCloseButtonRightMargin = 4;
-
-/// @brief 将文档纯 C++ 通知桥接到应用事件总线与主窗口界面刷新槽
-class TabDocumentHistoryBridge final : public QObject, public DmDocumentListener
-{
-public:
-	TabDocumentHistoryBridge(QObject* parent, DmDocument* document, GuiDocumentView* view,
-	                         SelectionSet* selection, ICommandHost* host, AppEventBus* eventBus)
-		: QObject(parent)
-		, m_document(document)
-		, m_view(view)
-		, m_selection(selection)
-		, m_host(host)
-		, m_eventBus(eventBus)
-	{
-		if (m_document)
-		{
-			m_document->addListener(this);
-		}
-	}
-
-	~TabDocumentHistoryBridge() override
-	{
-		detach();
-	}
-
-	/// @brief 解除与文档和事件总线的关联（保证反向析构时安全）
-	void detach()
-	{
-		if (m_document)
-		{
-			m_document->removeListener(this);
-			m_document = nullptr;
-		}
-		m_view = nullptr;
-		m_selection = nullptr;
-		m_host = nullptr;
-		m_eventBus = nullptr;
-	}
-
-	void documentModified() override {}
-	void redrawRequested() override {}
-
-	void historyChanged() override
-	{
-		if (!m_document)
-		{
-			return;
-		}
-		if (m_eventBus)
-		{
-			m_eventBus->publish(DocumentHistoryChangedEvent{m_document, m_view, m_selection, m_host});
-		}
-		if (ApplicationWindow* appWindow = ApplicationWindow::getAppWindow())
-		{
-			if (appWindow->getMDIWindow() && appWindow->getMDIWindow()->getDocument() == m_document)
-			{
-				appWindow->updateUndoRedo();
-			}
-		}
-	}
-
-	void entitiesChanged(const DmChangeSet& changes) override
-	{
-		if (!m_document)
-		{
-			return;
-		}
-		ApplicationWindow* appWindow = ApplicationWindow::getAppWindow();
-		if (!appWindow || !appWindow->getMDIWindow() || appWindow->getMDIWindow()->getDocument() != m_document)
-		{
-			return;
-		}
-		if (changes.layersChanged)
-		{
-			appWindow->updateLayerTable();
-		}
-		if (changes.activePenChanged || changes.lineTypesChanged)
-		{
-			appWindow->updateCurrentPenWidget();
-		}
-	}
-
-private:
-	DmDocument* m_document = nullptr;
-	GuiDocumentView* m_view = nullptr;
-	SelectionSet* m_selection = nullptr;
-	ICommandHost* m_host = nullptr;
-	AppEventBus* m_eventBus = nullptr;
-};
 
 /// @brief 将图片文件扩展名转换为格式描述（保留 QObject::tr 上下文以复用既有译文）
 /// @param ext 图片扩展名（大小写不敏感）
@@ -264,14 +173,14 @@ QString extToFormat(const QString& ext)
 }
 }
 
-UITabDrawWidget::UITabDrawWidget(QWidget* parent, const IDocumentManager& documents, AppEventBus& eventBus,
+UITabDrawWidget::UITabDrawWidget(QWidget* parent, const IDocumentManager& documents,
+                                 DocumentLifecycleCoordinator& documentLifecycle,
                                  const DraftingSettings& draftingSettings)
 	: m_pWidget(parent)
 	, m_documents(documents)
-	, m_eventBus(eventBus)
+	, m_documentLifecycle(documentLifecycle)
 	, m_draftingSettings(draftingSettings)
 	, m_currentMdiWindow(nullptr)
-	, m_lastActiveMdiWindow(nullptr)
 	, m_pTabDrawList(new std::vector<SingleTabDrawDataRibbon*>())
 	, m_pBackTabDrawWidget(nullptr)
 	, m_pPenWidget(nullptr)
@@ -279,12 +188,22 @@ UITabDrawWidget::UITabDrawWidget(QWidget* parent, const IDocumentManager& docume
 	, m_commandDispatcher(nullptr)
 	, m_pBottomWidget(nullptr)
 {
+	m_documentSavedSub = m_documentLifecycle.eventBus().subscribe<DocumentSavedEvent>(
+		[this](const DocumentSavedEvent& event) { onDocumentSaved(event); });
 }
 
 UITabDrawWidget::~UITabDrawWidget()
 {
+	m_documentSavedSub.reset();
 	if (m_pTabDrawList)
 	{
+		for (SingleTabDrawDataRibbon* tab : *m_pTabDrawList)
+		{
+			if (tab && tab->mdiWindow)
+			{
+				m_documentLifecycle.unregisterDocument(tab->mdiWindow->getDocument());
+			}
+		}
 		m_pTabDrawList->clear();
 		delete m_pTabDrawList;
 		m_pTabDrawList = nullptr;
@@ -314,7 +233,6 @@ QWidget* UITabDrawWidget::createTabDrawWidget(QMdiArea* drawBackWidget, CommandD
 	singleTabDraw->mdiWindow = createMdiWindow();
 	singleTabDraw->isCurrent = true;
 	m_currentMdiWindow = singleTabDraw->mdiWindow;
-	m_lastActiveMdiWindow = m_currentMdiWindow;
 	newTabDraw(singleTabDraw);
 
 	// 新增按钮
@@ -344,6 +262,13 @@ QWidget* UITabDrawWidget::createTabDrawWidget(QMdiArea* drawBackWidget, CommandD
 	penLayout->addWidget(m_pCurrentActivePen, 0, Qt::AlignLeft | Qt::AlignVCenter);
 	penLayout->addStretch();
 	m_pCurrentActivePen->setPen(m_currentMdiWindow->getDocument());
+
+	registerMdiDocument(m_currentMdiWindow);
+	if (m_currentMdiWindow && m_currentMdiWindow->getDocument())
+	{
+		m_documentLifecycle.notifyDocumentCreated(*m_currentMdiWindow->getDocument());
+	}
+	publishActiveDocumentChanged();
 
 	return tabDrawWidget;
 }
@@ -410,12 +335,33 @@ SingleTabDrawDataRibbon* UITabDrawWidget::getCurrentTabDrawData()
 
 SingleTabDrawDataRibbon* UITabDrawWidget::getTabDrawDataOfDocument(const DmDocument* document) const
 {
+	if (!document || !m_pTabDrawList)
+	{
+		return nullptr;
+	}
 	for (auto& item : *m_pTabDrawList)
 	{
-		if (item->mdiWindow->getDocument() == document)
+		if (item && item->mdiWindow && item->mdiWindow->getDocument() == document)
 		{
 			return item;
 		}
+	}
+	return nullptr;
+}
+
+MDIWindow* UITabDrawWidget::findWindowOfDocument(const DmDocument* document) const
+{
+	if (!document)
+	{
+		return nullptr;
+	}
+	if (SingleTabDrawDataRibbon* tab = getTabDrawDataOfDocument(document))
+	{
+		return tab->mdiWindow;
+	}
+	if (m_openingMdiWindow && m_openingMdiWindow->getDocument() == document)
+	{
+		return m_openingMdiWindow;
 	}
 	return nullptr;
 }
@@ -559,21 +505,34 @@ void UITabDrawWidget::newTabDraw(SingleTabDrawDataRibbon* newTab)
 
 void UITabDrawWidget::renameTabDraw(SingleTabDrawDataRibbon* tab, const QString& fileName, const QString& fullFileName)
 {
+	if (!tab)
+	{
+		return;
+	}
 	QString copyFileName = fileName;
-	int index;
-	index = copyFileName.lastIndexOf(".");
-	copyFileName.truncate(index);
+	const int index = copyFileName.lastIndexOf('.');
+	if (index >= 0)
+	{
+		copyFileName.truncate(index);
+	}
 	tab->name = copyFileName;
 	tab->fullPath = fullFileName;
 
 	// 过长名字显示省略号
-	QFontMetrics elideFont(tab->textBtn->font());
-	tab->textBtn->setText(elideFont.elidedText(copyFileName, Qt::ElideMiddle, tab->textBtn->width()));
-	tab->textBtn->setToolTip(fullFileName);
+	if (tab->textBtn)
+	{
+		QFontMetrics elideFont(tab->textBtn->font());
+		tab->textBtn->setText(elideFont.elidedText(copyFileName, Qt::ElideMiddle, tab->textBtn->width()));
+		tab->textBtn->setToolTip(fullFileName);
+	}
 }
 
 void UITabDrawWidget::closeTab(SingleTabDrawDataRibbon* newTab)
 {
+	if (!newTab || !m_pTabDrawList)
+	{
+		return;
+	}
 	bool isCancel = slotFileClosing(newTab->mdiWindow);
 	if (isCancel)
 	{
@@ -585,7 +544,7 @@ void UITabDrawWidget::closeTab(SingleTabDrawDataRibbon* newTab)
 	for (int i = 0; i < m_pTabDrawList->size(); ++i)
 	{
 		SingleTabDrawDataRibbon* tabData = (*m_pTabDrawList)[i];
-		if (tabData->closeDraw == newTab->closeDraw)
+		if (tabData == newTab)
 		{
 			numb = i;
 		}
@@ -598,32 +557,49 @@ void UITabDrawWidget::closeTab(SingleTabDrawDataRibbon* newTab)
 		}
 	}
 
+	if (numb == -1)
+	{
+		return;
+	}
+
 	// 如果关闭的是当前选中的选项卡清空当前画布
-	if ((*m_pTabDrawList)[numb]->isCurrent)
+	const bool closedWasCurrent = (*m_pTabDrawList)[numb]->isCurrent;
+	if (closedWasCurrent)
 	{
 		m_currentMdiWindow = nullptr;
 	}
 
-	// 删除数组对应元素
-	if (numb != -1)
+	// 删除数组对应元素：销毁前发 DocumentClosing 并摘除桥接，销毁后发 DocumentClosed
+	DmDocument* closingDoc = newTab->mdiWindow ? newTab->mdiWindow->getDocument() : nullptr;
+	const void* closedDocKey = closingDoc;
+	if (closingDoc)
 	{
-		emit documentAboutToClose(newTab->mdiWindow->getDocument());
-		// 释放资源
-		delete newTab->mdiWindow;
-		delete newTab->textBtn;
-		delete newTab->closeDraw;
+		m_documentLifecycle.notifyDocumentClosing(*closingDoc);
+	}
+
+	// 释放资源
+	delete newTab->mdiWindow;
+	delete newTab->textBtn;
+	delete newTab->closeDraw;
+	if (newTab->theWidget)
+	{
 		newTab->theWidget->hide();
 		if (m_pTabDrawList->size() == 1)
 		{
 			delete newTab->theWidget;
 		}
-		delete newTab;
+	}
+	delete newTab;
 
-		(*m_pTabDrawList).erase((*m_pTabDrawList).begin() + numb);
+	(*m_pTabDrawList).erase((*m_pTabDrawList).begin() + numb);
+
+	if (closedDocKey)
+	{
+		m_documentLifecycle.notifyDocumentClosed(closedDocKey);
 	}
 
 	// 如果还有选项卡,选中状态移动到前一个选项卡
-	if (m_currentMdiWindow == nullptr && (*m_pTabDrawList).size() > 0 && numb != -1)
+	if (m_currentMdiWindow == nullptr && (*m_pTabDrawList).size() > 0)
 	{
 		if (numb == 0)
 		{
@@ -638,7 +614,7 @@ void UITabDrawWidget::closeTab(SingleTabDrawDataRibbon* newTab)
 		// 显示画布
 		preTabData->mdiWindow->show();
 		// 将这个画布设为当前
-		m_currentMdiWindow = (*m_pTabDrawList)[(size_t)numb - 1]->mdiWindow;
+		m_currentMdiWindow = preTabData->mdiWindow;
 		setChangeTabDrawArea();
 	}
 	else if (m_currentMdiWindow == nullptr && (*m_pTabDrawList).size() == 0)
@@ -646,43 +622,52 @@ void UITabDrawWidget::closeTab(SingleTabDrawDataRibbon* newTab)
 		// 底部状态栏置灰
 		tabClearEvent();
 	}
-	tabChangeEvent();
 }
 
 MDIWindow* UITabDrawWidget::createMdiWindow()
 {
 	MDIWindow* w = new MDIWindow(m_documents, m_pDrawBackWidget, Qt::WindowType::Widget);
-	GuiDocumentView* view = w->getDocumentView();
-	if (view)
+	if (GuiDocumentView* view = w->getDocumentView())
 	{
 		view->setDefaultSnapMode(m_draftingSettings.snapMode());
 	}
-	DmDocument* document = w->getDocument();
-	SelectionSet* selection = w->getSelection();
-	ICommandHost* host = qobject_cast<UIView*>(view);
+	return w;
+}
 
-	// 每份图纸只连接一次选区与历史信号，统一发布到领域事件总线，避免切页重复连接
-	if (selection)
+void UITabDrawWidget::registerMdiDocument(MDIWindow* w)
+{
+	if (!w || !w->getAppDocument())
 	{
-		QPointer<GuiDocumentView> viewGuard(view);
-		connect(selection, &SelectionSet::changed, this,
-		        [this, document, viewGuard, selection, host](SelectionChangeReason reason)
-		        {
-			        GuiDocumentView* liveView = viewGuard.data();
-			        ICommandHost* liveHost = liveView ? host : nullptr;
-			        m_eventBus.publish(SelectionChangedEvent{document, liveView, selection, liveHost, reason,
-			                                                 liveView, liveHost});
-		        });
+		return;
 	}
+	GuiDocumentView* view = w->getDocumentView();
+	m_documentLifecycle.registerDocument(*w->getAppDocument(), view, qobject_cast<UIView*>(view));
+}
 
-	if (document)
+void UITabDrawWidget::onDocumentSaved(const DocumentSavedEvent& event)
+{
+	if (event.isAutoSave || !event.document)
 	{
-		// 以 view 为父对象：MDIWindow 析构时先释放 docView 再释放文档，确保先注销监听
-		auto* bridge = new TabDocumentHistoryBridge(view, document, view, selection, host, &m_eventBus);
-		connect(this, &QObject::destroyed, bridge, [bridge]() { bridge->detach(); });
+		return;
 	}
-
-    return w;
+	SingleTabDrawDataRibbon* tabData = getTabDrawDataOfDocument(event.document);
+	if (!tabData || !tabData->mdiWindow)
+	{
+		return;
+	}
+	const QString savedPath = !event.filePath.isEmpty() ? event.filePath : event.document->getFilename();
+	if (savedPath.isEmpty())
+	{
+		return;
+	}
+	const QString fileName = QFileInfo(savedPath).fileName();
+	MDIWindow* w = tabData->mdiWindow;
+	w->setWindowTitle(fileName + "[*]");
+	if (w->getDocumentView() && w->getDocumentView()->isDraftMode())
+	{
+		w->setWindowTitle(w->windowTitle() + " [" + tr("Draft Mode") + "]");
+	}
+	renameTabDraw(tabData, fileName, savedPath);
 }
 
 QWidget* UITabDrawWidget::getBackTabDrawWidget()
@@ -737,9 +722,17 @@ void UITabDrawWidget::slotFileNew(const QString& fileName)
 	m_currentMdiWindow = addSingleTabDraw->mdiWindow;
 
 	newTabDraw(addSingleTabDraw);
-	tabChangeEvent();
 	m_currentMdiWindow->show();
-	m_pCurrentActivePen->setPen(m_currentMdiWindow->getDocument());
+	if (m_pCurrentActivePen)
+	{
+		m_pCurrentActivePen->setPen(m_currentMdiWindow->getDocument());
+	}
+	registerMdiDocument(m_currentMdiWindow);
+	if (m_currentMdiWindow && m_currentMdiWindow->getDocument())
+	{
+		m_documentLifecycle.notifyDocumentCreated(*m_currentMdiWindow->getDocument());
+	}
+	tabChangeEvent();
 }
 
 void UITabDrawWidget::soltSetDrawingTabName(const QString& fileName)
@@ -768,9 +761,8 @@ void UITabDrawWidget::soltSetDrawingTabName(const QString& fileName)
 void UITabDrawWidget::slotFileOpen()
 {
 	UIFileDialog dlg(this);
- 	QString fileName = dlg.getOpenFile();
+	QString fileName = dlg.getOpenFile();
 	slotFileOpen(fileName);
-	tabChangeEvent();
 }
 
 void UITabDrawWidget::slotFileExportImage()
@@ -900,13 +892,10 @@ void UITabDrawWidget::slotFileSaveAll()
 	for (auto item : *m_pTabDrawList)
 	{
 		auto w = item->mdiWindow;
-		auto result = true;
 		if (w && w->getDocument()->isModified())
 		{
-			slotFileSave(w);
-			if (!result)
+			if (!slotFileSave(w))
 			{
-				//statusBar()->showMessage(tr("Save All cancelled"), 2000);
 				break;
 			}
 		}
@@ -952,6 +941,11 @@ int UITabDrawWidget::showCloseDialog(MDIWindow* w, bool showSaveAll)
 
 void UITabDrawWidget::slotFileOpen(const QString& fileName)
 {
+	if (fileName.isEmpty())
+	{
+		return;
+	}
+
 	QSettings settings;
 
 	QApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
@@ -984,93 +978,78 @@ void UITabDrawWidget::slotFileOpen(const QString& fileName)
 					}
 					updateTabStyleSheet(td);
 				}
-				setChangeTabDrawArea();
 				QApplication::restoreOverrideCursor();
+				setChangeTabDrawArea();
 				return;
 			}
 		}
 	}
 
-	SingleTabDrawDataRibbon* addSingleTabDraw = nullptr;
-	bool success = false;	//是否导入成功
-
-
-	if (QFileInfo(fileName).exists())
+	if (!openFileInfo.exists())
 	{
-		// 新建文档窗体
-		addSingleTabDraw = new SingleTabDrawDataRibbon();
-		addSingleTabDraw->tabBack = m_pBackTabDrawWidget;
-		addSingleTabDraw->name = "Drawing" + QString::number(m_pTabDrawList->size());
-		addSingleTabDraw->fullPath = addSingleTabDraw->name;
-		addSingleTabDraw->number = m_pTabDrawList->size();
-		addSingleTabDraw->mdiWindow = createMdiWindow();
-		addSingleTabDraw->isCurrent = true;
-		m_currentMdiWindow = addSingleTabDraw->mdiWindow;
-		newTabDraw(addSingleTabDraw);
-		addSingleTabDraw->textBtn->setToolTip(fileName);
-		MDIWindow* w = addSingleTabDraw->mdiWindow;
-		w->show();
+		QApplication::restoreOverrideCursor();
+		return;
+	}
 
-		auto document = w->getDocument();
-		bool res = w->slotFileOpen(fileName);
-		if (res)
-		{
-			success = true;
-			w->getDocumentView()->zoomAuto();
-		}
-		if (!success)
-		{
-			closeTab(addSingleTabDraw);
-			QApplication::restoreOverrideCursor();
-			return;
-		}
+	// 先在独立隐藏窗口中完成读盘；失败时直接静默销毁，避免产生虚假标签页与生命周期事件
+	MDIWindow* w = createMdiWindow();
+	m_openingMdiWindow = w;
+	const bool res = w->slotFileOpen(fileName);
+	m_openingMdiWindow = nullptr;
+	if (!res)
+	{
+		delete w;
+		QApplication::restoreOverrideCursor();
+		return;
+	}
 
-		// 更新最近的文件菜单
-		//recentFiles->add(fileName);
-		//openedFiles.push_back(fileName);
+	// 兼容打开备份后改名为带时间戳副本的情况
+	const QString actualFullPath = !w->getDocument()->getFilename().isEmpty()
+		? w->getDocument()->getFilename()
+		: fileName;
+	const QString actualFileName = QFileInfo(actualFullPath).fileName();
 
-		// 设置主窗体标题
-		QFileInfo info = QFileInfo(fileName);
-		auto simpFileName = info.fileName();
-		//m_pTitleContent->setText(fileName); // todo:先不跟主窗体名称关联处理过于复杂
-		// 设置选项卡名
-		auto tabData = getCurrentTabDrawData();
-		int index;
-		index = simpFileName.lastIndexOf(".");
-		simpFileName.truncate(index);
-		// 超长的文字自动显示省略号
-		QFontMetrics elideFont(tabData->textBtn->font());
-		tabData->textBtn->setText(elideFont.elidedText(simpFileName, Qt::ElideMiddle, tabData->textBtn->width()));
-		tabData->fullPath = fileName;
-		tabData->textBtn->setToolTip(tabData->fullPath);
+	SingleTabDrawDataRibbon* addSingleTabDraw = new SingleTabDrawDataRibbon();
+	addSingleTabDraw->tabBack = m_pBackTabDrawWidget;
+	addSingleTabDraw->name = actualFileName;
+	addSingleTabDraw->fullPath = actualFullPath;
+	addSingleTabDraw->number = static_cast<int>(m_pTabDrawList->size());
+	addSingleTabDraw->mdiWindow = w;
+	addSingleTabDraw->isCurrent = true;
+	m_currentMdiWindow = w;
+	newTabDraw(addSingleTabDraw);
+	w->show();
 
-
+	if (GuiDocumentView* view = w->getDocumentView())
+	{
+		view->zoomAuto();
 		DMSETTINGS->beginGroup("/CADPreferences");
 		if (DMSETTINGS->readNumEntry("/AutoZoomDrawing"))
 		{
-			w->getDocumentView()->zoomAuto();
+			view->zoomAuto();
 		}
 		DMSETTINGS->endGroup();
 
 		if (settings.value("Appearance/DraftMode", 0).toBool())
 		{
 			QString draft_string = " [" + tr("Draft Mode") + "]";
-			w->getDocumentView()->setDraftMode(true);
-			w->getDocumentView()->redraw();
-			QString title = w->windowTitle();
-			w->setWindowTitle(title + draft_string);
+			view->setDraftMode(true);
+			view->redraw();
+			w->setWindowTitle(w->windowTitle() + draft_string);
 		}
 	}
+
 	QApplication::restoreOverrideCursor();
 
-	if (addSingleTabDraw && success)
+	// QApplication::restoreOverrideCursor() 之后再刷新标签文本与省略号
+	renameTabDraw(addSingleTabDraw, actualFileName, actualFullPath);
+
+	registerMdiDocument(w);
+	if (w->getDocument())
 	{
-		//重命名选项卡（可能打开的备份文件）。代码放到此处是因为QApplication::setOverrideCursor()调用之后设置无效
-		QString fullFileName = addSingleTabDraw->mdiWindow->getDocument()->getFilename();
-		QFileInfo finfo(fullFileName);
-		QString fileName = finfo.fileName();
-		renameTabDraw(addSingleTabDraw, fileName, fullFileName);
+		m_documentLifecycle.notifyDocumentOpened(*w->getDocument(), actualFullPath);
 	}
+	setChangeTabDrawArea();
 }
 
 bool UITabDrawWidget::slotFileExport(const QString& name, const QString& format, QSize size, QSize borders, bool black, bool bw)
@@ -1140,25 +1119,10 @@ bool UITabDrawWidget::slotFileSave(MDIWindow* w, bool forceSaveAs)
 		{
 			if (cancelled)
 			{
-				//statusBar()->showMessage(tr("Save cancelled"), 2000);
+				// 用户取消文件对话框或保存前事件被否决
 				return false;
 			}
-			name = w->getDocument()->getFilename();
-			msg = tr("Saved drawing: %1").arg(name);
-			//statusBar()->showMessage(msg, 2000);
-
-			QFileInfo info = QFileInfo(name);
-			auto fileName = info.fileName();
-
-			w->setWindowTitle(fileName + "[*]");
-			if (w->getDocumentView()->isDraftMode())
-			{
-				w->setWindowTitle(w->windowTitle() + " [" + tr("Draft Mode") + "]");
-			}
-
-			// 设置选项卡名
-			auto tabData = getCurrentTabDrawData();
-			renameTabDraw(tabData, fileName, name);
+			// 标签页名与窗口标题统一由 onDocumentSaved() 订阅 DocumentSavedEvent 更新
 		}
 		else
 		{
@@ -1244,13 +1208,18 @@ void UITabDrawWidget::doClose(MDIWindow* w, bool activateNext)
 	{
 		return;
 	}
-	w->getDocumentView()->killAllActionsOnClose();
-	m_eventBus.publish(DocumentClosingEvent{w->getDocument()});
+	if (GuiDocumentView* view = w->getDocumentView())
+	{
+		view->killAllActionsOnClose();
+	}
 }
 
 void UITabDrawWidget::setChangeTabDrawArea()
 {
-	m_pCurrentActivePen->setPen(m_currentMdiWindow->getDocument());
+	if (m_pCurrentActivePen && m_currentMdiWindow)
+	{
+		m_pCurrentActivePen->setPen(m_currentMdiWindow->getDocument());
+	}
 
 	tabChangeEvent();
 }
@@ -1258,29 +1227,26 @@ void UITabDrawWidget::setChangeTabDrawArea()
 void UITabDrawWidget::tabClearEvent()
 {
 	// 底部状态栏置灰
-	m_pBottomWidget->getWidget()->setEnabled(false);
+	if (m_pBottomWidget && m_pBottomWidget->getWidget())
+	{
+		m_pBottomWidget->getWidget()->setEnabled(false);
+	}
 	publishActiveDocumentChanged();
 }
 
 void UITabDrawWidget::publishActiveDocumentChanged()
 {
-	if (m_currentMdiWindow == m_lastActiveMdiWindow)
-	{
-		return;
-	}
-	m_lastActiveMdiWindow = m_currentMdiWindow;
 	if (!m_currentMdiWindow)
 	{
-		m_eventBus.publish(ActiveDocumentChangedEvent{});
+		m_documentLifecycle.notifyActiveDocumentChanged(nullptr, nullptr, nullptr, nullptr);
 		return;
 	}
 	GuiDocumentView* view = m_currentMdiWindow->getDocumentView();
-	m_eventBus.publish(ActiveDocumentChangedEvent{
+	m_documentLifecycle.notifyActiveDocumentChanged(
 		m_currentMdiWindow->getDocument(),
 		view,
-		m_currentMdiWindow->getSelection(),
 		qobject_cast<UIView*>(view),
-	});
+		m_currentMdiWindow->getSelection());
 }
 
 void UITabDrawWidget::layoutTabButtons()
@@ -1354,7 +1320,10 @@ void UITabDrawWidget::updateTabStyleSheet(SingleTabDrawDataRibbon* tabData)
 
 void UITabDrawWidget::updateUICurrentActivePen()
 {
-	m_pCurrentActivePen->update(m_currentMdiWindow->getDocument());
+	if (m_pCurrentActivePen && m_currentMdiWindow)
+	{
+		m_pCurrentActivePen->update(m_currentMdiWindow->getDocument());
+	}
 }
 
 bool UITabDrawWidget::eventFilter(QObject* obj, QEvent* e)
@@ -1433,12 +1402,12 @@ void UITabDrawWidget::swapBtnWidget(int currentIndex, int index)
 
 void UITabDrawWidget::tabChangeEvent()
 {
-	emit tabChangeSignals(); // 注册信号
-
 	if (m_pBottomWidget)
 	{
-		// 底部状态栏取消置灰
-		m_pBottomWidget->getWidget()->setEnabled(true);
+		if (QWidget* bottomBar = m_pBottomWidget->getWidget())
+		{
+			bottomBar->setEnabled(m_currentMdiWindow != nullptr);
+		}
 		m_pBottomWidget->redrawBottomWidget(m_currentMdiWindow);
 	}
 	publishActiveDocumentChanged();
