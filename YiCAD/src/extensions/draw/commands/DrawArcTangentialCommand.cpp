@@ -117,17 +117,17 @@ protected:
                 {
                     break;
                 }
-                if (entity->getEntityType() == DM::EntityArc || entity->getEntityType() == DM::EntityLine
-                    || entity->getEntityType() == DM::EntityPolyline)
+                const DM::EntityType type = entity->getEntityType();
+                auto* atomicEntity = (type == DM::EntityArc || type == DM::EntityLine)
+                    ? dynamic_cast<DmAtomicEntity*>(entity)
+                    : nullptr;
+                if (atomicEntity)
                 {
-                    if (!entity->isContainer())
-                    {
-                        m_baseEntity = static_cast<DmAtomicEntity*>(entity);
-                        m_isStartPoint =
-                            m_baseEntity->getStartpoint().distanceTo(coord) < m_baseEntity->getEndpoint().distanceTo(coord);
-                        setStatus(SetEndAngle);
-                        updateHints();
-                    }
+                    m_baseEntity = atomicEntity;
+                    m_isStartPoint =
+                        m_baseEntity->getStartpoint().distanceTo(coord) < m_baseEntity->getEndpoint().distanceTo(coord);
+                    setStatus(SetEndAngle);
+                    updateHints();
                 }
                 else
                 {

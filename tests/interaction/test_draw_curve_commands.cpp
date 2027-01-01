@@ -10,12 +10,14 @@
 #include <vector>
 
 #include "DmLine.h"
+#include "DmPolyline.h"
 #include "DrawArcCommand.h"
 #include "DrawArcTangentialCommand.h"
 #include "DrawCircleTan2Command.h"
 #include "DrawCloudLineCommand.h"
 #include "DrawSplineCommand.h"
 #include "LineData.h"
+#include "PolylineData.h"
 #include "support/CommandTestFixture.h"
 
 using namespace yicad_test;
@@ -170,6 +172,50 @@ TEST_F(DrawCurveFixture, 相切圆弧的锁定参数在命令上)
     EXPECT_EQ(previewCount(), 0);
     ASSERT_TRUE(cursor().has_value());
     EXPECT_EQ(*cursor(), DM::SelectCursor);
+}
+
+TEST_F(DrawCurveFixture, 相切圆弧选中多段线时安全拒绝且不触发非法强转)
+{
+    // Snapper::catchEntity(pos, DM::ResolveAll) 会通过 EntityTable::searchEntities 展开
+    // DmPolyline 的子实体（DmLine/DmArc），因此普通多段线在拾取时返回的是合法的 DmAtomicEntity 子段。
+    // 这里用 getSubEntities() 为空的子类直接让 catchEntity 返回 DmPolyline*，以稳定覆盖安全拒绝路径。
+    class UnexpandedPolyline final : public DmPolyline
+    {
+    public:
+        using DmPolyline::DmPolyline;
+
+        std::list<DmEntity*> getSubEntities() const override { return {}; }
+
+        void calculateBorders() override
+        {
+            minV = DmVector(0.0, 0.0);
+            maxV = DmVector(10.0, 0.0);
+        }
+    };
+
+    std::vector<double> weights{0.0, 0.0};
+    auto* poly = new UnexpandedPolyline(nullptr, PolylineData({DmVector(0, 0), DmVector(10, 0)}, {0.0}, weights, false));
+    poly->calculateBorders();
+    ASSERT_TRUE(doc.activeSpace()->add_direct(poly));
+
+    auto* line = new DmLine(nullptr, LineData(DmVector(0, 20), DmVector(10, 20)));
+    line->calculateBorders();
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line));
+
+    ASSERT_TRUE(start("ext.draw.arc_tangential"));
+    click(5, 0);
+    EXPECT_TRUE(bus.hasActiveCommand());
+    EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify base entity"));
+    ASSERT_FALSE(ui.messages.empty());
+    EXPECT_EQ(ui.messages.back(), QStringLiteral("This type does not support tangent arcs!"));
+    move(15, 5);
+    EXPECT_EQ(previewCount(), 0);
+
+    click(5, 20);
+    EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify end point"));
+    move(15, 25);
+    EXPECT_EQ(previewCount(), 1);
+    endCommand();
 }
 
 TEST_F(DrawCurveFixture, 圆心画圆命令行半径无效时提示)

@@ -35,7 +35,7 @@
 #include "Math2d.h"
 #include <cassert>
 
-TYPESYSTEM_SOURCE(DmDimAligned, DmEntity, 0);
+TYPESYSTEM_SOURCE(DmDimAligned, DmDimension, 0);
 
 namespace
 {

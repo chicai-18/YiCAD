@@ -505,9 +505,8 @@ void DmImage::saveStream(OutputStream& wrt) const
     wrt << (double)sc.x << (double)sc.y;
 }
 
-void DmImage::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmImage::restoreStream(InputStream& reader, const std::vector<PAIR>& /*revs*/)
 {
-    DmAtomicEntity::restoreStream(reader, revs);
     restoreStream(reader);
 }
 

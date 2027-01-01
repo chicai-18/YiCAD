@@ -161,11 +161,6 @@ DM::EntityType DmEntity::getEntityType() const
     return DM::EntityUnknown;
 }
 
-DmId DmEntity::getId() const
-{
-    return m_ulID;
-}
-
 double DmEntity::getLength() const
 {
     return -1.0;

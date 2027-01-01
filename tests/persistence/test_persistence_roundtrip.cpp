@@ -21,14 +21,26 @@
 #include "ArcData.h"
 #include "CircleData.h"
 #include "DmArc.h"
+#include "DmAtomicEntity.h"
+#include "DmAttribute.h"
+#include "DmAttributeDefinition.h"
 #include "DmCircle.h"
+#include "DmDimAligned.h"
+#include "DmDimAngular.h"
+#include "DmDimDiametric.h"
+#include "DmDimLinear.h"
+#include "DmDimRadial.h"
+#include "DmDimension.h"
 #include "DmEllipse.h"
+#include "DmImage.h"
 #include "DmLine.h"
 #include "DmPoint.h"
 #include "DmRay.h"
+#include "DmText.h"
 #include "DmVector.h"
 #include "DmXline.h"
 #include "EllipseData.h"
+#include "ImageData.h"
 #include "LineData.h"
 #include "Persistence.h"
 #include "PointData.h"
@@ -360,4 +372,115 @@ TEST(PersistenceRoundTrip, 连续两次往返结果稳定)
     EXPECT_DOUBLE_EQ(second.getRadius(), first.getRadius());
     EXPECT_DOUBLE_EQ(second.getStartAngle(), first.getStartAngle());
     EXPECT_DOUBLE_EQ(second.getEndAngle(), first.getEndAngle());
+}
+
+// ---------------------------------------------------------------------------
+// S0：TYPESYSTEM 继承层次与原子实体/图像修订号读回回归测试
+// ---------------------------------------------------------------------------
+
+namespace
+{
+/// @brief 校验类型 T 的直接父类与 revId 链顺序是否包含 parentName
+template <typename T, typename Base>
+void expectDirectTypeParent(const char* parentName, const char* selfName)
+{
+    SCOPED_TRACE(selfName);
+    EXPECT_EQ(T::getClassTypeId().getParent(), Base::getClassTypeId());
+    EXPECT_TRUE(T::getClassTypeId().isDerivedFrom(Base::getClassTypeId()));
+    EXPECT_TRUE(T::getClassTypeId().isDerivedFrom(DmEntity::getClassTypeId()));
+
+    T obj;
+    EXPECT_TRUE(obj.isDerivedFrom(Base::getClassTypeId()));
+    EXPECT_NE(yicad_dynamic_cast<Base>(&obj), nullptr);
+
+    std::vector<PAIR> revs;
+    T::getRevId(revs);
+    int parentIdx = -1;
+    int selfIdx = -1;
+    for (int i = 0; i < static_cast<int>(revs.size()); ++i)
+    {
+        if (revs[i].first == parentName)
+        {
+            parentIdx = i;
+        }
+        if (revs[i].first == selfName)
+        {
+            selfIdx = i;
+        }
+    }
+    EXPECT_GE(parentIdx, 0);
+    EXPECT_GT(selfIdx, parentIdx);
+}
+}  // namespace
+
+TEST(TypeSystemHierarchy, 标注与块属性正确登记直接父类)
+{
+    expectDirectTypeParent<DmDimLinear, DmDimension>("DmDimension", "DmDimLinear");
+    expectDirectTypeParent<DmDimAligned, DmDimension>("DmDimension", "DmDimAligned");
+    expectDirectTypeParent<DmDimAngular, DmDimension>("DmDimension", "DmDimAngular");
+    expectDirectTypeParent<DmDimRadial, DmDimension>("DmDimension", "DmDimRadial");
+    expectDirectTypeParent<DmDimDiametric, DmDimension>("DmDimension", "DmDimDiametric");
+
+    expectDirectTypeParent<DmAttribute, DmText>("DmText", "DmAttribute");
+    expectDirectTypeParent<DmAttributeDefinition, DmText>("DmText", "DmAttributeDefinition");
+}
+
+TEST(PersistenceRoundTrip, 原子实体基类按修订号读回不跳过流数据)
+{
+    DmLine original(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    original.setLineTypeScale(0.25);
+
+    std::stringstream buffer(std::ios::in | std::ios::out | std::ios::binary);
+    {
+        OutputStream out(buffer);
+        original.DmAtomicEntity::saveStream(out);
+    }
+    buffer.seekg(0, std::ios::beg);
+
+    std::vector<PAIR> revs;
+    DmAtomicEntity::getRevId(revs);
+    InputStream in(buffer);
+    DmLine restored;
+    restored.DmAtomicEntity::restoreStream(in, revs);
+
+    EXPECT_TRUE(in.end()) << "DmAtomicEntity::restoreStream(reader, revs) 未读完基类流字节";
+    EXPECT_DOUBLE_EQ(restored.getLineTypeScale(), 0.25);
+}
+
+TEST(PersistenceRoundTrip, 图像按修订号读回不重复读取基类流)
+{
+    ImageData data;
+    data.setInsertionPoint(DmVector(1.5, -2.5));
+    data.setUVector(DmVector(2.0, 0.5));
+    data.setVVector(DmVector(-0.5, 2.0));
+    data.setSize(DmVector(64.0, 32.0));
+    data.setPath("");
+    data.setBrightness(65);
+    data.setContrast(40);
+    data.setFade(15);
+    data.setScale(DmVector(1.25, 0.75));
+    DmImage original(nullptr, data);
+
+    std::stringstream buffer(std::ios::in | std::ios::out | std::ios::binary);
+    {
+        OutputStream out(buffer);
+        original.saveStream(out);
+    }
+    buffer.seekg(0, std::ios::beg);
+
+    std::vector<PAIR> revs;
+    DmAtomicEntity::getRevId(revs);
+    InputStream in(buffer);
+    DmImage restored(nullptr, ImageData());
+    restored.restoreStream(in, revs);
+
+    EXPECT_TRUE(in.end()) << "DmImage::restoreStream(reader, revs) 流未读完或发生错位";
+    expectVectorEq(restored.getInsertionPoint(), DmVector(1.5, -2.5));
+    expectVectorEq(restored.getUVector(), DmVector(2.0, 0.5));
+    expectVectorEq(restored.getVVector(), DmVector(-0.5, 2.0));
+    expectVectorEq(restored.getData().getSize(), DmVector(64.0, 32.0));
+    EXPECT_EQ(restored.getBrightness(), 65);
+    EXPECT_EQ(restored.getContrast(), 40);
+    EXPECT_EQ(restored.getFade(), 15);
+    expectVectorEq(restored.getData().getScale(), DmVector(1.25, 0.75));
 }

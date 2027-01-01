@@ -28,7 +28,7 @@
 #include "Debug.h"
 #include <cassert>
 
-TYPESYSTEM_SOURCE(DmAttributeDefinition, DmEntity, 0);
+TYPESYSTEM_SOURCE(DmAttributeDefinition, DmText, 0);
 
 namespace
 {

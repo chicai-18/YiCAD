@@ -120,7 +120,7 @@ void DmAtomicEntity::restoreStream(InputStream& reader, const std::vector<PAIR>&
     }
     else
     {
-        // 新版本格式，在restoreStream中处理
+        restoreStream(reader);
     }
 }
 

@@ -27,7 +27,7 @@
 #include "DmTextStyle.h"
 #include <cassert>
 
-TYPESYSTEM_SOURCE(DmAttribute, DmEntity, 0);
+TYPESYSTEM_SOURCE(DmAttribute, DmText, 0);
 
 namespace
 {

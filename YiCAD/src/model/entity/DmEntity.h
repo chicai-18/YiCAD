@@ -43,7 +43,6 @@ class DmEntityContainer;
 class DmDocument;
 class DmDocumentTransfer;
 class DmIdManager;
-class GuiDocumentView;
 class DmBlockReference;
 class DmLine;
 class DmPoint;
@@ -94,10 +93,6 @@ public:
     /// @brief 获取实体类型
     /// @return 实体类型枚举值
     virtual DM::EntityType getEntityType() const;
-
-    /// @brief 获取实体id
-    /// @return 实体ID
-    DmId getId() const;
 
     /// @brief 获取实体总长度
     /// @return 实体长度
@@ -310,7 +305,7 @@ protected:
     DmVector                        maxV;                           ///< 实体的最大坐标
     DmLayer*                        layer = nullptr;               ///< 实体所属图层
     DmPen                           pen;                            ///< 实体的画笔
-    bool                            updateEnabled = true;           ///< 是否启用自动更新。TODO ：不知道干啥用的，块参照和填充里有用到，不需要可删除
+    bool                            updateEnabled = true;           ///< 是否启用自动更新（当前由 DmBlockReference::update 与 DmPolyline 多步变换使用，待 S5/S8 移除）
 
 private:
     double                          m_lineTypeScale = 1.0;          ///< 实体线型比例

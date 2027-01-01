@@ -39,7 +39,7 @@
 #include "Debug.h"
 #include <cassert>
 
-TYPESYSTEM_SOURCE(DmDimAngular, DmEntity, 0);
+TYPESYSTEM_SOURCE(DmDimAngular, DmDimension, 0);
 
 namespace
 {
