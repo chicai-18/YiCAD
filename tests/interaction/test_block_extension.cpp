@@ -264,7 +264,7 @@ TEST_F(BlockFixture, 没有文档时即时命令什么也不做)
     }
     // 空事件或有文档但不在块编辑中：不进入编辑模式
     extensionHost.events.publish(DocumentHistoryChangedEvent{});
-    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
+    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc});
     EXPECT_EQ(bus.editMode(), nullptr);
 }
 

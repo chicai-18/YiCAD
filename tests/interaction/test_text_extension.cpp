@@ -246,10 +246,20 @@ TEST_F(TextFixture, 属性面板不可打断单击取消选中并结束)
 TEST_F(TextFixture, 没有视图时选择变化的监听者什么也不做)
 {
     extensionHost.events.publish(SelectionChangedEvent{
-        nullptr, nullptr, nullptr, nullptr, SelectionChangeReason::UserIdle, nullptr, nullptr});
+        .document = nullptr,
+        .selection = nullptr,
+        .reason = SelectionChangeReason::UserIdle,
+        .sourceView = nullptr,
+        .sourceHost = nullptr,
+    });
     // 没有命令宿主时不启动属性面板
     extensionHost.events.publish(SelectionChangedEvent{
-        &doc, &view, &selection, nullptr, SelectionChangeReason::UserIdle, &view, nullptr});
+        .document = &doc,
+        .selection = &selection,
+        .reason = SelectionChangeReason::UserIdle,
+        .sourceView = &view,
+        .sourceHost = nullptr,
+    });
     EXPECT_FALSE(bus.hasActiveCommand());
 }
 
@@ -538,8 +548,13 @@ TEST_F(TextFixture, 双击未选中多行文字退出属性面板并直接进入
     });
     QObject::connect(&mselection, &SelectionSet::changed, &docView, [&](SelectionChangeReason reason)
     {
-        extensionHost.events.publish(
-            SelectionChangedEvent{&mdoc, &docView, &mselection, &mhost, reason, &docView, &mhost});
+        extensionHost.events.publish(SelectionChangedEvent{
+            .document = &mdoc,
+            .selection = &mselection,
+            .reason = reason,
+            .sourceView = &docView,
+            .sourceHost = &mhost,
+        });
     });
 
     DmTextStyle* style = mdoc.getTextStyleTable()->getActive();

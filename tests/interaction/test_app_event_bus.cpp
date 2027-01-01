@@ -148,97 +148,124 @@ TEST(AppEventBusTest, 四种事件订阅发布字段传递与退订)
     DocumentHistoryChangedEvent lastHistory;
     DocumentClosingEvent lastClosing;
 
-    // 空回调与无效/重复退订必须安全忽略
-    EXPECT_EQ(bus.subscribeActiveDocumentChanged({}), kInvalidEventSubscriptionId);
-    EXPECT_EQ(bus.subscribeSelectionChanged({}), kInvalidEventSubscriptionId);
-    EXPECT_EQ(bus.subscribeDocumentHistoryChanged({}), kInvalidEventSubscriptionId);
-    EXPECT_EQ(bus.subscribeDocumentClosing({}), kInvalidEventSubscriptionId);
-    bus.unsubscribe(kInvalidEventSubscriptionId);
-    bus.unsubscribe(999999);
+    // 空回调必须安全忽略并返回无效句柄
+    EXPECT_FALSE(bus.subscribe<ActiveDocumentChangedEvent>({}).isActive());
+    EXPECT_FALSE(bus.subscribe<SelectionChangedEvent>({}).isActive());
+    EXPECT_FALSE(bus.subscribe<DocumentHistoryChangedEvent>({}).isActive());
+    EXPECT_FALSE(bus.subscribe<DocumentClosingEvent>({}).isActive());
 
-    const EventSubscriptionId subActive1 = bus.subscribeActiveDocumentChanged(
+    ScopedEventSubscription subActive1 = bus.subscribe<ActiveDocumentChangedEvent>(
         [&](const ActiveDocumentChangedEvent& e)
         {
             lastActive = e;
             log.push_back("active1");
         });
-    const EventSubscriptionId subActive2 = bus.subscribeActiveDocumentChanged(
+    ScopedEventSubscription subActive2 = bus.subscribe<ActiveDocumentChangedEvent>(
         [&](const ActiveDocumentChangedEvent&) { log.push_back("active2"); });
-    const EventSubscriptionId subSelection = bus.subscribeSelectionChanged(
+    ScopedEventSubscription subSelection = bus.subscribe<SelectionChangedEvent>(
         [&](const SelectionChangedEvent& e)
         {
             lastSelection = e;
             log.push_back("selection");
         });
-    const EventSubscriptionId subHistory = bus.subscribeDocumentHistoryChanged(
+    ScopedEventSubscription subHistory = bus.subscribe<DocumentHistoryChangedEvent>(
         [&](const DocumentHistoryChangedEvent& e)
         {
             lastHistory = e;
             log.push_back("history");
         });
-    const EventSubscriptionId subClosing = bus.subscribeDocumentClosing(
+    ScopedEventSubscription subClosing = bus.subscribe<DocumentClosingEvent>(
         [&](const DocumentClosingEvent& e)
         {
             lastClosing = e;
             log.push_back("closing");
         });
 
+    DmDocument prevDoc;
     auto* fakeView = reinterpret_cast<IDocumentView*>(0x10);
     auto* fakeHost = reinterpret_cast<ICommandHost*>(0x20);
-    bus.publish(ActiveDocumentChangedEvent{&doc, fakeView, &selection, fakeHost});
-    bus.publish(SelectionChangedEvent{&doc, fakeView, &selection, fakeHost});
-    bus.publish(DocumentHistoryChangedEvent{&doc, fakeView, &selection, fakeHost});
-    bus.publish(DocumentClosingEvent{&doc});
+    bus.publish(ActiveDocumentChangedEvent{
+        .previousDocument = &prevDoc,
+        .document = &doc,
+        .activeView = fakeView,
+        .activeHost = fakeHost,
+        .selection = &selection,
+    });
+    bus.publish(SelectionChangedEvent{
+        .document = &doc,
+        .selection = &selection,
+        .reason = SelectionChangeReason::UserIdle,
+        .sourceView = fakeView,
+        .sourceHost = fakeHost,
+    });
+    bus.publish(DocumentHistoryChangedEvent{.document = &doc});
+    bus.publish(DocumentClosingEvent{.document = &doc});
 
     EXPECT_EQ(log, (std::vector<std::string>{"active1", "active2", "selection", "history", "closing"}));
+    EXPECT_EQ(lastActive.previousDocument, &prevDoc);
     EXPECT_EQ(lastActive.document, &doc);
-    EXPECT_EQ(lastActive.view, fakeView);
+    EXPECT_EQ(lastActive.activeView, fakeView);
+    EXPECT_EQ(lastActive.activeHost, fakeHost);
     EXPECT_EQ(lastActive.selection, &selection);
-    EXPECT_EQ(lastActive.host, fakeHost);
     EXPECT_EQ(lastSelection.document, &doc);
-    EXPECT_EQ(lastSelection.host, fakeHost);
+    EXPECT_EQ(lastSelection.selection, &selection);
+    EXPECT_EQ(lastSelection.reason, SelectionChangeReason::UserIdle);
+    EXPECT_EQ(lastSelection.sourceView, fakeView);
+    EXPECT_EQ(lastSelection.sourceHost, fakeHost);
     EXPECT_EQ(lastHistory.document, &doc);
-    EXPECT_EQ(lastHistory.selection, &selection);
     EXPECT_EQ(lastClosing.document, &doc);
 
-    bus.unsubscribe(subActive1);
-    bus.unsubscribe(subActive1);  // 重复退订安全
-    bus.unsubscribe(subSelection);
-    bus.unsubscribe(subHistory);
-    bus.unsubscribe(subClosing);
+    subActive1.reset();
+    subActive1.reset();  // 重复退订安全
+    subSelection.reset();
+    subHistory.reset();
+    subClosing.reset();
     log.clear();
 
-    bus.publish(ActiveDocumentChangedEvent{&doc, fakeView, &selection, fakeHost});
-    bus.publish(SelectionChangedEvent{&doc, fakeView, &selection, fakeHost});
-    bus.publish(DocumentHistoryChangedEvent{&doc, fakeView, &selection, fakeHost});
-    bus.publish(DocumentClosingEvent{&doc});
+    bus.publish(ActiveDocumentChangedEvent{
+        .previousDocument = &prevDoc,
+        .document = &doc,
+        .activeView = fakeView,
+        .activeHost = fakeHost,
+        .selection = &selection,
+    });
+    bus.publish(SelectionChangedEvent{
+        .document = &doc,
+        .selection = &selection,
+        .reason = SelectionChangeReason::UserIdle,
+        .sourceView = fakeView,
+        .sourceHost = fakeHost,
+    });
+    bus.publish(DocumentHistoryChangedEvent{.document = &doc});
+    bus.publish(DocumentClosingEvent{.document = &doc});
     EXPECT_EQ(log, (std::vector<std::string>{"active2"}));
 
-    bus.unsubscribe(subActive2);
+    subActive2.reset();
 }
 
 TEST(AppEventBusTest, 回调内退订自身后续或新增订阅保持安全)
 {
     AppEventBus bus;
     std::vector<std::string> log;
-    EventSubscriptionId selfId = kInvalidEventSubscriptionId;
-    EventSubscriptionId nextId = kInvalidEventSubscriptionId;
-    EventSubscriptionId addedId = kInvalidEventSubscriptionId;
+    ScopedEventSubscription selfSub;
+    ScopedEventSubscription nextSub;
+    ScopedEventSubscription addedSub;
 
-    selfId = bus.subscribeDocumentClosing(
+    selfSub = bus.subscribe<DocumentClosingEvent>(
         [&](const DocumentClosingEvent&)
         {
             log.push_back("first");
-            bus.unsubscribe(selfId);
-            bus.unsubscribe(nextId);
-            addedId = bus.subscribeDocumentClosing([&](const DocumentClosingEvent&) { log.push_back("added"); });
+            selfSub.reset();
+            nextSub.reset();
+            addedSub = bus.subscribe<DocumentClosingEvent>([&](const DocumentClosingEvent&) { log.push_back("added"); });
         });
-    nextId = bus.subscribeDocumentClosing([&](const DocumentClosingEvent&) { log.push_back("second"); });
-    bus.subscribeDocumentClosing([&](const DocumentClosingEvent&) { log.push_back("third"); });
+    nextSub = bus.subscribe<DocumentClosingEvent>([&](const DocumentClosingEvent&) { log.push_back("second"); });
+    ScopedEventSubscription thirdSub =
+        bus.subscribe<DocumentClosingEvent>([&](const DocumentClosingEvent&) { log.push_back("third"); });
 
     bus.publish(DocumentClosingEvent{nullptr});
     EXPECT_EQ(log, (std::vector<std::string>{"first", "third"}));
-    EXPECT_NE(addedId, kInvalidEventSubscriptionId);
+    EXPECT_TRUE(addedSub.isActive());
 
     log.clear();
     bus.publish(DocumentClosingEvent{nullptr});
@@ -327,20 +354,35 @@ TEST_F(AppEventExtensionFixture, 文字扩展经事件总线响应选区变化)
                                                 SelectionChangeReason::DocumentSync,
                                                 SelectionChangeReason::SpaceChanged})
     {
-        extensionHost.events.publish(
-            SelectionChangedEvent{&doc, &view, &selection, &host, ignoredReason, &view, &host});
+        extensionHost.events.publish(SelectionChangedEvent{
+            .document = &doc,
+            .selection = &selection,
+            .reason = ignoredReason,
+            .sourceView = &view,
+            .sourceHost = &host,
+        });
         EXPECT_FALSE(bus.hasActiveCommand());
     }
 
     // 空闲态单选多行文字：自动启动属性面板命令
-    extensionHost.events.publish(
-        SelectionChangedEvent{&doc, &view, &selection, &host, SelectionChangeReason::UserIdle, &view, &host});
+    extensionHost.events.publish(SelectionChangedEvent{
+        .document = &doc,
+        .selection = &selection,
+        .reason = SelectionChangeReason::UserIdle,
+        .sourceView = &view,
+        .sourceHost = &host,
+    });
     EXPECT_EQ(bus.activeCommandId(), QStringLiteral("ext.text.modify_mtext"));
 
     // 已有活动命令时再次触发不打断
     IExclusiveCommand* activeBefore = bus.activeCommand();
-    extensionHost.events.publish(
-        SelectionChangedEvent{&doc, &view, &selection, &host, SelectionChangeReason::UserIdle, &view, &host});
+    extensionHost.events.publish(SelectionChangedEvent{
+        .document = &doc,
+        .selection = &selection,
+        .reason = SelectionChangeReason::UserIdle,
+        .sourceView = &view,
+        .sourceHost = &host,
+    });
     EXPECT_EQ(bus.activeCommand(), activeBefore);
     endCommand();
 
@@ -352,8 +394,13 @@ TEST_F(AppEventExtensionFixture, 文字扩展经事件总线响应选区变化)
         &selection, &SelectionSet::changed,
         [&](SelectionChangeReason reason)
         {
-            extensionHost.events.publish(
-                SelectionChangedEvent{&doc, &view, &selection, &host, reason, &view, &host});
+            extensionHost.events.publish(SelectionChangedEvent{
+                .document = &doc,
+                .selection = &selection,
+                .reason = reason,
+                .sourceView = &view,
+                .sourceHost = &host,
+            });
         });
     std::unique_ptr<IExclusiveCommand> modifyCmd = CommandRegistry::instance().createCommand(
         QStringLiteral("ext.text.modify_mtext"), CommandContext{&doc, &view, &selection, mtext});
@@ -380,15 +427,25 @@ TEST_F(AppEventExtensionFixture, 文字扩展经事件总线响应选区变化)
     line->setLayer(otherLayer);
     ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     selection.add(line);
-    extensionHost.events.publish(
-        SelectionChangedEvent{&doc, &view, &selection, &host, SelectionChangeReason::UserIdle, &view, &host});
+    extensionHost.events.publish(SelectionChangedEvent{
+        .document = &doc,
+        .selection = &selection,
+        .reason = SelectionChangeReason::UserIdle,
+        .sourceView = &view,
+        .sourceHost = &host,
+    });
     EXPECT_FALSE(bus.hasActiveCommand());
 
     // Shutdown 后自动退订，不再启动属性面板
     selection.remove(line);
     ExtensionManager::instance().Shutdown();
-    extensionHost.events.publish(
-        SelectionChangedEvent{&doc, &view, &selection, &host, SelectionChangeReason::UserIdle, &view, &host});
+    extensionHost.events.publish(SelectionChangedEvent{
+        .document = &doc,
+        .selection = &selection,
+        .reason = SelectionChangeReason::UserIdle,
+        .sourceView = &view,
+        .sourceHost = &host,
+    });
     EXPECT_FALSE(bus.hasActiveCommand());
 }
 
@@ -443,7 +500,7 @@ TEST_F(AppEventExtensionFixture, 块编辑撤销不穿越作用域且退出后�
     EXPECT_EQ(bus.editMode(), nullptr);
     EXPECT_EQ(doc.activeEditBlock(), nullptr);
     EXPECT_EQ(doc.editSessionDepth(), 0u);
-    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
+    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc});
     EXPECT_EQ(bus.editMode(), nullptr);
 
     // 模型空间一步原子撤销整次块编辑并停留在模型空间
@@ -452,7 +509,7 @@ TEST_F(AppEventExtensionFixture, 块编辑撤销不穿越作用域且退出后�
     EXPECT_EQ(block->getEntityTable().count(), 0u);
     EXPECT_EQ(doc.activeEditBlock(), nullptr);
     EXPECT_EQ(bus.editMode(), nullptr);
-    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
+    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc});
     EXPECT_EQ(bus.editMode(), nullptr);
 
     // 模型空间一步恢复
@@ -567,16 +624,27 @@ TEST(AppEventBusTest, 泛型订阅覆盖全部新增领域事件与自定义事�
     bus.publish(CustomEvent{42, QStringLiteral("custom")});
     bus.publish(DocumentCreatedEvent{&doc});
     bus.publish(DocumentOpenedEvent{&doc, QStringLiteral("a.ycd")});
-    bus.publish(ActiveDocumentChangedEvent{&doc, fakeView, &selection, fakeHost, &prevDoc, fakeView, fakeHost});
+    bus.publish(ActiveDocumentChangedEvent{
+        .previousDocument = &prevDoc,
+        .document = &doc,
+        .activeView = fakeView,
+        .activeHost = fakeHost,
+        .selection = &selection,
+    });
     bus.publish(DocumentSavingEvent{&doc, QStringLiteral("b.ycd"), true, false});
     bus.publish(DocumentSavedEvent{&doc, QStringLiteral("b.ycd"), true});
     bus.publish(DocumentClosingEvent{&doc});
     bus.publish(DocumentClosedEvent{fakeKey});
     bus.publish(DocumentChangedEvent{&doc, &changes});
-    bus.publish(DocumentHistoryChangedEvent{&doc, fakeView, &selection, fakeHost});
+    bus.publish(DocumentHistoryChangedEvent{&doc});
     bus.publish(ActiveSpaceChangedEvent{&doc, fakeBlock});
-    bus.publish(SelectionChangedEvent{&doc, fakeView, &selection, fakeHost, SelectionChangeReason::UserIdle,
-                                      fakeView, fakeHost});
+    bus.publish(SelectionChangedEvent{
+        .document = &doc,
+        .selection = &selection,
+        .reason = SelectionChangeReason::UserIdle,
+        .sourceView = fakeView,
+        .sourceHost = fakeHost,
+    });
     bus.publish(CommandStartingEvent{&doc, fakeView, QStringLiteral("ext.draw.line"), CommandKind::Exclusive});
     bus.publish(CommandEndedEvent{&doc, fakeView, QStringLiteral("ext.draw.line"), CommandKind::Exclusive,
                                   CommandFinishOutcome::Cancelled});

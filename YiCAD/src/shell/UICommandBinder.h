@@ -21,6 +21,7 @@
 #ifndef UICOMMANDBINDER_H
 #define UICOMMANDBINDER_H
 
+#include <cstdint>
 #include <functional>
 #include <vector>
 
@@ -30,6 +31,7 @@
 
 #include "AppEventBus.h"
 #include "CommandArgs.h"
+#include "UiRefreshScheduler.h"
 
 class CommandDispatcher;
 class DraftingSettings;
@@ -68,7 +70,15 @@ public:
     /// @param argsProvider 每次触发时动态生成参数的回调（可为空）
     void bindButton(QAbstractButton* button, QString commandId, ArgsProvider argsProvider = {});
 
+    /// @brief 绑定可选的帧末合并刷新调度器；绑定后连续刷新请求将合并为单次 refreshAll()
+    /// @param scheduler 目标调度器；为空或 refreshBit 为 0 时解除绑定并恢复同步刷新
+    /// @param refreshBit 分配给本绑定器的刷新位掩码
+    void setRefreshScheduler(UiRefreshScheduler* scheduler, std::uint32_t refreshBit = 1u << 0);
+
 public slots:
+    /// @brief 请求刷新全部绑定项（若绑定了调度器则标脏合并，否则立即同步刷新）
+    void requestRefresh();
+
     /// @brief 清理已销毁控件并按命令元数据刷新全部绑定项的启用态与勾选态
     void refreshAll();
 
@@ -88,7 +98,9 @@ private:
 
     CommandDispatcher& m_dispatcher;
     std::vector<Entry> m_entries;
-    /// @brief RAII 订阅句柄：置于 m_entries 之后，确保析构时先退订再清理绑定表
+    QPointer<UiRefreshScheduler> m_refreshScheduler;
+    std::uint32_t m_refreshBit = 0;
+    /// @brief RAII 订阅句柄：置于 m_entries 与 m_refreshScheduler 之后，确保析构时先退订再清理
     std::vector<ScopedEventSubscription> m_subscriptions;
 };
 

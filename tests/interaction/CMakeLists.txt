@@ -30,6 +30,7 @@ yicad_add_test(interaction
         test_command_dispatch.cpp
         test_command_lifecycle_events.cpp
         test_command_binder.cpp
+        test_ui_refresh_scheduler.cpp
         test_keyconfig.cpp
         test_coordinate_input.cpp
         test_exclusive_command_bus.cpp

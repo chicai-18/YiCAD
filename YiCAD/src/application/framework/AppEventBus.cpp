@@ -114,30 +114,6 @@ ScopedEventSubscription AppEventBus::makeScopedSubscription(EventSubscriptionId 
     return ScopedEventSubscription(m_alive, id, [this](EventSubscriptionId subId) { unsubscribe(subId); });
 }
 
-EventSubscriptionId AppEventBus::subscribeActiveDocumentChanged(
-    std::function<void(const ActiveDocumentChangedEvent&)> handler)
-{
-    return subscribeRaw<ActiveDocumentChangedEvent>(std::move(handler), m_channels);
-}
-
-EventSubscriptionId AppEventBus::subscribeSelectionChanged(
-    std::function<void(const SelectionChangedEvent&)> handler)
-{
-    return subscribeRaw<SelectionChangedEvent>(std::move(handler), m_channels);
-}
-
-EventSubscriptionId AppEventBus::subscribeDocumentHistoryChanged(
-    std::function<void(const DocumentHistoryChangedEvent&)> handler)
-{
-    return subscribeRaw<DocumentHistoryChangedEvent>(std::move(handler), m_channels);
-}
-
-EventSubscriptionId AppEventBus::subscribeDocumentClosing(
-    std::function<void(const DocumentClosingEvent&)> handler)
-{
-    return subscribeRaw<DocumentClosingEvent>(std::move(handler), m_channels);
-}
-
 void AppEventBus::unsubscribe(EventSubscriptionId id)
 {
     if (id == kInvalidEventSubscriptionId || !m_alive || !*m_alive)

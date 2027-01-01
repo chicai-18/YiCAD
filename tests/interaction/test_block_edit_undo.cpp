@@ -597,7 +597,7 @@ TEST_F(BlockEditUndoFixture, 块编辑十步增删改压缩为单条原子事务
     EXPECT_TRUE(hasSubLineWithEndpoint(*outerRef, DmVector(16.0, 2.0)));
 
     // 发布历史事件也不得自动重入块编辑
-    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
+    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc});
     EXPECT_EQ(bus.editMode(), nullptr);
 
     // 模型空间一步 Undo：全部还原且停留在模型空间
@@ -612,7 +612,7 @@ TEST_F(BlockEditUndoFixture, 块编辑十步增删改压缩为单条原子事务
     EXPECT_FALSE(doc.isModified());
     EXPECT_EQ(doc.activeEditBlock(), nullptr);
     EXPECT_EQ(bus.editMode(), nullptr);
-    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc, &view, &selection, &host});
+    extensionHost.events.publish(DocumentHistoryChangedEvent{&doc});
     EXPECT_EQ(bus.editMode(), nullptr);
 
     // 模型空间一步 Redo：全部恢复且仍停留在模型空间

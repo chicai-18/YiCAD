@@ -43,10 +43,10 @@ class ICommandHost;
 class IDocumentView;
 class SelectionSet;
 
-/// @brief 事件订阅句柄
+/// @brief 订阅只读标识（用于状态判断与调试识别，退订由 ScopedEventSubscription 自动管理）
 using EventSubscriptionId = std::uint64_t;
 
-/// @brief 无效事件订阅句柄
+/// @brief 无效事件订阅标识
 inline constexpr EventSubscriptionId kInvalidEventSubscriptionId = 0;
 
 /// @brief 选区发生变化的原因，供业务订阅方区分语义
@@ -86,17 +86,13 @@ struct DocumentOpenedEvent
 };
 
 /// @brief 活动文档切换（或清空为无文档）事件
-/// @note view、selection、host 保留原有顺序以兼容既有调用方；
-///       previousDocument、activeView、activeHost 为新增语义字段。
 struct ActiveDocumentChangedEvent
 {
-    DmDocument* document = nullptr;
-    IDocumentView* view = nullptr;
-    SelectionSet* selection = nullptr;
-    ICommandHost* host = nullptr;
     DmDocument* previousDocument = nullptr;
+    DmDocument* document = nullptr;
     IDocumentView* activeView = nullptr;
     ICommandHost* activeHost = nullptr;
+    SelectionSet* selection = nullptr;
 };
 
 /// @brief 文档保存前事件（可否决）
@@ -140,13 +136,9 @@ struct DocumentChangedEvent
 };
 
 /// @brief 文档撤销/重做栈变化事件
-/// @note view、selection、host 为过渡期兼容字段，待 Step 6 清理。
 struct DocumentHistoryChangedEvent
 {
     DmDocument* document = nullptr;
-    IDocumentView* view = nullptr;
-    SelectionSet* selection = nullptr;
-    ICommandHost* host = nullptr;
 };
 
 /// @brief 文档活动编辑空间变化事件（editingBlock 为 nullptr 表示模型空间）
@@ -158,15 +150,11 @@ struct ActiveSpaceChangedEvent
 
 // ==================== Editor / 交互域事件（11–14） ====================
 
-/// @brief 选区变化事件
-/// @note view、selection、host 保留原有顺序以兼容既有调用方；
-///       reason、sourceView、sourceHost 为新增语义字段（sourceView/sourceHost 可空）。
+/// @brief 选区变化事件（sourceView 与 sourceHost 在无特定视图来源时可为空）
 struct SelectionChangedEvent
 {
     DmDocument* document = nullptr;
-    IDocumentView* view = nullptr;
     SelectionSet* selection = nullptr;
-    ICommandHost* host = nullptr;
     SelectionChangeReason reason = SelectionChangeReason::Programmatic;
     IDocumentView* sourceView = nullptr;
     ICommandHost* sourceHost = nullptr;
@@ -380,37 +368,11 @@ public:
         return true;
     }
 
-    // ---- 过渡期兼容接口（待 Step 3–6 全部调用方迁移至 ScopedEventSubscription 后清理） ----
-
-    /// @brief 订阅活动文档切换事件（兼容接口）
-    /// @param handler 事件回调；为空时忽略并返回 kInvalidEventSubscriptionId
-    /// @return 可用于 unsubscribe() 的订阅句柄
-    EventSubscriptionId subscribeActiveDocumentChanged(
-        std::function<void(const ActiveDocumentChangedEvent&)> handler);
-
-    /// @brief 订阅选区变化事件（兼容接口）
-    /// @param handler 事件回调；为空时忽略并返回 kInvalidEventSubscriptionId
-    /// @return 可用于 unsubscribe() 的订阅句柄
-    EventSubscriptionId subscribeSelectionChanged(
-        std::function<void(const SelectionChangedEvent&)> handler);
-
-    /// @brief 订阅文档撤销/重做历史变化事件（兼容接口）
-    /// @param handler 事件回调；为空时忽略并返回 kInvalidEventSubscriptionId
-    /// @return 可用于 unsubscribe() 的订阅句柄
-    EventSubscriptionId subscribeDocumentHistoryChanged(
-        std::function<void(const DocumentHistoryChangedEvent&)> handler);
-
-    /// @brief 订阅文档关闭事件（兼容接口）
-    /// @param handler 事件回调；为空时忽略并返回 kInvalidEventSubscriptionId
-    /// @return 可用于 unsubscribe() 的订阅句柄
-    EventSubscriptionId subscribeDocumentClosing(
-        std::function<void(const DocumentClosingEvent&)> handler);
-
-    /// @brief 取消指定句柄的订阅；无效或已取消的句柄会被安全忽略
-    /// @param id 订阅句柄
+private:
+    /// @brief 取消指定标识的订阅（仅供 ScopedEventSubscription 内部调用）
+    /// @param id 订阅标识
     void unsubscribe(EventSubscriptionId id);
 
-private:
     /// @brief 类型擦除的事件频道基类
     struct IChannel
     {

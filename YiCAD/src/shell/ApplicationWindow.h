@@ -25,6 +25,7 @@
 #include "SARibbonMainWindow.h"
 #include <QColorDialog>
 #include <QScrollBar>
+#include <cstdint>
 #include <set>
 #include <map>
 #include <memory>
@@ -67,6 +68,7 @@ class ExtensionManager;
 class UIRibbonManager;
 class UIRibbonRegistrar;
 class UIRibbonRegistry;
+class UiRefreshScheduler;
 class HostApi;
 class PluginManager;
 class PluginFormatRegistration;
@@ -214,6 +216,22 @@ public:
     void setDrawingTabName(const QString& fileName);
 
 private:
+    /// @brief 帧末 UI 合并刷新脏位定义
+    enum UiRefreshBit : std::uint32_t
+    {
+        RefreshLayerTable     = 1u << 0,  ///< 图层下拉框
+        RefreshCurrentPen     = 1u << 1,  ///< 当前画笔栏
+        RefreshUndoRedo       = 1u << 2,  ///< Undo/Redo 按钮文案
+        RefreshSelectionCount = 1u << 3,  ///< 状态栏选中实体数
+        RefreshCommandStates  = 1u << 4,  ///< 命令绑定器与 Ribbon 可用/勾选态
+    };
+
+    /// @brief 按当前活动窗口同步状态栏选中实体数
+    void updateSelectionCount();
+
+    /// @brief 仅同步 Undo/Redo 按钮文案（可用态由 RefreshCommandStates 统一刷新）
+    void applyUndoRedoTexts();
+
     /// @brief 注册进程内扩展并调用它们的 OnRegister（阶段4第二阶段）。
     void registerExtensions();
 
@@ -352,9 +370,12 @@ private:
     std::unique_ptr<ApplicationWindowDocumentManager> m_documentManager;
 
     // 应用级领域事件总线与文档生命周期协调器：
-    // 总线先于协调器、选项卡与扩展宿主创建，晚于 ExtensionManager::Shutdown() 销毁。
+    // 总线先于协调器、刷新调度器、选项卡与扩展宿主创建，晚于 ExtensionManager::Shutdown() 销毁。
     std::unique_ptr<AppEventBus>                      m_eventBus;
     std::unique_ptr<DocumentLifecycleCoordinator>     m_documentLifecycle;
+
+    // 帧末 UI 合并刷新调度器：声明于 m_commandBinder 与订阅句柄之前，析构时在订阅退订后显式释放。
+    std::unique_ptr<UiRefreshScheduler>               m_uiRefresh;
 
     // 捕捉与正交/方向约束的单一真值，及 14 条宿主内置命令的 RAII 注册守卫：
     // CoreCommandsScope 引用 m_draftingSettings 与 m_documentManager，必须先于它们析构。

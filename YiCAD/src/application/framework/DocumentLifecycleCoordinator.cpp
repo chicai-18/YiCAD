@@ -60,13 +60,11 @@ public:
                 IDocumentView* viewNow = liveView();
                 ICommandHost* hostNow = liveHost();
                 m_coordinator->eventBus().publish(SelectionChangedEvent{
-                    m_document,
-                    viewNow,
-                    m_selection,
-                    hostNow,
-                    reason,
-                    viewNow,
-                    hostNow,
+                    .document = m_document,
+                    .selection = m_selection,
+                    .reason = reason,
+                    .sourceView = viewNow,
+                    .sourceHost = hostNow,
                 });
             });
 
@@ -179,12 +177,7 @@ public:
         {
             return;
         }
-        m_coordinator->eventBus().publish(DocumentHistoryChangedEvent{
-            m_document,
-            liveView(),
-            m_selection,
-            liveHost(),
-        });
+        m_coordinator->eventBus().publish(DocumentHistoryChangedEvent{m_document});
     }
 
     void activeSpaceChanged(DmBlock* editingBlock) override
@@ -309,13 +302,11 @@ void DocumentLifecycleCoordinator::notifyActiveDocumentChanged(DmDocument* doc, 
     m_activeDocumentDestroyed = false;
 
     m_eventBus.publish(ActiveDocumentChangedEvent{
-        doc,
-        activeView,
-        selection,
-        activeHost,
-        previous,
-        activeView,
-        activeHost,
+        .previousDocument = previous,
+        .document = doc,
+        .activeView = activeView,
+        .activeHost = activeHost,
+        .selection = selection,
     });
 }
 

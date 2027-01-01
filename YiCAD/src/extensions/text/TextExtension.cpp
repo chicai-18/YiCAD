@@ -65,11 +65,11 @@ void onSelectionChanged(const SelectionChangedEvent& event)
     {
         return;
     }
-    if (!event.document || !event.view || !event.selection || !event.host)
+    if (!event.document || !event.sourceView || !event.selection || !event.sourceHost)
     {
         return;
     }
-    ExclusiveCommandBus* bus = event.host->commandBus();
+    ExclusiveCommandBus* bus = event.sourceHost->commandBus();
     // 有命令在运行时不打断它（原先把属性面板叠在命令之上）
     if (!bus || bus->hasActiveCommand() || bus->isInCallback())
     {
@@ -95,12 +95,12 @@ void onSelectionChanged(const SelectionChangedEvent& event)
     {
         return;
     }
-    CommandContext ctx{event.document, event.view, event.selection, first};
-    ctx.host = event.host;
+    CommandContext ctx{event.document, event.sourceView, event.selection, first};
+    ctx.host = event.sourceHost;
     if (std::unique_ptr<IExclusiveCommand> command =
             CommandRegistry::instance().createCommand(QStringLiteral("ext.text.modify_mtext"), ctx))
     {
-        event.host->startCommand(std::move(command));
+        event.sourceHost->startCommand(std::move(command));
     }
 }
 

@@ -38,28 +38,66 @@ UICommandBinder::UICommandBinder(CommandDispatcher& dispatcher,
     : QObject(parent)
     , m_dispatcher(dispatcher)
 {
-    connect(&m_dispatcher, &CommandDispatcher::commandStatesChanged, this, &UICommandBinder::refreshAll);
+    connect(&m_dispatcher, &CommandDispatcher::commandStatesChanged, this, &UICommandBinder::requestRefresh);
 
     // 若 draftingSettings 未绑定到同一个事件总线，回退直连 snapModeChanged，避免遗漏或重复刷新
     if (draftingSettings && (!eventBus || draftingSettings->eventBus() != eventBus))
     {
-        connect(draftingSettings, &DraftingSettings::snapModeChanged, this, &UICommandBinder::refreshAll);
+        connect(draftingSettings, &DraftingSettings::snapModeChanged, this, &UICommandBinder::requestRefresh);
     }
 
     if (eventBus)
     {
         m_subscriptions.push_back(eventBus->subscribe<ActiveDocumentChangedEvent>(
-            [this](const ActiveDocumentChangedEvent&) { refreshAll(); }));
+            [this](const ActiveDocumentChangedEvent&) { requestRefresh(); }));
         m_subscriptions.push_back(eventBus->subscribe<DocumentHistoryChangedEvent>(
-            [this](const DocumentHistoryChangedEvent&) { refreshAll(); }));
+            [this](const DocumentHistoryChangedEvent&) { requestRefresh(); }));
         m_subscriptions.push_back(eventBus->subscribe<CommandEndedEvent>(
-            [this](const CommandEndedEvent&) { refreshAll(); }));
+            [this](const CommandEndedEvent&) { requestRefresh(); }));
         m_subscriptions.push_back(eventBus->subscribe<DraftingSettingsChangedEvent>(
-            [this](const DraftingSettingsChangedEvent&) { refreshAll(); }));
+            [this](const DraftingSettingsChangedEvent&) { requestRefresh(); }));
     }
 }
 
-UICommandBinder::~UICommandBinder() = default;
+UICommandBinder::~UICommandBinder()
+{
+    m_subscriptions.clear();
+    if (m_refreshScheduler && m_refreshBit != 0)
+    {
+        m_refreshScheduler->clearPending(m_refreshBit);
+        m_refreshScheduler->unregisterTarget(m_refreshBit);
+    }
+}
+
+void UICommandBinder::setRefreshScheduler(UiRefreshScheduler* scheduler, std::uint32_t refreshBit)
+{
+    if (m_refreshScheduler && m_refreshBit != 0)
+    {
+        m_refreshScheduler->clearPending(m_refreshBit);
+        m_refreshScheduler->unregisterTarget(m_refreshBit);
+    }
+
+    if (!scheduler || refreshBit == 0)
+    {
+        m_refreshScheduler.clear();
+        m_refreshBit = 0;
+        return;
+    }
+
+    m_refreshScheduler = scheduler;
+    m_refreshBit = refreshBit;
+    m_refreshScheduler->registerTarget(m_refreshBit, [this]() { refreshAll(); });
+}
+
+void UICommandBinder::requestRefresh()
+{
+    if (m_refreshScheduler && m_refreshBit != 0)
+    {
+        m_refreshScheduler->markDirty(m_refreshBit);
+        return;
+    }
+    refreshAll();
+}
 
 void UICommandBinder::bindAction(QAction* action, QString commandId, ArgsProvider argsProvider)
 {
@@ -114,6 +152,11 @@ void UICommandBinder::bindButton(QAbstractButton* button, QString commandId, Arg
 
 void UICommandBinder::refreshAll()
 {
+    if (m_refreshScheduler && m_refreshBit != 0)
+    {
+        m_refreshScheduler->clearPending(m_refreshBit);
+    }
+
     m_entries.erase(
         std::remove_if(m_entries.begin(), m_entries.end(), [](const Entry& entry) { return entry.target.isNull(); }),
         m_entries.end());

@@ -91,6 +91,7 @@
 #include "IExtensionHost.h"
 #include "UIRibbonManager.h"
 #include "UIRibbonRegistry.h"
+#include "UiRefreshScheduler.h"
 
 #include "MDIWindow.h"
 #include "GuiDocumentView.h"
@@ -404,6 +405,11 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 	m_documentManager = std::make_unique<ApplicationWindowDocumentManager>(*this);
 	m_eventBus = std::make_unique<AppEventBus>();
 	m_documentLifecycle = std::make_unique<DocumentLifecycleCoordinator>(*m_eventBus);
+	m_uiRefresh = std::make_unique<UiRefreshScheduler>(this);
+	m_uiRefresh->registerTarget(RefreshSelectionCount, [this]() { updateSelectionCount(); });
+	m_uiRefresh->registerTarget(RefreshLayerTable, [this]() { updateLayerTable(); });
+	m_uiRefresh->registerTarget(RefreshCurrentPen, [this]() { updateCurrentPenWidget(); });
+	m_uiRefresh->registerTarget(RefreshUndoRedo, [this]() { applyUndoRedoTexts(); });
 	m_draftingSettings = std::make_unique<DraftingSettings>(true, m_eventBus.get());
 	m_coreCommands = std::make_unique<CoreCommandsScope>(*m_draftingSettings, m_documentManager.get());
 	m_commandDispatcher = std::make_unique<CommandDispatcher>(m_documentManager.get(), m_eventBus.get());
@@ -411,6 +417,7 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 		std::make_unique<CommandLineController>(*m_commandDispatcher, m_documentManager.get(), COMMANDS);
 	m_commandBinder =
 		std::make_unique<UICommandBinder>(*m_commandDispatcher, m_draftingSettings.get(), m_eventBus.get());
+	m_commandBinder->setRefreshScheduler(m_uiRefresh.get(), RefreshCommandStates);
 	connect(m_commandBinder.get(), &UICommandBinder::refreshed, this,
 		[this]()
 		{
@@ -431,7 +438,8 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 			}
 		});
 	UILineTypeBox::setDocumentManager(m_documentManager.get());
-	// 状态栏选中实体数、图层下拉框、画笔栏、Undo/Redo、选项卡切换与插件导入回滚均由领域事件总线驱动
+	// 状态栏选中实体数、图层下拉框、画笔栏、Undo/Redo 与命令状态均经 UiRefreshScheduler 合并刷新；
+	// 选项卡切换与插件导入回滚保持同步执行。
 	m_selectionChangedSub = m_eventBus->subscribe<SelectionChangedEvent>(
 		[this](const SelectionChangedEvent& event)
 		{
@@ -439,19 +447,11 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 			{
 				return;
 			}
-			if (HOSTUISERVICE)
-			{
-				HOSTUISERVICE->updateSelectionWidget(event.selection ? event.selection->count() : 0);
-			}
-			updateLayerTable();
+			m_uiRefresh->markDirty(RefreshSelectionCount | RefreshLayerTable);
 		});
 	m_activeDocumentChangedSub = m_eventBus->subscribe<ActiveDocumentChangedEvent>(
-		[this](const ActiveDocumentChangedEvent& event)
+		[this](const ActiveDocumentChangedEvent&)
 		{
-			if (HOSTUISERVICE)
-			{
-				HOSTUISERVICE->updateSelectionWidget(event.selection ? event.selection->count() : 0);
-			}
 			slotsTabChangeEvent();
 		});
 	m_documentChangedSub = m_eventBus->subscribe<DocumentChangedEvent>(
@@ -461,13 +461,19 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 			{
 				return;
 			}
+			// changes 指向栈上临时 DmChangeSet，只同步提取所需脏位，严禁缓存指针。
+			std::uint32_t dirtyBits = 0;
 			if (event.changes->layersChanged)
 			{
-				updateLayerTable();
+				dirtyBits |= RefreshLayerTable;
 			}
 			if (event.changes->activePenChanged || event.changes->lineTypesChanged)
 			{
-				updateCurrentPenWidget();
+				dirtyBits |= RefreshCurrentPen;
+			}
+			if (dirtyBits != 0)
+			{
+				m_uiRefresh->markDirty(dirtyBits);
 			}
 		});
 	m_documentHistoryChangedSub = m_eventBus->subscribe<DocumentHistoryChangedEvent>(
@@ -477,7 +483,7 @@ ApplicationWindow::ApplicationWindow(ExtensionRegistrar extensionRegistrar, QWid
 			{
 				return;
 			}
-			updateUndoRedo();
+			m_uiRefresh->markDirty(RefreshUndoRedo | RefreshCommandStates);
 		});
 	m_documentClosingSub = m_eventBus->subscribe<DocumentClosingEvent>(
 		[this](const DocumentClosingEvent& event)
@@ -1048,19 +1054,22 @@ void ApplicationWindow::updateLayerTable()
     DmLayer* firstSelectedLayer = nullptr;
     int selectedNumType = 0;    //0表示无选择，1表示1个图层选择，2表示多于1个图层选择
     DmEntity* singleSelectedEnt = nullptr;
-    for (auto ent : m_pCurrentMdiWin->getSelection()->entities())
+    if (SelectionSet* selection = m_pCurrentMdiWin->getSelection())
     {
-        DmLayer* layer = ent->getLayer();
-        if (firstSelectedLayer == nullptr)
+        for (auto ent : selection->entities())
         {
-            firstSelectedLayer = layer;
-            selectedNumType = 1;
-            singleSelectedEnt = ent;
-        }
-        else if (firstSelectedLayer != layer)
-        {
-            selectedNumType = 2;
-            break;
+            DmLayer* layer = ent->getLayer();
+            if (firstSelectedLayer == nullptr)
+            {
+                firstSelectedLayer = layer;
+                selectedNumType = 1;
+                singleSelectedEnt = ent;
+            }
+            else if (firstSelectedLayer != layer)
+            {
+                selectedNumType = 2;
+                break;
+            }
         }
     }
 
@@ -1111,6 +1120,17 @@ void ApplicationWindow::updateCurrentPenWidget()
 	}
 }
 
+void ApplicationWindow::updateSelectionCount()
+{
+    if (!HOSTUISERVICE)
+    {
+        return;
+    }
+    MDIWindow* mdi = m_pTabDrawWidget ? m_pTabDrawWidget->getCurrentMdiWindow() : m_pCurrentMdiWin;
+    SelectionSet* selection = mdi ? mdi->getSelection() : nullptr;
+    HOSTUISERVICE->updateSelectionWidget(selection ? selection->count() : 0);
+}
+
 void ApplicationWindow::slotsTabChangeEvent()
 {
 	if (!m_pTabDrawWidget)
@@ -1128,11 +1148,19 @@ void ApplicationWindow::slotsTabChangeEvent()
 	{
 		enableButtons(true);
 	}
+	if (m_uiRefresh)
+	{
+		// 切页时同步冲刷全部脏位，避免画面与工具栏短暂闪烁
+		m_uiRefresh->markDirty(RefreshSelectionCount | RefreshLayerTable | RefreshCurrentPen |
+		                       RefreshUndoRedo | RefreshCommandStates);
+		m_uiRefresh->flushNow();
+		return;
+	}
 	if (m_ribbonManager)
 	{
 		m_ribbonManager->evaluateActivation();
 	}
-
+	updateSelectionCount();
 	updateLayerTable();
 	//updateViewportTable();
     updateCurrentPenWidget();
@@ -1309,8 +1337,9 @@ ApplicationWindow::~ApplicationWindow()
     m_documentHistoryChangedSub.reset();
     m_documentClosingSub.reset();
     m_draftingSettingsChangedSub.reset();
-    // 须在子控件和 Ribbon 管理器销毁前释放绑定器，避免析构期间触发刷新。
+    // 须在子控件和 Ribbon 管理器销毁前释放绑定器与刷新调度器，避免析构期间触发刷新。
     m_commandBinder.reset();
+    m_uiRefresh.reset();
 
     /// @brief 必须在任何窗口、文档和全局宿主服务销毁前关闭并卸载插件。
     /// 插件命令先从命令注册表注销：回调只在插件 shutdown 前有效。
@@ -1906,7 +1935,7 @@ bool ApplicationWindow::eventFilter(QObject* obj, QEvent* e)
 	return SARibbonMainWindow::eventFilter(obj, e);
 }
 
-void ApplicationWindow::updateUndoRedo()
+void ApplicationWindow::applyUndoRedoTexts()
 {
     if (nullptr == m_pCurrentMdiWin)
     {
@@ -1918,14 +1947,23 @@ void ApplicationWindow::updateUndoRedo()
         {
             m_pActRedo->setText(QObject::tr("Redo"));
         }
-        if (m_commandBinder)
-        {
-            m_commandBinder->refreshAll();
-        }
         return;
     }
 
     DmDocument* document = m_pCurrentMdiWin->getDocument();
+    if (!document)
+    {
+        if (m_pActUndo)
+        {
+            m_pActUndo->setText(QObject::tr("Undo"));
+        }
+        if (m_pActRedo)
+        {
+            m_pActRedo->setText(QObject::tr("Redo"));
+        }
+        return;
+    }
+
     bool hasUndo = false;
     std::string undoName;
     bool hasRedo = false;
@@ -1939,8 +1977,13 @@ void ApplicationWindow::updateUndoRedo()
     {
         m_pActRedo->setText(hasRedo ? (QObject::tr("Redo") + ": " + QString::fromStdString(redoName)) : QString());
     }
+}
+
+void ApplicationWindow::updateUndoRedo()
+{
+    applyUndoRedoTexts();
     if (m_commandBinder)
     {
-        m_commandBinder->refreshAll();
+        m_commandBinder->requestRefresh();
     }
 }

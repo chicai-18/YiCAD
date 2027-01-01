@@ -361,7 +361,6 @@ TEST(DocumentLifecycleCoordinatorTest, 多文档下非活动文档变更聚合�
     EXPECT_EQ(log.selectionChanged[0].selection, &app2.selection());
     EXPECT_EQ(log.selectionChanged[0].reason, SelectionChangeReason::UserIdle);
     EXPECT_EQ(log.selectionChanged[0].sourceView, &view2);
-    EXPECT_EQ(log.selectionChanged[0].view, &view2);
 
     DmBlockData blockData;
     blockData.name = QStringLiteral("TestBlock");
@@ -526,9 +525,7 @@ TEST(DocumentLifecycleCoordinatorTest, 文档提前析构与视图提前析构�
 
     ASSERT_EQ(log.historyDocs.size(), 1u);
     ASSERT_EQ(log.selectionChanged.size(), 1u);
-    EXPECT_EQ(log.selectionChanged[0].view, nullptr);
     EXPECT_EQ(log.selectionChanged[0].sourceView, nullptr);
-    EXPECT_EQ(log.selectionChanged[0].host, nullptr);
     EXPECT_EQ(log.selectionChanged[0].sourceHost, nullptr);
 }
 
