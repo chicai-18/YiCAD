@@ -94,6 +94,10 @@ public:
     /// @brief 按清单确定性顺序加载全部插件；重复调用不会再次加载。
     void loadAll();
 
+    /// @brief 尝试按成功初始化的逆序关闭插件；处于事件回调重入期时拒绝卸载并返回错误码
+    /// @return 允许并完成关闭返回 YICAD_EVENT_SUCCESS，重入期返回 YICAD_EVENT_ERROR_REENTRANT_FORBIDDEN
+    YiCadEventResult tryShutdownAll() noexcept;
+
     /// @brief 按成功初始化的逆序关闭插件；重复调用安全。
     void shutdownAll() noexcept;
 

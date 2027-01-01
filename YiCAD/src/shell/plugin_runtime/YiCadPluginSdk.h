@@ -122,11 +122,30 @@ inline bool validString(const std::string& value, bool required) noexcept
            value.find('\0') == std::string::npos;
 }
 
+/// @brief 复制 UTF-8 字符串视图；视图仅在回调或调用期间借用
 inline std::string copyString(YiCadStringView value)
 {
     return value.data == nullptr || value.size == 0
         ? std::string{}
         : std::string(value.data, value.size);
+}
+
+/// @brief 判断宿主函数表是否为受支持的 ABI 版本（v4 或 v5）且覆盖必需字段
+inline bool isSupportedHostApi(const YiCadHostApi* api) noexcept
+{
+    if (api == nullptr)
+    {
+        return false;
+    }
+    if (api->abiVersion == YICAD_PLUGIN_ABI_V4)
+    {
+        return api->structSize >= YICAD_HOST_API_V4_SIZE;
+    }
+    if (api->abiVersion == YICAD_PLUGIN_ABI_V5)
+    {
+        return api->structSize >= YICAD_HOST_API_V5_SIZE;
+    }
+    return false;
 }
 
 template<typename Data>
@@ -3313,7 +3332,7 @@ private:
 
     const YiCadEntityApiV4* entityApi() const noexcept
     {
-        return m_api != nullptr && m_api->abiVersion == YICAD_PLUGIN_ABI_V4 &&
+        return detail::isSupportedHostApi(m_api) &&
                    m_api->entityApi != nullptr &&
                    m_api->entityApi->abiVersion == YICAD_PLUGIN_ABI_V4
             ? m_api->entityApi
@@ -3767,8 +3786,7 @@ public:
 
     explicit operator bool() const noexcept
     {
-        return m_api != nullptr && m_handle != nullptr &&
-               m_api->abiVersion == YICAD_PLUGIN_ABI_V4;
+        return m_handle != nullptr && detail::isSupportedHostApi(m_api);
     }
 
     bool addLine(
@@ -4064,8 +4082,7 @@ private:
     {
         (void)offset;
         (void)size;
-        return m_api != nullptr && m_handle != nullptr &&
-               m_api->abiVersion == YICAD_PLUGIN_ABI_V4;
+        return m_handle != nullptr && detail::isSupportedHostApi(m_api);
     }
 
     bool hasV2Field(size_t offset, size_t size) const noexcept
@@ -4644,12 +4661,175 @@ struct EntityClassTrampolines
 
 } // namespace detail
 
+/// @brief 将仅在回调期间借用的 ABI 字符串视图复制为拥有型 std::string
+inline std::string copyString(YiCadStringView value)
+{
+    return detail::copyString(value);
+}
+
+/// @brief v5 只读领域事件订阅的 RAII 句柄；析构时幂等退订
+/// @note 插件卸载时宿主仍会强制自动退订该插件全部未释放订阅。
+class EventSubscription
+{
+public:
+    EventSubscription() noexcept = default;
+    ~EventSubscription() noexcept { unsubscribe(); }
+
+    EventSubscription(const EventSubscription&) = delete;
+    EventSubscription& operator=(const EventSubscription&) = delete;
+
+    EventSubscription(EventSubscription&& other) noexcept
+        : m_api(other.m_api)
+        , m_handle(other.m_handle)
+    {
+        other.m_api = nullptr;
+        other.m_handle = nullptr;
+    }
+
+    EventSubscription& operator=(EventSubscription&& other) noexcept
+    {
+        if (this != &other)
+        {
+            unsubscribe();
+            m_api = other.m_api;
+            m_handle = other.m_handle;
+            other.m_api = nullptr;
+            other.m_handle = nullptr;
+        }
+        return *this;
+    }
+
+    /// @brief 是否持有有效的事件订阅句柄
+    explicit operator bool() const noexcept
+    {
+        return m_api != nullptr && m_handle != nullptr;
+    }
+
+    /// @brief 返回底层不透明订阅句柄（仅供诊断或底层 C 接口使用）
+    YiCadEventSubscriptionHandle nativeHandle() const noexcept
+    {
+        return m_handle;
+    }
+
+    /// @brief 主动退订并置空句柄；可重复调用
+    /// @return 退订结果码；本身已空时返回 YICAD_EVENT_SUCCESS
+    YiCadEventResult unsubscribe() noexcept
+    {
+        if (m_api == nullptr || m_handle == nullptr)
+        {
+            m_api = nullptr;
+            m_handle = nullptr;
+            return YICAD_EVENT_SUCCESS;
+        }
+        const YiCadEventApiV5* api = m_api;
+        YiCadEventSubscriptionHandle handle = m_handle;
+        m_api = nullptr;
+        m_handle = nullptr;
+        if (api->unsubscribeEvents == nullptr)
+        {
+            return YICAD_EVENT_ERROR_UNAVAILABLE;
+        }
+        return invokeNoexcept<YiCadEventResult>([&]() {
+            return api->unsubscribeEvents(handle);
+        }, YICAD_EVENT_ERROR_UNAVAILABLE);
+    }
+
+private:
+    friend class Host;
+
+    EventSubscription(const YiCadEventApiV5* api, YiCadEventSubscriptionHandle handle) noexcept
+        : m_api(api)
+        , m_handle(handle)
+    {
+    }
+
+    const YiCadEventApiV5* m_api = nullptr;
+    YiCadEventSubscriptionHandle m_handle = nullptr;
+};
+
 class Host
 {
 public:
     explicit Host(const YiCadHostApi* api = nullptr) noexcept
         : m_api(api)
     {
+    }
+
+    /// @brief 当前宿主函数表是否提供 ABI v5 只读领域事件子表
+    bool hasEventApi() const noexcept
+    {
+        return eventApi() != nullptr;
+    }
+
+    /// @brief v5：订阅只读领域事件子集（init 期间暂存并在提交后激活，插件卸载时自动退订）
+    /// @param pluginId 插件 ID（UTF-8）
+    /// @param eventMask YICAD_EVENT_MASK_* 位组合，不得为 0
+    /// @param callback UI 线程只读事件回调，不得抛出异常
+    /// @param userData 透传给回调的插件上下文指针
+    /// @param subscription 成功时接收 RAII 订阅句柄，失败时置空
+    /// @return 事件子接口结果码
+    YiCadEventResult subscribeEvents(
+        const char* pluginId,
+        uint64_t eventMask,
+        YiCadEventCallbackV5 callback,
+        void* userData,
+        EventSubscription& subscription) const noexcept
+    {
+        subscription = EventSubscription{};
+        const YiCadEventApiV5* api = eventApi();
+        if (api == nullptr || api->subscribeEvents == nullptr)
+        {
+            return YICAD_EVENT_ERROR_UNAVAILABLE;
+        }
+        YiCadEventSubscriptionV5 request{};
+        request.structSize = static_cast<uint32_t>(sizeof(request));
+        request.abiVersion = YICAD_PLUGIN_ABI_V5;
+        request.eventMask = eventMask;
+        request.callback = callback;
+        request.userData = userData;
+        YiCadEventSubscriptionHandle rawHandle = nullptr;
+        const YiCadEventResult result = invokeNoexcept<YiCadEventResult>([&]() {
+            return api->subscribeEvents(pluginId, &request, &rawHandle);
+        }, YICAD_EVENT_ERROR_UNAVAILABLE);
+        if (result == YICAD_EVENT_SUCCESS && rawHandle != nullptr)
+        {
+            subscription = EventSubscription(api, rawHandle);
+        }
+        return result;
+    }
+
+    /// @brief v5：读取当前线程最后一条事件子接口错误的 UTF-8 文本
+    uint32_t eventLastError(char* buffer, uint32_t bufferSize) const noexcept
+    {
+        const YiCadEventApiV5* api = eventApi();
+        if (api == nullptr || api->getLastError == nullptr)
+        {
+            if (buffer != nullptr && bufferSize > 0)
+            {
+                buffer[0] = '\0';
+            }
+            return 1;
+        }
+        return invokeNoexcept<uint32_t>([&]() {
+            return api->getLastError(buffer, bufferSize);
+        }, 1);
+    }
+
+    /// @brief v5：以拥有型 std::string 返回当前线程最后一条事件子接口错误
+    std::string eventLastError() const
+    {
+        const uint32_t required = eventLastError(nullptr, 0);
+        if (required <= 1)
+        {
+            return {};
+        }
+        std::string text(required, '\0');
+        eventLastError(text.data(), required);
+        while (!text.empty() && text.back() == '\0')
+        {
+            text.pop_back();
+        }
+        return text;
     }
 
     /**
@@ -4810,8 +4990,21 @@ public:
 private:
     bool isCompatible() const noexcept
     {
-        return m_api != nullptr &&
-               m_api->abiVersion == YICAD_PLUGIN_ABI_V4;
+        return detail::isSupportedHostApi(m_api);
+    }
+
+    const YiCadEventApiV5* eventApi() const noexcept
+    {
+        if (m_api == nullptr ||
+            m_api->abiVersion < YICAD_PLUGIN_ABI_V5 ||
+            m_api->structSize < YICAD_HOST_API_V5_SIZE ||
+            m_api->eventApi == nullptr ||
+            m_api->eventApi->abiVersion != YICAD_PLUGIN_ABI_V5 ||
+            m_api->eventApi->structSize < YICAD_EVENT_API_V5_SIZE)
+        {
+            return nullptr;
+        }
+        return m_api->eventApi;
     }
 
     bool hasField(size_t offset, size_t size) const noexcept

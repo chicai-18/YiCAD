@@ -589,7 +589,15 @@ void ApplicationWindow::loadPlugins()
         std::make_unique<ApplicationPluginHostContext>(*this);
     m_pluginRegistry = std::make_unique<PluginRegistry>();
     m_pluginHostApi = std::make_unique<HostApi>(
-        *m_pluginHostContext, *m_pluginRegistry);
+        *m_pluginHostContext, *m_pluginRegistry, m_eventBus.get());
+    if (m_pTabDrawWidget)
+    {
+        m_pTabDrawWidget->setDocumentCloseGuard(
+            [this](const DmDocument* document) {
+                return m_pluginHostApi == nullptr ||
+                       m_pluginHostApi->checkDocumentCloseAllowed(document) == YICAD_EVENT_SUCCESS;
+            });
+    }
     m_pluginManager = std::make_unique<PluginManager>(
         *m_pluginHostApi, *m_pluginRegistry);
     m_pluginManager->loadAll();
@@ -730,6 +738,13 @@ void ApplicationWindow::onActionWindowFlagNormalButtonTriggered(bool b)
 
 void ApplicationWindow::closeEvent(QCloseEvent* event)
 {
+	if (m_pluginHostApi != nullptr &&
+		(m_pluginHostApi->checkDocumentCloseAllowed() != YICAD_EVENT_SUCCESS ||
+		 m_pluginHostApi->checkPluginUnloadAllowed() != YICAD_EVENT_SUCCESS))
+	{
+		event->ignore();
+		return;
+	}
 	m_pTabDrawWidget->slotFileCloseAll();
 	if (m_pTabDrawWidget->getTabDrawList()->size() > 0)
 	{
@@ -1343,6 +1358,10 @@ ApplicationWindow::~ApplicationWindow()
 
     /// @brief 必须在任何窗口、文档和全局宿主服务销毁前关闭并卸载插件。
     /// 插件命令先从命令注册表注销：回调只在插件 shutdown 前有效。
+    if (m_pTabDrawWidget)
+    {
+        m_pTabDrawWidget->setDocumentCloseGuard({});
+    }
     m_pluginUiAdapter.reset();
     m_pluginFormats.reset();
     if (m_pluginManager)

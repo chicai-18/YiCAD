@@ -114,11 +114,16 @@ void PluginManager::loadAll()
     }
 }
 
-void PluginManager::shutdownAll() noexcept
+YiCadEventResult PluginManager::tryShutdownAll() noexcept
 {
     if (m_shutdown)
     {
-        return;
+        return YICAD_EVENT_SUCCESS;
+    }
+    const YiCadEventResult guardResult = m_hostApi.checkPluginUnloadAllowed();
+    if (guardResult != YICAD_EVENT_SUCCESS)
+    {
+        return guardResult;
     }
     m_shutdown = true;
 
@@ -128,7 +133,8 @@ void PluginManager::shutdownAll() noexcept
     {
         auto& plugin = **iterator;
         auto& record = m_records[static_cast<int>(plugin.recordIndex)];
-        /// @brief 插件 shutdown 之前断开它的实体类：注销、收回实例缓存，之后不再调用插件。
+        /// @brief 插件 shutdown 之前先强制退订全部事件并阻止再订阅，再断开实体类。
+        (void)m_hostApi.detachPluginEvents(record.pluginId);
         m_registry.detachEntityClasses(record.pluginId);
         const bool shutdownSucceeded = invokeShutdown(plugin, record);
         /// @brief DLL 卸载前使插件遗留的宿主会话失效，避免悬挂事务。
@@ -149,6 +155,12 @@ void PluginManager::shutdownAll() noexcept
         }
     }
     m_activePlugins.clear();
+    return YICAD_EVENT_SUCCESS;
+}
+
+void PluginManager::shutdownAll() noexcept
+{
+    (void)tryShutdownAll();
 }
 
 const QVector<PluginManagerRecord>& PluginManager::records() const noexcept
@@ -204,7 +216,13 @@ void PluginManager::loadManifest(
                 QStringLiteral("宿主 API 当前不可用"));
             return;
         }
-        if (host->abiVersion != YICAD_PLUGIN_ABI_V4)
+        if (host->abiVersion < YICAD_PLUGIN_ABI_MIN_VERSION ||
+            host->abiVersion > YICAD_PLUGIN_ABI_MAX_VERSION ||
+            (host->abiVersion == YICAD_PLUGIN_ABI_V4 &&
+             host->structSize < YICAD_HOST_API_V4_SIZE) ||
+            (host->abiVersion == YICAD_PLUGIN_ABI_V5 &&
+             (host->structSize < YICAD_HOST_API_V5_SIZE ||
+              host->eventApi == nullptr)))
         {
             setError(
                 record,
@@ -240,19 +258,41 @@ void PluginManager::loadManifest(
             return;
         }
 
-        if (record.pluginAbiVersion != YICAD_PLUGIN_ABI_V4)
+        if (record.pluginAbiVersion < YICAD_PLUGIN_ABI_MIN_VERSION ||
+            record.pluginAbiVersion > YICAD_PLUGIN_ABI_MAX_VERSION ||
+            record.pluginAbiVersion > host->abiVersion)
         {
             setError(
                 record,
                 PluginManagerErrorCode::AbiVersionMismatch,
-                QStringLiteral("插件 ABI 版本 %1 与宿主要求的 v4 不一致")
-                    .arg(record.pluginAbiVersion));
+                QStringLiteral("插件 ABI 版本 %1 不受当前宿主支持（支持 v%2-v%3）")
+                    .arg(record.pluginAbiVersion)
+                    .arg(YICAD_PLUGIN_ABI_MIN_VERSION)
+                    .arg(host->abiVersion));
             return;
         }
-        std::memcpy(
-            &plugin->hostApi,
-            host,
-            sizeof(YiCadHostApi));
+        // 按插件声明的 ABI 版本提供对应视图：v4 插件看到冻结的 v4 布局，v5 插件获得 eventApi
+        plugin->hostApi = {};
+        if (record.pluginAbiVersion == YICAD_PLUGIN_ABI_V4)
+        {
+            std::memcpy(
+                &plugin->hostApi,
+                host,
+                YICAD_HOST_API_V4_SIZE);
+            plugin->hostApi.structSize = YICAD_HOST_API_V4_SIZE;
+            plugin->hostApi.abiVersion = YICAD_PLUGIN_ABI_V4;
+            plugin->hostApi.eventApi = nullptr;
+        }
+        else
+        {
+            std::memcpy(
+                &plugin->hostApi,
+                host,
+                YICAD_HOST_API_V5_SIZE);
+            plugin->hostApi.structSize = YICAD_HOST_API_V5_SIZE;
+            plugin->hostApi.abiVersion = YICAD_PLUGIN_ABI_V5;
+            plugin->hostApi.eventApi = host->eventApi;
+        }
 
         if (!m_registry.beginRegistration())
         {
@@ -267,7 +307,7 @@ void PluginManager::loadManifest(
 
         YiCadPluginApi pluginApi{};
         pluginApi.structSize = PluginApiCapacity;
-        pluginApi.abiVersion = YICAD_PLUGIN_ABI_V4;
+        pluginApi.abiVersion = record.pluginAbiVersion;
 
         YiCadResult initResult = YICAD_FAILURE;
         plugin->initInvoked = true;
@@ -303,7 +343,7 @@ void PluginManager::loadManifest(
             setError(
                 record,
                 PluginManagerErrorCode::PluginApiLayoutMismatch,
-                QStringLiteral("插件输出结构未覆盖 v4 元数据"));
+                QStringLiteral("插件输出结构未覆盖基础元数据"));
             cleanupFailedPlugin(*plugin, record);
             return;
         }
@@ -316,12 +356,13 @@ void PluginManager::loadManifest(
             cleanupFailedPlugin(*plugin, record);
             return;
         }
-        if (pluginApi.abiVersion != YICAD_PLUGIN_ABI_V4)
+        if (pluginApi.abiVersion != record.pluginAbiVersion)
         {
             setError(
                 record,
                 PluginManagerErrorCode::PluginApiVersionMismatch,
-                QStringLiteral("插件未确认宿主 ABI v4"));
+                QStringLiteral("插件未确认协商的宿主 ABI v%1")
+                    .arg(record.pluginAbiVersion));
             cleanupFailedPlugin(*plugin, record);
             return;
         }
@@ -361,6 +402,16 @@ void PluginManager::loadManifest(
             record.dllPath,
             record.dllDirectory};
 
+        if (!m_hostApi.validateStagedPluginEvents(record.pluginId))
+        {
+            setError(
+                record,
+                PluginManagerErrorCode::RegistryCommitFailed,
+                QStringLiteral("插件初始化期间暂存的事件订阅 ID 与元数据不一致"));
+            cleanupFailedPlugin(*plugin, record);
+            return;
+        }
+
         if (!m_registry.commitRegistration(registryRecord))
         {
             plugin->registrationStarted = false;
@@ -373,6 +424,7 @@ void PluginManager::loadManifest(
             return;
         }
         plugin->registrationStarted = false;
+        m_hostApi.commitStagedPluginEvents(record.pluginId);
 
         record.state = PluginLifecycleState::Active;
         m_activePlugins.push_back(std::move(plugin));
@@ -422,6 +474,7 @@ void PluginManager::cleanupFailedPlugin(
     ActivePlugin& plugin,
     PluginManagerRecord& record) noexcept
 {
+    m_hostApi.rollbackStagedPluginEvents();
     if (plugin.registrationStarted)
     {
         m_registry.rollbackRegistration();

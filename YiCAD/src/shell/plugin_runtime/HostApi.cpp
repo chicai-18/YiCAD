@@ -55,6 +55,7 @@
 #include "PluginAbiConvert.h"
 #include "PluginEntityClass.h"
 #include "PluginRegistry.h"
+#include "SelectionSet.h"
 #include "Transaction.h"
 
 #include <QString>
@@ -239,6 +240,63 @@ bool validByteView(const YiCadByteView& view) noexcept
            view.size <= PluginEntityClass::kMaxDataSize;
 }
 
+/// @brief 将 SelectionChangeReason 映射为稳定的 ABI v5 枚举值
+YiCadSelectionChangeReason toAbiSelectionChangeReason(
+    SelectionChangeReason reason) noexcept
+{
+    switch (reason)
+    {
+    case SelectionChangeReason::UserIdle:
+        return YICAD_SELECTION_REASON_USER_IDLE;
+    case SelectionChangeReason::SelectionPhase:
+        return YICAD_SELECTION_REASON_SELECTION_PHASE;
+    case SelectionChangeReason::CommandAction:
+        return YICAD_SELECTION_REASON_COMMAND_ACTION;
+    case SelectionChangeReason::Programmatic:
+        return YICAD_SELECTION_REASON_PROGRAMMATIC;
+    case SelectionChangeReason::DocumentSync:
+        return YICAD_SELECTION_REASON_DOCUMENT_SYNC;
+    case SelectionChangeReason::SpaceChanged:
+        return YICAD_SELECTION_REASON_SPACE_CHANGED;
+    }
+    return YICAD_SELECTION_REASON_PROGRAMMATIC;
+}
+
+/// @brief 将 CommandKind 映射为稳定的 ABI v5 枚举值
+YiCadCommandKind toAbiCommandKind(CommandKind kind) noexcept
+{
+    switch (kind)
+    {
+    case CommandKind::None:
+        return YICAD_COMMAND_KIND_NONE;
+    case CommandKind::Exclusive:
+        return YICAD_COMMAND_KIND_EXCLUSIVE;
+    case CommandKind::Instant:
+        return YICAD_COMMAND_KIND_INSTANT;
+    }
+    return YICAD_COMMAND_KIND_NONE;
+}
+
+/// @brief 将 CommandFinishOutcome 映射为稳定的 ABI v5 枚举值
+YiCadCommandFinishOutcome toAbiCommandFinishOutcome(
+    CommandFinishOutcome outcome) noexcept
+{
+    switch (outcome)
+    {
+    case CommandFinishOutcome::Completed:
+        return YICAD_COMMAND_OUTCOME_COMPLETED;
+    case CommandFinishOutcome::Cancelled:
+        return YICAD_COMMAND_OUTCOME_CANCELLED;
+    case CommandFinishOutcome::Replaced:
+        return YICAD_COMMAND_OUTCOME_REPLACED;
+    case CommandFinishOutcome::ViewClosed:
+        return YICAD_COMMAND_OUTCOME_VIEW_CLOSED;
+    case CommandFinishOutcome::Failed:
+        return YICAD_COMMAND_OUTCOME_FAILED;
+    }
+    return YICAD_COMMAND_OUTCOME_FAILED;
+}
+
 void readAttributes(DmEntity* entity, YiCadEntityAttributes& output) noexcept
 {
     output = {};
@@ -382,11 +440,23 @@ struct HostApi::EntityHandleRecord
     DmId id;
 };
 
+struct HostApi::EventSubscriptionRecord
+{
+    std::uintptr_t token = 0;           ///< 单调递增的不透明句柄令牌，避免地址 ABA 复用
+    QString pluginId;
+    uint64_t eventMask = 0;
+    YiCadEventCallbackV5 callback = nullptr;
+    void* userData = nullptr;
+    bool committed = false;             ///< init 期间暂存为 false，注册事务提交后置 true
+    bool active = true;                 ///< 退订或卸载后置 false，待最外层派发结束清理
+};
+
 thread_local HostApi* HostApi::s_activeInstance = nullptr;
 
 HostApi::HostApi(
     PluginHostContext& context,
-    PluginRegistry& registry) noexcept
+    PluginRegistry& registry,
+    AppEventBus* eventBus) noexcept
     : m_context(context)
     , m_registry(registry)
     , m_importApi{
@@ -447,9 +517,15 @@ HostApi::HostApi(
           &HostApi::registerEntityClass,
           &HostApi::transactionCreateCustomEntity,
           &HostApi::transactionSetCustomEntityData}
+    , m_eventApi{
+          YICAD_EVENT_API_V5_SIZE,
+          YICAD_PLUGIN_ABI_V5,
+          &HostApi::subscribeEvents,
+          &HostApi::unsubscribeEvents,
+          &HostApi::eventGetLastError}
     , m_api{
-          YICAD_HOST_API_V4_SIZE,
-          YICAD_PLUGIN_ABI_V4,
+          YICAD_HOST_API_V5_SIZE,
+          YICAD_PLUGIN_ABI_V5,
           &HostApi::message,
           &HostApi::registerCommand,
           &HostApi::registerRibbonButton,
@@ -470,18 +546,25 @@ HostApi::HostApi(
           &HostApi::entityIteratorDestroy,
           &m_importApi,
           &m_readApi,
-          &m_entityApi
+          &m_entityApi,
+          &m_eventApi
       }
 {
     if (s_activeInstance == nullptr)
     {
         s_activeInstance = this;
         m_active = true;
+        attachEventBus(eventBus);
     }
 }
 
 HostApi::~HostApi()
 {
+    m_busSubscriptions.clear();
+    m_eventSubscriptions.clear();
+    m_detachedEventPlugins.clear();
+    m_eventBus = nullptr;
+
     rollbackAllImports();
     m_importSessions.clear();
     for (auto& record : m_transactions)
@@ -709,7 +792,9 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::documentAddLine(
 
         auto* document = instance->resolveDocument(documentHandle);
         auto* table = document == nullptr ? nullptr : document->activeSpace();
-        if (table == nullptr)
+        if (table == nullptr ||
+            (instance->m_closingEventDocument != nullptr &&
+             document == instance->m_closingEventDocument))
         {
             return YICAD_FAILURE;
         }
@@ -766,7 +851,9 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::documentAddCircle(
 
         auto* document = instance->resolveDocument(documentHandle);
         auto* table = document == nullptr ? nullptr : document->activeSpace();
-        if (table == nullptr)
+        if (table == nullptr ||
+            (instance->m_closingEventDocument != nullptr &&
+             document == instance->m_closingEventDocument))
         {
             return YICAD_FAILURE;
         }
@@ -928,6 +1015,8 @@ YiCadTransactionHandle YICAD_PLUGIN_CALL HostApi::documentBeginTransaction(
             : instance->resolveDocument(documentHandle);
         if (document == nullptr || !copyUtf8(name, transactionName) ||
             transactionName.trimmed().isEmpty() ||
+            (instance->m_closingEventDocument != nullptr &&
+             document == instance->m_closingEventDocument) ||
             instance->hasActiveTransaction(document) ||
             document->undoManagerPtr() == nullptr ||
             document->undoManager().hasActiveTransaction())
@@ -2056,6 +2145,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginImport(
             return instance->setImportError(
                 YICAD_IMPORT_ERROR_INVALID_HANDLE,
                 "文档句柄无效或已过期");
+        }
+        if (instance->m_closingEventDocument != nullptr &&
+            document == instance->m_closingEventDocument)
+        {
+            return instance->setImportError(
+                YICAD_IMPORT_ERROR_TRANSACTION_FAILED,
+                "文档正在关闭事件回调中，禁止开启导入会话");
         }
         auto& undoMgr = document->undoManager();
         if (instance->hasActiveTransaction(document) ||
@@ -6441,4 +6537,684 @@ YiCadImportResult HostApi::setImportError(
 void HostApi::clearImportError() noexcept
 {
     m_importLastError.clear();
+}
+
+// ---------------------------------------------------------------------------
+// v5：外部插件只读领域事件投影与重入防护
+// ---------------------------------------------------------------------------
+
+void HostApi::setEventBus(AppEventBus* eventBus) noexcept
+{
+    m_busSubscriptions.clear();
+    m_eventBus = nullptr;
+    if (m_active && eventBus != nullptr)
+    {
+        attachEventBus(eventBus);
+    }
+}
+
+bool HostApi::isDispatchingEvent() const noexcept
+{
+    return m_eventDispatchDepth > 0;
+}
+
+YiCadEventResult HostApi::checkDocumentCloseAllowed(
+    const DmDocument* document) noexcept
+{
+    (void)document;
+    if (m_eventDispatchDepth > 0)
+    {
+        return setEventError(
+            YICAD_EVENT_ERROR_REENTRANT_FORBIDDEN,
+            "插件事件回调执行期间禁止关闭文档");
+    }
+    clearEventError();
+    return YICAD_EVENT_SUCCESS;
+}
+
+YiCadEventResult HostApi::checkPluginUnloadAllowed(
+    const QString& pluginId) noexcept
+{
+    (void)pluginId;
+    if (m_eventDispatchDepth > 0)
+    {
+        return setEventError(
+            YICAD_EVENT_ERROR_REENTRANT_FORBIDDEN,
+            "插件事件回调执行期间禁止卸载插件");
+    }
+    clearEventError();
+    return YICAD_EVENT_SUCCESS;
+}
+
+bool HostApi::validateStagedPluginEvents(
+    const QString& pluginId) const noexcept
+{
+    for (const auto& record : m_eventSubscriptions)
+    {
+        if (record->active && !record->committed &&
+            record->pluginId != pluginId)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+void HostApi::commitStagedPluginEvents(const QString& pluginId) noexcept
+{
+    for (auto& record : m_eventSubscriptions)
+    {
+        if (record->active && !record->committed &&
+            record->pluginId == pluginId)
+        {
+            record->committed = true;
+        }
+    }
+    sweepInactiveEventSubscriptions();
+}
+
+void HostApi::rollbackStagedPluginEvents() noexcept
+{
+    for (auto& record : m_eventSubscriptions)
+    {
+        if (!record->committed)
+        {
+            record->active = false;
+        }
+    }
+    if (m_eventDispatchDepth == 0)
+    {
+        sweepInactiveEventSubscriptions();
+    }
+}
+
+YiCadEventResult HostApi::detachPluginEvents(
+    const QString& pluginId) noexcept
+{
+    if (m_eventDispatchDepth > 0)
+    {
+        return setEventError(
+            YICAD_EVENT_ERROR_REENTRANT_FORBIDDEN,
+            "插件事件回调执行期间禁止卸载插件");
+    }
+    if (pluginId.isEmpty())
+    {
+        return YICAD_EVENT_SUCCESS;
+    }
+    try
+    {
+        if (!isPluginEventDetached(pluginId))
+        {
+            m_detachedEventPlugins.push_back(pluginId);
+        }
+        for (auto& record : m_eventSubscriptions)
+        {
+            if (record->pluginId == pluginId)
+            {
+                record->active = false;
+            }
+        }
+        sweepInactiveEventSubscriptions();
+        clearEventError();
+        return YICAD_EVENT_SUCCESS;
+    }
+    catch (...)
+    {
+        return setEventError(
+            YICAD_EVENT_ERROR_UNAVAILABLE,
+            "退订插件事件失败");
+    }
+}
+
+std::size_t HostApi::activeEventSubscriptionCount(
+    const QString& pluginId) const noexcept
+{
+    std::size_t count = 0;
+    for (const auto& record : m_eventSubscriptions)
+    {
+        if (!record->active)
+        {
+            continue;
+        }
+        if (pluginId.isEmpty() || record->pluginId == pluginId)
+        {
+            ++count;
+        }
+    }
+    return count;
+}
+
+YiCadEventResult YICAD_PLUGIN_CALL HostApi::subscribeEvents(
+    const char* pluginId,
+    const YiCadEventSubscriptionV5* subscription,
+    YiCadEventSubscriptionHandle* handle) noexcept
+{
+    if (handle != nullptr)
+    {
+        *handle = nullptr;
+    }
+
+    auto* instance = activeInstance();
+    if (instance == nullptr || !instance->m_active ||
+        instance->m_eventBus == nullptr)
+    {
+        return instance == nullptr
+            ? YICAD_EVENT_ERROR_UNAVAILABLE
+            : instance->setEventError(
+                  YICAD_EVENT_ERROR_UNAVAILABLE,
+                  "宿主事件投影服务当前不可用");
+    }
+    if (handle == nullptr)
+    {
+        return instance->setEventError(
+            YICAD_EVENT_ERROR_INVALID_ARGUMENT,
+            "事件订阅输出句柄不能为空");
+    }
+
+    try
+    {
+        QString plugin;
+        if (!copyUtf8(pluginId, plugin) || plugin.trimmed().isEmpty())
+        {
+            return instance->setEventError(
+                YICAD_EVENT_ERROR_INVALID_ARGUMENT,
+                "插件 ID 不能为空且必须为有效 UTF-8");
+        }
+        if (subscription == nullptr ||
+            !validStructPrefix(
+                subscription->structSize,
+                YICAD_EVENT_SUBSCRIPTION_V5_MIN_SIZE) ||
+            subscription->abiVersion != YICAD_PLUGIN_ABI_V5 ||
+            subscription->eventMask == 0 ||
+            (subscription->eventMask & ~YICAD_EVENT_MASK_ALL) != 0 ||
+            subscription->callback == nullptr)
+        {
+            return instance->setEventError(
+                YICAD_EVENT_ERROR_INVALID_ARGUMENT,
+                "事件订阅参数无效（检查 structSize、abiVersion、eventMask 与 callback）");
+        }
+        if (instance->isPluginEventDetached(plugin))
+        {
+            return instance->setEventError(
+                YICAD_EVENT_ERROR_UNKNOWN_PLUGIN,
+                "插件已进入卸载流程，禁止订阅事件");
+        }
+
+        bool committed = false;
+        if (instance->m_registry.hasActiveRegistration())
+        {
+            if (instance->m_registry.findPlugin(plugin) != nullptr)
+            {
+                return instance->setEventError(
+                    YICAD_EVENT_ERROR_INVALID_ARGUMENT,
+                    "插件 ID 与已注册插件重复");
+            }
+            for (const auto& existing : instance->m_eventSubscriptions)
+            {
+                if (existing->active && !existing->committed &&
+                    existing->pluginId == plugin)
+                {
+                    break;
+                }
+                if (existing->active && !existing->committed &&
+                    existing->pluginId != plugin)
+                {
+                    return instance->setEventError(
+                        YICAD_EVENT_ERROR_INVALID_ARGUMENT,
+                        "同一注册事务内禁止跨插件 ID 订阅事件");
+                }
+            }
+            committed = false;
+        }
+        else
+        {
+            if (instance->m_registry.findPlugin(plugin) == nullptr)
+            {
+                return instance->setEventError(
+                    YICAD_EVENT_ERROR_UNKNOWN_PLUGIN,
+                    "未找到已提交的插件 ID");
+            }
+            committed = true;
+        }
+
+        auto record = std::make_unique<EventSubscriptionRecord>();
+        record->token = instance->m_nextEventSubscriptionId++;
+        record->pluginId = std::move(plugin);
+        record->eventMask = subscription->eventMask;
+        record->callback = subscription->callback;
+        record->userData = subscription->userData;
+        record->committed = committed;
+        record->active = true;
+
+        const auto token = record->token;
+        instance->m_eventSubscriptions.push_back(std::move(record));
+        *handle = reinterpret_cast<YiCadEventSubscriptionHandle>(token);
+        instance->clearEventError();
+        return YICAD_EVENT_SUCCESS;
+    }
+    catch (...)
+    {
+        *handle = nullptr;
+        return instance->setEventError(
+            YICAD_EVENT_ERROR_UNAVAILABLE,
+            "登记插件事件订阅失败");
+    }
+}
+
+YiCadEventResult YICAD_PLUGIN_CALL HostApi::unsubscribeEvents(
+    YiCadEventSubscriptionHandle handle) noexcept
+{
+    auto* instance = activeInstance();
+    if (instance == nullptr || !instance->m_active)
+    {
+        return YICAD_EVENT_ERROR_UNAVAILABLE;
+    }
+    if (handle == nullptr)
+    {
+        return instance->setEventError(
+            YICAD_EVENT_ERROR_INVALID_HANDLE,
+            "事件订阅句柄无效");
+    }
+    const auto token = reinterpret_cast<std::uintptr_t>(handle);
+    for (auto& record : instance->m_eventSubscriptions)
+    {
+        if (record->active && record->token == token)
+        {
+            record->active = false;
+            if (instance->m_eventDispatchDepth == 0)
+            {
+                instance->sweepInactiveEventSubscriptions();
+            }
+            instance->clearEventError();
+            return YICAD_EVENT_SUCCESS;
+        }
+    }
+    return instance->setEventError(
+        YICAD_EVENT_ERROR_INVALID_HANDLE,
+        "事件订阅句柄无效或已退订");
+}
+
+uint32_t YICAD_PLUGIN_CALL HostApi::eventGetLastError(
+    char* buffer,
+    uint32_t bufferSize) noexcept
+{
+    auto* instance = activeInstance();
+    if (instance == nullptr)
+    {
+        if (buffer != nullptr && bufferSize > 0)
+        {
+            buffer[0] = '\0';
+        }
+        return 1;
+    }
+
+    const auto& message = instance->m_eventLastError;
+    const auto required = message.size() + 1;
+    if (buffer != nullptr && bufferSize > 0)
+    {
+        const auto copySize = std::min<std::size_t>(
+            message.size(), static_cast<std::size_t>(bufferSize - 1));
+        std::memcpy(buffer, message.data(), copySize);
+        buffer[copySize] = '\0';
+    }
+    return required > UINT32_MAX
+        ? UINT32_MAX
+        : static_cast<uint32_t>(required);
+}
+
+void HostApi::attachEventBus(AppEventBus* eventBus) noexcept
+{
+    if (eventBus == nullptr)
+    {
+        return;
+    }
+    try
+    {
+        m_eventBus = eventBus;
+        m_busSubscriptions.push_back(eventBus->subscribe<DocumentOpenedEvent>(
+            [this](const DocumentOpenedEvent& event) {
+                onDocumentOpened(event);
+            }));
+        m_busSubscriptions.push_back(eventBus->subscribe<ActiveDocumentChangedEvent>(
+            [this](const ActiveDocumentChangedEvent& event) {
+                onActiveDocumentChanged(event);
+            }));
+        m_busSubscriptions.push_back(eventBus->subscribe<DocumentClosingEvent>(
+            [this](const DocumentClosingEvent& event) {
+                onDocumentClosing(event);
+            }));
+        m_busSubscriptions.push_back(eventBus->subscribe<DocumentSavedEvent>(
+            [this](const DocumentSavedEvent& event) {
+                onDocumentSaved(event);
+            }));
+        m_busSubscriptions.push_back(eventBus->subscribe<SelectionChangedEvent>(
+            [this](const SelectionChangedEvent& event) {
+                onSelectionChanged(event);
+            }));
+        m_busSubscriptions.push_back(eventBus->subscribe<CommandEndedEvent>(
+            [this](const CommandEndedEvent& event) {
+                onCommandEnded(event);
+            }));
+    }
+    catch (...)
+    {
+        m_busSubscriptions.clear();
+        m_eventBus = nullptr;
+    }
+}
+
+void HostApi::onDocumentOpened(const DocumentOpenedEvent& event) noexcept
+{
+    try
+    {
+        const YiCadDocumentHandle docHandle = documentHandle(event.document);
+        if (docHandle == nullptr)
+        {
+            return;
+        }
+        // 使用栈上局部 UTF-8 缓冲，防止回调内调用 readApi 覆盖 m_readStringsScratch
+        const QByteArray pathBytes = event.filePath.toUtf8();
+        YiCadEventDataV5 packet{};
+        packet.structSize = static_cast<uint32_t>(sizeof(packet));
+        packet.abiVersion = YICAD_PLUGIN_ABI_V5;
+        packet.kind = YICAD_EVENT_DOCUMENT_OPENED;
+        packet.payload.documentOpened.structSize =
+            static_cast<uint32_t>(sizeof(YiCadDocumentOpenedEventV5));
+        packet.payload.documentOpened.document = docHandle;
+        packet.payload.documentOpened.filePath = {
+            pathBytes.isEmpty() ? nullptr : pathBytes.constData(),
+            static_cast<uint32_t>(pathBytes.size())};
+        dispatchProjectedEvent(YICAD_EVENT_MASK_DOCUMENT_OPENED, packet);
+    }
+    catch (...)
+    {
+    }
+}
+
+void HostApi::onActiveDocumentChanged(
+    const ActiveDocumentChangedEvent& event) noexcept
+{
+    try
+    {
+        YiCadEventDataV5 packet{};
+        packet.structSize = static_cast<uint32_t>(sizeof(packet));
+        packet.abiVersion = YICAD_PLUGIN_ABI_V5;
+        packet.kind = YICAD_EVENT_ACTIVE_DOCUMENT_CHANGED;
+        packet.payload.activeDocumentChanged.structSize =
+            static_cast<uint32_t>(sizeof(YiCadActiveDocumentChangedEventV5));
+        packet.payload.activeDocumentChanged.previousDocument =
+            documentHandle(event.previousDocument);
+        packet.payload.activeDocumentChanged.document =
+            documentHandle(event.document);
+        dispatchProjectedEvent(YICAD_EVENT_MASK_ACTIVE_DOCUMENT_CHANGED, packet);
+    }
+    catch (...)
+    {
+    }
+}
+
+void HostApi::onDocumentClosing(const DocumentClosingEvent& event) noexcept
+{
+    try
+    {
+        const YiCadDocumentHandle docHandle = documentHandle(event.document);
+        if (docHandle == nullptr)
+        {
+            return;
+        }
+        // 先回滚遗留导入会话，再向插件派发只读关闭通知（回调期间拒绝修改该文档）
+        rollbackImportsForDocument(event.document);
+        YiCadEventDataV5 packet{};
+        packet.structSize = static_cast<uint32_t>(sizeof(packet));
+        packet.abiVersion = YICAD_PLUGIN_ABI_V5;
+        packet.kind = YICAD_EVENT_DOCUMENT_CLOSING;
+        packet.payload.documentClosing.structSize =
+            static_cast<uint32_t>(sizeof(YiCadDocumentClosingEventV5));
+        packet.payload.documentClosing.document = docHandle;
+        dispatchProjectedEvent(
+            YICAD_EVENT_MASK_DOCUMENT_CLOSING,
+            packet,
+            event.document);
+    }
+    catch (...)
+    {
+    }
+}
+
+void HostApi::onDocumentSaved(const DocumentSavedEvent& event) noexcept
+{
+    try
+    {
+        const YiCadDocumentHandle docHandle = documentHandle(event.document);
+        if (docHandle == nullptr)
+        {
+            return;
+        }
+        const QByteArray pathBytes = event.filePath.toUtf8();
+        YiCadEventDataV5 packet{};
+        packet.structSize = static_cast<uint32_t>(sizeof(packet));
+        packet.abiVersion = YICAD_PLUGIN_ABI_V5;
+        packet.kind = YICAD_EVENT_DOCUMENT_SAVED;
+        packet.payload.documentSaved.structSize =
+            static_cast<uint32_t>(sizeof(YiCadDocumentSavedEventV5));
+        packet.payload.documentSaved.isAutoSave = event.isAutoSave ? 1U : 0U;
+        packet.payload.documentSaved.document = docHandle;
+        packet.payload.documentSaved.filePath = {
+            pathBytes.isEmpty() ? nullptr : pathBytes.constData(),
+            static_cast<uint32_t>(pathBytes.size())};
+        dispatchProjectedEvent(YICAD_EVENT_MASK_DOCUMENT_SAVED, packet);
+    }
+    catch (...)
+    {
+    }
+}
+
+void HostApi::onSelectionChanged(const SelectionChangedEvent& event) noexcept
+{
+    try
+    {
+        const YiCadDocumentHandle docHandle = documentHandle(event.document);
+        if (docHandle == nullptr)
+        {
+            return;
+        }
+        const int count = event.selection != nullptr
+            ? std::max(0, event.selection->count())
+            : 0;
+        YiCadEventDataV5 packet{};
+        packet.structSize = static_cast<uint32_t>(sizeof(packet));
+        packet.abiVersion = YICAD_PLUGIN_ABI_V5;
+        packet.kind = YICAD_EVENT_SELECTION_CHANGED;
+        packet.payload.selectionChanged.structSize =
+            static_cast<uint32_t>(sizeof(YiCadSelectionChangedEventV5));
+        packet.payload.selectionChanged.reason =
+            toAbiSelectionChangeReason(event.reason);
+        packet.payload.selectionChanged.document = docHandle;
+        packet.payload.selectionChanged.selectedCount =
+            static_cast<uint32_t>(count);
+        dispatchProjectedEvent(YICAD_EVENT_MASK_SELECTION_CHANGED, packet);
+    }
+    catch (...)
+    {
+    }
+}
+
+void HostApi::onCommandEnded(const CommandEndedEvent& event) noexcept
+{
+    try
+    {
+        const YiCadDocumentHandle docHandle = documentHandle(event.document);
+        const QByteArray commandIdBytes = event.commandId.toUtf8();
+        YiCadEventDataV5 packet{};
+        packet.structSize = static_cast<uint32_t>(sizeof(packet));
+        packet.abiVersion = YICAD_PLUGIN_ABI_V5;
+        packet.kind = YICAD_EVENT_COMMAND_ENDED;
+        packet.payload.commandEnded.structSize =
+            static_cast<uint32_t>(sizeof(YiCadCommandEndedEventV5));
+        packet.payload.commandEnded.kind = toAbiCommandKind(event.kind);
+        packet.payload.commandEnded.outcome =
+            toAbiCommandFinishOutcome(event.outcome);
+        packet.payload.commandEnded.document = docHandle;
+        packet.payload.commandEnded.commandId = {
+            commandIdBytes.isEmpty() ? nullptr : commandIdBytes.constData(),
+            static_cast<uint32_t>(commandIdBytes.size())};
+        dispatchProjectedEvent(YICAD_EVENT_MASK_COMMAND_ENDED, packet);
+    }
+    catch (...)
+    {
+    }
+}
+
+void HostApi::dispatchProjectedEvent(
+    uint64_t maskBit,
+    const YiCadEventDataV5& event,
+    const DmDocument* closingDocument) noexcept
+{
+    try
+    {
+        struct SnapshotEntry
+        {
+            std::uintptr_t token = 0;
+            QString pluginId;
+            YiCadEventCallbackV5 callback = nullptr;
+            void* userData = nullptr;
+        };
+
+        std::vector<SnapshotEntry> snapshot;
+        snapshot.reserve(m_eventSubscriptions.size());
+        for (const auto& record : m_eventSubscriptions)
+        {
+            if (record->active && record->committed &&
+                (record->eventMask & maskBit) != 0 &&
+                record->callback != nullptr &&
+                !isPluginEventDetached(record->pluginId))
+            {
+                snapshot.push_back({
+                    record->token,
+                    record->pluginId,
+                    record->callback,
+                    record->userData});
+            }
+        }
+        if (snapshot.empty())
+        {
+            return;
+        }
+
+        // RAII 守卫确保回调抛出异常时也能恢复派发深度与关闭中文档标志
+        struct EventDispatchGuard
+        {
+            uint32_t& depth;
+            const DmDocument*& closingDoc;
+            const DmDocument* previousClosingDoc;
+
+            EventDispatchGuard(
+                uint32_t& targetDepth,
+                const DmDocument*& targetClosingDoc,
+                const DmDocument* nextClosingDoc) noexcept
+                : depth(targetDepth)
+                , closingDoc(targetClosingDoc)
+                , previousClosingDoc(targetClosingDoc)
+            {
+                ++depth;
+                if (nextClosingDoc != nullptr)
+                {
+                    closingDoc = nextClosingDoc;
+                }
+            }
+
+            ~EventDispatchGuard() noexcept
+            {
+                closingDoc = previousClosingDoc;
+                if (depth > 0)
+                {
+                    --depth;
+                }
+            }
+        };
+
+        {
+            EventDispatchGuard guard(
+                m_eventDispatchDepth,
+                m_closingEventDocument,
+                closingDocument);
+
+            for (const auto& entry : snapshot)
+            {
+                bool stillActive = false;
+                for (const auto& record : m_eventSubscriptions)
+                {
+                    if (record->token == entry.token)
+                    {
+                        stillActive = record->active && record->committed &&
+                            !isPluginEventDetached(record->pluginId);
+                        break;
+                    }
+                }
+                if (!stillActive)
+                {
+                    continue;
+                }
+                try
+                {
+                    entry.callback(&event, entry.userData);
+                }
+                catch (...)
+                {
+                }
+            }
+        }
+
+        if (m_eventDispatchDepth == 0)
+        {
+            sweepInactiveEventSubscriptions();
+        }
+    }
+    catch (...)
+    {
+    }
+}
+
+void HostApi::sweepInactiveEventSubscriptions() noexcept
+{
+    m_eventSubscriptions.erase(
+        std::remove_if(
+            m_eventSubscriptions.begin(),
+            m_eventSubscriptions.end(),
+            [](const std::unique_ptr<EventSubscriptionRecord>& record) {
+                return record == nullptr || !record->active;
+            }),
+        m_eventSubscriptions.end());
+}
+
+bool HostApi::isPluginEventDetached(const QString& pluginId) const noexcept
+{
+    for (const auto& detached : m_detachedEventPlugins)
+    {
+        if (detached == pluginId)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+YiCadEventResult HostApi::setEventError(
+    YiCadEventResult result,
+    const char* message) noexcept
+{
+    try
+    {
+        m_eventLastError = message == nullptr ? "" : message;
+    }
+    catch (...)
+    {
+        m_eventLastError.clear();
+    }
+    return result;
+}
+
+void HostApi::clearEventError() noexcept
+{
+    m_eventLastError.clear();
 }

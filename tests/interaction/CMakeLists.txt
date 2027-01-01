@@ -47,6 +47,7 @@ yicad_add_test(interaction
         test_command_extensions.cpp
         test_ribbon_registry.cpp
         test_plugin_ui_adapter.cpp
+        test_plugin_events.cpp
         test_dxf_encoding.cpp
         test_dxf_linetype.cpp
         test_baseline_runtime.cpp
@@ -69,9 +70,40 @@ target_link_libraries(test_interaction PRIVATE ${_yicad_extension_targets})
 target_compile_definitions(test_interaction PRIVATE
     YICAD_DEFAULT_KEYCONFIG="${CMAKE_CURRENT_SOURCE_DIR}/../../YiCAD/support/config/keyconfig.xml")
 
+# test_plugin_events 另加载测试专用 ABI v5 事件插件 DLL（输出到测试目录，绝不进入 bin 安装包）
+add_library(test_event_plugin MODULE
+    ../support/TestEventPlugin.cpp)
+if(WIN32)
+    target_sources(test_event_plugin PRIVATE ../support/TestEventPlugin.def)
+endif()
+target_link_libraries(test_event_plugin PRIVATE YiCAD::PluginSdk)
+if(MSVC)
+    target_compile_options(test_event_plugin PRIVATE /utf-8)
+endif()
+set_target_properties(test_event_plugin PROPERTIES
+    PREFIX ""
+    OUTPUT_NAME "YiCadTestEventPlugin"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plugins"
+    LIBRARY_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/plugins"
+    LIBRARY_OUTPUT_DIRECTORY_DEBUG "${CMAKE_CURRENT_BINARY_DIR}/plugins"
+    LIBRARY_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_CURRENT_BINARY_DIR}/plugins"
+    LIBRARY_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_CURRENT_BINARY_DIR}/plugins"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plugins"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/plugins"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_CURRENT_BINARY_DIR}/plugins"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_CURRENT_BINARY_DIR}/plugins"
+    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_CURRENT_BINARY_DIR}/plugins"
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plugins"
+    ARCHIVE_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/plugins"
+    ARCHIVE_OUTPUT_DIRECTORY_DEBUG "${CMAKE_CURRENT_BINARY_DIR}/plugins"
+    ARCHIVE_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_CURRENT_BINARY_DIR}/plugins"
+    ARCHIVE_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_CURRENT_BINARY_DIR}/plugins"
+    FOLDER "Tests")
+
 # test_dxf_encoding 加载构建出来的 DXF 插件，走与程序相同的插件运行时；插件先于测试构建。
 # test_plugin_entity 另加载 demo 插件（插件自定义实体，渲染方案第 8 阶段）
-add_dependencies(test_interaction YiCadDxfPlugin YiCadDemoPlugin)
+add_dependencies(test_interaction YiCadDxfPlugin YiCadDemoPlugin test_event_plugin)
 target_compile_definitions(test_interaction PRIVATE
     YICAD_DXF_PLUGIN_DLL="$<TARGET_FILE:YiCadDxfPlugin>"
-    YICAD_DEMO_PLUGIN_DLL="$<TARGET_FILE:YiCadDemoPlugin>")
+    YICAD_DEMO_PLUGIN_DLL="$<TARGET_FILE:YiCadDemoPlugin>"
+    YICAD_TEST_EVENT_PLUGIN_DLL="$<TARGET_FILE:test_event_plugin>")

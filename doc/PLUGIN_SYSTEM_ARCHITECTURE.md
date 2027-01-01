@@ -10,7 +10,7 @@ YiCAD 当前的插件系统是一个面向 Windows 原生 DLL 的扩展框架。
 2. C ABI 与 C++ SDK 负责定义稳定的跨 DLL 协议；
 3. UI 和文件系统适配器把插件注册的能力接入 YiCAD 现有功能。
 
-当前只支持 `YICAD_PLUGIN_ABI_V4`，仅允许在 UI 主线程调用插件 API（唯一的例外是声明了线程安全的实体类的 `worldDraw`，见第 7 节），不支持热加载和运行中卸载。
+当前支持 `YICAD_PLUGIN_ABI_V4` 与 `YICAD_PLUGIN_ABI_V5`（v5 在 `YiCadHostApi` 尾部追加只读领域事件子表 `YiCadEventApiV5`，保持 v4 插件二进制与源码兼容），仅允许在 UI 主线程调用插件 API（唯一的例外是声明了线程安全的实体类的 `worldDraw`，见第 7 节），不支持热加载和运行中卸载。
 
 ## 2. 总体框架图
 
@@ -111,7 +111,8 @@ flowchart TB
 | 文件或结构 | 作用 |
 | --- | --- |
 | `YiCadPluginAbi.h` | 真正的二进制契约。定义 ABI 版本、调用约定、导出宏、结果码、不透明句柄、POD 数据结构、回调类型以及宿主/插件函数表。该头文件可从 C11 或 C++ 使用。 |
-| `YiCadHostApi` | 宿主交给插件的函数表，包含注册命令和文件过滤器、访问文档、事务、只读遍历以及导入建模等能力；v4 起另有自定义实体子表 `YiCadEntityApiV4`（登记实体类，在事务里新建自定义实体、换它的数据）。 |
+| `YiCadHostApi` | 宿主交给插件的函数表，包含注册命令和文件过滤器、访问文档、事务、只读遍历以及导入建模等能力；v4 起另有自定义实体子表 `YiCadEntityApiV4`（登记实体类，在事务里新建自定义实体、换它的数据）；v5 起在尾部追加只读领域事件子表 `YiCadEventApiV5`（`subscribeEvents`、`unsubscribeEvents`、`getLastError`）。 |
+| `YiCadEventApiV5` | v5 只读领域事件子表：投影 `DocumentOpened`、`ActiveDocumentChanged`、`DocumentClosing`、`DocumentSaved`、`SelectionChanged`、`CommandEnded` 6 类事件；回调期间禁止关闭文档或卸载插件，插件卸载前宿主自动退订。 |
 | `YiCadEntityClassV4` | 插件登记的实体类：类名、数据版本、代理权限与一组纯函数（画、包围框、变换、夹点、捕捉、炸开、升级），输入都是宿主保管的数据字节。 |
 | `YiCadGiApiV4` | 宿主交给 `worldDraw` 的 GI 表，与宿主的 `IGiGeometry`、`IGiSubEntityTraits` 一一对应。 |
 | `YiCadPluginApi` | 插件在初始化时填写的输出表，确认结构大小、ABI 版本并提供插件 ID、名称和版本。 |
@@ -154,6 +155,7 @@ void yicad_plugin_shutdown();
 - 读取文档设置、资源、块和实体快照；
 - 以事务方式创建图层、线型、文字样式、标注样式、块和各种 CAD 实体，包括自定义实体与收集代理图形的容器；
 - 在文档事务里新建自定义实体、换它的数据；为插件实体的炸开开临时导入会话；
+- 桥接 `AppEventBus` 将 6 类只读领域事件投影给 ABI v5 插件（经 `documentHandle()` 校验句柄、局部 UTF-8 缓冲、回调重入守卫与卸载自动退订）；
 - 文档关闭或插件卸载时回滚未完成的导入会话。
 
 `HostApi` 使用 `thread_local` 活动实例把无对象指针的 C 回调路由到当前宿主对象。因此同一线程只能有一个活动 `HostApi`，所有 ABI 调用都限定在创建它的 UI 线程。

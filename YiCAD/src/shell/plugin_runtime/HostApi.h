@@ -1,8 +1,10 @@
 ﻿#ifndef HOST_API_H
 #define HOST_API_H
 
+#include "AppEventBus.h"
 #include "YiCadPluginAbi.h"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -43,7 +45,13 @@ public:
 class HostApi
 {
 public:
-    HostApi(PluginHostContext& context, PluginRegistry& registry) noexcept;
+    /// @param context 宿主上下文，必须比本对象活得久
+    /// @param registry 插件注册表，必须比本对象活得久
+    /// @param eventBus 可选的应用级领域事件总线；为空时 ABI v5 事件子表返回 YICAD_EVENT_ERROR_UNAVAILABLE
+    HostApi(
+        PluginHostContext& context,
+        PluginRegistry& registry,
+        AppEventBus* eventBus = nullptr) noexcept;
     ~HostApi();
 
     HostApi(const HostApi&) = delete;
@@ -86,6 +94,49 @@ public:
         DmDocument* m_previous;
     };
 
+    /// @brief 绑定或替换用于 ABI v5 插件事件投影的应用级事件总线；析构前可置空
+    /// @param eventBus 目标事件总线，为空时停止投影并拒绝新订阅
+    void setEventBus(AppEventBus* eventBus) noexcept;
+
+    /// @brief 当前是否正处于外部插件事件回调派发中
+    /// @return 处于回调中返回 true
+    bool isDispatchingEvent() const noexcept;
+
+    /// @brief 检查当前是否允许关闭指定文档（回调执行期间禁止关闭文档）
+    /// @param document 拟关闭文档（可选，仅用于错误信息语义）
+    /// @return 允许关闭返回 YICAD_EVENT_SUCCESS，否则返回 YICAD_EVENT_ERROR_REENTRANT_FORBIDDEN
+    YiCadEventResult checkDocumentCloseAllowed(
+        const DmDocument* document = nullptr) noexcept;
+
+    /// @brief 检查当前是否允许卸载插件（回调执行期间禁止卸载插件）
+    /// @param pluginId 拟卸载插件 ID（可选，仅用于错误信息语义）
+    /// @return 允许卸载返回 YICAD_EVENT_SUCCESS，否则返回 YICAD_EVENT_ERROR_REENTRANT_FORBIDDEN
+    YiCadEventResult checkPluginUnloadAllowed(
+        const QString& pluginId = {}) noexcept;
+
+    /// @brief 校验当前注册事务中暂存的事件订阅均归属于指定插件 ID
+    /// @param pluginId 本次提交的插件 ID
+    /// @return 一致或无暂存订阅返回 true
+    bool validateStagedPluginEvents(const QString& pluginId) const noexcept;
+
+    /// @brief 在插件注册事务提交成功后激活该插件暂存的事件订阅
+    /// @param pluginId 已提交的插件 ID
+    void commitStagedPluginEvents(const QString& pluginId) noexcept;
+
+    /// @brief 在插件初始化失败或注册事务回滚时丢弃全部未提交的事件订阅
+    void rollbackStagedPluginEvents() noexcept;
+
+    /// @brief 在插件卸载前强制自动退订该插件全部事件订阅并阻止后续重订阅
+    /// @param pluginId 待卸载插件 ID
+    /// @return 成功返回 YICAD_EVENT_SUCCESS；回调重入期间返回 YICAD_EVENT_ERROR_REENTRANT_FORBIDDEN
+    YiCadEventResult detachPluginEvents(const QString& pluginId) noexcept;
+
+    /// @brief 查询当前有效（含已激活或全部指定插件）的事件订阅数量，供诊断与单测校验
+    /// @param pluginId 为空时统计全部插件；非空时仅统计指定插件
+    /// @return 有效订阅数量
+    std::size_t activeEventSubscriptionCount(
+        const QString& pluginId = {}) const noexcept;
+
     /// @brief 在文档销毁前回滚并失效其全部活动导入会话。
     void rollbackImportsForDocument(const DmDocument* document) noexcept;
 
@@ -108,6 +159,7 @@ private:
     struct EntityIteratorRecord;
     struct ImportSessionRecord;
     struct EntityHandleRecord;
+    struct EventSubscriptionRecord;
 
     static HostApi* activeInstance() noexcept;
 
@@ -339,6 +391,15 @@ private:
         YiCadTransactionHandle transaction,
         YiCadEntityHandle entity,
         YiCadByteView data) noexcept;
+    static YiCadEventResult YICAD_PLUGIN_CALL subscribeEvents(
+        const char* pluginId,
+        const YiCadEventSubscriptionV5* subscription,
+        YiCadEventSubscriptionHandle* handle) noexcept;
+    static YiCadEventResult YICAD_PLUGIN_CALL unsubscribeEvents(
+        YiCadEventSubscriptionHandle handle) noexcept;
+    static uint32_t YICAD_PLUGIN_CALL eventGetLastError(
+        char* buffer,
+        uint32_t bufferSize) noexcept;
 
     YiCadDocumentHandle handleForDocument(DmDocument* document);
     DmDocument* resolveDocument(
@@ -413,13 +474,39 @@ private:
         YiCadImportResult result,
         const char* message) noexcept;
     void clearImportError() noexcept;
+    void attachEventBus(AppEventBus* eventBus) noexcept;
+    void onDocumentOpened(const DocumentOpenedEvent& event) noexcept;
+    void onActiveDocumentChanged(const ActiveDocumentChangedEvent& event) noexcept;
+    void onDocumentClosing(const DocumentClosingEvent& event) noexcept;
+    void onDocumentSaved(const DocumentSavedEvent& event) noexcept;
+    void onSelectionChanged(const SelectionChangedEvent& event) noexcept;
+    void onCommandEnded(const CommandEndedEvent& event) noexcept;
+    void dispatchProjectedEvent(
+        uint64_t maskBit,
+        const YiCadEventDataV5& event,
+        const DmDocument* closingDocument = nullptr) noexcept;
+    void sweepInactiveEventSubscriptions() noexcept;
+    bool isPluginEventDetached(const QString& pluginId) const noexcept;
+    YiCadEventResult setEventError(
+        YiCadEventResult result,
+        const char* message) noexcept;
+    void clearEventError() noexcept;
 
     PluginHostContext& m_context;
     PluginRegistry& m_registry;
     YiCadImportApi m_importApi;
     YiCadReadApi m_readApi;
     YiCadEntityApiV4 m_entityApi;
+    YiCadEventApiV5 m_eventApi;
     YiCadHostApi m_api;
+    AppEventBus* m_eventBus = nullptr;
+    std::vector<ScopedEventSubscription> m_busSubscriptions;
+    std::vector<std::unique_ptr<EventSubscriptionRecord>> m_eventSubscriptions;
+    std::uintptr_t m_nextEventSubscriptionId = 1;
+    std::vector<QString> m_detachedEventPlugins;
+    uint32_t m_eventDispatchDepth = 0;
+    const DmDocument* m_closingEventDocument = nullptr;
+    std::string m_eventLastError;
     std::vector<std::unique_ptr<DocumentHandleRecord>> m_documentHandles;
     std::vector<std::unique_ptr<TransactionRecord>> m_transactions;
     std::vector<std::unique_ptr<EntityIteratorRecord>> m_entityIterators;

@@ -527,9 +527,19 @@ void UITabDrawWidget::renameTabDraw(SingleTabDrawDataRibbon* tab, const QString&
 	}
 }
 
+void UITabDrawWidget::setDocumentCloseGuard(DocumentCloseGuard guard)
+{
+	m_documentCloseGuard = std::move(guard);
+}
+
 void UITabDrawWidget::closeTab(SingleTabDrawDataRibbon* newTab)
 {
 	if (!newTab || !m_pTabDrawList)
+	{
+		return;
+	}
+	DmDocument* closingCandidate = newTab->mdiWindow ? newTab->mdiWindow->getDocument() : nullptr;
+	if (m_documentCloseGuard && !m_documentCloseGuard(closingCandidate))
 	{
 		return;
 	}

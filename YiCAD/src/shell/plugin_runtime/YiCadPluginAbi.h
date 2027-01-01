@@ -15,14 +15,16 @@
 #define YICAD_PLUGIN_ABI_V2 UINT32_C(2)
 /** @brief 历史版本号，仅用于说明既有字段来源（名字带 V3 的结构是这一版引入的，布局在 v4 不变）。 */
 #define YICAD_PLUGIN_ABI_V3 UINT32_C(3)
-/** @brief 当前且唯一受支持的插件 ABI 版本号：v3 加自定义实体（各函数表尾部追加）。 */
+/** @brief ABI v4：v3 加自定义实体（各函数表尾部追加）。 */
 #define YICAD_PLUGIN_ABI_V4 UINT32_C(4)
+/** @brief ABI v5：v4 加宿主只读领域事件子表（YiCadHostApi 尾部追加 eventApi，保持 v4 兼容）。 */
+#define YICAD_PLUGIN_ABI_V5 UINT32_C(5)
 /** @brief 当前 SDK 支持的最低 C ABI 版本。 */
 #define YICAD_PLUGIN_ABI_MIN_VERSION YICAD_PLUGIN_ABI_V4
 /** @brief 当前 SDK 支持的最高 C ABI 版本。 */
-#define YICAD_PLUGIN_ABI_MAX_VERSION YICAD_PLUGIN_ABI_V4
+#define YICAD_PLUGIN_ABI_MAX_VERSION YICAD_PLUGIN_ABI_V5
 /** @brief 当前 C ABI 版本。 */
-#define YICAD_PLUGIN_ABI_VERSION YICAD_PLUGIN_ABI_V4
+#define YICAD_PLUGIN_ABI_VERSION YICAD_PLUGIN_ABI_V5
 
 #if defined(_WIN32)
 #define YICAD_PLUGIN_CALL __cdecl
@@ -1598,6 +1600,191 @@ typedef struct YiCadEntityApiV4
     YiCadEntitySetCustomDataFn setCustomEntityData;
 } YiCadEntityApiV4;
 
+/* ==========================================================================
+ * ABI v5：外部插件只读领域事件投影（保持 ABI v4 布局与插件完全兼容）
+ *
+ * 仅投影稳定的只读事件子集：DocumentOpened、ActiveDocumentChanged、DocumentClosing、
+ * DocumentSaved、SelectionChanged、CommandEnded。所有文档句柄均经宿主有效性校验，
+ * 字符串视图仅在当次同步回调期间有效，回调期间禁止关闭文档或卸载插件。
+ * ========================================================================== */
+
+/** @brief 宿主持有的事件订阅句柄；退订或插件卸载时失效。 */
+typedef void* YiCadEventSubscriptionHandle;
+
+/** @brief 事件子接口使用的固定宽度结果码。 */
+typedef int32_t YiCadEventResult;
+
+#define YICAD_EVENT_SUCCESS ((YiCadEventResult)0)
+#define YICAD_EVENT_ERROR_INVALID_ARGUMENT ((YiCadEventResult)-1)
+#define YICAD_EVENT_ERROR_INVALID_HANDLE ((YiCadEventResult)-2)
+#define YICAD_EVENT_ERROR_UNKNOWN_PLUGIN ((YiCadEventResult)-3)
+#define YICAD_EVENT_ERROR_UNAVAILABLE ((YiCadEventResult)-4)
+#define YICAD_EVENT_ERROR_REENTRANT_FORBIDDEN ((YiCadEventResult)-5)
+
+/** @brief 投影给外部插件的只读领域事件种类。 */
+typedef int32_t YiCadEventKind;
+
+#define YICAD_EVENT_NONE ((YiCadEventKind)0)
+#define YICAD_EVENT_DOCUMENT_OPENED ((YiCadEventKind)1)
+#define YICAD_EVENT_ACTIVE_DOCUMENT_CHANGED ((YiCadEventKind)2)
+#define YICAD_EVENT_DOCUMENT_CLOSING ((YiCadEventKind)3)
+#define YICAD_EVENT_DOCUMENT_SAVED ((YiCadEventKind)4)
+#define YICAD_EVENT_SELECTION_CHANGED ((YiCadEventKind)5)
+#define YICAD_EVENT_COMMAND_ENDED ((YiCadEventKind)6)
+
+/** @brief 事件订阅掩码位。 */
+#define YICAD_EVENT_MASK_DOCUMENT_OPENED (UINT64_C(1) << 0)
+#define YICAD_EVENT_MASK_ACTIVE_DOCUMENT_CHANGED (UINT64_C(1) << 1)
+#define YICAD_EVENT_MASK_DOCUMENT_CLOSING (UINT64_C(1) << 2)
+#define YICAD_EVENT_MASK_DOCUMENT_SAVED (UINT64_C(1) << 3)
+#define YICAD_EVENT_MASK_SELECTION_CHANGED (UINT64_C(1) << 4)
+#define YICAD_EVENT_MASK_COMMAND_ENDED (UINT64_C(1) << 5)
+#define YICAD_EVENT_MASK_ALL                                             \
+    (YICAD_EVENT_MASK_DOCUMENT_OPENED |                                  \
+     YICAD_EVENT_MASK_ACTIVE_DOCUMENT_CHANGED |                          \
+     YICAD_EVENT_MASK_DOCUMENT_CLOSING |                                 \
+     YICAD_EVENT_MASK_DOCUMENT_SAVED |                                   \
+     YICAD_EVENT_MASK_SELECTION_CHANGED |                                \
+     YICAD_EVENT_MASK_COMMAND_ENDED)
+
+/** @brief 选区变化原因投影（对应 SelectionChangeReason）。 */
+typedef int32_t YiCadSelectionChangeReason;
+
+#define YICAD_SELECTION_REASON_USER_IDLE ((YiCadSelectionChangeReason)0)
+#define YICAD_SELECTION_REASON_SELECTION_PHASE ((YiCadSelectionChangeReason)1)
+#define YICAD_SELECTION_REASON_COMMAND_ACTION ((YiCadSelectionChangeReason)2)
+#define YICAD_SELECTION_REASON_PROGRAMMATIC ((YiCadSelectionChangeReason)3)
+#define YICAD_SELECTION_REASON_DOCUMENT_SYNC ((YiCadSelectionChangeReason)4)
+#define YICAD_SELECTION_REASON_SPACE_CHANGED ((YiCadSelectionChangeReason)5)
+
+/** @brief 命令类型投影（对应 CommandKind）。 */
+typedef int32_t YiCadCommandKind;
+
+#define YICAD_COMMAND_KIND_NONE ((YiCadCommandKind)0)
+#define YICAD_COMMAND_KIND_EXCLUSIVE ((YiCadCommandKind)1)
+#define YICAD_COMMAND_KIND_INSTANT ((YiCadCommandKind)2)
+
+/** @brief 命令结束结果投影（对应 CommandFinishOutcome）。 */
+typedef int32_t YiCadCommandFinishOutcome;
+
+#define YICAD_COMMAND_OUTCOME_COMPLETED ((YiCadCommandFinishOutcome)0)
+#define YICAD_COMMAND_OUTCOME_CANCELLED ((YiCadCommandFinishOutcome)1)
+#define YICAD_COMMAND_OUTCOME_REPLACED ((YiCadCommandFinishOutcome)2)
+#define YICAD_COMMAND_OUTCOME_VIEW_CLOSED ((YiCadCommandFinishOutcome)3)
+#define YICAD_COMMAND_OUTCOME_FAILED ((YiCadCommandFinishOutcome)4)
+
+/** @brief 文档打开成功只读载荷；filePath 仅在回调期间有效。 */
+typedef struct YiCadDocumentOpenedEventV5
+{
+    uint32_t structSize;
+    YiCadDocumentHandle document;
+    YiCadStringView filePath;
+} YiCadDocumentOpenedEventV5;
+
+/** @brief 活动文档切换只读载荷；无活动文档或前文档已关闭时对应句柄为空。 */
+typedef struct YiCadActiveDocumentChangedEventV5
+{
+    uint32_t structSize;
+    YiCadDocumentHandle previousDocument;
+    YiCadDocumentHandle document;
+} YiCadActiveDocumentChangedEventV5;
+
+/** @brief 文档即将关闭只读载荷；回调期间仅允许只读查询，禁止写入/事务/导入/关图。 */
+typedef struct YiCadDocumentClosingEventV5
+{
+    uint32_t structSize;
+    YiCadDocumentHandle document;
+} YiCadDocumentClosingEventV5;
+
+/** @brief 文档保存成功只读载荷；isAutoSave 为 0 或 1，filePath 仅在回调期间有效。 */
+typedef struct YiCadDocumentSavedEventV5
+{
+    uint32_t structSize;
+    uint32_t isAutoSave;
+    YiCadDocumentHandle document;
+    YiCadStringView filePath;
+} YiCadDocumentSavedEventV5;
+
+/** @brief 选区变化只读载荷。 */
+typedef struct YiCadSelectionChangedEventV5
+{
+    uint32_t structSize;
+    YiCadSelectionChangeReason reason;
+    YiCadDocumentHandle document;
+    uint32_t selectedCount;
+    uint32_t reserved;
+} YiCadSelectionChangedEventV5;
+
+/** @brief 命令结束只读载荷；应用级命令 document 可为空，commandId 仅在回调期间有效。 */
+typedef struct YiCadCommandEndedEventV5
+{
+    uint32_t structSize;
+    YiCadCommandKind kind;
+    YiCadCommandFinishOutcome outcome;
+    uint32_t reserved;
+    YiCadDocumentHandle document;
+    YiCadStringView commandId;
+} YiCadCommandEndedEventV5;
+
+/** @brief 统一只读事件封包；按 kind 读取 payload 对应成员。 */
+typedef struct YiCadEventDataV5
+{
+    uint32_t structSize;
+    uint32_t abiVersion;
+    YiCadEventKind kind;
+    uint32_t reserved;
+    union
+    {
+        YiCadDocumentOpenedEventV5 documentOpened;
+        YiCadActiveDocumentChangedEventV5 activeDocumentChanged;
+        YiCadDocumentClosingEventV5 documentClosing;
+        YiCadDocumentSavedEventV5 documentSaved;
+        YiCadSelectionChangedEventV5 selectionChanged;
+        YiCadCommandEndedEventV5 commandEnded;
+    } payload;
+} YiCadEventDataV5;
+
+/** @brief UI 线程调用的只读事件回调；event 仅在当次调用期间有效，不得抛出异常。 */
+typedef void (YICAD_PLUGIN_CALL *YiCadEventCallbackV5)(
+    const YiCadEventDataV5* event,
+    void* userData);
+
+/** @brief 事件订阅请求；eventMask 为 YICAD_EVENT_MASK_* 位组合且不得为 0。 */
+typedef struct YiCadEventSubscriptionV5
+{
+    uint32_t structSize;
+    uint32_t abiVersion;
+    uint64_t eventMask;
+    YiCadEventCallbackV5 callback;
+    void* userData;
+} YiCadEventSubscriptionV5;
+
+#define YICAD_EVENT_SUBSCRIPTION_V5_MIN_SIZE ((uint32_t) \
+    YICAD_ABI_STRUCT_FIELD_END(YiCadEventSubscriptionV5, userData))
+
+/** @brief 订阅只读领域事件；init 期间暂存并在提交后激活，插件卸载时自动退订。 */
+typedef YiCadEventResult (YICAD_PLUGIN_CALL *YiCadSubscribeEventsFn)(
+    const char* pluginId,
+    const YiCadEventSubscriptionV5* subscription,
+    YiCadEventSubscriptionHandle* handle);
+/** @brief 取消指定订阅；句柄无效或已退订时返回 YICAD_EVENT_ERROR_INVALID_HANDLE。 */
+typedef YiCadEventResult (YICAD_PLUGIN_CALL *YiCadUnsubscribeEventsFn)(
+    YiCadEventSubscriptionHandle handle);
+/** @brief 读取当前线程最后一条事件子接口错误的 UTF-8 文本。 */
+typedef uint32_t (YICAD_PLUGIN_CALL *YiCadEventGetLastErrorFn)(
+    char* buffer,
+    uint32_t bufferSize);
+
+/** @brief v5 只读领域事件子表；其生命周期与宿主表相同。 */
+typedef struct YiCadEventApiV5
+{
+    uint32_t structSize;
+    uint32_t abiVersion;
+    YiCadSubscribeEventsFn subscribeEvents;
+    YiCadUnsubscribeEventsFn unsubscribeEvents;
+    YiCadEventGetLastErrorFn getLastError;
+} YiCadEventApiV5;
+
 typedef struct YiCadHostApi
 {
     uint32_t structSize;
@@ -1626,6 +1813,8 @@ typedef struct YiCadHostApi
     const YiCadReadApi* readApi;
     /** @brief ABI v4 自定义实体子表；其生命周期与宿主表相同。 */
     const YiCadEntityApiV4* entityApi;
+    /** @brief ABI v5 只读领域事件子表；v4 插件视图中为 nullptr，生命周期与宿主表相同。 */
+    const YiCadEventApiV5* eventApi;
 } YiCadHostApi;
 
 typedef struct YiCadPluginApi
@@ -1669,6 +1858,14 @@ typedef struct YiCadPluginApi
 #define YICAD_READ_API_V4_SIZE                                            \
     ((uint32_t)(offsetof(YiCadReadApi, entityGraphics) +                   \
                 sizeof(((YiCadReadApi*)0)->entityGraphics)))
+/** @brief ABI v5 宿主表的冻结字节数。 */
+#define YICAD_HOST_API_V5_SIZE                                            \
+    ((uint32_t)(offsetof(YiCadHostApi, eventApi) +                         \
+                sizeof(((YiCadHostApi*)0)->eventApi)))
+/** @brief ABI v5 事件子表的冻结字节数。 */
+#define YICAD_EVENT_API_V5_SIZE                                           \
+    ((uint32_t)(offsetof(YiCadEventApiV5, getLastError) +                  \
+                sizeof(((YiCadEventApiV5*)0)->getLastError)))
 
 /** @brief 插件入口类型；返回插件实现的最高 ABI 版本且不得抛出异常。 */
 typedef uint32_t (YICAD_PLUGIN_CALL *YiCadPluginGetAbiVersionFn)(void);
@@ -1682,7 +1879,7 @@ typedef void (YICAD_PLUGIN_CALL *YiCadPluginShutdownFn)(void);
 /** @brief 返回插件实现的最高 C ABI 版本。 */
 YICAD_PLUGIN_API uint32_t YICAD_PLUGIN_CALL
 yicad_plugin_get_abi_version(void);
-/** @brief 使用 ABI v4 初始化插件并填写输出表。 */
+/** @brief 使用协商的 ABI 版本（v4 或 v5）初始化插件并填写输出表。 */
 YICAD_PLUGIN_API YiCadResult YICAD_PLUGIN_CALL
 yicad_plugin_init(const YiCadHostApi* host, YiCadPluginApi* plugin);
 /** @brief 关闭插件；宿主保证成功调用 init 后至多调用一次。 */
@@ -1737,11 +1934,32 @@ YICAD_ABI_STATIC_ASSERT(
     YICAD_PLUGIN_ABI_V3 == UINT32_C(3),
     "ABI v3 version snapshot changed");
 YICAD_ABI_STATIC_ASSERT(
+    YICAD_PLUGIN_ABI_V4 == UINT32_C(4),
+    "ABI v4 version snapshot changed");
+YICAD_ABI_STATIC_ASSERT(
+    YICAD_PLUGIN_ABI_V5 == UINT32_C(5),
+    "ABI v5 version snapshot changed");
+YICAD_ABI_STATIC_ASSERT(
     sizeof(YiCadImportResult) == 4,
     "YiCadImportResult must be 32-bit");
 YICAD_ABI_STATIC_ASSERT(
     sizeof(YiCadColorMethod) == 4,
     "YiCadColorMethod must be 32-bit");
+YICAD_ABI_STATIC_ASSERT(
+    sizeof(YiCadEventResult) == 4,
+    "YiCadEventResult must be 32-bit");
+YICAD_ABI_STATIC_ASSERT(
+    sizeof(YiCadEventKind) == 4,
+    "YiCadEventKind must be 32-bit");
+YICAD_ABI_STATIC_ASSERT(
+    sizeof(YiCadSelectionChangeReason) == 4,
+    "YiCadSelectionChangeReason must be 32-bit");
+YICAD_ABI_STATIC_ASSERT(
+    sizeof(YiCadCommandKind) == 4,
+    "YiCadCommandKind must be 32-bit");
+YICAD_ABI_STATIC_ASSERT(
+    sizeof(YiCadCommandFinishOutcome) == 4,
+    "YiCadCommandFinishOutcome must be 32-bit");
 
 #if defined(_WIN32) && UINTPTR_MAX == UINT64_MAX
 YICAD_ABI_STATIC_ASSERT(sizeof(YiCadStringView) == 16,
@@ -2069,6 +2287,7 @@ YICAD_ABI_FIELD_FOLLOWS(
 YICAD_ABI_FIELD_FOLLOWS(YiCadHostApi, importApi, entityIteratorDestroy);
 YICAD_ABI_FIELD_FOLLOWS(YiCadHostApi, readApi, importApi);
 YICAD_ABI_FIELD_FOLLOWS(YiCadHostApi, entityApi, readApi);
+YICAD_ABI_FIELD_FOLLOWS(YiCadHostApi, eventApi, entityApi);
 YICAD_ABI_STATIC_ASSERT(
     offsetof(YiCadHostApi, importApi) == YICAD_HOST_API_V2_SIZE,
     "ABI v3 must append only one aligned host-table pointer");
@@ -2081,11 +2300,34 @@ YICAD_ABI_STATIC_ASSERT(
     YICAD_HOST_API_V3_SIZE + sizeof(void*),
     "unexpected ABI v4 host-table growth");
 YICAD_ABI_STATIC_ASSERT(
+    YICAD_HOST_API_V5_SIZE ==
+    YICAD_HOST_API_V4_SIZE + sizeof(void*),
+    "unexpected ABI v5 host-table growth");
+YICAD_ABI_STATIC_ASSERT(
     sizeof(YiCadImportApi) == YICAD_IMPORT_API_V4_SIZE,
     "ABI v4 import table has unexpected tail padding");
 YICAD_ABI_STATIC_ASSERT(
-    sizeof(YiCadHostApi) == YICAD_HOST_API_V4_SIZE,
-    "YiCadHostApi must match the ABI v4 snapshot");
+    sizeof(YiCadEventApiV5) == YICAD_EVENT_API_V5_SIZE,
+    "ABI v5 event table has unexpected tail padding");
+YICAD_ABI_STATIC_ASSERT(
+    offsetof(YiCadEventApiV5, structSize) == 0,
+    "YiCadEventApiV5.structSize must be first");
+YICAD_ABI_STATIC_ASSERT(
+    offsetof(YiCadEventApiV5, abiVersion) == sizeof(uint32_t),
+    "YiCadEventApiV5.abiVersion must be second");
+YICAD_ABI_FIELD_FOLLOWS(YiCadEventApiV5, subscribeEvents, abiVersion);
+YICAD_ABI_FIELD_FOLLOWS(YiCadEventApiV5, unsubscribeEvents, subscribeEvents);
+YICAD_ABI_FIELD_FOLLOWS(YiCadEventApiV5, getLastError, unsubscribeEvents);
+YICAD_ABI_STATIC_ASSERT(
+    offsetof(YiCadEventSubscriptionV5, structSize) == 0,
+    "YiCadEventSubscriptionV5.structSize must be first");
+YICAD_ABI_FIELD_FOLLOWS(YiCadEventSubscriptionV5, abiVersion, structSize);
+YICAD_ABI_FIELD_FOLLOWS(YiCadEventSubscriptionV5, eventMask, abiVersion);
+YICAD_ABI_FIELD_FOLLOWS(YiCadEventSubscriptionV5, callback, eventMask);
+YICAD_ABI_FIELD_FOLLOWS(YiCadEventSubscriptionV5, userData, callback);
+YICAD_ABI_STATIC_ASSERT(
+    sizeof(YiCadHostApi) == YICAD_HOST_API_V5_SIZE,
+    "YiCadHostApi must match the ABI v5 snapshot");
 
 YICAD_ABI_STATIC_ASSERT(
     offsetof(YiCadPluginApi, structSize) == 0,
@@ -2142,6 +2384,17 @@ YICAD_ABI_STATIC_ASSERT(
     YICAD_HOST_API_V4_SIZE == 176,
     "unexpected Win64 host ABI v4 size");
 YICAD_ABI_FIELD_AT(YiCadHostApi, entityApi, 168);
+YICAD_ABI_STATIC_ASSERT(
+    YICAD_HOST_API_V5_SIZE == 184,
+    "unexpected Win64 host ABI v5 size");
+YICAD_ABI_FIELD_AT(YiCadHostApi, eventApi, 176);
+YICAD_ABI_STATIC_ASSERT(
+    YICAD_EVENT_API_V5_SIZE == 32,
+    "unexpected Win64 event ABI v5 size");
+YICAD_ABI_MIN_SIZE_IS(YICAD_EVENT_SUBSCRIPTION_V5_MIN_SIZE, 32);
+YICAD_ABI_STATIC_ASSERT(
+    sizeof(YiCadEventDataV5) == 56,
+    "unexpected Win64 YiCadEventDataV5 size");
 YICAD_ABI_STATIC_ASSERT(
     YICAD_IMPORT_API_V3_SIZE == 256,
     "unexpected Win64 import ABI v3 size");
@@ -2204,6 +2457,17 @@ YICAD_ABI_STATIC_ASSERT(
     "unexpected Win32 host ABI v4 size");
 YICAD_ABI_FIELD_AT(YiCadHostApi, entityApi, 88);
 YICAD_ABI_STATIC_ASSERT(
+    YICAD_HOST_API_V5_SIZE == 96,
+    "unexpected Win32 host ABI v5 size");
+YICAD_ABI_FIELD_AT(YiCadHostApi, eventApi, 92);
+YICAD_ABI_STATIC_ASSERT(
+    YICAD_EVENT_API_V5_SIZE == 20,
+    "unexpected Win32 event ABI v5 size");
+YICAD_ABI_MIN_SIZE_IS(YICAD_EVENT_SUBSCRIPTION_V5_MIN_SIZE, 24);
+YICAD_ABI_STATIC_ASSERT(
+    sizeof(YiCadEventDataV5) == 44,
+    "unexpected Win32 YiCadEventDataV5 size");
+YICAD_ABI_STATIC_ASSERT(
     YICAD_IMPORT_API_V3_SIZE == 132,
     "unexpected Win32 import ABI v3 size");
 YICAD_ABI_STATIC_ASSERT(
@@ -2265,6 +2529,15 @@ YICAD_ABI_STATIC_ASSERT(
 YICAD_ABI_STATIC_ASSERT(
     __is_standard_layout(YiCadImportApi),
     "YiCadImportApi must have standard layout");
+YICAD_ABI_STATIC_ASSERT(
+    __is_standard_layout(YiCadEventApiV5),
+    "YiCadEventApiV5 must have standard layout");
+YICAD_ABI_STATIC_ASSERT(
+    __is_standard_layout(YiCadEventSubscriptionV5),
+    "YiCadEventSubscriptionV5 must have standard layout");
+YICAD_ABI_STATIC_ASSERT(
+    __is_standard_layout(YiCadEventDataV5),
+    "YiCadEventDataV5 must have standard layout");
 YICAD_ABI_FUNCTION_FIELD_TYPE(YiCadHostApi, message, YiCadMessageFn);
 YICAD_ABI_FUNCTION_FIELD_TYPE(
     YiCadHostApi, registerCommand, YiCadRegisterCommandFn);
@@ -2370,6 +2643,12 @@ YICAD_ABI_FUNCTION_FIELD_TYPE(
     YiCadEntityApiV4, createCustomEntity, YiCadEntityCreateCustomFn);
 YICAD_ABI_FUNCTION_FIELD_TYPE(
     YiCadEntityApiV4, setCustomEntityData, YiCadEntitySetCustomDataFn);
+YICAD_ABI_FUNCTION_FIELD_TYPE(
+    YiCadEventApiV5, subscribeEvents, YiCadSubscribeEventsFn);
+YICAD_ABI_FUNCTION_FIELD_TYPE(
+    YiCadEventApiV5, unsubscribeEvents, YiCadUnsubscribeEventsFn);
+YICAD_ABI_FUNCTION_FIELD_TYPE(
+    YiCadEventApiV5, getLastError, YiCadEventGetLastErrorFn);
 YICAD_ABI_STATIC_ASSERT(
     (yicad_plugin_abi_detail::IsSame<
         decltype(&yicad_plugin_get_abi_version),
@@ -2496,6 +2775,12 @@ YICAD_ABI_FUNCTION_FIELD_TYPE(
     YiCadEntityApiV4, createCustomEntity, YiCadEntityCreateCustomFn);
 YICAD_ABI_FUNCTION_FIELD_TYPE(
     YiCadEntityApiV4, setCustomEntityData, YiCadEntitySetCustomDataFn);
+YICAD_ABI_FUNCTION_FIELD_TYPE(
+    YiCadEventApiV5, subscribeEvents, YiCadSubscribeEventsFn);
+YICAD_ABI_FUNCTION_FIELD_TYPE(
+    YiCadEventApiV5, unsubscribeEvents, YiCadUnsubscribeEventsFn);
+YICAD_ABI_FUNCTION_FIELD_TYPE(
+    YiCadEventApiV5, getLastError, YiCadEventGetLastErrorFn);
 YICAD_ABI_STATIC_ASSERT(
     _Generic(
         &yicad_plugin_get_abi_version,

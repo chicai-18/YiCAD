@@ -1,8 +1,10 @@
 # YiCAD 插件 SDK
 
-YiCAD 插件 SDK 当前只支持 `YICAD_PLUGIN_ABI_V4`（布局与约定见 `PLUGIN_ABI_V4_REFERENCE.md`）。
+YiCAD 插件 SDK 当前支持 `YICAD_PLUGIN_ABI_V4` 与 `YICAD_PLUGIN_ABI_V5`（v4 布局与约定见
+`PLUGIN_ABI_V4_REFERENCE.md`；v5 在 `YiCadHostApi` 尾部追加只读领域事件子表
+`YiCadEventApiV5`，完全保持 v4 二进制与源码向后兼容）。
 插件包含 `YiCadPluginSdk.h`，实现三个 C linkage 入口，并在初始化期间通过 `Host`
-注册命令、文件过滤器或实体类。插件业务代码应使用 C++ SDK，不直接读取底层函数表。
+注册命令、文件过滤器、实体类或只读领域事件回调。插件业务代码应使用 C++ SDK，不直接读取底层函数表。
 
 ## 构建与入口
 
@@ -12,13 +14,13 @@ YiCAD 插件 SDK 当前只支持 `YICAD_PLUGIN_ABI_V4`（布局与约定见 `PLU
 YICAD_PLUGIN_EXPORT uint32_t YICAD_PLUGIN_CALL
 yicad_plugin_get_abi_version()
 {
-    return YICAD_PLUGIN_ABI_V4;
+    return YICAD_PLUGIN_ABI_V5; // 若不需事件子表也可继续返回 YICAD_PLUGIN_ABI_V4
 }
 ```
 
-`yicad_plugin_init` 接收 `YiCadHostApi` 和 `YiCadPluginApi`。当前宿主只接受 v4，
-插件应填写稳定的 UTF-8 `pluginId`、`pluginName` 和 `pluginVersion`。这些字符串
-至少保持有效到 `yicad_plugin_shutdown` 返回。
+`yicad_plugin_init` 接收 `YiCadHostApi` 和 `YiCadPluginApi`。当前宿主支持 v4 与 v5
+（按插件声明版本协商对应视图），插件应填写稳定的 UTF-8 `pluginId`、`pluginName` 和
+`pluginVersion`。这些字符串至少保持有效到 `yicad_plugin_shutdown` 返回。
 
 ## 导入
 
@@ -120,6 +122,23 @@ SDK 只允许在 YiCAD UI 主线程调用。文档、资源、块和底层迭代
 `YICAD_SUCCESS` 或 `YICAD_FAILURE`。
 
 完整工程参见 `plugins/demo_plugin`（示例实体"管道"在 `DemoPipe.h`、`DemoPipe.cpp`）。
+
+## 只读领域事件投影（ABI v5）
+
+返回 `YICAD_PLUGIN_ABI_V5` 的插件可通过 `Host::subscribeEvents()` 订阅宿主投影的只读事件子集
+（返回 RAII `EventSubscription` 句柄，`Host::hasEventApi()` 可探测宿主支持）：
+
+- `YICAD_EVENT_DOCUMENT_OPENED`（`filePath`）
+- `YICAD_EVENT_ACTIVE_DOCUMENT_CHANGED`（`previousDocument`、`document`）
+- `YICAD_EVENT_DOCUMENT_CLOSING`（回调期仅允许只读查询，拒绝写入/事务/导入）
+- `YICAD_EVENT_DOCUMENT_SAVED`（`isAutoSave`、`filePath`）
+- `YICAD_EVENT_SELECTION_CHANGED`（`reason`、`selectedCount`）
+- `YICAD_EVENT_COMMAND_ENDED`（`kind`、`outcome`、`commandId`，应用级命令文档句柄可为空）
+
+所有文档句柄均经宿主校验有效性，不暴露 `DmDocument*`、`DmChangeSet*` 或 C++ 对象；
+字符串视图（`filePath`、`commandId`）仅在当次同步回调期间有效，应通过
+`yicad::plugin::copyString()` 拷贝。事件回调执行期间宿主拒绝关闭文档、卸载插件或强制退订，
+且在插件初始化失败回滚或卸载前自动退订该插件全部事件。
 
 ## SDK 安装与插件部署
 

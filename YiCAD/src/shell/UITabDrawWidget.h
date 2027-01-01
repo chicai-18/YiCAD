@@ -21,6 +21,8 @@
 #ifndef UITABDRAWWIDGET_H
 #define UITABDRAWWIDGET_H
 
+#include <functional>
+
 #include <QWidget>
 #include <QMdiArea>
 
@@ -111,6 +113,13 @@ public:
 
 	/// @brief 获取选项卡底板
 	QWidget* getBackTabDrawWidget();
+
+	/// @brief 文档关闭前守卫：返回 false 时拦截关闭（如插件事件回调重入期）
+	using DocumentCloseGuard = std::function<bool(const DmDocument*)>;
+
+	/// @brief 设置文档关闭前守卫；置空表示不拦截
+	/// @param guard 守卫回调
+	void setDocumentCloseGuard(DocumentCloseGuard guard);
 
 	/// @brief 关闭所有选项卡
 	void closeTabAll();
@@ -211,6 +220,7 @@ private:
 	const DraftingSettings&						m_draftingSettings;					///< 全局捕捉与约束设置
 	MDIWindow*									m_currentMdiWindow = nullptr;		///< 当前绘图画布
 	MDIWindow*									m_openingMdiWindow = nullptr;		///< 正在读盘的隐藏绘图画布（读盘期间对插件导入可见）
+	DocumentCloseGuard							m_documentCloseGuard;				///< 文档关闭前守卫（回调重入期拦截关图）
 	std::vector<SingleTabDrawDataRibbon*>*		m_pTabDrawList = nullptr;			///< 选项卡和绘图区域集合
 	QWidget*									m_pBackTabDrawWidget = nullptr;		///< 选项卡底板
 	QWidget*									m_pPenWidget = nullptr;				///< 当前画笔栏底板
