@@ -49,6 +49,8 @@
 
 #include <memory>
 
+#include <QVariant>
+
 #include "CommandRegistry.h"
 #include "GuiDocumentView.h"
 #include "ICommandHost.h"
@@ -62,6 +64,7 @@ class IExclusiveCommand;
 class ISnapService;
 class PanZoomTool;
 class Preview;
+class QInputMethodEvent;
 class SelectTool;
 class SelectionSet;
 class Snapper;
@@ -133,6 +136,9 @@ protected:
     void wheelEvent(QWheelEvent* e) override;
     void keyPressEvent(QKeyEvent* e) override;
     void keyReleaseEvent(QKeyEvent* e) override;
+    bool event(QEvent* e) override;
+    void inputMethodEvent(QInputMethodEvent* e) override;
+    QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
 
     /// @brief 有命令时取命令的捕捉器，空闲态取选择层的
     SnapResultType currentSnapResult() override;

@@ -35,6 +35,9 @@ public:
     int setBorrowedPreviewCount = 0;
     int clearBorrowedPreviewCount = 0;
     int specifyPreviewModifiedCount = 0;
+    bool textInputActive = false;
+    int setTextInputActiveCount = 0;
+    int focusViewCount = 0;
 
     std::optional<DM::CursorType> lastCursor() const
     {
@@ -126,6 +129,15 @@ public:
         ++specifyPreviewModifiedCount;
         ++redrawCount;
     }
+
+    void setTextInputActive(bool active) override
+    {
+        textInputActive = active;
+        ++setTextInputActiveCount;
+    }
+
+    bool isTextInputActive() const override { return textInputActive; }
+    void focusView() override { ++focusViewCount; }
     std::shared_ptr<GsModel> graphicsModel() const override { return nullptr; }
 
     /// @brief 最近一次设置的预览变换（移动、复制等拖动时只改它）

@@ -76,6 +76,8 @@ public:
     ViewToolResult mouseDoubleClickEvent(QMouseEvent* e) final;
     ViewToolResult keyPressEvent(QKeyEvent* e) final;
     ViewToolResult keyReleaseEvent(QKeyEvent* e) final;
+    ViewToolResult inputMethodEvent(QInputMethodEvent* e) final;
+    QVariant inputMethodQuery(Qt::InputMethodQuery query) const final;
     ViewToolResult coordinateEvent(const DmVector& pos) final;
     /// @return 子类接受了文本时返回 Handled，否则 NotHandled（文本被当作新命令）
     ViewToolResult commandEvent(GuiCommandEvent* e) final;
@@ -125,6 +127,10 @@ protected:
     virtual void onKeyPress(QKeyEvent* e);
     /// @brief 按键释放；默认不接受
     virtual void onKeyRelease(QKeyEvent* e);
+    /// @brief 输入法组合与提交事件；默认忽略，子类处理后应调用 accept()
+    virtual void onInputMethodEvent(QInputMethodEvent* e);
+    /// @brief 输入法查询；默认返回无效 QVariant
+    virtual QVariant onInputMethodQuery(Qt::InputMethodQuery query) const;
     /// @brief 命令结束时（捕捉会话结束之前）调用：恢复预览时隐藏的实体等收尾（原 Action 的 finish() 覆盖）；
     ///        高亮不用在这里取消，命令结束时由视图清空
     virtual void onFinish() {}

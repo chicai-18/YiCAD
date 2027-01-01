@@ -10,8 +10,10 @@
 
 #include <gtest/gtest.h>
 
+#include <QInputMethodEvent>
 #include <QMouseEvent>
 #include <QPointF>
+#include <QRect>
 
 #include "support/FakeDocumentView.h"
 #include "ViewToolControl.h"
@@ -30,6 +32,22 @@ public:
         return pressResult;
     }
 
+    ViewToolResult inputMethodEvent(QInputMethodEvent*) override
+    {
+        ++imeCount;
+        return imeResult;
+    }
+
+    QVariant inputMethodQuery(Qt::InputMethodQuery query) const override
+    {
+        ++imeQueryCount;
+        if (query == Qt::ImCursorRectangle)
+        {
+            return imeCursorRect;
+        }
+        return QVariant();
+    }
+
     std::optional<DM::CursorType> getCursor() const override { return cursor; }
 
     void onActivate() override { ++activateCount; }
@@ -37,9 +55,13 @@ public:
 
     std::string m_name;
     int pressCount = 0;
+    int imeCount = 0;
+    mutable int imeQueryCount = 0;
     int activateCount = 0;
     int deactivateCount = 0;
     ViewToolResult pressResult = ViewToolResult::NotHandled;
+    ViewToolResult imeResult = ViewToolResult::NotHandled;
+    QVariant imeCursorRect;
     std::optional<DM::CursorType> cursor;
 };
 
@@ -204,4 +226,79 @@ TEST(ViewToolControlTest, 光标偏好变化时才重新应用)
 
     // 两次分发解析出的都是同一个光标，第二次应被去重，不重复调用
     EXPECT_EQ(view.cursorHistory.size(), 1u);
+}
+
+TEST(ViewToolControlTest, 输入法事件只沿业务工具栈后进先出分发)
+{
+    FakeDocumentView view;
+    ViewToolControl control(&view);
+
+    MockTool nav("nav");
+    MockTool select("select");
+    MockTool lower("lower");
+    MockTool upper("upper");
+    nav.imeResult = ViewToolResult::Handled;
+    select.imeResult = ViewToolResult::Handled;
+    lower.imeResult = ViewToolResult::Handled;
+    upper.imeResult = ViewToolResult::NotHandled;
+
+    control.setNavigationTool(&nav);
+    control.setSelectionTool(&select);
+    control.activate(&lower);
+    control.activate(&upper);
+
+    QInputMethodEvent ime;
+    ime.setCommitString(QStringLiteral("你好"));
+    EXPECT_EQ(control.inputMethodEvent(&ime), ViewToolResult::Handled);
+    EXPECT_EQ(upper.imeCount, 1);
+    EXPECT_EQ(lower.imeCount, 1);
+    EXPECT_EQ(select.imeCount, 0);
+    EXPECT_EQ(nav.imeCount, 0);
+
+    // 栈顶工具处理后应立即停止，不再问下层业务工具
+    upper.imeResult = ViewToolResult::Handled;
+    EXPECT_EQ(control.inputMethodEvent(&ime), ViewToolResult::Handled);
+    EXPECT_EQ(upper.imeCount, 2);
+    EXPECT_EQ(lower.imeCount, 1);
+    EXPECT_EQ(select.imeCount, 0);
+    EXPECT_EQ(nav.imeCount, 0);
+}
+
+TEST(ViewToolControlTest, 输入法查询按业务工具栈后进先出取首个有效结果)
+{
+    FakeDocumentView view;
+    ViewToolControl control(&view);
+
+    MockTool nav("nav");
+    MockTool select("select");
+    MockTool lower("lower");
+    MockTool upper("upper");
+    nav.imeCursorRect = QRect(1, 1, 2, 10);
+    select.imeCursorRect = QRect(2, 2, 2, 10);
+    lower.imeCursorRect = QRect(10, 20, 1, 16);
+
+    control.setNavigationTool(&nav);
+    control.setSelectionTool(&select);
+    control.activate(&lower);
+    control.activate(&upper);
+
+    // upper 返回无效 QVariant，应继续查 lower；绝不查选择层与导航层
+    EXPECT_EQ(control.inputMethodQuery(Qt::ImCursorRectangle).toRect(), QRect(10, 20, 1, 16));
+    EXPECT_EQ(upper.imeQueryCount, 1);
+    EXPECT_EQ(lower.imeQueryCount, 1);
+    EXPECT_EQ(select.imeQueryCount, 0);
+    EXPECT_EQ(nav.imeQueryCount, 0);
+
+    // upper 返回有效结果时直接截断
+    upper.imeCursorRect = QRect(30, 40, 2, 18);
+    EXPECT_EQ(control.inputMethodQuery(Qt::ImCursorRectangle).toRect(), QRect(30, 40, 2, 18));
+    EXPECT_EQ(upper.imeQueryCount, 2);
+    EXPECT_EQ(lower.imeQueryCount, 1);
+
+    // 业务工具都无有效结果时返回无效 QVariant（不回退到选择层/导航层）
+    upper.imeCursorRect = QVariant();
+    lower.imeCursorRect = QVariant();
+    EXPECT_FALSE(control.inputMethodQuery(Qt::ImCursorRectangle).isValid());
+    EXPECT_EQ(select.imeQueryCount, 0);
+    EXPECT_EQ(nav.imeQueryCount, 0);
 }

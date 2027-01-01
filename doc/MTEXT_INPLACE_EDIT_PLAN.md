@@ -4,7 +4,7 @@
 
 > - **创建日期**：2027-01-01
 > - **基准提交**：`68b5c1d`（干净基线，可直接按阶段 1–5 实施）
-> - **状态**：阶段 1 已完成（阶段 2–5 待开始；设计决策 D1–D10 已定稿）
+> - **状态**：阶段 1–2 已完成（阶段 3–5 待开始；设计决策 D1–D10 已定稿）
 
 ### 给后续 AI 会话的阅读指引
 
@@ -312,7 +312,9 @@ const auto toLogicalPx = [&](const DmVector& p) -> QPointF
   - `cmake --build --preset Release` 通过；
   - `ctest --test-dir build/Release -C Release --output-on-failure`（含 `test_render`、`test_render_vulkan`、`test_interaction`）全部通过。
 
-### [ ] 阶段 2：交互层与壳层的文本输入 / IME 捕获（`application/` + `shell/`）
+### [x] 阶段 2：交互层与壳层的文本输入 / IME 捕获（`application/` + `shell/`）
+
+- **完成记录**：已完成 `IDocumentView`/`GuiDocumentView`/`FakeDocumentView` 的文本输入模式与焦点接口（`setTextInputActive`、`isTextInputActive`、`focusView` 与 `focusNextPrevChild`）、`IViewTool`/`ViewToolControl`/`BasePlaceTool` 的 IME 事件与查询业务栈分发、`UIView` 文本输入模式路由与 `ShortcutOverride` 拦截及 `onCommandFinished()` 兜底复位、`ApplicationWindow` 兜底转发与浮动命令行抑制，并补齐 `test_view_tool_control.cpp` 与 `test_view_text_input.cpp` 单元测试。
 
 - **目标**：在不改变任何非文本编辑命令行为的前提下，为工具框架与主画布补齐通用文本输入模式、快捷键拦截与 IME 分发。
 - **涉及文件**：

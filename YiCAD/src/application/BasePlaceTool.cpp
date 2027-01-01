@@ -20,6 +20,7 @@
 
 #include "BasePlaceTool.h"
 
+#include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QMouseEvent>
 
@@ -150,6 +151,31 @@ void BasePlaceTool::onKeyPress(QKeyEvent* e)
 void BasePlaceTool::onKeyRelease(QKeyEvent* e)
 {
     e->ignore();
+}
+
+ViewToolResult BasePlaceTool::inputMethodEvent(QInputMethodEvent* e)
+{
+    if (!e)
+    {
+        return ViewToolResult::NotHandled;
+    }
+    onInputMethodEvent(e);
+    return e->isAccepted() ? ViewToolResult::Handled : ViewToolResult::NotHandled;
+}
+
+QVariant BasePlaceTool::inputMethodQuery(Qt::InputMethodQuery query) const
+{
+    return onInputMethodQuery(query);
+}
+
+void BasePlaceTool::onInputMethodEvent(QInputMethodEvent* e)
+{
+    e->ignore();
+}
+
+QVariant BasePlaceTool::onInputMethodQuery(Qt::InputMethodQuery) const
+{
+    return QVariant();
 }
 
 ViewToolResult BasePlaceTool::coordinateEvent(const DmVector& pos)

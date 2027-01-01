@@ -40,6 +40,7 @@
 class DmVector;
 class GuiCommandEvent;
 class IDocumentView;
+class QInputMethodEvent;
 class QMouseEvent;
 class QKeyEvent;
 class QWheelEvent;
@@ -77,6 +78,11 @@ public:
 
     ViewToolResult keyPressEvent(QKeyEvent* e);
     ViewToolResult keyReleaseEvent(QKeyEvent* e);
+
+    /// @brief 输入法组合与提交事件：只沿业务工具栈（后进先出）分发
+    ViewToolResult inputMethodEvent(QInputMethodEvent* e);
+    /// @brief 输入法查询：按业务工具栈（后进先出）取首个有效结果
+    QVariant inputMethodQuery(Qt::InputMethodQuery query) const;
 
     ViewToolResult wheelEvent(QWheelEvent* e);
 

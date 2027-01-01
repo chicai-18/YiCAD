@@ -697,6 +697,47 @@ void GuiDocumentView::clearBorrowedPreview()
     redraw();
 }
 
+void GuiDocumentView::setTextInputActive(bool active)
+{
+    if (m_textInputActive == active)
+    {
+        return;
+    }
+    if (active)
+    {
+        m_savedFocusPolicy = focusPolicy();
+        m_savedInputMethodEnabled = testAttribute(Qt::WA_InputMethodEnabled);
+        m_textInputActive = true;
+        setFocusPolicy(Qt::StrongFocus);
+        setAttribute(Qt::WA_InputMethodEnabled, true);
+    }
+    else
+    {
+        m_textInputActive = false;
+        setAttribute(Qt::WA_InputMethodEnabled, m_savedInputMethodEnabled);
+        setFocusPolicy(m_savedFocusPolicy);
+        if (m_savedFocusPolicy == Qt::NoFocus && hasFocus())
+        {
+            clearFocus();
+        }
+    }
+}
+
+bool GuiDocumentView::isTextInputActive() const
+{
+    return m_textInputActive;
+}
+
+void GuiDocumentView::focusView()
+{
+    setFocus(Qt::OtherFocusReason);
+}
+
+bool GuiDocumentView::hasBorrowedPreview() const
+{
+    return m_pBorrowedPreviewContainer && !m_pBorrowedPreviewContainer->isEmpty();
+}
+
 void GuiDocumentView::specifySelectChanged()
 {
     if (m_gsModel)
@@ -1142,6 +1183,15 @@ void GuiDocumentView::updateSnapTooltip(const QPoint& pos)
 void GuiDocumentView::focusOutEvent(QFocusEvent* e)
 {
     QWidget::focusOutEvent(e);
+}
+
+bool GuiDocumentView::focusNextPrevChild(bool next)
+{
+    if (m_textInputActive)
+    {
+        return false;
+    }
+    return QWidget::focusNextPrevChild(next);
 }
 
 void GuiDocumentView::setStrDevice(const QString& strDevice)

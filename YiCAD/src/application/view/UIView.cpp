@@ -20,7 +20,11 @@
 
 #include "UIView.h"
 
+#include <algorithm>
+
+#include <QInputMethodEvent>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QMouseEvent>
 #include <QTabletEvent>
 #include <QWheelEvent>
@@ -44,6 +48,61 @@
 #include "ViewToolControl.h"
 
 using DispatchScope = ExclusiveCommandBus::DispatchScope;
+
+namespace
+{
+/// @brief 判断按键是否属于文本输入模式下应由画布优先消费的编辑按键或快捷键
+bool isTextEditingShortcutKey(const QKeyEvent* e)
+{
+    if (!e)
+    {
+        return false;
+    }
+
+    if (e->matches(QKeySequence::Undo) || e->matches(QKeySequence::Redo) || e->matches(QKeySequence::Cut)
+        || e->matches(QKeySequence::Copy) || e->matches(QKeySequence::Paste) || e->matches(QKeySequence::SelectAll))
+    {
+        return true;
+    }
+
+    const Qt::KeyboardModifiers mods = e->modifiers();
+    if (mods & (Qt::AltModifier | Qt::ControlModifier | Qt::MetaModifier))
+    {
+        return false;
+    }
+
+    switch (e->key())
+    {
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+    case Qt::Key_Delete:
+    case Qt::Key_Backspace:
+    case Qt::Key_Escape:
+    case Qt::Key_Tab:
+    case Qt::Key_Backtab:
+    case Qt::Key_Left:
+    case Qt::Key_Right:
+    case Qt::Key_Up:
+    case Qt::Key_Down:
+    case Qt::Key_Home:
+    case Qt::Key_End:
+    case Qt::Key_PageUp:
+    case Qt::Key_PageDown:
+    case Qt::Key_Space:
+        return true;
+    default:
+        break;
+    }
+
+    if (e->key() >= Qt::Key_Space && e->key() <= Qt::Key_AsciiTilde)
+    {
+        return true;
+    }
+
+    const QString text = e->text();
+    return std::any_of(text.cbegin(), text.cend(), [](QChar ch) { return ch.isPrint(); });
+}
+}  // namespace
 
 UIView::UIView(QWidget* parent, Qt::WindowFlags fl, AppDocument* doc)
     : GuiDocumentView(parent, fl, doc ? &doc->document() : nullptr)
@@ -161,6 +220,10 @@ void UIView::onCommandFinished()
     // 高亮是命令进行中的拾取反馈，命令结束时由视图统一清空（doc/HIGHLIGHT_SET_PLAN.md D2）；临时隐藏同样
     m_pHighlight->clear();
     m_pHidden->clear();
+    // 文本输入模式、工具叠层与借用预览同属命令会话态，命令结束时由视图统一兜底清理
+    setTextInputActive(false);
+    clearToolOverlays();
+    clearBorrowedPreview();
     // 命令没有退出选择阶段就结束时，由视图清除约束（SelectFirstCommand 自己会退出，这里是兜底）
     if (m_pSelectTool->inSelectionPhase())
     {
@@ -228,7 +291,12 @@ QString UIView::activeCommandId() const
 bool UIView::processKeyEvent(QKeyEvent* e)
 {
     DispatchScope scope(m_pCommandBus.get());
-    return m_pViewToolControl->keyPressEvent(e) != ViewToolResult::NotHandled;
+    const ViewToolResult result = m_pViewToolControl->keyPressEvent(e);
+    if (result == ViewToolResult::NotHandled)
+    {
+        e->ignore();
+    }
+    return result != ViewToolResult::NotHandled;
 }
 
 void UIView::back()
@@ -610,9 +678,21 @@ void UIView::wheelEvent(QWheelEvent* e)
 
 void UIView::keyPressEvent(QKeyEvent* e)
 {
-    // 有文档时键盘事件由主窗口转交（ApplicationWindow::keyPressEvent → processKeyEvent）
+    if (isTextInputActive())
+    {
+        DispatchScope scope(m_pCommandBus.get());
+        const ViewToolResult result = m_pViewToolControl->keyPressEvent(e);
+        if (result == ViewToolResult::NotHandled)
+        {
+            e->ignore();
+        }
+        return;
+    }
+
+    // 非文本输入模式下，有文档时键盘事件由主窗口转交（ApplicationWindow::keyPressEvent → processKeyEvent）
     if (pDocument)
     {
+        e->ignore();
         return;
     }
 
@@ -622,6 +702,62 @@ void UIView::keyPressEvent(QKeyEvent* e)
 
 void UIView::keyReleaseEvent(QKeyEvent* e)
 {
+    if (pDocument && !isTextInputActive())
+    {
+        e->ignore();
+        return;
+    }
+
     DispatchScope scope(m_pCommandBus.get());
-    m_pViewToolControl->keyReleaseEvent(e);
+    const ViewToolResult result = m_pViewToolControl->keyReleaseEvent(e);
+    if (result == ViewToolResult::NotHandled)
+    {
+        e->ignore();
+    }
+}
+
+bool UIView::event(QEvent* e)
+{
+    if (e && e->type() == QEvent::ShortcutOverride && isTextInputActive())
+    {
+        auto* keyEvent = static_cast<QKeyEvent*>(e);
+        if (isTextEditingShortcutKey(keyEvent))
+        {
+            keyEvent->accept();
+            return true;
+        }
+    }
+    return GuiDocumentView::event(e);
+}
+
+void UIView::inputMethodEvent(QInputMethodEvent* e)
+{
+    if (!isTextInputActive())
+    {
+        GuiDocumentView::inputMethodEvent(e);
+        return;
+    }
+
+    DispatchScope scope(m_pCommandBus.get());
+    if (m_pViewToolControl->inputMethodEvent(e) == ViewToolResult::NotHandled)
+    {
+        GuiDocumentView::inputMethodEvent(e);
+    }
+}
+
+QVariant UIView::inputMethodQuery(Qt::InputMethodQuery query) const
+{
+    if (query == Qt::ImEnabled)
+    {
+        return isEnabled() && isTextInputActive() && testAttribute(Qt::WA_InputMethodEnabled);
+    }
+    if (isTextInputActive() && m_pViewToolControl)
+    {
+        const QVariant value = m_pViewToolControl->inputMethodQuery(query);
+        if (value.isValid())
+        {
+            return value;
+        }
+    }
+    return GuiDocumentView::inputMethodQuery(query);
 }

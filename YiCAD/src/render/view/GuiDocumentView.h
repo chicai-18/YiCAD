@@ -277,6 +277,18 @@ public:
     /// @brief 清空非持有临时预览槽位（不 delete 实体，仅解除模型引用并标脏预览模型）
     void clearBorrowedPreview() override;
 
+    /// @brief 开启或关闭视图的文本输入与 IME 捕获模式
+    void setTextInputActive(bool active) override;
+    /// @brief 当前是否处于文本输入与 IME 捕获模式
+    bool isTextInputActive() const override;
+    /// @brief 将键盘焦点交还画布
+    void focusView() override;
+
+    /// @brief 当前是否有工具叠层图元（测试用）
+    bool hasToolOverlays() const { return !m_toolOverlays.empty(); }
+    /// @brief 当前是否挂有非持有临时预览实体（测试用）
+    bool hasBorrowedPreview() const;
+
     // ---- DmDocumentListener ----
     /// @brief 文档已修改：选中的实体可能动了，夹点跟着重取（几何由图形模型按变更集更新）
     void documentModified() override;
@@ -308,6 +320,7 @@ protected:
     /// @brief 记录鼠标的世界坐标（绘制十字光标用）；派生类先调用本函数再分发
     void mouseMoveEvent(QMouseEvent* e) override;
     void focusOutEvent(QFocusEvent* e) override;
+    bool focusNextPrevChild(bool next) override;
 
     /// @brief 当前捕捉结果，决定捕捉标记与捕捉提示；本类没有捕捉器，返回 SnapNone
     virtual SnapResultType currentSnapResult();
@@ -389,6 +402,9 @@ private:
 
     bool                                m_isDrawCursor;             ///< 是否绘制光标
     bool                                m_isDrawOverlayBox = false; ///< 是否绘制选择框
+    bool                                m_textInputActive = false;  ///< 是否处于文本输入与 IME 捕获模式
+    Qt::FocusPolicy                     m_savedFocusPolicy = Qt::NoFocus; ///< 进入文本输入模式前的焦点策略
+    bool                                m_savedInputMethodEnabled = false; ///< 进入文本输入模式前的 IME 属性
     DmVector                            m_overlayCorner1;           ///< 选择框角点1
     DmVector                            m_overlayCorner2;           ///< 选择框角点2
 

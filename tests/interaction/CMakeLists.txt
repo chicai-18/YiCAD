@@ -12,6 +12,7 @@ yicad_add_test(interaction
     SOURCES
         test_environment.cpp
         test_view_tool_control.cpp
+        test_view_text_input.cpp
         test_pan_zoom_tool.cpp
         test_draw_line_commands.cpp
         test_draw_curve_commands.cpp

@@ -267,6 +267,27 @@ ViewToolResult ViewToolControl::keyReleaseEvent(QKeyEvent* e)
     return result;
 }
 
+ViewToolResult ViewToolControl::inputMethodEvent(QInputMethodEvent* e)
+{
+    ViewToolResult result = dispatchBusiness([&](IViewTool* t) { return t->inputMethodEvent(e); });
+    refreshCursor();
+    return result;
+}
+
+QVariant ViewToolControl::inputMethodQuery(Qt::InputMethodQuery query) const
+{
+    auto snapshot = m_businessTools;
+    for (auto it = snapshot.rbegin(); it != snapshot.rend(); ++it)
+    {
+        QVariant value = (*it)->inputMethodQuery(query);
+        if (value.isValid())
+        {
+            return value;
+        }
+    }
+    return QVariant();
+}
+
 ViewToolResult ViewToolControl::wheelEvent(QWheelEvent* e)
 {
     ViewToolResult result = dispatch([&](IViewTool* t) { return t->wheelEvent(e); });

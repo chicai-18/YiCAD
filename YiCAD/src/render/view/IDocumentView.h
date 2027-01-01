@@ -126,6 +126,13 @@ public:
     /// @brief 清空非持有临时预览槽位（不 delete 实体，仅解除模型引用并标脏预览模型）
     virtual void clearBorrowedPreview() = 0;
 
+    /// @brief 开启或关闭视图的文本输入与 IME 捕获模式
+    virtual void setTextInputActive(bool active) = 0;
+    /// @brief 当前是否处于文本输入与 IME 捕获模式
+    virtual bool isTextInputActive() const = 0;
+    /// @brief 将键盘焦点交还画布
+    virtual void focusView() = 0;
+
     /// @brief 视图画的文档图形模型（块预览与画布共用块的几何）；没有时为空
     virtual std::shared_ptr<GsModel> graphicsModel() const = 0;
 

@@ -707,6 +707,18 @@ void ApplicationWindow::closeEvent(QCloseEvent* event)
 
 void ApplicationWindow::keyPressEvent(QKeyEvent* e)
 {
+	MDIWindow* currentMdi = m_pTabDrawWidget ? m_pTabDrawWidget->getCurrentMdiWindow() : m_pCurrentMdiWin;
+	GuiDocumentView* activeView = currentMdi ? currentMdi->getDocumentView() : nullptr;
+	const bool textInputActive = activeView && activeView->isTextInputActive();
+	if (textInputActive && !activeView->hasFocus())
+	{
+		activeView->processKeyEvent(e);
+		if (e->isAccepted())
+		{
+			return;
+		}
+	}
+
 	if (e->matches(QKeySequence::Cut))
 	{
 		m_commandDispatcher->dispatch(QStringLiteral("ext.edit.cut"));
@@ -751,7 +763,15 @@ void ApplicationWindow::keyPressEvent(QKeyEvent* e)
 			GuiDocumentView* gv = m_pCurrentMdiWin ? m_pCurrentMdiWin->getDocumentView() : nullptr;
 			if (gv)
 			{
-				gv->processKeyEvent(e);
+				if (textInputActive && gv == activeView)
+				{
+					// 文本输入模式下视图自身已处理或兜底转发已尝试，避免重复分发；保持未接受以进入结束命令分支
+					e->ignore();
+				}
+				else
+				{
+					gv->processKeyEvent(e);
+				}
 			}
 			if (!e->isAccepted())
 			{
@@ -845,7 +865,7 @@ void ApplicationWindow::keyPressEvent(QKeyEvent* e)
         case Qt::Key_Plus:      // +号
         case Qt::Key_Equal:     // =号
         case Qt::Key_Minus:     // -号
-			if (pointInPolygon(m_presentPos, m_pointVec))
+			if (!textInputActive && pointInPolygon(m_presentPos, m_pointVec))
 			{
 				m_editLine->raise();
 				m_editLine->show();
@@ -1711,7 +1731,9 @@ bool ApplicationWindow::eventFilter(QObject* obj, QEvent* e)
 				}
 			}
 
-			if (!pointInPolygon(m_presentPos, m_pointVec))
+			MDIWindow* currentMdi = m_pTabDrawWidget ? m_pTabDrawWidget->getCurrentMdiWindow() : m_pCurrentMdiWin;
+			GuiDocumentView* activeView = currentMdi ? currentMdi->getDocumentView() : nullptr;
+			if (!pointInPolygon(m_presentPos, m_pointVec) || (activeView && activeView->isTextInputActive()))
 			{
 				m_editLine->hide();
 			}

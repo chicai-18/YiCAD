@@ -32,10 +32,13 @@
 
 #include <optional>
 
+#include <QVariant>
+
 #include "Datamodel.h"
 
 class DmVector;
 class GuiCommandEvent;
+class QInputMethodEvent;
 class QMouseEvent;
 class QKeyEvent;
 class QWheelEvent;
@@ -66,6 +69,11 @@ public:
 
     virtual ViewToolResult keyPressEvent(QKeyEvent*) { return ViewToolResult::NotHandled; }
     virtual ViewToolResult keyReleaseEvent(QKeyEvent*) { return ViewToolResult::NotHandled; }
+
+    /// @brief 输入法组合与提交事件（只沿业务工具栈分发）
+    virtual ViewToolResult inputMethodEvent(QInputMethodEvent*) { return ViewToolResult::NotHandled; }
+    /// @brief 输入法查询（例如光标矩形 Qt::ImCursorRectangle；只沿业务工具栈查询）
+    virtual QVariant inputMethodQuery(Qt::InputMethodQuery) const { return QVariant(); }
 
     virtual ViewToolResult wheelEvent(QWheelEvent*) { return ViewToolResult::NotHandled; }
 
