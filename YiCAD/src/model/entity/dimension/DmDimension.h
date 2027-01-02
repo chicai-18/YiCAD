@@ -26,6 +26,7 @@
 #define DMDIMENSION_H
 
 #include "DmEntity.h"
+#include "DmEntityGroup.h"
 #include "DmMText.h"
 #include "DmDimensionStyle.h"
 #include "DimVars.h"
@@ -82,6 +83,7 @@ class DmDimension : public DmEntity
 public:
 	DmDimension();
 	DmDimension(DmEntity* parent, const DmDimensionData& d);
+	DmDimension(const DmDimension& other);
 	~DmDimension();
 	DmEntity* clone() const override;
 
@@ -130,7 +132,6 @@ public:
 	/// @brief 设置平面高程
 	void setElevation(double elev) noexcept { data.elevation = elev; }
 
-	bool isContainer() const override;
 	void calculateBorders() override;
 	double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const override;
 	DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
@@ -141,7 +142,13 @@ public:
 
 	bool transformBy(const GeMatrix3d& xform) override;
 
-	std::list<DmEntity*> getSubEntities() const override;
+	/// @brief 只读访问标注非文字子图元（尺寸线、界线、箭头等）
+	const DmEntityGroup& entities() const noexcept { return m_entities; }
+	/// @brief 只读访问标注文字图元组
+	const DmEntityGroup& textGroup() const noexcept { return m_textGroup; }
+
+	/// @brief 将标注分解为独立实体并追加到 out（所有权归调用方）
+	void explode(std::vector<std::unique_ptr<DmEntity>>& out) const override;
 
 	/// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
 	void worldDraw(IGiWorldDraw& wd) const override;
@@ -196,12 +203,13 @@ protected:
 
 	double angleBetween(const double startAngle, const double endAngle) const;
 
-	/// @brief 获得这个标注的文字实体（父实体为this）。如果有替代文字，返回替代文字的实体，传入的textValue无效。
-	DmEntityContainer* getTextEntity(const double& textValue);
+	/// @brief 生成并填充本标注的文字图元组 m_textGroup，返回其指针
+	DmEntityGroup* getTextEntity(const double& textValue);
 
 protected:
 	DmDimensionData data;
-	DmEntityContainer* container = nullptr;
+	DmEntityGroup m_entities{true};   ///< 尺寸线、界线与箭头等可捕捉图元
+	DmEntityGroup m_textGroup{true};  ///< 标注文字、分数线与文字框图元
 };
 
 #endif

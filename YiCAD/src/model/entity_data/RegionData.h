@@ -23,7 +23,7 @@
 
 #include <vector>
 
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "GeVector3d.h"
 
 /// @brief 面域数据结构（平面 OCS 实体）
@@ -33,17 +33,17 @@ public:
     RegionData();
 
     /// @brief 带边界和孔洞的构造函数
-    RegionData(DmEntityContainerPtr boundary, const std::vector<DmEntityContainerPtr>& holes);
+    RegionData(DmEntityGroupPtr boundary, const std::vector<DmEntityGroupPtr>& holes);
 
     /// @brief 获取面域边界
-    DmEntityContainerPtr getBoundary() const;
+    DmEntityGroupPtr getBoundary() const;
     /// @brief 设置面域边界
-    void setBoundary(DmEntityContainerPtr b);
+    void setBoundary(DmEntityGroupPtr b);
 
     /// @brief 获取面域孔洞列表
-    std::vector<DmEntityContainerPtr> getHoles() const;
+    std::vector<DmEntityGroupPtr> getHoles() const;
     /// @brief 设置面域孔洞列表
-    void setHoles(const std::vector<DmEntityContainerPtr>& holes);
+    void setHoles(const std::vector<DmEntityGroupPtr>& holes);
 
     /// @brief 获取平面单位法向量
     const GeVector3d& normal() const noexcept { return m_normal; }
@@ -56,8 +56,8 @@ public:
     void setElevation(double elev) noexcept { m_elevation = elev; }
 
 private:
-    std::vector<DmEntityContainerPtr> m_holes;                      ///< 面域孔洞列表
-    DmEntityContainerPtr              m_boundary;                   ///< 面域边界
+    std::vector<DmEntityGroupPtr>     m_holes;                      ///< 面域孔洞列表
+    DmEntityGroupPtr                  m_boundary;                   ///< 面域边界
     GeVector3d                        m_normal = GeVector3d::kZAxis; ///< 平面单位法向量（DXF 210）
     double                            m_elevation = 0.0;            ///< 平面高程
 };

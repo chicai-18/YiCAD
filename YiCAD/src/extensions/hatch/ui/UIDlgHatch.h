@@ -68,7 +68,7 @@ private:
     void init();
 
 private:
-    DmEntityContainer* m_pPreview = nullptr; ///< 预览容器
+    DmEntityGroup* m_pPreview = nullptr; ///< 预览实体组
     bool m_isNew = false;                    ///< 是否新建
     DmPattern* m_pPattern = nullptr;         ///< 填充模式
     DmHatch* m_pHatch = nullptr;             ///< 待编辑的填充实体指针

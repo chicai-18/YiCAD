@@ -48,7 +48,7 @@ class QCursor;
 class QObject;
 class DmDocument;
 class DmEntity;
-class DmEntityContainer;
+class DmEntityGroup;
 class GsModel;
 class GuiGrid;
 
@@ -115,7 +115,7 @@ public:
 
     virtual bool isCleanUp() const = 0;
 
-    virtual DmEntityContainer* getPreviewContainer() = 0;
+    virtual DmEntityGroup* getPreviewContainer() = 0;
     /// @brief 指示预览已修改
     virtual void specifyPreviewModified() = 0;
     /// @brief 预览的整体变换：移动、复制、旋转、缩放拖动时预览几何只生成一次，拖动只改变换（RENDER_PLAN.md 第 4.3.9 节）

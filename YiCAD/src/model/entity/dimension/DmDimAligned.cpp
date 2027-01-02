@@ -84,8 +84,6 @@ DmDimAlignedData::DmDimAlignedData(const DmVector& _extensionPoint1, const DmVec
 {
 }
 
-//DmDimAligned::DmDimAligned(DmEntityContainer* parent, const DmDimAlignedData& d)
-//	:DmEntityContainer(parent)
 //	,edata(d)
 //{
 //
@@ -94,7 +92,7 @@ DmDimAlignedData::DmDimAlignedData(const DmVector& _extensionPoint1, const DmVec
 /// @para parent Parent Entity Container.
 /// @para d Common dimension geometrical data.
 /// @para ed Extended geometrical data for aligned dimension.
-DmDimAligned::DmDimAligned(DmEntityContainer* parent, const DmDimensionData& d, const DmDimAlignedData& ed)
+DmDimAligned::DmDimAligned(DmEntity* parent, const DmDimensionData& d, const DmDimAlignedData& ed)
 	: DmDimension(parent, d)
 	, edata(ed)
 {
@@ -104,7 +102,6 @@ DmDimAligned::DmDimAligned(DmEntityContainer* parent, const DmDimensionData& d, 
 DmEntity* DmDimAligned::clone() const
 {
 	DmDimAligned* d = new DmDimAligned(*this);
-	d->container = new DmEntityContainer(d);
 	d->update();
 	return d;
 }
@@ -162,7 +159,7 @@ void DmDimAligned::updateDim(bool autoText /*= false*/)
 
 	//绘制文字，获得文字范围
 	double dist = edata.extensionPoint1.distanceTo(edata.extensionPoint2);
-	DmEntityContainer* pText = DmDimension::getTextEntity(dist);
+	DmEntityGroup* pText = DmDimension::getTextEntity(dist);
 	
 	const DmVector textSize = pText->getWidthHeight();
 	double txtExt = textSize.x;
@@ -279,7 +276,7 @@ bool DmDimAligned::hasEndpointsWithinWindow(const DmVector& v1, const DmVector& 
 }
 
 void DmDimAligned::updateInnerDim(const DmVector& offsetVec,  const DmVector& boundaryLineDir, const double boundaryLineStartOffset, const double boundaryLineEndOffset,
-	bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityContainer* pText, const DmVector& textSize)
+	bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const DmVector& textSize)
 {
 	//生成标注线与箭头
 	const DmVector dimLineDir = (edata.extensionPoint2 - edata.extensionPoint1).normalize();
@@ -461,7 +458,7 @@ void DmDimAligned::updateInnerDim(const DmVector& offsetVec,  const DmVector& bo
 	data.textCenter.rotate(textBasePt, textDir.angle());
 }
 
-void DmDimAligned::updateOuterDim(const DmVector& offsetVec, const DmVector& boundaryLineDir, const double boundaryLineStartOffset, const double boundaryLineEndOffset, bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityContainer* pText, const DmVector& textSize)
+void DmDimAligned::updateOuterDim(const DmVector& offsetVec, const DmVector& boundaryLineDir, const double boundaryLineStartOffset, const double boundaryLineEndOffset, bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const DmVector& textSize)
 {
 	//生成标注线与箭头
 	const DmVector dimLineDir = (edata.extensionPoint2 - edata.extensionPoint1).normalize();

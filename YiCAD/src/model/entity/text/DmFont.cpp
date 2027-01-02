@@ -46,7 +46,6 @@
 #include "DmPolyline.h"
 #include "DmCharTemplate.h"
 #include "DmSystem.h"
-#include "DmTriangle.h"
 #include "DmPoint.h"
 #include "Math2d.h"
 #include "ConstrainedDelaunayTriangulation.h"
@@ -1109,15 +1108,9 @@ DmCharTemplate* DmFont::generateSysFont(const QString& ch, bool setScale)
         }
         boundaries.emplace_back(pts);
     }
-    std::vector<DmTriangle*> triangles;
-    ConstrainedDelaunayTriangulation::trianglulate<DmTriangle*>({}, boundaries, triangles);
-    for (auto triangle : triangles)
-    {
-        triangle->setParent(letter);
-        triangle->setPen(pen);
-        triangle->setLayer(nullptr);
-        letter->addEntity(triangle);
-    }
+    std::vector<GeTriangle3d> triangles;
+    ConstrainedDelaunayTriangulation::triangulate({}, boundaries, triangles);
+    letter->addTriangles(std::move(triangles));
 
     letter->calculateBorders();
     // 保存到块表

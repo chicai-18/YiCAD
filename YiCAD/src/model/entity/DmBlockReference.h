@@ -74,9 +74,6 @@ public:
     /// @brief 绑定所属文档；若块引用 ID 为空则按名称在文档或来源块表中补绑
     void setDocument(DmDocument* pDoc) override;
 
-    // 重写 setParent
-    virtual void setParent(DmEntityContainer* parent);
-
     /// @brief 获取关联块定义强类型 ID
     DmTypedId<DmBlock> blockId() const noexcept { return m_blockId; }
     /// @brief 设置关联块定义强类型 ID（若解析到活块则同步块名）
@@ -122,9 +119,8 @@ public:
     QString getPath() const;
     void setPath(const QString path);
 
-    void getEntities(std::list<DmEntity*> ents, std::list<DmEntity*>& refents, std::list<DmEntity*>& specialEntities);
-
-    std::list<DmEntity*> getSubEntities() const override;
+    /// @brief 将块参照的子实体克隆并追加到 out（所有权归调用方）
+    void explode(std::vector<std::unique_ptr<DmEntity>>& out) const override;
 
     /// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
     void worldDraw(IGiWorldDraw& wd) const override;
@@ -140,7 +136,6 @@ public:
 
     QList<DmEntity*>& getEntityList();
     const QList<DmEntity*>& getEntityList() const;
-    virtual bool isContainer() const override { return false; }
     virtual void calculateBorders() override;
     void forcedCalculateBorders();
 

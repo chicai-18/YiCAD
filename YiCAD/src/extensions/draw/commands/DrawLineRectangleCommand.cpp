@@ -30,7 +30,7 @@
 #include "CommandPreview.h"
 #include "DrawCommands.h"
 #include "Commands.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmDocument.h"
 #include "DmPolyline.h"
 #include "EntityTable.h"
@@ -47,7 +47,7 @@ constexpr int RECTANGLE_VERTEX_COUNT = 4; ///< 矩形顶点数
 constexpr int RECTANGLE_WEIGHT_COUNT = 8; ///< 矩形线宽数（每段起止各一）
 
 /// @brief 两个对角点构成的闭合多段线
-DmPolyline* createRectangle(DmEntityContainer* container, const DmVector& corner1, const DmVector& corner2)
+DmPolyline* createRectangle(DmEntityGroup* container, const DmVector& corner1, const DmVector& corner2)
 {
     DmVector p1(corner1);
     DmVector p2(corner2.x, corner1.y);
@@ -56,7 +56,7 @@ DmPolyline* createRectangle(DmEntityContainer* container, const DmVector& corner
     std::vector<DmVector> pts{p1, p2, p3, p4};
     std::vector<double> bulges(RECTANGLE_VERTEX_COUNT, 0.0);
     std::vector<double> weights(RECTANGLE_WEIGHT_COUNT, 0.0);
-    return new DmPolyline(container, PolylineData(pts, bulges, weights, true));
+    return new DmPolyline(nullptr, PolylineData(pts, bulges, weights, true));
 }
 }  // namespace
 

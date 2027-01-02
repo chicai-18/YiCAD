@@ -28,7 +28,7 @@
 #include "DmLine.h"
 #include "DmMText.h"
 #include "DmSolid.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmDocument.h"
 #include "DmBlockReference.h"
 #include "Math2d.h"
@@ -86,7 +86,7 @@ DmDimRadialData::DmDimRadialData(const DmVector& _endPoint,double _leader)
 /// @para parent Parent Entity Container.
 /// @para d Common dimension geometrical data.
 /// @para ed Extended geometrical data for radial dimension.
-DmDimRadial::DmDimRadial(DmEntityContainer* parent,const DmDimensionData& d,const DmDimRadialData& ed)
+DmDimRadial::DmDimRadial(DmEntity* parent,const DmDimensionData& d,const DmDimRadialData& ed)
 	: DmDimension(parent, d)
 	, edata(ed)
 {
@@ -95,7 +95,6 @@ DmDimRadial::DmDimRadial(DmEntityContainer* parent,const DmDimensionData& d,cons
 DmEntity* DmDimRadial::clone() const
 {
 	DmDimRadial* d = new DmDimRadial(*this);
-	d->container = new DmEntityContainer(d);
 	d->update();
 	return d;
 }
@@ -133,7 +132,7 @@ void DmDimRadial::updateDim(bool autoText)
 
 	//绘制文字，获得文字范围
 	double radius = edata.endPoint.distanceTo(data.definitionPoint);
-	DmEntityContainer* pText = DmDimension::getTextEntity(radius);
+	DmEntityGroup* pText = DmDimension::getTextEntity(radius);
 
 	const DmVector textSize = pText->getWidthHeight();
 	double txtExt = textSize.x;
@@ -264,7 +263,7 @@ void DmDimRadial::restoreStream(InputStream& rdr)
     update();
 }
 
-void DmDimRadial::updateInnerDim(DmEntityContainer* pText, const DmVector& textSize)
+void DmDimRadial::updateInnerDim(DmEntityGroup* pText, const DmVector& textSize)
 {
 	//生成标注线与箭头
 	const double leaderLen = abs(edata.leader);
@@ -343,7 +342,7 @@ void DmDimRadial::updateInnerDim(DmEntityContainer* pText, const DmVector& textS
 	data.textCenter.rotate(textBasePt, textDir.angle());
 }
 
-void DmDimRadial::updateOuterDim(DmEntityContainer* pText, const DmVector& textSize)
+void DmDimRadial::updateOuterDim(DmEntityGroup* pText, const DmVector& textSize)
 {
 	//生成标注线与箭头
 	const double leaderLen = abs(edata.leader);

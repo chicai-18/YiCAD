@@ -34,16 +34,32 @@
 
 class DmLine;
 class DmCharTemplate;
+class DmMTextLine;
+class DmMTextParagraph;
+class DmText;
 class IGiFont;
 
 /// @brief 代表一个文字实体
 class DmChar :public DmEntity
 {
 public:
-	DmChar(DmCharTemplate* charTempl, DmEntity* parent = nullptr);
+	DmChar(DmCharTemplate* charTempl, DmMTextLine* ownerLine = nullptr);
 	DmEntity* clone() const override;
 	~DmChar();
 	friend class DmCharTemplate;
+
+	/// @brief 获取所属多行文字行（非多行文字或未挂载时为 nullptr）
+	DmMTextLine* ownerLine() const noexcept { return m_ownerLine; }
+	/// @brief 设置所属多行文字行
+	void setOwnerLine(DmMTextLine* line) noexcept { m_ownerLine = line; }
+	/// @brief 获取所属多行文字段落（经 ownerLine 解析）
+	DmMTextParagraph* ownerParagraph() const noexcept;
+	/// @brief 获取所属单行文字（仅单行文字场景非空）
+	DmText* ownerText() const noexcept { return m_ownerText; }
+	/// @brief 设置所属单行文字
+	void setOwnerText(DmText* text) noexcept { m_ownerText = text; }
+	/// @brief 查找所属文档（自身 -> 所属单行文字 -> 所属行 -> 段落 -> 多行文字）
+	DmDocument* ownerDocument() const noexcept;
 	
 public:
 	DM::EntityType getEntityType() const override;
@@ -90,7 +106,6 @@ public:
 	bool isItalic() const;
 	void setItalic(bool italic);
 
-	bool isContainer() const override;
 	void calculateBorders() override; 
 	/// @brief 计算文字到点的距离。在包围框内，计算最近距离，在包围框外，返回无穷大
 	double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const override;
@@ -101,7 +116,8 @@ public:
 	void setVisible(bool v) override;
 
 	bool transformBy(const GeMatrix3d& xform) override;
-	std::list<DmEntity*> getSubEntities() const override;
+	/// @brief 将字符笔画与装饰线分解为独立实体并追加到 out（所有权归调用方）
+	void explode(std::vector<std::unique_ptr<DmEntity>>& out) const override;
 
 	/// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）：字形与下划线、上划线、删除线
 	void worldDraw(IGiWorldDraw& wd) const override;
@@ -147,6 +163,8 @@ private:
 	DmLine* m_underline;
 	DmLine* m_strikethrough;
 
+	DmMTextLine* m_ownerLine = nullptr; ///< 所属多行文字行
+	DmText* m_ownerText = nullptr;      ///< 所属单行文字
 	std::list<DmEntity*> entities;
 	mutable std::list<DmEntity*> m_glyphStrokes; ///< 惰性物化的字形笔画副本（仅在拾取/子实体/无字形绘制时按 m_glyphTransform 生成）
 	mutable bool m_strokesMaterialized = false;  ///< m_glyphStrokes 是否已按当前 m_glyphTransform 生成

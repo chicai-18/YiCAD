@@ -42,7 +42,6 @@ public:
 
 	DmEntity* clone() const override;
 	DM::EntityType getEntityType() const override;
-	bool isContainer() const override { return false; }
 	SolidData const& getData() const;
 	DmVector getCorner(int num) const;
 
@@ -63,8 +62,6 @@ public:
 
 	/// @brief 对于2点及凸度构成的圆弧，计算其圆弧信息（参考DmPolyline::createVertex）
 	void getArcInfo(const DmVector& pt1, const DmVector& pt2, const double bulge, DmVector& center, double& radius, double& startAngle, double& endAngle, bool& reversed) const;
-
-	std::list<DmEntity*> getSubEntities() const override;
 
 	/// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
 	void worldDraw(IGiWorldDraw& wd) const override;

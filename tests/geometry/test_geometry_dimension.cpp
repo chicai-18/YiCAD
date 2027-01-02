@@ -66,20 +66,28 @@ struct DimensionDocumentFixture : ::testing::Test
         return addTo(own, entity);
     }
 
-    /// @brief 标注与引线的箭头块参照
-    ///
-    /// getSubEntities() 把块参照展开成它的图元，箭头块参照本身不在结果里；图元的父实体
-    /// 就是箭头块参照（DmBlockReference::update），由此取回。
+    /// @brief 标注与引线的箭头块参照（直接从只读子图元组取回）
     static std::vector<DmBlockReference*> arrowsOf(const DmEntity& entity)
     {
         std::vector<DmBlockReference*> arrows;
-        for (DmEntity* sub : entity.getSubEntities())
+        const DmEntityGroup* group = nullptr;
+        if (const auto* dim = yicad_dynamic_cast<const DmDimension>(&entity))
         {
-            DmEntity* parent = sub->getParent();
-            if (parent && parent != &entity && parent->getEntityType() == DM::EntityBlockReference &&
-                std::find(arrows.begin(), arrows.end(), parent) == arrows.end())
+            group = &dim->entities();
+        }
+        else if (const auto* leader = yicad_dynamic_cast<const DmLeader>(&entity))
+        {
+            group = &leader->entities();
+        }
+        if (!group)
+        {
+            return arrows;
+        }
+        for (DmEntity* sub : *group)
+        {
+            if (sub && sub->getEntityType() == DM::EntityBlockReference)
             {
-                arrows.push_back(static_cast<DmBlockReference*>(parent));
+                arrows.push_back(static_cast<DmBlockReference*>(sub));
             }
         }
         return arrows;

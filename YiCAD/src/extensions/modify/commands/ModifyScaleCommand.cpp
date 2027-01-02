@@ -30,7 +30,7 @@
 #include "ModifyCommands.h"
 #include "ProxyPermissions.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
 #include "HostUiService.h"
@@ -169,7 +169,7 @@ ModifyScaleCommand::~ModifyScaleCommand() = default;
 bool ModifyScaleCommand::onSelectionReady()
 {
     // 选择集包围框宽高的较大值，作为鼠标距离换算比例的基准
-    DmEntityContainer ec(nullptr, false);
+    DmEntityGroup ec(false);
     for (auto e : selection()->entities())
     {
         ec.addEntity(e);

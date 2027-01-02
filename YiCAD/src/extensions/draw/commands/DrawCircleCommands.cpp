@@ -55,7 +55,7 @@ public:
     /// @param inContainer 圆的父容器是否为预览容器（原圆心+半径的圆没有设父容器）
     void previewCircle(const CircleData& data, bool inContainer = true)
     {
-        DmCircle* circle = new DmCircle(inContainer ? preview().entities().getEntityContainer() : nullptr, data);
+        DmCircle* circle = new DmCircle(nullptr, data);
         circle->setDocument(document());
         preview().clear();
         preview().entities().addEntity(circle);

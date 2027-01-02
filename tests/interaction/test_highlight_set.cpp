@@ -126,7 +126,7 @@ TEST_F(HighlightSetFixture, 只接受当前实体表里的实体)
     auto* poly = new DmPolyline(nullptr, PolylineData(pts, std::vector<double>(2, 0.0), weights, false));
     poly->update();
     ASSERT_TRUE(doc.activeSpace()->add_direct(poly));
-    const std::list<DmEntity*> segments = poly->getSubEntities();
+    const auto& segments = poly->segments();
     ASSERT_FALSE(segments.empty());
     highlight.add(segments.front());
     EXPECT_FALSE(highlight.contains(segments.front()));

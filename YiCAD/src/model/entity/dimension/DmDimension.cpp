@@ -36,7 +36,7 @@
 #include "DmDimension.h"
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmDocument.h"
 #include "DmDocumentTransfer.h"
 #include "DmDimensionStyle.h"
@@ -141,26 +141,23 @@ DmDimensionData::DmDimensionData(const DmVector& _definitionPoint, const DmVecto
 }
 
 DmDimension::DmDimension()
-	:DmEntity(nullptr)
-	, container(new DmEntityContainer(this))
+	: DmEntity()
 {
 }
 
-DmDimension::DmDimension(DmEntity* parent, const DmDimensionData& d)
-	: DmEntity(parent)
+DmDimension::DmDimension(DmEntity* /*parent*/, const DmDimensionData& d)
+	: DmEntity()
 	, data(d)
-	, container(new DmEntityContainer(this))
 {
 }
 
-DmDimension::~DmDimension()
+DmDimension::DmDimension(const DmDimension& other)
+	: DmEntity(other)
+	, data(other.data)
 {
-	if (container)
-	{
-		delete container;
-		container = nullptr;
-	}
 }
+
+DmDimension::~DmDimension() = default;
 
 DmEntity* DmDimension::clone() const
 {
@@ -170,7 +167,6 @@ DmEntity* DmDimension::clone() const
 
 DmVector DmDimension::getNearestRef(const DmVector& coord, double* dist /*= nullptr*/) const
 {
-	// override the DmEntityContainer method
 	return DmEntity::getNearestRef(coord, dist);
 }
 
@@ -216,20 +212,21 @@ void DmDimension::updateDim(bool autoText)
 
 void DmDimension::addEntity(DmEntity* e)
 {
-	if (container && e)
+	if (e)
 	{
-		container->addEntity(e);
+		m_entities.addEntity(e);
 	}
 }
 
 void DmDimension::clear()
 {
-	container->clear();
+	m_entities.clear();
+	m_textGroup.clear();
 }
 
 bool DmDimension::removeEntity(DmEntity* entity)
 {
-	return container->removeEntity(entity);
+	return m_entities.removeEntity(entity) || m_textGroup.removeEntity(entity);
 }
 
 DmVector DmDimension::getDefinitionPoint() const
@@ -290,20 +287,19 @@ double DmDimension::getAngle()
 	return data.angle;
 }
 
-bool DmDimension::isContainer() const
-{
-	return false;
-}
-
 void DmDimension::calculateBorders()
 {
-	if (!container)
+	m_bounds.reset();
+	m_entities.calculateBorders();
+	if (!m_entities.isEmpty())
 	{
-		m_bounds.reset();
-		return;
+		m_bounds.merge(m_entities.boundingBox());
 	}
-	container->calculateBorders();
-	m_bounds = container->boundingBox();
+	m_textGroup.calculateBorders();
+	if (!m_textGroup.isEmpty())
+	{
+		m_bounds.merge(m_textGroup.boundingBox());
+	}
 }
 
 double DmDimension::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::ResolveLevel level) const
@@ -313,10 +309,17 @@ double DmDimension::getDistanceToPoint(const DmVector& coord, DmEntity** entity,
 		&& coord.x > m_bounds.minPoint().x && coord.y > m_bounds.minPoint().y)
 	{
 		double minDist = DM_MAXDOUBLE;
-		double curDist = 0.0;
-		for (auto e : *container)
+		for (auto e : m_entities)
 		{
-			curDist = e->getDistanceToPoint(coord);
+			const double curDist = e->getDistanceToPoint(coord);
+			if (curDist < minDist)
+			{
+				minDist = curDist;
+			}
+		}
+		for (auto e : m_textGroup)
+		{
+			const double curDist = e->getDistanceToPoint(coord);
 			if (curDist < minDist)
 			{
 				minDist = curDist;
@@ -332,13 +335,8 @@ DmVector DmDimension::getNearestEndpoint(const DmVector& coord, double* dist) co
 	double minDist = DM_MAXDOUBLE;
 	double curDist = DM_MAXDOUBLE;
 	DmVector res(false);
-	for (auto e : *container)
+	for (auto e : m_entities)
 	{
-		// 标注的文字，忽略
-		if (e->getEntityType() == DM::EntityContainer)
-		{
-			continue;
-		}
 		DmVector temp = e->getNearestEndpoint(coord, &curDist);
 		if (temp.valid && curDist < minDist)
 		{
@@ -358,7 +356,16 @@ DmVector DmDimension::getNearestPointOnEntity(const DmVector& coord, bool onEnti
 	double minDist = DM_MAXDOUBLE;
 	double curDist = DM_MAXDOUBLE;
 	DmVector res(false);
-	for (auto e : *container)
+	for (auto e : m_entities)
+	{
+		DmVector temp = e->getNearestPointOnEntity(coord, true, &curDist);
+		if (temp.valid && curDist < minDist)
+		{
+			minDist = curDist;
+			res = temp;
+		}
+	}
+	for (auto e : m_textGroup)
 	{
 		DmVector temp = e->getNearestPointOnEntity(coord, true, &curDist);
 		if (temp.valid && curDist < minDist)
@@ -379,13 +386,8 @@ DmVector DmDimension::getNearestCenter(const DmVector& coord, double* dist) cons
 	double minDist = DM_MAXDOUBLE;
 	double curDist = DM_MAXDOUBLE;
 	DmVector res(false);
-	for (auto e : *container)
+	for (auto e : m_entities)
 	{
-		// 标注的文字，忽略
-		if (e->getEntityType() == DM::EntityContainer)
-		{
-			continue;
-		}
 		DmVector temp = e->getNearestCenter(coord, &curDist);
 		if (temp.valid && curDist < minDist)
 		{
@@ -405,13 +407,8 @@ DmVector DmDimension::getNearestMiddle(const DmVector& coord, double* dist, int 
 	double minDist = DM_MAXDOUBLE;
 	double curDist = DM_MAXDOUBLE;
 	DmVector res(false);
-	for (auto e : *container)
+	for (auto e : m_entities)
 	{
-		// 标注的文字，忽略
-		if (e->getEntityType() == DM::EntityContainer)
-		{
-			continue;
-		}
 		DmVector temp = e->getNearestMiddle(coord, &curDist);
 		if (temp.valid && curDist < minDist)
 		{
@@ -429,7 +426,8 @@ DmVector DmDimension::getNearestMiddle(const DmVector& coord, double* dist, int 
 void DmDimension::setVisible(bool v)
 {
 	DmEntity::setVisible(v);
-	container->setVisible(v);
+	m_entities.setVisible(v);
+	m_textGroup.setVisible(v);
 }
 
 void DmDimension::setNormal(const GeVector3d& n) noexcept
@@ -501,35 +499,28 @@ bool DmDimension::transformBy(const GeMatrix3d& xform)
 	return true;
 }
 
-std::list<DmEntity*> DmDimension::getSubEntities() const
+void DmDimension::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
 {
-	std::list<DmEntity*> subEnts = std::list<DmEntity*>();
-
-	for (auto ent : *container)
+	for (DmEntity* ent : m_entities)
 	{
-		if (ent->getEntityType() == DM::EntityContainer)
+		if (!ent)
 		{
-			auto textEnts = ((DmEntityContainer*)ent)->getEntityList();
-			for (auto text : textEnts)
-			{
-				auto textSub = text->getSubEntities();
-				subEnts.splice(subEnts.end(), textSub);
-			}
+			continue;
 		}
-		else
-		{
-			auto entSub = ent->getSubEntities();
-			if (entSub.size() > 0)
-			{
-				subEnts.splice(subEnts.end(), entSub);
-			}
-			else
-			{
-				subEnts.emplace_back(std::move(ent));
-			}
-		}
+		std::unique_ptr<DmEntity> copy(ent->clone());
+		copy->resetId();
+		out.push_back(std::move(copy));
 	}
-	return subEnts;
+	for (DmEntity* ent : m_textGroup)
+	{
+		if (!ent)
+		{
+			continue;
+		}
+		std::unique_ptr<DmEntity> copy(ent->clone());
+		copy->resetId();
+		out.push_back(std::move(copy));
+	}
 }
 
 DM::ArrowType DmDimension::stringToArrow(const std::string& arrowName)
@@ -930,7 +921,7 @@ bool DmDimension::clipLine(const DmLine* line, const DmVector& clipTextBasePt, c
 	//	tempTextDir = -textDir;
 	//}
 	bool needReverse = DmVector::dotP(dir, textDir) < 0;
-	DmDimension* lineContainer = dynamic_cast<DmDimension*>(line->getParent());
+	DmDimension* lineContainer = this;
 	DmPen pen = line->getPen();
 	DmLayer* layer = line->getLayer();
 	const auto tempLine = GeLine3d::fromTwoPoints(toGePoint3d(lineStartPt), toGePoint3d(lineEndPt));
@@ -996,7 +987,7 @@ bool DmDimension::clipArc(const DmArc* arc, const DmVector& clipTextBasePt, cons
 {
 	DmPen pen = arc->getPen();
 	DmLayer* layer = arc->getLayer();
-	DmDimension* arcContainer = dynamic_cast<DmDimension*>(arc->getParent());
+	DmDimension* arcContainer = this;
 	double arcStartAngle = arc->getStartAngle();
 	double arcEndAngle = arc->getEndAngle();
 	double radius = arc->getRadius();
@@ -1118,9 +1109,9 @@ double DmDimension::angleBetween(const double startAngle, const double endAngle)
 	}
 }
 
-DmEntityContainer* DmDimension::getTextEntity(const double& textValue)
+DmEntityGroup* DmDimension::getTextEntity(const double& textValue)
 {
-	DmEntityContainer* pText = nullptr;
+	m_textGroup.clear();
 	DmDimensionStyle* style = getStyle();
 	if (style == nullptr)
 	{
@@ -1128,11 +1119,11 @@ DmEntityContainer* DmDimension::getTextEntity(const double& textValue)
 		DmDimensionStyleData tempData(&data);
 		if (data.text.isEmpty())
 		{
-			pText = DmDimensionStyle::getText(tempData, textValue, this, getEntityType());
+			DmDimensionStyle::getText(tempData, textValue, this, getEntityType(), m_textGroup);
 		}
 		else
 		{
-			pText = DmDimensionStyle::getText(tempData, data.text, this);
+			DmDimensionStyle::getText(tempData, data.text, this, m_textGroup);
 		}
 	}
 	else
@@ -1140,25 +1131,27 @@ DmEntityContainer* DmDimension::getTextEntity(const double& textValue)
 		//存在标注样式
 		if (data.text.isEmpty())
 		{
-			pText = style->getText(textValue, this, getEntityType());
+			style->getText(textValue, this, getEntityType(), m_textGroup);
 		}
 		else
 		{
 			//替代文字
-			pText = style->getText(data.text, this);
+			style->getText(data.text, this, m_textGroup);
 		}
 	}
-	return pText;
+	return &m_textGroup;
 }
 
 void DmDimension::worldDraw(IGiWorldDraw& wd) const
 {
-    // 各部分（尺寸线、界线、箭头、文字容器）以标注为父实体，按各自的属性画，ByBlock 取标注
-    if (!container)
+    for (const DmEntity* e : m_entities)
     {
-        return;
+        if (e)
+        {
+            wd.geometry().draw(*e);
+        }
     }
-    for (const DmEntity* e : *container)
+    for (const DmEntity* e : m_textGroup)
     {
         if (e)
         {

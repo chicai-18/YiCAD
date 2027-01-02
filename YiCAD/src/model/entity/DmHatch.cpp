@@ -56,23 +56,11 @@
 
 namespace
 {
-/// @brief 递归判断容器内实体是否可接受给定变换（避免圆/弧/带凸度多段线非相似变换导致半变换）
+/// @brief 判断实体是否可接受给定变换（避免圆/弧/带凸度多段线非相似变换导致半变换）
 bool canTransformEntity(const DmEntity* e, const GeMatrix3d& xform)
 {
     if (!e)
     {
-        return true;
-    }
-    if (e->isContainer())
-    {
-        const auto* container = static_cast<const DmEntityContainer*>(e);
-        for (const DmEntity* child : *const_cast<DmEntityContainer*>(container))
-        {
-            if (!canTransformEntity(child, xform))
-            {
-                return false;
-            }
-        }
         return true;
     }
     if (e->getEntityType() == DM::EntityCircle)
@@ -98,6 +86,22 @@ bool canTransformEntity(const DmEntity* e, const GeMatrix3d& xform)
     return true;
 }
 
+bool canTransformGroup(const DmEntityGroup* group, const GeMatrix3d& xform)
+{
+    if (!group)
+    {
+        return true;
+    }
+    for (const DmEntity* child : *group)
+    {
+        if (!canTransformEntity(child, xform))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool canTransformRegion(const DmRegionPtr& region, const GeMatrix3d& xform)
 {
     if (!region)
@@ -105,13 +109,13 @@ bool canTransformRegion(const DmRegionPtr& region, const GeMatrix3d& xform)
         return true;
     }
     const RegionData rd = region->getData();
-    if (!canTransformEntity(rd.getBoundary().get(), xform))
+    if (!canTransformGroup(rd.getBoundary().get(), xform))
     {
         return false;
     }
-    for (const DmEntityContainerPtr& hole : rd.getHoles())
+    for (const DmEntityGroupPtr& hole : rd.getHoles())
     {
-        if (!canTransformEntity(hole.get(), xform))
+        if (!canTransformGroup(hole.get(), xform))
         {
             return false;
         }
@@ -159,23 +163,24 @@ void DmHatch::swapMemento(IDmMemento& memento)
     update();
 }
 
-DmHatch::DmHatch(DmEntity* parent, const HatchData& hatchdata)
-    : DmEntity(parent)
+DmHatch::DmHatch(DmEntity* /*parent*/, const HatchData& hatchdata)
+    : DmEntity()
     , data(hatchdata)
-    , m_filledEntities(new DmEntityContainer())
+    , m_filledEntities(std::make_shared<DmEntityGroup>(true))
 {
     calculateBorders();
 }
 
-DmHatch::DmHatch(DmEntity* parent, DmHatch& hatchdata)
-    : DmEntity(parent)
-    , m_filledEntities(new DmEntityContainer())
+DmHatch::DmHatch(DmEntity* /*parent*/, DmHatch& hatchdata)
+    : DmEntity()
+    , m_filledEntities(std::make_shared<DmEntityGroup>(true))
 {
     setData(hatchdata.getData());
     calculateBorders();
 }
 
 DmHatch::DmHatch(const DmHatch& hatch)
+    : DmEntity(hatch)
 {
     data = hatch.data;
     if (hatch.getBoundary())
@@ -186,10 +191,9 @@ DmHatch::DmHatch(const DmHatch& hatch)
     }
     if (hatch.m_filledEntities)
     {
-        auto c = static_cast<DmEntityContainer*>(
-            hatch.m_filledEntities->clone());
-        m_filledEntities = std::make_shared<DmEntityContainer>(c);
+        m_filledEntities = hatch.m_filledEntities->clone();
     }
+    m_solidTriangles = hatch.m_solidTriangles;
     m_patternRuns = hatch.m_patternRuns;
     m_patternLines = hatch.m_patternLines;
 }
@@ -208,11 +212,6 @@ DmHatch* DmHatch::clone() const
 DM::EntityType DmHatch::getEntityType() const
 {
     return DM::EntityHatch;
-}
-
-bool DmHatch::isContainer() const
-{
-    return false;
 }
 
 bool DmHatch::isSolid() const
@@ -278,7 +277,7 @@ void DmHatch::transferReferences(DmDocumentTransfer& transfer)
     }
 }
 
-DmEntityContainerPtr DmHatch::getFilledEntities() const
+DmEntityGroupPtr DmHatch::getFilledEntities() const
 {
     return m_filledEntities;
 }
@@ -319,6 +318,7 @@ void DmHatch::update()
     bumpRevision();
     m_patternRuns.clear();
     m_patternLines.clear();
+    m_solidTriangles.clear();
     DmRegionPtr boundary = data.getBoundary();
     // 没有轮廓不能创建填充
     if (!boundary || boundary->size() == 0)
@@ -332,7 +332,7 @@ void DmHatch::update()
     }
     else
     {
-        m_filledEntities = std::make_shared<DmEntityContainer>(nullptr);
+        m_filledEntities = std::make_shared<DmEntityGroup>(true);
     }
 
     // 实体填充
@@ -357,12 +357,6 @@ void DmHatch::update()
         return;
     }
 
-    const DmTypedId<DmLineType> continuousId = (getDocument() && getDocument()->getLineTypeTable())
-        ? getDocument()->getLineTypeTable()->continuousId()
-        : DmTypedId<DmLineType>{};
-    m_filledEntities.reset(new DmEntityContainer(this));
-    m_filledEntities->setPen(DmPen(DmColor::byBlock(), DM::Width00, continuousId));
-    m_filledEntities->setLayer(nullptr);
     pat->scale(data.getPatternScale());
     pat->angle(Math2d::rad2deg(data.getPatternAngle()));
     // 每行 [角度, 基点 x, y, 行距位移在线自身坐标系里的 x, y, 划线...]：换成当前坐标里的方向与位移（GiHatchPatternLine）
@@ -408,18 +402,10 @@ void DmHatch::fillSolid()
     {
         m_filledEntities->clear();
     }
-    std::vector<DmTriangle*> triangles;
-    data.getBoundary()->getTriangles<DmTriangle*>(triangles, true);
-    const DmTypedId<DmLineType> continuousId = (getDocument() && getDocument()->getLineTypeTable())
-        ? getDocument()->getLineTypeTable()->continuousId()
-        : DmTypedId<DmLineType>{};
-    DmPen pen(DmColor::byBlock(), DM::Width00, continuousId);
-    for (auto tri : triangles)
+    m_solidTriangles.clear();
+    if (DmRegionPtr boundary = data.getBoundary())
     {
-        tri->setParent(m_filledEntities.get());
-        tri->setPen(pen);
-        tri->setLayer(nullptr);
-        m_filledEntities->addEntity(tri);
+        boundary->getTriangles(m_solidTriangles, true);
     }
 }
 
@@ -430,8 +416,9 @@ void DmHatch::addDashEntities(const DmHatchPatternRun& run)
         : DmTypedId<DmLineType>{};
     DmPen pen(DmColor::byBlock(), DM::Width00, continuousId);
     auto addLine = [this, &pen](const DmVector& a, const DmVector& b) {
-        DmLine* line = new DmLine(m_filledEntities.get(), LineData(a, b));
+        DmLine* line = new DmLine(nullptr, LineData(a, b));
         line->setPen(pen);
+        line->setLayer(nullptr);
         m_filledEntities->addEntity(line);
     };
     const std::vector<double>& dashes =
@@ -450,8 +437,9 @@ void DmHatch::addDashEntities(const DmHatchPatternRun& run)
     }
     for (const DmVector& p : dots)
     {
-        DmPoint* point = new DmPoint(m_filledEntities.get(), PointData(p));
+        DmPoint* point = new DmPoint(nullptr, PointData(p));
         point->setPen(pen);
+        point->setLayer(nullptr);
         m_filledEntities->addEntity(point);
     }
 }
@@ -474,6 +462,12 @@ bool DmHatch::transformBy(const GeMatrix3d& xform)
     if (m_filledEntities)
     {
         (void)m_filledEntities->transformBy(xform);
+    }
+    for (GeTriangle3d& tri : m_solidTriangles)
+    {
+        tri.a = xform.transformPoint(tri.a);
+        tri.b = xform.transformPoint(tri.b);
+        tri.c = xform.transformPoint(tri.c);
     }
 
     // 图案线的定义按仿射变换：基点变换点，偏移与方向变换向量，划线与相位按方向伸缩比缩放
@@ -533,22 +527,57 @@ bool DmHatch::transformBy(const GeMatrix3d& xform)
     return true;
 }
 
-std::list<DmEntity*> DmHatch::getSubEntities() const
+void DmHatch::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
 {
-    std::list<DmEntity*> subEnts = std::list<DmEntity*>();
-    // 没有填充实体
-    if (!data.getBoundary() || !m_filledEntities)
+    if (!data.getBoundary())
     {
-        return subEnts;
+        return;
     }
-    // 图案填充
-    auto listEnts = m_filledEntities->getEntityList();
-    if (listEnts.size() > 0)
+    DmDocument* doc = getDocument();
+    const DmTypedId<DmLayer> lid = m_layerId;
+    const DmPen p = pen;
+    const double ltScale = getLineTypeScale();
+    if (isSolid())
     {
-        auto seSub = std::list<DmEntity*>(listEnts.begin(), listEnts.end());
-        subEnts.splice(subEnts.end(), seSub);
+        for (const GeTriangle3d& tri : m_solidTriangles)
+        {
+            auto solid = std::make_unique<DmSolid>(
+                nullptr,
+                SolidData({ toDmVector(tri.a), toDmVector(tri.b), toDmVector(tri.c) }));
+            if (doc)
+            {
+                solid->setDocument(doc);
+            }
+            solid->setLayerId(lid);
+            solid->setPen(p);
+            solid->setLineTypeScale(ltScale);
+            solid->calculateBorders();
+            out.push_back(std::move(solid));
+        }
+        return;
     }
-    return subEnts;
+    if (!m_filledEntities)
+    {
+        return;
+    }
+    for (const DmEntity* e : *m_filledEntities)
+    {
+        if (!e)
+        {
+            continue;
+        }
+        std::unique_ptr<DmEntity> copy(e->clone());
+        copy->resetId();
+        if (doc)
+        {
+            copy->setDocument(doc);
+        }
+        copy->setLayerId(lid);
+        copy->setPen(p);
+        copy->setLineTypeScale(ltScale);
+        copy->calculateBorders();
+        out.push_back(std::move(copy));
+    }
 }
 
 DmVectorSolutions DmHatch::getRefPoints() const

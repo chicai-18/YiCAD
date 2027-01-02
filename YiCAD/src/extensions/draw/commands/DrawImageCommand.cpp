@@ -36,7 +36,6 @@
 #include "DrawCommands.h"
 #include "Commands.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 #include "DmImage.h"
 #include "DmLine.h"
 #include "DmSettings.h"

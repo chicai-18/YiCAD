@@ -38,7 +38,7 @@
 #include "CommandPreview.h"
 #include "DrawCommands.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmPolyline.h"
 #include "EntityTable.h"
 #include "GeometryMethods.h"
@@ -155,7 +155,7 @@ private:
     };
 
     void commit() { commitPolyline(m_points.polyline); }
-    DmPolyline* calculateCloudRect(DmEntityContainer* host, DmVector startPt, DmVector endPt);
+    DmPolyline* calculateCloudRect(DmEntityGroup* host, DmVector startPt, DmVector endPt);
 
     Points m_points;
 };
@@ -199,8 +199,8 @@ private:
     };
 
     void commit() { commitPolyline(m_points.polyline); }
-    DmPolyline* calculateCloudPoly(DmEntityContainer* host, const std::vector<DmVector>& polyPts);
-    void drawPoly(DmEntityContainer* host);
+    DmPolyline* calculateCloudPoly(DmEntityGroup* host, const std::vector<DmVector>& polyPts);
+    void drawPoly(DmEntityGroup* host);
 
     Points m_points;
 };
@@ -242,13 +242,13 @@ private:
     };
 
     void commit() { commitPolyline(m_points.polyline); }
-    DmPolyline* getPoly(DmEntityContainer* host);
-    void drawPoly(DmEntityContainer* host);
+    DmPolyline* getPoly(DmEntityGroup* host);
+    void drawPoly(DmEntityGroup* host);
 
     Points m_points;
 };
 
-DmPolyline* CloudLineRectangleTool::calculateCloudRect(DmEntityContainer* host, DmVector startPt, DmVector endPt)
+DmPolyline* CloudLineRectangleTool::calculateCloudRect(DmEntityGroup* host, DmVector startPt, DmVector endPt)
 {
     double minX = std::min(startPt.x, endPt.x);
     double maxX = std::max(startPt.x, endPt.x);
@@ -367,7 +367,7 @@ DmPolyline* CloudLineRectangleTool::calculateCloudRect(DmEntityContainer* host, 
     {
         std::vector<double> bulges(polyPts.size(), DEFAULT_BULGE);
         std::vector<double> weights(polyPts.size() * 2, 0.0);
-        resPoly = new DmPolyline(host, PolylineData(polyPts, bulges, weights, true));
+        resPoly = new DmPolyline(nullptr, PolylineData(polyPts, bulges, weights, true));
         resPoly->setDocument(document());
         resPoly->update();
     }
@@ -476,7 +476,7 @@ void CloudLineRectangleTool::updateHints()
         break;
     }
 }
-DmPolyline* CloudLinePolygonTool::calculateCloudPoly(DmEntityContainer* host, const std::vector<DmVector>& polyPts)
+DmPolyline* CloudLinePolygonTool::calculateCloudPoly(DmEntityGroup* host, const std::vector<DmVector>& polyPts)
 {
     if (polyPts.size() < CLOUD_MIN_POLY_PTS)
     {
@@ -610,13 +610,13 @@ DmPolyline* CloudLinePolygonTool::calculateCloudPoly(DmEntityContainer* host, co
         {
             std::vector<double> bulges(resPolyPts.size() - 1, CLOUD_DEFAULT_BULGE);
             std::vector<double> weights((resPolyPts.size() - 1) * 2, 0.0);
-            resPoly = new DmPolyline(host, PolylineData(resPolyPts, bulges, weights, false));
+            resPoly = new DmPolyline(nullptr, PolylineData(resPolyPts, bulges, weights, false));
         }
         else
         {
             std::vector<double> bulges(resPolyPts.size(), CLOUD_DEFAULT_BULGE);
             std::vector<double> weights(resPolyPts.size() * 2, 0.0);
-            resPoly = new DmPolyline(host, PolylineData(resPolyPts, bulges, weights, true));
+            resPoly = new DmPolyline(nullptr, PolylineData(resPolyPts, bulges, weights, true));
         }
         resPoly->setDocument(document());
         resPoly->update();
@@ -761,7 +761,7 @@ void CloudLinePolygonTool::undo()
     }
 }
 
-void CloudLinePolygonTool::drawPoly(DmEntityContainer* host)
+void CloudLinePolygonTool::drawPoly(DmEntityGroup* host)
 {
     m_command.preview().clear();
     std::vector<DmVector> polyPts(m_points.history);
@@ -953,7 +953,7 @@ void CloudLineFreeTool::updateHints()
     }
 }
 
-DmPolyline* CloudLineFreeTool::getPoly(DmEntityContainer* host)
+DmPolyline* CloudLineFreeTool::getPoly(DmEntityGroup* host)
 {
     if (m_points.history.size() <= 1)
     {
@@ -970,13 +970,13 @@ DmPolyline* CloudLineFreeTool::getPoly(DmEntityContainer* host)
     {
         std::vector<double> bulges(m_points.history.size(), CLOUD_DEFAULT_BULGE);
         std::vector<double> weights(m_points.history.size() * 2, 0.0);
-        resPoly = new DmPolyline(host, PolylineData(m_points.history, bulges, weights, true));
+        resPoly = new DmPolyline(nullptr, PolylineData(m_points.history, bulges, weights, true));
     }
     else
     {
         std::vector<double> bulges(m_points.history.size() - 1, CLOUD_DEFAULT_BULGE);
         std::vector<double> weights((m_points.history.size() - 1) * 2, 0.0);
-        resPoly = new DmPolyline(host, PolylineData(m_points.history, bulges, weights, false));
+        resPoly = new DmPolyline(nullptr, PolylineData(m_points.history, bulges, weights, false));
     }
     resPoly->setDocument(document());
     if (resPoly)
@@ -990,7 +990,7 @@ DmPolyline* CloudLineFreeTool::getPoly(DmEntityContainer* host)
     return resPoly;
 }
 
-void CloudLineFreeTool::drawPoly(DmEntityContainer* host)
+void CloudLineFreeTool::drawPoly(DmEntityGroup* host)
 {
     if (host == nullptr)
     {

@@ -39,7 +39,6 @@
 #include "Commands.h"
 #include "DimCommands.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
 #include "HostUiService.h"

@@ -34,7 +34,6 @@
 class DmMText;
 class DmMTextParagraph;
 class DmChar;
-class DmEntityContainer;
 class MTextEditor;
 class MTextContentCmd;
 class DmTextStyle;

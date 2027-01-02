@@ -27,7 +27,6 @@
 #include "DmBlockReference.h"
 #include "DmDocument.h"
 #include "DmEntity.h"
-#include "DmEntityContainer.h"
 #include "EntityTable.h"
 #include "Transaction.h"
 

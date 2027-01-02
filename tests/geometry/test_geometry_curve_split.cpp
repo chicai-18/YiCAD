@@ -15,7 +15,7 @@
 #include "DmCurve.h"
 #include "DmDocument.h"
 #include "DmEllipse.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmLayer.h"
 #include "DmLine.h"
 #include "DmLineTypeTable.h"
@@ -177,7 +177,6 @@ void expectInheritedByLayerAttributes(const std::vector<std::unique_ptr<DmEntity
     for (const auto& seg : segments)
     {
         ASSERT_NE(seg, nullptr);
-        EXPECT_EQ(seg->getParent(), nullptr);
         EXPECT_EQ(seg->getLayer(false), expectedLayer);
         EXPECT_TRUE(seg->getPen(false).getColor().isByLayer());
         EXPECT_EQ(seg->getPen(false).getWidth(), DM::WidthByLayer);
@@ -740,14 +739,13 @@ TEST(CurveTrimTest, 单交点与多交点修剪保持未删侧完整并处理端
     expectPointNear(asCurve(result.remaining[0])->getEndpoint(), DmVector(10.0, 0.0));
 }
 
-TEST(CurveTrimTest, 容器边界及边界列表含目标自身与空指针)
+TEST(CurveTrimTest, 边界列表含目标自身与空指针)
 {
     DmLine target(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
-    DmEntityContainer container(nullptr, true);
-    container.addEntity(new DmLine(DmVector(3.0, -5.0), DmVector(3.0, 5.0)));
-    container.addEntity(new DmLine(DmVector(7.0, -5.0), DmVector(7.0, 5.0)));
+    DmLine b1(DmVector(3.0, -5.0), DmVector(3.0, 5.0));
+    DmLine b2(DmVector(7.0, -5.0), DmVector(7.0, 5.0));
 
-    std::vector<DmEntity*> boundaries{ nullptr, &target, &container };
+    std::vector<DmEntity*> boundaries{ nullptr, &target, &b1, &b2 };
     CurveTrimResult result;
     ASSERT_TRUE(CurveTrim::trim(boundaries, &target, DmVector(5.0, 0.0), result));
     ASSERT_NE(result.removed, nullptr);

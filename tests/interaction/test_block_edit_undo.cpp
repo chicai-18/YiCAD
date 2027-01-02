@@ -161,7 +161,7 @@ public:
 /// @brief 递归在块参照展开子实体中查找是否存在端点匹配 target 的直线
 bool hasSubLineWithEndpoint(const DmBlockReference& ref, const DmVector& target)
 {
-    for (DmEntity* sub : ref.getSubEntities())
+    for (DmEntity* sub : ref.getEntityList())
     {
         if (!sub)
         {
@@ -191,7 +191,7 @@ bool hasSubLineWithEndpoint(const DmBlockReference& ref, const DmVector& target)
 int countSubLines(const DmBlockReference& ref)
 {
     int count = 0;
-    for (DmEntity* sub : ref.getSubEntities())
+    for (DmEntity* sub : ref.getEntityList())
     {
         if (!sub)
         {

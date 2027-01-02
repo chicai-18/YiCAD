@@ -113,7 +113,7 @@ private:
     DmDocument*             m_pDocument;    ///< 文档指针
     DmDimensionStyleData    m_tempData;     ///< 临时修改数据
     DmDimensionStyleData    m_originData;   ///< 原始数据备份
-    DmEntityContainer*      m_pPreview;     ///< 预览容器
+    DmEntityGroup*          m_pPreview;     ///< 预览实体组
 };
 
 #endif

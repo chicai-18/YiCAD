@@ -1189,15 +1189,26 @@ TEST(DependencyPropagatorTest, TextStyleDimStyleAndNestedBlocks)
         DmDependencyPropagator::propagate(doc, std::move(dirty));
     }
     bool foundUpdatedLine = false;
-    for (DmEntity* sub : assemblyRefInModel->getSubEntities())
-    {
-        if (sub && sub->getEntityType() == DM::EntityLine)
+    auto scanBlockRef = [&](const DmBlockReference& ref, auto&& self) -> void {
+        for (DmEntity* sub : ref.getEntityList())
         {
-            auto* line = static_cast<DmLine*>(sub);
-            expectVecNear(line->getEndpoint(), DmVector(42.0, 17.0));
-            foundUpdatedLine = true;
+            if (!sub)
+            {
+                continue;
+            }
+            if (sub->getEntityType() == DM::EntityLine)
+            {
+                auto* line = static_cast<DmLine*>(sub);
+                expectVecNear(line->getEndpoint(), DmVector(42.0, 17.0));
+                foundUpdatedLine = true;
+            }
+            else if (sub->getEntityType() == DM::EntityBlockReference)
+            {
+                self(*static_cast<const DmBlockReference*>(sub), self);
+            }
         }
-    }
+    };
+    scanBlockRef(*assemblyRefInModel, scanBlockRef);
     EXPECT_TRUE(foundUpdatedLine);
 
     // 4. 循环嵌套块 CycleA <-> CycleB：不死循环、不栈溢出

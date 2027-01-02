@@ -21,7 +21,7 @@
 #include "UIDlgDimensionStyle.h"
 
 #include "DmDimensionStyle.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmDocument.h"
 #include "DmTextStyleTable.h"
 #include "DmLine.h"
@@ -196,7 +196,7 @@ void UIDlgDimensionStyle::init()
     connect(lePostfix, SIGNAL(textChanged(QString)), this, SLOT(slotTextChanged(QString)));
     connect(leMeasureFactor, SIGNAL(textChanged(QString)), this, SLOT(slotTextChanged(QString)));
 
-    m_pPreview = new DmEntityContainer();
+    m_pPreview = new DmEntityGroup();
     previewLine->setContainer(m_pPreview);
     previewArrow->setContainer(m_pPreview);
     previewText->setContainer(m_pPreview);

@@ -27,7 +27,7 @@
 #include "DmSystem.h"
 #include "DmSettings.h"
 #include "DmFont.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmDocument.h"
 #include "Math2d.h"
 #include "DmFontList.h"
@@ -493,7 +493,7 @@ void UIDlgTextStyle::init()
     updateUI();
 
     // 初始化预览
-    m_pPreview = new DmEntityContainer();
+    m_pPreview = new DmEntityGroup();
     ui->preview->setContainer(m_pPreview);
 }
 

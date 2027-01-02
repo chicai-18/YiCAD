@@ -34,11 +34,9 @@
 #include "DmLayerTable.h"
 #include "DmLine.h"
 #include "DmProxyEntity.h"
-#include "DmTriangle.h"
 #include "EntityTable.h"
 #include "FilterOcdIO.h"
 #include "GiStream.h"
-#include "TriangleData.h"
 #include "support/OcdSampleDocument.h"
 #include "support/SamplePipeEntity.h"
 
@@ -298,34 +296,4 @@ TEST_F(CustomEntityPersistence, 块定义里的自定义实体读回与读成代
     ASSERT_NE(block, nullptr);
     EXPECT_EQ(block->getEntityTable().count(), 2);
     EXPECT_NE(onlyCustom<DmProxyEntity>(block->getEntityTable()), nullptr);
-}
-
-TEST_F(CustomEntityPersistence, 块里有不写出的类型时读回不错位)
-{
-    // 块存盘原先先写全部实体的个数、只写出认得的类型：块里有三角形时读盘多读一项，后面的块读不出来
-    const QString file = path(QStringLiteral("triangle.ycd"));
-    {
-        DmDocument original;
-        DmLayer* layer0 = original.getLayerTable()->find(QStringLiteral("0"));
-        auto* first = new DmBlock(&original, DmBlockData(QStringLiteral("A"), DmVector(0, 0), false));
-        original.getBlockTable()->add_direct(first);
-        addTo(first->getEntityTable(), original,
-              new DmTriangle(nullptr, TriangleData(DmVector(0, 0), DmVector(1, 0), DmVector(0, 1))), layer0);
-        addTo(first->getEntityTable(), original, new DmLine(DmVector(0, 0), DmVector(2, 0)), layer0);
-        auto* second = new DmBlock(&original, DmBlockData(QStringLiteral("B"), DmVector(0, 0), false));
-        original.getBlockTable()->add_direct(second);
-        addTo(second->getEntityTable(), original, new DmLine(DmVector(0, 0), DmVector(3, 0)), layer0);
-        ASSERT_NO_FATAL_FAILURE(exportTo(original, file));
-    }
-    DmDocument restored;
-    ASSERT_NO_FATAL_FAILURE(importFrom(restored, file));
-    DmBlock* a = restored.getBlockTable()->find(QStringLiteral("A"));
-    DmBlock* b = restored.getBlockTable()->find(QStringLiteral("B"));
-    ASSERT_NE(a, nullptr);
-    ASSERT_NE(b, nullptr);
-    EXPECT_EQ(a->getEntityTable().count(), 1) << "三角形不写出，只剩直线";
-    ASSERT_EQ(b->getEntityTable().count(), 1);
-    auto* line = dynamic_cast<DmLine*>(*b->getEntityTable().begin());
-    ASSERT_NE(line, nullptr);
-    expectNear(line->getEndpoint(), DmVector(3, 0));
 }

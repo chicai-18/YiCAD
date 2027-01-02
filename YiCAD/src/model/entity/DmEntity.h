@@ -41,7 +41,6 @@ class DmArc;
 class DmBlock;
 class DmCircle;
 class DmEntity;
-class DmEntityContainer;
 class DmDocument;
 class DmDocumentTransfer;
 class DmBlockReference;
@@ -69,7 +68,7 @@ class DmEntity : public DmObject, public IGiDrawable
     TYPESYSTEM_HEADER();
 
 public:
-    DmEntity(DmEntity* parent = nullptr);
+    DmEntity();
     virtual ~DmEntity() = default;
 
     void init();
@@ -92,14 +91,6 @@ public:
     /// @brief 获取实体类型
     /// @return 实体类型枚举值
     virtual DM::EntityType getEntityType() const;
-
-    /// @brief 获取父实体
-    /// @return 父实体指针
-    DmEntity* getParent() const;
-
-    /// @brief 设置父实体
-    /// @param p 父实体指针
-    void setParent(DmEntity* p);
 
     virtual DmVector getCenter() const;
     virtual double getRadius() const;
@@ -126,7 +117,7 @@ public:
     DmTypedId<DmLayer> layerId() const noexcept { return m_layerId; }
     /// @brief 获取所属图层指针（便捷只读包装）
     DmLayer* layer() const;
-    /// @brief 获取所属图层指针；resolve 为 true 且自身为空时沿父实体链向上解析
+    /// @brief 获取所属图层指针；resolve 参数为历史兼容保留
     DmLayer* getLayer(bool resolve = true) const;
 
     void setPen(const DmPen& pen);
@@ -137,10 +128,6 @@ public:
     /// @details 屏幕上的划线长度 = 线型图案长度 × 实体线型比例 × LTSCALE（RENDER_PLAN.md 第 4.5.1 节）
     double getLineTypeScale() const { return m_lineTypeScale; }
     void setLineTypeScale(double scale) { m_lineTypeScale = scale; }
-
-    /// @brief 实体是否为容器
-    /// @return 如果是容器则返回true
-    virtual bool isContainer() const = 0;
 
     virtual bool isProcessed() const;
     virtual void setProcessed(bool on);
@@ -164,8 +151,6 @@ public:
 
     /// @brief 与实体备忘录原位交换基础状态
     void swapMemento(IDmMemento& memento) override;
-
-    virtual void setUpdateEnabled(bool on);
 
     /// @brief 获取实体 3D 轴对齐包围盒（空盒时 isEmpty() 为 true）
     const GeBox3d& boundingBox() const noexcept { return m_bounds; }
@@ -238,8 +223,8 @@ public:
     /// @brief 重新计算实体的边界
     virtual void calculateBorders() = 0;
 
-    /// @brief 获取该实体的子实体
-    virtual std::list<DmEntity*> getSubEntities() const = 0;
+    /// @brief 将复合实体分解为独立实体并追加到 out，所有权归调用方；叶实体默认不输出任何内容
+    virtual void explode(std::vector<std::unique_ptr<DmEntity>>& out) const;
 
     // persistent helper
     virtual void saveStream(OutputStream& wrt) const override;
@@ -271,11 +256,9 @@ protected:
                                   double& ioElevation,
                                   const GePoint3d* refPoint = nullptr) noexcept;
 
-    DmEntity*                       parent = nullptr;              ///< 该实体的父实体
     GeBox3d                         m_bounds;                       ///< 实体的 3D 轴对齐包围盒
     DmTypedId<DmLayer>              m_layerId;                      ///< 实体所属图层强类型 ID
     DmPen                           pen;                            ///< 实体的画笔
-    bool                            updateEnabled = true;           ///< 是否启用自动更新（当前由 DmBlockReference::update 与 DmPolyline 多步变换使用，待 S5/S8 移除）
 
 private:
     double                          m_lineTypeScale = 1.0;          ///< 实体线型比例

@@ -36,7 +36,7 @@
 #include <QToolButton>
 
 #include "DmLine.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmDocument.h"
 #include "GuiGrid.h"
 #include "DmMText.h"
@@ -92,9 +92,8 @@ GuiDocumentView::GuiDocumentView(QWidget* parent, Qt::WindowFlags f, DmDocument*
     , relativeZeroLocked(false)
     , m_gsView(std::make_unique<GsView>())
     , m_bIsCleanUp(false)
-    , m_pTransientRoot(new DmEntityContainer(nullptr, false))
-    , m_pPreviewEntityContainer(new DmEntityContainer(nullptr, true))
-    , m_pBorrowedPreviewContainer(new DmEntityContainer(nullptr, false))
+    , m_pPreviewEntityGroup(std::make_unique<DmEntityGroup>(true))
+    , m_pBorrowedPreviewGroup(std::make_unique<DmEntityGroup>(false))
     , m_currentMousePt(DmVector(false))
     , m_eCursorType(DM::CadCursor)
     , m_selEntityCurcorStyle(new QCursor(QPixmap(":/ribbon/cursor_style/select_entity.svg"), CURSOR_SIZE, CURSOR_SIZE))
@@ -133,10 +132,9 @@ GuiDocumentView::GuiDocumentView(QWidget* parent, Qt::WindowFlags f, DmDocument*
     m_snapTooltipTimer->setSingleShot(true);
     connect(m_snapTooltipTimer, &QTimer::timeout, this, &GuiDocumentView::hideSnapTooltip);
 
-    // 图形系统：非持有根容器下挂拥有型与非持有借用预览容器（文档模型由 AppDocument 注入或第一帧时自建）
-    m_pTransientRoot->addEntity(m_pPreviewEntityContainer);
-    m_pTransientRoot->addEntity(m_pBorrowedPreviewContainer);
-    m_gsPreview = std::make_unique<GsModel>(m_pTransientRoot);
+    // 图形系统：直接向预览模型注入拥有型与非持有借用两个实体组，免去嵌套容器开销
+    m_gsPreview = std::make_unique<GsModel>(
+        std::vector<const DmEntityGroup*>{ m_pPreviewEntityGroup.get(), m_pBorrowedPreviewGroup.get() });
     m_gsView->setTransient(m_gsPreview.get());
 }
 
@@ -150,23 +148,8 @@ GuiDocumentView::~GuiDocumentView()
     setDocument(nullptr);
     cleanUp();
 
-    if (m_pTransientRoot)
-    {
-        m_pTransientRoot->clear();
-        delete m_pTransientRoot;
-        m_pTransientRoot = nullptr;
-    }
-    if (m_pBorrowedPreviewContainer)
-    {
-        m_pBorrowedPreviewContainer->clear();
-        delete m_pBorrowedPreviewContainer;
-        m_pBorrowedPreviewContainer = nullptr;
-    }
-    if (m_pPreviewEntityContainer)
-    {
-        delete m_pPreviewEntityContainer;
-        m_pPreviewEntityContainer = nullptr;
-    }
+    m_pBorrowedPreviewGroup.reset();
+    m_pPreviewEntityGroup.reset();
     m_canvas.reset();
 }
 
@@ -645,34 +628,34 @@ void GuiDocumentView::hideRelativeZero(const bool isHide)
     relativeZero.valid = isHide;
 }
 
-DmEntityContainer* GuiDocumentView::getPreviewContainer()
+DmEntityGroup* GuiDocumentView::getPreviewContainer()
 {
-    return m_pPreviewEntityContainer;
+    return m_pPreviewEntityGroup.get();
 }
 
 void GuiDocumentView::specifyPreviewModified()
 {
-    if (m_pPreviewEntityContainer)
+    if (m_pPreviewEntityGroup)
     {
-        m_pPreviewEntityContainer->adjustBorders();
+        m_pPreviewEntityGroup->adjustBorders();
     }
-    if (m_pBorrowedPreviewContainer)
+    if (m_pBorrowedPreviewGroup)
     {
-        m_pBorrowedPreviewContainer->adjustBorders();
+        m_pBorrowedPreviewGroup->adjustBorders();
     }
     m_gsPreview->invalidate();
 }
 
 void GuiDocumentView::setBorrowedPreviewEntity(DmEntity* entity)
 {
-    if (!m_pBorrowedPreviewContainer)
+    if (!m_pBorrowedPreviewGroup)
     {
         return;
     }
-    m_pBorrowedPreviewContainer->clear();
+    m_pBorrowedPreviewGroup->clear();
     if (entity)
     {
-        m_pBorrowedPreviewContainer->addEntity(entity);
+        m_pBorrowedPreviewGroup->addEntity(entity);
     }
     specifyPreviewModified();
     redraw();
@@ -680,11 +663,11 @@ void GuiDocumentView::setBorrowedPreviewEntity(DmEntity* entity)
 
 void GuiDocumentView::clearBorrowedPreview()
 {
-    if (!m_pBorrowedPreviewContainer || m_pBorrowedPreviewContainer->isEmpty())
+    if (!m_pBorrowedPreviewGroup || m_pBorrowedPreviewGroup->isEmpty())
     {
         return;
     }
-    m_pBorrowedPreviewContainer->clear();
+    m_pBorrowedPreviewGroup->clear();
     specifyPreviewModified();
     redraw();
 }
@@ -727,7 +710,7 @@ void GuiDocumentView::focusView()
 
 bool GuiDocumentView::hasBorrowedPreview() const
 {
-    return m_pBorrowedPreviewContainer && !m_pBorrowedPreviewContainer->isEmpty();
+    return m_pBorrowedPreviewGroup && !m_pBorrowedPreviewGroup->isEmpty();
 }
 
 void GuiDocumentView::specifySelectChanged()

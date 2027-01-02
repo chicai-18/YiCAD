@@ -364,22 +364,30 @@ DmVector DmPluginEntity::getNearestMiddle(const DmVector& coord, double* dist, i
     return DmCustomEntity::getNearestMiddle(coord, dist, middlePoints);
 }
 
-std::vector<DmEntity*> DmPluginEntity::explode() const
+void DmPluginEntity::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
 {
     if (callable() && m_class->hasExplode())
     {
-        std::vector<DmEntity*> out;
-        if (m_class->explode(m_data, m_cache, *this, out))
+        std::vector<DmEntity*> raw;
+        if (m_class->explode(m_data, m_cache, *this, raw))
         {
-            return out;
+            out.reserve(out.size() + raw.size());
+            for (DmEntity* e : raw)
+            {
+                if (e)
+                {
+                    out.emplace_back(e);
+                }
+            }
+            return;
         }
         // 插件炸开失败：丢掉做了一半的结果，按 GI 流炸开（炸开命令会删掉原实体，不能交出空结果）
-        for (DmEntity* e : out)
+        for (DmEntity* e : raw)
         {
             delete e;
         }
     }
-    return DmCustomEntity::explode();
+    DmCustomEntity::explode(out);
 }
 
 void DmPluginEntity::saveData(OutputStream& out) const

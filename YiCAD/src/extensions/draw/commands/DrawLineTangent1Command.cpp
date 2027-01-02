@@ -53,7 +53,6 @@ public:
     {
         preview().clear();
         auto cloneEnt = tangent.clone();
-        cloneEnt->setParent(preview().entities().getEntityContainer());
         preview().entities().addEntity(cloneEnt);
         preview().draw();
     }

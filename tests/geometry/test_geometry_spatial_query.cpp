@@ -31,10 +31,20 @@
 #include "ArcData.h"
 #include "CircleData.h"
 #include "DmArc.h"
+#include "DmBlock.h"
+#include "DmBlockReference.h"
+#include "DmBlockTable.h"
 #include "DmCircle.h"
+#include "DmFontList.h"
+#include "DmHatch.h"
+#include "DmMText.h"
+#include "DmPattern.h"
+#include "DmRegion.h"
+#include "DmText.h"
+#include "DmTextStyleTable.h"
 #include "DmXline.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmLine.h"
 #include "DmVector.h"
 #include "EntityTable.h"
@@ -84,7 +94,7 @@ bool crossWindowHit(DmEntity* e, const DmVector& v1, const DmVector& v2)
     {
         return true;
     }
-    DmEntityContainer edges;
+    DmEntityGroup edges;
     edges.addRectangle(v1, v2);
     for (auto edge : edges)
     {
@@ -97,7 +107,7 @@ bool crossWindowHit(DmEntity* e, const DmVector& v1, const DmVector& v2)
 }
 
 /// @brief 将实体表中的未删除实体填入临时容器（不接管所有权）
-void fillContainer(EntityTable* table, DmEntityContainer& out)
+void fillContainer(EntityTable* table, DmEntityGroup& out)
 {
     out.setOwner(false);
     out.clear();
@@ -111,7 +121,7 @@ void fillContainer(EntityTable* table, DmEntityContainer& out)
 }
 
 /// @brief 原实现：对临时容器全量求最近实体，再与构造线求交
-DmVector bruteForceVirtualIntersection(const DmEntityContainer& container, const DmVector& coord, double angle)
+DmVector bruteForceVirtualIntersection(const DmEntityGroup& container, const DmVector& coord, double angle)
 {
     DmEntity* nearest = container.getNearestEntity(coord, nullptr, DM::ResolveAllButTextImage);
     if (!nearest)
@@ -312,7 +322,7 @@ TEST(SpatialQueryTest, 圆心在包围盒外的圆弧不再凭圆心成为最近
     // 圆心在原点、半径 100、80°~100° 的圆弧，包围盒在 y≈98.5~100。
     addArc(doc, DmVector(0.0, 0.0), 100.0, 80.0 * kPi / 180.0, 100.0 * kPi / 180.0);
     addLine(doc, DmVector(-50.0, -30.0), DmVector(50.0, 70.0));
-    DmEntityContainer container;
+    DmEntityGroup container;
     fillContainer(table, container);
 
     // 原实现（全量扫描）：圆弧凭圆心（距离 0）成为最近实体；改用无限构造线 DmXline 后，
@@ -365,7 +375,7 @@ TEST(SpatialQueryTest, 随机图纸上与原全量扫描结果一致)
         }
     }
     // 原实现读的是临时实体容器，按实体表填入一次。
-    DmEntityContainer container;
+    DmEntityGroup container;
     fillContainer(table, container);
 
     // 最近邻本身：在同样的实体上建一棵树，与临时容器上的全量求最近逐一比对。
@@ -476,4 +486,100 @@ TEST(SpatialQueryTest, 空间搜索树在移动或无效包围盒恢复后同步
     ASSERT_TRUE(table->getSearchBounds(allMin, allMax));
     expectPoint(allMin, 20.0, -3.0);
     expectPoint(allMax, 30.0, 2.0);
+}
+
+TEST(SpatialQueryTest, 交叉框选正确命中实心填充图案填充块参照与文字)
+{
+    DmDocument doc;
+    EntityTable* table = doc.activeSpace();
+
+    // 1. 实心填充 [0, 20] x [0, 20]
+    auto solidBoundary = std::make_shared<DmEntityGroup>(true);
+    solidBoundary->addRectangle(DmVector(0.0, 0.0), DmVector(20.0, 20.0));
+    HatchData solidData(true, 1.0, 0.0, std::wstring(L"SOLID"));
+    solidData.setBoundary(std::make_shared<DmRegion>(nullptr, RegionData(solidBoundary, {})));
+    auto* solidHatch = new DmHatch(nullptr, solidData);
+    solidHatch->setDocument(&doc);
+    solidHatch->update();
+    ASSERT_TRUE(table->add_direct(solidHatch));
+    ASSERT_FALSE(solidHatch->solidTriangles().empty());
+
+    // 2. 图案填充 [100, 120] x [0, 20]（水平线间距 2）
+    DmPattern pattern;
+    pattern.setPatternData({{0.0, 100.0, 0.0, 0.0, 2.0, 4.0, -1.0}});
+    auto patBoundary = std::make_shared<DmEntityGroup>(true);
+    patBoundary->addRectangle(DmVector(100.0, 0.0), DmVector(120.0, 20.0));
+    HatchData patData(false, 1.0, 0.0, &pattern);
+    patData.setBoundary(std::make_shared<DmRegion>(nullptr, RegionData(patBoundary, {})));
+    auto* patHatch = new DmHatch(nullptr, patData);
+    patHatch->setDocument(&doc);
+    patHatch->update();
+    ASSERT_TRUE(table->add_direct(patHatch));
+
+    // 3. 块参照，定义含一条 [0, 0] -> [10, 0] 线段，插在 (200, 0)
+    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("CrossBlk"), DmVector(0.0, 0.0), false));
+    auto* blkLine = new DmLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    blkLine->setDocument(&doc);
+    blk->getEntityTable().add_direct(blkLine);
+    ASSERT_TRUE(doc.getBlockTable()->add_direct(blk));
+    DmBlockReferenceData refData(QStringLiteral("CrossBlk"), DmVector(200.0, 0.0),
+                                 DmVector(1.0, 1.0), 0.0, 1, 1, DmVector(0.0, 0.0),
+                                 doc.getBlockTable(), DM::Update);
+    auto* ref = new DmBlockReference(nullptr, refData);
+    ref->setDocument(&doc);
+    ref->setBlock(blk);
+    ref->update();
+    ASSERT_TRUE(table->add_direct(ref));
+
+    auto hasHit = [](const std::vector<DmEntity*>& hits, const DmEntity* target) {
+        return std::find(hits.begin(), hits.end(), target) != hits.end();
+    };
+
+    // 实心填充：窗口全落在三角形内部
+    EXPECT_TRUE(hasHit(table->entitiesCrossingRect(DmVector(5.0, 5.0), DmVector(7.0, 7.0)), solidHatch));
+    // 实心填充：窗口穿过边界
+    EXPECT_TRUE(hasHit(table->entitiesCrossingRect(DmVector(-2.0, 8.0), DmVector(2.0, 12.0)), solidHatch));
+    // 实心填充：窗口在外部
+    EXPECT_FALSE(hasHit(table->entitiesCrossingRect(DmVector(30.0, 30.0), DmVector(40.0, 40.0)), solidHatch));
+
+    // 图案填充：穿过填充线命中，空白处未相交不命中
+    EXPECT_TRUE(hasHit(table->entitiesCrossingRect(DmVector(101.0, 1.5), DmVector(103.0, 2.5)), patHatch));
+    EXPECT_FALSE(hasHit(table->entitiesCrossingRect(DmVector(101.0, 0.5), DmVector(103.0, 1.5)), patHatch));
+
+    // 块参照：穿过子线段命中，远离未命中
+    EXPECT_TRUE(hasHit(table->entitiesCrossingRect(DmVector(204.0, -2.0), DmVector(206.0, 2.0)), ref));
+    EXPECT_FALSE(hasHit(table->entitiesCrossingRect(DmVector(204.0, 5.0), DmVector(206.0, 8.0)), ref));
+
+    // 4. 文字与多行文字（若系统有 Arial 字体）
+    if (DMFONTLIST->requestFont(QStringLiteral("arial.ttf"), false))
+    {
+        auto* style = doc.getTextStyleTable()->getActive();
+        auto* text = new DmText(nullptr, TextData(DmVector(300.0, 0.0), 10.0,
+                                                  ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+                                                  QStringLiteral("AB"), style, 0.0));
+        text->setDocument(&doc);
+        text->update();
+        ASSERT_TRUE(table->add_direct(text));
+        const DmVector tMin = text->getMin();
+        const DmVector tMax = text->getMax();
+        const double tMidY = (tMin.y + tMax.y) * 0.5;
+        // 跨越单行文字左半笔画的窄水平交叉窗应命中
+        EXPECT_TRUE(hasHit(table->entitiesCrossingRect(DmVector(tMin.x - 1.0, tMidY - 1.0),
+                                                       DmVector(tMin.x + (tMax.x - tMin.x) * 0.4, tMidY + 1.0)), text));
+        EXPECT_FALSE(hasHit(table->entitiesCrossingRect(DmVector(300.0, 50.0), DmVector(320.0, 70.0)), text));
+
+        auto* mtext = new DmMText(nullptr, MTextData(DmVector(400.0, 20.0), 10.0,
+                                                     EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+                                                     16.0, 100.0, QStringLiteral("XY"), style, 0.0));
+        mtext->setDocument(&doc);
+        mtext->update();
+        ASSERT_TRUE(table->add_direct(mtext));
+        const DmVector mtMin = mtext->getMin();
+        const DmVector mtMax = mtext->getMax();
+        const double mtMidY = (mtMin.y + mtMax.y) * 0.5;
+        // 跨越首字符笔画的窄交叉窗应命中
+        EXPECT_TRUE(hasHit(table->entitiesCrossingRect(DmVector(mtMin.x - 1.0, mtMidY - 1.0),
+                                                       DmVector(mtMin.x + (mtMax.x - mtMin.x) * 0.4, mtMidY + 1.0)), mtext));
+        EXPECT_FALSE(hasHit(table->entitiesCrossingRect(DmVector(400.0, 80.0), DmVector(420.0, 100.0)), mtext));
+    }
 }

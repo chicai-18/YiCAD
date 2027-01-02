@@ -210,7 +210,7 @@ void DrawEllipseAxisTool::onMouseMove(QMouseEvent* e)
                            ELLIPSE_DEFAULT_RATIO, !m_points.isArc,
                            ELLIPSE_DEFAULT_ANGLE,
                            m_points.isArc ? ELLIPSE_FULL_CIRCLE : ELLIPSE_DEFAULT_ANGLE);
-            auto ellipsePtr = new DmEllipse(m_command.preview().entities().getEntityContainer(), ed);
+            auto ellipsePtr = new DmEllipse(nullptr, ed);
             ellipsePtr->setDocument(document());
             m_command.preview().entities().addEntity(ellipsePtr);
             m_command.preview().draw();
@@ -229,7 +229,7 @@ void DrawEllipseAxisTool::onMouseMove(QMouseEvent* e)
                            m_points.ratio, !m_points.isArc,
                            ELLIPSE_DEFAULT_ANGLE,
                            m_points.isArc ? ELLIPSE_FULL_CIRCLE : ELLIPSE_DEFAULT_ANGLE);
-            auto ellipsePtr = new DmEllipse(m_command.preview().entities().getEntityContainer(), ed);
+            auto ellipsePtr = new DmEllipse(nullptr, ed);
             ellipsePtr->setDocument(document());
             m_command.preview().entities().addEntity(ellipsePtr);
             m_command.preview().draw();
@@ -252,7 +252,7 @@ void DrawEllipseAxisTool::onMouseMove(QMouseEvent* e)
                            DmVector(ELLIPSE_Z_COORD, ELLIPSE_Z_COORD, ELLIPSE_MAJOR_LENGTH),
                            m_points.ratio, false, m_points.startAngle,
                            m_points.startAngle + ELLIPSE_ANGLE_PREVIEW);
-            auto ellipsePtr = new DmEllipse(m_command.preview().entities().getEntityContainer(), ed);
+            auto ellipsePtr = new DmEllipse(nullptr, ed);
             ellipsePtr->setDocument(document());
             m_command.preview().entities().addEntity(ellipsePtr);
             m_command.preview().draw();
@@ -274,7 +274,7 @@ void DrawEllipseAxisTool::onMouseMove(QMouseEvent* e)
             EllipseData ed(m_points.center, m_points.m_vMajorP,
                            DmVector(ELLIPSE_Z_COORD, ELLIPSE_Z_COORD, ELLIPSE_MAJOR_LENGTH),
                            m_points.ratio, false, m_points.startAngle, m_points.endAngle);
-            auto ellipsePtr = new DmEllipse(m_command.preview().entities().getEntityContainer(), ed);
+            auto ellipsePtr = new DmEllipse(nullptr, ed);
             ellipsePtr->setDocument(document());
             m_command.preview().entities().addEntity(ellipsePtr);
             m_command.preview().draw();

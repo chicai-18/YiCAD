@@ -390,19 +390,19 @@ TEST(CustomEntityDefaultTest, 与直线求交按基本实体)
     EXPECT_NEAR(ys[2], 1.0, 1e-9);
     // 另一个方向（自定义实体在前）结果相同
     EXPECT_EQ(Information::getIntersection(&pipe, &line, true).size(), 3u);
-    // 交叉选用的子实体
-    EXPECT_EQ(pipe.getSubEntities().size(), 7u);
+    // 交叉选用的只读子图元
+    EXPECT_EQ(pipe.queryEntities().size(), 7u);
 }
 
 TEST(CustomEntityDefaultTest, 炸开按图元做成基本实体)
 {
     const SamplePipeEntity pipe = makePipe();
-    std::vector<DmEntity*> parts = pipe.explode();
+    std::vector<std::unique_ptr<DmEntity>> parts;
+    pipe.explode(parts);
     EXPECT_EQ(parts.size(), 7u);
-    for (DmEntity* part : parts)
+    for (const auto& part : parts)
     {
-        EXPECT_EQ(part->getParent(), nullptr);
-        delete part;
+        EXPECT_NE(part, nullptr);
     }
 }
 

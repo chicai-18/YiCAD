@@ -71,7 +71,7 @@ private:
 private:
     DmDimensionStyleTable*  m_pDimStyleTable;   ///< 标注样式表指针
     DmDocument*             m_pDocument;        ///< 文档指针
-    DmEntityContainer*      m_pPreview;         ///< 预览容器
+    DmEntityGroup*          m_pPreview;         ///< 预览实体组
 };
 
 #endif // !UIDLGDIMENSIONSTYLEMGR_H

@@ -47,7 +47,7 @@ class DmDimRadial : public DmDimension
 	TYPESYSTEM_HEADER();
 public:
 	DmDimRadial() = default;
-	DmDimRadial(DmEntityContainer* parent, const DmDimensionData& d, const DmDimRadialData& ed);
+	DmDimRadial(DmEntity* parent, const DmDimensionData& d, const DmDimRadialData& ed);
 
 	DmEntity* clone() const override;
 
@@ -79,8 +79,8 @@ private:
 	/// @param extendBoundaryLine1 [out] 延伸标注界线1（水平方向在"尺寸界线上方"才可能延伸标注界线）
 	/// @param extendBoundaryLine2 [out] 延伸标注界线2
 	/// @param clipUnderLine [out] 是否裁剪标注界线（只有垂直方向居中才可能裁剪）
-	void updateInnerDim(DmEntityContainer* pText, const DmVector& textSize);
-	void updateOuterDim(DmEntityContainer* pText, const DmVector& textSize);
+	void updateInnerDim(DmEntityGroup* pText, const DmVector& textSize);
+	void updateOuterDim(DmEntityGroup* pText, const DmVector& textSize);
 protected:
 	DmDimRadialData edata;
 };

@@ -45,7 +45,7 @@ class DmDimLinear : public DmDimension
 	TYPESYSTEM_HEADER();
 public:
 	DmDimLinear() = default;
-	DmDimLinear(DmEntityContainer* parent, const DmDimensionData& d, const DmDimLinearData& ed);
+	DmDimLinear(DmEntity* parent, const DmDimensionData& d, const DmDimLinearData& ed);
 	virtual ~DmDimLinear() = default;
 
 	virtual DmEntity* clone() const;
@@ -96,10 +96,10 @@ private:
 	/// @param clipUnderLine [out] 是否裁剪标注界线（只有垂直方向居中才可能裁剪）
 	void updateInnerDim(const DmVector& dimLineStartPtTemp, const DmVector& dimLineEndPtTemp, const DmVector& boundaryLineDir1, const DmVector& boundaryLineDir2, const double boundaryLine1StartOffset, const double boundaryLine1EndOffset,
 		const double boundaryLine2StartOffset, const double boundaryLine2EndOffset,
-		bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityContainer* pText, const DmVector& textSize);
+		bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const DmVector& textSize);
 	void updateOuterDim(const DmVector& dimLineStartPtTemp, const DmVector& dimLineEndPtTemp, const DmVector& boundaryLineDir1, const DmVector& boundaryLineDir2, const double boundaryLine1StartOffset, const double boundaryLine1EndOffset,
 		const double boundaryLine2StartOffset, const double boundaryLine2EndOffset,
-		bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityContainer* pText, const DmVector& textSize);
+		bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const DmVector& textSize);
 protected:
 	// Extended data.
 	DmDimLinearData edata;

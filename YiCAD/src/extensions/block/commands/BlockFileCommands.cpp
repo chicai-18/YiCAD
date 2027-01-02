@@ -33,7 +33,7 @@
 #include "DmDimensionStyle.h"
 #include "DmDimensionStyleTable.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
+#include "DmBlockReference.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
 #include "DmLeader.h"
@@ -562,9 +562,12 @@ void BlockFileCommands::repointEntityStyles(DmDocument* doc, DmEntity* entity)
         }
     }
 
-    // 递归处理子实体
-    for (auto* sub : entity->getSubEntities())
+    // 递归处理块参照子实体
+    if (entity->getEntityType() == DM::EntityBlockReference)
     {
-        repointEntityStyles(doc, sub);
+        for (auto* sub : static_cast<DmBlockReference*>(entity)->getEntityList())
+        {
+            repointEntityStyles(doc, sub);
+        }
     }
 }

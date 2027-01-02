@@ -74,12 +74,12 @@ namespace
 {
 using DmTextMemento = DmDataMemento<DmEntityBaseState, TextData>;
 
-/// @brief 沿实体父链查找所属文档的 Continuous 线型强类型 ID
+/// @brief 查找所属文档的 Continuous 线型强类型 ID
 DmTypedId<DmLineType> findContinuousLineTypeId(const DmEntity* entity)
 {
-    for (const DmEntity* cur = entity; cur != nullptr; cur = cur->getParent())
+    if (entity)
     {
-        if (DmDocument* doc = cur->getDocument())
+        if (DmDocument* doc = entity->getDocument())
         {
             if (DmLineTypeTable* table = doc->getLineTypeTable())
             {
@@ -135,8 +135,8 @@ void DmText::swapMemento(IDmMemento& memento)
     }
 }
 
-DmText::DmText(DmEntity* parent, const TextData& d)
-    : DmEntity(parent)
+DmText::DmText(DmEntity* /*parent*/, const TextData& d)
+    : DmEntity()
 {
     usedTextHeight = 0.0;
     usedTextWidth = 0.0;
@@ -348,11 +348,6 @@ void DmText::update()
     }
 
     addEntitiesOfText(text);
-}
-
-bool DmText::isContainer() const
-{
-    return false;
 }
 
 void DmText::calculateBorders()
@@ -592,9 +587,9 @@ void DmText::moveRef(const DmVector& ref, const DmVector& offset)
     else
     {
         // 不是对齐及布满的情况，拖动关键点均是移动。
-        // 说明：DmEntityContainer::moveRef是递归对所有子实体调用moveRef，最基本的实体moveRef是拖动一个端点，会产生变形效果，
-        // 比如，对于DmSolid拖拽产生不同的填充三角形，对于DmLine拖拽使一个端点变化。
-        // 所以正确的做法是调用move()，而不是DmEntityContainer::moveRef()
+        // 说明：DmEntityGroup::moveRef 是递归对所有子实体调用 moveRef，最基本的实体 moveRef 是拖动一个端点，会产生变形效果，
+        // 比如，对于 DmSolid 拖拽产生不同的填充三角形，对于 DmLine 拖拽使一个端点变化。
+        // 所以正确的做法是调用 move()，而不是 DmEntityGroup::moveRef()
         move(offset);
     }
 }
@@ -604,19 +599,15 @@ bool DmText::hasEndpointsWithinWindow(const DmVector& /*v1*/, const DmVector& /*
     return false;
 }
 
-std::list<DmEntity*> DmText::getSubEntities() const
+void DmText::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
 {
-    std::list<DmEntity*> subEnts = std::list<DmEntity*>();
-    for (auto c : chars)
+    for (const DmChar* c : chars)
     {
-        // 收集所有单个文字轮廓线
-        auto singleTextEnts = c->getSubEntities();
-        if (singleTextEnts.size() > 0)
+        if (c)
         {
-            subEnts.splice(subEnts.end(), singleTextEnts);
+            c->explode(out);
         }
     }
-    return subEnts;
 }
 
 void DmText::addEntitiesOfText(const QString& text, DmTextStyle* overrideStyle)
@@ -826,7 +817,7 @@ void DmText::createTextVertical(const QString& text, DmTextStyle* pStyle, const 
                 continue;
             }
             c->move(letterPos);
-            c->setParent(this);
+            c->setOwnerText(this);
             c->setPen(pen);
             c->update();
             double letterHeight = c->getHeight();
@@ -1063,7 +1054,7 @@ void DmText::createTextHorizontal(const QString& text, DmTextStyle* pStyle, cons
                 continue;
             }
             c->move(letterPos);
-            c->setParent(this);
+            c->setOwnerText(this);
             c->setPen(pen);
             c->update();
             double letterWidth = c->getWidth();

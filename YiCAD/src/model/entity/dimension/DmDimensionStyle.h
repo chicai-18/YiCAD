@@ -37,7 +37,7 @@
 
 class DmVector;
 class DmTextStyle;
-class DmEntityContainer;
+class DmEntityGroup;
 class DmDimension;
 class DmDocument;
 class DmDimensionStyleTable;
@@ -86,17 +86,17 @@ public:
 	static QString getArrowBlockName(DM::ArrowType arrowType);
 	/// @brief 获得有效的高度（不会为0）
 	double getValidTextHeight() const;
-	/// @brief 获得指定值的文字，文字会按标注样式格式生成
-	DmEntityContainer* getText(const double& value, DmDimension* parent, DM::EntityType entityType) const;
-	static DmEntityContainer* getText(const DmDimensionStyleData& styleData,const double& value, DmDimension* parent, DM::EntityType entityType);
-	/// @brief 获得指定文本的文字，用于生成标注的“替代文字”
-	DmEntityContainer* getText(const QString& label, DmDimension* parent) const;
-	static DmEntityContainer* getText(const DmDimensionStyleData& styleData,const QString& label, DmDimension* parent);
+	/// @brief 获得指定值的文字，文字会按标注样式格式生成并写入 outGroup
+	void getText(const double& value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup) const;
+	static void getText(const DmDimensionStyleData& styleData, const double& value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup);
+	/// @brief 获得指定文本的文字，用于生成标注的"替代文字"，写入 outGroup
+	void getText(const QString& label, DmDimension* owner, DmEntityGroup& outGroup) const;
+	static void getText(const DmDimensionStyleData& styleData, const QString& label, DmDimension* owner, DmEntityGroup& outGroup);
 
 	QString getFormatString(const double value, DM::EntityType entityType) const;
 	static QString getFormatString(const DmDimensionStyleData& styleData, const double value, DM::EntityType entityType);
 
-	void getPreview(DmEntityContainer* previewContainer) const;
+	void getPreview(DmEntityGroup* previewGroup) const;
 
 	DM::ArrowType stringToArrow(const std::string& arrowName);
 
@@ -113,8 +113,8 @@ public:
     virtual void restoreStream(InputStream& rdr) override;
 
 private:
-	static DmEntityContainer* getTextForLinear(const DmDimensionStyleData& styleData,const double value, DmDimension* parent, DM::EntityType entityType);
-	static DmEntityContainer* getTextForAngular(const DmDimensionStyleData& styleData, const double value, DmDimension* parent, DM::EntityType entityType);
+	static void getTextForLinear(const DmDimensionStyleData& styleData, const double value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup);
+	static void getTextForAngular(const DmDimensionStyleData& styleData, const double value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup);
 	static std::vector<QString> getFormatStrsForAngular(const DmDimensionStyleData& styleData, const double value, DM::EntityType entityType);
 	static std::vector<QString> getFormatStrsForLinear(const DmDimensionStyleData& styleData, const double value, DM::EntityType entityType);
 
@@ -133,7 +133,7 @@ private:
 	static int getPrecisionDenominator(const DmDimensionStyleData& styleData);
 	/// @brief 获得小数分隔符
 	static QString getDecimalSaparatorStr(const DmDimensionStyleData& styleData);
-	static void createTextForStrs(const DmDimensionStyleData& styleData, DmEntityContainer* contaner, const std::vector<QString>& strs);
+	static void createTextForStrs(const DmDimensionStyleData& styleData, DmDimension* owner, DmEntityGroup& outGroup, const std::vector<QString>& strs);
 	static bool canArrowMirror(DM::ArrowType arrowType);
 
 private:

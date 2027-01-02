@@ -23,7 +23,8 @@
 
 #include <CDT.h>
 #include "DmVector.h"
-#include "DmTriangle.h"
+#include "GeTriangle3d.h"
+#include "GeInterop.h"
 #include <algorithm>
 #include <array>
 
@@ -31,16 +32,17 @@
 class ConstrainedDelaunayTriangulation
 {
 public:
-    /// @brief 三角化。参数T可为DmTriangle或DmTrianglePtr
+    /// @brief 三角化并输出 GeTriangle3d 网格
     /// @details 外边界或内边界可以为空，保证有一个非空即可，函数内部判断三角形是内部还是外部，对内外边界采用相同的处理。
     /// @param [in] outBoundary 外边界点
     /// @param [in] holes 孔洞边界点列表
     /// @param [out] triangles 生成的三角形列表
-    template<typename T>
-    static void trianglulate(const std::vector<DmVector>& outBoundary, const std::vector<std::vector<DmVector>>& holes, std::vector<T>& triangles);
+    static void triangulate(const std::vector<DmVector>& outBoundary,
+                            const std::vector<std::vector<DmVector>>& holes,
+                            std::vector<GeTriangle3d>& triangles);
 
-    /// @brief 三角化，输出每个三角形的三个顶点；规则同 trianglulate
-    /// @details 旧渲染器的 GI 适配器剖分填充区域时用它，不必为每个三角形创建实体
+    /// @brief 三角化，输出每个三角形的三个顶点；规则同 triangulate
+    /// @details 图形系统或几何算法剖分填充区域时用它，不必为每个三角形创建实体
     static void triangulatePoints(const std::vector<DmVector>& outBoundary, const std::vector<std::vector<DmVector>>& holes,
                                   std::vector<std::array<DmVector, 3>>& triangles);
 
@@ -59,17 +61,17 @@ private:
         const std::vector<DmVector>& pts);
 };
 
-template<typename T>
-void ConstrainedDelaunayTriangulation::trianglulate(const std::vector<DmVector>& outBoundary, const std::vector<std::vector<DmVector>>& holes, std::vector<T>& triangles)
+inline void ConstrainedDelaunayTriangulation::triangulate(
+    const std::vector<DmVector>& outBoundary,
+    const std::vector<std::vector<DmVector>>& holes,
+    std::vector<GeTriangle3d>& triangles)
 {
     std::vector<std::array<DmVector, 3>> points;
     triangulatePoints(outBoundary, holes, points);
+    triangles.reserve(triangles.size() + points.size());
     for (const auto& pts : points)
     {
-        TriangleData data;
-        data.setPoints(pts);
-        DmTriangle* triangle = new DmTriangle(nullptr, data);
-        triangles.emplace_back(triangle);
+        triangles.emplace_back(toGePoint3d(pts[0]), toGePoint3d(pts[1]), toGePoint3d(pts[2]));
     }
 }
 

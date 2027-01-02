@@ -50,7 +50,6 @@
 #include "MetaRays.h"
 #include "MetaXlines.h"
 #include "MetaSolids.h"
-#include "MetaTriangles.h"
 #include "MetaPolylines.h"
 #include "MetaSplines.h"
 #include "MetaBlockReferences.h"
@@ -132,7 +131,6 @@ FilterOcdIO::FilterOcdIO()
     , m_spPersistRays(nullptr)
     , m_spPersistXlines(nullptr)
     , m_spPersistSolids(nullptr)
-    , m_spPersistTriangles(nullptr)
     , m_spPersistPolylines(nullptr)
     , m_spPersistSplines(nullptr)
     , m_spPersistBlockTableRecords(nullptr)
@@ -495,7 +493,7 @@ void FilterOcdIO::saveBlockTableRecords(Writer& writer)
 
 void FilterOcdIO::saveEntities(Writer& writer)
 {
-    std::list<DmEntity*> lines, arcs, points, circles, ellipses, solids, triangles, rays, xlines, polylines, splines, inserts, hatchs
+    std::list<DmEntity*> lines, arcs, points, circles, ellipses, solids, rays, xlines, polylines, splines, inserts, hatchs
         , texts, mtexts, attributeDefinitions, attributes, dimLinears, dimAligneds, dimAngulars, dimRadials, dimDiametrics, dimLeaders
         , customs;
     // 给实体分组保存
@@ -534,9 +532,6 @@ void FilterOcdIO::saveEntities(Writer& writer)
             break;
         case DM::EntitySolid:
             solids.emplace_back(e);
-            break;
-        case DM::EntityTriangle:
-            triangles.emplace_back(e);
             break;
         case DM::EntityMText:
             mtexts.emplace_back(e);
@@ -606,9 +601,7 @@ void FilterOcdIO::saveEntities(Writer& writer)
         //solids
         m_spPersistSolids->setEntities(solids);
         m_spPersistSolids->saveXML(writer);
-        //triangles
-        m_spPersistTriangles->setEntities(triangles);
-        m_spPersistTriangles->saveXML(writer);
+        //triangles已于 S8 降格为 GeTriangle3d，不再独立持久化
         //rays
         m_spPersistRays->setEntities(rays);
         m_spPersistRays->saveXML(writer);
@@ -752,8 +745,7 @@ void FilterOcdIO::restoreEntities(XMLReader& reader)
     m_spPersistEllipses->restoreXML(reader);
     //read solids
     m_spPersistSolids->restoreXML(reader);
-    //read triangles
-    m_spPersistTriangles->restoreXML(reader);
+    //triangles已于 S8 降格为 GeTriangle3d，不再独立读取
     //read rays
     m_spPersistRays->restoreXML(reader);
     //read xlines
@@ -811,7 +803,6 @@ void FilterOcdIO::initPersist(const DmDocument& document)
     m_spPersistRays.reset(new MetaRaysContainer(m_pDocument));
     m_spPersistXlines.reset(new MetaXlinesContainer(m_pDocument));
     m_spPersistSolids.reset(new MetaSolidsContainer(m_pDocument));
-    m_spPersistTriangles.reset(new MetaTrianglesContainer(m_pDocument));
     m_spPersistPolylines.reset(new MetaPolylinesContainer(m_pDocument));
     m_spPersistSplines.reset(new MetaSplinesContainer(m_pDocument));
     m_spPersistBlockTableRecords.reset(new MetaBlockTableRecordsContainer(m_pDocument));

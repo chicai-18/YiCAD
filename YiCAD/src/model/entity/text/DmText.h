@@ -157,7 +157,6 @@ public:
     virtual DmVector getNearestRef(const DmVector& coord, double* dist = nullptr) const override;
     virtual DmVectorSolutions getRefPoints() const override;
 
-    bool isContainer() const override;
     void calculateBorders() override;
     double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const override;
     DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
@@ -176,7 +175,8 @@ public:
     virtual void moveRef(const DmVector& ref, const DmVector& offset) override;
     virtual bool hasEndpointsWithinWindow(const DmVector& v1, const DmVector& v2) override;
 
-    std::list<DmEntity*> getSubEntities() const override;
+    /// @brief 将单行文字分解为笔画实体并追加到 out（所有权归调用方）
+    void explode(std::vector<std::unique_ptr<DmEntity>>& out) const override;
 
     /// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
     void worldDraw(IGiWorldDraw& wd) const override;

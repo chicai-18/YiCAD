@@ -38,7 +38,7 @@
 #include "GuiCanvasSurface.h"
 
 class DmBlock;
-class DmEntityContainer;
+class DmEntityGroup;
 class GsModel;
 class GsView;
 
@@ -52,8 +52,8 @@ public:
     GuiPreviewWidget(QWidget* parent = nullptr, Qt::WindowFlags fl = Qt::WindowFlags());
     ~GuiPreviewWidget() override;
 
-    /// @brief 预览一个实体容器；容器归调用方，内容改了调用 specifyModified()
-    void setContainer(DmEntityContainer* container);
+    /// @brief 预览一个实体组；实体组归调用方，内容改了调用 specifyModified()
+    void setContainer(DmEntityGroup* group);
 
     /// @brief 预览一个块定义（定义坐标）
     /// @param model 文档的图形模型，块的几何从它取；为空时（没有画布的场合）控件为这个块建自己的模型
@@ -105,12 +105,12 @@ private:
     /// @brief 按当前尺寸与内容算适屏的相机
     void fitCamera();
 
-    DmEntityContainer*                  m_container = nullptr;  ///< 预览的实体容器（容器模式），归调用方
+    DmEntityGroup*                      m_container = nullptr;  ///< 预览的实体组（容器模式），归调用方
     DmColor                             m_background = DmColor(30, 30, 30, 255); ///< 背景色
     std::unique_ptr<GsView>             m_view;
     std::unique_ptr<GuiCanvasSurface>   m_canvas;           ///< 后端表面（第一次显示时建）
     std::shared_ptr<GsModel>            m_model;            ///< 文档的图形模型（块模式）或容器模型
-    const DmEntityContainer*            m_modelContainer = nullptr;  ///< m_model 画的容器（容器模式）
+    const DmEntityGroup*                m_modelContainer = nullptr;  ///< m_model 画的实体组（容器模式）
     const DmBlock*                      m_block = nullptr;  ///< 块模式下预览的块
     DmVector                            m_blockMin;         ///< 块的包围框（setBlock 时算好）
     DmVector                            m_blockMax;

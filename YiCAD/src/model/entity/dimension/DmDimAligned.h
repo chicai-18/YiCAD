@@ -26,7 +26,7 @@
 #define DMDIMALIGNED_H
 
 #include "DmDimension.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmDimensionStyle.h"
 
 /// @brief 对齐标注数据
@@ -50,8 +50,7 @@ class DmDimAligned : public DmDimension
 	TYPESYSTEM_HEADER();
 public:
 	DmDimAligned() = default;
-	DmDimAligned(DmEntityContainer* parent, const DmDimensionData& d, const DmDimAlignedData& ed);
-	//DmDimAligned(DmEntityContainer* parent, const DmDimAlignedData& data);
+	DmDimAligned(DmEntity* parent, const DmDimensionData& d, const DmDimAlignedData& ed);
 
 	DmEntity* clone() const override;
 
@@ -101,9 +100,9 @@ private:
 	/// @param extendBoundaryLine2 [out] 延伸标注界线2
 	/// @param clipUnderLine [out] 是否裁剪标注界线（只有垂直方向居中才可能裁剪）
 	void updateInnerDim(const DmVector& offsetVec, const DmVector& boundaryLineDir, const double boundaryLineStartOffset, const double boundaryLineEndOffset,
-		bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityContainer* pText, const DmVector& textSize);
+		bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const DmVector& textSize);
 	void updateOuterDim(const DmVector& offsetVec, const DmVector& boundaryLineDir, const double boundaryLineStartOffset, const double boundaryLineEndOffset,
-		bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityContainer* pText, const DmVector& textSize);
+		bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const DmVector& textSize);
 	
 protected:
 	// Extended data. 

@@ -21,7 +21,7 @@
 
 #include "CommandRegistry.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "EditTool.h"
 #include "EntityTable.h"
 #include "ExclusiveCommandBus.h"

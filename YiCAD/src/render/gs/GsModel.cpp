@@ -36,7 +36,7 @@
 #include "DmChangeSet.h"
 #include "DmDocument.h"
 #include "DmEntity.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
 #include "DmLineType.h"
@@ -778,8 +778,19 @@ GsModel::GsModel(DmDocument& document)
     m_document->addListener(this);
 }
 
-GsModel::GsModel(const DmEntityContainer* container)
-    : m_container(container)
+GsModel::GsModel(const DmEntityGroup* group)
+    : m_primArena("gs prims", sizeof(GsPrimRecord), RhiBufferUsage::Texel, RhiFormat::RGBA32Uint)
+    , m_instanceArena("gs instances", sizeof(GsInstanceRecord), RhiBufferUsage::Vertex, RhiFormat::Undefined)
+{
+    if (group)
+    {
+        m_groups.push_back(group);
+    }
+    initialize();
+}
+
+GsModel::GsModel(std::vector<const DmEntityGroup*> groups)
+    : m_groups(std::move(groups))
     , m_primArena("gs prims", sizeof(GsPrimRecord), RhiBufferUsage::Texel, RhiFormat::RGBA32Uint)
     , m_instanceArena("gs instances", sizeof(GsInstanceRecord), RhiBufferUsage::Vertex, RhiFormat::Undefined)
 {
@@ -918,9 +929,19 @@ bool GsModel::PendingChanges::isEmpty() const
            !layersChanged && !lineTypesChanged && !variablesChanged;
 }
 
-void GsModel::setContainer(const DmEntityContainer* container)
+void GsModel::setContainer(const DmEntityGroup* group)
 {
-    m_container = container;
+    m_groups.clear();
+    if (group)
+    {
+        m_groups.push_back(group);
+    }
+    m_fullRebuild = true;
+}
+
+void GsModel::setGroups(std::vector<const DmEntityGroup*> groups)
+{
+    m_groups = std::move(groups);
     m_fullRebuild = true;
 }
 
@@ -964,9 +985,13 @@ void GsModel::forEachRootEntity(F&& f) const
         }
         return;
     }
-    if (m_container)
+    for (const DmEntityGroup* group : m_groups)
     {
-        for (DmEntity* e : *m_container)
+        if (!group)
+        {
+            continue;
+        }
+        for (DmEntity* e : *group)
         {
             if (e && !e->isErased())
             {

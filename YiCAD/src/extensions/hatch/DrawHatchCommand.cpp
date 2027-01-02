@@ -31,7 +31,6 @@
 #include "BasePlaceTool.h"
 #include "CommandPreview.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 #include "DmHatch.h"
 #include "EntityTable.h"
 #include "HostUiService.h"
@@ -150,7 +149,7 @@ void DrawHatchCommand::previewAt(const DmVector& pos)
     {
         HatchData d(*m_data);
         d.setBoundary(region->getDmRegion());
-        auto* hatch = new DmHatch(preview().entities().getEntityContainer(), d);
+        auto* hatch = new DmHatch(nullptr, d);
         hatch->setDocument(document());
         hatch->update();
         preview().entities().addEntity(hatch);

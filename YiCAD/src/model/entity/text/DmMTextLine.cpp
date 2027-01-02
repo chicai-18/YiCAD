@@ -27,29 +27,35 @@
 #include "DmChar.h"
 #include "DmDocument.h"
 #include "DmMText.h"
+#include "DmMTextParagraph.h"
 #include <cmath>
 
 // 行高间距因子（5/3），来源于AutoCAD默认行距
 constexpr double LINE_HEIGHT_SPACING_FACTOR = 5.0 / 3.0;
 
-DmMTextLine::DmMTextLine(DmEntity* parent)
-    : DmEntity(parent), m_dHeight(0.0), m_dDescender(0.0), m_dWidth(0.0)
+DmMTextLine::DmMTextLine(DmMTextParagraph* ownerPara)
+    : DmEntity(), m_dHeight(0.0), m_dDescender(0.0), m_dWidth(0.0), m_ownerPara(ownerPara)
 {
     DmTypedId<DmLineType> lineTypeId;
-    for (const DmEntity* cur = this; cur != nullptr; cur = cur->getParent())
+    if (DmDocument* doc = ownerDocument())
     {
-        if (DmDocument* doc = cur->getDocument())
+        if (DmLineTypeTable* table = doc->getLineTypeTable())
         {
-            if (DmLineTypeTable* table = doc->getLineTypeTable())
-            {
-                lineTypeId = table->continuousId();
-                break;
-            }
+            lineTypeId = table->continuousId();
         }
     }
     DmPen pen(DmColor::byBlock(), DM::LineWidth::Width00, lineTypeId);
     setPen(pen);
     setLayer(nullptr);
+}
+
+DmDocument* DmMTextLine::ownerDocument() const noexcept
+{
+    if (DmDocument* doc = getDocument())
+    {
+        return doc;
+    }
+    return m_ownerPara ? m_ownerPara->ownerDocument() : nullptr;
 }
 
 DmMTextLine::~DmMTextLine()
@@ -64,10 +70,12 @@ DmMTextLine::~DmMTextLine()
 DmMTextLine* DmMTextLine::clone() const
 {
     DmMTextLine* clonedLine = new DmMTextLine(*this);
+    clonedLine->m_ownerPara = nullptr;
     clonedLine->chars.clear();
     for (auto c : chars)
     {
         DmChar* newC = static_cast<DmChar*>(c->clone());
+        newC->setOwnerLine(clonedLine);
         clonedLine->chars.emplace_back(newC);
     }
     return clonedLine;
@@ -123,7 +131,11 @@ void DmMTextLine::setHeight(double height)
 
 double DmMTextLine::getHeightWithSpace() const
 {
-    DmMText* mtext = static_cast<DmMText*>(getParent()->getParent());
+    DmMText* mtext = m_ownerPara ? m_ownerPara->ownerMText() : nullptr;
+    if (!mtext)
+    {
+        return LINE_HEIGHT_SPACING_FACTOR * m_dHeight;
+    }
     double heightFactor = mtext->getDataConstPtr()->getLineSpacingFactor();
     return LINE_HEIGHT_SPACING_FACTOR * m_dHeight * heightFactor;
 }
@@ -337,7 +349,10 @@ void DmMTextLine::insertChars(int index, const std::vector<DmChar*>& chs)
     chars.insert(chars.begin() + index, chs.begin(), chs.end());
     for (auto c : chs)
     {
-        c->setParent(this);
+        if (c)
+        {
+            c->setOwnerLine(this);
+        }
     }
     updateHeight();
     updateWidth();
@@ -350,7 +365,7 @@ void DmMTextLine::insertChar(int index, DmChar* c)
         return;
     }
     chars.insert(chars.begin() + index, c);
-    c->setParent(this);
+    c->setOwnerLine(this);
     updateHeight();
     updateWidth();
 }
@@ -361,6 +376,7 @@ void DmMTextLine::addChar(DmChar* c)
     {
         return;
     }
+    c->setOwnerLine(this);
     const bool firstChar = chars.empty();
     chars.emplace_back(c);
     // O(1) 增量更新高度、下沉量与宽度，与 updateHeight()/updateWidth() 口径一致
@@ -410,7 +426,7 @@ void DmMTextLine::removeChars(int index, int count, std::vector<DmChar*>& origin
     int endIndex = index + count;
     for (auto i = index; i < endIndex; i++)
     {
-        chars.at(i)->setParent(nullptr);
+        chars.at(i)->setOwnerLine(nullptr);
     }
     originChars.insert(originChars.end(), chars.begin() + index, chars.begin() + index + count);
     chars.erase(chars.begin() + index, chars.begin() + index + count);
@@ -494,14 +510,15 @@ std::vector<DmChar*>::iterator DmMTextLine::end()
     return chars.end();
 }
 
-std::list<DmEntity*> DmMTextLine::getSubEntities() const
+void DmMTextLine::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
 {
-    return std::list<DmEntity*>();
-}
-
-bool DmMTextLine::isContainer() const
-{
-    return false;
+    for (const DmChar* c : chars)
+    {
+        if (c)
+        {
+            c->explode(out);
+        }
+    }
 }
 
 void DmMTextLine::calculateBorders()

@@ -264,7 +264,9 @@ void DmPolyline::addEntityByInfo(double bulge, const DmVector& startPt,
     getEntitiesByInfo(startPt, endPt, bulge, startWeight, endWeight, ents);
     for (auto e : ents)
     {
-        e->setParent(this);
+        e->setLayerId(m_layerId);
+        e->setPen(pen);
+        e->setLineTypeScale(getLineTypeScale());
         addEntity(e);
     }
 }
@@ -344,7 +346,7 @@ double DmPolyline::getBulgeAt(int i) const
     return data.getBulgeAt(i);
 }
 
-// isContainer() 已由 DmCurve 统一返回 false
+// 已由 DmCurve 统一表示非容器曲线
 
 DmVector DmPolyline::getNearestEndpoint(const DmVector& coord,
                                         double* dist) const
@@ -593,10 +595,7 @@ bool DmPolyline::transformBy(const GeMatrix3d& xform)
     data.setNormal(newNormal);
     data.setElevation(newRefPt.asVector().dot(newNormal));
 
-    if (updateEnabled)
-    {
-        update();
-    }
+    update();
     return true;
 }
 
@@ -618,10 +617,45 @@ void DmPolyline::moveRef(const DmVector& ref, const DmVector& offset)
     update();
 }
 
-std::list<DmEntity*> DmPolyline::getSubEntities() const
+void DmPolyline::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
 {
-    // 子实体只有直线、圆弧、DmSolid
-    return std::list<DmEntity*>(entities.begin(), entities.end());
+    double bulge = 0.0;
+    DmVector pt1(false);
+    DmVector pt2(false);
+    const int segCount = getSegmentCount();
+    DmDocument* doc = getDocument();
+    const DmTypedId<DmLayer> lid = m_layerId;
+    const DmPen p = pen;
+    const double ltScale = getLineTypeScale();
+    for (int i = 0; i < segCount; ++i)
+    {
+        getSegmentInfoAt(i, bulge, pt1, pt2);
+        std::unique_ptr<DmEntity> seg;
+        if (bulge == 0.0)
+        {
+            seg = std::make_unique<DmLine>(pt1, pt2);
+        }
+        else
+        {
+            DmVector center(false);
+            DmVector normal(false);
+            double radius = 0.0;
+            double startAng = 0.0;
+            double endAng = 0.0;
+            GeometryMethods::getArcInfo(pt1, pt2, bulge, center, radius, startAng, endAng, normal);
+            seg = std::make_unique<DmArc>(nullptr, ArcData(center, normal, radius, startAng, endAng));
+        }
+        if (doc)
+        {
+            seg->setDocument(doc);
+        }
+        seg->setLayerId(lid);
+        seg->setPen(p);
+        seg->setLineTypeScale(ltScale);
+        seg->update();
+        seg->calculateBorders();
+        out.push_back(std::move(seg));
+    }
 }
 
 void DmPolyline::clear()

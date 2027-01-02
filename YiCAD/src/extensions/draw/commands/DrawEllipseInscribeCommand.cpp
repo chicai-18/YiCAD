@@ -182,7 +182,7 @@ void DrawEllipseInscribeTool::onMouseMove(QMouseEvent* e)
             command().highlight()->add(m_points.lines.back());
             // 预览里只有椭圆（已选的线不再以克隆放进预览），换第四条线时换掉上一个椭圆
             m_command.preview().clear();
-            DmEllipse* ellipse = new DmEllipse(m_command.preview().entities().getEntityContainer(), m_points.eData);
+            DmEllipse* ellipse = new DmEllipse(nullptr, m_points.eData);
             ellipse->setDocument(document());
             m_command.preview().entities().addEntity(ellipse);
             m_command.preview().draw();

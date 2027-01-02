@@ -37,7 +37,6 @@
 #include "Commands.h"
 #include "DimCommands.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
 #include "HostUiService.h"
@@ -170,7 +169,7 @@ void DimDiametricTool::onMouseMove(QMouseEvent* e)
             preparePreview();
 
             DmDimDiametric* d =
-                new DmDimDiametric(m_command.preview().entities().getEntityContainer(), *data, *edata);
+                new DmDimDiametric(nullptr, *data, *edata);
             d->setDocument(document());
             d->update();
 

@@ -28,8 +28,8 @@
 
 TYPESYSTEM_SOURCE_ABSTRACT(DmCurve, DmEntity, 0)
 
-DmCurve::DmCurve(DmEntity* parent)
-    : DmEntity(parent)
+DmCurve::DmCurve(DmEntity* /*parent*/)
+    : DmEntity()
 {
 }
 

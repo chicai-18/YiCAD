@@ -28,10 +28,11 @@
 #include <cstdint>
 #include <vector>
 
+#include "GeTriangle3d.h"
 #include "GiTypes.h"
 #include "HatchData.h"
 
-class DmEntityContainer;
+class DmEntityGroup;
 
 /// @brief 一条图案线：填充边界内的一整段，与它的图案、起点在图案里的位置（RENDER_PLAN.md 第 4.5.1 节）
 /// @details 由 HatchPatternClipper 切出，与图形系统按同一份图案线定义（GI 的 setFill）切出的一致；相位锚定在图案原点，不做端点对齐
@@ -67,8 +68,6 @@ public:
     DmHatch* clone() const override;
 
     DM::EntityType getEntityType() const override;
-
-    bool isContainer() const override;
 
     /// @brief 获取填充数据引用（可修改）
     /// @return 填充数据的引用
@@ -110,8 +109,11 @@ public:
     /// @brief 获取填充边界区域
     DmRegionPtr getBoundary() const;
 
-    /// @brief 获取填充生成的实体容器（图案的划线逐段切开的线段与点，供选择、捕捉、炸开）
-    DmEntityContainerPtr getFilledEntities() const;
+    /// @brief 获取填充生成的实体组（图案的划线逐段切开的线段与点，供选择、捕捉、炸开）
+    DmEntityGroupPtr getFilledEntities() const;
+
+    /// @brief 获取实心填充的三角剖分网格（只读）
+    const std::vector<GeTriangle3d>& solidTriangles() const noexcept { return m_solidTriangles; }
 
     /// @brief 图案线：边界内的一整段（逐段切开的划线由它生成）
     const std::vector<DmHatchPatternRun>& getPatternRuns() const { return m_patternRuns; }
@@ -132,7 +134,8 @@ public:
 
     bool transformBy(const GeMatrix3d& xform) override;
 
-    std::list<DmEntity*> getSubEntities() const override;
+    /// @brief 分解为 3 顶点实心面片（实心填充）或划线/点副本（图案填充）
+    void explode(std::vector<std::unique_ptr<DmEntity>>& out) const override;
 
     /// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
     void worldDraw(IGiWorldDraw& wd) const override;
@@ -163,10 +166,11 @@ protected:
     /// @brief 边界随之改归目标文档；填充生成的实体在 update() 时重新生成
     void transferReferences(DmDocumentTransfer& transfer) override;
 
-    HatchData data;                          ///< 填充数据
-    DmEntityContainerPtr m_filledEntities;   ///< 填充生成的实体容器
-    std::vector<DmHatchPatternRun> m_patternRuns;          ///< 图案线
-    std::vector<GiHatchPatternLine> m_patternLines;        ///< 图案线的定义（当前坐标）
+    HatchData data;                                  ///< 填充数据
+    DmEntityGroupPtr m_filledEntities;               ///< 填充生成的图案划线实体组
+    std::vector<GeTriangle3d> m_solidTriangles;      ///< 实心填充的三角网格
+    std::vector<DmHatchPatternRun> m_patternRuns;    ///< 图案线
+    std::vector<GiHatchPatternLine> m_patternLines;  ///< 图案线的定义（当前坐标）
 };
 
 #endif // DMHATCH_H

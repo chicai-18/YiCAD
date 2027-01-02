@@ -55,7 +55,7 @@
 class DmBlock;
 class DmDocument;
 class DmEntity;
-class DmEntityContainer;
+class DmEntityGroup;
 class DmLayer;
 class DmLineType;
 class EntityTable;
@@ -107,8 +107,11 @@ public:
     /// @brief 文档模型：注册为文档的监听者，根为文档的实体表（块编辑时为被编辑块的实体表）
     explicit GsModel(DmDocument& document);
 
-    /// @brief 容器模型：画 container 里可见的实体；容器可以为空
-    explicit GsModel(const DmEntityContainer* container);
+    /// @brief 容器模型：画 group 里可见的实体；实体组可以为空
+    explicit GsModel(const DmEntityGroup* group);
+
+    /// @brief 组合模型：画多个实体组里可见的实体（无嵌套容器开销）
+    explicit GsModel(std::vector<const DmEntityGroup*> groups);
 
     ~GsModel() override;
     GsModel(const GsModel&) = delete;
@@ -122,8 +125,10 @@ public:
     void entitiesChanged(const DmChangeSet& changes) override;
 
     // ---- 容器模型 ----
-    /// @brief 换容器并全部重建
-    void setContainer(const DmEntityContainer* container);
+    /// @brief 换实体组并全部重建
+    void setContainer(const DmEntityGroup* group);
+    /// @brief 换多个实体组并全部重建
+    void setGroups(std::vector<const DmEntityGroup*> groups);
     /// @brief 内容改了：下一次 update() 全部重建
     void invalidate();
     /// @brief 整体的变换（预览的拖动）：只改实例记录，不重新编译
@@ -309,7 +314,7 @@ private:
     void applyFinishedRefinements();
 
     DmDocument* m_document = nullptr;
-    const DmEntityContainer* m_container = nullptr;
+    std::vector<const DmEntityGroup*> m_groups;
     const EntityTable* m_rootTable = nullptr;
     const DmBlock* m_rootOwner = nullptr;   ///< 根实体表所属的块；为空为模型空间
 

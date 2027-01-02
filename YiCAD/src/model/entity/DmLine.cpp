@@ -253,11 +253,6 @@ Quadratic DmLine::getQuadratic() const
     return Quadratic(ce);
 }
 
-std::list<DmEntity*> DmLine::getSubEntities() const
-{
-    return std::list<DmEntity*>();
-}
-
 double DmLine::getDirection2() const
 {
     return getEndAngle();

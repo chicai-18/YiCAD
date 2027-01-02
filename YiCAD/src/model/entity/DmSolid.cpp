@@ -79,8 +79,8 @@ void DmSolid::swapMemento(IDmMemento& memento)
 }
 
 // Default constructor.
-DmSolid::DmSolid(DmEntity* parent, const SolidData& d)
-	: DmEntity(parent)
+DmSolid::DmSolid(DmEntity* /*parent*/, const SolidData& d)
+	: DmEntity()
 	, data(d)
 {
 	calculateBorders();
@@ -444,11 +444,6 @@ void DmSolid::getArcInfo(const DmVector& pt1, const DmVector& pt2, const double 
 
 	startAngle = center.angleTo(pt2);
 	endAngle = center.angleTo(pt1);
-}
-
-std::list<DmEntity*> DmSolid::getSubEntities() const
-{
-	return std::list<DmEntity*>();
 }
 
 void DmSolid::saveStream(OutputStream& wrt) const

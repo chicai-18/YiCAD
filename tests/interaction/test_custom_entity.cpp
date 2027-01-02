@@ -595,10 +595,11 @@ TEST_F(CustomEntityFixture, 类不在时DXF里的自定义实体读成代理且�
     EXPECT_NEAR(proxy->getMin().x, -10.0, 1e-6) << "图形含端头";
     EXPECT_NEAR(proxy->getMax().x, 110.0, 1e-6);
     std::map<DM::EntityType, int> parts;
-    for (DmEntity* part : proxy->explode())
+    std::vector<std::unique_ptr<DmEntity>> exploded;
+    proxy->explode(exploded);
+    for (const auto& part : exploded)
     {
         ++parts[part->getEntityType()];
-        delete part;
     }
     EXPECT_EQ(parts[DM::EntityLine], 3) << "中心线与两条边线";
     EXPECT_EQ(parts[DM::EntityArc], 2) << "两端的半圆";

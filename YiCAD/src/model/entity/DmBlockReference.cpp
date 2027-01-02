@@ -32,7 +32,6 @@
 #include "DmCircle.h"
 #include "DmEllipse.h"
 #include "DmBlock.h"
-#include "DmEntityContainer.h"
 #include "DmDocument.h"
 #include "DmDocumentTransfer.h"
 #include "DmLayer.h"
@@ -133,7 +132,7 @@ void DmBlockReference::swapMemento(IDmMemento& memento)
         {
             attr->setDocument(doc);
         }
-        attr->setParent(this);
+        attr->setOwnerInsert(this);
         attr->swapMemento(*attrMem);
         m_subEntities.append(attr);
     }
@@ -167,8 +166,8 @@ DmBlockReferenceData::DmBlockReferenceData(const QString& _name, DmVector _inser
 }
 
 /// @param parent 该块参照所属的父实体
-DmBlockReference::DmBlockReference(DmEntity* parent, const DmBlockReferenceData& d)
-    : DmEntity(parent)
+DmBlockReference::DmBlockReference(DmEntity* /*parent*/, const DmBlockReferenceData& d)
+    : DmEntity()
     , data(d)
 {
     if (data.blockSource && !data.name.isEmpty())
@@ -215,7 +214,10 @@ DmEntity* DmBlockReference::clone() const
     for (auto e : m_subEntities)
     {
         DmEntity* ce = e->clone();
-        ce->setParent(i);
+        if (ce->getEntityType() == DM::EntityAttribute)
+        {
+            static_cast<DmAttribute*>(ce)->setOwnerInsert(i);
+        }
         i->m_subEntities.append(ce);
     }
     return i;
@@ -236,10 +238,6 @@ DmBlockReferenceData DmBlockReference::getData() const
 void DmBlockReference::update()
 {
     bumpRevision();
-    if (updateEnabled == false)
-    {
-        return;
-    }
 
     // 把属性留下，其余踢掉
     std::list<DmEntity*> otherEnts;
@@ -272,7 +270,20 @@ void DmBlockReference::update()
         return;
     }
 
-    DmPen tmpPen;
+    const DmPen ownerPen = getPen(true);
+    const DmVector basePoint = blk->getBasePoint();
+    double sz = data.scaleFactor.z;
+    if (sz == 0.0)
+    {
+        sz = (std::fabs(std::fabs(data.scaleFactor.x) - std::fabs(data.scaleFactor.y)) <= 1.0e-12 &&
+              std::fabs(data.scaleFactor.x) > 0.0)
+            ? std::fabs(data.scaleFactor.x)
+            : 1.0;
+    }
+    const GeMatrix3d baseXf = GeMatrix3d::translation(toGeVector3d(basePoint) * -1.0);
+    const GeMatrix3d scaleXf = GeMatrix3d::scaling(data.scaleFactor.x, data.scaleFactor.y, sz);
+    const GeMatrix3d placeXf = GeMatrix3d::translation(toGeVector3d(data.insertionPoint)) *
+                               GeMatrix3d::rotationZ(data.angle);
 
     for (auto e : blk->getEntityTable())
     {
@@ -287,21 +298,28 @@ void DmBlockReference::update()
                 // e 属于块定义实体表，不能在刷新外层块参照时原地 update()（会在活动事务外递增修订号并触发写屏障）；
                 // 下方对克隆出的嵌套块参照 ne 已经无条件调用 ne->update()。
                 DmEntity* ne = nullptr;
-                // todo : 此处代码会导致椭圆绘制反向,后面确实不需要可以删掉
                 constexpr double ARC_TO_ELLIPSE_EPSILON = 1.0e-6;
                 if (std::fabs(std::fabs(data.scaleFactor.x) - std::fabs(data.scaleFactor.y)) > ARC_TO_ELLIPSE_EPSILON)
                 {
                     if (e->getEntityType() == DM::EntityArc)
                     {
                         DmArc* a = static_cast<DmArc*>(e);
-                        ne = new DmEllipse(this, {a->getCenter(), {a->getRadius(), 0.}, DmVector(0.0, 0.0, 1.0), 1, false, a->getStartAngleNormal(), a->getEndAngleNormal()});
+                        ne = new DmEllipse(nullptr, {a->getCenter(), {a->getRadius(), 0.}, DmVector(0.0, 0.0, 1.0), 1, false, a->getStartAngleNormal(), a->getEndAngleNormal()});
+                        if (DmDocument* doc = getDocument())
+                        {
+                            ne->setDocument(doc);
+                        }
                         ne->setLayer(e->getLayer());
                         ne->setPen(e->getPen(false));
                     }
                     else if (e->getEntityType() == DM::EntityCircle)
                     {
                         DmCircle* a = static_cast<DmCircle*>(e);
-                        ne = new DmEllipse(this,{ a->getCenter(), {a->getRadius(), 0.}, DmVector(0.0,0.0,1.0), 1,true, 0., 2. * M_PI});
+                        ne = new DmEllipse(nullptr, {a->getCenter(), {a->getRadius(), 0.}, DmVector(0.0, 0.0, 1.0), 1, true, 0., 2. * M_PI});
+                        if (DmDocument* doc = getDocument())
+                        {
+                            ne->setDocument(doc);
+                        }
                         ne->setLayer(e->getLayer());
                         ne->setPen(e->getPen(false));
                     }
@@ -314,55 +332,39 @@ void DmBlockReference::update()
                 {
                     ne = e->clone();
                 }
-                ne->setUpdateEnabled(false);
-                DmLayer* l = ne->getLayer(); // 特殊字体字符块可能没有图层
-//              if (l && ne->getLayer()->getName() == "0")
-//              {
-//                  ne->setLayer(this->getLayer());
-//              }
-                ne->setParent(this);
-                ne->setVisible(isVisibleSelf());
-                if (fabs(data.scaleFactor.x) > MIN_SCALE_EPSILON && fabs(data.scaleFactor.y) > MIN_SCALE_EPSILON)
+
+                // 先解析 ByBlock 画笔与空图层，使嵌套块参照在单次变换展开时直接取得解析后的属性
+                DmPen tmpPen = ne->getPen(false);
+                if (!tmpPen.isValid())
                 {
-                    ne->move(data.insertionPoint + DmVector(data.spacing.x / data.scaleFactor.x * c, data.spacing.y / data.scaleFactor.y * r));
+                    tmpPen = ownerPen;
                 }
                 else
                 {
-                    ne->move(data.insertionPoint);
-                }
-                const DmVector basePoint = blk->getBasePoint();
-                if (basePoint.x != 0.0 || basePoint.y != 0.0)
-                {
-                    ne->move(basePoint * -1);
-                }
-                if (data.scaleFactor.x != 1.0 || data.scaleFactor.y != 1.0)
-                {
-                    ne->scale(data.insertionPoint, data.scaleFactor);
-                }
-                if (std::abs(data.angle) > DM_TOLERANCE)
-                {
-                    ne->rotateAngle(data.insertionPoint, data.angle);
-                }
-                tmpPen = ne->getPen(false);
-
-                // setColor已删除。genPen时根据规则会获取自身或者父辈(祖辈)画笔颜色
-                // 子实体画笔不应该根据父类去设置,应在绘制时根据规则拿取正确画笔
-
-                // todo ：不应在此处修改线宽及线型
-                // 处理来自块的线宽（独立存储）
-                if (tmpPen.getWidth() == DM::WidthByBlock)
-                {
-                    tmpPen.setWidth(getPen().getWidth());
-                }
-
-                // 处理来自块的线型（独立存储）
-                if (DmLineTypeTable::isByBlock(tmpPen.lineTypeId()))
-                {
-                    tmpPen.setLineTypeId(getPen().lineTypeId());
+                    if (tmpPen.getColor().isByBlock())
+                    {
+                        tmpPen.setColor(ownerPen.getColor());
+                    }
+                    if (tmpPen.getWidth() == DM::WidthByBlock)
+                    {
+                        tmpPen.setWidth(ownerPen.getWidth());
+                    }
+                    if (DmLineTypeTable::isByBlock(tmpPen.lineTypeId()))
+                    {
+                        tmpPen.setLineTypeId(ownerPen.lineTypeId());
+                    }
                 }
                 ne->setPen(tmpPen);
+                if (ne->layerId().isNull())
+                {
+                    ne->setLayerId(m_layerId);
+                }
+                ne->setVisible(isVisibleSelf());
 
-                ne->setUpdateEnabled(true);
+                const GeMatrix3d cellXf = GeMatrix3d::translation(
+                    GeVector3d(data.spacing.x * c, data.spacing.y * r, 0.0));
+                const GeMatrix3d xform = placeXf * cellXf * scaleXf * baseXf;
+                (void)ne->transformBy(xform);
 
                 if (data.updateMode != DM::PreviewUpdate || ne->getEntityType() == DM::EntityBlockReference)
                 {
@@ -472,95 +474,25 @@ void DmBlockReference::setPath(const QString path)
     data.path = path;
 }
 
-void DmBlockReference::getEntities(std::list<DmEntity*> ents, std::list<DmEntity*>& refEnts, std::list<DmEntity*>& specialEntities)
+void DmBlockReference::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
 {
-    for (auto subEnts : ents)
+    for (DmEntity* ent : m_subEntities)
     {
-        if (subEnts->getEntityType() == DM::EntityBlockReference)
+        if (!ent)
         {
-            auto listEnts = static_cast<DmBlockReference*>(subEnts)->getEntityList();
-            auto sents = std::list<DmEntity*>(listEnts.begin(), listEnts.end());
-            getEntities(sents, refEnts, specialEntities);
+            continue;
         }
-        else if (subEnts->getEntityType() == DM::EntityHatch)
-        {
-            specialEntities.emplace_back(subEnts);
-        }
-        else if (subEnts->getEntityType() == DM::EntityText || subEnts->getEntityType() == DM::EntityMText)
-        {
-            specialEntities.emplace_back(subEnts);
-        }
-        else if (subEnts->getEntityType() == DM::EntitySolid)
-        {
-            specialEntities.emplace_back(subEnts);
-        }
-        else if (subEnts->getEntityType() == DM::EntityDimAligned || subEnts->getEntityType() == DM::EntityDimAngular ||
-            subEnts->getEntityType() == DM::EntityDimDiametric || subEnts->getEntityType() == DM::EntityDimLeader ||
-            subEnts->getEntityType() == DM::EntityDimLinear || subEnts->getEntityType() == DM::EntityDimRadial)
-        {
-            auto dimEnts = ((DmEntityContainer*)subEnts)->getEntityList();
-            for (auto subEnt : dimEnts)
-            {
-                if (subEnt->getEntityType() == DM::EntityContainer)
-                {
-                    auto textEnts = ((DmEntityContainer*)subEnt)->getEntityList();
-                    for (auto text : textEnts)
-                    {
-                        if (text->getEntityType() == DM::EntityMText || text->getEntityType() == DM::EntityText)
-                        {
-                            specialEntities.emplace_back(text);
-                        }
-                    }
-                    continue;
-                }
-                else if (subEnt->getEntityType() == DM::EntityBlockReference)
-                {
-                    auto solidEnts = static_cast<DmBlockReference*>(subEnt)->getEntityList();
-                    for (auto solid : solidEnts)
-                    {
-                        if (solid->getEntityType() == DM::EntitySolid)
-                        {
-                            specialEntities.emplace_back(solid);
-                        }
-                    }
-                    continue;
-                }
-
-                // 绘制标注里除特殊实体以外的实体
-                refEnts.emplace_back(subEnt);
-            }
-        }
-        else
-        {
-            refEnts.emplace_back(subEnts);
-        }
+        std::unique_ptr<DmEntity> copy(ent->clone());
+        copy->resetId();
+        out.push_back(std::move(copy));
     }
-}
-
-std::list<DmEntity*> DmBlockReference::getSubEntities() const
-{
-    std::list<DmEntity*> subEnts = std::list<DmEntity*>();
-
-    for (auto ent : m_subEntities)
-    {
-        auto entSub = ent->getSubEntities();
-        if (entSub.size() > 0)
-        {
-            subEnts.splice(subEnts.end(), entSub);
-        }
-        else
-        {
-            subEnts.emplace_back(std::move(ent));
-        }
-    }
-    return subEnts;
 }
 
 void DmBlockReference::addAttributes(const std::list<DmAttribute*>& attrs)
 {
     for (auto& attr : attrs)
     {
-        attr->setParent(this);
+        attr->setOwnerInsert(this);
         m_subEntities.append(attr);
     }
 
@@ -578,11 +510,6 @@ std::list<DmAttribute*> DmBlockReference::getAttributes() const
         }
     }
     return attrs;
-}
-
-void DmBlockReference::setParent(DmEntityContainer* parent)
-{
-    DmEntity::setParent(parent);
 }
 
 void DmBlockReference::setBlockId(DmTypedId<DmBlock> id)
@@ -672,14 +599,7 @@ void DmBlockReference::forcedCalculateBorders()
     m_bounds.reset();
     for (DmEntity* e : m_subEntities)
     {
-        if (e->isContainer())
-        {
-            static_cast<DmEntityContainer*>(e)->forcedCalculateBorders();
-        }
-        else
-        {
-            e->calculateBorders();
-        }
+        e->calculateBorders();
         m_bounds.merge(e->boundingBox());
     }
 }
@@ -1000,7 +920,6 @@ void DmBlockReference::restoreStream(InputStream& reader, const std::vector<PAIR
 
         auto blockReference = getDocument()->getBlockTable()->find(QString::fromStdString(name));
         data.blockSource = getDocument()->getBlockTable();
-        setParent(nullptr);
         setRows(1);
         setCols(1);
         setName(QString::fromStdString(name));
@@ -1066,7 +985,7 @@ void DmBlockReference::restoreStream(InputStream& reader, const std::vector<PAIR
             textData.setUpdateMode(EUpdateMode::NoUpdate);
 
             DmAttribute* att = new DmAttribute(nullptr, textData, attData);
-            att->setParent(this);
+            att->setOwnerInsert(this);
 
             auto qStrLyaerName = QString::fromStdString(layerName);
             auto attLayer = getDocument()->getLayerTable()->find(qStrLyaerName);

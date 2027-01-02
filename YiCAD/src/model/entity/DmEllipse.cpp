@@ -27,7 +27,7 @@
 
 #include "DmCircle.h"
 #include "DmLine.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmDocument.h"
 #include "DmMemento.h"
 #include "Information.h"
@@ -193,11 +193,6 @@ void DmEllipse::calculateBorders()
         return;
     }
     m_bounds = e.boundingBox();
-}
-
-std::list<DmEntity*> DmEllipse::getSubEntities() const
-{
-    return std::list<DmEntity*>();
 }
 
 DmVectorSolutions DmEllipse::getFoci() const
@@ -705,7 +700,7 @@ bool DmEllipse::createInscribeQuadrilateral(const std::vector<DmLine*>& lines)
     std::vector<std::unique_ptr<DmLine> > quad(4);
     {
         // form quadrilateral from intersections
-        DmEntityContainer c0(nullptr, false);
+        DmEntityGroup c0(false);
         for (DmLine* const p : lines)
         {
             // copy the line pointers

@@ -34,32 +34,32 @@ GeVector3d normalizeOrZ(const GeVector3d& n) noexcept
 }  // namespace
 
 RegionData::RegionData()
-    : m_boundary(std::make_shared<DmEntityContainer>(nullptr))
+    : m_boundary(std::make_shared<DmEntityGroup>(true))
 {
 }
 
-RegionData::RegionData(DmEntityContainerPtr boundary, const std::vector<DmEntityContainerPtr>& holes)
+RegionData::RegionData(DmEntityGroupPtr boundary, const std::vector<DmEntityGroupPtr>& holes)
     : m_holes(holes)
     , m_boundary(boundary)
 {
 }
 
-DmEntityContainerPtr RegionData::getBoundary() const
+DmEntityGroupPtr RegionData::getBoundary() const
 {
     return m_boundary;
 }
 
-void RegionData::setBoundary(DmEntityContainerPtr b)
+void RegionData::setBoundary(DmEntityGroupPtr b)
 {
     m_boundary = b;
 }
 
-std::vector<DmEntityContainerPtr> RegionData::getHoles() const
+std::vector<DmEntityGroupPtr> RegionData::getHoles() const
 {
     return m_holes;
 }
 
-void RegionData::setHoles(const std::vector<DmEntityContainerPtr>& holes)
+void RegionData::setHoles(const std::vector<DmEntityGroupPtr>& holes)
 {
     m_holes = holes;
 }

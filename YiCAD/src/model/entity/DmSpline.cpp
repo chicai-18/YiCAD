@@ -42,6 +42,7 @@
 #include "Math2d.h"
 #include "ConvexHull.h"
 #include "DmMemento.h"
+#include "GeInterop.h"
 #include <cassert>
 #include <Eigen/Dense>
 
@@ -97,32 +98,22 @@ void DmSpline::swapMemento(IDmMemento& memento)
 
 DmSpline::DmSpline(DmEntity* parent)
 	: DmCurve(parent)
-	, pLineStrip(new DmLineStrip(this))
 {
 }
 
 DmSpline::DmSpline(DmEntity* parent, const SplineData& d)
 	: DmCurve(parent)
-	, pLineStrip(new DmLineStrip(this))
 	, data(d)
 {
 	calculateBorders();
 }
 
-DmSpline::~DmSpline()
-{
-	if (pLineStrip)
-	{
-		delete pLineStrip;
-		pLineStrip = nullptr;
-	}
-}
+DmSpline::~DmSpline() = default;
 
 DmEntity* DmSpline::clone() const
 {
 	DmSpline* l = new DmSpline(*this);
-    l->resetId();
-	l->pLineStrip = new DmLineStrip(l);
+	l->resetId();
 	l->update();
 	return l;
 }
@@ -144,18 +135,11 @@ void DmSpline::setData(const SplineData& d)
 
 void DmSpline::calculateBorders()
 {
-	pLineStrip->calculateBorders();
-	m_bounds = pLineStrip->boundingBox();
-}
-
-std::list<DmEntity*> DmSpline::getSubEntities() const
-{
-	return std::list<DmEntity*>();
-}
-
-DmLineStrip* DmSpline::getLineStrip() const
-{
-	return pLineStrip;
+	m_bounds.reset();
+	for (const GePoint3d& pt : m_sampledPoints)
+	{
+		m_bounds.addPoint(pt);
+	}
 }
 
 DmVectorSolutions DmSpline::getIntersection(const DmEntity* e1, const DmEntity* e2)
@@ -1516,7 +1500,6 @@ std::vector<DmLine*> DmSpline::test(DmSpline* spline)
             {
                 double tempT = t+ j*step/c;
                 DmVector pt = spline->evaluate(tempT);
-//                        auto dpt = new DmPoint(preview->getEntityContainer(), PointData(pt));
 //                        dpt->setPen(p);
 //                        preview->addEntity(dpt);
 
@@ -1524,7 +1507,6 @@ std::vector<DmLine*> DmSpline::test(DmSpline* spline)
                 dir = dir.normalize();
 //                        DmVector p1 = pt+dir*len;
 //                        DmVector p2 = pt-dir*len;
-//                        auto l = new DmLine(preview->getEntityContainer(), p1,p2);
 //                        l->setPen(p);
 //                        preview->addEntity(l);
 
@@ -1685,19 +1667,23 @@ double DmSpline::getDirection2() const
 
 void DmSpline::update()
 {
-    bumpRevision();
-	pLineStrip->clear();
+	bumpRevision();
+	m_sampledPoints.clear();
 
-    if(!isValid())
-        return;
+	if (!isValid())
+	{
+		calculateBorders();
+		return;
+	}
 
-    std::vector<DmVector> pts;
-    getPoints(pts);
-
-	pLineStrip->setPoints(pts);
-	pLineStrip->setClosed(isClosed());
-	pLineStrip->update();
-    calculateBorders();
+	std::vector<DmVector> pts;
+	getPoints(pts);
+	m_sampledPoints.reserve(pts.size());
+	for (const DmVector& p : pts)
+	{
+		m_sampledPoints.push_back(toGePoint3d(p));
+	}
+	calculateBorders();
 }
 
 GiNurbs DmSpline::toNurbs() const

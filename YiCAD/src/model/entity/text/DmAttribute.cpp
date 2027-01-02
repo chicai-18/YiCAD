@@ -87,6 +87,7 @@ DmAttribute::DmAttribute(DmEntity* parent, const TextData& textData, const Attri
 DmEntity* DmAttribute::clone() const
 {
 	DmAttribute* t = new DmAttribute(*this);
+	t->m_ownerInsert = nullptr;
 	t->update();
 	return t;
 }

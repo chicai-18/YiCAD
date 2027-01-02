@@ -26,7 +26,7 @@
 #define DMREGION_H
 
 #include "DmEntity.h"
-#include "DmTriangle.h"
+#include "GeTriangle3d.h"
 #include "GiTypes.h"
 #include "RegionData.h"
 #include "ConstrainedDelaunayTriangulation.h"
@@ -46,9 +46,9 @@ public:
     void setData(const RegionData& d);
     /// @brief 获得克隆数据，边界也克隆
     RegionData getCloneData() const;
-    bool isContainer() const override;
     void calculateBorders() override;
-    std::list<DmEntity*> getSubEntities() const override;
+    /// @brief 分解为外边界与孔洞边界实体的副本
+    void explode(std::vector<std::unique_ptr<DmEntity>>& out) const override;
 
     /// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
     void worldDraw(IGiWorldDraw& wd) const override;
@@ -60,14 +60,13 @@ public:
     /// @param  onBoundary 点是否在边界或孔洞边界上
     bool isPointInside(const DmVector& pt, bool* onBoundary = nullptr) const;
     void isPointInside_subroutineForSegment(const DmVector& point, const DmLine* ray, DmEntity* e, bool* onContour, int& counter, bool& sure) const;
-    /// @brief 将边界及孔洞放入一个container，这个container没有所有权
-    DmEntityContainerPtr getCombineBoundary() const;
-    /// @brief 获得三角化之后的三角形
+    /// @brief 将边界及孔洞放入一个非拥有实体组
+    DmEntityGroupPtr getCombineBoundary() const;
+    /// @brief 获得三角化之后的 GeTriangle3d 网格
     /// @param considerHoles 考虑孔洞的效果
-    template<class T>
-    void getTriangles(std::vector<T>& triangles, bool considerHoles);
+    void getTriangles(std::vector<GeTriangle3d>& triangles, bool considerHoles) const;
     /// @brief 获得一个边界的点
-    static void getPointsOfOneBoundary(DmEntityContainerPtr boundary, std::vector<DmVector>& pts);
+    static void getPointsOfOneBoundary(const DmEntityGroupPtr& boundary, std::vector<DmVector>& pts);
 
     /// @brief 边界与孔洞的环（GI 的 fill 与填充图案线的切分用）：直线、圆弧、圆、多段线（含凸度）精确，椭圆、样条离散成点
     /// @details 一个轮廓里的边按首尾相接的顺序连成环，接不上的边按自己的方向接在后面；圆、闭合的多段线、椭圆、样条各自成环。
@@ -75,7 +74,7 @@ public:
     void getLoops(std::vector<GiLoop>& loops) const;
 
     /// @brief 一个轮廓的环，追加到 loops
-    static void getLoopsOfOneBoundary(const DmEntityContainerPtr& contour, std::vector<GiLoop>& loops);
+    static void getLoopsOfOneBoundary(const DmEntityGroupPtr& contour, std::vector<GiLoop>& loops);
 
     bool transformBy(const GeMatrix3d& xform) override;
 
@@ -97,9 +96,6 @@ protected:
     RegionData data;
 
 };
-
-extern template void DmRegion::getTriangles<DmTriangle*>(std::vector<DmTriangle*>&, bool );
-extern template void DmRegion::getTriangles<DmTrianglePtr>(std::vector<DmTrianglePtr>&, bool );
 
 using DmRegionPtr = std::shared_ptr<DmRegion>;
 

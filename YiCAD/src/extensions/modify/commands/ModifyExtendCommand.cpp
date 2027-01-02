@@ -38,7 +38,6 @@
 #include "DmCircle.h"
 #include "DmDocument.h"
 #include "DmEllipse.h"
-#include "DmEntityContainer.h"
 #include "DmLine.h"
 #include "DmPolyline.h"
 #include "DmSpline.h"
@@ -640,11 +639,11 @@ DmLine* ModifyExtendTool::extendForLine(DmLine* line, PickEntitySide side)
     }
     if (side == PickEntitySide::Begin)
     {
-        return new DmLine(line->getParent(), extendPartEnd, line->getEndpoint());
+        return new DmLine(nullptr, extendPartEnd, line->getEndpoint());
     }
     else
     {
-        return new DmLine(line->getParent(), line->getStartpoint(), extendPartEnd);
+        return new DmLine(nullptr, line->getStartpoint(), extendPartEnd);
     }
 }
 
@@ -729,11 +728,11 @@ DmArc* ModifyExtendTool::extendForArc(DmArc* arc, PickEntitySide side)
     DmArc* newArc = nullptr;
     if (isSideStart)
     {
-        newArc = new DmArc(arc->getParent(), ArcData(center, DmVector(0.0, 0.0, 1.0), arc->getRadius(), newAngle, endAngleNormal));
+        newArc = new DmArc(nullptr, ArcData(center, DmVector(0.0, 0.0, 1.0), arc->getRadius(), newAngle, endAngleNormal));
     }
     else
     {
-        newArc = new DmArc(arc->getParent(), ArcData(center, DmVector(0.0, 0.0, 1.0), arc->getRadius(), startAngleNormal, newAngle));
+        newArc = new DmArc(nullptr, ArcData(center, DmVector(0.0, 0.0, 1.0), arc->getRadius(), startAngleNormal, newAngle));
     }
     if (arc->isClockwise())
     {
@@ -840,7 +839,7 @@ DmPolyline* ModifyExtendTool::extendForPolyline(DmPolyline* poly, PickEntitySide
     }
 
     // 构造新多段线
-    DmPolyline* newPloy = new DmPolyline(poly->getParent(), data);
+    DmPolyline* newPloy = new DmPolyline(nullptr, data);
     newPloy->update();
     return newPloy;
 }
@@ -929,11 +928,11 @@ DmEllipse* ModifyExtendTool::extendForEllipse(DmEllipse* ellipse, PickEntitySide
     DmEllipse* newEllipse = nullptr;
     if (isSideStart)
     {
-        newEllipse = new DmEllipse(ellipse->getParent(), EllipseData(center, ellipse->getMajorP(), DmVector(0.0, 0.0, 1.0), ellipse->getRatio(), false, newParam, endParamNormal));
+        newEllipse = new DmEllipse(nullptr, EllipseData(center, ellipse->getMajorP(), DmVector(0.0, 0.0, 1.0), ellipse->getRatio(), false, newParam, endParamNormal));
     }
     else
     {
-        newEllipse = new DmEllipse(ellipse->getParent(), EllipseData(center, ellipse->getMajorP(), DmVector(0.0, 0.0, 1.0), ellipse->getRatio(), false, startParamNormal, newParam));
+        newEllipse = new DmEllipse(nullptr, EllipseData(center, ellipse->getMajorP(), DmVector(0.0, 0.0, 1.0), ellipse->getRatio(), false, startParamNormal, newParam));
     }
     if (ellipse->isClockwise())
     {

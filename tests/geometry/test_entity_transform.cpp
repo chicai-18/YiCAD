@@ -46,7 +46,6 @@
 #include "DmImage.h"
 #include "DmLeader.h"
 #include "DmLine.h"
-#include "DmLineStrip.h"
 #include "DmMText.h"
 #include "DmPoint.h"
 #include "DmPolyline.h"
@@ -58,7 +57,6 @@
 #include "DmText.h"
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
-#include "DmTriangle.h"
 #include "DmXline.h"
 #include "EllipseData.h"
 #include "GeInterop.h"
@@ -66,7 +64,6 @@
 #include "HatchData.h"
 #include "ImageData.h"
 #include "LineData.h"
-#include "LineStripData.h"
 #include "MTextData.h"
 #include "PointData.h"
 #include "PolylineData.h"
@@ -76,7 +73,6 @@
 #include "SpacialSearchTree.h"
 #include "SplineData.h"
 #include "TextData.h"
-#include "TriangleData.h"
 #include "XLineData.h"
 
 namespace
@@ -95,8 +91,6 @@ static_assert(!std::is_polymorphic_v<SplineData>);
 static_assert(!std::is_polymorphic_v<HatchData>);
 static_assert(!std::is_polymorphic_v<RegionData>);
 static_assert(!std::is_polymorphic_v<ImageData>);
-static_assert(!std::is_polymorphic_v<LineStripData>);
-static_assert(!std::is_polymorphic_v<TriangleData>);
 static_assert(!std::is_polymorphic_v<TextData>);
 static_assert(!std::is_polymorphic_v<MTextData>);
 static_assert(!std::is_polymorphic_v<AttributeData>);
@@ -184,14 +178,6 @@ TEST(EntityTransform, 奇异矩阵被全部代表实体拒绝且保持状态不�
     DmImage img(nullptr, ImageData(1, DmVector(1, 2), DmVector(1, 0), DmVector(0, 1), DmVector(10, 20), "", 50, 50, 0));
     EXPECT_FALSE(img.transformBy(singular));
     expectDmVecNear(img.getInsertionPoint(), DmVector(1, 2));
-
-    DmLineStrip strip(nullptr, LineStripData({DmVector(0, 0), DmVector(3, 4)}, false));
-    EXPECT_FALSE(strip.transformBy(singular));
-    expectDmVecNear(strip.getEndpoint(), DmVector(3, 4));
-
-    DmTriangle tri(nullptr, TriangleData(DmVector(0, 0), DmVector(2, 0), DmVector(0, 2)));
-    EXPECT_FALSE(tri.transformBy(singular));
-    expectDmVecNear(tri.getPointAt(1), DmVector(2, 0));
 
     DmProxyEntity proxy(QStringLiteral("ext.missing.Foo"), DmProxyFlags::Transform);
     EXPECT_FALSE(proxy.transformBy(singular));
@@ -438,11 +424,11 @@ TEST(EntityTransform, 文字与多行文字变换与缺陷修复验证)
 
 TEST(EntityTransform, 填充面域与代理实体变换)
 {
-    auto boundary = std::make_shared<DmEntityContainer>(nullptr);
-    boundary->addEntity(new DmLine(boundary.get(), DmVector(0, 0), DmVector(10, 0)));
-    boundary->addEntity(new DmLine(boundary.get(), DmVector(10, 0), DmVector(10, 10)));
-    boundary->addEntity(new DmLine(boundary.get(), DmVector(10, 10), DmVector(0, 10)));
-    boundary->addEntity(new DmLine(boundary.get(), DmVector(0, 10), DmVector(0, 0)));
+    auto boundary = std::make_shared<DmEntityGroup>(true);
+    boundary->addEntity(new DmLine(nullptr, DmVector(0, 0), DmVector(10, 0)));
+    boundary->addEntity(new DmLine(nullptr, DmVector(10, 0), DmVector(10, 10)));
+    boundary->addEntity(new DmLine(nullptr, DmVector(10, 10), DmVector(0, 10)));
+    boundary->addEntity(new DmLine(nullptr, DmVector(0, 10), DmVector(0, 0)));
     auto region = std::make_shared<DmRegion>(nullptr, RegionData(boundary, {}));
     region->update();
 
@@ -455,8 +441,8 @@ TEST(EntityTransform, 填充面域与代理实体变换)
     expectPointNear(hatch.boundingBox().maxPoint(), GePoint3d(15.0, 15.0, 0.0));
 
     // 带圆边界的填充拒绝非相似缩放且保持原状
-    auto circleBoundary = std::make_shared<DmEntityContainer>(nullptr);
-    circleBoundary->addEntity(new DmCircle(circleBoundary.get(), CircleData(GePoint3d(0, 0, 0), 5.0)));
+    auto circleBoundary = std::make_shared<DmEntityGroup>(true);
+    circleBoundary->addEntity(new DmCircle(nullptr, CircleData(GePoint3d(0, 0, 0), 5.0)));
     auto circleRegion = std::make_shared<DmRegion>(nullptr, RegionData(circleBoundary, {}));
     circleRegion->update();
     EXPECT_FALSE(circleRegion->transformBy(GeMatrix3d::scaling(2.0, 1.0, 1.0)));

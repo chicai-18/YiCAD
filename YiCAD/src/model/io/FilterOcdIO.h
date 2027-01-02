@@ -42,7 +42,6 @@ class MetaEllipsesContainer;
 class MetaRaysContainer;
 class MetaXlinesContainer;
 class MetaSolidsContainer;
-class MetaTrianglesContainer;
 class MetaPolylinesContainer;
 class MetaSplinesContainer;
 class MetaBlockTableRecordsContainer;
@@ -127,7 +126,6 @@ private:
     std::shared_ptr<MetaRaysContainer>			        m_spPersistRays;
     std::shared_ptr<MetaXlinesContainer>		        m_spPersistXlines;
     std::shared_ptr<MetaSolidsContainer>		        m_spPersistSolids;
-    std::shared_ptr<MetaTrianglesContainer>             m_spPersistTriangles;
     std::shared_ptr<MetaPolylinesContainer>		        m_spPersistPolylines;
     std::shared_ptr<MetaSplinesContainer>		        m_spPersistSplines;
     std::shared_ptr<MetaBlockTableRecordsContainer>     m_spPersistBlockTableRecords;

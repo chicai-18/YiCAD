@@ -20,7 +20,7 @@
 
 #include "Preview.h"
 
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmLine.h"
 #include "IDocumentView.h"
 #include "Information.h"
@@ -51,19 +51,14 @@ void Preview::addCloneOf(DmEntity* entity)
     }
 
     DmEntity* clone = entity->clone();
-    clone->setParent(nullptr);
     addEntity(clone);
 }
 
-void Preview::addAllFrom(DmEntityContainer& container)
+void Preview::addAllFrom(DmEntityGroup& container)
 {
-    int c = 0;
     for (auto e : container)
     {
         DmEntity* clone = e->clone();
-        clone->setParent(nullptr);
-
-        c++;
         addEntity(clone);
     }
 }
@@ -77,7 +72,6 @@ void Preview::addSelectionFromDocument()
     for (auto e : m_pSelection->entities())
     {
         DmEntity* clone = e->clone();
-        clone->setParent(nullptr);
         addEntity(clone);
     }
 }
@@ -141,7 +135,7 @@ void Preview::setVisible(bool isVisble)
     specifyPreviewModified();
 }
 
-DmEntityContainer* Preview::getEntityContainer()
+DmEntityGroup* Preview::getEntityContainer()
 {
     return m_pPreviewContainer;
 }

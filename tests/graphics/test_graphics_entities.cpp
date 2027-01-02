@@ -17,12 +17,11 @@
 #include "DmCircle.h"
 #include "DmDocument.h"
 #include "DmEllipse.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmHatch.h"
 #include "DmImage.h"
 #include "DmLayerTable.h"
 #include "DmLine.h"
-#include "DmLineStrip.h"
 #include "DmPattern.h"
 #include "DmPoint.h"
 #include "DmPolyline.h"
@@ -30,7 +29,6 @@
 #include "DmRegion.h"
 #include "DmSolid.h"
 #include "DmSpline.h"
-#include "DmTriangle.h"
 #include "DmXline.h"
 #include "GiStream.h"
 #include "GiTextDump.h"
@@ -161,15 +159,13 @@ TEST(GiEntityTest, 圆与椭圆)
               "ellipse c=(0,0) major=(2,0) ratio=0.5 params=270..405\n");
 }
 
-TEST(GiEntityTest, SOLID与三角形按扇形剖分)
+TEST(GiEntityTest, SOLID按扇形剖分)
 {
     EXPECT_EQ(giDumpGeometry(DmSolid(nullptr, SolidData({ DmVector(0.0, 0.0), DmVector(2.0, 0.0), DmVector(2.0, 1.0),
                                                           DmVector(0.0, 1.0) }))),
               "triangles [(0,0) (2,0) (2,1)] [(0,0) (2,1) (0,1)]\n");
     EXPECT_EQ(giDumpGeometry(DmSolid(nullptr, SolidData({ DmVector(0.0, 0.0), DmVector(2.0, 0.0), DmVector(1.0, 1.0) }))),
               "triangles [(0,0) (2,0) (1,1)]\n");
-    EXPECT_EQ(giDumpGeometry(DmTriangle(nullptr, TriangleData(DmVector(0.0, 0.0), DmVector(1.0, 0.0), DmVector(0.0, 1.0)))),
-              "triangles [(0,0) (1,0) (0,1)]\n");
 }
 
 TEST(GiEntityTest, 多段线带凸度与线宽)
@@ -190,14 +186,6 @@ TEST(GiEntityTest, 多段线带凸度与线宽)
     std::vector<double> w2(2, 0.0);
     DmPolyline invalid(nullptr, PolylineData({ DmVector(0.0, 0.0) }, { 0.0 }, w2, false));
     EXPECT_EQ(giDumpGeometry(invalid), "");
-}
-
-TEST(GiEntityTest, 线串整条连续)
-{
-    DmLineStrip open(nullptr, LineStripData({ DmVector(0.0, 0.0), DmVector(1.0, 1.0), DmVector(2.0, 0.0) }, false));
-    EXPECT_EQ(giDumpGeometry(open), "polyline continuous (0,0) (1,1) (2,0)\n");
-    DmLineStrip closed(nullptr, LineStripData({ DmVector(0.0, 0.0), DmVector(1.0, 1.0), DmVector(2.0, 0.0) }, true));
-    EXPECT_EQ(giDumpGeometry(closed), "polyline closed continuous (0,0) (1,1) (2,0)\n");
 }
 
 TEST(GiEntityTest, 样条以NURBS给出)
@@ -242,9 +230,9 @@ namespace
 {
 
 /// @brief 四条直线围成的矩形边界
-DmEntityContainerPtr rectangle(double x0, double y0, double x1, double y1)
+DmEntityGroupPtr rectangle(double x0, double y0, double x1, double y1)
 {
-    auto boundary = std::make_shared<DmEntityContainer>(nullptr);
+    auto boundary = std::make_shared<DmEntityGroup>(true);
     boundary->addEntity(new DmLine(DmVector(x0, y0), DmVector(x1, y0)));
     boundary->addEntity(new DmLine(DmVector(x1, y0), DmVector(x1, y1)));
     boundary->addEntity(new DmLine(DmVector(x1, y1), DmVector(x0, y1)));
@@ -252,7 +240,7 @@ DmEntityContainerPtr rectangle(double x0, double y0, double x1, double y1)
     return boundary;
 }
 
-std::string loopText(const DmEntityContainerPtr& contour)
+std::string loopText(const DmEntityGroupPtr& contour)
 {
     std::vector<DmVector> pts;
     DmRegion::getPointsOfOneBoundary(contour, pts);
@@ -270,8 +258,8 @@ std::string loopText(const DmEntityContainerPtr& contour)
 TEST(GiEntityTest, 实心填充交出边界与孔洞的环)
 {
     DmDocument doc;
-    const DmEntityContainerPtr outer = rectangle(0.0, 0.0, 4.0, 4.0);
-    const DmEntityContainerPtr hole = rectangle(1.0, 1.0, 2.0, 2.0);
+    const DmEntityGroupPtr outer = rectangle(0.0, 0.0, 4.0, 4.0);
+    const DmEntityGroupPtr hole = rectangle(1.0, 1.0, 2.0, 2.0);
     HatchData data(true, 1.0, 0.0, std::wstring(L"SOLID"));
     data.setBoundary(std::make_shared<DmRegion>(nullptr, RegionData(outer, { hole })));
     DmHatch hatch(nullptr, data);
@@ -285,9 +273,9 @@ TEST(GiEntityTest, 多段线边界的实心填充交出环)
 {
     // 原先以多段线为边界的实心填充没有输出（Edge::getPoints 没有多段线分支，阶段 0 记下的已知问题）；
     // 边界改由 DmRegion::getLoops 取环后，多段线的顶点与凸度原样交出
-    auto boundary = std::make_shared<DmEntityContainer>(nullptr);
+    auto boundary = std::make_shared<DmEntityGroup>(true);
     std::vector<double> widths(8, 0.0);
-    boundary->addEntity(new DmPolyline(boundary.get(),
+    boundary->addEntity(new DmPolyline(nullptr,
                                        PolylineData({ DmVector(0.0, 0.0), DmVector(4.0, 0.0), DmVector(4.0, 4.0),
                                                       DmVector(0.0, 4.0) },
                                                     { 0.0, 0.5, 0.0, 0.0 }, widths, true)));
@@ -301,11 +289,11 @@ TEST(GiEntityTest, 多段线边界的实心填充交出环)
 TEST(GiEntityTest, 实心填充的圆与圆弧边界按凸度交出)
 {
     // 圆：两段凸度为 1 的半圆；直线与圆弧首尾相接的轮廓连成一个环，圆弧按凸度（逆时针 90° 为 tan(22.5°)）
-    auto circle = std::make_shared<DmEntityContainer>(nullptr);
-    circle->addEntity(new DmCircle(circle.get(), CircleData(DmVector(0.0, 0.0), 2.0)));
-    auto mixed = std::make_shared<DmEntityContainer>(nullptr);
+    auto circle = std::make_shared<DmEntityGroup>(true);
+    circle->addEntity(new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 2.0)));
+    auto mixed = std::make_shared<DmEntityGroup>(true);
     mixed->addEntity(new DmLine(DmVector(10.0, 0.0), DmVector(12.0, 0.0)));
-    mixed->addEntity(new DmArc(mixed.get(), ArcData(DmVector(10.0, 0.0), DmVector(0.0, 0.0, 1.0), 2.0, 0.0, M_PI_2)));
+    mixed->addEntity(new DmArc(nullptr, ArcData(DmVector(10.0, 0.0), DmVector(0.0, 0.0, 1.0), 2.0, 0.0, M_PI_2)));
     // 第三条边方向反着：(10,0) -> (10,2)，接的时候掉头
     mixed->addEntity(new DmLine(DmVector(10.0, 0.0), DmVector(10.0, 2.0)));
     std::vector<GiLoop> loops;
@@ -413,10 +401,10 @@ TEST(GiEntityTest, 圆环图案填充穿过孔洞的图案线分成两段各按�
     DmPattern pattern;
     pattern.setPatternData({ { 0.0, 0.0, 0.0, 0.0, 1.0, 0.5, -0.25 } });
     HatchData data(false, 1.0, 0.0, &pattern);
-    auto outer = std::make_shared<DmEntityContainer>(nullptr);
-    outer->addEntity(new DmCircle(outer.get(), CircleData(DmVector(0.0, 0.0), 4.0)));
-    auto hole = std::make_shared<DmEntityContainer>(nullptr);
-    hole->addEntity(new DmCircle(hole.get(), CircleData(DmVector(0.0, 0.0), 2.0)));
+    auto outer = std::make_shared<DmEntityGroup>(true);
+    outer->addEntity(new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 4.0)));
+    auto hole = std::make_shared<DmEntityGroup>(true);
+    hole->addEntity(new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 2.0)));
     data.setBoundary(std::make_shared<DmRegion>(nullptr, RegionData(outer, { hole })));
     DmHatch hatch(nullptr, data);
     hatch.setDocument(&doc);
@@ -450,21 +438,26 @@ TEST(GiEntityTest, 区域画边界与孔洞的轮廓)
                                       "polyline (1,2) (1,1)\n");
 }
 
-TEST(GiEntityTest, 容器里的实体逐个嵌套绘制)
+TEST(GiEntityTest, 实体组独立于DmEntity且逐个嵌套绘制)
 {
+    static_assert(!std::is_base_of_v<DmEntity, DmEntityGroup>);
+    static_assert(!std::is_base_of_v<DmObject, DmEntityGroup>);
     DmDocument doc;
-    DmEntityContainer container(nullptr);
+    DmEntityGroup group(true);
     auto* line = new DmLine(DmVector(0.0, 0.0), DmVector(1.0, 0.0));
     line->setPen(DmPen(DmColor::byBlock(), DM::Width00, doc.getLineTypeTable()->continuousId()));
-    container.addEntity(line);
-    EXPECT_EQ(giDumpGeometry(container), "draw {\n"
-                                         "  color ByBlock\n"
-                                         "  lineweight 0\n"
-                                         "  linetype Continuous\n"
-                                         "  layer -\n"
-                                         "  ---\n"
-                                         "  polyline (0,0) (1,0)\n"
-                                         "}\n");
+    group.addEntity(line);
+    EXPECT_EQ(giDumpGeometry(group), "draw {\n"
+                                     "  color ByBlock\n"
+                                     "  lineweight 0\n"
+                                     "  linetype Continuous\n"
+                                     "  layer -\n"
+                                     "  ---\n"
+                                     "  polyline (0,0) (1,0)\n"
+                                     "}\n");
+    EXPECT_EQ(group.size(), 1);
+    EXPECT_TRUE(group.removeEntity(line));
+    EXPECT_TRUE(group.isEmpty());
 }
 
 TEST(GiEntityTest, 块参照按阵列逐格引用块定义)
@@ -585,5 +578,77 @@ TEST(GiEntityTest, 样本文档的实体经GI流记录后重放与直接绘制�
     {
         const GiStream stream = GiStreamRecorder::record(*e);
         EXPECT_EQ(giDump(GiStreamDrawable(stream)), giDump(*e)) << "实体类型 " << e->getEntityType();
+    }
+}
+
+TEST(GiEntityTest, 复合实体explode输出独占所有权且无文档ID)
+{
+    DmDocument doc;
+
+    // 1. DmPolyline（含直线与圆弧段）
+    std::vector<double> polyWidths(4, 0.0);
+    DmPolyline poly(nullptr, PolylineData({ DmVector(0.0, 0.0), DmVector(10.0, 0.0), DmVector(20.0, 0.0) },
+                                          { 0.0, 1.0 }, polyWidths, false));
+    poly.setDocument(&doc);
+    poly.update();
+    std::vector<std::unique_ptr<DmEntity>> polyParts;
+    poly.explode(polyParts);
+    ASSERT_EQ(polyParts.size(), 2u);
+    EXPECT_EQ(polyParts[0]->getEntityType(), DM::EntityLine);
+    EXPECT_EQ(polyParts[1]->getEntityType(), DM::EntityArc);
+    for (const auto& p : polyParts)
+    {
+        EXPECT_TRUE(p->getId().isNull());
+    }
+
+    // 2. DmBlockReference
+    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("ExplodeBlk"), DmVector(0.0, 0.0), false));
+    auto* line = new DmLine(DmVector(0.0, 0.0), DmVector(5.0, 0.0));
+    line->setDocument(&doc);
+    blk->getEntityTable().add_direct(line);
+    ASSERT_TRUE(doc.getBlockTable()->add_direct(blk));
+    DmBlockReference ref(nullptr, DmBlockReferenceData(QStringLiteral("ExplodeBlk"), DmVector(10.0, 0.0),
+                                                       DmVector(1.0, 1.0), 0.0, 1, 1, DmVector(0.0, 0.0),
+                                                       doc.getBlockTable(), DM::Update));
+    ref.setDocument(&doc);
+    ref.setBlock(blk);
+    ref.update();
+    std::vector<std::unique_ptr<DmEntity>> refParts;
+    ref.explode(refParts);
+    ASSERT_EQ(refParts.size(), 1u);
+    EXPECT_EQ(refParts[0]->getEntityType(), DM::EntityLine);
+    EXPECT_TRUE(refParts[0]->getId().isNull());
+
+    // 3. 实心填充 explode 为 3 顶点 DmSolid
+    auto solidOuter = rectangle(0.0, 0.0, 4.0, 4.0);
+    HatchData solidData(true, 1.0, 0.0, std::wstring(L"SOLID"));
+    solidData.setBoundary(std::make_shared<DmRegion>(nullptr, RegionData(solidOuter, {})));
+    DmHatch solidHatch(nullptr, solidData);
+    solidHatch.setDocument(&doc);
+    solidHatch.update();
+    std::vector<std::unique_ptr<DmEntity>> solidParts;
+    solidHatch.explode(solidParts);
+    ASSERT_FALSE(solidParts.empty());
+    for (const auto& p : solidParts)
+    {
+        ASSERT_EQ(p->getEntityType(), DM::EntitySolid);
+        EXPECT_EQ(static_cast<const DmSolid*>(p.get())->getData().getCornerSize(), 3);
+        EXPECT_TRUE(p->getId().isNull());
+    }
+
+    // 4. 图案填充 explode 为划线/点副本
+    DmPattern pat;
+    pat.setPatternData({ { 0.0, 0.0, 0.0, 0.0, 1.0, 0.5, -0.25 } });
+    HatchData patData(false, 1.0, 0.0, &pat);
+    patData.setBoundary(std::make_shared<DmRegion>(nullptr, RegionData(rectangle(0.0, 0.0, 4.0, 4.0), {})));
+    DmHatch patHatch(nullptr, patData);
+    patHatch.setDocument(&doc);
+    patHatch.update();
+    std::vector<std::unique_ptr<DmEntity>> patParts;
+    patHatch.explode(patParts);
+    ASSERT_FALSE(patParts.empty());
+    for (const auto& p : patParts)
+    {
+        EXPECT_TRUE(p->getId().isNull());
     }
 }

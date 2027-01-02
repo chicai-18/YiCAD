@@ -23,7 +23,7 @@
 #include "DmDimensionStyle.h"
 #include "DmDimensionStyleTable.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
 #include "DmLine.h"
@@ -438,11 +438,10 @@ TEST(RenderIncrementalTest, 预览变换只改实例记录)
     const DmVector offset(7.0, -4.0);
 
     // 预览几何生成一次，拖动只改变换
-    DmEntityContainer* preview = view.getPreviewContainer();
+    DmEntityGroup* preview = view.getPreviewContainer();
     for (DmEntity* e : sources)
     {
         DmEntity* clone = e->clone();
-        clone->setParent(nullptr);
         preview->addEntity(clone);
     }
     view.specifyPreviewModified();
@@ -459,7 +458,6 @@ TEST(RenderIncrementalTest, 预览变换只改实例记录)
     for (DmEntity* e : sources)
     {
         DmEntity* clone = e->clone();
-        clone->setParent(nullptr);
         clone->move(offset);
         clone->update();
         preview->addEntity(clone);
@@ -829,4 +827,39 @@ TEST(RenderIncrementalTest, 多线程GsModel编译与跨表引用增量变更零
     yicad_test::expectIdenticalImage(QStringLiteral("s3_parallel_after_redo_full"), fullRebuild(scene), afterRedo);
     EXPECT_EQ(model->verifyMismatches(), 0u);
     EXPECT_EQ(document.undoManager().verifyViolations(), 0u);
+}
+
+TEST(RenderIncrementalTest, 实体组直接作为GsModel根渲染非背景像素)
+{
+    DmDocument doc;
+    DmEntityGroup group(true);
+    auto* line = new DmLine(DmVector(-10.0, 0.0), DmVector(10.0, 0.0));
+    line->setDocument(&doc);
+    line->setPen(DmPen(DmColor(255, 0, 0), DM::Width05, doc.getLineTypeTable()->continuousId()));
+    group.addEntity(line);
+
+    auto model = std::make_shared<GsModel>(&group);
+    GsView view;
+    GsViewStyle style;
+    style.background = QColor(0, 0, 0, 255);
+    view.setModel(model, false);
+    view.setStyle(style);
+    view.setCamera(DmVector(0.0, 0.0), 0.25);
+    const QImage img = view.renderImage(120, 80, 1, 1.0);
+    view.release();
+
+    ASSERT_FALSE(img.isNull());
+    int redPixels = 0;
+    for (int y = 0; y < img.height(); ++y)
+    {
+        for (int x = 0; x < img.width(); ++x)
+        {
+            const QColor c = img.pixelColor(x, y);
+            if (c.red() > 180 && c.green() < 40 && c.blue() < 40)
+            {
+                ++redPixels;
+            }
+        }
+    }
+    EXPECT_GT(redPixels, 20) << "DmEntityGroup 直接作为 GsModel 根应渲染出红色水平线";
 }

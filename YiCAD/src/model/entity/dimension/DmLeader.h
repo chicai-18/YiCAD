@@ -26,6 +26,7 @@
 #define DMLEADER_H
 
 #include "DmEntity.h"
+#include "DmEntityGroup.h"
 #include "DmDimensionStyle.h"
 #include "DimVars.h"
 
@@ -59,6 +60,7 @@ class DmLeader : public DmEntity
 public:
 	DmLeader(DmEntity* parent = NULL);
 	DmLeader(DmEntity* parent, const DmLeaderData& d);
+	DmLeader(const DmLeader& other);
 	~DmLeader();
 	DmEntity* clone() const override;
 
@@ -89,7 +91,6 @@ public:
 
 	DmEntity* addVertex(const DmVector& v);
 
-	bool isContainer() const override;
 	void calculateBorders() override;
 	double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const override;
 	DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
@@ -101,7 +102,11 @@ public:
 	bool transformBy(const GeMatrix3d& xform) override;
 	void moveRef(const DmVector& ref, const DmVector& offset) override;
 
-	std::list<DmEntity*> getSubEntities() const override;
+	/// @brief 只读访问引线子图元（箭头块参照与线段）
+	const DmEntityGroup& entities() const noexcept { return m_entities; }
+
+	/// @brief 将引线分解为独立实体并追加到 out（所有权归调用方）
+	void explode(std::vector<std::unique_ptr<DmEntity>>& out) const override;
 
 	/// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
 	void worldDraw(IGiWorldDraw& wd) const override;
@@ -126,8 +131,8 @@ protected:
 	void transferReferences(DmDocumentTransfer& transfer) override;
 
 	DmLeaderData	data;
-	bool			empty;
-	DmEntityContainer* container;
+	bool			empty = true;
+	DmEntityGroup	m_entities{true};  ///< 箭头块参照与引线线段图元组
 };
 
 #endif

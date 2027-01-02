@@ -49,8 +49,6 @@ public:
     /// @return 点实体类型
     DM::EntityType getEntityType() const override;
 
-    bool isContainer() const override { return false; }
-
     /// @brief 获取点几何数据
     /// @return 点数据
     PointData getData() const;
@@ -90,8 +88,6 @@ public:
 
     /// @brief 重新计算实体包围盒
     void calculateBorders() override;
-
-    std::list<DmEntity*> getSubEntities() const override;
 
     /// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
     void worldDraw(IGiWorldDraw& wd) const override;

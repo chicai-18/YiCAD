@@ -66,19 +66,16 @@ namespace DM
         EntityUnknown,              // Unknown
         EntityAttribute,            // Attribute
         EntityAttributeDefinition,  // AttributeDefinition
-        EntityContainer,            // Container
         EntityBlock,                // Block (Group definition)
         EntityCharTemplate,         // Font character
         EntityChar,
         EntityBlockReference,       // BlockReference
         EntityPoint,                // Point
         EntityLine,                 // Line
-        EntityLineStrip,            // LineStrip
         EntityPolyline,             // Polyline
         EntityArc,                  // Arc
         EntityCircle,               // Circle
         EntityEllipse,              // Ellipse
-        EntityTriangle,             // 填充三角形
         EntitySolid,                // Solid
         EntityMText,                // Multi-line Text
         EntityText,                 // Single-line Text
@@ -92,14 +89,10 @@ namespace DM
         EntityRegion,               // 区域
         EntityImage,                // Image
         EntitySpline,               // Spline
-        EntityOverlayBox,           // OverlayBox
         EntityPreview,              // Preview Container
         EntityPattern,              // Line Type
-        EntityOverlayLine,
         EntityRay,
         EntityXline,
-        EntityOverlayCircle,
-        EntityOverlayPoint,
         EntityCustom,               ///< 自定义实体（DmCustomEntity，含代理实体 DmProxyEntity），具体类按 MetaType 区分
     };
 

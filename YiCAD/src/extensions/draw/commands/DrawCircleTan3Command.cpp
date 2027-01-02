@@ -170,7 +170,7 @@ void DrawCircleTan3Tool::onMouseMove(QMouseEvent* e)
             m_command.preview().clear();
             if (preparePreview())
             {
-                DmCircle* pCircle = new DmCircle(m_command.preview().entities().getEntityContainer(), *m_points.cData);
+                DmCircle* pCircle = new DmCircle(nullptr, *m_points.cData);
                 pCircle->setDocument(document());
                 m_command.preview().entities().addEntity(pCircle);
                 for (auto& c : m_points.candidates)

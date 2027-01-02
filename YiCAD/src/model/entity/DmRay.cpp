@@ -307,11 +307,6 @@ Quadratic DmRay::getQuadratic() const
     return Quadratic(ce);
 }
 
-std::list<DmEntity*> DmRay::getSubEntities() const
-{
-    return std::list<DmEntity*>();
-}
-
 void DmRay::saveStream(OutputStream& wrt) const
 {
     DmCurve::saveStream(wrt);

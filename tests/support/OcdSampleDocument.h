@@ -41,7 +41,7 @@
 #include "DmDimensionStyleTable.h"
 #include "DmDocument.h"
 #include "DmEllipse.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmHatch.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
@@ -282,9 +282,9 @@ inline void buildSample(DmDocument& doc)
           layer0);
 
     // 实心填充：一个矩形外环
-    auto boundary = std::make_shared<DmEntityContainer>(nullptr);
+    auto boundary = std::make_shared<DmEntityGroup>(true);
     std::vector<double> hatchWidths(8, 0.0);
-    auto* edge = new DmPolyline(boundary.get(),
+    auto* edge = new DmPolyline(nullptr,
                                 PolylineData({DmVector(100.0, 0.0), DmVector(120.0, 0.0), DmVector(120.0, 15.0),
                                               DmVector(100.0, 15.0)},
                                              {0.0, 0.0, 0.0, 0.0}, hatchWidths, true));

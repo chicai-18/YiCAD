@@ -41,7 +41,6 @@
 #include "DmBlockTable.h"
 #include "DmColor.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
 #include "DmPen.h"
@@ -350,19 +349,7 @@ private:
             }
             for (DmEntity* entity : table)
             {
-                if (auto* container = dynamic_cast<DmEntityContainer*>(entity))
-                {
-                    for (DmEntity* e = container->firstEntity(DM::ResolveAll); e;
-                         e = container->nextEntity(DM::ResolveAll))
-                    {
-                        if (e->getLayer() == layer)
-                        {
-                            inUse = true;
-                            return;
-                        }
-                    }
-                }
-                else if (entity->getLayer() == layer)
+                if (entity->getLayer() == layer)
                 {
                     inUse = true;
                     return;

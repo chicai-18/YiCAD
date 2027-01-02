@@ -21,7 +21,7 @@
 #ifndef PREVIEW_H
 #define PREVIEW_H
 
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "GiTransform.h"
 
 class IDocumentView;
@@ -48,9 +48,9 @@ public:
     /// @brief 将文档中的选中实体克隆到预览
     void addSelectionFromDocument();
 
-    /// @brief 将容器中的所有实体克隆到预览中
-    /// @param container 实体容器引用
-    void addAllFrom(DmEntityContainer& container);
+    /// @brief 将实体组中的所有实体克隆到预览中
+    /// @param container 实体组引用
+    void addAllFrom(DmEntityGroup& container);
 
     /// @brief 清空预览，变换复位为恒等
     void clear();
@@ -68,16 +68,16 @@ public:
     void moveRef(DmVector v1, DmVector v2);
     void setVisible(bool isVisble);
 
-    DmEntityContainer* getEntityContainer();
+    DmEntityGroup* getEntityContainer();
 
 private:
     /// @brief 通知视图预览已修改
     void specifyPreviewModified();
 
 private:
-    SelectionSet*       m_pSelection = nullptr;         ///< 文档的选择集
-    IDocumentView*      m_pView = nullptr;              ///< 预览所在的视图
-    DmEntityContainer*  m_pPreviewContainer = nullptr;  ///< 预览容器指针
+    SelectionSet*   m_pSelection = nullptr;         ///< 文档的选择集
+    IDocumentView*  m_pView = nullptr;              ///< 预览所在的视图
+    DmEntityGroup*  m_pPreviewContainer = nullptr;  ///< 预览实体组指针
 };
 
 #endif

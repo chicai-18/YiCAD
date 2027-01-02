@@ -19,7 +19,7 @@
 #include "DmDimDiametric.h"
 #include "DmDimLinear.h"
 #include "DmDimRadial.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmDocument.h"
 #include "DmEllipse.h"
 #include "DmEntity.h"
@@ -1756,7 +1756,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
             data->structSize = static_cast<uint32_t>(sizeof(*data));
             fillText(value, iterator->textData);
             data->text = &iterator->textData;
-            data->insert = value->getParent();
+            data->insert = value->ownerInsert();
             data->tag = readString(value->getTag(), iterator->strings[1]);
             data->value = iterator->textData.text;
             return YICAD_SUCCESS;
@@ -2000,7 +2000,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
                 return YICAD_FAILURE;
             }
             const auto regionData = region->getData();
-            std::vector<DmEntityContainerPtr> boundaries;
+            std::vector<DmEntityGroupPtr> boundaries;
             boundaries.push_back(regionData.getBoundary());
             const auto holes = regionData.getHoles();
             boundaries.insert(boundaries.end(), holes.begin(), holes.end());
@@ -4939,7 +4939,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
 
     struct BuiltLoop
     {
-        DmEntityContainerPtr boundary;
+        DmEntityGroupPtr boundary;
         YiCadHatchLoopRole role = YICAD_HATCH_LOOP_OUTER;
         uint32_t outerLoopIndex = UINT32_MAX;
     };
@@ -4996,7 +4996,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
             }
             sourceLoops.push_back(loopInput);
 
-            auto boundary = std::make_shared<DmEntityContainer>(nullptr);
+            auto boundary = std::make_shared<DmEntityGroup>(true);
             if (loop.kind == YICAD_HATCH_LOOP_POLYLINE)
             {
                 if (loop.edges.count != 0 ||
@@ -5045,7 +5045,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                     widths.push_back(vertex.startWidth);
                     widths.push_back(vertex.endWidth);
                 }
-                auto edge = std::make_unique<DmPolyline>(boundary.get(),
+                auto edge = std::make_unique<DmPolyline>(nullptr,
                     PolylineData(vertices, bulges, widths, true));
                 if (!edge->isValid())
                 {
@@ -5134,7 +5134,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                         }
                         start = toDmVector(source.startPoint);
                         end = toDmVector(source.endPoint);
-                        edge = std::make_unique<DmLine>(boundary.get(),
+                        edge = std::make_unique<DmLine>(nullptr,
                             LineData(start, end));
                         break;
                     case YICAD_HATCH_EDGE_CIRCULAR_ARC:
@@ -5161,7 +5161,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                         end = toDmVector(source.center) + DmVector(
                             std::cos(source.endParameter),
                             std::sin(source.endParameter)) * source.radius;
-                        edge = std::make_unique<DmArc>(boundary.get(),
+                        edge = std::make_unique<DmArc>(nullptr,
                             ArcData(toDmVector(source.center),
                                 DmVector(0.0, 0.0,
                                     source.counterClockwise != 0 ? 1.0 : -1.0),
@@ -5199,7 +5199,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                         end = toDmVector(source.center) +
                             major * std::cos(source.endParameter) +
                             minor * std::sin(source.endParameter);
-                        edge = std::make_unique<DmEllipse>(boundary.get(),
+                        edge = std::make_unique<DmEllipse>(nullptr,
                             EllipseData(toDmVector(source.center), major,
                                 DmVector(0.0, 0.0,
                                     source.counterClockwise != 0 ? 1.0 : -1.0),
@@ -5257,7 +5257,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                         data.setKnots(std::vector<double>(source.knots.data,
                             source.knots.data + source.knots.count));
                         auto spline = std::make_unique<DmSpline>(
-                            boundary.get(), data);
+                            nullptr, data);
                         if (!spline->isValid())
                         {
                             return instance->setImportError(
@@ -5304,7 +5304,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
             ? QStringLiteral("SOLID") : patternName;
         for (const auto outerIndex : outerIndexes)
         {
-            std::vector<DmEntityContainerPtr> holes;
+            std::vector<DmEntityGroupPtr> holes;
             for (const auto& loop : builtLoops)
             {
                 if (loop.role == YICAD_HATCH_LOOP_HOLE &&
@@ -5835,7 +5835,6 @@ bool HostApi::runExplodeSession(
         out.reserve(collected.size());
         for (auto& part : collected)
         {
-            part->setParent(nullptr);
             out.push_back(part.release());
         }
         return true;

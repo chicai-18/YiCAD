@@ -28,13 +28,23 @@
 #include "DmEntity.h"
 
 class DmChar;
+class DmMTextParagraph;
+class DmMText;
+class DmDocument;
 
 /// @brief 多行文字行实体类
 class DmMTextLine : public DmEntity
 {
 public:
     /// @brief 构造函数
-    DmMTextLine(DmEntity* parent);
+    explicit DmMTextLine(DmMTextParagraph* ownerPara = nullptr);
+
+    /// @brief 获取所属段落（强类型过渡指针，S9 彻底脱离 DmEntity）
+    DmMTextParagraph* ownerParagraph() const noexcept { return m_ownerPara; }
+    /// @brief 设置所属段落
+    void setOwnerParagraph(DmMTextParagraph* ownerPara) noexcept { m_ownerPara = ownerPara; }
+    /// @brief 沿排版树向上解析所属文档
+    DmDocument* ownerDocument() const noexcept;
 
     /// @brief 析构函数
     ~DmMTextLine();
@@ -138,11 +148,11 @@ public:
     std::vector<DmChar*>::iterator begin();
     std::vector<DmChar*>::iterator end();
 
-    std::list<DmEntity*> getSubEntities() const override;
+    /// @brief 分解为字符的副本图元
+    void explode(std::vector<std::unique_ptr<DmEntity>>& out) const override;
 
     /// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
     void worldDraw(IGiWorldDraw& wd) const override;
-    bool isContainer() const override;
     void calculateBorders() override;
     double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const override;
     DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
@@ -159,6 +169,7 @@ private:
     double m_dWidth{0.0};               ///< 行宽
     DmVector m_leftTop;                 ///< 左上角坐标
     std::vector<DmChar*> chars;         ///< 字符列表
+    DmMTextParagraph* m_ownerPara = nullptr; ///< 所属段落
 };
 
 #endif //!DMMTEXTLINE_H

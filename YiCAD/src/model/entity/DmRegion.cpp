@@ -44,9 +44,9 @@ using namespace FindClosedRegion;
 
 TYPESYSTEM_SOURCE(DmRegion, DmEntity, 0)
 
-DmRegion::DmRegion(DmEntity* parent, const RegionData& d)
-: DmEntity(parent)
-, data(d)
+DmRegion::DmRegion(DmEntity* /*parent*/, const RegionData& d)
+    : DmEntity()
+    , data(d)
 {
     calculateBorders();
 }
@@ -79,29 +79,23 @@ RegionData DmRegion::getCloneData() const
 {
     RegionData d;
     auto oldBoundary = data.getBoundary();
-    if(oldBoundary)
+    if (oldBoundary)
     {
-        DmEntityContainer* cloneBoundary = static_cast<DmEntityContainer*>(oldBoundary->clone());
-        DmEntityContainerPtr boundary(cloneBoundary);
-        d.setBoundary(boundary);
+        d.setBoundary(oldBoundary->clone());
     }
 
-    std::vector<DmEntityContainerPtr> holes = data.getHoles();
-    std::vector<DmEntityContainerPtr> newHoles;
+    const std::vector<DmEntityGroupPtr> holes = data.getHoles();
+    std::vector<DmEntityGroupPtr> newHoles;
     newHoles.reserve(holes.size());
-    for(auto hole:holes)
+    for (const auto& hole : holes)
     {
-        DmEntityContainer* cloneHole = static_cast<DmEntityContainer*>(hole->clone());
-        DmEntityContainerPtr newHole(cloneHole);
-        newHoles.emplace_back(newHole);
+        if (hole)
+        {
+            newHoles.emplace_back(hole->clone());
+        }
     }
     d.setHoles(newHoles);
     return d;
-}
-
-bool DmRegion::isContainer() const
-{
-    return false;
 }
 
 void DmRegion::calculateBorders()
@@ -119,9 +113,29 @@ void DmRegion::calculateBorders()
     }
 }
 
-std::list<DmEntity*> DmRegion::getSubEntities() const
+void DmRegion::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
 {
-    return std::list<DmEntity*>();
+    auto appendGroup = [&out](const DmEntityGroupPtr& group) {
+        if (!group)
+        {
+            return;
+        }
+        for (const DmEntity* e : *group)
+        {
+            if (!e)
+            {
+                continue;
+            }
+            std::unique_ptr<DmEntity> copy(e->clone());
+            copy->resetId();
+            out.push_back(std::move(copy));
+        }
+    };
+    appendGroup(data.getBoundary());
+    for (const DmEntityGroupPtr& hole : data.getHoles())
+    {
+        appendGroup(hole);
+    }
 }
 
 int DmRegion::size() const
@@ -138,11 +152,11 @@ void DmRegion::update()
 
 void DmRegion::transferReferences(DmDocumentTransfer& transfer)
 {
-    if (DmEntityContainerPtr boundary = data.getBoundary())
+    if (DmEntityGroupPtr boundary = data.getBoundary())
     {
         boundary->transferTo(transfer);
     }
-    for (const DmEntityContainerPtr& hole : data.getHoles())
+    for (const DmEntityGroupPtr& hole : data.getHoles())
     {
         if (hole)
         {
@@ -188,7 +202,7 @@ bool DmRegion::isPointInside(const DmVector& point, bool* onBoundary) const
             *onBoundary = false;
         }
 
-        for (DmEntity* e = allEdges->firstEntity(DM::ResolveAll); e; e = allEdges->nextEntity(DM::ResolveAll))
+        for (DmEntity* e : *allEdges)
         {
             isPointInside_subroutineForSegment(point, &ray, e, onBoundary, counter, sure);
         }
@@ -340,23 +354,27 @@ void DmRegion::isPointInside_subroutineForSegment(const DmVector& point, const D
     }
 }
 
-DmEntityContainerPtr DmRegion::getCombineBoundary() const
+DmEntityGroupPtr DmRegion::getCombineBoundary() const
 {
-    DmEntityContainerPtr ec(new DmEntityContainer(nullptr, false));
+    DmEntityGroupPtr ec = std::make_shared<DmEntityGroup>(false);
     // 边界
     auto boundary = data.getBoundary();
-    if(boundary)
+    if (boundary)
     {
-        for(auto e:*boundary)
+        for (auto e : *boundary)
         {
             ec->addEntity(e);
         }
     }
     // 孔洞
     auto holes = data.getHoles();
-    for(auto hole:holes)
+    for (const auto& hole : holes)
     {
-        for(auto e:*hole)
+        if (!hole)
+        {
+            continue;
+        }
+        for (auto e : *hole)
         {
             ec->addEntity(e);
         }
@@ -364,23 +382,17 @@ DmEntityContainerPtr DmRegion::getCombineBoundary() const
     return ec;
 }
 
-
-template<class T>
-void DmRegion::getTriangles(std::vector<T>& triangles, bool considerHoles)
+void DmRegion::getTriangles(std::vector<GeTriangle3d>& triangles, bool considerHoles) const
 {
-    //仅支持2种类型实例化
-    static_assert(std::is_same_v<T, DmTriangle*> || std::is_same_v<T, DmTrianglePtr>,
-            "DmRegion::getTriangles only support DmTriangle* or DmTrianglePtr");
-
     // 计算边界点
     std::vector<DmVector> bPoints;
     getPointsOfOneBoundary(data.getBoundary(), bPoints);
 
     std::vector<std::vector<DmVector>> allHolePoints;
-    if(considerHoles)
+    if (considerHoles)
     {
         auto holes = data.getHoles();
-        for(auto hole:holes)
+        for (const auto& hole : holes)
         {
             std::vector<DmVector> hPoints;
             getPointsOfOneBoundary(hole, hPoints);
@@ -388,18 +400,20 @@ void DmRegion::getTriangles(std::vector<T>& triangles, bool considerHoles)
         }
     }
 
-    ConstrainedDelaunayTriangulation::trianglulate<T>(bPoints, allHolePoints, triangles);
+    ConstrainedDelaunayTriangulation::triangulate(bPoints, allHolePoints, triangles);
 }
-// 显式实例化2种类型
-template void DmRegion::getTriangles<DmTriangle*>(std::vector<DmTriangle*>&, bool );
-template void DmRegion::getTriangles<DmTrianglePtr>(std::vector<DmTrianglePtr>&, bool );
 
-void DmRegion::getPointsOfOneBoundary(DmEntityContainerPtr boundary, std::vector<DmVector>& points)
+void DmRegion::getPointsOfOneBoundary(const DmEntityGroupPtr& boundary, std::vector<DmVector>& points)
 {
-    std::vector<DmVector> pts;
-    for(auto const& edge: *boundary)
+    if (!boundary)
     {
-        Edge::getPoints(edge,false,pts);
+        points.clear();
+        return;
+    }
+    std::vector<DmVector> pts;
+    for (auto const& edge : *boundary)
+    {
+        Edge::getPoints(edge, false, pts);
     }
     // 去重，避免三角化内外三角形判断出问题
     DmVectorSolutions sol(pts);
@@ -531,7 +545,7 @@ private:
 
 }  // namespace
 
-void DmRegion::getLoopsOfOneBoundary(const DmEntityContainerPtr& contour, std::vector<GiLoop>& loops)
+void DmRegion::getLoopsOfOneBoundary(const DmEntityGroupPtr& contour, std::vector<GiLoop>& loops)
 {
     if (!contour)
     {
@@ -632,7 +646,7 @@ void DmRegion::getLoopsOfOneBoundary(const DmEntityContainerPtr& contour, std::v
 void DmRegion::getLoops(std::vector<GiLoop>& loops) const
 {
     getLoopsOfOneBoundary(data.getBoundary(), loops);
-    for (const DmEntityContainerPtr& hole : data.getHoles())
+    for (const DmEntityGroupPtr& hole : data.getHoles())
     {
         getLoopsOfOneBoundary(hole, loops);
     }
@@ -648,7 +662,7 @@ bool DmRegion::transformBy(const GeMatrix3d& xform)
     auto holes = data.getHoles();
 
     // 预检轮廓内是否有不可接受该变换的圆/弧/带凸度多段线，避免半变换状态
-    auto checkContainer = [&xform](const DmEntityContainerPtr& c, auto&& self) -> bool
+    auto checkGroup = [&xform](const DmEntityGroupPtr& c) -> bool
     {
         if (!c)
         {
@@ -660,14 +674,7 @@ bool DmRegion::transformBy(const GeMatrix3d& xform)
             {
                 continue;
             }
-            if (e->isContainer())
-            {
-                if (!self(DmEntityContainerPtr(const_cast<DmEntityContainer*>(static_cast<const DmEntityContainer*>(e)), [](DmEntityContainer*) {}), self))
-                {
-                    return false;
-                }
-            }
-            else if (e->getEntityType() == DM::EntityCircle)
+            if (e->getEntityType() == DM::EntityCircle)
             {
                 if (!xform.isPlanarSimilarity(static_cast<const DmCircle*>(e)->getData().normal()))
                 {
@@ -696,13 +703,13 @@ bool DmRegion::transformBy(const GeMatrix3d& xform)
         return true;
     };
 
-    if (!checkContainer(boundary, checkContainer))
+    if (!checkGroup(boundary))
     {
         return false;
     }
     for (const auto& h : holes)
     {
-        if (!checkContainer(h, checkContainer))
+        if (!checkGroup(h))
         {
             return false;
         }
@@ -836,28 +843,28 @@ void DmRegion::restoreStream(InputStream& rdr)
 
     uint32_t bSize;
     rdr>>(uint32_t&)bSize;
-    DmEntityContainerPtr boundary(new DmEntityContainer());
-    for(uint32_t i=0;i<bSize;i++)
+    DmEntityGroupPtr boundary = std::make_shared<DmEntityGroup>(true);
+    for (uint32_t i = 0; i < bSize; i++)
     {
         std::string type;
-        rdr >>(std::string&)type;
+        rdr >> (std::string&)type;
         DmEntity* e = DmEntityHelper::createEntityByName(type);
         e->restoreStream(rdr);
         boundary->addEntity(e);
     }
 
     uint32_t holeSize;
-    std::vector<DmEntityContainerPtr> holes;
-    rdr>>(uint32_t&)holeSize;
-    for(uint32_t i=0;i<holeSize;i++)
+    std::vector<DmEntityGroupPtr> holes;
+    rdr >> (uint32_t&)holeSize;
+    for (uint32_t i = 0; i < holeSize; i++)
     {
-        DmEntityContainerPtr hole(new DmEntityContainer());
+        DmEntityGroupPtr hole = std::make_shared<DmEntityGroup>(true);
         uint32_t eSize;
-        rdr>>(uint32_t&)eSize;
-        for(int j=0;j<eSize;j++)
+        rdr >> (uint32_t&)eSize;
+        for (uint32_t j = 0; j < eSize; j++)
         {
             std::string type;
-            rdr >>(std::string&)type;
+            rdr >> (std::string&)type;
             DmEntity* e = DmEntityHelper::createEntityByName(type);
             e->restoreStream(rdr);
             hole->addEntity(e);
@@ -876,7 +883,7 @@ void DmRegion::restoreStream(InputStream& rdr)
 void DmRegion::worldDraw(IGiWorldDraw& wd) const
 {
     // 与 AutoCAD 的二维线框一致：按区域自己的属性画边界与孔洞的轮廓
-    auto drawEdges = [&wd](const DmEntityContainerPtr& contour) {
+    auto drawEdges = [&wd](const DmEntityGroupPtr& contour) {
         if (!contour)
         {
             return;
@@ -890,7 +897,7 @@ void DmRegion::worldDraw(IGiWorldDraw& wd) const
         }
     };
     drawEdges(data.getBoundary());
-    for (const DmEntityContainerPtr& hole : data.getHoles())
+    for (const DmEntityGroupPtr& hole : data.getHoles())
     {
         drawEdges(hole);
     }

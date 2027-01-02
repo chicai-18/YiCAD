@@ -132,8 +132,8 @@ std::string readBytes(InputStream& in)
 }
 }  // namespace
 
-DmCustomEntity::DmCustomEntity(DmEntity* parent)
-    : DmEntity(parent)
+DmCustomEntity::DmCustomEntity(DmEntity* /*parent*/)
+    : DmEntity()
 {
 }
 
@@ -185,11 +185,6 @@ const std::vector<DmGiExplode::Item>& DmCustomEntity::queryEntities() const
     if (!m_hasQueryEntities || m_queryRevision != revision())
     {
         m_queryEntities = DmGiExplode::run(*this, getDocument(), DmGiExplode::Purpose::Query);
-        for (DmGiExplode::Item& item : m_queryEntities)
-        {
-            // 子实体的父实体是本实体：按子实体搜索（EntityTable::searchEntities）找到的仍归它，不能单独修剪、修改
-            item.entity->setParent(const_cast<DmCustomEntity*>(this));
-        }
         m_queryRevision = revision();
         m_hasQueryEntities = true;
     }
@@ -291,16 +286,6 @@ DmVector DmCustomEntity::getNearestMiddle(const DmVector& coord, double* dist, i
                      { return e.getNearestMiddle(coord, d, middlePoints); });
 }
 
-std::list<DmEntity*> DmCustomEntity::getSubEntities() const
-{
-    std::list<DmEntity*> subEntities;
-    for (const DmGiExplode::Item& item : queryEntities())
-    {
-        subEntities.push_back(item.entity.get());
-    }
-    return subEntities;
-}
-
 DmVectorSolutions DmCustomEntity::intersectWith(const DmEntity* other, bool onEntities) const
 {
     DmVectorSolutions result;
@@ -323,14 +308,15 @@ DmVectorSolutions DmCustomEntity::intersectWith(const DmEntity* other, bool onEn
     return result;
 }
 
-std::vector<DmEntity*> DmCustomEntity::explode() const
+void DmCustomEntity::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
 {
-    std::vector<DmEntity*> entities;
     for (DmGiExplode::Item& item : DmGiExplode::run(*this, getDocument(), DmGiExplode::Purpose::Explode))
     {
-        entities.push_back(item.entity.release());
+        if (item.entity)
+        {
+            out.push_back(std::move(item.entity));
+        }
     }
-    return entities;
 }
 
 bool DmCustomEntity::transformBy(const GiTransform& transform)

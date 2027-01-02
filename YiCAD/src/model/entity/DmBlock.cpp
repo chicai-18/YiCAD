@@ -455,7 +455,6 @@ void DmBlock::getEntity(InputStream& rdr, const std::vector<PAIR>& revs)
         // 类没有注册时读成代理实体
         if (DmCustomEntity* custom = DmCustomEntity::readRecord(rdr, getDocument(), revs))
         {
-            custom->setParent(nullptr);
             m_entityTable.add_direct(custom);
         }
         return;
@@ -464,7 +463,6 @@ void DmBlock::getEntity(InputStream& rdr, const std::vector<PAIR>& revs)
 
     if (pEntity)
     {
-        pEntity->setParent(nullptr);
         pEntity->setDocument(getDocument());
         pEntity->restoreStream(rdr, revs);
         m_entityTable.add_direct(pEntity);

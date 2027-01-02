@@ -190,7 +190,6 @@ TEST_F(DrawCurveFixture, 相切圆弧合法支持开多段线并安全拒绝非�
     public:
         using DmPolyline::DmPolyline;
 
-        std::list<DmEntity*> getSubEntities() const override { return {}; }
 
         void calculateBorders() override
         {

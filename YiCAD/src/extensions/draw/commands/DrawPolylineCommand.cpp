@@ -529,7 +529,7 @@ void DrawPolylineCommand::previewLineSegment(const DmVector& from, const DmVecto
     Preview& entities = preview().entities();
     if ((m_startWeight == 0.0) && (m_endWeight == 0.0))
     {
-        DmLine* line = new DmLine(entities.getEntityContainer(), from, to);
+        DmLine* line = new DmLine(nullptr, from, to);
         line->setDocument(document());
         entities.addEntity(line);
     }
@@ -542,7 +542,7 @@ void DrawPolylineCommand::previewLineSegment(const DmVector& from, const DmVecto
         auto pt3 = to + normalize * m_endWeight * HALF;
         auto pt4 = to - normalize * m_endWeight * HALF;
         std::vector<DmVector> vertexs = {pt1, pt2, pt3, pt4};
-        DmSolid* entity = new DmSolid(entities.getEntityContainer(), SolidData(vertexs));
+        DmSolid* entity = new DmSolid(nullptr, SolidData(vertexs));
         entity->setDocument(document());
         entities.addEntity(entity);
     }
@@ -558,7 +558,6 @@ void DrawPolylineCommand::previewArcSegment(const ArcData& arcData)
                                   m_endWeight, ents);
     for (auto ent : ents)
     {
-        ent->setParent(nullptr);
         ent->setDocument(document());
         preview().entities().addEntity(ent);
     }

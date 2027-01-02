@@ -98,9 +98,8 @@ void DmEntity::swapMemento(IDmMemento& memento)
     bumpRevision();
 }
 
-DmEntity::DmEntity(DmEntity* parent)
+DmEntity::DmEntity()
 {
-    this->parent = parent;
     init();
 }
 
@@ -131,22 +130,11 @@ void DmEntity::init()
 
     m_visible = true;
     m_processed = false;
-    updateEnabled = true;
 }
 
 DM::EntityType DmEntity::getEntityType() const
 {
     return DM::EntityUnknown;
-}
-
-DmEntity* DmEntity::getParent() const
-{
-    return parent;
-}
-
-void DmEntity::setParent(DmEntity* p)
-{
-    parent = p;
 }
 
 // Resets the borders of this element.
@@ -195,11 +183,6 @@ bool DmEntity::isProcessed() const
 void DmEntity::update()
 {
     bumpRevision();
-}
-
-void DmEntity::setUpdateEnabled(bool on)
-{
-    updateEnabled = on;
 }
 
 DmVector DmEntity::getMin() const
@@ -346,14 +329,9 @@ DmLayer* DmEntity::layer() const
     return m_layerId.get();
 }
 
-DmLayer* DmEntity::getLayer(bool resolve) const
+DmLayer* DmEntity::getLayer(bool /*resolve*/) const
 {
-    DmLayer* resolved = m_layerId.get();
-    if (resolve && !resolved && parent)
-    {
-        return parent->getLayer(true);
-    }
-    return resolved;
+    return m_layerId.get();
 }
 
 // Sets the layer of this entity to the layer with the given name
@@ -402,57 +380,6 @@ DmPen DmEntity::getPen(bool resolve) const
         DmPen p = pen;
         DmLayer* l = getLayer(true);
 
-        // use parental attributes (e.g. vertex of a polyline, block
-        // entities when they are drawn in block documents):
-        if (parent)
-        {
-            // if pen is invalid gets all from parent
-            if (!p.isValid())
-            {
-                p = parent->getPen();
-            }
-            // pen is valid, verify byBlock parts
-            DmEntity* ep = parent;
-            // If parent is byblock check parent.parent (nested blocks)
-            while (p.getColor().isByBlock())
-            {
-                if (ep)
-                {
-                    p.setColor(parent->getPen().getColor());
-                    ep = ep->parent;
-                }
-                else
-                {
-                    break;
-                }
-            }
-            ep = parent;
-            while (p.getWidth() == DM::WidthByBlock)
-            {
-                if (ep)
-                {
-                    p.setWidth(parent->getPen().getWidth());
-                    ep = ep->parent;
-                }
-                else
-                {
-                    break;
-                }
-            }
-            ep = parent;
-            while (DmLineTypeTable::isByBlock(p.lineTypeId()))
-            {
-                if (ep)
-                {
-                    p.setLineTypeId(parent->getPen().lineTypeId());
-                    ep = ep->parent;
-                }
-                else
-                {
-                    break;
-                }
-            }
-        }
         // check byLayer attributes:
         if (l)
         {
@@ -632,6 +559,10 @@ void DmEntity::moveRef(const DmVector& /*ref*/, const DmVector& /*offset*/)
 bool DmEntity::copyGeometryFrom(const DmEntity& /*other*/)
 {
     return false;
+}
+
+void DmEntity::explode(std::vector<std::unique_ptr<DmEntity>>& /*out*/) const
+{
 }
 
 DmVector DmEntity::getNearestRef(const DmVector& coord, double* dist) const

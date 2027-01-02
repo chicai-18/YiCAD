@@ -56,7 +56,6 @@ void SplineCommand::previewSpline(const DmSpline& spline, bool withControlPoints
     preview().clear();
     auto* copy = static_cast<DmSpline*>(spline.clone());
     copy->setDocument(document());
-    copy->setParent(preview().entities().getEntityContainer());
     preview().entities().addEntity(copy);
     if (withControlPoints)
     {

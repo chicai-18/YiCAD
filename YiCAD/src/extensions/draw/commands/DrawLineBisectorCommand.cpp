@@ -31,7 +31,7 @@
 #include "CommandPreview.h"
 #include "DrawCommands.h"
 #include "Commands.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmDocument.h"
 #include "DmLine.h"
 #include "EntityTable.h"
@@ -50,7 +50,7 @@ namespace
 constexpr int MAX_BISECTOR_COUNT = 200;
 
 /// @brief 两条直线夹角内的 num 条等分线；不是两条相交的直线时返回空
-std::vector<DmLine*> createBisectors(DmEntityContainer* container, DmDocument* doc, const DmVector& coord1,
+std::vector<DmLine*> createBisectors(DmEntityGroup* container, DmDocument* doc, const DmVector& coord1,
                                      const DmVector& coord2, double length, int num, DmLine* l1, DmLine* l2)
 {
     std::vector<DmLine*> res;
@@ -82,7 +82,7 @@ std::vector<DmLine*> createBisectors(DmEntityContainer* container, DmDocument* d
     {
         double angle = startAngle + (angleDiff / (num + 1) * n);
         DmVector const& v = DmVector::polar(length, angle);
-        DmLine* newLine = new DmLine(container, inters, inters + v);
+        DmLine* newLine = new DmLine(nullptr, inters, inters + v);
         newLine->setDocument(doc);
         res.emplace_back(newLine);
     }

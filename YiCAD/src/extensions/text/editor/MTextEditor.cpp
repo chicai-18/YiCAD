@@ -41,7 +41,7 @@
 #include "DmChar.h"
 #include "DmCharTemplate.h"
 #include "DmColor.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmFont.h"
 #include "DmFontList.h"
 #include "DmMText.h"
@@ -771,7 +771,7 @@ void MTextEditor::updateSelectRects()
     {
         return;
     }
-    std::unique_ptr<DmEntityContainer> cover(
+    std::unique_ptr<DmEntityGroup> cover(
         m_pMText->getSelectedCover(m_selectBeginPreChar, m_selectBeginPostChar,
                                    m_selectEndPreChar, m_selectEndPostChar));
     if (!cover)
@@ -841,7 +841,7 @@ void MTextEditor::updateCharFormatToContext(const DmChar* theChar)
         return;
     }
     const double nominalHeight = theChar->getNominalHeight();
-    auto* para = static_cast<DmMTextParagraph*>(theChar->getParent()->getParent());
+    auto* para = theChar->ownerParagraph();
     DmCharTemplate* charTempl = theChar->getCharTemplate();
     bool isBold = false;
     bool isItalic = false;
@@ -1241,8 +1241,8 @@ void MTextEditor::getSelectedParas(std::vector<DmMTextParagraph*>& paras) const
         return;
     }
 
-    auto* startPara = static_cast<DmMTextParagraph*>(startChar->getParent()->getParent());
-    auto* endPara = static_cast<DmMTextParagraph*>(endChar->getParent()->getParent());
+    auto* startPara = startChar->ownerParagraph();
+    auto* endPara = endChar->ownerParagraph();
     if (startPara == endPara)
     {
         paras.emplace_back(startPara);
@@ -1641,8 +1641,8 @@ void MTextEditor::keyPressEvent_Delete()
         DmChar* targetChar = m_cursorPostChar;
         if (!targetChar && m_cursorPreChar)
         {
-            auto* curLine = static_cast<DmMTextLine*>(m_cursorPreChar->getParent());
-            auto* curPara = curLine ? static_cast<DmMTextParagraph*>(curLine->getParent()) : nullptr;
+            auto* curLine = m_cursorPreChar->ownerLine();
+            auto* curPara = curLine ? curLine->ownerParagraph() : nullptr;
             if (curPara)
             {
                 const int preIdx = curPara->indexOf(m_cursorPreChar);
@@ -1731,8 +1731,8 @@ void MTextEditor::keyPressEvent_Backspace()
         }
         else if (!preChar)
         {
-            auto* curPara = static_cast<DmMTextParagraph*>(postChar->getParent()->getParent());
-            auto* curLine = static_cast<DmMTextLine*>(postChar->getParent());
+            auto* curPara = postChar->ownerParagraph();
+            auto* curLine = postChar->ownerLine();
             const bool isFirstLine = curPara->findLine(curLine) == 0;
             const bool isFirstPara = m_pMText->findPara(curPara) == 0;
             if (isFirstLine && isFirstPara)
@@ -1788,8 +1788,8 @@ void MTextEditor::keyPressEvent_Backspace()
         else
         {
             m_cmdManager.start("backspace");
-            auto* curPara = static_cast<DmMTextParagraph*>(preChar->getParent()->getParent());
-            auto* curLine = static_cast<DmMTextLine*>(preChar->getParent());
+            auto* curPara = preChar->ownerParagraph();
+            auto* curLine = preChar->ownerLine();
             const int curLineIdx = curPara->findLine(curLine);
             const int preCharIdx = curLine->findChar(preChar);
             if (preCharIdx == 0)

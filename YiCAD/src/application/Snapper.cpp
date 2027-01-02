@@ -30,9 +30,8 @@
 #include "IDocumentView.h"
 #include "GuiGrid.h"
 #include "DmSettings.h"
-#include "DmOverlayEntity.h"
 #include "GuiCoordinateEvent.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmDocument.h"
 #include "DmPen.h"
 #include "Debug.h"
@@ -454,22 +453,6 @@ void Snapper::getCatchExtentOfPoint(const DmVector& pt, DmVector& min, DmVector&
     max.y = pt.y + yTol;
 }
 
-void Snapper::getSubEntitiesOfContainerRecrusive(DmEntityContainer* container, std::vector<DmEntity*>& subEntities)
-{
-    for (DmEntity* e : *container)
-    {
-        DmEntityContainer* subContainer = dynamic_cast<DmEntityContainer*>(e);
-        if (subContainer)
-        {
-            getSubEntitiesOfContainerRecrusive(subContainer, subEntities);
-        }
-        else
-        {
-            subEntities.emplace_back(e);
-        }
-    }
-}
-
 /// @brief 捕捉到自由坐标
 /// @param coord 鼠标坐标
 /// @return 点坐标或无效向量
@@ -562,7 +545,7 @@ DmVector Snapper::snapIntersection(const DmVector& coord)
     }
 
     //用最近的子实体与其他实体求交
-    DmEntityContainer ec(nullptr, false);
+    DmEntityGroup ec(false);
     for (auto e : ents)
     {
         ec.addEntity(e);
@@ -571,7 +554,7 @@ DmVector Snapper::snapIntersection(const DmVector& coord)
     DmVector closestPoint(false);    // closest found endpoint
     DmVector point;                  // endpoint found
     DmVectorSolutions sol;
-    for (DmEntity* en = ec.firstEntity(DM::ResolveAllButTextImage); en; en = ec.nextEntity(DM::ResolveAllButTextImage))
+    for (DmEntity* en : ec)
     {
         if (!en->isVisible())
         {
@@ -701,26 +684,11 @@ DmEntity* Snapper::catchEntity(const DmVector& pos, DM::EntityType enType, DM::R
         pDocument->searchEntities(min, max, ents, true);
     }
 
-    // 从中过滤出指定类型的实体/子实体
-    DmEntityContainer ec(nullptr, false);
-    std::vector<DmEntity*> subEntities;
+    // 从中过滤出指定类型的实体
+    DmEntityGroup ec(false);
     for (auto en : ents)
     {
-        DmEntityContainer* subEntContainer = dynamic_cast<DmEntityContainer*>(en);
-        // 如果是容器类型，递归获得子实体
-        if (en->getEntityType() != enType && subEntContainer != nullptr && (level == DM::ResolveAll || level == DM::ResolveAllButTextImage))
-        {
-            subEntities.clear();
-            getSubEntitiesOfContainerRecrusive(subEntContainer, subEntities);
-            for (auto subEnt : subEntities)
-            {
-                if (subEnt->getEntityType() == enType)
-                {
-                    ec.addEntity(subEnt);
-                }
-            }
-        }
-        if (en->getEntityType() == enType)
+        if (en && en->getEntityType() == enType)
         {
             ec.addEntity(en);
         }
@@ -764,7 +732,7 @@ DmEntity* Snapper::catchEntity(QMouseEvent* e, const EntityTypeList& enTypeList,
         return catchEntity(coord, level);
     default:
     {
-        DmEntityContainer ec(nullptr, false);
+        DmEntityGroup ec(false);
         for (auto t0 : enTypeList)
         {
             DmEntity* en = catchEntity(coord, t0, level);

@@ -25,7 +25,7 @@
 #include "DmCircle.h"
 #include "DmDocument.h"
 #include "DmEntity.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmHatch.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
@@ -504,8 +504,8 @@ namespace
 {
 /// @brief 加一个图案填充，并把 Model 里同一算法逐段切好的划线（getFilledEntities）上移 10 个单位、按实线加进文档作对照
 /// @details 图形系统按图案与相位画整段的图案线（第 4.5.1 节），两边的划线位置应当一致
-DmHatch* addPatternHatchWithCutDashes(DmDocument& document, DmPattern& pattern, DmEntityContainerPtr outer,
-                                      const std::vector<DmEntityContainerPtr>& holes)
+DmHatch* addPatternHatchWithCutDashes(DmDocument& document, DmPattern& pattern, DmEntityGroupPtr outer,
+                                      const std::vector<DmEntityGroupPtr>& holes)
 {
     HatchData data(false, 1.0, 0.0, &pattern);
     data.setBoundary(std::make_shared<DmRegion>(nullptr, RegionData(outer, holes)));
@@ -514,10 +514,11 @@ DmHatch* addPatternHatchWithCutDashes(DmDocument& document, DmPattern& pattern, 
     hatch->update();
     inTransaction(document, [&]() {
         document.activeSpace()->add(hatch);
-        for (DmEntity* dash : hatch->getSubEntities())
+        std::vector<std::unique_ptr<DmEntity>> dashes;
+        hatch->explode(dashes);
+        for (auto& dash : dashes)
         {
-            DmEntity* copy = dash->clone();
-            copy->setParent(nullptr);
+            DmEntity* copy = dash.release();
             copy->setDocument(&document);
             copy->move(DmVector(0.0, 10.0));
             document.activeSpace()->add(copy);
@@ -535,7 +536,7 @@ TEST(RenderLinetypeTest, 填充图案线按图案与相位画且与逐段切好�
     DmDocument& document = scene.document();
     DmPattern pattern;
     pattern.setPatternData({{0.0, 100.3, 0.0, 0.0, 1.0, 0.5, -0.25}});
-    auto boundary = std::make_shared<DmEntityContainer>(nullptr);
+    auto boundary = std::make_shared<DmEntityGroup>(true);
     boundary->addEntity(new DmLine(DmVector(100.0, 0.0), DmVector(104.0, 0.0)));
     boundary->addEntity(new DmLine(DmVector(104.0, 0.0), DmVector(104.0, 4.0)));
     boundary->addEntity(new DmLine(DmVector(104.0, 4.0), DmVector(100.0, 4.0)));
@@ -559,10 +560,10 @@ TEST(RenderLinetypeTest, 圆环图案填充穿过孔洞的图案线分两段画)
     DmDocument& document = scene.document();
     DmPattern pattern;
     pattern.setPatternData({{0.0, 102.3, 0.0, 0.0, 1.0, 0.5, -0.25}});
-    auto outer = std::make_shared<DmEntityContainer>(nullptr);
-    outer->addEntity(new DmCircle(outer.get(), CircleData(DmVector(102.0, 2.0), 4.0)));
-    auto hole = std::make_shared<DmEntityContainer>(nullptr);
-    hole->addEntity(new DmCircle(hole.get(), CircleData(DmVector(102.0, 2.0), 2.0)));
+    auto outer = std::make_shared<DmEntityGroup>(true);
+    outer->addEntity(new DmCircle(nullptr, CircleData(DmVector(102.0, 2.0), 4.0)));
+    auto hole = std::make_shared<DmEntityGroup>(true);
+    hole->addEntity(new DmCircle(nullptr, CircleData(DmVector(102.0, 2.0), 2.0)));
     DmHatch* hatch = addPatternHatchWithCutDashes(document, pattern, outer, {hole});
     // y = 2 的图案线穿过孔洞，分成两段
     int throughHole = 0;

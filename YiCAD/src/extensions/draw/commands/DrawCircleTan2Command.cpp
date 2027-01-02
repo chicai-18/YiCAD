@@ -109,7 +109,7 @@ protected:
         {
             CommandPreview& preview = m_command.preview();
             preview.clear();
-            auto* circle = new DmCircle(preview.entities().getEntityContainer(), m_data);
+            auto* circle = new DmCircle(nullptr, m_data);
             circle->setDocument(document());
             preview.entities().addEntity(circle);
             for (const auto& center : m_centers)

@@ -505,7 +505,7 @@ DrawLineTool* DrawLineCommand::tool() const
 void DrawLineCommand::previewLine(const DmVector& start, const DmVector& end)
 {
     preview().clear();
-    DmLine* line = new DmLine(preview().entities().getEntityContainer(), start, end);
+    DmLine* line = new DmLine(nullptr, start, end);
     line->setDocument(document());
     preview().entities().addEntity(line);
     preview().draw();

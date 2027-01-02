@@ -26,7 +26,7 @@
 #include "DmDimDiametric.h"
 #include "DmMText.h"
 #include "DmSolid.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmDocument.h"
 #include "DmLine.h"
 #include "DmBlockReference.h"
@@ -86,7 +86,7 @@ DmDimDiametricData::DmDimDiametricData(const DmVector& _definitionPoint, double 
 /// @para parent Parent Entity Container.
 /// @para d Common dimension geometrical data.
 /// @para ed Extended geometrical data for diametric dimension.
-DmDimDiametric::DmDimDiametric(DmEntityContainer* parent, const DmDimensionData& d, const DmDimDiametricData& ed)
+DmDimDiametric::DmDimDiametric(DmEntity* parent, const DmDimensionData& d, const DmDimDiametricData& ed)
 	: DmDimension(parent, d)
 	, edata(ed)
 {
@@ -96,7 +96,6 @@ DmDimDiametric::DmDimDiametric(DmEntityContainer* parent, const DmDimensionData&
 DmEntity* DmDimDiametric::clone() const
 {
 	DmDimDiametric* d = new DmDimDiametric(*this);
-	d->container = new DmEntityContainer(d);
 	d->update();
 	return d;
 }
@@ -124,7 +123,7 @@ void DmDimDiametric::updateDim(bool autoText)
 
 	//绘制文字，获得文字范围
 	double diameter = edata.endPoint.distanceTo(data.definitionPoint);
-	DmEntityContainer* pText = DmDimension::getTextEntity(diameter);
+	DmEntityGroup* pText = DmDimension::getTextEntity(diameter);
 	const DmVector textSize = pText->getWidthHeight();
 	double txtExt = textSize.x;
 	bool dimOut = false;	//是否为外部标注。当文字不能在2点间放下时，采用外部标注
@@ -282,7 +281,7 @@ void DmDimDiametric::restoreStream(InputStream& rdr)
     update();
 }
 
-void DmDimDiametric::updateInnerDim(DmEntityContainer* pText, const DmVector& textSize)
+void DmDimDiametric::updateInnerDim(DmEntityGroup* pText, const DmVector& textSize)
 {
 	//与DmDimRadial一样
 	//生成标注线与箭头
@@ -362,7 +361,7 @@ void DmDimDiametric::updateInnerDim(DmEntityContainer* pText, const DmVector& te
 	data.textCenter.rotate(textBasePt, textDir.angle());
 }
 
-void DmDimDiametric::updateOuterDim(DmEntityContainer* pText, const DmVector& textSize)
+void DmDimDiametric::updateOuterDim(DmEntityGroup* pText, const DmVector& textSize)
 {
 	//生成标注线与箭头
 	const double leaderLen = abs(edata.leader);

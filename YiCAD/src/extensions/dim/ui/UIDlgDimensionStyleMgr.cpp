@@ -19,7 +19,7 @@
 /// @brief 标注样式管理器对话框实现
 
 #include "UIDlgDimensionStyleMgr.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 
 #include <QPushButton>
 #include <QCloseEvent>
@@ -59,7 +59,7 @@ void UIDlgDimensionStyleMgr::init(DmDimensionStyleTable* dimStyleTable, DmDocume
     lswDimStyles->init(dimStyleTable, document);
     lblCurDimStyle->setText(lswDimStyles->activeStyle()->getName());
 
-    m_pPreview = new DmEntityContainer();
+    m_pPreview = new DmEntityGroup();
     preview->setContainer(m_pPreview);
 }
 

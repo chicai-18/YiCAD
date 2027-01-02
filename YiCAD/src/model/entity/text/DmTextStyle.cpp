@@ -31,6 +31,7 @@
 #include "DmCircle.h"
 #include "DmEllipse.h"
 #include "DmFontList.h"
+#include "DmEntityGroup.h"
 #include "DmDocument.h"
 #include "DmSettings.h"
 #include "DmText.h"
@@ -238,7 +239,7 @@ bool DmTextStyle::isValid() const
     }
 }
 
-void DmTextStyle::getPreview(DmEntityContainer* previewContainer) const
+void DmTextStyle::getPreview(DmEntityGroup* previewContainer) const
 {
     previewContainer->clear();
     TextData data(DmVector(0.0, 0.0), 1.0, ETextVertMode::kTextVertMid, ETextHorzMode::kTextCenter, QString::fromLocal8Bit("abc测试"), const_cast<DmTextStyle*>(this), 0.0);
@@ -246,7 +247,7 @@ void DmTextStyle::getPreview(DmEntityContainer* previewContainer) const
     data.setReverseDirection(m_data->isReverseDirection);
     data.setWidthFactor(m_data->widhFactor);
     data.setSlashAngle(m_data->slashAngle);
-    DmText* text = new DmText(previewContainer, data);
+    DmText* text = new DmText(nullptr, data);
     text->updateWithStyle(const_cast<DmTextStyle*>(this));
     previewContainer->addEntity(text);
 }

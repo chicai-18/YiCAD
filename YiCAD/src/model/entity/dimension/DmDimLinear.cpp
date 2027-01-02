@@ -30,7 +30,7 @@
 #include "GeLinear3d.h"
 #include "DmMText.h"
 #include "DmSolid.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmDocument.h"
 #include "DmBlockReference.h" 
 #include "Math2d.h"
@@ -87,7 +87,7 @@ DmDimLinearData::DmDimLinearData(const DmVector& _extensionPoint1, const DmVecto
 /// @para parent Parent Entity Container.
 /// @para d Common dimension geometrical data.
 /// @para ed Extended geometrical data for linear dimension.
-DmDimLinear::DmDimLinear(DmEntityContainer* parent, const DmDimensionData& d, const DmDimLinearData& ed)
+DmDimLinear::DmDimLinear(DmEntity* parent, const DmDimensionData& d, const DmDimLinearData& ed)
 	: DmDimension(parent, d)
 	, edata(ed)
 {
@@ -97,7 +97,6 @@ DmDimLinear::DmDimLinear(DmEntityContainer* parent, const DmDimensionData& d, co
 DmEntity* DmDimLinear::clone() const
 {
 	DmDimLinear* d = new DmDimLinear(*this);
-	d->container = new DmEntityContainer(d);
 	d->update();
 	return d;
 }
@@ -165,7 +164,7 @@ void DmDimLinear::updateDim(bool autoText)
 	getBoundaryLineInfos(dimLineStartPt, dimLineEndPt, boundaryLineDir1, boundaryLineDir2, boundaryLine1StartOffset, boundaryLine1EndOffset, boundaryLine2StartOffset, boundaryLine2EndOffset);
 	
 	//绘制文字，获得文字范围
-	DmEntityContainer* pText = DmDimension::getTextEntity(dist);
+	DmEntityGroup* pText = DmDimension::getTextEntity(dist);
 	const DmVector textSize = pText->getWidthHeight();
 	double txtExt = textSize.x;
 	bool dimOut = false;	//是否为外部标注。当文字不能在2点间放下时，采用外部标注
@@ -395,7 +394,7 @@ void DmDimLinear::getBoundaryLineInfos(DmVector& dimLineStartPt, DmVector& dimLi
 	}
 }
 
-void DmDimLinear::updateInnerDim(const DmVector& dimLineStartPtTemp, const DmVector& dimLineEndPtTemp, const DmVector& boundaryLineDir1, const DmVector& boundaryLineDir2, const double boundaryLine1StartOffset, const double boundaryLine1EndOffset, const double boundaryLine2StartOffset, const double boundaryLine2EndOffset, bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityContainer* pText, const DmVector& textSize)
+void DmDimLinear::updateInnerDim(const DmVector& dimLineStartPtTemp, const DmVector& dimLineEndPtTemp, const DmVector& boundaryLineDir1, const DmVector& boundaryLineDir2, const double boundaryLine1StartOffset, const double boundaryLine1EndOffset, const double boundaryLine2StartOffset, const double boundaryLine2EndOffset, bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const DmVector& textSize)
 {
 	//生成标注线与箭头
 	DmVector dimLineStartPt = dimLineStartPtTemp;
@@ -583,7 +582,7 @@ void DmDimLinear::updateInnerDim(const DmVector& dimLineStartPtTemp, const DmVec
 	data.textCenter.rotate(textBasePt, textDir.angle());
 }
 
-void DmDimLinear::updateOuterDim(const DmVector& dimLineStartPtTemp, const DmVector& dimLineEndPtTemp, const DmVector& boundaryLineDir1, const DmVector& boundaryLineDir2, const double boundaryLine1StartOffset, const double boundaryLine1EndOffset, const double boundaryLine2StartOffset, const double boundaryLine2EndOffset, bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityContainer* pText, const DmVector& textSize)
+void DmDimLinear::updateOuterDim(const DmVector& dimLineStartPtTemp, const DmVector& dimLineEndPtTemp, const DmVector& boundaryLineDir1, const DmVector& boundaryLineDir2, const double boundaryLine1StartOffset, const double boundaryLine1EndOffset, const double boundaryLine2StartOffset, const double boundaryLine2EndOffset, bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const DmVector& textSize)
 {
 	//生成标注线与箭头
 	DmVector dimLineStartPt = dimLineStartPtTemp;

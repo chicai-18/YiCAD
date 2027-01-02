@@ -29,7 +29,7 @@
 
 #include "DmArc.h"
 #include "DmLine.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmDocument.h"
 #include "Information.h"
 #include "DmSolid.h"
@@ -83,7 +83,7 @@ DmDimAngularData::DmDimAngularData(const DmVector& line1StartPt, const DmVector&
 	this->ptOnArc = ptOnArc;
 }
 
-DmDimAngular::DmDimAngular(DmEntityContainer* parent, const DmDimensionData& d, const DmDimAngularData& ed)
+DmDimAngular::DmDimAngular(DmEntity* parent, const DmDimensionData& d, const DmDimAngularData& ed)
 	: DmDimension(parent, d)
 	, edata(ed)
 {
@@ -92,7 +92,6 @@ DmDimAngular::DmDimAngular(DmEntityContainer* parent, const DmDimensionData& d, 
 DmEntity* DmDimAngular::clone() const
 {
 	DmDimAngular* d = new DmDimAngular(*this);
-	d->container = new DmEntityContainer(d);
 	d->update();
 
 	return d;
@@ -289,7 +288,7 @@ void DmDimAngular::getBoundaryLineInfos(bool& needBoundLine1, DmVector& boundary
 
 void DmDimAngular::updateInnerDim(const DmVector& boundaryLineDir1, const DmVector& boundaryLineDir2, 
 	const double boundaryLine1StartOffset, const double boundaryLine1EndOffset, const double boundaryLine2StartOffset, const double boundaryLine2EndOffset, 
-	bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityContainer* pText, const DmVector& textSize)
+	bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const DmVector& textSize)
 {
 	//生成标注线与箭头
 	DmVector dimLineStartPt = m_center + DmVector(m_arcStartAngle) * m_radius;
@@ -450,7 +449,7 @@ void DmDimAngular::updateInnerDim(const DmVector& boundaryLineDir1, const DmVect
 
 void DmDimAngular::updateOuterDim(const DmVector& boundaryLineDir1, const DmVector& boundaryLineDir2, 
 	const double boundaryLine1StartOffset, const double boundaryLine1EndOffset, const double boundaryLine2StartOffset, const double boundaryLine2EndOffset, bool& extendBoundaryLine1, 
-	bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityContainer* pText, const DmVector& textSize)
+	bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const DmVector& textSize)
 {
 	//生成标注线与箭头
 	DmVector dimLineStartPt = m_center + DmVector(m_arcStartAngle) * m_radius;
@@ -664,7 +663,7 @@ void DmDimAngular::updateDim(bool autoText /*= false*/)
 	//绘制文字，获得文字范围
 	//double angle = (edata.line1EndPt - edata.line1StartPt).angleTo2(edata.line2EndPt - edata.line2StartPt);
 	double angle = Math2d::correctAngle(m_arcEndAngle - m_arcStartAngle);
-	DmEntityContainer* pText = DmDimension::getTextEntity(angle);
+	DmEntityGroup* pText = DmDimension::getTextEntity(angle);
 
 	const DmVector textSize = pText->getWidthHeight();
 	double txtExt = textSize.x;

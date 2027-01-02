@@ -30,7 +30,7 @@
 #include "CommandPreview.h"
 #include "DrawCommands.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmLine.h"
 #include "DmPolyline.h"
 #include "EntityTable.h"
@@ -57,7 +57,7 @@ public:
     /// @brief 预览里追加一段
     void appendPreviewSegment(const DmVector& from, const DmVector& to)
     {
-        DmLine* line = new DmLine(preview().entities().getEntityContainer(), from, to);
+        DmLine* line = new DmLine(nullptr, from, to);
         line->setDocument(document());
         preview().entities().appendEntity(line);
         preview().draw();
@@ -103,7 +103,7 @@ public:
     {
         // 与原 Action 一致：画的过程中预览容器不持有逐段追加的直线。原先设置后不再
         // 复原，视图共用的预览容器此后一直不持有实体；现在命令结束时复原
-        DmEntityContainer* container = m_command.preview().entities().getEntityContainer();
+        DmEntityGroup* container = m_command.preview().entities().getEntityContainer();
         m_previewOwner = container->isOwner();
         container->setOwner(false);
     }

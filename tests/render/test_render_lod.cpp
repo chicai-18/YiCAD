@@ -25,7 +25,7 @@
 #include "DmCircle.h"
 #include "DmDocument.h"
 #include "DmEllipse.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmHatch.h"
 #include "DmLine.h"
 #include "DmPattern.h"
@@ -111,9 +111,9 @@ void saveImage(const char* name, const QImage& image)
 }
 
 /// @brief 矩形边界（四条直线）
-DmEntityContainerPtr rectangle(double x0, double y0, double x1, double y1)
+DmEntityGroupPtr rectangle(double x0, double y0, double x1, double y1)
 {
-    auto boundary = std::make_shared<DmEntityContainer>(nullptr);
+    auto boundary = std::make_shared<DmEntityGroup>(true);
     boundary->addEntity(new DmLine(DmVector(x0, y0), DmVector(x1, y0)));
     boundary->addEntity(new DmLine(DmVector(x1, y0), DmVector(x1, y1)));
     boundary->addEntity(new DmLine(DmVector(x1, y1), DmVector(x0, y1)));

@@ -55,7 +55,7 @@ public:
     void previewTangent(const LineData& data)
     {
         preview().clear();
-        auto l = new DmLine(preview().entities().getEntityContainer(), data);
+        auto l = new DmLine(nullptr, data);
         l->setDocument(document());
         preview().entities().addEntity(l);
         preview().draw();

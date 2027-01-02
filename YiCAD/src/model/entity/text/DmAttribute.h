@@ -28,6 +28,8 @@
 #include "DmText.h"
 #include "AttributeData.h"
 
+class DmBlockReference;
+
 class DmAttribute : public DmText
 {
 	TYPESYSTEM_HEADER();
@@ -45,6 +47,11 @@ public:
 	QString getTag() const;
 	void setTag(const QString& tag);
 
+	/// @brief 获取所属块参照（非拥有指针，未挂载时为 nullptr）
+	DmBlockReference* ownerInsert() const noexcept { return m_ownerInsert; }
+	/// @brief 设置所属块参照
+	void setOwnerInsert(DmBlockReference* insert) noexcept { m_ownerInsert = insert; }
+
 	/// @brief 捕获块属性纯内存备忘录
 	std::unique_ptr<IDmMemento> captureMemento() const override;
 
@@ -58,5 +65,6 @@ public:
 
 private:
 	AttributeData data;
+	DmBlockReference* m_ownerInsert = nullptr; ///< 所属块参照指针
 };
 #endif	//!DMATTRIBUTE_H

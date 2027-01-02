@@ -169,7 +169,7 @@ public:
     DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
 
     /// @brief 炸开：插件提供时用插件的，否则或插件失败时用默认实现（按 GI 流做成基本实体）
-    std::vector<DmEntity*> explode() const override;
+    void explode(std::vector<std::unique_ptr<DmEntity>>& out) const override;
 
     /// @brief 数据由宿主按字节保管（saveDataBytes/restoreDataBytes），这两个不用
     void saveData(OutputStream& out) const override;

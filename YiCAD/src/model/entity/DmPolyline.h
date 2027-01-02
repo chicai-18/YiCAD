@@ -26,7 +26,6 @@
 #define DMPOLYLINE_H
 
 #include "DmCurve.h"
-#include "DmEntityContainer.h"
 #include "PolylineData.h"
 #include <list>
 
@@ -191,7 +190,11 @@ public:
                  std::vector<std::unique_ptr<DmEntity>>& outSegments) const override;
     bool copyGeometryFrom(const DmEntity& other) override;
 
-    std::list<DmEntity*> getSubEntities() const override;
+    /// @brief 只读访问缓存的段实体列表（供空间查询与包围盒计算使用）
+    const std::list<DmEntity*>& segments() const noexcept { return entities; }
+
+    /// @brief 将多段线分解为独立的直线/圆弧段并追加到 out（所有权归调用方）
+    void explode(std::vector<std::unique_ptr<DmEntity>>& out) const override;
 
     /// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
     void worldDraw(IGiWorldDraw& wd) const override;

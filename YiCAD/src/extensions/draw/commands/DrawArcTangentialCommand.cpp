@@ -318,7 +318,7 @@ void DrawArcTangentialCommand::updateOptions(double radius, bool lockRadius, dou
 
 void DrawArcTangentialCommand::previewArc(const ArcData& data)
 {
-    DmArc* arc = new DmArc(preview().entities().getEntityContainer(), data);
+    DmArc* arc = new DmArc(nullptr, data);
     arc->setDocument(document());
     preview().clear();
     preview().entities().addEntity(arc);

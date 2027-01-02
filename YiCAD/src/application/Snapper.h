@@ -124,8 +124,6 @@ private:
     void getAdsorptionExtentOfPoint(const DmVector& pos, DmVector& min, DmVector& max);
     /// @brief 获得指定点的捕捉（实体）范围
     void getCatchExtentOfPoint(const DmVector& pos, DmVector& min, DmVector& max);
-    /// @brief 递归获得子实体
-    void getSubEntitiesOfContainerRecrusive(DmEntityContainer* container, std::vector<DmEntity*>& subEntities);
 
 protected:
     DmDocument*         pDocument = nullptr;                ///< 关联文档

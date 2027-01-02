@@ -35,7 +35,6 @@
 #include "Commands.h"
 #include "DimCommands.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
 #include "HostUiService.h"
@@ -154,7 +153,7 @@ void DimRadialTool::onMouseMove(QMouseEvent* e)
                 preparePreview();
 
                 DmDimRadial* d = new DmDimRadial(
-                            m_command.preview().entities().getEntityContainer(), *data, *edata);
+                            nullptr, *data, *edata);
                 d->setDocument(document());
                 d->update();
 

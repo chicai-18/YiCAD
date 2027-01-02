@@ -22,7 +22,7 @@
 
 #include <vector>
 
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmVector.h"
 #include "DmCurve.h"
 #include "DmArc.h"
@@ -64,7 +64,7 @@ constexpr double PARALLEL_TOLERANCE_FACTOR = 10.;
 
 /// @brief 构造函数，绑定实体容器
 /// @param container 实体容器引用（会将地址存入成员指针）
-Information::Information(DmEntityContainer& container)
+Information::Information(DmEntityGroup& container)
 	: container(&container)
 {
 }
@@ -519,7 +519,7 @@ DmVectorSolutions Information::getIntersectionEllipseEllipse(DmEllipse const* e1
 
 	if (e01->getMinorRadius() < DM_TOLERANCE || e01->getRatio() < DM_TOLERANCE)
 	{
-		DmLine line(e1->getParent(), LineData(DmVector(-a1, 0.), DmVector(a1, 0.)));
+		DmLine line(nullptr, LineData(DmVector(-a1, 0.), DmVector(a1, 0.)));
 		ret = getIntersectionEllipseLine(&line, e02);
 		ret.rotate(-shifta1);
 		ret.move(-shiftc1);
@@ -527,7 +527,7 @@ DmVectorSolutions Information::getIntersectionEllipseEllipse(DmEllipse const* e1
 	}
 	if (e02->getMinorRadius() < DM_TOLERANCE || e02->getRatio() < DM_TOLERANCE)
 	{
-		DmLine line(e1->getParent(), LineData(DmVector(-a2, 0.), DmVector(a2, 0.)));
+		DmLine line(nullptr, LineData(DmVector(-a2, 0.), DmVector(a2, 0.)));
 		line.rotateAngle({ 0., 0. }, e02->getAngle());
 		line.move(e02->getCenter());
 		ret = getIntersectionEllipseLine(&line, e01);
@@ -578,7 +578,7 @@ DmVectorSolutions Information::getIntersectionCircleEllipse(DmCircle* c1, DmElli
 		return ret;
 	}
 
-	DmEllipse const e2(c1->getParent(), {c1->getCenter(), {c1->getRadius(), 0.}, DmVector(0.0, 0.0, 1.0), 1.0, true, 0., FULL_CIRCLE_ANGLE});
+	DmEllipse const e2(nullptr, {c1->getCenter(), {c1->getRadius(), 0.}, DmVector(0.0, 0.0, 1.0), 1.0, true, 0., FULL_CIRCLE_ANGLE});
 	return getIntersectionEllipseEllipse(e1, &e2);
 }
 
@@ -595,7 +595,7 @@ DmVectorSolutions Information::getIntersectionArcEllipse(DmArc* a1, DmEllipse* e
 		return ret;
 	}
 	// TODO : 圆弧reverse去除了，需要改逻辑
-	DmEllipse const e2(a1->getParent(), {a1->getCenter(), {a1->getRadius(), 0.}, DmVector(0.0, 0.0, 1.0), 1.0, false, a1->getStartAngle(), a1->getEndAngle()});
+	DmEllipse const e2(nullptr, {a1->getCenter(), {a1->getRadius(), 0.}, DmVector(0.0, 0.0, 1.0), 1.0, false, a1->getStartAngle(), a1->getEndAngle()});
 	return getIntersectionEllipseEllipse(e1, &e2);
 }
 
@@ -664,16 +664,15 @@ DmVectorSolutions Information::getIntersectionEllipseLine(DmLine* line, DmEllips
 /// @brief 从4条直线构造四边形
 /// @param container 包含4条直线的实体容器
 /// @return 按角度排序的四边形顶点集合，非4条直线时返回空
-DmVectorSolutions Information::createQuadrilateral(const DmEntityContainer& container)
+DmVectorSolutions Information::createQuadrilateral(const DmEntityGroup& container)
 {
 	DmVectorSolutions ret;
 	if (container.size() != QUADRILATERAL_EDGE_COUNT)
 	{
 		return ret;
 	}
-	DmEntityContainer c(container);
 	std::vector<DmLine*> lines;
-	for (auto e : c)
+	for (auto e : container)
 	{
 		if (e->getEntityType() != DM::EntityLine)
 		{

@@ -32,7 +32,7 @@
 class DmFont;
 class DmCharTemplate;
 class DmTextStyleTable;
-class DmEntityContainer;
+class DmEntityGroup;
 class DmChar;
 class Writer;
 class Reader;
@@ -125,7 +125,7 @@ public:
     bool isValid() const;
 
     /// @brief 获得预览实体
-    void getPreview(DmEntityContainer* previewContainer) const;
+    void getPreview(DmEntityGroup* previewGroup) const;
 
     /// @brief 捕获文字样式纯内存备忘录（保留字体指针缓存）
     std::unique_ptr<IDmMemento> captureMemento() const override;

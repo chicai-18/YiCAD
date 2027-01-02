@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "BaseExclusiveCommand.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "CircleData.h"
 #include "DmArc.h"
 #include "DmBlock.h"
@@ -612,15 +612,12 @@ TEST_F(ModifyFixture, 粘贴别的图纸复制来的标注时标注改归本文�
     EXPECT_EQ(pasted->getDocument(), &doc);
     EXPECT_EQ(pasted->getLayer(false), doc.getLayerTable()->find(QStringLiteral("0"))) << "同名图层用本文档的";
     EXPECT_EQ(pasted->getStyle(), doc.getDimStyleTable()->find(QStringLiteral("ISO-25"))) << "同名标注样式用本文档的";
-    // getSubEntities() 把箭头块参照展开成图元，图元的父实体才是箭头块参照
     std::vector<DmBlockReference*> arrows;
-    for (DmEntity* sub : pasted->getSubEntities())
+    for (DmEntity* sub : pasted->entities())
     {
-        DmEntity* parent = sub->getParent();
-        if (parent && parent != pasted && parent->getEntityType() == DM::EntityBlockReference &&
-            std::find(arrows.begin(), arrows.end(), parent) == arrows.end())
+        if (sub && sub->getEntityType() == DM::EntityBlockReference)
         {
-            arrows.push_back(static_cast<DmBlockReference*>(parent));
+            arrows.push_back(static_cast<DmBlockReference*>(sub));
         }
     }
     ASSERT_EQ(arrows.size(), 2u);
@@ -1018,7 +1015,7 @@ TEST_F(ModifyFixture, 修剪与两点打断预览以灰色标出待删段且保�
     DmLine* b1 = addLine(DmVector(2.0, -5.0), DmVector(2.0, 5.0));
     DmLine* b2 = addLine(DmVector(8.0, -5.0), DmVector(8.0, 5.0));
 
-    auto checkPreviewPens = [colorLayer](DmEntityContainer* container) {
+    auto checkPreviewPens = [colorLayer](DmEntityGroup* container) {
         ASSERT_NE(container, nullptr);
         ASSERT_EQ(container->size(), 3);
         int removedCount = 0;
@@ -1462,5 +1459,93 @@ TEST_F(ModifyFixture, 克隆复杂实体重置对象ID与删除标记且镜像�
     EXPECT_EQ(doc.activeSpace()->count(), beforeCount + 2);
     EXPECT_TRUE(clonedRef->getId().isValid());
     EXPECT_NE(clonedRef->getId(), ref->getId());
+    EXPECT_EQ(doc.undoManager().verifyViolations(), 0u);
+}
+
+TEST_F(ModifyFixture, ExplodeCommand分解块参照与含弧多段线并支持UndoRedo)
+{
+    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("ExpBlk"), DmVector(0.0, 0.0), false));
+    auto* bLine1 = new DmLine(DmVector(0.0, 0.0), DmVector(5.0, 0.0));
+    bLine1->setDocument(&doc);
+    auto* bLine2 = new DmLine(DmVector(5.0, 0.0), DmVector(5.0, 5.0));
+    bLine2->setDocument(&doc);
+    blk->getEntityTable().add_direct(bLine1);
+    blk->getEntityTable().add_direct(bLine2);
+    ASSERT_TRUE(doc.getBlockTable()->add_direct(blk));
+
+    auto* ref = new DmBlockReference(
+        nullptr,
+        DmBlockReferenceData(QStringLiteral("ExpBlk"), DmVector(10.0, 0.0),
+                             DmVector(1.0, 1.0), 0.0, 1, 1, DmVector(0.0, 0.0),
+                             doc.getBlockTable(), DM::Update));
+    ref->setDocument(&doc);
+    ref->setLayer(QStringLiteral("0"));
+    ref->setBlock(blk);
+    ref->update();
+    ASSERT_TRUE(doc.activeSpace()->add_direct(ref));
+
+    std::vector<double> polyWidths(4, 0.0);
+    auto* poly = new DmPolyline(
+        nullptr,
+        PolylineData({ DmVector(0.0, 20.0), DmVector(10.0, 20.0), DmVector(20.0, 20.0) },
+                     { 0.0, 1.0 }, polyWidths, false));
+    poly->setDocument(&doc);
+    poly->setLayer(QStringLiteral("0"));
+    poly->update();
+    ASSERT_TRUE(doc.activeSpace()->add_direct(poly));
+
+    ASSERT_EQ(doc.activeSpace()->count(), 2u);
+    selection.clear();
+    selection.add(ref);
+    selection.add(poly);
+    ASSERT_TRUE(start("ext.modify.explode"));
+    EXPECT_FALSE(bus.hasActiveCommand());
+
+    // 块参照炸成 2 条直线，多段线炸成 1 条直线 + 1 条圆弧
+    int lineCount = 0;
+    int arcCount = 0;
+    for (DmEntity* e : *doc.activeSpace())
+    {
+        if (e->isErased())
+        {
+            continue;
+        }
+        if (e->getEntityType() == DM::EntityLine)
+        {
+            ++lineCount;
+        }
+        else if (e->getEntityType() == DM::EntityArc)
+        {
+            ++arcCount;
+        }
+    }
+    EXPECT_EQ(lineCount, 3);
+    EXPECT_EQ(arcCount, 1);
+    EXPECT_EQ(doc.undoManager().verifyViolations(), 0u);
+
+    doc.undo();
+    int aliveAfterUndo = 0;
+    for (DmEntity* e : *doc.activeSpace())
+    {
+        if (!e->isErased())
+        {
+            ++aliveAfterUndo;
+        }
+    }
+    EXPECT_EQ(aliveAfterUndo, 2);
+    EXPECT_FALSE(ref->isErased());
+    EXPECT_FALSE(poly->isErased());
+    EXPECT_EQ(doc.undoManager().verifyViolations(), 0u);
+
+    doc.redo();
+    int aliveAfterRedo = 0;
+    for (DmEntity* e : *doc.activeSpace())
+    {
+        if (!e->isErased())
+        {
+            ++aliveAfterRedo;
+        }
+    }
+    EXPECT_EQ(aliveAfterRedo, 4);
     EXPECT_EQ(doc.undoManager().verifyViolations(), 0u);
 }

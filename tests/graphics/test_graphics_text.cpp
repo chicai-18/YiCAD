@@ -17,9 +17,9 @@
 #include "DmFont.h"
 #include "DmFontList.h"
 #include "DmMText.h"
+#include "DmSolid.h"
 #include "DmText.h"
 #include "DmTextStyleTable.h"
-#include "DmTriangle.h"
 #include "GiTextDump.h"
 #include "IGiFont.h"
 #include "IGiGeometry.h"
@@ -35,15 +35,19 @@ DmFont* arial()
     return DMFONTLIST->requestFont(QStringLiteral("arial.ttf"), false);
 }
 
-/// @brief 实体里的三角形笔画，按顺序
-std::vector<std::array<DmVector, 3>> trianglesOf(const std::list<DmEntity*>& strokes)
+/// @brief 实体里的 3 顶点实心三角形笔画，按顺序
+std::vector<std::array<DmVector, 3>> trianglesOf(const std::vector<std::unique_ptr<DmEntity>>& strokes)
 {
     std::vector<std::array<DmVector, 3>> out;
-    for (const DmEntity* e : strokes)
+    for (const auto& e : strokes)
     {
-        if (e->getEntityType() == DM::EntityTriangle)
+        if (e && e->getEntityType() == DM::EntitySolid)
         {
-            out.push_back(static_cast<const DmTriangle*>(e)->getData().getPoints());
+            const auto* solid = static_cast<const DmSolid*>(e.get());
+            if (solid->getData().getCornerSize() == 3)
+            {
+                out.push_back({ solid->getCorner(0), solid->getCorner(1), solid->getCorner(2) });
+            }
         }
     }
     return out;
@@ -163,7 +167,9 @@ void expectGlyphsMatchStrokes(const DmEntity& text)
             }
         }
     }
-    const auto strokes = trianglesOf(text.getSubEntities());
+    std::vector<std::unique_ptr<DmEntity>> exploded;
+    text.explode(exploded);
+    const auto strokes = trianglesOf(exploded);
     ASSERT_FALSE(strokes.empty());
     expectSameTriangles(fromGlyphs, strokes);
 }
@@ -188,7 +194,9 @@ TEST(GiTextTest, 字形变换把模板笔画映射到字符的笔画上)
         c->rotate(DmVector(1.0, 1.0), DmVector(30.0 * kDeg));
         c->mirror(DmVector(0.0, 0.0), DmVector(1.0, 2.0));
         c->move(DmVector(5.0, -3.0));
-        expectSameTriangles(transformed(*templ, c->getGlyphTransform()), trianglesOf(c->getSubEntities()));
+        std::vector<std::unique_ptr<DmEntity>> exploded;
+        c->explode(exploded);
+        expectSameTriangles(transformed(*templ, c->getGlyphTransform()), trianglesOf(exploded));
 
         const IGiFont* glyphFont = nullptr;
         char32_t code = 0;
@@ -282,7 +290,7 @@ TEST(GiTextTest, 字符笔画惰性物化保持包围框装饰线克隆与拾取
     ch->rotate(DmVector(0.0, 0.0), DmVector(25.0 * kDeg));
     ch->move(DmVector(12.0, -4.0));
 
-    // 未调用 getSubEntities 前已有有效包围框
+    // 未调用 explode 前已有有效包围框
     const DmVector minBefore = ch->getMin();
     const DmVector maxBefore = ch->getMax();
     EXPECT_LE(minBefore.x, maxBefore.x);
@@ -299,22 +307,27 @@ TEST(GiTextTest, 字符笔画惰性物化保持包围框装饰线克隆与拾取
     const DmVector center = (minBefore + maxBefore) * 0.5;
     EXPECT_LT(ch->getDistanceToPoint(center), DM_MAXDOUBLE);
 
-    // 物化后的三角形笔画与模板经字形变换结果逐点一致，且包含装饰线
-    const auto subEntities = ch->getSubEntities();
-    const auto strokes = trianglesOf(subEntities);
+    // explode 产出的 3 顶点 DmSolid 笔画与模板经字形变换结果逐点一致，且包含装饰线
+    std::vector<std::unique_ptr<DmEntity>> chParts;
+    ch->explode(chParts);
+    std::vector<std::unique_ptr<DmEntity>> clonedParts;
+    cloned->explode(clonedParts);
+    const auto strokes = trianglesOf(chParts);
     ASSERT_FALSE(strokes.empty());
     expectSameTriangles(transformed(*templ, ch->getGlyphTransform()), strokes);
-    expectSameTriangles(transformed(*templ, cloned->getGlyphTransform()), trianglesOf(cloned->getSubEntities()));
-    EXPECT_EQ(cloned->getSubEntities().size(), subEntities.size());
+    expectSameTriangles(transformed(*templ, cloned->getGlyphTransform()), trianglesOf(clonedParts));
+    EXPECT_EQ(clonedParts.size(), chParts.size());
 
-    // 旋转字符未物化时的包围框须与物化后子实体精确包围框一致
+    // 旋转字符未物化时的包围框须与 explode 后子实体精确包围框一致
     std::unique_ptr<DmChar> rotated(templ->generateChar(1.0, 0.0));
     rotated->rotate(DmVector(0.0, 0.0), DmVector(45.0 * kDeg));
     const DmVector rotMin = rotated->getMin();
     const DmVector rotMax = rotated->getMax();
     DmVector exactMin(false);
     DmVector exactMax(false);
-    for (DmEntity* sub : rotated->getSubEntities())
+    std::vector<std::unique_ptr<DmEntity>> rotParts;
+    rotated->explode(rotParts);
+    for (const auto& sub : rotParts)
     {
         exactMin = exactMin.valid ? DmVector::minimum(exactMin, sub->getMin()) : sub->getMin();
         exactMax = exactMax.valid ? DmVector::maximum(exactMax, sub->getMax()) : sub->getMax();

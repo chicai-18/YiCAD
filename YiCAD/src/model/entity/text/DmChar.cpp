@@ -31,7 +31,10 @@
 #include "DmFont.h"
 #include "DmLine.h"
 #include "DmPolyline.h"
-#include "DmTriangle.h"
+#include "DmSolid.h"
+#include "DmMTextLine.h"
+#include "DmMTextParagraph.h"
+#include "DmText.h"
 #include "GeometryMethods.h"
 #include "GeInterop.h"
 #include "IGiGeometry.h"
@@ -75,8 +78,8 @@ DmPolyline* sampleTransformedArc(
 }
 }  // namespace
 
-DmChar::DmChar(DmCharTemplate* fontChar, DmEntity* parent)
-	:DmEntity(parent) 
+DmChar::DmChar(DmCharTemplate* fontChar, DmMTextLine* ownerLine)
+	: DmEntity()
 	, m_pCharTemplate(fontChar)
 	, m_name("")
 	, m_dHeight(1.0)
@@ -92,7 +95,8 @@ DmChar::DmChar(DmCharTemplate* fontChar, DmEntity* parent)
 	, m_overline(nullptr)
 	, m_underline(nullptr)
 	, m_strikethrough(nullptr)
-	, m_pos(0.0,0.0)
+	, m_pos(0.0, 0.0)
+	, m_ownerLine(ownerLine)
 {
 	if (m_pCharTemplate)
 	{
@@ -100,9 +104,29 @@ DmChar::DmChar(DmCharTemplate* fontChar, DmEntity* parent)
 	}
 }
 
+DmMTextParagraph* DmChar::ownerParagraph() const noexcept
+{
+	return m_ownerLine ? m_ownerLine->ownerParagraph() : nullptr;
+}
+
+DmDocument* DmChar::ownerDocument() const noexcept
+{
+	if (DmDocument* doc = getDocument())
+	{
+		return doc;
+	}
+	if (m_ownerText)
+	{
+		return m_ownerText->getDocument();
+	}
+	return m_ownerLine ? m_ownerLine->ownerDocument() : nullptr;
+}
+
 DmEntity* DmChar::clone() const
 {
 	DmChar* t = new DmChar(*this);
+	t->m_ownerLine = nullptr;
+	t->m_ownerText = nullptr;
 	t->entities.clear();
 	t->m_glyphStrokes.clear();
 	t->m_strokesMaterialized = false;
@@ -111,7 +135,6 @@ DmEntity* DmChar::clone() const
 	for (auto e : entities)
 	{
 		DmEntity* newEnt = e->clone();
-		newEnt->setParent(t);
 		if (e == m_overline)
 		{
 			t->m_overline = static_cast<DmLine*>(newEnt);
@@ -168,12 +191,26 @@ void DmChar::ensureGlyphStrokes() const
 	const double simScale = std::hypot(m_glyphTransform.a(), m_glyphTransform.b());
 
 	auto pushStroke = [&](DmEntity* ent, const DmEntity* source) {
-		ent->setParent(self);
 		ent->setPen(source->getPen(false));
 		ent->setLayer(source->getLayer(false));
 		ent->setVisible(visible);
 		m_glyphStrokes.emplace_back(ent);
 	};
+
+	const DmPen triPen(DmColor::byBlock(), DM::Width00, DmTypedId<DmLineType>{});
+	for (const GeTriangle3d& tri : m_pCharTemplate->triangles())
+	{
+		const std::vector<DmVector> dst = {
+			m_glyphTransform.apply(toDmVector(tri.a)),
+			m_glyphTransform.apply(toDmVector(tri.b)),
+			m_glyphTransform.apply(toDmVector(tri.c))
+		};
+		auto* solid = new DmSolid(nullptr, SolidData(dst));
+		solid->setPen(triPen);
+		solid->setLayer(nullptr);
+		solid->setVisible(visible);
+		m_glyphStrokes.emplace_back(solid);
+	}
 
 	for (const DmEntity* stroke : m_pCharTemplate->strokeEntities())
 	{
@@ -182,19 +219,7 @@ void DmChar::ensureGlyphStrokes() const
 			continue;
 		}
 		const DM::EntityType type = stroke->getEntityType();
-		if (type == DM::EntityTriangle)
-		{
-			const auto& src = static_cast<const DmTriangle*>(stroke)->getData().getPoints();
-			std::array<DmVector, 3> dst;
-			for (int i = 0; i < 3; ++i)
-			{
-				dst[i] = m_glyphTransform.apply(src[i]);
-			}
-			TriangleData td;
-			td.setPoints(dst);
-			pushStroke(new DmTriangle(self, td), stroke);
-		}
-		else if (type == DM::EntityPolyline)
+		if (type == DM::EntityPolyline)
 		{
 			const auto* poly = static_cast<const DmPolyline*>(stroke);
 			const auto& pdata = poly->getDataConstRef();
@@ -411,15 +436,11 @@ void DmChar::addOverline()
 		DmTypedId<DmLineType> lineTypeId = pen.lineTypeId();
 		if (lineTypeId.isNull())
 		{
-			for (const DmEntity* cur = this; cur != nullptr; cur = cur->getParent())
+			if (DmDocument* doc = ownerDocument())
 			{
-				if (DmDocument* doc = cur->getDocument())
+				if (DmLineTypeTable* table = doc->getLineTypeTable())
 				{
-					if (DmLineTypeTable* table = doc->getLineTypeTable())
-					{
-						lineTypeId = table->continuousId();
-						break;
-					}
+					lineTypeId = table->continuousId();
 				}
 			}
 		}
@@ -472,15 +493,11 @@ void DmChar::addUnderline()
 		DmTypedId<DmLineType> lineTypeId = pen.lineTypeId();
 		if (lineTypeId.isNull())
 		{
-			for (const DmEntity* cur = this; cur != nullptr; cur = cur->getParent())
+			if (DmDocument* doc = ownerDocument())
 			{
-				if (DmDocument* doc = cur->getDocument())
+				if (DmLineTypeTable* table = doc->getLineTypeTable())
 				{
-					if (DmLineTypeTable* table = doc->getLineTypeTable())
-					{
-						lineTypeId = table->continuousId();
-						break;
-					}
+					lineTypeId = table->continuousId();
 				}
 			}
 		}
@@ -533,15 +550,11 @@ void DmChar::addStrikethrough()
 		DmTypedId<DmLineType> lineTypeId = pen.lineTypeId();
 		if (lineTypeId.isNull())
 		{
-			for (const DmEntity* cur = this; cur != nullptr; cur = cur->getParent())
+			if (DmDocument* doc = ownerDocument())
 			{
-				if (DmDocument* doc = cur->getDocument())
+				if (DmLineTypeTable* table = doc->getLineTypeTable())
 				{
-					if (DmLineTypeTable* table = doc->getLineTypeTable())
-					{
-						lineTypeId = table->continuousId();
-						break;
-					}
+					lineTypeId = table->continuousId();
 				}
 			}
 		}
@@ -583,11 +596,6 @@ bool DmChar::isItalic() const
 void DmChar::setItalic(bool italic)
 {
 	m_isItalic = italic;
-}
-
-bool DmChar::isContainer() const
-{
-	return false;
 }
 
 void DmChar::calculateBorders()
@@ -698,35 +706,33 @@ bool DmChar::transformBy(const GeMatrix3d& xform)
 	return true;
 }
 
-std::list<DmEntity*> DmChar::getSubEntities() const
+void DmChar::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
 {
 	ensureGlyphStrokes();
-	std::list<DmEntity*> subEnts;
-	for (auto e : m_glyphStrokes)
-	{
+	auto appendEntity = [&out](const DmEntity* e) {
+		if (!e)
+		{
+			return;
+		}
 		if (e->getEntityType() == DM::EntityPolyline)
 		{
-			std::list<DmEntity*> polySubEnts = ((DmPolyline*)e)->getSubEntities();
-			subEnts.splice(subEnts.end(), polySubEnts);
+			static_cast<const DmPolyline*>(e)->explode(out);
 		}
 		else
 		{
-			subEnts.emplace_back(e);
+			std::unique_ptr<DmEntity> copy(e->clone());
+			copy->resetId();
+			out.push_back(std::move(copy));
 		}
-	}
-	for (auto e : entities)
+	};
+	for (const DmEntity* e : m_glyphStrokes)
 	{
-		if (e->getEntityType() == DM::EntityPolyline)
-		{
-			std::list<DmEntity*> polySubEnts = ((DmPolyline*)e)->getSubEntities();
-			subEnts.splice(subEnts.end(), polySubEnts);
-		}
-		else
-		{
-			subEnts.emplace_back(e);
-		}
+		appendEntity(e);
 	}
-	return subEnts;
+	for (const DmEntity* e : entities)
+	{
+		appendEntity(e);
+	}
 }
 
 DmCharTemplate* DmChar::getCharTemplate() const

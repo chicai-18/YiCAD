@@ -58,7 +58,7 @@ public:
     void previewLine(const Data& data)
     {
         preview().clear();
-        Entity* entity = new Entity(preview().entities().getEntityContainer(), data);
+        Entity* entity = new Entity(nullptr, data);
         entity->setDocument(document());
         preview().entities().addEntity(entity);
         preview().draw();

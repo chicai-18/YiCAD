@@ -32,7 +32,7 @@
 #include "DrawCommands.h"
 #include "Commands.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmLine.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
@@ -196,7 +196,7 @@ private:
 };
 
 /// @brief 以中心、半径、起始角画 number 条边
-std::vector<DmLine*> createRegularPolygon(DmEntityContainer* container, DmDocument* doc, const DmVector& center,
+std::vector<DmLine*> createRegularPolygon(DmEntityGroup* container, DmDocument* doc, const DmVector& center,
                                           const DmVector& corner, int number)
 {
     std::vector<DmLine*> ret;
@@ -207,7 +207,7 @@ std::vector<DmLine*> createRegularPolygon(DmEntityContainer* container, DmDocume
     {
         const DmVector& c0 = center + DmVector::polar(r, angle0 + i * da);
         const DmVector& c1 = center + DmVector::polar(r, angle0 + ((i + 1) % number) * da);
-        DmLine* line = new DmLine(container, c0, c1);
+        DmLine* line = new DmLine(nullptr, c0, c1);
         line->setDocument(doc);
         ret.emplace_back(line);
         if (container)
@@ -264,7 +264,7 @@ void DrawLinePolygonCenCorCommand::inputNumber(int n)
     }
 }
 
-std::vector<DmLine*> DrawLinePolygonCenCorCommand::createPolygon(DmEntityContainer* container,
+std::vector<DmLine*> DrawLinePolygonCenCorCommand::createPolygon(DmEntityGroup* container,
                                                                  const DmVector& center,
                                                                  const DmVector& corner) const
 {
@@ -297,7 +297,7 @@ void DrawLinePolygonCenTanCommand::inputNumber(int n)
     }
 }
 
-std::vector<DmLine*> DrawLinePolygonCenTanCommand::createPolygon(DmEntityContainer* container,
+std::vector<DmLine*> DrawLinePolygonCenTanCommand::createPolygon(DmEntityGroup* container,
                                                                  const DmVector& center,
                                                                  const DmVector& tangent) const
 {

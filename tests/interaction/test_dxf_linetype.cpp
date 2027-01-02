@@ -176,7 +176,7 @@ TEST_F(DxfLinetypeImport, 块里随块线型的实体取块参照的线型)
 {
     auto* insert = firstOf<DmBlockReference>(*document.modelSpace(), DM::EntityBlockReference);
     ASSERT_NE(insert, nullptr);
-    const std::list<DmEntity*> subs = insert->getSubEntities();
+    const auto& subs = insert->getEntityList();
     ASSERT_FALSE(subs.empty());
     DmLineType* lineType = subs.front()->getPen(true).getLineType();
     ASSERT_NE(lineType, nullptr);

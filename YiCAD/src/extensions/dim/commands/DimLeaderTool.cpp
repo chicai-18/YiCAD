@@ -36,7 +36,6 @@
 #include "DmDimensionStyle.h"
 #include "DmDimensionStyleTable.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 #include "DmLeader.h"
 #include "DmLine.h"
 #include "DmMText.h"
@@ -183,7 +182,7 @@ void DimLeaderTool::onMouseMove(QMouseEvent* e)
         DmLeaderData ldata(pTable->getActive(), pts);
 
         DmLeader* leader = new DmLeader(
-                    m_command.preview().entities().getEntityContainer(), ldata);
+                    nullptr, ldata);
         leader->setDocument(document());
         leader->update();
         m_command.preview().entities().addEntity(leader);

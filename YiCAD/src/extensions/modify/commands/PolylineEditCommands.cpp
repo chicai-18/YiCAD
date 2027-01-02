@@ -308,7 +308,6 @@ void PolylineAddTool::onMouseMove(QMouseEvent* e)
             DmPolyline::getEntitiesByInfo(startPt, mouse, bulge, startLineWeight, endLineWeight, ents);
             for (auto ent : ents)
             {
-                ent->setParent(m_command.preview().entities().getEntityContainer());
                 ent->setDocument(document());
                 m_command.preview().entities().addEntity(ent);
             }
@@ -316,7 +315,6 @@ void PolylineAddTool::onMouseMove(QMouseEvent* e)
             DmPolyline::getEntitiesByInfo(mouse, endPt, bulge, endLineWeight, endLineWeight, ents);
             for (auto ent : ents)
             {
-                ent->setParent(m_command.preview().entities().getEntityContainer());
                 ent->setDocument(document());
                 m_command.preview().entities().addEntity(ent);
             }
@@ -531,7 +529,6 @@ void PolylineAppendTool::onMouseMove(QMouseEvent* e)
             DmPolyline::getEntitiesByInfo(lastVertex, mouse, lastBulge, lastWeight1, lastWeight2, ents);
             for (auto ent : ents)
             {
-                ent->setParent(m_command.preview().entities().getEntityContainer());
                 ent->setDocument(document());
                 m_command.preview().entities().addEntity(ent);
             }
@@ -548,7 +545,6 @@ void PolylineAppendTool::onMouseMove(QMouseEvent* e)
             DmPolyline::getEntitiesByInfo(mouse, firstVertex, firstBulge, firstWeight1, firstWeight2, ents);
             for (auto ent : ents)
             {
-                ent->setParent(m_command.preview().entities().getEntityContainer());
                 ent->setDocument(document());
                 m_command.preview().entities().addEntity(ent);
             }

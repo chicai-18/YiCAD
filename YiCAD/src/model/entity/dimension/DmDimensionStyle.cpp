@@ -23,7 +23,7 @@
 /// @brief DmDimensionStyle 标注样式类的实现
 
 #include "DmDimensionStyle.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "Math2d.h"
 #include "DmText.h"
 #include "DmLine.h"
@@ -47,17 +47,14 @@ namespace
 {
 using DmDimensionStyleMemento = DmDataMemento<DmObjectBaseState, DmDimensionStyleData>;
 
-/// @brief 沿实体父链查找所属文档的 Continuous 线型强类型 ID
-DmTypedId<DmLineType> findContinuousLineTypeId(const DmEntity* entity)
+/// @brief 查找文档的 Continuous 线型强类型 ID
+DmTypedId<DmLineType> findContinuousLineTypeId(DmDocument* doc)
 {
-	for (const DmEntity* cur = entity; cur != nullptr; cur = cur->getParent())
+	if (doc)
 	{
-		if (DmDocument* doc = cur->getDocument())
+		if (DmLineTypeTable* table = doc->getLineTypeTable())
 		{
-			if (DmLineTypeTable* table = doc->getLineTypeTable())
-			{
-				return table->continuousId();
-			}
+			return table->continuousId();
 		}
 	}
 	return DmTypedId<DmLineType>{};
@@ -262,12 +259,12 @@ double DmDimensionStyle::getValidTextHeight() const
 	return m_styleData.textHeight();
 }
 
-DmEntityContainer* DmDimensionStyle::getText(const double& value, DmDimension* parent, DM::EntityType entityType) const
+void DmDimensionStyle::getText(const double& value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup) const
 {
-	return getText(m_styleData, value, parent, entityType);
+	getText(m_styleData, value, owner, entityType, outGroup);
 }
 
-DmEntityContainer* DmDimensionStyle::getText(const DmDimensionStyleData& styleData, const double& value, DmDimension* parent, DM::EntityType entityType)
+void DmDimensionStyle::getText(const DmDimensionStyleData& styleData, const double& value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup)
 {
 	switch (entityType)
 	{
@@ -276,44 +273,37 @@ DmEntityContainer* DmDimensionStyle::getText(const DmDimensionStyleData& styleDa
 	case DM::EntityDimRadial:
 	case DM::EntityDimDiametric:
 		//长度标注
-		return getTextForLinear(styleData, value, parent, entityType);
+		getTextForLinear(styleData, value, owner, entityType, outGroup);
 		break;
 	case DM::EntityDimAngular:
 		//角度标注文字
-		return getTextForAngular(styleData, value, parent, entityType);
+		getTextForAngular(styleData, value, owner, entityType, outGroup);
 		break;
 	case DM::EntityDimLeader:
 		break;
 	default:
 		break;
 	}
-	return nullptr;
 }
 
-DmEntityContainer* DmDimensionStyle::getText(const QString& label, DmDimension* parent) const
+void DmDimensionStyle::getText(const QString& label, DmDimension* owner, DmEntityGroup& outGroup) const
 {
-	return getText(m_styleData, label, parent);
+	getText(m_styleData, label, owner, outGroup);
 }
 
-DmEntityContainer* DmDimensionStyle::getText(const DmDimensionStyleData& styleData, const QString& label, DmDimension* parent)
+void DmDimensionStyle::getText(const DmDimensionStyleData& styleData, const QString& label, DmDimension* owner, DmEntityGroup& outGroup)
 {
-	DmEntityContainer* pContainer = new DmEntityContainer(parent);
-	pContainer->setLayer(parent->getLayer());
-	pContainer->setPen(parent->getPen());
-	parent->addEntity(pContainer);
-
+	outGroup.clear();
 	DmVector intersectionPt(0.0, 0.0);
-	double letterSpace = styleData.textHeight() * 0.1;
-	DmPen textLinePen(styleData.textColor(), DM::Width00, findContinuousLineTypeId(parent));
+	DmDocument* doc = owner ? owner->getDocument() : nullptr;
+	DmLayer* layer = owner ? owner->getLayer() : nullptr;
+	DmPen textLinePen(styleData.textColor(), DM::Width00, findContinuousLineTypeId(doc));
 	TextData textData(intersectionPt, styleData.textHeight(), ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, label, styleData.textStyleId(), 0.0);
-	DmText* text = new DmText(pContainer, textData);
-	text->setLayer(pContainer->getLayer());
+	DmText* text = new DmText(nullptr, textData);
+	text->setLayer(layer);
 	text->setPen(textLinePen);
-	//text->setColor(m_styleData.textData.textColor);
 	text->update();
-	pContainer->addEntity(text);
-
-	return pContainer;
+	outGroup.addEntity(text);
 }
 
 QString DmDimensionStyle::getFormatString(const double value, DM::EntityType entityType) const
@@ -346,7 +336,7 @@ QString DmDimensionStyle::getFormatString(const DmDimensionStyleData& styleData,
 	return list.join("");
 }
 
-void DmDimensionStyle::getPreview(DmEntityContainer* previewContainer) const
+void DmDimensionStyle::getPreview(DmEntityGroup* previewContainer) const
 {
 		              /*
 					  * 微软雅黑字体查看下面形状
@@ -374,21 +364,21 @@ void DmDimensionStyle::getPreview(DmEntityContainer* previewContainer) const
 	DmVector p5 = p6 + DmVector(15.0 * s, 0.0);
 
 	previewContainer->clear();
-	DmLine* line1 = new DmLine(previewContainer, p1, p2);
+	DmLine* line1 = new DmLine(nullptr, p1, p2);
 	previewContainer->addEntity(line1);
-	DmLine* line2 = new DmLine(previewContainer, p2, p3);
+	DmLine* line2 = new DmLine(nullptr, p2, p3);
 	previewContainer->addEntity(line2);
-	DmLine* line3 = new DmLine(previewContainer, p3, p4);
+	DmLine* line3 = new DmLine(nullptr, p3, p4);
 	previewContainer->addEntity(line3);
-	DmLine* line4 = new DmLine(previewContainer, p4, p5);
+	DmLine* line4 = new DmLine(nullptr, p4, p5);
 	previewContainer->addEntity(line4);
-	DmLine* line5 = new DmLine(previewContainer, p5, p6);
+	DmLine* line5 = new DmLine(nullptr, p5, p6);
 	previewContainer->addEntity(line5);
-	DmArc* arc = new DmArc(previewContainer, ArcData(p0, DmVector(0.0,0.0,1.0), r2, M_PI, 3.0 * M_PI_2));
+	DmArc* arc = new DmArc(nullptr, ArcData(p0, DmVector(0.0,0.0,1.0), r2, M_PI, 3.0 * M_PI_2));
     previewContainer->addEntity(arc);
-	DmLine* line6 = new DmLine(previewContainer, p7, p1);
+	DmLine* line6 = new DmLine(nullptr, p7, p1);
 	previewContainer->addEntity(line6);
-	DmCircle* circle = new DmCircle(previewContainer, CircleData(p0, r1));
+	DmCircle* circle = new DmCircle(nullptr, CircleData(p0, r1));
 	previewContainer->addEntity(circle);
 
 	DmLayer* layer = getDocument()->getLayerTable()->getActive();
@@ -396,7 +386,7 @@ void DmDimensionStyle::getPreview(DmEntityContainer* previewContainer) const
 	double offset = 2.0 * s;
 	DmDimensionData dd1(p1 + DmVector(0.0, 1.0) * offset, DmVector(0.0, 0.0), EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 0.0, "", 0.0, const_cast<DmDimensionStyle*>(this));
 	DmDimAlignedData ed1(p1, p2);
-	DmDimAligned* pDimAlign1 = new DmDimAligned(previewContainer, dd1, ed1);
+	DmDimAligned* pDimAlign1 = new DmDimAligned(nullptr, dd1, ed1);
     pDimAlign1->setDocument(m_pDocument);
 	pDimAlign1->setLayer(layer);
 	pDimAlign1->setPen(pen);
@@ -405,7 +395,7 @@ void DmDimensionStyle::getPreview(DmEntityContainer* previewContainer) const
 
 	DmDimensionData dd2(p4 + (p5-p4).normalize().rotate(M_PI_2) * offset, DmVector(0.0, 0.0), EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 0.0, "", 0.0, const_cast<DmDimensionStyle*>(this));
 	DmDimAlignedData ed2(p4, p5);
-	DmDimAligned* pDimAlign2 = new DmDimAligned(previewContainer, dd2, ed2);
+	DmDimAligned* pDimAlign2 = new DmDimAligned(nullptr, dd2, ed2);
     pDimAlign2->setDocument(m_pDocument);
 	pDimAlign2->setLayer(layer);
 	pDimAlign2->setPen(pen);
@@ -414,7 +404,7 @@ void DmDimensionStyle::getPreview(DmEntityContainer* previewContainer) const
 
 	DmDimensionData dd3(p6, DmVector(0.0, 0.0), EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 0.0, "", 0.0, const_cast<DmDimensionStyle*>(this));
 	DmDimAngularData ed3(p5, p4, p5, p6, p5 + DmVector(-8.0 * s, 1.0 * s));
-	DmDimAngular* pDimAngular = new DmDimAngular(previewContainer, dd3, ed3);
+	DmDimAngular* pDimAngular = new DmDimAngular(nullptr, dd3, ed3);
     pDimAngular->setDocument(m_pDocument);
 	pDimAngular->setLayer(layer);
 	pDimAngular->setPen(pen);
@@ -423,7 +413,7 @@ void DmDimensionStyle::getPreview(DmEntityContainer* previewContainer) const
 
 	DmDimensionData dd4(p0, DmVector(0.0, 0.0), EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 0.0, "", 0.0, const_cast<DmDimensionStyle*>(this));
 	DmDimRadialData ed4(p0 - DmVector(1.0, 1.0).normalize() * r2, 2.0 * s);
-	DmDimRadial* pDimRadial = new DmDimRadial(previewContainer, dd4, ed4);
+	DmDimRadial* pDimRadial = new DmDimRadial(nullptr, dd4, ed4);
     pDimRadial->setDocument(m_pDocument);
 	pDimRadial->setLayer(layer);
 	pDimRadial->setPen(pen);
@@ -432,7 +422,7 @@ void DmDimensionStyle::getPreview(DmEntityContainer* previewContainer) const
 
 	DmDimensionData dd5(p7 + (p1 - p7).normalize().rotate(M_PI_2) * offset, DmVector(0.0, 0.0), EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 0.0, "", 0.0, const_cast<DmDimensionStyle*>(this));
 	DmDimAlignedData ed5(p7, p1);
-	DmDimAligned* pDimAlign7 = new DmDimAligned(previewContainer, dd5, ed5);
+	DmDimAligned* pDimAlign7 = new DmDimAligned(nullptr, dd5, ed5);
     pDimAlign7->setDocument(m_pDocument);
 	pDimAlign7->setLayer(layer);
 	pDimAlign7->setPen(pen);
@@ -745,26 +735,18 @@ void DmDimensionStyle::restoreStream(InputStream& rdr)
     this->updateData(data);
 }
 
-DmEntityContainer* DmDimensionStyle::getTextForLinear(const DmDimensionStyleData& styleData, const double value, DmDimension* parent, DM::EntityType entityType)
+void DmDimensionStyle::getTextForLinear(const DmDimensionStyleData& styleData, const double value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup)
 {
-	DmEntityContainer* pContainer = new DmEntityContainer(parent);
-	pContainer->setLayer(parent->getLayer());
-	pContainer->setPen(parent->getPen());
-	parent->addEntity(pContainer);
-
-	std::vector<QString> strs = getFormatStrsForLinear(styleData,value, entityType);
-	createTextForStrs(styleData,pContainer, strs);
-	return pContainer;
+	outGroup.clear();
+	std::vector<QString> strs = getFormatStrsForLinear(styleData, value, entityType);
+	createTextForStrs(styleData, owner, outGroup, strs);
 }
 
-DmEntityContainer* DmDimensionStyle::getTextForAngular(const DmDimensionStyleData& styleData, const double value, DmDimension* parent, DM::EntityType entityType)
+void DmDimensionStyle::getTextForAngular(const DmDimensionStyleData& styleData, const double value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup)
 {
-	DmEntityContainer* pContainer = new DmEntityContainer(parent);
-	parent->addEntity(pContainer);
-
-	std::vector<QString> strs = getFormatStrsForAngular(styleData,value, entityType);
-	createTextForStrs(styleData,pContainer, strs);
-	return pContainer;
+	outGroup.clear();
+	std::vector<QString> strs = getFormatStrsForAngular(styleData, value, entityType);
+	createTextForStrs(styleData, owner, outGroup, strs);
 }
 
 std::vector<QString> DmDimensionStyle::getFormatStrsForAngular(const DmDimensionStyleData& styleData, const double rad, DM::EntityType entityType)
@@ -1086,12 +1068,14 @@ QString DmDimensionStyle::getDecimalSaparatorStr(const DmDimensionStyleData& sty
 	return separator;
 }
 
-void DmDimensionStyle::createTextForStrs(const DmDimensionStyleData& styleData, DmEntityContainer* contaner, const std::vector<QString>& strs)
+void DmDimensionStyle::createTextForStrs(const DmDimensionStyleData& styleData, DmDimension* owner, DmEntityGroup& outGroup, const std::vector<QString>& strs)
 {
 	DmVector intersectionPt(0.0, 0.0);
 	const DmVector originIntersectionPt = intersectionPt;
 	double letterSpace = styleData.textHeight() * 0.1;
-	DmPen textLinePen(styleData.textColor(), DM::Width00, findContinuousLineTypeId(contaner));
+	DmDocument* doc = owner ? owner->getDocument() : nullptr;
+	DmLayer* layer = owner ? owner->getLayer() : nullptr;
+	DmPen textLinePen(styleData.textColor(), DM::Width00, findContinuousLineTypeId(doc));
 	for (auto& str : strs)
 	{
 		bool normalDraw = true;	//“非分数”及“非堆叠分数”按一般文字处理
@@ -1107,29 +1091,27 @@ void DmDimensionStyle::createTextForStrs(const DmDimensionStyleData& styleData, 
 				//分子
 				double textHeight = styleData.fractionHeightScale() * styleData.textHeight();
 				TextData textData1(DmVector(intersectionPt.x, textHeight), textHeight, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, num1, styleData.textStyle(), 0.0);
-				DmText* text1 = new DmText(contaner, textData1);
-				//text1->setColor(styleData.textData.textColor);
-				text1->setLayer(contaner->getLayer());
+				DmText* text1 = new DmText(nullptr, textData1);
+				text1->setLayer(layer);
 				text1->setPen(textLinePen);
 				text1->update();
-				contaner->addEntity(text1);
+				outGroup.addEntity(text1);
 				intersectionPt.x += text1->getUsedTextWidth();
 				//斜线
 				DmVector p1(intersectionPt.x - 0.25 * textHeight, intersectionPt.y);
 				DmVector p2(intersectionPt.x + 0.25 * textHeight, textHeight * 2.0);
-				DmLine* line = new DmLine(contaner, p1, p2);
-				line->setLayer(contaner->getLayer());
+				DmLine* line = new DmLine(nullptr, p1, p2);
+				line->setLayer(layer);
 				line->setPen(textLinePen);
-				contaner->addEntity(line);
+				outGroup.addEntity(line);
 				intersectionPt.x += 0.25 * textHeight;
 				//分母
 				TextData textData2(DmVector(intersectionPt.x, intersectionPt.y), textHeight, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, num2, styleData.textStyle(), 0.0);
-				DmText* text2 = new DmText(contaner, textData2);
-				text2->setLayer(contaner->getLayer());
+				DmText* text2 = new DmText(nullptr, textData2);
+				text2->setLayer(layer);
 				text2->setPen(textLinePen);
-				//text2->setColor(styleData.textData.textColor);
 				text2->update();
-				contaner->addEntity(text2);
+				outGroup.addEntity(text2);
 				intersectionPt.x += text2->getUsedTextWidth() + letterSpace;
 				normalDraw = false;
 			}
@@ -1139,27 +1121,25 @@ void DmDimensionStyle::createTextForStrs(const DmDimensionStyleData& styleData, 
 				//分母
 				double textHeight = styleData.fractionHeightScale() * styleData.textHeight();
 				TextData textData2(DmVector(intersectionPt.x, intersectionPt.y), textHeight, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, num2, styleData.textStyle(), 0.0);
-				DmText* text2 = new DmText(contaner, textData2);
-				text2->setLayer(contaner->getLayer());
+				DmText* text2 = new DmText(nullptr, textData2);
+				text2->setLayer(layer);
 				text2->setPen(textLinePen);
-				//text2->setColor(styleData.textData.textColor);
 				text2->update();
-				contaner->addEntity(text2);
+				outGroup.addEntity(text2);
 				//斜线
 				DmVector p1(intersectionPt.x, intersectionPt.y + textHeight * 1.1);
 				DmVector p2(intersectionPt.x + text2->getUsedTextWidth(), intersectionPt.y + textHeight * 1.1);
-				DmLine* line = new DmLine(contaner, p1, p2);
-				line->setLayer(contaner->getLayer());
+				DmLine* line = new DmLine(nullptr, p1, p2);
+				line->setLayer(layer);
 				line->setPen(textLinePen);
-				contaner->addEntity(line);
+				outGroup.addEntity(line);
 				//分子
 				TextData textData1(DmVector(intersectionPt.x + text2->getUsedTextWidth()/2.0, textHeight * 1.2), textHeight, ETextVertMode::kTextBase, ETextHorzMode::kTextCenter, num1, styleData.textStyle(), 0.0);
-				DmText* text1 = new DmText(contaner, textData1);
-				text1->setLayer(contaner->getLayer());
+				DmText* text1 = new DmText(nullptr, textData1);
+				text1->setLayer(layer);
 				text1->setPen(textLinePen);
-				//text1->setColor(styleData.textData.textColor);
 				text1->update();
-				contaner->addEntity(text1);
+				outGroup.addEntity(text1);
 				intersectionPt.x += text2->getUsedTextWidth() + letterSpace;
 				normalDraw = false;
 			}
@@ -1172,12 +1152,11 @@ void DmDimensionStyle::createTextForStrs(const DmDimensionStyleData& styleData, 
 		if(normalDraw)
 		{
 			TextData textData(intersectionPt, styleData.textHeight(), ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, str, styleData.textStyle(), 0.0);
-			DmText* text = new DmText(contaner, textData);
-			text->setLayer(contaner->getLayer());
+			DmText* text = new DmText(nullptr, textData);
+			text->setLayer(layer);
 			text->setPen(textLinePen);
-			//text->setColor(styleData.textData.textColor);
 			text->update();
-			contaner->addEntity(text);
+			outGroup.addEntity(text);
 			intersectionPt.x += text->getUsedTextWidth() + letterSpace;
 		}
 	}
@@ -1186,12 +1165,13 @@ void DmDimensionStyle::createTextForStrs(const DmDimensionStyleData& styleData, 
 	if (styleData.isDrawTextBoundary())
 	{
 		double offset = 0.1 * styleData.textHeight();
-		contaner->move(DmVector(0.0, offset));
+		outGroup.move(DmVector(0.0, offset));
 		DmVector lb(originIntersectionPt + DmVector(-offset,-offset));
-		DmVector rb(originIntersectionPt + DmVector(contaner->getMax().x + offset , -offset));
-		DmVector rt(originIntersectionPt + contaner->getMax()+ DmVector(offset,offset));
-		DmVector lt(originIntersectionPt + DmVector(-offset, contaner->getMax().y +  offset));
-		DmPolyline* poly = new DmPolyline(contaner, PolylineData());
+		DmVector rb(originIntersectionPt + DmVector(outGroup.getMax().x + offset , -offset));
+		DmVector rt(originIntersectionPt + outGroup.getMax()+ DmVector(offset,offset));
+		DmVector lt(originIntersectionPt + DmVector(-offset, outGroup.getMax().y +  offset));
+		DmPolyline* poly = new DmPolyline(nullptr, PolylineData());
+		poly->setLayer(layer);
 		poly->setPen(textLinePen);
 		auto pts = { lb,rb,rt,lt };
 		for (auto& pt : pts)
@@ -1200,13 +1180,13 @@ void DmDimensionStyle::createTextForStrs(const DmDimensionStyleData& styleData, 
 		}
 		poly->setClosed(true);
 		poly->update();
-		contaner->addEntity(poly);
+		outGroup.addEntity(poly);
 	}
-	contaner->calculateBorders();
+	outGroup.calculateBorders();
 
 	//将文字整体移动，保证最低位置为0
-	double offsetY = -contaner->getMin().y;
-	contaner->move(DmVector(0.0, offsetY));
+	double offsetY = -outGroup.getMin().y;
+	outGroup.move(DmVector(0.0, offsetY));
 }
 
 bool DmDimensionStyle::canArrowMirror(DM::ArrowType arrowType)

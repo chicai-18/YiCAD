@@ -69,7 +69,7 @@ constexpr bool hasFlag(DmProxyFlags flags, DmProxyFlags flag)
 ///
 ///          可选实现（没实现的由宿主从 worldDraw 的输出推导，第 4.8.4 节，做法同 ODA 的 explodeGeometry）：
 ///          包围框（calculateBorders）、到点的距离与拾取、捕捉（端点、中点、圆心、最近点、交点 intersectWith）、
-///          交叉选（getSubEntities）、炸开（explode）。夹点默认没有（getRefPoints 为空），只能整体移动。
+///          炸开（explode）。夹点默认没有（getRefPoints 为空），只能整体移动。
 ///
 ///          存盘：宿主写公共属性（图层、画笔、线型比例），派生类的数据由宿主当作一段带长度的字节保管，
 ///          另存一份代理图形（worldDraw 的 GI 流）。读盘时类没注册、或 restoreData 读不了，就建代理实体，字节原样保留
@@ -85,8 +85,6 @@ public:
 
     /// @return DM::EntityCustom
     DM::EntityType getEntityType() const final;
-
-    bool isContainer() const override { return false; }
 
     /// @brief 类名：存盘、按类名登记的属性编辑与双击编辑命令都按它找；默认取 MetaType 的类型名
     virtual QString className() const;
@@ -146,15 +144,15 @@ public:
                                      DmEntity** entity = nullptr) const override;
     DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
     DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
-    /// @brief 交叉选、按子实体搜索用：全部基本实体（含文字的笔画），属本实体所有，下次修改后失效
-    std::list<DmEntity*> getSubEntities() const override;
-
     /// @brief 与另一个实体的交点（对应 ObjectARX 的 subIntersectWith）；默认按基本实体（不含文字的笔画）逐个求交
     /// @details Information::getIntersection 遇到自定义实体时交给它
     virtual DmVectorSolutions intersectWith(const DmEntity* other, bool onEntities) const;
 
-    /// @brief 炸开：返回新建的实体，调用方持有；默认按 worldDraw 的图元做成基本实体（DmGiExplode，Purpose::Explode）
-    virtual std::vector<DmEntity*> explode() const;
+    /// @brief 炸开：将生成的新实体追加到 out，所有权归调用方；默认按 worldDraw 的图元做成基本实体（DmGiExplode，Purpose::Explode）
+    void explode(std::vector<std::unique_ptr<DmEntity>>& out) const override;
+
+    /// @brief 默认实现用的基本实体，按修订号缓存
+    const std::vector<DmGiExplode::Item>& queryEntities() const;
 
     using DmEntity::transformBy;
 
@@ -180,9 +178,6 @@ public:
     static DmCustomEntity* readRecord(InputStream& in, DmDocument* document, const std::vector<PAIR>& revs);
 
 protected:
-    /// @brief 默认实现用的基本实体，按修订号缓存
-    const std::vector<DmGiExplode::Item>& queryEntities() const;
-
     /// @brief 数据字节与版本：代理实体原样保管它们，见 DmProxyEntity
     virtual void saveDataBytes(OutputStream& out) const;
     /// @brief 读回数据字节；默认交给 restoreData

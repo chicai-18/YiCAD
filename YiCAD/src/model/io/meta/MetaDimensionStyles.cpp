@@ -23,7 +23,6 @@
 #include "DmDimensionStyle.h"
 #include "DmDimensionStyleTable.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 
 #include "Reader.h"
 #include "Writer.h"

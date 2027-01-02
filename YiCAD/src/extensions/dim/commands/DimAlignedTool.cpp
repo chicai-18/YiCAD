@@ -36,7 +36,6 @@
 #include "Commands.h"
 #include "DimCommands.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
 #include "HostUiService.h"
@@ -149,7 +148,7 @@ void DimAlignedTool::onMouseMove(QMouseEvent* e)
             m_command.preview().clear();
 
             auto l = new DmLine{
-                m_command.preview().entities().getEntityContainer(),
+                nullptr,
                 edata->extensionPoint1, mouse};
             l->setDocument(document());
             m_command.preview().entities().addEntity(l);
@@ -168,7 +167,7 @@ void DimAlignedTool::onMouseMove(QMouseEvent* e)
             preparePreview();
 
             DmDimAligned* dim =
-                new DmDimAligned(m_command.preview().entities().getEntityContainer(), *data, *edata);
+                new DmDimAligned(nullptr, *data, *edata);
             dim->setDocument(document());
             m_command.preview().entities().addEntity(dim);
             dim->update();

@@ -30,7 +30,7 @@
 #include "DmLine.h"
 #include "DmSolid.h"
 #include "DmBlockReference.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmDocument.h"
 #include "DmDocumentTransfer.h"
 #include "Math2d.h"
@@ -105,34 +105,31 @@ void DmLeader::swapMemento(IDmMemento& memento)
 	}
 }
 
-DmLeader::DmLeader(DmEntity* parent)
-	: DmEntity(parent)
+DmLeader::DmLeader(DmEntity* /*parent*/)
+	: DmEntity()
 	, empty(true)
-	, container(new DmEntityContainer(this))
 {
 }
 
-DmLeader::DmLeader(DmEntity* parent, const DmLeaderData& d)
-	: DmEntity(parent)
+DmLeader::DmLeader(DmEntity* /*parent*/, const DmLeaderData& d)
+	: DmEntity()
 	, data(d)
-	, container(new DmEntityContainer(this))
+	, empty(true)
 {
-	empty = true;
 }
 
-DmLeader::~DmLeader()
+DmLeader::DmLeader(const DmLeader& other)
+	: DmEntity(other)
+	, data(other.data)
+	, empty(other.empty)
 {
-	if (container)
-	{
-		delete container;
-		container = nullptr;
-	}
 }
+
+DmLeader::~DmLeader() = default;
 
 DmEntity* DmLeader::clone() const
 {
 	DmLeader* d = new DmLeader(*this);
-	d->container = new DmEntityContainer(d);
 	d->update();
 	return d;
 }
@@ -250,15 +247,15 @@ DmVectorSolutions DmLeader::getRefPoints() const
 
 void DmLeader::addEntity(DmEntity* e)
 {
-	if (container && e)
+	if (e)
 	{
-		container->addEntity(e);
+		m_entities.addEntity(e);
 	}
 }
 
 void DmLeader::clear()
 {
-	container->clear();
+	m_entities.clear();
 }
 
 //bool DmLeader::hasArrowHead()
@@ -288,7 +285,7 @@ DmEntity* DmLeader::addVertex(const DmVector& v)
 		entity->setLayer(nullptr);
 		addEntity(entity);
 
-		if (container->size() == 1 /*&& hasArrowHead()*/)
+		if (m_entities.size() == 1 /*&& hasArrowHead()*/)
 		{
 			update();
 		}
@@ -299,29 +296,18 @@ DmEntity* DmLeader::addVertex(const DmVector& v)
 	return entity;
 }
 
-bool DmLeader::isContainer() const
-{
-	return false;
-}
-
 void DmLeader::calculateBorders()
 {
-	if (!container)
-	{
-		m_bounds.reset();
-		return;
-	}
-	container->calculateBorders();
-	m_bounds = container->boundingBox();
+	m_entities.calculateBorders();
+	m_bounds = m_entities.boundingBox();
 }
 
 double DmLeader::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::ResolveLevel level) const
 {
 	double minDist = DM_MAXDOUBLE;
-	double curDist = 0.0;
-	for (auto e : *container)
+	for (auto e : m_entities)
 	{
-		curDist = e->getDistanceToPoint(coord);
+		const double curDist = e->getDistanceToPoint(coord);
 		if (curDist < minDist)
 		{
 			minDist = curDist;
@@ -332,23 +318,7 @@ double DmLeader::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM
 
 DmVector DmLeader::getNearestEndpoint(const DmVector& coord, double* dist) const
 {
-	double minDist = DM_MAXDOUBLE;
-	double curDist = DM_MAXDOUBLE;
-	DmVector res(false);
-	for (auto e : *container)
-	{
-		DmVector temp = e->getNearestEndpoint(coord, &curDist);
-		if (temp.valid && curDist < minDist)
-		{
-			minDist = curDist;
-			res = temp;
-		}
-	}
-	if (dist)
-	{
-		*dist = minDist;
-	}
-	return res;
+	return m_entities.getNearestEndpoint(coord, dist);
 }
 
 DmVector DmLeader::getNearestPointOnEntity(const DmVector& coord, bool onEntity, double* dist, DmEntity** entity) const
@@ -356,7 +326,7 @@ DmVector DmLeader::getNearestPointOnEntity(const DmVector& coord, bool onEntity,
 	double minDist = DM_MAXDOUBLE;
 	double curDist = DM_MAXDOUBLE;
 	DmVector res(false);
-	for (auto e : *container)
+	for (auto e : m_entities)
 	{
 		DmVector temp = e->getNearestPointOnEntity(coord, true, &curDist);
 		if (temp.valid && curDist < minDist)
@@ -374,50 +344,18 @@ DmVector DmLeader::getNearestPointOnEntity(const DmVector& coord, bool onEntity,
 
 DmVector DmLeader::getNearestCenter(const DmVector& coord, double* dist) const
 {
-	double minDist = DM_MAXDOUBLE;
-	double curDist = DM_MAXDOUBLE;
-	DmVector res(false);
-	for (auto e : *container)
-	{
-		DmVector temp = e->getNearestCenter(coord, &curDist);
-		if (temp.valid && curDist < minDist)
-		{
-			minDist = curDist;
-			res = temp;
-		}
-	}
-	if (dist)
-	{
-		*dist = minDist;
-	}
-	return res;
+	return m_entities.getNearestCenter(coord, dist);
 }
 
 DmVector DmLeader::getNearestMiddle(const DmVector& coord, double* dist, int middlePoints) const
 {
-	double minDist = DM_MAXDOUBLE;
-	double curDist = DM_MAXDOUBLE;
-	DmVector res(false);
-	for (auto e : *container)
-	{
-		DmVector temp = e->getNearestMiddle(coord, &curDist);
-		if (temp.valid && curDist < minDist)
-		{
-			minDist = curDist;
-			res = temp;
-		}
-	}
-	if (dist)
-	{
-		*dist = minDist;
-	}
-	return res;
+	return m_entities.getNearestMiddle(coord, dist, middlePoints);
 }
 
 void DmLeader::setVisible(bool v)
 {
 	DmEntity::setVisible(v);
-	container->setVisible(v);
+	m_entities.setVisible(v);
 }
 
 void DmLeader::setNormal(const GeVector3d& n) noexcept
@@ -465,35 +403,18 @@ void DmLeader::moveRef(const DmVector& ref, const DmVector& offset)
 	}
 }
 
-std::list<DmEntity*> DmLeader::getSubEntities() const
+void DmLeader::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
 {
-	std::list<DmEntity*> subEnts = std::list<DmEntity*>();
-
-	for (auto ent : *container)
+	for (DmEntity* ent : m_entities)
 	{
-		if (ent->getEntityType() == DM::EntityContainer)
+		if (!ent)
 		{
-			auto textEnts = ((DmEntityContainer*)ent)->getEntityList();
-			for (auto text : textEnts)
-			{
-				auto textSub = text->getSubEntities();
-				subEnts.splice(subEnts.end(), textSub);
-			}
+			continue;
 		}
-		else
-		{
-			auto entSub = ent->getSubEntities();
-			if (entSub.size() > 0)
-			{
-				subEnts.splice(subEnts.end(), entSub);
-			}
-			else
-			{
-				subEnts.emplace_back(std::move(ent));
-			}
-		}
+		std::unique_ptr<DmEntity> copy(ent->clone());
+		copy->resetId();
+		out.push_back(std::move(copy));
 	}
-	return subEnts;
 }
 
 std::string DmLeader::arrowToString(DM::ArrowType arrowType)
@@ -680,12 +601,7 @@ DmLeaderData::DmLeaderData(DmDimensionStyle* style, const std::vector<DmVector>&
 
 void DmLeader::worldDraw(IGiWorldDraw& wd) const
 {
-    // 各部分以引线为父实体，按各自的属性画，ByBlock 取引线
-    if (!container)
-    {
-        return;
-    }
-    for (const DmEntity* e : *container)
+    for (const DmEntity* e : m_entities)
     {
         if (e)
         {

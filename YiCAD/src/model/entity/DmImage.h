@@ -53,7 +53,6 @@ public:
 
     /// @return DM::EntityImage
     DM::EntityType getEntityType() const override;
-    bool isContainer() const override { return false; }
 
     void update() override;
 
@@ -147,8 +146,6 @@ public:
     void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;
     void restoreStreamWithRev(InputStream& rdr, int rev) override;
     void restoreStream(InputStream& rdr) override;
-
-    std::list<DmEntity*> getSubEntities() const override;
 
     /// @brief 获取已解码的图像只读指针（可能为空）
     const QImage* image() const { return m_img.get(); }

@@ -114,7 +114,7 @@ private:
     std::shared_ptr<DmTextStyle> m_pTempTextStyle;                    ///< 临时的文字样式，m_data是它的数据，用它创建预览
     std::shared_ptr<DmTextStyleData> m_data;                          ///< UI选项改变时，更新到此
     DmDocument* m_pDocument = nullptr;                                ///< 关联的文档
-    DmEntityContainer* m_pPreview = nullptr;                          ///< 预览容器
+    DmEntityGroup* m_pPreview = nullptr;                              ///< 预览实体组
     bool m_isChanged = false;                                         ///< 当前选择的文字样式是否已修改
     bool m_bIsUpdatingToUI = true;                                    ///< 当前是否更新到UI，为true时一些槽函数直接返回
 };

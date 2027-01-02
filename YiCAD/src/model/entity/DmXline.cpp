@@ -237,11 +237,6 @@ Quadratic DmXline::getQuadratic() const
 	return Quadratic(ce);
 }
 
-std::list<DmEntity*> DmXline::getSubEntities() const
-{
-	return std::list<DmEntity*>();
-}
-
 void DmXline::saveStream(OutputStream& wrt) const
 {
 	DmCurve::saveStream(wrt);

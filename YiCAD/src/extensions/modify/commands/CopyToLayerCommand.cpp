@@ -188,7 +188,6 @@ void CopyToLayerCommand::previewAt(const DmVector& basePoint, const DmVector& mo
             DmEntity* clone = e->clone();
             clone->setLayer(m_targetLayer->getName());
             clone->setPen(m_targetLayer->getPen());
-            clone->setParent(nullptr);
             preview.addEntity(clone);
         }
         preview.setVisible(true);

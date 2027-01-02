@@ -70,8 +70,8 @@ struct DmImageMemento final : IDmMemento
 };
 }  // namespace
 
-DmImage::DmImage(DmEntity* parent, const ImageData& d)
-    : DmEntity(parent)
+DmImage::DmImage(DmEntity* /*parent*/, const ImageData& d)
+    : DmEntity()
     , data(d)
 {
     update();
@@ -326,11 +326,6 @@ void DmImage::calculateBorders()
             m_bounds.addPoint(GePoint3d(pt.x, pt.y, pt.z));
         }
     }
-}
-
-std::list<DmEntity*> DmImage::getSubEntities() const
-{
-    return std::list<DmEntity*>();
 }
 
 DmVectorSolutions DmImage::getCorners() const

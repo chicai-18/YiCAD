@@ -25,38 +25,7 @@
 #include <utility>
 
 #include "DmCurve.h"
-#include "DmEntityContainer.h"
 #include "Information.h"
-
-namespace
-{
-/// @brief 计算容器内各子实体与给定实体的交点并追加到 sol
-/// @param container 实体容器
-/// @param ent 待求交实体
-/// @param sol 输出交点集合
-void getIntersectionOfContainer(const DmEntityContainer* container,
-                                const DmEntity* ent,
-                                DmVectorSolutions& sol)
-{
-    if (!container || !ent)
-    {
-        return;
-    }
-
-    for (DmEntity* subEnt : *container)
-    {
-        if (!subEnt || subEnt == ent)
-        {
-            continue;
-        }
-        DmVectorSolutions subSol = Information::getIntersection(subEnt, ent, true);
-        if (subSol.size() > 0)
-        {
-            sol.push_back(subSol);
-        }
-    }
-}
-}  // namespace
 
 bool CurveTrim::trim(std::span<DmEntity* const> boundaries,
                      const DmEntity* target,
@@ -80,30 +49,10 @@ bool CurveTrim::trim(std::span<DmEntity* const> boundaries,
             continue;
         }
 
-        if (ent->isContainer() && target->isContainer())
+        DmVectorSolutions subSol = Information::getIntersection(ent, target, true);
+        if (subSol.size() > 0)
         {
-            const auto* boundaryContainer = static_cast<const DmEntityContainer*>(ent);
-            const auto* targetContainer = static_cast<const DmEntityContainer*>(target);
-            for (DmEntity* subEnt : *boundaryContainer)
-            {
-                getIntersectionOfContainer(targetContainer, subEnt, sol);
-            }
-        }
-        else if (ent->isContainer())
-        {
-            getIntersectionOfContainer(static_cast<const DmEntityContainer*>(ent), target, sol);
-        }
-        else if (target->isContainer())
-        {
-            getIntersectionOfContainer(static_cast<const DmEntityContainer*>(target), ent, sol);
-        }
-        else
-        {
-            DmVectorSolutions subSol = Information::getIntersection(ent, target, true);
-            if (subSol.size() > 0)
-            {
-                sol.push_back(subSol);
-            }
+            sol.push_back(subSol);
         }
     }
 

@@ -169,10 +169,6 @@ std::string DmEntityHelper::getEntityNameByType(DM::EntityType entityType)
         {
             return "AttributeDefinition";
         }
-        case DM::EntityContainer:
-        {
-            return "Container";
-        }
         case DM::EntityBlock:
         {
             return "Block";
@@ -261,10 +257,6 @@ std::string DmEntityHelper::getEntityNameByType(DM::EntityType entityType)
         {
             return "Spline";
         }
-        case DM::EntityOverlayBox:
-        {
-            return "OverlayBox";
-        }
         case DM::EntityPreview:
         {
             return "Preview";
@@ -272,10 +264,6 @@ std::string DmEntityHelper::getEntityNameByType(DM::EntityType entityType)
         case DM::EntityPattern:
         {
             return "Pattern";
-        }
-        case DM::EntityOverlayLine:
-        {
-            return "OverlayLine";
         }
         case DM::EntityRay:
         {

@@ -29,7 +29,6 @@
 #include "DmPolyline.h"
 #include "DmFont.h"
 #include "DmSpline.h"
-#include "DmTriangle.h"
 #include "Math2d.h"
 #include "GeometryMethods.h"
 #include "IGiGeometry.h"
@@ -103,8 +102,8 @@ constexpr double DEFAULT_WIDTH_HEIGHT_FACTOR = 1.0;
 // 无倾斜角度
 constexpr double NO_SLASH_ANGLE = 0.0;
 
-DmCharTemplate::DmCharTemplate(DmEntity* parent, const QString& name, DmCharTemplateList* owner)
-    : DmEntity(parent)
+DmCharTemplate::DmCharTemplate(DmEntity* /*parent*/, const QString& name, DmCharTemplateList* owner)
+    : DmEntity()
     , m_name(name)
     , m_dWidthHeightFactor(DEFAULT_WIDTH_HEIGHT_FACTOR)
     , m_charTemplateList(owner)
@@ -162,6 +161,24 @@ void DmCharTemplate::worldDraw(IGiWorldDraw& wd) const
     {
         wd.geometry().draw(*stroke);
     }
+    if (!m_triangles.empty())
+    {
+        std::vector<DmVector> vertices;
+        std::vector<std::uint32_t> indices;
+        vertices.reserve(m_triangles.size() * 3);
+        indices.reserve(m_triangles.size() * 3);
+        for (const GeTriangle3d& tri : m_triangles)
+        {
+            const auto base = static_cast<std::uint32_t>(vertices.size());
+            vertices.push_back(toDmVector(tri.a));
+            vertices.push_back(toDmVector(tri.b));
+            vertices.push_back(toDmVector(tri.c));
+            indices.push_back(base);
+            indices.push_back(base + 1);
+            indices.push_back(base + 2);
+        }
+        wd.geometry().triangles(vertices, indices);
+    }
 }
 
 double DmCharTemplate::getWHFactor() const
@@ -218,14 +235,25 @@ void DmCharTemplate::addEntity(DmEntity* e)
     entities.emplace_back(e);
 }
 
-bool DmCharTemplate::isEmpty() const
+void DmCharTemplate::addTriangles(std::vector<GeTriangle3d> triangles)
 {
-    return entities.size() == 0;
+    if (triangles.empty())
+    {
+        return;
+    }
+    if (m_triangles.empty())
+    {
+        m_triangles = std::move(triangles);
+    }
+    else
+    {
+        m_triangles.insert(m_triangles.end(), triangles.begin(), triangles.end());
+    }
 }
 
-bool DmCharTemplate::isContainer() const
+bool DmCharTemplate::isEmpty() const
 {
-    return false;
+    return entities.empty() && m_triangles.empty();
 }
 
 void DmCharTemplate::calculateBorders()
@@ -236,26 +264,25 @@ void DmCharTemplate::calculateBorders()
     m_boundsArcs.clear();
 
     std::vector<DmVector> hullPts;
+    for (const GeTriangle3d& tri : m_triangles)
+    {
+        m_bounds.merge(tri.boundingBox());
+        hullPts.push_back(toDmVector(tri.a));
+        hullPts.push_back(toDmVector(tri.b));
+        hullPts.push_back(toDmVector(tri.c));
+    }
     for (auto c : entities)
     {
         c->calculateBorders();
         m_bounds.merge(c->boundingBox());
 
         const DM::EntityType type = c->getEntityType();
-        if (type == DM::EntityTriangle)
-        {
-            const auto& pts = static_cast<const DmTriangle*>(c)->getData().getPoints();
-            for (const DmVector& p : pts)
-            {
-                hullPts.push_back(p);
-            }
-        }
-        else if (type == DM::EntityPolyline)
+        if (type == DM::EntityPolyline)
         {
             const auto* poly = static_cast<const DmPolyline*>(c);
             const auto verts = poly->getDataConstRef().getVertexs();
             hullPts.insert(hullPts.end(), verts.begin(), verts.end());
-            for (DmEntity* sub : poly->getSubEntities())
+            for (DmEntity* sub : poly->segments())
             {
                 if (sub && sub->getEntityType() == DM::EntityArc)
                 {
@@ -295,7 +322,7 @@ void DmCharTemplate::calculateBorders()
 
 void DmCharTemplate::expandTransformedBounds(const GiTransform& xf, GeBox3d& ioBounds) const
 {
-    if (entities.empty())
+    if (entities.empty() && m_triangles.empty())
     {
         return;
     }
@@ -389,6 +416,10 @@ bool DmCharTemplate::transformBy(const GeMatrix3d& xform)
     {
         (void)e->transformBy(xform);
     }
+    for (GeTriangle3d& tri : m_triangles)
+    {
+        tri = tri.transformBy(xform);
+    }
     const double scaleY = xform.transformVector(GeVector3d::kYAxis).length();
     if (std::fabs(scaleY - 1.0) > 1.0e-12)
     {
@@ -396,189 +427,4 @@ bool DmCharTemplate::transformBy(const GeMatrix3d& xform)
     }
     calculateBorders();
     return true;
-}
-
-std::list<DmEntity*> DmCharTemplate::getSubEntities() const
-{
-    return std::list<DmEntity*>();
-}
-
-DmPolyline* DmCharTemplate::getShearedEntityForArc(const DmArc& arc, DmChar* c, const DmVector& shearOrigin, DM::ShearDirection shearDirection, double angle, double widthScale)
-{
-    double tana = tan(angle);
-    PolylineData data;
-    DmPolyline* poly = new DmPolyline(c, data);
-    // todoRao: 仅针对文字的切变，待完善
-    poly->setPen(arc.getPen(false));
-    poly->setLayer(arc.getLayer(false));
-
-    double startAngle = arc.getStartAngleNormal();
-    double endAngle = arc.getEndAngleNormal();
-    if (endAngle < startAngle)
-    {
-        endAngle += M_PI * 2;
-    }
-    double deltaAngle = endAngle - startAngle;
-    double delta = deltaAngle / static_cast<double>(ARC_SEGMENT_COUNT);
-    double r = arc.getRadius();
-
-    if (shearDirection == DM::X)
-    {
-        for (int i = 0; i <= ARC_SEGMENT_COUNT; i++)
-        {
-            double ang = startAngle + i * delta;
-            double sina = sin(ang);
-            double cosa = cos(ang);
-            DmVector pt(cosa * r + arc.getCenter().x, sina * r + arc.getCenter().y, 0.0);
-            double dY = pt.y - shearOrigin.y;
-            double deltaX = dY * tana;
-            DmVector pt_offet(pt.x + deltaX, pt.y, 0.0);
-            poly->appendVertex(pt_offet);
-        }
-    }
-    else
-    {
-        for (int i = 0; i < ARC_SEGMENT_COUNT; i++)
-        {
-            // todo:待修改
-            double ang = arc.getStartAngle() + i * delta;
-            double ang_r = Math2d::deg2rad(ang);
-            double sina = sin(ang_r);
-            double cosa = cos(ang_r);
-            DmVector pt(cosa + arc.getCenter().x, sina + arc.getCenter().y, 0.0);
-            double dX = pt.x - shearOrigin.x;
-            double deltaY = pt.y + dX * tana;
-            DmVector pt_offet(pt.x, pt.y + deltaY, 0.0);
-            poly->appendVertex(pt_offet);
-        }
-    }
-    // x方向拉伸
-    poly->scale(shearOrigin, DmVector(widthScale, 1.0));
-    poly->update();
-    c->addEntity(poly);
-    return poly;
-}
-
-DmPolyline* DmCharTemplate::getShearedEntityForCircle(const DmCircle& circle, DmChar* c, const DmVector& shearOrigin, DM::ShearDirection shearDirection, double angle, double widthScale)
-{
-    double tana = tan(angle);
-    DmVector center = circle.getCenter();
-    double r = circle.getRadius();
-
-    ArcData data;
-    data.setCenter(center);
-    data.setStartAngle(0.0);
-    data.setEndAngle(M_PI * 2.0);
-    data.setRadius(r);
-    data.setNormal(DmVector(0.0, 0.0, 1.0));
-    DmArc* pArc = new DmArc(c, data);
-    pArc->setPen(circle.getPen(false));
-    pArc->setLayer(circle.getLayer(false));
-    DmPolyline* poly = getShearedEntityForArc(*pArc, c, shearOrigin, shearDirection, angle, widthScale);
-    return poly;
-}
-
-DmLine* DmCharTemplate::getShearedEntityForLine(const DmLine& line, const DmVector& shearOrigin, DM::ShearDirection shearDirection, double angle, double widthScale)
-{
-    double tana = tan(angle);
-    DmVector start = line.getStartpoint();
-    DmVector end = line.getEndpoint();
-
-    if (shearDirection == DM::X)
-    {
-        double deltaY_start = start.y - shearOrigin.y;
-        double deltaX_start = deltaY_start * tana;
-        DmVector start_offet(start.x + deltaX_start, start.y, 0.0);
-        double deltaY_end = end.y - shearOrigin.y;
-        double deltaX_end = deltaY_end * tana;
-        DmVector end_offet(end.x + deltaX_end, end.y, 0.0);
-        DmLine* pLine = new DmLine(start_offet, end_offet);
-        pLine->scale(shearOrigin, DmVector(widthScale, 1.0));
-        // todoRao: 仅针对文字的切变，待完善
-        pLine->setPen(line.getPen(false));
-        pLine->setLayer(line.getLayer(false));
-        return pLine;
-    }
-    else
-    {
-        // todo：待修改
-        double deltaX_start = start.x - shearOrigin.x;
-        double deltaY_start = start.y + deltaX_start * tana;
-        DmVector start_offet(start.x, start.y + deltaY_start, 0.0);
-        double deltaX_end = end.x - shearOrigin.x;
-        double deltaY_end = end.y + deltaX_end * tana;
-        DmVector end_offet(end.x, end.y + deltaY_end, 0.0);
-        DmLine* pLine = new DmLine(start_offet, end_offet);
-        // 字形不属于任何文档：无效画笔，颜色、线宽、线型都取外层（即随块）
-        DmPen pen = DmPen::invalid();
-        pLine->setPen(pen);
-        pLine->setLayer(nullptr);
-        return pLine;
-    }
-}
-
-std::vector<DmEntity*> DmCharTemplate::getShearedEntityForPolyline(const DmPolyline& poly, DmChar* c, const DmVector& shearOrigin, DM::ShearDirection shearDirection, double angle, double widthScale)
-{
-    // 文字里的多段线没有线宽
-    std::vector<DmEntity*> ents;
-    int bulgeSize = poly.getDataConstRef().getBulgesCount();
-    double bulge = 0.0;
-    DmVector pt1(true), pt2(true);
-    DmVector center(true);
-    double radius = 0.0;
-    double startAngle = 0.0;
-    double endAngle = 0.0;
-    DmVector normal(true);
-
-    for (int i = 0; i < bulgeSize; i++)
-    {
-        poly.getSegmentInfoAt(i, bulge, pt1, pt2);
-        if (bulge == 0.0)
-        {
-            DmLine line(nullptr, LineData(pt1, pt2));
-            DmLine* pShearLine = getShearedEntityForLine(line, shearOrigin, shearDirection, angle, widthScale);
-            pShearLine->setParent(c);
-            c->addEntity(pShearLine);
-            ents.push_back(pShearLine);
-        }
-        else
-        {
-            GeometryMethods::getArcInfo(pt1, pt2, bulge, center, radius, startAngle, endAngle, normal);
-            DmArc arc(nullptr, ArcData(center, normal, radius, startAngle, endAngle));
-            DmPolyline* sharedArc = getShearedEntityForArc(arc, c, shearOrigin, shearDirection, angle, widthScale);
-            if (sharedArc)
-            {
-                ents.push_back(sharedArc);
-            }
-        }
-    }
-    return ents;
-}
-
-DmTriangle* DmCharTemplate::getShearedEntityForTriangle(const DmTriangle& triangle, DmChar* c, const DmVector& shearOrigin, DM::ShearDirection shearDirection, double angle, double widthScale)
-{
-    std::array<DmVector, TRIANGLE_VERTEX_COUNT> corners = triangle.getData().getPoints();
-    double tana = tan(angle);
-
-    if (shearDirection == DM::X)
-    {
-        std::array<DmVector, TRIANGLE_VERTEX_COUNT> newCorners;
-        for (int i = 0; i < TRIANGLE_VERTEX_COUNT; i++)
-        {
-            DmVector corner = corners[i];
-            double deltaY = corner.y - shearOrigin.y;
-            double deltaX = deltaY * tana;
-            DmVector pt(corner.x + deltaX, corner.y, 0.0);
-            newCorners[i] = pt;
-        }
-        TriangleData data;
-        data.setPoints(newCorners);
-        DmTriangle* newTriangle = new DmTriangle(c, data);
-        c->addEntity(newTriangle);
-        newTriangle->scale(shearOrigin, DmVector(widthScale, 1.0));
-        newTriangle->setPen(triangle.getPen(false));
-        newTriangle->setLayer(triangle.getLayer(false));
-        return newTriangle;
-    }
-    return nullptr;
 }

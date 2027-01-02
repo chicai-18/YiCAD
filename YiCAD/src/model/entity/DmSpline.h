@@ -28,7 +28,6 @@
 #include <vector>
 
 #include "DmCurve.h"
-#include "DmLineStrip.h"
 #include "SplineData.h"
 #include "GiNurbs.h"
 
@@ -169,8 +168,6 @@ public:
 	bool copyGeometryFrom(const DmEntity& other) override;
 	void calculateBorders() override;
 
-	std::list<DmEntity*> getSubEntities() const override;
-
 	/// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
 	void worldDraw(IGiWorldDraw& wd) const override;
 
@@ -179,8 +176,6 @@ public:
 
 	/// @brief 与样条曲线备忘录原位交换状态并重建折线缓存
 	void swapMemento(IDmMemento& memento) override;
-
-	DmLineStrip* getLineStrip() const;
 
 	static DmVectorSolutions getIntersection(const DmEntity* e1, const DmEntity* e2);
 	static DmVectorSolutions getIntersectionSplineOther(const DmSpline* spline1, const DmEntity* e2);
@@ -275,7 +270,7 @@ public:
 
 protected:
 	SplineData			data;
-	DmLineStrip*	pLineStrip;
+	std::vector<GePoint3d>	m_sampledPoints;
 };
 
 using DmSplinePtr = std::shared_ptr<DmSpline>;

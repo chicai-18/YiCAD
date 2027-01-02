@@ -30,6 +30,7 @@
 #include "DmColor.h"
 
 class DmChar;
+class DmEntityGroup;
 class DmFont;
 class DmMTextParagraph;
 class DmSolid;
@@ -149,7 +150,7 @@ public:
         DmChar*& newPreChar, DmChar*& newPostChar);
 
     /// @brief 根据起始终止位置获得选择遮罩
-    DmEntityContainer* getSelectedCover(const DmChar* preCharBegin, const DmChar* postCharBegin,
+    std::unique_ptr<DmEntityGroup> getSelectedCover(const DmChar* preCharBegin, const DmChar* postCharBegin,
         const DmChar* preCharEnd, const DmChar* postCharEnd);
 
     /// @brief 获得一行的选择遮罩
@@ -222,7 +223,8 @@ public:
         double& widthFactor, double& slashAngle, QString& fontName, bool& isBold, bool& isItalic,
         bool& hasUnderline, bool& hasStrikethrough, bool& hasOverline);
 
-    std::list<DmEntity*> getSubEntities() const override;
+    /// @brief 分解为各段落字符的副本图元
+    void explode(std::vector<std::unique_ptr<DmEntity>>& out) const override;
 
     /// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
     void worldDraw(IGiWorldDraw& wd) const override;
@@ -293,7 +295,6 @@ public:
     std::vector<DmMTextParagraph*>::iterator begin();
     std::vector<DmMTextParagraph*>::iterator end();
 
-    bool isContainer() const override;
     void calculateBorders() override;
     double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr,
         DM::ResolveLevel level = DM::ResolveNone) const override;

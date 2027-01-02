@@ -28,6 +28,7 @@
 #include "DmBlockTable.h"
 #include "DmCircle.h"
 #include "DmDocument.h"
+#include "DmEntityGroup.h"
 #include "DmLayerTable.h"
 #include "DmLine.h"
 #include "DmLineTypeTable.h"

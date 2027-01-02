@@ -16,7 +16,7 @@
 
 #include <QCursor>
 
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "GuiGrid.h"
 #include "IDocumentView.h"
 
@@ -109,7 +109,7 @@ public:
 
     bool isCleanUp() const override { return false; }
 
-    DmEntityContainer* getPreviewContainer() override { return &m_previewContainer; }
+    DmEntityGroup* getPreviewContainer() override { return &m_previewContainer; }
     void specifyPreviewModified() override { ++specifyPreviewModifiedCount; }
     void setPreviewTransform(const GiTransform& transform) override { previewTransform = transform; }
 
@@ -163,7 +163,7 @@ private:
     DmVector m_relativeZero{false};
     DmVector m_orthogonalZero{false};
     mutable GuiGrid m_grid;               ///< getGrid() 是 const，需要 mutable 才能返回非 const 指针
-    DmEntityContainer m_previewContainer; ///< 预览容器
+    DmEntityGroup m_previewContainer; ///< 预览实体组
 };
 
 #endif  // YICAD_TEST_FAKE_DOCUMENT_VIEW_H

@@ -902,11 +902,6 @@ Quadratic DmArc::getQuadratic() const
     return ret;
 }
 
-std::list<DmEntity*> DmArc::getSubEntities() const
-{
-    return std::list<DmEntity*>();
-}
-
 void DmArc::saveStream(OutputStream& wrt) const
 {
     DmCurve::saveStream(wrt);

@@ -37,7 +37,6 @@
 #include "Commands.h"
 #include "DimCommands.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
 #include "HostUiService.h"
@@ -132,7 +131,6 @@ void DimBaselineTool::onMouseMove(QMouseEvent* e)
         if (dimAligned)
         {
             DmDimLinear* dim = createDimForAligned(pos);
-            dim->setParent(m_command.preview().entities().getEntityContainer());
             m_command.preview().entities().addEntity(dim);
         }
 
@@ -141,7 +139,6 @@ void DimBaselineTool::onMouseMove(QMouseEvent* e)
         if (dimLinear)
         {
             DmDimLinear* dim = createDimForLinear(pos);
-            dim->setParent(m_command.preview().entities().getEntityContainer());
             m_command.preview().entities().addEntity(dim);
         }
 

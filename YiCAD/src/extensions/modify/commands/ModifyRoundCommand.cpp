@@ -161,8 +161,6 @@ ModifyRoundTool::FilletResult ModifyRoundTool::computeFillet(
         return result;
     }
 
-    par1->setParent(nullptr);
-    par2->setParent(nullptr);
     if (!par1->offset(ref1, radius) || !par2->offset(ref2, radius))
     {
         delete par1;
@@ -199,7 +197,7 @@ ModifyRoundTool::FilletResult ModifyRoundTool::computeFillet(
 
 void ModifyRoundTool::trigger()
 {
-    if (!entity1 || entity1->isContainer() || !entity2 || entity2->isContainer())
+    if (!entity1 || !entity2)
         return;
 
     if (entity1 == entity2)
@@ -231,8 +229,6 @@ void ModifyRoundTool::trigger()
     {
         DmCurve* trimmed1 = static_cast<DmCurve*>(pe1->clone());
         DmCurve* trimmed2 = static_cast<DmCurve*>(pe2->clone());
-        trimmed1->setParent(nullptr);
-        trimmed2->setParent(nullptr);
 
         // 裁剪 entity1
         DmVector is2 = sol2.getClosest(m_points.coord2);
@@ -357,7 +353,7 @@ void ModifyRoundTool::onMouseMove(QMouseEvent* e)
             m_points.coord2 = setmousePoint(mouse, entity2);
 
             m_command.preview().clear();
-            if (entity1 && entity2 && entity2 != entity1 && !entity2->isContainer() && !isEndPt && isEditableSplitEntity(entity1) && isEditableSplitEntity(entity2))
+            if (entity1 && entity2 && entity2 != entity1 && !isEndPt && isEditableSplitEntity(entity1) && isEditableSplitEntity(entity2))
             {
                 auto pe1 = yicad_dynamic_cast<DmCurve>(entity1);
                 auto pe2 = yicad_dynamic_cast<DmCurve>(entity2);
@@ -374,8 +370,6 @@ void ModifyRoundTool::onMouseMove(QMouseEvent* e)
                         {
                             DmCurve* t1 = static_cast<DmCurve*>(pe1->clone());
                             DmCurve* t2 = static_cast<DmCurve*>(pe2->clone());
-                            t1->setParent(nullptr);
-                            t2->setParent(nullptr);
 
                             DmVectorSolutions sol2 = Information::getIntersection(pe1, pe2, false);
 
@@ -420,7 +414,7 @@ void ModifyRoundTool::onMouseRelease(QMouseEvent* e)
             {
                 entity1 = se;
                 m_points.coord1 = setmousePoint(mouse, entity1);
-                if (entity1 && !entity1->isContainer() && !isEndPt && isEditableSplitEntity(entity1))
+                if (entity1 && !isEndPt && isEditableSplitEntity(entity1))
                 {
                     // 没有先移动光标就点的（提交后接着点），悬停时没有高亮它
                     command().highlight()->add(entity1);
@@ -433,7 +427,7 @@ void ModifyRoundTool::onMouseRelease(QMouseEvent* e)
             {
                 entity2 = se;
                 m_points.coord2 = setmousePoint(mouse, entity2);
-                if (entity2 && entity2 != entity1 && !entity2->isContainer() && !isEndPt && isEditableSplitEntity(entity2))
+                if (entity2 && entity2 != entity1 && !isEndPt && isEditableSplitEntity(entity2))
                 {
                     trigger();
                 }

@@ -211,7 +211,7 @@ private:
     GiLoop transformLoop(const GiLoop& loop) const;
     DmPolyline* makeClosedPolyline(const GiLoop& loop) const;
     /// @brief 把一个环做成填充边界的边：直线段为直线，圆弧段为圆弧（与 DXF 导入建的边界相同，导出也认）
-    static void addLoopEdges(DmEntityContainer& boundary, const GiLoop& loop);
+    static void addLoopEdges(DmEntityGroup& boundary, const GiLoop& loop);
     void addSolidFill(const std::vector<GiLoop>& loops);
     bool addBlockReference(const IGiDrawable& drawable, const GiTransform& transform, const Attributes& attributes);
 
@@ -785,7 +785,7 @@ DmPolyline* ExplodeDraw::makeClosedPolyline(const GiLoop& loop) const
     return new DmPolyline(nullptr, PolylineData(loop.points, bulges, lineWeights, true));
 }
 
-void ExplodeDraw::addLoopEdges(DmEntityContainer& boundary, const GiLoop& loop)
+void ExplodeDraw::addLoopEdges(DmEntityGroup& boundary, const GiLoop& loop)
 {
     const std::size_t n = loop.points.size();
     for (std::size_t i = 0; i < n; ++i)
@@ -834,15 +834,15 @@ void ExplodeDraw::addSolidFill(const std::vector<GiLoop>& loops)
         {
             continue;
         }
-        auto boundary = std::make_shared<DmEntityContainer>(nullptr, true);
+        auto boundary = std::make_shared<DmEntityGroup>(true);
         addLoopEdges(*boundary, loops[outer]);
-        std::vector<DmEntityContainerPtr> holes;
+        std::vector<DmEntityGroupPtr> holes;
         for (std::size_t h = 0; h < count; ++h)
         {
             if (depth[h] == depth[outer] + 1 && !loops[h].points.empty() &&
                 insidePolygon(loops[h].points.front(), loops[outer].points))
             {
-                auto hole = std::make_shared<DmEntityContainer>(nullptr, true);
+                auto hole = std::make_shared<DmEntityGroup>(true);
                 addLoopEdges(*hole, loops[h]);
                 holes.push_back(hole);
             }

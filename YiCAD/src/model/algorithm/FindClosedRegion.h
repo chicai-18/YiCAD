@@ -27,8 +27,8 @@
 #include "DmEllipse.h"
 #include "DmSpline.h"
 #include "DmPolyline.h"
-#include "DmTriangle.h"
 #include "DmRegion.h"
+#include "GeTriangle3d.h"
 #include "DmBoundingBox.h"
 #include "KDTree.h"
 
@@ -207,9 +207,9 @@ namespace FindClosedRegion
         std::vector<RegionPtr> holes;                        ///< 包含的孔洞
         std::vector<RegionPtr> subBoundaries;                ///< 内部包含的区域（子区域）
         RegionWeakPtr parent;                                ///< 所属的区域
-        std::vector<DmTrianglePtr> triangles;                ///< 三角化之后的三角形，不考虑孔洞情况
+        std::vector<GeTriangle3d> triangles;                 ///< 三角化之后的三角形，不考虑孔洞情况
         std::vector<DmVector> points;                        ///< 边界的点，不考虑孔洞情况
-        std::vector<DmTrianglePtr> triangles_without_holes;  ///< 三角化之后的三角形，去除孔洞内的区域
+        std::vector<GeTriangle3d> triangles_without_holes;   ///< 三角化之后的三角形，去除孔洞内的区域
         bool isAnticlockwise_ = false;                       ///< 是否为逆时针
 
         DmBoundingBox box;                                   ///< 包围盒

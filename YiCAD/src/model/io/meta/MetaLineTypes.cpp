@@ -25,7 +25,6 @@
 #include "DmLineType.h"
 #include "DmLineTypeTable.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 
 #include "Reader.h"
 #include "Writer.h"

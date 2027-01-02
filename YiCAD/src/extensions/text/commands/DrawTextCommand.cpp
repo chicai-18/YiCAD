@@ -30,7 +30,6 @@
 #include "CommandPreview.h"
 #include "Commands.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 #include "DmLine.h"
 #include "DmText.h"
 #include "DmTextStyleTable.h"
@@ -268,7 +267,7 @@ void DrawTextCommand::previewText(const DmVector& pos)
         return;
     }
     setDataWithOnePoint(pos);
-    auto* text = new DmText(preview().entities().getEntityContainer(), *m_data);
+    auto* text = new DmText(nullptr, *m_data);
     text->setDocument(document());
     text->update();
     preview().entities().addEntity(text);

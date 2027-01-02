@@ -19,18 +19,28 @@
 /// @brief 实体表实现
 
 #include "EntityTable.h"
-#include "DmXline.h"
-#include "ScopedTimer.h"
+#include "DmBlockReference.h"
+#include "DmCustomEntity.h"
+#include "DmDimension.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
+#include "DmGiExplode.h"
+#include "DmHatch.h"
+#include "DmLeader.h"
+#include "DmLine.h"
+#include "DmPolyline.h"
 #include "DmSolid.h"
-#include "DmTriangle.h"
+#include "DmXline.h"
+#include "GeTriangle3d.h"
+#include "ScopedTimer.h"
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <unordered_set>
 
 namespace
 {
+/// @brief 递归收集非拥有只读子实体供空间检索（不触发 clone/explode）
 void collectSearchEntitiesRecursive(DmEntity* entity, std::vector<DmEntity*>& ents,
     std::unordered_set<DmEntity*>& visited)
 {
@@ -41,91 +51,332 @@ void collectSearchEntitiesRecursive(DmEntity* entity, std::vector<DmEntity*>& en
 
     visited.insert(entity);
 
-    std::list<DmEntity*> subEntities = entity->getSubEntities();
-    if (!subEntities.empty())
+    switch (entity->getEntityType())
     {
-        for (auto sub : subEntities)
+    case DM::EntityPolyline:
+    {
+        const auto& segs = static_cast<DmPolyline*>(entity)->segments();
+        if (!segs.empty())
         {
+            for (DmEntity* sub : segs)
+            {
+                collectSearchEntitiesRecursive(sub, ents, visited);
+            }
+            return;
+        }
+        break;
+    }
+    case DM::EntityBlockReference:
+    {
+        const auto& subs = static_cast<DmBlockReference*>(entity)->getEntityList();
+        if (!subs.empty())
+        {
+            for (DmEntity* sub : subs)
+            {
+                collectSearchEntitiesRecursive(sub, ents, visited);
+            }
+            return;
+        }
+        break;
+    }
+    case DM::EntityDimAligned:
+    case DM::EntityDimLinear:
+    case DM::EntityDimRadial:
+    case DM::EntityDimDiametric:
+    case DM::EntityDimAngular:
+    {
+        auto* dim = static_cast<DmDimension*>(entity);
+        bool hasChild = false;
+        for (DmEntity* sub : dim->entities())
+        {
+            hasChild = true;
             collectSearchEntitiesRecursive(sub, ents, visited);
         }
-        return;
+        for (DmEntity* sub : dim->textGroup())
+        {
+            hasChild = true;
+            collectSearchEntitiesRecursive(sub, ents, visited);
+        }
+        if (hasChild)
+        {
+            return;
+        }
+        break;
+    }
+    case DM::EntityDimLeader:
+    {
+        auto* leader = static_cast<DmLeader*>(entity);
+        if (!leader->entities().isEmpty())
+        {
+            for (DmEntity* sub : leader->entities())
+            {
+                collectSearchEntitiesRecursive(sub, ents, visited);
+            }
+            return;
+        }
+        break;
+    }
+    case DM::EntityHatch:
+    {
+        auto filled = static_cast<DmHatch*>(entity)->getFilledEntities();
+        if (filled && !filled->isEmpty())
+        {
+            for (DmEntity* sub : *filled)
+            {
+                collectSearchEntitiesRecursive(sub, ents, visited);
+            }
+            return;
+        }
+        break;
+    }
+    case DM::EntityCustom:
+    {
+        const auto& items = static_cast<const DmCustomEntity*>(entity)->queryEntities();
+        if (!items.empty())
+        {
+            for (const DmGiExplode::Item& item : items)
+            {
+                collectSearchEntitiesRecursive(item.entity.get(), ents, visited);
+            }
+            return;
+        }
+        break;
+    }
+    default:
+        break;
     }
 
     ents.emplace_back(entity);
 }
 
-/// @brief 交叉选（从右往左）时判断实体是否与窗口相交
-/// @details 基本实体直接与窗口四条边求交；文字等有子实体的复杂实体逐个判断子实体。
-///          放在 entitiesInRect 之外：逐实体的快速判断保持短小，只有需要时才进入这里。
-bool crossesWindow(DmEntity* e, const DmVector& v1, const DmVector& v2)
+/// @brief 判断二维点是否落在矩形闭区间内
+bool pointInRect2D(double px, double py, double left, double right, double bottom, double top)
 {
-    bool included = false;
-    DmEntityContainer l;
-    l.addRectangle(v1, v2);
-    DmVectorSolutions sol;
+    return px >= left && px <= right && py >= bottom && py <= top;
+}
 
-    auto subEntities = e->getSubEntities();
-    // 直线，圆弧，Solid，样条线等基本实体
-    if (subEntities.size() == 0)
+/// @brief 二维叉积判断点是否在三角形内部或边界上
+bool pointInTriangle2D(const GeTriangle3d& tri, double px, double py)
+{
+    const double c1 = (tri.b.x - tri.a.x) * (py - tri.a.y) - (tri.b.y - tri.a.y) * (px - tri.a.x);
+    const double c2 = (tri.c.x - tri.b.x) * (py - tri.b.y) - (tri.c.y - tri.b.y) * (px - tri.b.x);
+    const double c3 = (tri.a.x - tri.c.x) * (py - tri.c.y) - (tri.a.y - tri.c.y) * (px - tri.c.x);
+    const double eps = DM_TOLERANCE;
+    return (c1 >= -eps && c2 >= -eps && c3 >= -eps) || (c1 <= eps && c2 <= eps && c3 <= eps);
+}
+
+/// @brief 判断基本图元是否与窗口四条边相交或落在窗口内
+bool primitiveIntersectsRect(const DmEntity* ent, const DmVector& v1, const DmVector& v2,
+                             const std::array<DmLine, 4>& edges)
+{
+    if (!ent)
     {
-        if (e->getEntityType() == DM::EntityTriangle)
+        return false;
+    }
+    if (ent->isInWindow(v1, v2))
+    {
+        return true;
+    }
+    if (ent->getEntityType() == DM::EntitySolid)
+    {
+        return static_cast<const DmSolid*>(ent)->isInCrossWindow(v1, v2);
+    }
+    for (const DmLine& edge : edges)
+    {
+        const DmVectorSolutions sol = Information::getIntersection(ent, &edge, true);
+        if (sol.hasValid())
         {
-            included = static_cast<DmTriangle*>(e)->isInCrossWindow(v1, v2);
+            return true;
         }
-        else if (e->getEntityType() == DM::EntitySolid)
+    }
+    return false;
+}
+
+/// @brief 判断三角形网格面片是否与交叉选择窗口相交
+bool triangleIntersectsRect(const GeTriangle3d& tri, const DmVector& v1, const DmVector& v2,
+                            const std::array<DmLine, 4>& edges)
+{
+    const double left = std::min(v1.x, v2.x);
+    const double right = std::max(v1.x, v2.x);
+    const double bottom = std::min(v1.y, v2.y);
+    const double top = std::max(v1.y, v2.y);
+
+    // 1. 任意三角形顶点在矩形内
+    if (pointInRect2D(tri.a.x, tri.a.y, left, right, bottom, top)
+        || pointInRect2D(tri.b.x, tri.b.y, left, right, bottom, top)
+        || pointInRect2D(tri.c.x, tri.c.y, left, right, bottom, top))
+    {
+        return true;
+    }
+    // 2. 任意矩形角点在三角形内
+    if (pointInTriangle2D(tri, left, bottom)
+        || pointInTriangle2D(tri, right, bottom)
+        || pointInTriangle2D(tri, right, top)
+        || pointInTriangle2D(tri, left, top))
+    {
+        return true;
+    }
+    // 3. 任意三角形边与矩形边相交
+    const std::array<DmLine, 3> triEdges = {
+        DmLine(DmVector(tri.a.x, tri.a.y), DmVector(tri.b.x, tri.b.y)),
+        DmLine(DmVector(tri.b.x, tri.b.y), DmVector(tri.c.x, tri.c.y)),
+        DmLine(DmVector(tri.c.x, tri.c.y), DmVector(tri.a.x, tri.a.y))
+    };
+    for (const DmLine& te : triEdges)
+    {
+        for (const DmLine& re : edges)
         {
-            included = static_cast<DmSolid*>(e)->isInCrossWindow(v1, v2);
-        }
-        else
-        {
-            for (auto line : l)
+            if (Information::getIntersection(&te, &re, true).hasValid())
             {
-                sol = Information::getIntersection(e, line, true);
-                if (sol.hasValid())
-                {
-                    included = true;
-                    break;
-                }
+                return true;
             }
         }
     }
-    // 文字等复杂实体，判断子实体是否相交
-    else
+    return false;
+}
+
+/// @brief 交叉选（从右往左）时判断实体是否与窗口相交
+/// @details 基本实体直接与窗口四条边求交；组合实体按各自只读子图元分派；
+///          文字仅在顶层包围盒已与窗口重叠时通过 DmGiExplode 做查询展开。
+bool crossesWindow(DmEntity* e, const DmVector& v1, const DmVector& v2)
+{
+    if (!e)
     {
-        for (auto subEnt : subEntities)
+        return false;
+    }
+    const std::array<DmLine, 4> rectEdges = {
+        DmLine(v1, DmVector(v2.x, v1.y)),
+        DmLine(DmVector(v2.x, v1.y), v2),
+        DmLine(v2, DmVector(v1.x, v2.y)),
+        DmLine(DmVector(v1.x, v2.y), v1)
+    };
+
+    auto checkEntityRecursive = [&](const DmEntity* cur, auto&& self) -> bool {
+        if (!cur)
         {
-            if (subEnt->isInWindow(v1, v2))
+            return false;
+        }
+        switch (cur->getEntityType())
+        {
+        case DM::EntitySolid:
+            return static_cast<const DmSolid*>(cur)->isInCrossWindow(v1, v2);
+        case DM::EntityHatch:
+        {
+            const auto* hatch = static_cast<const DmHatch*>(cur);
+            if (hatch->isSolid())
             {
-                included = true;
-            }
-            else if (subEnt->getEntityType() == DM::EntityTriangle)
-            {
-                included = static_cast<DmTriangle*>(subEnt)->isInCrossWindow(v1, v2);
-            }
-            else if (subEnt->getEntityType() == DM::EntitySolid)
-            {
-                included = static_cast<DmSolid*>(subEnt)->isInCrossWindow(v1, v2);
-            }
-            else
-            {
-                for (auto line : l)
+                for (const GeTriangle3d& tri : hatch->solidTriangles())
                 {
-                    sol = Information::getIntersection(subEnt, line, true);
-                    if (sol.hasValid())
+                    if (triangleIntersectsRect(tri, v1, v2, rectEdges))
                     {
-                        included = true;
-                        break;
+                        return true;
+                    }
+                }
+                return false;
+            }
+            if (const DmEntityGroupPtr filled = hatch->getFilledEntities())
+            {
+                for (const DmEntity* sub : *filled)
+                {
+                    if (primitiveIntersectsRect(sub, v1, v2, rectEdges))
+                    {
+                        return true;
                     }
                 }
             }
-
-            if (included)
-            {
-                break;
-            }
+            return false;
         }
-    }
-    return included;
+        case DM::EntityBlockReference:
+        {
+            for (const DmEntity* sub : static_cast<const DmBlockReference*>(cur)->getEntityList())
+            {
+                if (self(sub, self))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        case DM::EntityDimAligned:
+        case DM::EntityDimLinear:
+        case DM::EntityDimRadial:
+        case DM::EntityDimDiametric:
+        case DM::EntityDimAngular:
+        {
+            const auto* dim = static_cast<const DmDimension*>(cur);
+            for (const DmEntity* sub : dim->entities())
+            {
+                if (self(sub, self))
+                {
+                    return true;
+                }
+            }
+            for (const DmEntity* sub : dim->textGroup())
+            {
+                if (self(sub, self))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        case DM::EntityDimLeader:
+        {
+            for (const DmEntity* sub : static_cast<const DmLeader*>(cur)->entities())
+            {
+                if (self(sub, self))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        case DM::EntityPolyline:
+        {
+            const auto& segs = static_cast<const DmPolyline*>(cur)->segments();
+            if (!segs.empty())
+            {
+                for (const DmEntity* sub : segs)
+                {
+                    if (primitiveIntersectsRect(sub, v1, v2, rectEdges))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            return primitiveIntersectsRect(cur, v1, v2, rectEdges);
+        }
+        case DM::EntityCustom:
+        {
+            for (const DmGiExplode::Item& item : static_cast<const DmCustomEntity*>(cur)->queryEntities())
+            {
+                if (self(item.entity.get(), self))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        case DM::EntityText:
+        case DM::EntityMText:
+        {
+            const auto items = DmGiExplode::run(*cur, cur->getDocument(), DmGiExplode::Purpose::Query);
+            for (const DmGiExplode::Item& item : items)
+            {
+                if (primitiveIntersectsRect(item.entity.get(), v1, v2, rectEdges))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        default:
+            return primitiveIntersectsRect(cur, v1, v2, rectEdges);
+        }
+    };
+
+    return checkEntityRecursive(e, checkEntityRecursive);
 }
 }
 
@@ -185,41 +436,10 @@ void EntityTable::searchEntities(const DmVector &min, const DmVector &max, std::
     }
     else
     {
+        // 空间搜索树中只存放顶层实体且每个实体唯一，可直接返回
         std::vector<DmEntity*> found;
         m_searchTree.search(min, max, found);
-
-        // 树中每个实体只有一份（SpacialSearchTree::insert 对已在树中的实体只做更新），
-        // 命中的若都没有父实体，结果本身不会重复，不必逐个去重——覆盖全图的
-        // 框选会命中全部实体，去重的开销远大于树查询本身。
-        bool hasParent = std::any_of(found.begin(), found.end(),
-            [](DmEntity* e) { return e->getParent() != nullptr; });
-        if (!hasParent)
-        {
-            ents = std::move(found);
-        }
-        else
-        {
-            // 从已找到的子实体中向上寻找顶层实体，按指针去重
-            std::unordered_set<DmEntity*> seen;
-            seen.reserve(found.size());
-            std::vector<DmEntity*> docEnts;
-            docEnts.reserve(found.size());
-            for (auto subEnt : found)
-            {
-                DmEntity* parent = subEnt->getParent();
-                DmEntity* child = subEnt;
-                while (parent)
-                {
-                    child = parent;
-                    parent = parent->getParent();
-                }
-                if (seen.insert(child).second)
-                {
-                    docEnts.emplace_back(child);
-                }
-            }
-            ents = std::move(docEnts);
-        }
+        ents = std::move(found);
     }
 
     // 仅可见实体

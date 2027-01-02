@@ -256,8 +256,11 @@ TEST_F(PluginEntityTest, 炸开交给插件)
     std::map<DM::EntityType, int> counts;
     QString text;
     bool redFill = false;
-    for (DmEntity* part : pipe->explode())
+    std::vector<std::unique_ptr<DmEntity>> pipeParts;
+    pipe->explode(pipeParts);
+    for (const auto& partPtr : pipeParts)
     {
+        DmEntity* part = partPtr.get();
         ++counts[part->getEntityType()];
         EXPECT_EQ(part->getDocument(), &doc);
         EXPECT_EQ(part->getLayer(false), pipe->getLayer(false)) << "没给图层：取被炸开的实体的";
@@ -269,7 +272,6 @@ TEST_F(PluginEntityTest, 炸开交给插件)
         {
             redFill = part->getPen(false).getColor() == DmColor(255, 0, 0);
         }
-        delete part;
     }
     EXPECT_EQ(counts[DM::EntityPolyline], 1) << "中心线";
     EXPECT_EQ(counts[DM::EntityLine], 4) << "两段各两条边线";
@@ -500,10 +502,11 @@ TEST_F(PluginEntityTest, DXF往返)
     auto* proxy = dynamic_cast<DmProxyEntity*>(entities.front());
     ASSERT_NE(proxy, nullptr);
     std::map<DM::EntityType, int> counts;
-    for (DmEntity* part : proxy->explode())
+    std::vector<std::unique_ptr<DmEntity>> proxyParts;
+    proxy->explode(proxyParts);
+    for (const auto& part : proxyParts)
     {
         ++counts[part->getEntityType()];
-        delete part;
     }
     // 代理图形里文字是笔画（TrueType 字形的三角形读回成 SOLID，SHX 字形是线），只数确定的几项
     EXPECT_EQ(counts[DM::EntityArc], 2) << "两端的半圆";

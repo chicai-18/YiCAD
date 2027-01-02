@@ -27,7 +27,8 @@
 #include <QVBoxLayout>
 
 #include "DmBlock.h"
-#include "DmEntityContainer.h"
+#include "DmEntity.h"
+#include "DmEntityGroup.h"
 #include "EntityTable.h"
 #include "GsModel.h"
 #include "GsView.h"
@@ -123,7 +124,7 @@ void GuiPreviewWidget::showEvent(QShowEvent* e)
     QWidget::showEvent(e);
 }
 
-void GuiPreviewWidget::setContainer(DmEntityContainer* container)
+void GuiPreviewWidget::setContainer(DmEntityGroup* container)
 {
     m_container = container;
     m_block = nullptr;
@@ -144,7 +145,7 @@ void GuiPreviewWidget::setBlock(std::shared_ptr<GsModel> model, const DmBlock* b
     if (!model && block)
     {
         // 没有文档的图形模型：为这个块建一个只有它的模型（块的共享几何在其中编译）
-        model = std::make_shared<GsModel>(static_cast<const DmEntityContainer*>(nullptr));
+        model = std::make_shared<GsModel>(static_cast<const DmEntityGroup*>(nullptr));
     }
     m_model = std::move(model);
     m_view->setBlock(m_model, block);
@@ -176,7 +177,7 @@ std::vector<QImage> GuiPreviewWidget::renderBlockPreviews(std::shared_ptr<GsMode
 
     if (!model)
     {
-        model = std::make_shared<GsModel>(static_cast<const DmEntityContainer*>(nullptr));
+        model = std::make_shared<GsModel>(static_cast<const DmEntityGroup*>(nullptr));
     }
 
     GsViewStyle style;

@@ -22,7 +22,6 @@
 #include "DmBlock.h"
 #include "DmBlockTable.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 #include "DmLine.h"
 #include "DmCircle.h"
 #include "DmPoint.h"

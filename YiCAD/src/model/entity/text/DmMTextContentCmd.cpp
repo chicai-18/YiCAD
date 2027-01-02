@@ -915,11 +915,11 @@ void MTextContentCmdMgr::generateEntitiesByOneCmd(const MTextContentCmd* cmd, bo
         }
         else if (preChar == nullptr)
         {
-            thePara = static_cast<DmMTextParagraph*>(postChar->getParent()->getParent());
+            thePara = postChar->ownerParagraph();
         }
         else
         {
-            thePara = static_cast<DmMTextParagraph*>(preChar->getParent()->getParent());
+            thePara = preChar->ownerParagraph();
         }
     }
     else
@@ -1153,7 +1153,7 @@ void MTextContentCmdMgr::addStringEntities(const QString& str, const DmTextStyle
             continue;
         }
         lastLine->addChar(c);
-        c->setParent(lastLine);
+        c->setOwnerLine(lastLine);
     }
 }
 
@@ -1179,7 +1179,8 @@ bool MTextContentCmdMgr::isCharMatchTextStyle(const DmChar* c)
     {
         return false;
     }
-    DmMText* mtext = static_cast<DmMText*>(c->getParent()->getParent()->getParent());
+    DmMTextParagraph* ownerPara = c->ownerParagraph();
+    DmMText* mtext = ownerPara ? ownerPara->ownerMText() : nullptr;
     auto data = mtext->getDataConstPtr();
     DmTextStyle* style = data->getTextStyle();
     auto styleData = style->getDataConstPtr();
@@ -1363,7 +1364,7 @@ void MTextContentCmdMgr::parseMTextRangeToCmds(std::vector<std::vector<MTextCont
 
 void MTextContentCmdMgr::generateNoFormatCmdsOfChar(const DmChar* c, std::vector<MTextContentCmd*>& cmds)
 {
-    DmMTextParagraph* para = static_cast<DmMTextParagraph*>(c->getParent()->getParent());
+    DmMTextParagraph* para = c->ownerParagraph();
     DmMTextParagraph::Alignment curParaAlign = para->getAlignment();
     // 特殊字符命令
     if (c->isNewLine())

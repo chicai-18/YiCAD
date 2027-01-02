@@ -31,7 +31,6 @@
 #include "DmCharTemplate.h"
 #include "DmCustomEntity.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 #include "DmFont.h"
 #include "DmFontList.h"
 #include "DmLine.h"
@@ -98,13 +97,14 @@ bool ModifyExplodeCommand::explode(const bool remove)
         DmPen pen = e->getPen(false);
         auto eType = e->getEntityType();
 
-        // 自定义实体按它自己的炸开（默认按 worldDraw 的图元做成基本实体，属性随图元）。
-        // 代理总能按代理图形炸开，不允许删除时原对象留着（与 AutoCAD 相同）
+        // 自定义实体、块参照与多段线统一通过 explode() 产出独占所有权的子实体
         if (eType == DM::EntityCustom)
         {
-            for (DmEntity* sub : static_cast<const DmCustomEntity*>(e)->explode())
+            std::vector<std::unique_ptr<DmEntity>> parts;
+            e->explode(parts);
+            for (auto& part : parts)
             {
-                subEntities.emplace_back(sub);
+                subEntities.emplace_back(part.release());
             }
             if (DmProxyEntity::allows(e, DmProxyFlags::Erase))
             {
@@ -118,57 +118,26 @@ bool ModifyExplodeCommand::explode(const bool remove)
         // 分解块参照为子实体
         else if (eType == DM::EntityBlockReference)
         {
-            DmBlockReference* blockRef = static_cast<DmBlockReference*>(e);
-            std::list<DmEntity*> subs = blockRef->getSubEntities();
-            for (auto sub : subs)
+            std::vector<std::unique_ptr<DmEntity>> parts;
+            e->explode(parts);
+            for (auto& part : parts)
             {
-                DmEntity* clone = sub->clone();
-                clone->setParent(nullptr);
-                clone->setLayer(layer);
-                clone->setPen(pen);
-                subEntities.emplace_back(clone);
-            }
-            entsToRemove.emplace_back(e);
-        }
-        // 分解通用容器为子实体
-        else if (e->isContainer())
-        {
-            DmEntityContainer* ec = static_cast<DmEntityContainer*>(e);
-            for (auto subEnt : *ec)
-            {
-                DmEntity* clone = subEnt->clone();
-                clone->setParent(nullptr);
-                clone->setLayer(layer);
-                clone->setPen(pen);
-                subEntities.emplace_back(clone);
+                part->setLayer(layer);
+                part->setPen(pen);
+                subEntities.emplace_back(part.release());
             }
             entsToRemove.emplace_back(e);
         }
         // 分解多段线为直线/圆弧段
         else if (eType == DM::EntityPolyline)
         {
-            DmPolyline* poly = static_cast<DmPolyline*>(e);
-            double bulge = 0.0;
-            DmVector pt1(false), pt2(false);
-            int segCount = poly->getSegmentCount();
-            for (int i = 0; i < segCount; i++)
+            std::vector<std::unique_ptr<DmEntity>> parts;
+            e->explode(parts);
+            for (auto& part : parts)
             {
-                poly->getSegmentInfoAt(i, bulge, pt1, pt2);
-                DmEntity* subEnt = nullptr;
-                if (bulge == 0)
-                {
-                    subEnt = new DmLine(pt1, pt2);
-                }
-                else
-                {
-                    DmVector center(false), normal(false);
-                    double radius = 0.0, startAng = 0.0, endAng = 0.0;
-                    GeometryMethods::getArcInfo(pt1, pt2, bulge, center, radius, startAng, endAng, normal);
-                    subEnt = new DmArc(nullptr, ArcData(center, normal, radius, startAng, endAng));
-                }
-                subEnt->setLayer(layer);
-                subEnt->setPen(pen);
-                subEntities.emplace_back(subEnt);
+                part->setLayer(layer);
+                part->setPen(pen);
+                subEntities.emplace_back(part.release());
             }
             entsToRemove.emplace_back(e);
         }
@@ -332,7 +301,7 @@ bool ModifyExplodeCommand::explodeMTextIntoLetters(DmMText* text, std::vector<Dm
 
         // 由文字样式创建单行文字
         DmText* newText = new DmText(
-            text->getParent(),
+            nullptr,
             TextData(c->getPosition(), c->getNominalHeight(), ETextVertMode::kTextBase,
                 ETextHorzMode::kTextLeft, c->getName(), theStyle, text->getDataConstPtr()->getAngle(), EUpdateMode::Update));
         newText->setLayer(text->getLayer(false));

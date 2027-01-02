@@ -25,7 +25,7 @@
 
 class DmEllipse;
 class DmEntity;
-class DmEntityContainer;
+class DmEntityGroup;
 class DmVector;
 class DmVectorSolutions;
 class DmArc;
@@ -38,8 +38,8 @@ class Information
 {
 public:
 	/// @brief 构造函数
-	/// @param entityContainer 实体容器引用
-	Information(DmEntityContainer& entityContainer);
+	/// @param entityGroup 实体组引用
+	Information(DmEntityGroup& entityGroup);
 
 	/// @brief 判断实体类型是否为标注类型
 	/// @param type 实体类型
@@ -105,12 +105,12 @@ public:
 	static DmVectorSolutions getIntersectionEllipseLine(DmLine* line, DmEllipse* ellipse);
 
 	/// @brief 从4条直线构造四边形
-	/// @param container 包含4条直线的实体容器
+	/// @param group 包含4条直线的实体组
 	/// @return 按角度排序的四边形顶点集合
-	static DmVectorSolutions createQuadrilateral(const DmEntityContainer& container);
+	static DmVectorSolutions createQuadrilateral(const DmEntityGroup& group);
 
 private:
-	DmEntityContainer* container = nullptr; ///< 实体容器指针
+	DmEntityGroup* container = nullptr; ///< 实体组指针
 };
 
 #endif

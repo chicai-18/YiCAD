@@ -35,7 +35,7 @@
 
 #include "PlaceCommand.h"
 
-class DmEntityContainer;
+class DmEntityGroup;
 class DmLine;
 class DmVector;
 
@@ -68,7 +68,7 @@ protected:
     LinePolygonCommand() = default;
 
     /// @brief 由中心与第二点求各边；container 不为空时各边同时加进它
-    virtual std::vector<DmLine*> createPolygon(DmEntityContainer* container, const DmVector& center,
+    virtual std::vector<DmLine*> createPolygon(DmEntityGroup* container, const DmVector& center,
                                                const DmVector& point) const = 0;
     /// @brief 提交时的事务名
     virtual QString transactionName() const = 0;
@@ -88,7 +88,7 @@ public:
     void inputNumber(int n) override;
 
 protected:
-    std::vector<DmLine*> createPolygon(DmEntityContainer* container, const DmVector& center,
+    std::vector<DmLine*> createPolygon(DmEntityGroup* container, const DmVector& center,
                                        const DmVector& corner) const override;
     QString transactionName() const override;
 };
@@ -103,7 +103,7 @@ public:
     void inputNumber(int n) override;
 
 protected:
-    std::vector<DmLine*> createPolygon(DmEntityContainer* container, const DmVector& center,
+    std::vector<DmLine*> createPolygon(DmEntityGroup* container, const DmVector& center,
                                        const DmVector& tangent) const override;
     QString transactionName() const override;
 };

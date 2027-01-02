@@ -23,7 +23,6 @@
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 
 #include "Reader.h"
 #include "Writer.h"

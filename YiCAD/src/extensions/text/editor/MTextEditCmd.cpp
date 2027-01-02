@@ -150,8 +150,8 @@ void MTextEdit_RemoveParasAndCharsCmd::execute()
         ICmd::execute();
         return;
     }
-    DmMTextParagraph* firstPara = static_cast<DmMTextParagraph*>(firstChar->getParent()->getParent());
-    DmMTextParagraph* lastPara = static_cast<DmMTextParagraph*>(lastChar->getParent()->getParent());
+    DmMTextParagraph* firstPara = firstChar->ownerParagraph();
+    DmMTextParagraph* lastPara = lastChar->ownerParagraph();
     int firstParaIdx = m_pMText->findPara(firstPara);
     int lastParaIdx = m_pMText->findPara(lastPara);
     const int firstLocalIdx = firstPara->indexOf(firstChar);
@@ -582,8 +582,8 @@ void MTextEdit_InsertLineFeedCmd::execute()
         }
         else
         {
-            auto line = static_cast<DmMTextLine*>(preChar->getParent());
-            auto para = static_cast<DmMTextParagraph*>(line->getParent());
+            auto line = preChar->ownerLine();
+            auto para = line->ownerParagraph();
             int lineIdx = para->findLine(line);
             if (lineIdx == para->size() - 1
                 && m_pMText->findPara(para) == m_pMText->size() - 1
@@ -622,7 +622,7 @@ void MTextEdit_InsertLineFeedCmd::execute()
     else if (postChar != nullptr && postChar->isNewLine())
     {
         //在该段落后面插入新段落
-        lastPara = static_cast<DmMTextParagraph*>(postChar->getParent()->getParent());
+        lastPara = postChar->ownerParagraph();
         int lastParaIdx = m_pMText->findPara(lastPara);
         double lastHeight = postChar->getNominalHeight();
         newPara = new DmMTextParagraph(m_pMText);
@@ -639,7 +639,7 @@ void MTextEdit_InsertLineFeedCmd::execute()
         if (preChar == nullptr)
         {
             //在该段落前面插入空段落
-            lastPara = static_cast<DmMTextParagraph*>(postChar->getParent()->getParent());
+            lastPara = postChar->ownerParagraph();
             int lastParaIdx = m_pMText->findPara(lastPara);
             //double lastHeight = postChar->getNominalHeight();
             newPara = new DmMTextParagraph(m_pMText);
@@ -654,7 +654,7 @@ void MTextEdit_InsertLineFeedCmd::execute()
         else
         {
             // 分割段落：先插入新段落，再经 MoveCharsCmd 转移字符所有权并追加换行符
-            lastPara = static_cast<DmMTextParagraph*>(preChar->getParent()->getParent());
+            lastPara = preChar->ownerParagraph();
             int lastParaIdx = m_pMText->findPara(lastPara);
 
             newPara = new DmMTextParagraph(m_pMText);
@@ -831,11 +831,11 @@ MTextEdit_ContentPasteCmd::generateEntitiesByOneCmd(const MTextContentCmd *cmd, 
     }
     else if (preChar == nullptr)
     {
-        thePara = static_cast<DmMTextParagraph*>(postChar->getParent()->getParent());
+        thePara = postChar->ownerParagraph();
     }
     else
     {
-        thePara = static_cast<DmMTextParagraph*>(preChar->getParent()->getParent());
+        thePara = preChar->ownerParagraph();
     }
 
     auto cmdType = cmd->getCmdType();
@@ -1337,7 +1337,7 @@ MTextEdit_ReplaceCharCmd::MTextEdit_ReplaceCharCmd(DmMText *pMText, DmChar *orig
     , m_originChar(originChar)
     , m_newChar(newChar)
 {
-    m_para = static_cast<DmMTextParagraph*>(originChar->getParent()->getParent());
+    m_para = originChar->ownerParagraph();
     m_index = m_para->indexOf(originChar);
 }
 

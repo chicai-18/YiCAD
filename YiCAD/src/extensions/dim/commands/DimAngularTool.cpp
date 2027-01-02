@@ -36,7 +36,6 @@
 #include "Commands.h"
 #include "DimCommands.h"
 #include "DmDocument.h"
-#include "DmEntityContainer.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
 #include "HostUiService.h"
@@ -131,7 +130,7 @@ void DimAngularTool::onMouseMove(QMouseEvent* e)
         edata->ptOnArc = view()->toGraph(e->pos().x(), e->pos().y());
 
         DmDimAngular* d =
-            new DmDimAngular(m_command.preview().entities().getEntityContainer(), *data, *edata);
+            new DmDimAngular(nullptr, *data, *edata);
         d->setDocument(document());
         m_command.preview().clear();
         m_command.preview().entities().addEntity(d);

@@ -1390,7 +1390,7 @@ void GsCompiler::addEllipse(const DmVector& center, const DmVector& majorAxis, d
 
 void GsCompiler::addStrip(const std::vector<DmVector>& pts, bool closed, double patternScale)
 {
-    // 原 DmLineStrip::updateVertices：去掉相邻的重复点，闭合时末点不与首点重复
+    // 去掉相邻的重复点，闭合时末点不与首点重复
     if (pts.empty())
     {
         return;

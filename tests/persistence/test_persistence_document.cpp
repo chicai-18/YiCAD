@@ -65,7 +65,6 @@
 #include "DmDimensionStyleTable.h"
 #include "DmDocument.h"
 #include "DmEllipse.h"
-#include "DmEntityContainer.h"
 #include "DmHatch.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
@@ -245,7 +244,7 @@ TEST_F(OcdDocumentWrite, 压缩包依次是文档与各类实体文件)
         "Document.xml",        "TextStyles.bin",     "DimensionStyles.bin",
         "Blocks.bin",          "Lines.bin",          "Circles.bin",
         "Arcs.bin",            "Points.bin",         "Ellipses.bin",
-        "Solids.bin",          "Triangles.bin",      "Rays.bin",
+        "Solids.bin",          "Rays.bin",
         "Xlines.bin",          "Polylines.bin",      "Splines.bin",
         "BlockReferences.bin", "Texts.bin",          "MTexts.bin",
         "AttributeDefinitions.bin", "Attributes.bin", "DimLinears.bin",
@@ -363,7 +362,6 @@ TEST_F(OcdDocumentWrite, 文档XML记录各表与各类实体的数量)
         {QStringLiteral("Points"), 1},
         {QStringLiteral("Ellipses"), 1},
         {QStringLiteral("Solids"), 1},
-        {QStringLiteral("Triangles"), 0},
         {QStringLiteral("Rays"), 1},
         {QStringLiteral("Xlines"), 1},
         {QStringLiteral("Polylines"), 1},
@@ -628,7 +626,7 @@ TEST_F(OcdDocumentRoundTrip, 块里随块线型读回后仍取块参照的线型
 
     // 块参照生成的子实体里，那条直线（插入后 y = 50 + 2 × 5 附近）的线型取块参照的线型
     auto lineTypeOfByBlockLine = [](DmBlockReference& reference) -> QString {
-        for (DmEntity* sub : reference.getSubEntities())
+        for (DmEntity* sub : reference.getEntityList())
         {
             if (sub->getEntityType() == DM::EntityLine && sub->getMin().y > 55.0)
             {

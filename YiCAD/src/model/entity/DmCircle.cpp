@@ -103,11 +103,6 @@ void DmCircle::calculateBorders()
     m_bounds = data.toGeCircle3d().boundingBox();
 }
 
-std::list<DmEntity*> DmCircle::getSubEntities() const
-{
-    return std::list<DmEntity*>();
-}
-
 /// @return The center point of this circle
 DmVector DmCircle::getCenter() const
 {

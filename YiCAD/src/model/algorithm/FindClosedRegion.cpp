@@ -322,6 +322,27 @@ namespace FindClosedRegion
         return true;
     }
 
+    namespace
+    {
+        /// @brief 二维叉积判断点是否落在三角形内部或边界上
+        bool isPointInsideTriangle(const GeTriangle3d& tri, const DmVector& pt)
+        {
+            const double ax = tri.a.x;
+            const double ay = tri.a.y;
+            const double bx = tri.b.x;
+            const double by = tri.b.y;
+            const double cx = tri.c.x;
+            const double cy = tri.c.y;
+            const double c1 = (bx - ax) * (pt.y - ay) - (by - ay) * (pt.x - ax);
+            const double c2 = (cx - bx) * (pt.y - by) - (cy - by) * (pt.x - bx);
+            const double c3 = (ax - cx) * (pt.y - cy) - (ay - cy) * (pt.x - cx);
+            const double eps = DM_TOLERANCE;
+            const bool allNonNeg = (c1 >= -eps && c2 >= -eps && c3 >= -eps);
+            const bool allNonPos = (c1 <= eps && c2 <= eps && c3 <= eps);
+            return allNonNeg || allNonPos;
+        }
+    }
+
     void Region::triangulate()
     {
         if (!hasTriangulated)
@@ -329,7 +350,7 @@ namespace FindClosedRegion
             triangles.clear();
             calculatePoints();
             // CDT三角化
-            ConstrainedDelaunayTriangulation::trianglulate<DmTrianglePtr>(points, {}, triangles);
+            ConstrainedDelaunayTriangulation::triangulate(points, {}, triangles);
 
             hasTriangulated = true;
         }
@@ -349,7 +370,7 @@ namespace FindClosedRegion
                 auto pts = hole->getPoints();
                 holePts.emplace_back(pts);
             }
-            ConstrainedDelaunayTriangulation::trianglulate<DmTrianglePtr>(points, holePts, triangles_without_holes);
+            ConstrainedDelaunayTriangulation::triangulate(points, holePts, triangles_without_holes);
             hasTriangulated_without_holes = true;
         }
     }
@@ -406,9 +427,9 @@ namespace FindClosedRegion
         if (considerNotInHole)
         {
             triangulateConsiderHoles();
-            for (auto& tri : triangles_without_holes)
+            for (const auto& tri : triangles_without_holes)
             {
-                if (tri->isPointInside(pt))
+                if (isPointInsideTriangle(tri, pt))
                 {
                     inside = true;
                     break;
@@ -418,9 +439,9 @@ namespace FindClosedRegion
         else
         {
             triangulate();
-            for (auto& tri : triangles)
+            for (const auto& tri : triangles)
             {
-                if (tri->isPointInside(pt))
+                if (isPointInsideTriangle(tri, pt))
                 {
                     inside = true;
                     break;
@@ -475,19 +496,19 @@ namespace FindClosedRegion
 
     DmRegionPtr Region::getDmRegion() const
     {
-        DmEntityContainerPtr boundary(new DmEntityContainer());
+        DmEntityGroupPtr boundary = std::make_shared<DmEntityGroup>(true);
         for (auto& edge : edges)
         {
             edge->reverseByNeed();
             boundary->addEntity(edge->entity->clone());
         }
 
-        std::vector<DmEntityContainerPtr> holesBoundary;
+        std::vector<DmEntityGroupPtr> holesBoundary;
         if (holes.size() > 0)
         {
             for (auto& hole : holes)
             {
-                DmEntityContainerPtr hBoundary(new DmEntityContainer());
+                DmEntityGroupPtr hBoundary = std::make_shared<DmEntityGroup>(true);
                 for (auto& edge : *hole)
                 {
                     edge->reverseByNeed();

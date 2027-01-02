@@ -936,15 +936,15 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         ASSERT_NE(d1, nullptr);
 
         // 半初始化 (non-null, nullptr) 返回 nullptr（原 YiCAD.exe.58908.dmp 崩溃场景）
-        std::unique_ptr<DmEntityContainer> halfCover(mt->getSelectedCover(nullptr, c1, nullptr, nullptr));
+        std::unique_ptr<DmEntityGroup> halfCover(mt->getSelectedCover(nullptr, c1, nullptr, nullptr));
         EXPECT_EQ(halfCover, nullptr);
 
         // 从第 2 段 'C'|'D' 向左反选到 |'C' 返回非空遮罩（原 reverse 误判崩溃路径）
-        std::unique_ptr<DmEntityContainer> revCover(mt->getSelectedCover(c1, d1, nullptr, c1));
+        std::unique_ptr<DmEntityGroup> revCover(mt->getSelectedCover(c1, d1, nullptr, c1));
         EXPECT_NE(revCover, nullptr);
 
         // 同缝隙跨换行 ('\n', nullptr) 与 (nullptr, 'C') 视为零宽选区，返回 nullptr
-        std::unique_ptr<DmEntityContainer> zeroCover(mt->getSelectedCover(nl0, nullptr, nullptr, c1));
+        std::unique_ptr<DmEntityGroup> zeroCover(mt->getSelectedCover(nl0, nullptr, nullptr, c1));
         EXPECT_EQ(zeroCover, nullptr);
 
         // 拖至末尾空段落时 getSelectCharCount 为正且遮罩非空
@@ -960,7 +960,7 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         mtTrail->updateTextPosition();
         ASSERT_EQ(mtTrail->size(), 2);
         EXPECT_GT(mtTrail->getSelectCharCount(nullptr, aTrail, nullptr, nullptr), 0);
-        std::unique_ptr<DmEntityContainer> trailCover(mtTrail->getSelectedCover(nullptr, aTrail, nullptr, nullptr));
+        std::unique_ptr<DmEntityGroup> trailCover(mtTrail->getSelectedCover(nullptr, aTrail, nullptr, nullptr));
         EXPECT_NE(trailCover, nullptr);
     }
 

@@ -60,8 +60,8 @@ void DmPoint::swapMemento(IDmMemento& memento)
     bumpRevision();
 }
 
-DmPoint::DmPoint(DmEntity* parent, const PointData& d)
-    : DmEntity(parent)
+DmPoint::DmPoint(DmEntity* /*parent*/, const PointData& d)
+    : DmEntity()
     , data(d)
 {
     calculateBorders();
@@ -82,11 +82,6 @@ DM::EntityType DmPoint::getEntityType() const
 void DmPoint::calculateBorders()
 {
     m_bounds = GeBox3d(data.position(), data.position());
-}
-
-std::list<DmEntity*> DmPoint::getSubEntities() const
-{
-    return std::list<DmEntity*>();
 }
 
 DmVectorSolutions DmPoint::getRefPoints() const

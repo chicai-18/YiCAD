@@ -42,11 +42,7 @@ class DmCurve : public DmEntity
 
 public:
     /// @brief 构造函数
-    /// @param parent 父实体指针
     explicit DmCurve(DmEntity* parent = nullptr);
-
-    /// @brief 曲线实体非容器
-    bool isContainer() const override { return false; }
 
     // --- 参数化 3D 曲线核心接口 ---
 

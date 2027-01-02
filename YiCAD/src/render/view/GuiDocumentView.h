@@ -43,7 +43,7 @@ class QLabel;
 class QTimer;
 class DmDocument;
 class DmEntity;
-class DmEntityContainer;
+class DmEntityGroup;
 class GsModel;
 class GsView;
 class GuiCommandEvent;
@@ -260,7 +260,7 @@ public:
     bool hasVulkanSurface() const;
     bool isCleanUp(void) const override;
 
-    DmEntityContainer* getPreviewContainer() override;
+    DmEntityGroup* getPreviewContainer() override;
     /// @brief 指示预览已修改：下一帧预览的模型整体重建
     void specifyPreviewModified() override;
     /// @brief 指示选择集已修改：下一帧只改对象状态与夹点
@@ -384,9 +384,8 @@ private:
 
     bool                                m_bIsCleanUp;           ///< 如果为 true 则清理 docView
 
-    DmEntityContainer*                  m_pTransientRoot = nullptr; ///< 临时预览模型的非持有根容器
-    DmEntityContainer*                  m_pPreviewEntityContainer;  ///< 拥有型预览实体容器
-    DmEntityContainer*                  m_pBorrowedPreviewContainer = nullptr; ///< 非持有借用预览实体容器
+    std::unique_ptr<DmEntityGroup>      m_pPreviewEntityGroup;   ///< 拥有型预览实体组
+    std::unique_ptr<DmEntityGroup>      m_pBorrowedPreviewGroup; ///< 非持有借用预览实体组
     std::vector<GuiOverlayItem>         m_toolOverlays;             ///< 工具提交的世界坐标叠层图元
     const ISelectionSource*             m_pDocumentSelection = nullptr; ///< 判断选中的来源
     const IHighlightSource*             m_pDocumentHighlight = nullptr; ///< 取高亮实体的来源

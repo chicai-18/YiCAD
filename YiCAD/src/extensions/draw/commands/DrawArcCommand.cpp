@@ -325,7 +325,7 @@ void DrawArcCommand::setClockwise(bool clockwise)
 void DrawArcCommand::previewCircle(const DmVector& center, double radius)
 {
     preview().clear();
-    auto c = new DmCircle(preview().entities().getEntityContainer(), {center, radius});
+    auto c = new DmCircle(nullptr, {center, radius});
     c->setDocument(document());
     preview().entities().addEntity(c);
     preview().draw();
@@ -334,7 +334,7 @@ void DrawArcCommand::previewCircle(const DmVector& center, double radius)
 void DrawArcCommand::previewArc(const ArcData& data)
 {
     preview().clear();
-    auto a = new DmArc(preview().entities().getEntityContainer(), data);
+    auto a = new DmArc(nullptr, data);
     a->setDocument(document());
     preview().entities().addEntity(a);
     preview().draw();
@@ -365,7 +365,7 @@ public:
     /// @brief 预览第一、二点间的直线
     void previewLine(const DmVector& p1, const DmVector& p2)
     {
-        DmLine* line = new DmLine{preview().entities().getEntityContainer(), p1, p2};
+        DmLine* line = new DmLine{nullptr, p1, p2};
         line->setDocument(document());
         preview().clear();
         preview().entities().addEntity(line);
@@ -375,7 +375,7 @@ public:
     /// @brief 预览圆弧
     void previewArc(const ArcData& data)
     {
-        DmArc* arc = new DmArc(preview().entities().getEntityContainer(), data);
+        DmArc* arc = new DmArc(nullptr, data);
         arc->setDocument(document());
         preview().clear();
         preview().entities().addEntity(arc);

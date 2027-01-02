@@ -30,7 +30,7 @@
 #include "DmPattern.h"
 #include "Math2d.h"
 #include "Transaction.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmDocument.h"
 
 UIDlgHatch::UIDlgHatch(QWidget* parent, bool modal, Qt::WindowFlags fl)
@@ -57,7 +57,7 @@ void UIDlgHatch::init()
     m_pHatch = nullptr;
     m_isNew = false;
 
-    m_pPreview = new DmEntityContainer();
+    m_pPreview = new DmEntityGroup();
     gvPreview->setContainer(m_pPreview);
 
     cbPattern->init();
@@ -190,8 +190,7 @@ void UIDlgHatch::updatePreview()
         max = DmVector(DEFAULT_RANGE, DEFAULT_RANGE);
     }
 
-    DmEntityContainerPtr loop(new DmEntityContainer(nullptr));
-    loop->setPen(DmPen::invalid());
+    DmEntityGroupPtr loop = std::make_shared<DmEntityGroup>(true);
     // 逆时针四条直线
     loop->addRectangle(min, max);
     bool isSolid = cbSolid->isChecked();
@@ -199,7 +198,7 @@ void UIDlgHatch::updatePreview()
     double angle = Math2d::deg2rad(Math2d::eval(leAngle->text(), 0.0));
 
     m_pPreview->clear();
-    DmHatch* prevHatch = new DmHatch(m_pPreview, HatchData(isSolid, scale, angle, m_pPattern));
+    DmHatch* prevHatch = new DmHatch(nullptr, HatchData(isSolid, scale, angle, m_pPattern));
     prevHatch->setDocument(m_pHatch->getDocument());
     if (!m_isNew)
     {

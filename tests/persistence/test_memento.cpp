@@ -49,7 +49,7 @@
 #include "DmDocumentListener.h"
 #include "DmDocumentTransfer.h"
 #include "DmEllipse.h"
-#include "DmEntityContainer.h"
+#include "DmEntityGroup.h"
 #include "DmHatch.h"
 #include "DmImage.h"
 #include "DmLayer.h"
@@ -71,7 +71,6 @@
 #include "DmText.h"
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
-#include "DmTriangle.h"
 #include "DmXline.h"
 #include "EntityTable.h"
 #include "FilterOcdIO.h"
@@ -92,12 +91,12 @@ void expectVecNear(const DmVector& a, const DmVector& b)
 /// @brief 创建闭合矩形区域，用于填充测试
 DmRegionPtr makeRectRegion(const DmVector& p0, const DmVector& p1)
 {
-    auto* container = new DmEntityContainer(nullptr);
-    container->addEntity(new DmLine(container, DmVector(p0.x, p0.y), DmVector(p1.x, p0.y)));
-    container->addEntity(new DmLine(container, DmVector(p1.x, p0.y), DmVector(p1.x, p1.y)));
-    container->addEntity(new DmLine(container, DmVector(p1.x, p1.y), DmVector(p0.x, p1.y)));
-    container->addEntity(new DmLine(container, DmVector(p0.x, p1.y), DmVector(p0.x, p0.y)));
-    RegionData rd(DmEntityContainerPtr(container), {});
+    auto container = std::make_shared<DmEntityGroup>(true);
+    container->addEntity(new DmLine(nullptr, DmVector(p0.x, p0.y), DmVector(p1.x, p0.y)));
+    container->addEntity(new DmLine(nullptr, DmVector(p1.x, p0.y), DmVector(p1.x, p1.y)));
+    container->addEntity(new DmLine(nullptr, DmVector(p1.x, p1.y), DmVector(p0.x, p1.y)));
+    container->addEntity(new DmLine(nullptr, DmVector(p0.x, p1.y), DmVector(p0.x, p0.y)));
+    RegionData rd(container, {});
     return std::make_shared<DmRegion>(nullptr, rd);
 }
 
@@ -283,22 +282,6 @@ TEST(MementoTest, 简单值数据实体12类往返对称)
         e->swapMemento(*m);
         expectVecNear(e->getCorner(0), DmVector(5.0, 5.0));
         expectVecNear(e->getCorner(2), DmVector(6.0, 8.0));
-    }
-
-    // 10. DmTriangle
-    {
-        TriangleData td(DmVector(0.0, 0.0), DmVector(4.0, 0.0), DmVector(0.0, 3.0));
-        auto* e = new DmTriangle(nullptr, td);
-        e->setDocument(&doc);
-        doc.modelSpace()->add_direct(e);
-        auto m = e->captureMemento();
-        e->move(DmVector(2.0, 7.0));
-        e->swapMemento(*m);
-        expectVecNear(e->getPointAt(0), DmVector(0.0, 0.0));
-        expectVecNear(e->getPointAt(2), DmVector(0.0, 3.0));
-        e->swapMemento(*m);
-        expectVecNear(e->getPointAt(0), DmVector(2.0, 7.0));
-        expectVecNear(e->getPointAt(2), DmVector(2.0, 10.0));
     }
 
     // 11. DmPolyline
@@ -864,15 +847,13 @@ TEST(MementoTest, 表记录5类往返且块定义隔离实体表)
         EXPECT_NEAR(ds->getDataConstRef().arrowSize(), 8.0, kTol);
     }
 
-    // DmBlock（含 DmLine、DmImage、DmTriangle，修改元数据不改变块内实体指针地址）
+    // DmBlock（含 DmLine、DmImage，修改元数据不改变块内实体指针地址）
     {
         auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("MetaBlk"), DmVector(0.0, 0.0), false));
         auto* line = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(5.0, 0.0));
         auto* img = new DmImage(nullptr, ImageData());
-        auto* tri = new DmTriangle(nullptr, TriangleData(DmVector(0.0, 0.0), DmVector(1.0, 0.0), DmVector(0.0, 1.0)));
         blk->getEntityTable().add_direct(line);
         blk->getEntityTable().add_direct(img);
-        blk->getEntityTable().add_direct(tri);
         doc.getBlockTable()->add_direct(blk);
 
         auto m = blk->captureMemento();
@@ -883,10 +864,9 @@ TEST(MementoTest, 表记录5类往返且块定义隔离实体表)
         EXPECT_EQ(blk->getName(), QStringLiteral("MetaBlk"));
         expectVecNear(blk->getBasePoint(), DmVector(0.0, 0.0));
         EXPECT_FALSE(blk->isFrozen());
-        EXPECT_EQ(blk->getEntityTable().count(), 3);
+        EXPECT_EQ(blk->getEntityTable().count(), 2);
         EXPECT_EQ(blk->getEntityTable().find(line->getId()), line);
         EXPECT_EQ(blk->getEntityTable().find(img->getId()), img);
-        EXPECT_EQ(blk->getEntityTable().find(tri->getId()), tri);
         blk->swapMemento(*m);
         EXPECT_EQ(blk->getName(), QStringLiteral("MetaBlkRenamed"));
         expectVecNear(blk->getBasePoint(), DmVector(10.0, 20.0));
@@ -1269,17 +1249,13 @@ TEST(MementoTest, 关键高危场景经文档事务UndoRedo往返)
     auto* isoBlk = new DmBlock(&doc, DmBlockData(QStringLiteral("IsoBlk"), DmVector(0.0, 0.0), false));
     auto* isoLine = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(5.0, 0.0));
     auto* isoImg = new DmImage(nullptr, ImageData());
-    auto* isoTri = new DmTriangle(nullptr, TriangleData(DmVector(0.0, 0.0), DmVector(1.0, 0.0), DmVector(0.0, 1.0)));
     isoLine->setDocument(&doc);
     isoImg->setDocument(&doc);
-    isoTri->setDocument(&doc);
     isoBlk->getEntityTable().add_direct(isoLine);
     isoBlk->getEntityTable().add_direct(isoImg);
-    isoBlk->getEntityTable().add_direct(isoTri);
     doc.getBlockTable()->add_direct(isoBlk);
     const DmObjectId isoLineId = isoLine->getId();
     const DmObjectId isoImgId = isoImg->getId();
-    const DmObjectId isoTriId = isoTri->getId();
 
     {
         Transaction tx("ModifyBlockMeta", &doc);
@@ -1294,19 +1270,17 @@ TEST(MementoTest, 关键高危场景经文档事务UndoRedo往返)
     EXPECT_EQ(isoBlk->getName(), QStringLiteral("IsoBlk"));
     expectVecNear(isoBlk->getBasePoint(), DmVector(0.0, 0.0));
     EXPECT_FALSE(isoBlk->isFrozen());
-    EXPECT_EQ(isoBlk->getEntityTable().count(), 3);
+    EXPECT_EQ(isoBlk->getEntityTable().count(), 2);
     EXPECT_EQ(isoBlk->getEntityTable().find(isoLineId), isoLine);
     EXPECT_EQ(isoBlk->getEntityTable().find(isoImgId), isoImg);
-    EXPECT_EQ(isoBlk->getEntityTable().find(isoTriId), isoTri);
 
     doc.redo();
     EXPECT_EQ(isoBlk->getName(), QStringLiteral("IsoBlkRenamed"));
     expectVecNear(isoBlk->getBasePoint(), DmVector(12.0, 34.0));
     EXPECT_TRUE(isoBlk->isFrozen());
-    EXPECT_EQ(isoBlk->getEntityTable().count(), 3);
+    EXPECT_EQ(isoBlk->getEntityTable().count(), 2);
     EXPECT_EQ(isoBlk->getEntityTable().find(isoLineId), isoLine);
     EXPECT_EQ(isoBlk->getEntityTable().find(isoImgId), isoImg);
-    EXPECT_EQ(isoBlk->getEntityTable().find(isoTriId), isoTri);
 
     // 4. DmImage 经事务 Undo/Redo 不重新读取磁盘，保持同一图像缓冲
     QTemporaryDir dir;
