@@ -30,7 +30,7 @@ bool DmChangeSet::isEmpty() const
 {
     return entities.empty() && destroyedEntities.empty() && blocks.empty() && destroyedBlocks.empty()
         && !layersChanged && !lineTypesChanged && !textStylesChanged && !dimensionStylesChanged
-        && !variablesChanged && !activePenChanged && !fullRebuild;
+        && !dictionariesChanged && !layoutsChanged && !variablesChanged && !activePenChanged && !fullRebuild;
 }
 
 void DmChangeTracker::setEnabled(bool enabled)
@@ -65,7 +65,7 @@ void DmChangeTracker::touchEntity(DmEntity* entity, const DmBlock* ownerBlock, D
         existing.ownerBlock = ownerBlock;
         existing.flags |= flags;
     }
-    if (ownerBlock)
+    if (ownerBlock && !ownerBlock->isSpaceBlock())
     {
         touchBlock(ownerBlock);
     }
@@ -85,7 +85,7 @@ void DmChangeTracker::destroyEntity(const DmEntity* entity, const DmBlock* owner
         m_touchedEntities.erase(it);
     }
     m_pending.destroyedEntities.push_back(entity);
-    if (ownerBlock)
+    if (ownerBlock && !ownerBlock->isSpaceBlock())
     {
         touchBlock(ownerBlock);
     }
@@ -146,6 +146,12 @@ void DmChangeTracker::touchTable(DmSymbolTableKind kind)
         break;
     case DmSymbolTableKind::DimensionStyle:
         m_pending.dimensionStylesChanged = true;
+        break;
+    case DmSymbolTableKind::Dictionary:
+        m_pending.dictionariesChanged = true;
+        break;
+    case DmSymbolTableKind::Layout:
+        m_pending.layoutsChanged = true;
         break;
     }
 }

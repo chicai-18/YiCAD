@@ -33,20 +33,28 @@
 #include "DmAttributeDefinition.h"
 #include "DmCircle.h"
 #include "DmColor.h"
+#include "DmDictionary.h"
 #include "DmDimAligned.h"
 #include "DmDimAngular.h"
 #include "DmDimDiametric.h"
 #include "DmDimLinear.h"
 #include "DmDimRadial.h"
 #include "DmDimension.h"
+#include "DmDimensionStyle.h"
+#include "DmBlock.h"
 #include "DmEllipse.h"
 #include "DmImage.h"
+#include "DmLayer.h"
+#include "DmLayout.h"
 #include "DmLine.h"
+#include "DmLineType.h"
 #include "DmObject.h"
 #include "DmPen.h"
 #include "DmPoint.h"
 #include "DmRay.h"
+#include "DmSymbolTableRecord.h"
 #include "DmText.h"
+#include "DmTextStyle.h"
 #include "DmVector.h"
 #include "DmXline.h"
 #include "EllipseData.h"
@@ -588,6 +596,30 @@ TEST(ValueTypes, 画笔相等与哈希区分有效性)
 TEST(TypeSystemHierarchy, 对象基类直接继承Persistence)
 {
     EXPECT_EQ(DmObject::getClassTypeId().getParent(), Persistence::getClassTypeId());
+}
+
+TEST(TypeSystemHierarchy, 符号表记录与字典布局正确登记直接父类)
+{
+    EXPECT_EQ(DmSymbolTableRecord::getClassTypeId().getParent(), DmObject::getClassTypeId());
+    EXPECT_TRUE(DmSymbolTableRecord::getClassTypeId().isDerivedFrom(DmObject::getClassTypeId()));
+
+    EXPECT_EQ(DmLayer::getClassTypeId().getParent(), DmSymbolTableRecord::getClassTypeId());
+    EXPECT_EQ(DmLineType::getClassTypeId().getParent(), DmSymbolTableRecord::getClassTypeId());
+    EXPECT_EQ(DmTextStyle::getClassTypeId().getParent(), DmSymbolTableRecord::getClassTypeId());
+    EXPECT_EQ(DmDimensionStyle::getClassTypeId().getParent(), DmSymbolTableRecord::getClassTypeId());
+    EXPECT_EQ(DmBlock::getClassTypeId().getParent(), DmSymbolTableRecord::getClassTypeId());
+
+    EXPECT_TRUE(DmLayer::getClassTypeId().isDerivedFrom(DmObject::getClassTypeId()));
+    EXPECT_TRUE(DmLineType::getClassTypeId().isDerivedFrom(DmObject::getClassTypeId()));
+    EXPECT_TRUE(DmTextStyle::getClassTypeId().isDerivedFrom(DmObject::getClassTypeId()));
+    EXPECT_TRUE(DmDimensionStyle::getClassTypeId().isDerivedFrom(DmObject::getClassTypeId()));
+    EXPECT_TRUE(DmBlock::getClassTypeId().isDerivedFrom(DmObject::getClassTypeId()));
+
+    EXPECT_EQ(DmDictionary::getClassTypeId().getParent(), DmObject::getClassTypeId());
+    EXPECT_TRUE(DmDictionary::getClassTypeId().isDerivedFrom(DmObject::getClassTypeId()));
+
+    EXPECT_EQ(DmLayout::getClassTypeId().getParent(), DmObject::getClassTypeId());
+    EXPECT_TRUE(DmLayout::getClassTypeId().isDerivedFrom(DmObject::getClassTypeId()));
 }
 
 TEST(PersistenceRoundTrip, 隐藏实体往返保持自身可见性)

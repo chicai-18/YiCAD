@@ -41,7 +41,7 @@
 
 DIM_FUNCS_IMPLEMENT(DmDimensionStyleData)
 
-TYPESYSTEM_SOURCE(DmDimensionStyle, DmObject, 0)
+TYPESYSTEM_SOURCE(DmDimensionStyle, DmSymbolTableRecord, 0)
 
 namespace
 {
@@ -82,6 +82,7 @@ void DmDimensionStyle::swapMemento(IDmMemento& memento)
 
 	swapObjectBase(m->base);
 	std::swap(m_styleData, m->data);
+	notifyOwnerNameChanged();
 	bumpRevision();
 }
 
@@ -95,7 +96,7 @@ DmDimensionStyleData::DmDimensionStyleData(const DmDimensionData* dimData)
 
 void DmDimensionStyle::setDocument(DmDocument* pDoc)
 {
-	DmObject::setDocument(pDoc);
+	DmSymbolTableRecord::setDocument(pDoc);
 	if (pDoc && pDoc->getLineTypeTable())
 	{
 		m_styleData.lineDataRef().fillUnsetLineTypes(pDoc->getLineTypeTable()->byLayerId());
@@ -123,28 +124,35 @@ DmDimensionStyle::DmDimensionStyle(const DmDimensionStyleData& data)
 }
 
 DmDimensionStyle::DmDimensionStyle(const DmDimensionStyle& style)
-	: DmObject(style)
+	: DmSymbolTableRecord(style)
 {
 	m_styleData = style.m_styleData;
 	m_pDocument = nullptr;
 }
 
 DmDimensionStyle::DmDimensionStyle(const DmDimensionStyle& temp, const QString& name)
-	: DmObject(temp)
+	: DmSymbolTableRecord(temp)
 {
 	m_styleData = temp.m_styleData;
 	m_styleData.name = name;
 	m_pDocument = nullptr;
 }
 
-QString DmDimensionStyle::getName() const
+QString DmDimensionStyle::name() const
 {
 	return m_styleData.name;
+}
+
+void DmDimensionStyle::setName(const QString& name)
+{
+	m_styleData.name = name;
+	notifyOwnerNameChanged();
 }
 
 void DmDimensionStyle::updateData(const DmDimensionStyleData& data)
 {
 	m_styleData = data;
+	notifyOwnerNameChanged();
 }
 
 bool DmDimensionStyle::canArrow1Mirror() const

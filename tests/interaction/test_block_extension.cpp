@@ -28,6 +28,7 @@
 #include "ExtensionManager.h"
 #include "Math2d.h"
 #include "Transaction.h"
+#include "UIBlockDelete.h"
 #include "UIBlockEditOptions.h"
 #include "UIBlockListWidget.h"
 #include "UIRibbonRegistry.h"
@@ -495,4 +496,35 @@ TEST_F(BlockFixture, 块列表控件生成缩略图并支持选择嵌套块)
     QCoreApplication::sendEvent(item2, &release);
     EXPECT_EQ(chosen, block2);
     EXPECT_EQ(doc.getBlockTable()->getActive(), block2);
+}
+
+TEST_F(BlockFixture, 块列表与块删除对话框不展示保留空间块)
+{
+    addBlock(QStringLiteral("UserBlock"));
+    ASSERT_NE(doc.createLayout(QStringLiteral("Sheet2")), nullptr);
+    ASSERT_NE(doc.getBlockTable()->find(DmBlockTable::kModelSpaceName), nullptr);
+    ASSERT_NE(doc.getBlockTable()->find(DmBlockTable::kPaperSpaceName), nullptr);
+    ASSERT_NE(doc.getBlockTable()->find(QStringLiteral("*Paper_Space0")), nullptr);
+
+    // 1. UIBlockListWidget 不展示 *Model_Space / *Paper_Space / *Paper_Space0
+    QWidget host;
+    UIBlockListWidget list([](DmBlock*) {}, &host);
+    list.resize(300, 600);
+    list.setBlockList(doc.getBlockTable(), nullptr);
+
+    const QList<ModelWidget*> items = list.findChildren<ModelWidget*>();
+    ASSERT_EQ(items.size(), 1);
+    EXPECT_NE(list.findChild<ModelWidget*>(QStringLiteral("blockItem_UserBlock")), nullptr);
+    EXPECT_EQ(list.findChild<ModelWidget*>(QStringLiteral("blockItem_*Model_Space")), nullptr);
+    EXPECT_EQ(list.findChild<ModelWidget*>(QStringLiteral("blockItem_*Paper_Space")), nullptr);
+    EXPECT_EQ(list.findChild<ModelWidget*>(QStringLiteral("blockItem_*Paper_Space0")), nullptr);
+
+    // 2. UIBlockDelete 不展示保留空间块与用户布局空间块
+    UIBlockDelete deleteDialog;
+    deleteDialog.setDocument(&doc, nullptr);
+    deleteDialog.setBlockTable(doc.getBlockTable());
+    auto* listWidget = deleteDialog.findChild<QListWidget*>(QStringLiteral("blockListWidget"));
+    ASSERT_NE(listWidget, nullptr);
+    ASSERT_EQ(listWidget->count(), 1);
+    EXPECT_EQ(listWidget->item(0)->text(), QStringLiteral("UserBlock"));
 }

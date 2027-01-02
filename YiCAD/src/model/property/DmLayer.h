@@ -32,7 +32,7 @@
 #include <iosfwd>
 
 #include "DmPen.h"
-#include "DmObject.h"
+#include "DmSymbolTableRecord.h"
 
 class DmLayerData
 {
@@ -55,7 +55,7 @@ public:
 };
 
 /// @brief 图层
-class DmLayer : public DmObject
+class DmLayer : public DmSymbolTableRecord
 {
     TYPESYSTEM_HEADER();
 private:
@@ -70,11 +70,11 @@ public:
     /// @brief 克隆图层
     DmLayer* clone() const;
 
-    /// @brief 设置图层名称
-    void setName(const QString& name);
-
     /// @brief 获取图层名称
-    QString getName() const;
+    QString name() const override;
+
+    /// @brief 设置图层名称
+    void setName(const QString& name) override;
 
     /// @brief 设置图层画笔
     void setPen(const DmPen& pen);
@@ -143,7 +143,7 @@ private:
 
 inline bool DmLayer::isZeroLayer() const
 {
-    return (m_data->name == "0");
+    return (m_data && m_data->name == QStringLiteral("0"));
 }
 
 #endif // DMLAYER_H

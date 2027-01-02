@@ -105,7 +105,7 @@ void UIBlockListWidget::update()
     std::vector<const DmBlock*> previewBlocks;
     for (auto block : *m_pBlockList)
     {
-        if (!block || block->isErased())
+        if (!block || block->isErased() || block->isSpaceBlock() || block->isReserved())
         {
             continue;
         }

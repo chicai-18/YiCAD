@@ -47,7 +47,7 @@
 #include "IGiGeometry.h"
 #include <cassert>
 
-TYPESYSTEM_SOURCE(DmBlock, DmObject, 0)
+TYPESYSTEM_SOURCE(DmBlock, DmSymbolTableRecord, 0)
 
 namespace
 {
@@ -69,6 +69,7 @@ void DmBlock::swapMemento(IDmMemento& memento)
     }
     swapObjectBase(m->base);
     std::swap(data, m->data);
+    notifyOwnerNameChanged();
     bumpRevision();
 }
 
@@ -94,7 +95,7 @@ DmBlock::DmBlock()
 /// @param doc 该块所属的文档
 /// @param d 块的定义数据
 DmBlock::DmBlock(DmDocument* doc, const DmBlockData& d)
-    : DmObject()
+    : DmSymbolTableRecord()
     , data(d)
 {
     m_entityTable.setOwnerBlock(this);
@@ -109,11 +110,6 @@ DmBlock::~DmBlock()
     {
         getDocument()->changeTracker().destroyBlock(this);
     }
-}
-
-DM::EntityType DmBlock::getEntityType() const
-{
-    return DM::EntityBlock;
 }
 
 DmBlock* DmBlock::clone() const
@@ -139,13 +135,15 @@ DmBlock* DmBlock::clone() const
 
 void DmBlock::setDocument(DmDocument* pDoc)
 {
-    DmObject::setDocument(pDoc);
+    DmSymbolTableRecord::setDocument(pDoc);
     m_entityTable.setDocument(pDoc);
 }
 
 DmBlock* DmBlock::copyInto(DmDocumentTransfer& transfer) const
 {
-    auto* copy = new DmBlock(&transfer.target(), data);
+    DmBlockData copyData = data;
+    copyData.layoutId = DmTypedId<DmLayout>{};
+    auto* copy = new DmBlock(&transfer.target(), copyData);
     copy->m_varList = m_varList;
     for (DmEntity* e : m_entityTable)
     {
@@ -157,7 +155,7 @@ DmBlock* DmBlock::copyInto(DmDocumentTransfer& transfer) const
     return copy;
 }
 
-QString DmBlock::getName() const
+QString DmBlock::name() const
 {
     return data.name;
 }
@@ -230,6 +228,7 @@ void DmBlock::setBlockIsModify(bool is)
 void DmBlock::setName(const QString& n)
 {
     data.name = n;
+    notifyOwnerNameChanged();
 }
 
 bool DmBlock::isFrozen() const

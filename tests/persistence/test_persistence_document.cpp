@@ -111,6 +111,9 @@ constexpr double kTol = 1e-9;
 /// 新建文档自带的标注箭头块数（DmDimensionStyleTable::initArrowBlocks）
 constexpr int kArrowBlocks = 19;
 
+/// 新建文档自带的保留空间块数（*Model_Space 与 *Paper_Space）
+constexpr int kSpaceBlocks = 2;
+
 /// @brief 按类型统计实体表里的实体
 std::map<DM::EntityType, int> countByType(const EntityTable& table)
 {
@@ -215,7 +218,7 @@ TEST_F(OcdDocumentWrite, 样本文档构造完整)
     ASSERT_NO_FATAL_FAILURE(build(doc));
     EXPECT_EQ(countByType(*doc.modelSpace()), kModelSpaceCounts);
     EXPECT_EQ(doc.getLayerTable()->count(), 3u);
-    EXPECT_EQ(doc.getBlockTable()->count(), static_cast<unsigned int>(kArrowBlocks + 1));
+    EXPECT_EQ(doc.getBlockTable()->count(), static_cast<unsigned int>(kSpaceBlocks + kArrowBlocks + 1));
     DmBlock* block = doc.getBlockTable()->find(kBlockName);
     ASSERT_NE(block, nullptr);
     EXPECT_EQ(block->getEntityTable().count(), 3);
@@ -1040,7 +1043,7 @@ TEST_F(OcdDocumentRoundTrip, 文件缺少的默认条目读完补上)
     EXPECT_NE(restored.getDimStyleTable()->find(QStringLiteral("国标")), nullptr);
     EXPECT_EQ(countNamed(restored.getDimStyleTable(), QStringLiteral("ISO-25")), 1);
     EXPECT_NE(restored.getBlockTable()->find(dotName), nullptr);
-    EXPECT_EQ(restored.getBlockTable()->count(), static_cast<unsigned int>(kArrowBlocks + 1));
+    EXPECT_EQ(restored.getBlockTable()->count(), static_cast<unsigned int>(kSpaceBlocks + kArrowBlocks + 1));
 
     // 补上的 "ISO-25" 用补上的 "Standard"
     DmDimensionStyle* iso = restored.getDimStyleTable()->find(QStringLiteral("ISO-25"));
@@ -1088,7 +1091,7 @@ TEST_F(OcdDocumentRoundTrip, 读进已有内容的文档时以文件为准)
     EXPECT_EQ(doc.getTextStyleTable()->find(kTextStyleName), nullptr);
     EXPECT_EQ(doc.getDimStyleTable()->find(kDimStyleName), nullptr);
     EXPECT_EQ(doc.getBlockTable()->find(kBlockName), nullptr);
-    EXPECT_EQ(doc.getBlockTable()->count(), static_cast<unsigned int>(kArrowBlocks));
+    EXPECT_EQ(doc.getBlockTable()->count(), static_cast<unsigned int>(kSpaceBlocks + kArrowBlocks));
     auto* line = first<DmLine>(*doc.modelSpace(), DM::EntityLine);
     ASSERT_NE(line, nullptr);
     EXPECT_EQ(line->getLayer(false), doc.getLayerTable()->find(QStringLiteral("唯一")));

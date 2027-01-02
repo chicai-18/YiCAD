@@ -1308,7 +1308,10 @@ void DmUndoManager::collectDirtyFromOps(const std::vector<DmUndoOp>& ops, DmDepe
         case DmTableKind::Entity:
             if (const DmBlock* owner = table->ownerBlock())
             {
-                dirty.blocks.insert(const_cast<DmBlock*>(owner));
+                if (!owner->isSpaceBlock())
+                {
+                    dirty.blocks.insert(const_cast<DmBlock*>(owner));
+                }
             }
             break;
         case DmTableKind::TextStyle:
@@ -1326,7 +1329,10 @@ void DmUndoManager::collectDirtyFromOps(const std::vector<DmUndoOp>& ops, DmDepe
         case DmTableKind::Block:
             if (auto* block = dynamic_cast<DmBlock*>(obj))
             {
-                dirty.blocks.insert(block);
+                if (!block->isSpaceBlock())
+                {
+                    dirty.blocks.insert(block);
+                }
             }
             break;
         default:

@@ -341,17 +341,14 @@ private:
         {
             return false;
         }
-        for (DmEntity* entity : *doc->modelSpace())
+        bool inUse = false;
+        doc->forEachEntityTable([&](const EntityTable& table)
         {
-            if (entity->getLayer() == layer)
+            if (inUse)
             {
-                return false;
+                return;
             }
-        }
-        DmBlockTable* blocks = doc->getBlockTable();
-        for (auto it = blocks->begin(); it != blocks->end(); ++it)
-        {
-            for (DmEntity* entity : (*it)->getEntityTable())
+            for (DmEntity* entity : table)
             {
                 if (auto* container = dynamic_cast<DmEntityContainer*>(entity))
                 {
@@ -360,17 +357,19 @@ private:
                     {
                         if (e->getLayer() == layer)
                         {
-                            return false;
+                            inUse = true;
+                            return;
                         }
                     }
                 }
                 else if (entity->getLayer() == layer)
                 {
-                    return false;
+                    inUse = true;
+                    return;
                 }
             }
-        }
-        return true;
+        });
+        return !inUse;
     }
 };
 }  // namespace

@@ -26,9 +26,8 @@
 #define DMTEXTSTYLE_H
 
 #include <QString>
-#include "DmBlockTable.h"
 #include "TextConsts.h"
-#include "DmObject.h"
+#include "DmSymbolTableRecord.h"
 
 class DmFont;
 class DmCharTemplate;
@@ -66,7 +65,7 @@ public:
 };
 
 /// @brief 文字样式类
-class DmTextStyle : public DmObject
+class DmTextStyle : public DmSymbolTableRecord
 {
     TYPESYSTEM_HEADER();
 private:
@@ -114,13 +113,13 @@ public:
     const DmTextStyleData* getDataConstPtr() const;
 
     /// @brief 是否为标准样式
-    bool isStandard();
+    bool isStandard() const;
 
     /// @brief 获得样式名
-    QString getName() const;
+    QString name() const override;
 
     /// @brief 设置样式名
-    void setName(const QString& name);
+    void setName(const QString& name) override;
 
     /// @brief 是否有效。有字体文件不存在则无效
     bool isValid() const;

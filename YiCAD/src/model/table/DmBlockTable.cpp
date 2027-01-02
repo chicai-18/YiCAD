@@ -9,7 +9,7 @@
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * YiCAD is distributed in the hope that it will be useful,
+ * This file is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU General Public License for more details.
@@ -18,304 +18,194 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-
 /// @file DmBlockTable.cpp
-/// @brief 块表的实现，包括块的增删查改、激活、重命名等操作
+/// @brief 块表的实现，包括保留空间块初始化、块增删查改、重命名与激活
 
 #include "DmBlockTable.h"
 
-#include <set>
-#include <iostream>
 #include <algorithm>
-#include <QString>
 #include <QRegularExpression>
 
-#include "Debug.h"
-#include "DmBlock.h"
-#include "DmDocument.h"
-
-DmBlockTable::DmBlockTable()
-{
-    m_pActiveBlock = nullptr;
-}
+const QString DmBlockTable::kModelSpaceName = QStringLiteral("*Model_Space");
+const QString DmBlockTable::kPaperSpaceName = QStringLiteral("*Paper_Space");
 
 DmBlockTable::~DmBlockTable()
 {
+    // 必须在派生类析构期内显式调用 clear_direct()，确保 onBeforeDestroyRecord 虚分发有效
     clear_direct();
 }
 
 void DmBlockTable::setDocument(DmDocument* pDoc)
 {
-    IDmObjectTable::setDocument(pDoc);
+    DmSymbolTable<DmBlock>::setDocument(pDoc);
+    ensureSpaceBlocks();
 }
 
-void DmBlockTable::startModify(DmObject* e)
+void DmBlockTable::ensureSpaceBlocks()
 {
-    if (!m_pDoc || !e)
+    if (!m_pDoc)
     {
         return;
     }
-    m_pDoc->undoManager().recordModify(this, e);
-    m_pDoc->changeTracker().touchBlock(static_cast<DmBlock*>(e));
+
+    auto ensureOne = [&](const QString& spaceName, DmBlockKind kind,
+                         DmBlock*& cachePtr, DmTypedId<DmBlock>& cacheId)
+    {
+        DmBlock* blk = find(spaceName);
+        if (!blk)
+        {
+            DmBlockData data(spaceName, DmVector(0.0, 0.0), false);
+            data.kind = kind;
+            data.visibleInBlockList = false;
+            blk = new DmBlock(m_pDoc, data);
+            blk->setReserved(true);
+            add_direct(blk);
+        }
+        else
+        {
+            blk->setKind(kind);
+            blk->setReserved(true);
+            blk->visibleInBlockList(false);
+        }
+        cachePtr = blk;
+        cacheId = DmTypedId<DmBlock>(blk->getId());
+    };
+
+    ensureOne(kModelSpaceName, DmBlockKind::ModelSpace, m_modelSpaceBlock, m_modelSpaceId);
+    ensureOne(kPaperSpaceName, DmBlockKind::PaperSpace, m_paperSpaceBlock, m_paperSpaceId);
 }
 
-void DmBlockTable::setObjectErased(DmObject* obj, bool erased)
+void DmBlockTable::clearForImport_direct()
 {
-    auto* block = static_cast<DmBlock*>(obj);
-    if (!block || block->isErased() == erased)
+    std::vector<DmBlock*> kept;
+    kept.reserve(m_records.size());
+    std::vector<DmBlock*> toDelete;
+    for (DmBlock* blk : m_records)
     {
-        return;
-    }
-    block->setErased(erased);
-    if (erased && m_pActiveBlock == block)
-    {
-        m_pActiveBlock = nullptr;
-    }
-    if (m_pDoc)
-    {
-        m_pDoc->changeTracker().touchBlock(block);
-    }
-}
-
-void DmBlockTable::onObjectModified(DmObject* obj)
-{
-    auto* block = static_cast<DmBlock*>(obj);
-    if (!block)
-    {
-        return;
-    }
-    block->update();
-    if (m_pDoc)
-    {
-        m_pDoc->changeTracker().touchBlock(block);
-    }
-}
-
-void DmBlockTable::destroyObject(DmObject* obj)
-{
-    remove_direct(static_cast<DmBlock*>(obj));
-}
-
-DmObject* DmBlockTable::getActiveObject() const
-{
-    return m_pActiveBlock;
-}
-
-void DmBlockTable::setActiveObjectDirect(DmObject* obj)
-{
-    m_pActiveBlock = static_cast<DmBlock*>(obj);
-}
-
-/// @brief 直接删除全部块与块内图元（不产生命令）
-void DmBlockTable::clear_direct()
-{
-    for (DmBlock* block : m_blocks)
-    {
-        if (!block)
+        if (!blk)
         {
             continue;
         }
-        // 块内图元加入时在文档登记了句柄，EntityTable 的析构不注销，先清空再删块
-        const DmObjectId id = block->getId();
-        block->getEntityTable().clear_direct();
-        if (m_pDoc)
+        // 仅保留内置 *Model_Space 与 *Paper_Space；用户布局的 *Paper_SpaceN 一并释放，避免孤儿块与句柄冲突
+        if (blk->isReserved())
         {
-            m_pDoc->changeTracker().destroyBlock(block);
-            m_pDoc->handleTable().detachDestroyed(id);
+            kept.push_back(blk);
         }
-        delete block;
-    }
-    m_blocks.clear();
-    m_blockMap.clear();
-    m_pActiveBlock = nullptr;
-}
-
-// 激活指定块。
-void DmBlockTable::activate(const QString& name)
-{
-    activate(find(name));
-}
-
-// 激活指定块。
-void DmBlockTable::activate(DmBlock* block)
-{
-    m_pActiveBlock = block;
-}
-
-void DmBlockTable::activate_direct(const QString& name)
-{
-    activate_direct(find(name));
-}
-
-void DmBlockTable::activate_direct(DmBlock* block)
-{
-    m_pActiveBlock = block;
-}
-
-/// @brief 向块列表添加块。如果已存在同名块，则添加失败。
-/// @param block 要添加的块
-/// @param notify true 表示需要通知监听者
-/// @return false 表示已存在同名块，添加失败
-bool DmBlockTable::add(DmBlock* block, bool notify)
-{
-    if (!block)
-    {
-        return false;
-    }
-
-    if (!m_pDoc)
-    {
-        return false;
-    }
-
-    // 检查块是否已存在
-    DmBlock* b = find(block->getName());
-    if (b)
-    {
-        return false;
-    }
-
-    // 通过 Undo 引擎添加
-    DmObjectId id = block->getId();
-    if (!id.isValid() || id.document() != m_pDoc)
-    {
-        id = m_pDoc->handleTable().bindNew(m_pDoc, block);
-    }
-    if (find(id) != nullptr)
-    {
-        return false;
-    }
-    m_pDoc->undoManager().recordAdd(this, block);
-    add_direct(block);
-
-    return true;
-}
-
-// 从列表中移除块。
-// 块从列表移除后、对象真正删除前会通知监听者。
-void DmBlockTable::remove(DmBlock* block)
-{
-    if (!block || !m_pDoc || !find(block->getId()))
-    {
-        return;
-    }
-    // setObjectErased(block, true) 会同步清空 m_pActiveBlock 并登记变更
-    m_pDoc->undoManager().recordRemove(this, block);
-}
-
-void DmBlockTable::add_direct(DmBlock* block)
-{
-    if (!block)
-    {
-        return;
-    }
-    if (m_pDoc)
-    {
-        DmObjectId id = block->getId();
-        if (!id.isValid() || id.document() != m_pDoc)
+        else
         {
-            id = m_pDoc->handleTable().bindNew(m_pDoc, block);
+            toDelete.push_back(blk);
         }
-        if (m_blockMap.find(id) != m_blockMap.end())
+    }
+    m_records = std::move(kept);
+
+    for (DmBlock* blk : toDelete)
+    {
+        const DmObjectId id = blk->getId();
+        onBeforeDestroyRecord(blk);
+        m_byId.erase(id);
+        if (m_activeId == DmTypedId<DmBlock>(id))
         {
-            return;
+            m_activeId = DmTypedId<DmBlock>{};
         }
-        m_blockMap[id] = block;
+        docDetachDestroyed(id);
+        delete blk;
     }
-    else if (block->getId().isValid())
+
+    m_liveCount = 0;
+    for (const DmBlock* blk : m_records)
     {
-        m_blockMap[block->getId()] = block;
+        if (blk && !blk->isErased())
+        {
+            ++m_liveCount;
+        }
     }
-    if (m_pDoc && block->getDocument() != m_pDoc)
-    {
-        block->setDocument(m_pDoc);
-    }
-    block->setOwnerTable(this);
-    m_blocks.emplace_back(block);
-    if (m_pDoc)
-    {
-        m_pDoc->changeTracker().touchBlock(block);
-    }
+    rebuildNameIndex();
 }
 
-void DmBlockTable::remove_direct(DmBlock* block)
+QString DmBlockTable::newPaperSpaceName() const
 {
-    if (!block)
+    for (int index = 0; ; ++index)
     {
-        return;
+        const QString candidate = QStringLiteral("%1%2").arg(kPaperSpaceName).arg(index);
+        if (!find(candidate))
+        {
+            return candidate;
+        }
     }
-    // 先清空块内图元并登记 destroyBlock（须在 delete block 之前），再从容器与句柄表移除并释放
-    const DmObjectId id = block->getId();
-    block->getEntityTable().clear_direct();
-    if (m_pDoc)
-    {
-        m_pDoc->changeTracker().destroyBlock(block);
-    }
-    auto it2 = std::find(m_blocks.begin(), m_blocks.end(), block);
-    if (it2 != m_blocks.end())
-    {
-        m_blocks.erase(it2);
-    }
-    m_blockMap.erase(id);
-    if (m_pActiveBlock == block)
-    {
-        m_pActiveBlock = nullptr;
-    }
-    if (m_pDoc)
-    {
-        m_pDoc->handleTable().detachDestroyed(id);
-    }
-    delete block;
 }
 
-/// @brief 尝试将指定块重命名为 name，块表中的块名必须唯一。
-/// @param block 要重命名的块
-/// @param name 新名称
-/// @retval true 重命名成功
-/// @retval false 重命名失败
-bool DmBlockTable::rename(DmBlock* block, const QString& name)
+void DmBlockTable::notifyRecordChanged(DmBlock* block) const
 {
     if (block)
     {
-        if (!find(name))
-        {
-            block->setName(name);
-            return true;
-        }
+        docTouchBlock(block);
     }
+}
 
+void DmBlockTable::onBeforeDestroyRecord(DmBlock* block)
+{
+    if (!block)
+    {
+        return;
+    }
+    // 块内图元加入时在文档登记了句柄，EntityTable 的析构不注销，先清空再删块
+    block->getEntityTable().clear_direct();
+    docDestroyBlock(block);
+    if (block == m_modelSpaceBlock)
+    {
+        m_modelSpaceBlock = nullptr;
+        m_modelSpaceId = DmTypedId<DmBlock>{};
+    }
+    if (block == m_paperSpaceBlock)
+    {
+        m_paperSpaceBlock = nullptr;
+        m_paperSpaceId = DmTypedId<DmBlock>{};
+    }
+}
+
+bool DmBlockTable::isRecordReserved(const DmBlock* block) const
+{
+    return block && (block->isReserved() || block->isSpaceBlock());
+}
+
+void DmBlockTable::activate(const QString& name)
+{
+    activate_direct(name);
+}
+
+void DmBlockTable::activate(DmBlock* block)
+{
+    activate_direct(block);
+}
+
+bool DmBlockTable::add(DmBlock* block, bool notify)
+{
+    (void)notify;
+    if (!block || !m_pDoc || find(block->getName()) != nullptr)
+    {
+        return false;
+    }
+    return DmSymbolTable<DmBlock>::add(block);
+}
+
+bool DmBlockTable::rename(DmBlock* block, const QString& name)
+{
+    if (!block || block->isReserved() || block->isSpaceBlock() || name.trimmed().isEmpty())
+    {
+        return false;
+    }
+    if (block->name() == name)
+    {
+        return true;
+    }
+    if (!find(name))
+    {
+        block->setName(name);
+        return true;
+    }
     return false;
 }
 
-/// @return 返回指定名称的块指针；如果未找到则返回 nullptr
-DmBlock* DmBlockTable::find(const QString& name)
-{
-    for (DmBlock* b : m_blocks)
-    {
-        if (b->isErased())
-        {
-            continue;
-        }
-        if (b->getName() == name)
-        {
-            return b;
-        }
-    }
-    return nullptr;
-}
-
-DmBlock* DmBlockTable::find(DmObjectId id)
-{
-    auto it = m_blockMap.find(id);
-    if (it == m_blockMap.end())
-    {
-        return nullptr;
-    }
-    return it->second;
-}
-
-/// @brief 生成一个新的唯一块名。
-/// @param suggestion 新块名的建议前缀
 QString DmBlockTable::newName(const QString& suggestion)
 {
     if (!find(suggestion))
@@ -324,7 +214,7 @@ QString DmBlockTable::newName(const QString& suggestion)
     }
 
     QString name = suggestion;
-    QRegularExpression const rx(R"(-\d+$)");
+    const QRegularExpression rx(R"(-\d+$)");
     int index = name.lastIndexOf(rx);
     int i = -1;
     if (index > 0)
@@ -332,9 +222,9 @@ QString DmBlockTable::newName(const QString& suggestion)
         i = name.mid(index + 1).toInt();
         name = name.mid(0, index);
     }
-    for (DmBlock* b : m_blocks)
+    for (DmBlock* b : m_records)
     {
-        if (b->isErased())
+        if (!b || b->isErased())
         {
             continue;
         }
@@ -343,68 +233,26 @@ QString DmBlockTable::newName(const QString& suggestion)
         {
             continue;
         }
-        QString const part1 = b->getName().mid(0, index);
+        const QString part1 = b->getName().mid(0, index);
         if (part1 != name)
         {
             continue;
         }
         i = std::max(b->getName().mid(index + 1).toInt(), i);
     }
-    return QString("%1-%2").arg(name).arg(i + 1);
+    return QStringLiteral("%1-%2").arg(name).arg(i + 1);
 }
 
-// 切换指定块的开关状态。
 void DmBlockTable::toggle(const QString& name)
 {
     toggle(find(name));
 }
 
-// 切换指定块的开关状态。
 void DmBlockTable::toggle(DmBlock* block)
 {
     if (!block)
     {
         return;
     }
-
     block->toggle();
-}
-
-unsigned int DmBlockTable::count() const
-{
-    unsigned int size = 0;
-    for (auto block : m_blocks)
-    {
-        if (!block->isErased())
-        {
-            size++;
-        }
-    }
-    return size;
-}
-
-DmBlockTable::iterator DmBlockTable::begin()
-{
-    return DmBlockTable::iterator(m_blocks.begin(), m_blocks.end());
-}
-
-DmBlockTable::iterator DmBlockTable::end()
-{
-    return DmBlockTable::iterator(m_blocks.end());
-}
-
-DmBlockTable::const_iterator DmBlockTable::begin() const
-{
-    return DmBlockTable::const_iterator(m_blocks.begin(), m_blocks.end());
-}
-
-DmBlockTable::const_iterator DmBlockTable::end() const
-{
-    return DmBlockTable::const_iterator(m_blocks.end());
-}
-
-/// @return 当前激活的块；如果没有激活块则返回 nullptr
-DmBlock* DmBlockTable::getActive()
-{
-    return m_pActiveBlock;
 }

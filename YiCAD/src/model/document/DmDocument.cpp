@@ -147,42 +147,50 @@ DmDocument::DmDocument()
     m_LineTypeTable->setDocument(this);
     // 当前画笔：随层（线型为本文档线型表里的 ByLayer 记录）
     m_activePen = DmPen(DmColor::byLayer(), DM::WidthByLayer, m_LineTypeTable->byLayerId());
+    // 块表（内含 *Model_Space / *Paper_Space 保留空间块）
+    m_blockTable = new DmBlockTable();
+    m_blockTable->setDocument(this);
+    // 字典表与布局表（NOD、ACAD_LAYOUT、Model、Layout1）
+    m_dictTable = new DmDictionaryTable();
+    m_dictTable->setDocument(this);
+    m_layoutTable = new DmLayoutTable();
+    m_layoutTable->setDocument(this);
+    initDefaultDictionariesAndLayouts();
     // 层表
     m_layerTable = new DmLayerTable();
     m_layerTable->setDocument(this);
     // 字体样式表
     m_textStyleTable = new DmTextStyleTable();
     m_textStyleTable->setDocument(this);
-    // 块表
-    m_blockTable = new DmBlockTable();
-    m_blockTable->setDocument(this);
-    // 标注样式表
+    // 标注样式表（依赖文字样式表与块表）
     m_dimStyleTable = new DmDimensionStyleTable();
     m_dimStyleTable->setDocument(this);
-    // 实体表
-    m_entityTable = new EntityTable();
-    m_entityTable->setDocument(this);
 }
 
 DmDocument::~DmDocument()
 {
-    // 释放顺序很重要，因为存在依赖关系：先释放 Undo 引擎与 Memento，再按依赖序销毁各表
+    // 释放顺序很重要：先释放 Undo 引擎与 Memento，再按依赖逆序销毁各表；m_handleTable 为首成员最后析构
     m_undoManager.reset();
     m_editBlocks.clear();
-    if (m_entityTable)
+    if (m_layoutTable)
     {
-        delete m_entityTable;
-        m_entityTable = nullptr;
+        delete m_layoutTable;
+        m_layoutTable = nullptr;
     }
-    if (m_dimStyleTable)
+    if (m_dictTable)
     {
-        delete m_dimStyleTable;
-        m_dimStyleTable = nullptr;
+        delete m_dictTable;
+        m_dictTable = nullptr;
     }
     if (m_blockTable)
     {
         delete m_blockTable;
         m_blockTable = nullptr;
+    }
+    if (m_dimStyleTable)
+    {
+        delete m_dimStyleTable;
+        m_dimStyleTable = nullptr;
     }
     if (m_textStyleTable)
     {
@@ -198,6 +206,417 @@ DmDocument::~DmDocument()
     {
         delete m_LineTypeTable;
         m_LineTypeTable = nullptr;
+    }
+}
+
+void DmDocument::initDefaultDictionariesAndLayouts()
+{
+    if (!m_dictTable || !m_layoutTable || !m_blockTable)
+    {
+        return;
+    }
+    m_blockTable->ensureSpaceBlocks();
+
+    DmDictionary* nod = m_namedObjectsDictId.get();
+    if (!nod)
+    {
+        nod = new DmDictionary();
+        nod->setDocument(this);
+        nod->setReserved(true);
+        m_dictTable->add_direct(nod);
+        m_namedObjectsDictId = DmTypedId<DmDictionary>(nod->getId());
+    }
+
+    DmDictionary* layoutDict = m_layoutDictId.get();
+    if (!layoutDict)
+    {
+        layoutDict = new DmDictionary();
+        layoutDict->setDocument(this);
+        layoutDict->setReserved(true);
+        layoutDict->setOwnerDictionaryId(nod->getId());
+        m_dictTable->add_direct(layoutDict);
+        m_layoutDictId = DmTypedId<DmDictionary>(layoutDict->getId());
+    }
+    nod->setAt(DmDictionary::kAcadLayoutKey, layoutDict->getId());
+
+    DmLayout* modelLayout = m_layoutTable->find(DmLayout::kModelLayoutName);
+    if (!modelLayout)
+    {
+        DmLayoutData modelData;
+        modelData.name = DmLayout::kModelLayoutName;
+        modelData.blockId = m_blockTable->modelSpaceId();
+        modelData.tabOrder = 0;
+        modelData.isModelLayout = true;
+        modelLayout = new DmLayout(modelData);
+        modelLayout->setDocument(this);
+        modelLayout->setReserved(true);
+        m_layoutTable->add_direct(modelLayout);
+    }
+    else
+    {
+        modelLayout->setReserved(true);
+        modelLayout->setBlockId(m_blockTable->modelSpaceId());
+        modelLayout->setTabOrder(0);
+    }
+    if (DmBlock* msBlock = m_blockTable->modelSpaceBlock())
+    {
+        msBlock->setLayoutId(DmTypedId<DmLayout>(modelLayout->getId()));
+    }
+    layoutDict->setAt(DmLayout::kModelLayoutName, modelLayout->getId());
+
+    DmLayout* paperLayout = m_layoutTable->find(DmLayout::kDefaultPaperLayoutName);
+    if (!paperLayout)
+    {
+        DmLayoutData paperData;
+        paperData.name = DmLayout::kDefaultPaperLayoutName;
+        paperData.blockId = m_blockTable->paperSpaceId();
+        paperData.tabOrder = 1;
+        paperData.isModelLayout = false;
+        paperLayout = new DmLayout(paperData);
+        paperLayout->setDocument(this);
+        paperLayout->setReserved(true);
+        m_layoutTable->add_direct(paperLayout);
+    }
+    else
+    {
+        paperLayout->setReserved(true);
+        paperLayout->setBlockId(m_blockTable->paperSpaceId());
+    }
+    if (DmBlock* psBlock = m_blockTable->paperSpaceBlock())
+    {
+        psBlock->setLayoutId(DmTypedId<DmLayout>(paperLayout->getId()));
+    }
+    layoutDict->setAt(DmLayout::kDefaultPaperLayoutName, paperLayout->getId());
+
+    m_layoutTable->activate_direct(modelLayout);
+}
+
+EntityTable* DmDocument::modelSpace()
+{
+    DmBlock* ms = m_blockTable ? m_blockTable->modelSpaceBlock() : nullptr;
+    return ms ? &ms->getEntityTable() : nullptr;
+}
+
+const EntityTable* DmDocument::modelSpace() const
+{
+    const DmBlock* ms = m_blockTable ? m_blockTable->modelSpaceBlock() : nullptr;
+    return ms ? &ms->getEntityTable() : nullptr;
+}
+
+EntityTable* DmDocument::paperSpace()
+{
+    DmBlock* ps = m_blockTable ? m_blockTable->paperSpaceBlock() : nullptr;
+    return ps ? &ps->getEntityTable() : nullptr;
+}
+
+const EntityTable* DmDocument::paperSpace() const
+{
+    const DmBlock* ps = m_blockTable ? m_blockTable->paperSpaceBlock() : nullptr;
+    return ps ? &ps->getEntityTable() : nullptr;
+}
+
+DmDictionaryTable* DmDocument::getDictionaryTable()
+{
+    return m_dictTable;
+}
+
+DmDictionary* DmDocument::namedObjectsDictionary() const
+{
+    return m_namedObjectsDictId.get();
+}
+
+DmDictionary* DmDocument::layoutDictionary() const
+{
+    return m_layoutDictId.get();
+}
+
+DmLayoutTable* DmDocument::getLayoutTable()
+{
+    return m_layoutTable;
+}
+
+DmLayout* DmDocument::activeLayout() const
+{
+    return m_activeLayoutId.get();
+}
+
+DmLayout* DmDocument::findLayout(const QString& name) const
+{
+    return m_layoutTable ? m_layoutTable->find(name) : nullptr;
+}
+
+std::vector<DmLayout*> DmDocument::layouts() const
+{
+    std::vector<DmLayout*> result;
+    if (!m_layoutTable)
+    {
+        return result;
+    }
+    for (DmLayout* layout : *m_layoutTable)
+    {
+        if (layout && !layout->isErased())
+        {
+            result.push_back(layout);
+        }
+    }
+    std::sort(result.begin(), result.end(), [](const DmLayout* a, const DmLayout* b)
+    {
+        if (a->tabOrder() != b->tabOrder())
+        {
+            return a->tabOrder() < b->tabOrder();
+        }
+        return a->name() < b->name();
+    });
+    return result;
+}
+
+DmLayout* DmDocument::createLayout(const QString& name)
+{
+    if (!m_blockTable || !m_layoutTable || !m_dictTable || !m_undoManager)
+    {
+        return nullptr;
+    }
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty() || findLayout(trimmed) != nullptr)
+    {
+        return nullptr;
+    }
+
+    DmDictionary* layoutDict = layoutDictionary();
+    if (!layoutDict)
+    {
+        return nullptr;
+    }
+
+    int nextOrder = 1;
+    for (DmLayout* existing : *m_layoutTable)
+    {
+        if (existing)
+        {
+            nextOrder = std::max(nextOrder, existing->tabOrder() + 1);
+        }
+    }
+
+    const bool startedTx = !m_undoManager->hasActiveTransaction();
+    if (startedTx)
+    {
+        m_undoManager->beginTransaction("Create Layout: " + trimmed.toStdString());
+    }
+
+    DmBlockData blockData(m_blockTable->newPaperSpaceName(), DmVector(0.0, 0.0), false);
+    blockData.kind = DmBlockKind::PaperSpace;
+    blockData.visibleInBlockList = false;
+    auto* spaceBlock = new DmBlock(this, blockData);
+    if (!m_blockTable->add(spaceBlock))
+    {
+        delete spaceBlock;
+        if (startedTx)
+        {
+            m_undoManager->rollbackTransaction();
+        }
+        return nullptr;
+    }
+
+    DmLayoutData layoutData;
+    layoutData.name = trimmed;
+    layoutData.blockId = DmTypedId<DmBlock>(spaceBlock->getId());
+    layoutData.tabOrder = nextOrder;
+    layoutData.isModelLayout = false;
+    auto* layout = new DmLayout(layoutData);
+    layout->setDocument(this);
+    if (!m_layoutTable->add(layout))
+    {
+        delete layout;
+        if (startedTx)
+        {
+            m_undoManager->rollbackTransaction();
+        }
+        return nullptr;
+    }
+
+    m_blockTable->startModify(spaceBlock);
+    spaceBlock->setLayoutId(DmTypedId<DmLayout>(layout->getId()));
+
+    m_dictTable->startModify(layoutDict);
+    layoutDict->setAt(trimmed, layout->getId());
+
+    if (startedTx)
+    {
+        m_undoManager->commitTransaction();
+    }
+    return layout;
+}
+
+bool DmDocument::renameLayout(const QString& oldName, const QString& newName)
+{
+    if (!m_layoutTable || !m_dictTable || !m_undoManager)
+    {
+        return false;
+    }
+    const QString trimmedNew = newName.trimmed();
+    if (trimmedNew.isEmpty())
+    {
+        return false;
+    }
+    DmLayout* layout = findLayout(oldName);
+    if (!layout || layout->isModelLayout())
+    {
+        return false;
+    }
+    if (oldName == trimmedNew)
+    {
+        return true;
+    }
+    if (findLayout(trimmedNew) != nullptr)
+    {
+        return false;
+    }
+
+    const bool startedTx = !m_undoManager->hasActiveTransaction();
+    if (startedTx)
+    {
+        m_undoManager->beginTransaction("Rename Layout: " + oldName.toStdString());
+    }
+
+    m_layoutTable->startModify(layout);
+    layout->setName(trimmedNew);
+
+    if (DmDictionary* layoutDict = layoutDictionary())
+    {
+        m_dictTable->startModify(layoutDict);
+        layoutDict->remove(oldName);
+        layoutDict->setAt(trimmedNew, layout->getId());
+    }
+
+    if (startedTx)
+    {
+        m_undoManager->commitTransaction();
+    }
+    return true;
+}
+
+bool DmDocument::removeLayout(const QString& name)
+{
+    if (!m_layoutTable || !m_dictTable || !m_blockTable || !m_undoManager)
+    {
+        return false;
+    }
+    DmLayout* layout = findLayout(name);
+    if (!layout || layout->isReserved() || layout->isModelLayout())
+    {
+        return false;
+    }
+
+    const bool startedTx = !m_undoManager->hasActiveTransaction();
+    if (startedTx)
+    {
+        m_undoManager->beginTransaction("Remove Layout: " + name.toStdString());
+    }
+
+    if (activeLayout() == layout)
+    {
+        if (DmLayout* modelLayout = findLayout(DmLayout::kModelLayoutName))
+        {
+            m_layoutTable->activate(modelLayout);
+        }
+    }
+
+    if (DmDictionary* layoutDict = layoutDictionary())
+    {
+        m_dictTable->startModify(layoutDict);
+        layoutDict->remove(name);
+    }
+
+    DmBlock* spaceBlock = layout->block();
+    m_layoutTable->remove(layout);
+    if (spaceBlock && !spaceBlock->isReserved() && !spaceBlock->isErased())
+    {
+        // 通过 Undo 引擎软删用户布局空间块，保留 DmBlockTable::remove 对外一律拒绝空间块的契约
+        m_undoManager->recordRemove(m_blockTable, spaceBlock);
+    }
+
+    if (startedTx)
+    {
+        m_undoManager->commitTransaction();
+    }
+    return true;
+}
+
+bool DmDocument::setActiveLayout(const QString& name)
+{
+    return setActiveLayout(findLayout(name));
+}
+
+bool DmDocument::setActiveLayout(DmLayout* layout)
+{
+    if (!m_layoutTable || !m_undoManager || !layout || layout->isErased())
+    {
+        return false;
+    }
+    if (!m_layoutTable->find(layout->getId()))
+    {
+        return false;
+    }
+    const bool startedTx = !m_undoManager->hasActiveTransaction();
+    if (startedTx)
+    {
+        m_undoManager->beginTransaction("Switch Layout: " + layout->name().toStdString());
+    }
+    m_layoutTable->activate(layout);
+    if (startedTx)
+    {
+        m_undoManager->commitTransaction();
+    }
+    return true;
+}
+
+bool DmDocument::setActiveLayoutDirect(DmLayout* layout)
+{
+    if (!m_layoutTable || !layout || layout->isErased())
+    {
+        return false;
+    }
+    if (!m_layoutTable->find(layout->getId()))
+    {
+        return false;
+    }
+    m_layoutTable->activate_direct(layout);
+    return true;
+}
+
+void DmDocument::resetLayoutsAndDictionariesForImport()
+{
+    if (m_layoutTable)
+    {
+        m_layoutTable->clearNonReserved_direct();
+    }
+    if (m_dictTable)
+    {
+        m_dictTable->clearNonReserved_direct();
+    }
+    if (DmDictionary* layoutDict = layoutDictionary())
+    {
+        layoutDict->clear();
+    }
+    if (DmDictionary* nod = namedObjectsDictionary())
+    {
+        nod->clear();
+    }
+    initDefaultDictionariesAndLayouts();
+}
+
+void DmDocument::syncActiveLayoutFromTable(DmLayout* layout, bool changed)
+{
+    const DmTypedId<DmLayout> nextId = layout ? DmTypedId<DmLayout>(layout->getId()) : DmTypedId<DmLayout>{};
+    const bool idChanged = (m_activeLayoutId != nextId);
+    m_activeLayoutId = nextId;
+    if (changed || idChanged)
+    {
+        m_changeTracker.touchTable(DmSymbolTableKind::Layout);
+        if (!activeEditBlock())
+        {
+            notifyActiveSpaceChanged();
+        }
     }
 }
 
@@ -249,6 +668,10 @@ void DmDocument::initDoc()
     if (m_undoManager)
     {
         m_undoManager->resetWithoutDestroy();
+    }
+    if (DmLayout* modelLayout = findLayout(DmLayout::kModelLayoutName))
+    {
+        setActiveLayoutDirect(modelLayout);
     }
 }
 
@@ -449,7 +872,7 @@ DmObject* DmDocument::findObject(DmHandle handle) const
 
 bool DmDocument::beginBlockEdit(DmBlock* block)
 {
-    if (!block || block->isErased() || !m_undoManager || m_undoManager->hasActiveTransaction())
+    if (!block || block->isErased() || block->isSpaceBlock() || !m_undoManager || m_undoManager->hasActiveTransaction())
     {
         return false;
     }
@@ -768,7 +1191,14 @@ EntityTable* DmDocument::activeSpace()
     {
         return &block->getEntityTable();
     }
-    return m_entityTable;
+    if (DmLayout* layout = activeLayout())
+    {
+        if (DmBlock* spaceBlock = layout->block())
+        {
+            return &spaceBlock->getEntityTable();
+        }
+    }
+    return modelSpace();
 }
 
 const EntityTable* DmDocument::activeSpace() const
@@ -777,5 +1207,12 @@ const EntityTable* DmDocument::activeSpace() const
     {
         return &block->getEntityTable();
     }
-    return m_entityTable;
+    if (const DmLayout* layout = activeLayout())
+    {
+        if (const DmBlock* spaceBlock = layout->block())
+        {
+            return &spaceBlock->getEntityTable();
+        }
+    }
+    return modelSpace();
 }

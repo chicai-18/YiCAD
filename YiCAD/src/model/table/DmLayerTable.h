@@ -21,72 +21,26 @@
 #ifndef DMLAYERTABLE_H
 #define DMLAYERTABLE_H
 
-#include <vector>
-
 #include "DmLayer.h"
-#include "TableBase.h"
+#include "DmSymbolTable.h"
 
-/// @brief 图层表
-/// @details 用来维护文档里的所有图层对象
-class DmLayerTable : public IDmObjectTable
+/// @brief 图层表（薄派生自泛型 DmSymbolTable<DmLayer>）
+/// @details 用来维护文档里的所有图层对象，保留记录为 "0" 层
+class DmLayerTable : public DmSymbolTable<DmLayer>
 {
 public:
-    using iterator = FilterIterator<std::vector<DmLayer*>::iterator>;
-public:
-    DmLayerTable();
-    virtual ~DmLayerTable();
-    void setDocument(DmDocument *pDoc) override;
+    DmLayerTable() = default;
+    ~DmLayerTable() override = default;
 
-    void startModify(DmObject* e) override;
-    void setObjectErased(DmObject* obj, bool erased) override;
-    void onObjectModified(DmObject* obj) override;
-    void destroyObject(DmObject* obj) override;
-    DmObject* getActiveObject() const override { return m_pActiveLayer; }
-    void setActiveObjectDirect(DmObject* obj) override;
+    void setDocument(DmDocument* pDoc) override;
     DmTableKind tableKind() const override { return DmTableKind::Layer; }
 
     /// @brief 补上新文档自带而表里缺少的 "0" 图层
-    /// @details 已有的同名图层不动；没有当前图层时以 "0" 为当前
+    /// @details 已有的同名图层不动并标记为保留；没有当前图层时以 "0" 为当前
     void addMissingDefaults();
 
-    /// @brief 直接删除全部图层（不产生命令），当前图层随之置空
-    void clear_direct();
-
-    /// @brief 添加图层
-    void add(DmLayer* e);
-    /// @brief 通过 id 移除图层
-    void remove(DmObjectId id);
-    /// @brief 移除图层
-    void remove(DmLayer* e);
-    /// @brief 查找图层（不能获得已删除的图层）
-    DmLayer* find(const QString& name);
-    /// @brief 通过 id 查找图层，采用此方法可获得已删除的（未从内存删除）图层
-    DmLayer* find(DmObjectId id);
-    /// @brief 表中不存在该实体，直接添加
-    bool add_direct(DmLayer* e);
-    /// @brief 直接删除从表中实体
-    bool remove_direct(DmLayer* e);
-
-    iterator begin();
-    iterator end();
-
-    unsigned int count() const;
-
-    /// @brief 按名称激活图层
-    void activate(const QString& name);
-    /// @brief 激活图层
-    void activate(DmLayer* layer);
-    /// @brief 直接激活图层（不产生命令）
-    void activate_direct(const QString& name);
-    /// @brief 直接激活图层
-    void activate_direct(DmLayer* layer);
-    /// @brief 获取当前激活的图层
-    DmLayer* getActive();
-
-private:
-    std::unordered_map<DmObjectId, DmLayer*>  m_layerMap;     ///< 图层字典（包含已删除但未清理的图层）
-    std::vector<DmLayer*>               m_layers;       ///< 图层列表（包含已删除但未清理的图层）
-    DmLayer*                            m_pActiveLayer = nullptr; ///< 当前激活的图层
+protected:
+    void notifyTableChanged() const override;
 };
 
 #endif

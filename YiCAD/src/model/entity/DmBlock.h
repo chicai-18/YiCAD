@@ -25,14 +25,24 @@
 #ifndef DMBLOCK_H
 #define DMBLOCK_H
 
+#include <cstdint>
 #include <QSet>
 
-#include "DmObject.h"
+#include "DmSymbolTableRecord.h"
 #include "EntityTable.h"
 #include "IGiDrawable.h"
 
 class DmAttributeDefinition;
 class DmDocumentTransfer;
+class DmLayout;
+
+/// @brief 块定义种类（对齐 AutoCAD：普通块 / 模型空间块 / 图纸空间块）
+enum class DmBlockKind : std::uint8_t
+{
+    Normal     = 0,  ///< 普通用户/内部块定义
+    ModelSpace = 1,  ///< 模型空间保留块（*Model_Space）
+    PaperSpace = 2,  ///< 图纸空间保留块（*Paper_Space / *Paper_SpaceN）
+};
 
 /// @brief 图块定义数据结构
 struct DmBlockData
@@ -52,11 +62,13 @@ struct DmBlockData
     bool frozen = false;               ///< 冻结标志
     bool visibleInBlockList = true;    ///< 是否在块列表中可见
     bool selectedInBlockList = false;  ///< 是否在块列表中被选中
+    DmBlockKind kind = DmBlockKind::Normal; ///< 块种类
+    DmTypedId<DmLayout> layoutId;           ///< 关联布局 ID（仅空间块使用）
 };
 
 /// @brief 图块定义
 /// 块参照使用的模板
-class DmBlock : public DmObject, public IGiDrawable
+class DmBlock : public DmSymbolTableRecord, public IGiDrawable
 {
     TYPESYSTEM_HEADER();
     friend class DmBlockTable;
@@ -68,8 +80,6 @@ public:
     DmBlock(DmDocument* doc, const DmBlockData& d);
 
     virtual ~DmBlock();
-
-    virtual DM::EntityType getEntityType() const;
 
     DmBlock* clone() const;
     void setDocument(DmDocument* pDoc) override;
@@ -88,7 +98,7 @@ public:
     bool blockIsModify();
     void setBlockIsModify(bool is);
     /// @return 该块的名称（名称是该块的唯一标识）
-    QString getName() const;
+    QString name() const override;
 
     /// @return 该块的基点
     DmVector getBasePoint() const;
@@ -103,7 +113,23 @@ public:
     bool loadTemplate(const QString&);
 
     // 为块设置新名称，仅供块列表调用以保证块名唯一。
-    void setName(const QString& n);
+    void setName(const QString& n) override;
+
+    /// @brief 获取块种类
+    DmBlockKind kind() const noexcept { return data.kind; }
+    /// @brief 设置块种类
+    void setKind(DmBlockKind k) noexcept { data.kind = k; }
+    /// @brief 是否为模型空间保留块（*Model_Space）
+    bool isModelSpace() const noexcept { return data.kind == DmBlockKind::ModelSpace; }
+    /// @brief 是否为图纸空间保留块（*Paper_Space / *Paper_SpaceN）
+    bool isPaperSpace() const noexcept { return data.kind == DmBlockKind::PaperSpace; }
+    /// @brief 是否为空间块（模型空间或任意图纸空间）
+    bool isSpaceBlock() const noexcept { return data.kind != DmBlockKind::Normal; }
+
+    /// @brief 获取关联布局强类型 ID（仅空间块使用）
+    DmTypedId<DmLayout> layoutId() const noexcept { return data.layoutId; }
+    /// @brief 设置关联布局强类型 ID
+    void setLayoutId(DmTypedId<DmLayout> id) noexcept { data.layoutId = id; }
 
     /// @retval true 该块已冻结（不可见）
     /// @retval false 该块未冻结（可见）

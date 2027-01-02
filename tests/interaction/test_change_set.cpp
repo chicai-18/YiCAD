@@ -107,7 +107,8 @@ TEST_F(ChangeSetFixture, 不走命令的添加在通知修改时交出且先于d
     ASSERT_EQ(recorder.changes.size(), 1u);
     ASSERT_EQ(recorder.changes[0].entities.size(), 1u);
     EXPECT_EQ(recorder.changes[0].entities[0].entity, line);
-    EXPECT_EQ(recorder.changes[0].entities[0].ownerBlock, nullptr) << "模型空间";
+    EXPECT_EQ(recorder.changes[0].entities[0].ownerBlock, doc.getBlockTable()->modelSpaceBlock()) << "模型空间";
+    EXPECT_TRUE(recorder.changes[0].blocks.empty()) << "空间块实体变更不应把空间块加入共享块列表";
     EXPECT_EQ(recorder.order, (std::vector<char>{'c', 'm'}));
     EXPECT_FALSE(doc.changeTracker().hasPendingChanges());
 

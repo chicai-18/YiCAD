@@ -23,6 +23,7 @@
 /// @brief 文字样式类实现，定义文字的字体、高度、宽度因子等属性
 
 #include "DmTextStyle.h"
+#include "DmTextStyleTable.h"
 #include "DmFont.h"
 #include "DmCharTemplate.h"
 #include "DmChar.h"
@@ -37,7 +38,7 @@
 #include <cassert>
 #include <ostream>
 
-TYPESYSTEM_SOURCE(DmTextStyle, DmObject, 0)
+TYPESYSTEM_SOURCE(DmTextStyle, DmSymbolTableRecord, 0)
 
 namespace
 {
@@ -65,6 +66,7 @@ void DmTextStyle::swapMemento(IDmMemento& memento)
     }
     swapObjectBase(m->base);
     std::swap(*m_data, m->data);
+    notifyOwnerNameChanged();
     bumpRevision();
 }
 
@@ -79,7 +81,7 @@ DmTextStyle::DmTextStyle(const DmTextStyleData& data)
 }
 
 DmTextStyle::DmTextStyle(const DmTextStyle& temp, const QString name)
-    : DmObject(temp)
+    : DmSymbolTableRecord(temp)
 {
     auto data = new DmTextStyleData(*temp.m_data);
     m_data = std::shared_ptr<DmTextStyleData>(data);
@@ -194,9 +196,9 @@ double DmTextStyle::getValidDefaultHeight() const
     return m_data->defaultHeight;
 }
 
-QString DmTextStyle::getName() const
+QString DmTextStyle::name() const
 {
-    return m_data->name;
+    return m_data ? m_data->name : QString();
 }
 
 DmTextStyleData DmTextStyle::getData() const
@@ -207,6 +209,7 @@ DmTextStyleData DmTextStyle::getData() const
 void DmTextStyle::setData(const DmTextStyleData& data)
 {
     m_data.reset(new DmTextStyleData(data));
+    notifyOwnerNameChanged();
 }
 
 const DmTextStyleData* DmTextStyle::getDataConstPtr() const
@@ -214,9 +217,9 @@ const DmTextStyleData* DmTextStyle::getDataConstPtr() const
     return m_data.get();
 }
 
-bool DmTextStyle::isStandard()
+bool DmTextStyle::isStandard() const
 {
-    return DEFAULT_TEXTSTYLE_NAME == getName();
+    return DEFAULT_TEXTSTYLE_NAME == name();
 }
 
 bool DmTextStyle::isValid() const
@@ -440,5 +443,10 @@ void DmTextStyle::restoreStream(InputStream& rdr)
 
 void DmTextStyle::setName(const QString& name)
 {
+    if (!m_data)
+    {
+        m_data = std::make_shared<DmTextStyleData>();
+    }
     m_data->name = name;
+    notifyOwnerNameChanged();
 }

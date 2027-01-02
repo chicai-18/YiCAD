@@ -107,6 +107,8 @@ struct DmChangeSet
     bool lineTypesChanged = false;         ///< 线型表有增、删、改
     bool textStylesChanged = false;        ///< 文字样式表有增、删、改
     bool dimensionStylesChanged = false;   ///< 标注样式表有增、删、改
+    bool dictionariesChanged = false;      ///< 命名字典有增、删、改
+    bool layoutsChanged = false;           ///< 布局表有增、删、改
     bool variablesChanged = false;         ///< 文档变量改过
     bool activePenChanged = false;         ///< 文档当前画笔改过
 
@@ -124,6 +126,8 @@ enum class DmSymbolTableKind : std::uint8_t
     LineType,
     TextStyle,
     DimensionStyle,
+    Dictionary,
+    Layout,
 };
 
 /// @brief 文档的变更跟踪器：累积登记，由文档在提交、撤销、重做、读盘等时刻取走（takeChanges）

@@ -31,7 +31,7 @@
 #include "DimVars.h"
 #include "DmColor.h"
 #include "TextConsts.h"
-#include "DmObject.h"
+#include "DmSymbolTableRecord.h"
 
 #include "DmLineTypeTable.h"
 
@@ -59,7 +59,7 @@ private:
 	DIM_MEMERS_DECLARE()
 };
 
-class DmDimensionStyle : public DmObject
+class DmDimensionStyle : public DmSymbolTableRecord
 {
 	TYPESYSTEM_HEADER();
 
@@ -70,8 +70,8 @@ public:
 	explicit DmDimensionStyle(const DmDimensionStyleData& data);
 	explicit DmDimensionStyle(const DmDimensionStyle& style);
 	explicit DmDimensionStyle(const DmDimensionStyle& temp, const QString& name);
-	QString getName() const;
-	void setName(const QString& name) { m_styleData.name = name; }
+	QString name() const override;
+	void setName(const QString& name) override;
 	/// @brief 加入文档：没指定的尺寸线、尺寸界线线型取文档的随层线型
 	void setDocument(DmDocument* pDoc) override;
 	void updateData(const DmDimensionStyleData& data);

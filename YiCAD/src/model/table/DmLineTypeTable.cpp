@@ -19,6 +19,8 @@
 /// @brief 线型表实现
 
 #include "DmLineTypeTable.h"
+
+#include "DmChangeSet.h"
 #include "DmDocument.h"
 
 bool LineType::isLinetypeByLayerName(const QString& name)
@@ -36,36 +38,59 @@ bool LineType::isLinetypeContinuousName(const QString& name)
     return name.compare(Continuous, Qt::CaseInsensitive) == 0;
 }
 
-DmLineTypeTable::DmLineTypeTable()
-    : m_lineTypes(),
-      m_pActLineType(nullptr)
+void DmLineTypeTable::setDocument(DmDocument* pDoc)
 {
-}
-
-DmLineTypeTable::~DmLineTypeTable()
-{
-    for (auto l : m_lineTypes)
-    {
-        delete l;
-    }
-    m_lineTypes.clear();
-}
-
-/// @brief 设置关联文档并创建保留记录
-void DmLineTypeTable::setDocument(DmDocument *pDoc)
-{
-    IDmObjectTable::setDocument(pDoc);
+    DmSymbolTable<DmLineType>::setDocument(pDoc);
     // ByLayer、ByBlock 只有名字（同 AutoCAD/ODA），外观只给线型下拉框显示一条实线；Continuous 是没有图案的实线
     m_byLayer = new DmLineType(DmLineTypeData(LineType::ByLayer, QString(), "__________", {}));
+    m_byLayer->setReserved(true);
     add_direct(m_byLayer);
     m_byLayerId = DmTypedId<DmLineType>(m_byLayer->getId());
+
     m_byBlock = new DmLineType(DmLineTypeData(LineType::ByBlock, QString(), "__________", {}));
+    m_byBlock->setReserved(true);
     add_direct(m_byBlock);
     m_byBlockId = DmTypedId<DmLineType>(m_byBlock->getId());
+
     m_continuous = new DmLineType(DmLineTypeData(LineType::Continuous, "Continuous __________", "__________", {}));
+    m_continuous->setReserved(true);
     add_direct(m_continuous);
     m_continuousId = DmTypedId<DmLineType>(m_continuous->getId());
+
     activate_direct(m_byLayer); // 与初始（第一个）一致
+}
+
+void DmLineTypeTable::notifyTableChanged() const
+{
+    docTouchTable(DmSymbolTableKind::LineType);
+}
+
+void DmLineTypeTable::onBeforeDestroyRecord(DmLineType* lineType)
+{
+    if (lineType == m_byLayer)
+    {
+        m_byLayer = nullptr;
+        m_byLayerId = DmTypedId<DmLineType>{};
+    }
+    if (lineType == m_byBlock)
+    {
+        m_byBlock = nullptr;
+        m_byBlockId = DmTypedId<DmLineType>{};
+    }
+    if (lineType == m_continuous)
+    {
+        m_continuous = nullptr;
+        m_continuousId = DmTypedId<DmLineType>{};
+    }
+    notifyTableChanged();
+}
+
+bool DmLineTypeTable::isRecordReserved(const DmLineType* lineType) const
+{
+    return lineType && (lineType->isReserved()
+                        || lineType == m_byLayer
+                        || lineType == m_byBlock
+                        || lineType == m_continuous);
 }
 
 bool DmLineTypeTable::isByLayer(DmTypedId<DmLineType> lineTypeId) noexcept
@@ -88,238 +113,4 @@ bool DmLineTypeTable::isByLayer(const DmLineType* lineType)
 bool DmLineTypeTable::isByBlock(const DmLineType* lineType)
 {
     return lineType && isByBlock(DmTypedId<DmLineType>(lineType->getId()));
-}
-
-bool DmLineTypeTable::isReserved(const DmLineType* lineType) const
-{
-    return lineType && (lineType == m_byLayer || lineType == m_byBlock || lineType == m_continuous);
-}
-
-/// @brief 开始修改线型
-void DmLineTypeTable::startModify(DmObject* e)
-{
-    if (!m_pDoc || !e)
-    {
-        return;
-    }
-    m_pDoc->undoManager().recordModify(this, e);
-    m_pDoc->changeTracker().touchTable(DmSymbolTableKind::LineType);
-}
-
-/// @brief 添加线型
-void DmLineTypeTable::add(DmLineType* e)
-{
-    if (!m_pDoc || !e)
-    {
-        return;
-    }
-    DmObjectId id = e->getId();
-    if (!id.isValid() || id.document() != m_pDoc)
-    {
-        id = m_pDoc->handleTable().bindNew(m_pDoc, e);
-    }
-    if (find(id) != nullptr)
-    {
-        return;
-    }
-    m_pDoc->undoManager().recordAdd(this, e);
-    add_direct(e);
-}
-
-/// @brief 通过 id 移除线型
-void DmLineTypeTable::remove(DmObjectId id)
-{
-    if (!m_pDoc)
-    {
-        return;
-    }
-    auto it = m_lineTypeMap.find(id);
-    if (it == m_lineTypeMap.end() || isReserved(it->second))
-    {
-        return;
-    }
-    m_pDoc->undoManager().recordRemove(this, it->second);
-}
-
-/// @brief 移除线型
-void DmLineTypeTable::remove(DmLineType* e)
-{
-    if (!e)
-    {
-        return;
-    }
-    remove(e->getId());
-}
-
-/// @brief 查找线型
-DmLineType* DmLineTypeTable::find(const QString& name)
-{
-    DmLineType* ret = NULL;
-
-    for (int i = 0; i < m_lineTypes.size(); ++i)
-    {
-        DmLineType* l = m_lineTypes.at(i);
-        if (l->isErased())
-            continue;
-        if (l->getLineTypeName() == name)
-        {
-            ret = l;
-            break;
-        }
-    }
-    return ret;
-}
-
-/// @brief 通过 id 查找线型
-DmLineType* DmLineTypeTable::find(DmObjectId id)
-{
-    auto it = m_lineTypeMap.find(id);
-    if (it == m_lineTypeMap.end())
-        return nullptr;
-    return it->second;
-}
-
-/// @brief 直接添加线型
-bool DmLineTypeTable::add_direct(DmLineType* e)
-{
-    if (!m_pDoc || !e)
-        return false;
-    DmObjectId id = e->getId();
-    if (!id.isValid() || id.document() != m_pDoc)
-    {
-        id = m_pDoc->handleTable().bindNew(m_pDoc, e);
-    }
-    auto it = m_lineTypeMap.find(id);
-    if (it != m_lineTypeMap.end())
-        return false;
-    e->setDocument(m_pDoc);  // 记录知道所属文档，isByLayer() 等由它找到文档的保留记录
-    e->setOwnerTable(this);
-    m_lineTypeMap[id] = e;
-    m_lineTypes.emplace_back(e);
-    m_pDoc->changeTracker().touchTable(DmSymbolTableKind::LineType);
-    return true;
-}
-
-/// @brief 直接删除线型
-bool DmLineTypeTable::remove_direct(DmLineType* e)
-{
-    if (!e)
-        return false;
-    const DmObjectId id = e->getId();
-    if (m_pDoc)
-    {
-        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::LineType);
-    }
-    auto it2 = std::find(m_lineTypes.begin(), m_lineTypes.end(), e);
-    if (it2 != m_lineTypes.end())
-    {
-        m_lineTypes.erase(it2);
-    }
-    m_lineTypeMap.erase(id);
-    if (m_pActLineType == e)
-    {
-        m_pActLineType = nullptr;
-    }
-    if (m_pDoc)
-    {
-        m_pDoc->handleTable().detachDestroyed(id);
-    }
-    delete e;
-    return true;
-}
-
-void DmLineTypeTable::setObjectErased(DmObject* obj, bool erased)
-{
-    auto* lineType = static_cast<DmLineType*>(obj);
-    if (!lineType || lineType->isErased() == erased)
-    {
-        return;
-    }
-    lineType->setErased(erased);
-    if (erased && m_pActLineType == lineType)
-    {
-        m_pActLineType = nullptr;
-    }
-    if (m_pDoc)
-    {
-        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::LineType);
-    }
-}
-
-void DmLineTypeTable::onObjectModified(DmObject* obj)
-{
-    if (!obj)
-    {
-        return;
-    }
-    obj->update();
-    if (m_pDoc)
-    {
-        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::LineType);
-    }
-}
-
-void DmLineTypeTable::destroyObject(DmObject* obj)
-{
-    remove_direct(static_cast<DmLineType*>(obj));
-}
-
-void DmLineTypeTable::setActiveObjectDirect(DmObject* obj)
-{
-    m_pActLineType = static_cast<DmLineType*>(obj);
-    if (m_pDoc)
-    {
-        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::LineType);
-    }
-}
-
-DmLineTypeTable::iterator DmLineTypeTable::begin()
-{
-    return DmLineTypeTable::iterator(m_lineTypes.begin(), m_lineTypes.end());
-}
-
-DmLineTypeTable::iterator DmLineTypeTable::end()
-{
-    return DmLineTypeTable::iterator(m_lineTypes.end());
-}
-
-unsigned int DmLineTypeTable::count() const
-{
-    unsigned int size = 0;
-    for (auto lineType : m_lineTypes)
-    {
-        if (!lineType->isErased())
-        {
-            size++;
-        }
-    }
-    return size;
-}
-
-/// @brief 按名称激活线型
-void DmLineTypeTable::activate(const QString& name)
-{
-    activate(find(name));
-}
-
-/// @brief 激活线型
-void DmLineTypeTable::activate(DmLineType* lineType)
-{
-    if (!m_pDoc || !lineType || !find(lineType->getId()))
-    {
-        return;
-    }
-    m_pDoc->undoManager().recordActivate(this, lineType);
-}
-
-/// @brief 直接激活线型
-void DmLineTypeTable::activate_direct(DmLineType* layer)
-{
-    m_pActLineType = layer;
-}
-
-/// @brief 获取当前激活的线型
-DmLineType* DmLineTypeTable::getActive()
-{
-    return m_pActLineType;
 }

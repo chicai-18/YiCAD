@@ -73,7 +73,7 @@ void UIBlockDelete::updateBlockList()
 
     for (auto block : *m_pBlockTable)
     {
-        if (!block || block->isErased())
+        if (!block || block->isErased() || block->isSpaceBlock() || block->isReserved())
         {
             continue;
         }
@@ -174,17 +174,26 @@ bool UIBlockDelete::hasReferences(const QString& blockName) const
         return false;
     }
 
-    auto entTable = m_pDocument->modelSpace();
-    for (auto e : *entTable)
+    const DmBlock* targetBlock = m_pBlockTable ? m_pBlockTable->find(blockName) : nullptr;
+    bool referenced = false;
+    m_pDocument->forEachEntityTable([&](const EntityTable& entTable)
     {
-        if (e && e->getEntityType() == DM::EntityBlockReference)
+        if (referenced || (targetBlock && entTable.ownerBlock() == targetBlock))
         {
-            DmBlockReference* ref = static_cast<DmBlockReference*>(e);
-            if (ref->getName() == blockName && !ref->isErased())
+            return;
+        }
+        for (auto e : entTable)
+        {
+            if (e && e->getEntityType() == DM::EntityBlockReference)
             {
-                return true;
+                const auto* ref = static_cast<const DmBlockReference*>(e);
+                if (ref->getName() == blockName && !ref->isErased())
+                {
+                    referenced = true;
+                    return;
+                }
             }
         }
-    }
-    return false;
+    });
+    return referenced;
 }

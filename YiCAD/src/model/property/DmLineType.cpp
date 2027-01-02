@@ -27,7 +27,7 @@
 
 #include <cassert>
 
-TYPESYSTEM_SOURCE(DmLineType, DmObject, 0)
+TYPESYSTEM_SOURCE(DmLineType, DmSymbolTableRecord, 0)
 
 namespace
 {
@@ -64,6 +64,7 @@ void DmLineType::swapMemento(IDmMemento& memento)
     }
     swapObjectBase(m->base);
     std::swap(data, m->data);
+    notifyOwnerNameChanged();
     bumpRevision();
 }
 
@@ -85,8 +86,8 @@ DmLineType::DmLineType()
 DmLineType::DmLineType(const QString& _name)
 {
     data.m_LineTypeName = _name;
-    data.m_LineTypeDesp = nullptr;
-    data.m_LineTypeOutward = nullptr;
+    data.m_LineTypeDesp = QString();
+    data.m_LineTypeOutward = QString();
     data.m_LineTypePattern = {0};
 }
 
@@ -105,7 +106,18 @@ DmLineType::DmLineType(DmLineType* _linetype)
     }
 }
 
-QString DmLineType::getLineTypeName()
+QString DmLineType::name() const
+{
+    return data.m_LineTypeName;
+}
+
+void DmLineType::setName(const QString& name)
+{
+    data.m_LineTypeName = name;
+    notifyOwnerNameChanged();
+}
+
+QString DmLineType::getLineTypeName() const
 {
     return data.m_LineTypeName;
 }
@@ -141,11 +153,12 @@ void DmLineType::clear()
     {
         data.m_LineTypePattern.clear();
     }
+    notifyOwnerNameChanged();
 }
 
 void DmLineType::setLineTypeName(QString name)
 {
-    data.m_LineTypeName = name;
+    setName(name);
 }
 
 void DmLineType::setLineTypeOutWard(QString outward)
@@ -235,6 +248,7 @@ void DmLineType::restoreStream(InputStream& rdr)
     data.m_LineTypeName = QString::fromStdString(name);
     data.m_LineTypeOutward = QString::fromStdString(outward);
     data.m_LineTypeDesp = QString::fromStdString(desr);
+    notifyOwnerNameChanged();
 
     int size = 0;
     rdr >> (int&)size;

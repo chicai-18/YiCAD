@@ -22,15 +22,9 @@
 #define DMLINETYPETABLE_H
 
 #include <QString>
-#include <QFile>
-#include <QList>
-#include <QByteArray>
-#include <QStringList>
 
 #include "DmLineType.h"
-#include "DmSystem.h"
-#include "TableBase.h"
-
+#include "DmSymbolTable.h"
 
 /// @brief 线型文件相关常量与保留线型名
 namespace LineType
@@ -52,55 +46,19 @@ namespace LineType
 
 class DmDocument;
 
-/// @brief 线型表
+/// @brief 线型表（薄派生自泛型 DmSymbolTable<DmLineType>）
 /// @details 与 AutoCAD/ODA 相同，ByLayer、ByBlock、Continuous 是每个文档线型表里的保留记录，建表时创建、不能删除。
 ///          随层、随块线型就是前两条记录：它们只有名字，没有图案等参数；实体引用它们即为随层、随块，
 ///          判断时与所属文档的这两条记录比较（ODA 比较实体的 linetypeId 与 getLinetypeByLayerId()），
 ///          见 getLineTypeByLayer()、isByLayer()
-class DmLineTypeTable : public IDmObjectTable
+class DmLineTypeTable : public DmSymbolTable<DmLineType>
 {
 public:
-    using iterator = FilterIterator<std::vector<DmLineType*>::iterator>;
-public:
-    DmLineTypeTable();
-    virtual ~DmLineTypeTable();
+    DmLineTypeTable() = default;
+    ~DmLineTypeTable() override = default;
 
-    void setDocument(DmDocument *pDoc) override;
-    void startModify(DmObject* e) override;
-    void setObjectErased(DmObject* obj, bool erased) override;
-    void onObjectModified(DmObject* obj) override;
-    void destroyObject(DmObject* obj) override;
-    DmObject* getActiveObject() const override { return m_pActLineType; }
-    void setActiveObjectDirect(DmObject* obj) override;
+    void setDocument(DmDocument* pDoc) override;
     DmTableKind tableKind() const override { return DmTableKind::LineType; }
-    /// @brief 添加线型
-    void add(DmLineType* e);
-    /// @brief 通过 id 移除线型
-    void remove(DmObjectId id);
-    /// @brief 移除线型
-    void remove(DmLineType* e);
-    /// @brief 查找线型（不能获得已删除的线型）
-    DmLineType* find(const QString& name);
-    /// @brief 通过 id 查找线型，采用此方法可获得已删除的线型
-    DmLineType* find(DmObjectId id);
-    /// @brief 表中不存在该实体，直接添加
-    bool add_direct(DmLineType* e);
-    /// @brief 直接删除从表中实体
-    bool remove_direct(DmLineType* e);
-
-    iterator begin();
-    iterator end();
-
-    unsigned int count() const;
-
-    /// @brief 按名称激活线型
-    void activate(const QString& name);
-    /// @brief 激活线型
-    void activate(DmLineType* lineType);
-    /// @brief 直接激活线型
-    void activate_direct(DmLineType* lineType);
-    /// @brief 获取当前激活的线型
-    DmLineType* getActive();
 
     /// @brief 保留的 ByLayer 记录（同 ODA 的 OdDbLinetypeTable::getLinetypeByLayerId()）；setDocument 之前为空
     DmLineType* getLineTypeByLayer() const { return m_byLayer; }
@@ -128,19 +86,18 @@ public:
     /// @brief lineType 是否为它所属文档的 ByBlock 记录，见 isByLayer()
     static bool isByBlock(const DmLineType* lineType);
 
-private:
-    /// @brief lineType 是否为本表的保留记录
-    bool isReserved(const DmLineType* lineType) const;
+protected:
+    void notifyTableChanged() const override;
+    void onBeforeDestroyRecord(DmLineType* lineType) override;
+    bool isRecordReserved(const DmLineType* lineType) const override;
 
-    std::unordered_map<DmObjectId, DmLineType*> m_lineTypeMap;  ///< 线型字典
-    std::vector<DmLineType*>                m_lineTypes;        ///< 线型列表
-    DmLineType*                             m_pActLineType;     ///< 当前激活的线型
-    DmLineType*                             m_byLayer = nullptr;     ///< 保留记录 ByLayer
-    DmLineType*                             m_byBlock = nullptr;     ///< 保留记录 ByBlock
-    DmLineType*                             m_continuous = nullptr;  ///< 保留记录 Continuous
-    DmTypedId<DmLineType>                   m_byLayerId;             ///< 保留记录 ByLayer 强类型 ID
-    DmTypedId<DmLineType>                   m_byBlockId;             ///< 保留记录 ByBlock 强类型 ID
-    DmTypedId<DmLineType>                   m_continuousId;          ///< 保留记录 Continuous 强类型 ID
+private:
+    DmLineType*           m_byLayer = nullptr;     ///< 保留记录 ByLayer
+    DmLineType*           m_byBlock = nullptr;     ///< 保留记录 ByBlock
+    DmLineType*           m_continuous = nullptr;  ///< 保留记录 Continuous
+    DmTypedId<DmLineType> m_byLayerId;             ///< 保留记录 ByLayer 强类型 ID
+    DmTypedId<DmLineType> m_byBlockId;             ///< 保留记录 ByBlock 强类型 ID
+    DmTypedId<DmLineType> m_continuousId;          ///< 保留记录 Continuous 强类型 ID
 };
 
 #endif // !DMLINETYPETABLE_H

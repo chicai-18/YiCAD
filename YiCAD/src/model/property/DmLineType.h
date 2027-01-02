@@ -30,7 +30,7 @@
 
 #include "DmSystem.h"
 #include "Datamodel.h"
-#include "DmObject.h"
+#include "DmSymbolTableRecord.h"
 
 class DmLineTypeTable;
 
@@ -54,7 +54,7 @@ struct DmLineTypeData
 };
 
 /// @brief 线型
-class DmLineType : public DmObject
+class DmLineType : public DmSymbolTableRecord
 {
     TYPESYSTEM_HEADER();
 public:
@@ -64,7 +64,13 @@ public:
     DmLineType(DmLineType* _linetype);
     ~DmLineType() = default;
 
+    /// @brief 获取线型名称
+    QString name() const override;
+
     /// @brief 设置线型名称
+    void setName(const QString& name) override;
+
+    /// @brief 设置线型名称（兼容旧接口）
     void setLineTypeName(QString name);
 
     /// @brief 设置线型外观
@@ -83,7 +89,7 @@ public:
     void setLineTypePattern(std::vector<double> _pattern);
 
     /// @brief 获取线型名称
-    QString getLineTypeName();
+    QString getLineTypeName() const;
 
     /// @brief 获取线型外观
     QString getLineTypeOutWard();

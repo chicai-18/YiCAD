@@ -31,7 +31,7 @@
 #include <iostream>
 #include <QString>
 
-TYPESYSTEM_SOURCE(DmLayer, DmObject, 0)
+TYPESYSTEM_SOURCE(DmLayer, DmSymbolTableRecord, 0)
 
 namespace
 {
@@ -62,6 +62,7 @@ void DmLayer::swapMemento(IDmMemento& memento)
 
     swapObjectBase(m->base);
     std::swap(*m_data, m->data);
+    notifyOwnerNameChanged();
     bumpRevision();
 }
 
@@ -89,7 +90,7 @@ DmLayer::DmLayer(const QString& name)
 
 void DmLayer::setDocument(DmDocument* pDoc)
 {
-    DmObject::setDocument(pDoc);
+    DmSymbolTableRecord::setDocument(pDoc);
     if (pDoc && pDoc->getLineTypeTable() && m_data && m_data->pen.lineTypeId().isNull())
     {
         m_data->pen.setLineTypeId(pDoc->getLineTypeTable()->continuousId());
@@ -123,14 +124,19 @@ DmLayer* DmLayer::clone() const
     return l;
 }
 
-void DmLayer::setName(const QString& name)
+QString DmLayer::name() const
 {
-    m_data->name = name;
+    return m_data ? m_data->name : QString();
 }
 
-QString DmLayer::getName() const
+void DmLayer::setName(const QString& name)
 {
-    return m_data->name;
+    if (!m_data)
+    {
+        m_data = std::make_shared<DmLayerData>();
+    }
+    m_data->name = name;
+    notifyOwnerNameChanged();
 }
 
 void DmLayer::setPen(const DmPen& pen)
@@ -186,6 +192,7 @@ DmLayerData DmLayer::getData() const
 void DmLayer::setData(const DmLayerData& d)
 {
     m_data.reset(new DmLayerData(d));
+    notifyOwnerNameChanged();
 }
 
 void DmLayer::saveStream(OutputStream& wrt) const
@@ -252,6 +259,7 @@ void DmLayer::restoreStream(InputStream& rdr)
     (*m_data).frozen = frozen;
     (*m_data).locked = locked;
     (*m_data).print = print;
+    notifyOwnerNameChanged();
     std::uint8_t colorMethod = 0;
     std::uint8_t colorR = 0;
     std::uint8_t colorG = 0;

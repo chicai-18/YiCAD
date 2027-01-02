@@ -41,6 +41,8 @@ enum class DmTableKind : std::uint8_t
     TextStyle,
     DimensionStyle,
     Block,
+    Dictionary,
+    Layout,
 };
 
 /// @brief 纳入统一 Undo/Redo 引擎管理的对象表抽象接口

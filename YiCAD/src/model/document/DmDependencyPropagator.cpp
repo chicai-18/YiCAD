@@ -65,7 +65,10 @@ void markOwnerBlockDirty(const EntityTable& table, std::unordered_set<DmBlock*>&
 {
     if (const DmBlock* owner = table.ownerBlock())
     {
-        dirtyBlocks.insert(const_cast<DmBlock*>(owner));
+        if (!owner->isSpaceBlock())
+        {
+            dirtyBlocks.insert(const_cast<DmBlock*>(owner));
+        }
     }
 }
 
@@ -203,11 +206,19 @@ void DmDependencyPropagator::propagate(DmDocument& doc, DmDependencyDirty dirty)
     if (blockTable)
     {
         std::vector<DmBlock*> liveBlocks;
+        std::vector<DmBlock*> spaceBlocks;
         for (DmBlock* blk : *blockTable)
         {
             if (blk && !blk->isErased())
             {
-                liveBlocks.push_back(blk);
+                if (blk->isSpaceBlock())
+                {
+                    spaceBlocks.push_back(blk);
+                }
+                else
+                {
+                    liveBlocks.push_back(blk);
+                }
             }
         }
 
@@ -425,56 +436,36 @@ void DmDependencyPropagator::propagate(DmDocument& doc, DmDependencyDirty dirty)
                 doc.changeTracker().touchBlock(blk);
             }
         }
-    }
 
-    // 更新模型空间中的匹配块参照
-    EntityTable* model = doc.modelSpace();
-    if (!model)
-    {
-        return;
-    }
-    for (DmEntity* e : *model)
-    {
-        if (!e || e->isErased() || e->getEntityType() != DM::EntityBlockReference)
+        // 更新所有空间块（*Model_Space 与全部 *Paper_Space*）中的匹配块参照
+        for (DmBlock* spaceBlock : spaceBlocks)
         {
-            continue;
-        }
-        auto* ref = static_cast<DmBlockReference*>(e);
-        DmBlock* byId = ref->blockId().get();
-        DmBlock* target = byId ? byId : (blockTable ? blockTable->find(ref->getName()) : nullptr);
-        bool matched = false;
-        if (target && affectedBlocks.count(target) > 0)
-        {
-            matched = true;
-        }
-        else if (affectedNames.count(ref->getName()) > 0)
-        {
-            matched = true;
-        }
-        else
-        {
-            DmBlock* cached = ref->getBlockForInsert();
-            if (cached && affectedBlocks.count(cached) > 0)
+            if (!spaceBlock || spaceBlock->isErased())
             {
-                matched = true;
-                if (!target)
+                continue;
+            }
+            for (DmEntity* e : spaceBlock->getEntityTable())
+            {
+                if (!e || e->isErased() || e->getEntityType() != DM::EntityBlockReference)
                 {
-                    target = cached;
+                    continue;
                 }
+                auto* ref = static_cast<DmBlockReference*>(e);
+                DmBlock* target = nullptr;
+                if (!matchesBlockRef(ref, &target))
+                {
+                    continue;
+                }
+                if (target && cyclicBlocks.count(target) > 0)
+                {
+                    continue;
+                }
+                if (ref->blockId().isNull() && target && !target->isErased())
+                {
+                    ref->setBlock(target);
+                }
+                spaceBlock->getEntityTable().onObjectModified(ref);
             }
         }
-        if (!matched)
-        {
-            continue;
-        }
-        if (target && cyclicBlocks.count(target) > 0)
-        {
-            continue;
-        }
-        if (ref->blockId().isNull() && target && !target->isErased())
-        {
-            ref->setBlock(target);
-        }
-        model->onObjectModified(ref);
     }
 }

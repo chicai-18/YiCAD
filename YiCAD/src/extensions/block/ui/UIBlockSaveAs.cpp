@@ -92,6 +92,11 @@ void UIBlockSaveAs::updateBlockList()
 
     for (auto block : *m_pBlockList)
     {
+        if (!block || block->isErased() || block->isSpaceBlock() || block->isReserved())
+        {
+            continue;
+        }
+
         // 过滤匿名块
         std::wstring::size_type idx = block->getName().toStdWString().find(L"*");
         if (idx != std::wstring::npos)

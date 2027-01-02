@@ -34,7 +34,9 @@
 #include "DmBlock.h"
 #include "EntityTable.h"
 #include "DmBlockTable.h"
+#include "DmDictionary.h"
 #include "DmLayerTable.h"
+#include "DmLayout.h"
 #include "DmUnits.h"
 #include "DmVariableDict.h"
 #include "DmTextStyleTable.h"
@@ -76,24 +78,24 @@ public:
     DmDocument();
     virtual ~DmDocument();
 
-    /// @brief 始终返回模型空间的实体表（永不随块编辑路由）
-    /// @details 文件读写（FilterOcdIO / DXF）、全局查询、块删除引用检查、插件模型空间导入必须用此接口
-    EntityTable* modelSpace() { return m_entityTable; }
-    const EntityTable* modelSpace() const { return m_entityTable; }
+    /// @brief 始终返回模型空间的实体表（*Model_Space，永不随块编辑或布局切换路由）
+    /// @details 文件读写（FilterOcdIO / DXF）、全局查询、插件模型空间导入必须用此接口
+    EntityTable* modelSpace();
+    const EntityTable* modelSpace() const;
 
-    /// @brief 返回当前活跃编辑空间的实体表（块编辑时为当前块的实体表，否则为 modelSpace()）
+    /// @brief 返回默认图纸空间的实体表（*Paper_Space）
+    EntityTable* paperSpace();
+    const EntityTable* paperSpace() const;
+
+    /// @brief 返回当前活跃编辑空间的实体表（优先级：块编辑栈顶块 -> 当前激活布局关联块 -> modelSpace()）
     /// @details 交互绘图/修改命令、SelectionSet、Snapper、GsModel 根节点使用此接口
     EntityTable* activeSpace();
     const EntityTable* activeSpace() const;
 
-    /// @brief 遍历文档所有实体表（模型空间 + 块表中所有未删除块定义）
+    /// @brief 遍历文档所有实体表（统一遍历块表：自然覆盖 *Model_Space、*Paper_Space、扩展布局与全部普通块）
     template <typename Fn>
     void forEachEntityTable(Fn&& fn)
     {
-        if (m_entityTable)
-        {
-            fn(*m_entityTable);
-        }
         if (m_blockTable)
         {
             for (DmBlock* block : *m_blockTable)
@@ -110,10 +112,6 @@ public:
     template <typename Fn>
     void forEachEntityTable(Fn&& fn) const
     {
-        if (m_entityTable)
-        {
-            fn(*m_entityTable);
-        }
         if (m_blockTable)
         {
             for (const DmBlock* block : *m_blockTable)
@@ -145,6 +143,51 @@ public:
     /// @brief 获取线型表
     /// @return 线型表指针
     DmLineTypeTable* getLineTypeTable();
+
+    // ---- 命名字典（NOD）与多布局管理 ----
+
+    /// @brief 获取字典对象表
+    DmDictionaryTable* getDictionaryTable();
+    /// @brief 获取文档根命名字典（NOD）强类型 ID
+    DmTypedId<DmDictionary> namedObjectsDictionaryId() const noexcept { return m_namedObjectsDictId; }
+    /// @brief 获取文档根命名字典（NOD）指针
+    DmDictionary* namedObjectsDictionary() const;
+    /// @brief 获取 "ACAD_LAYOUT" 布局子字典强类型 ID
+    DmTypedId<DmDictionary> layoutDictionaryId() const noexcept { return m_layoutDictId; }
+    /// @brief 获取 "ACAD_LAYOUT" 布局子字典指针
+    DmDictionary* layoutDictionary() const;
+
+    /// @brief 获取布局对象表
+    DmLayoutTable* getLayoutTable();
+    /// @brief 获取当前激活布局强类型 ID
+    DmTypedId<DmLayout> activeLayoutId() const noexcept { return m_activeLayoutId; }
+    /// @brief 获取当前激活布局指针
+    DmLayout* activeLayout() const;
+    /// @brief 按名称查找未删除活布局
+    DmLayout* findLayout(const QString& name) const;
+    /// @brief 获取全部未删除活布局（按 tabOrder 升序、名称次序排列）
+    std::vector<DmLayout*> layouts() const;
+
+    /// @brief 新建图纸布局（自动创建 *Paper_SpaceN 空间块并登记进 ACAD_LAYOUT，可撤销）
+    /// @param name 布局名称
+    /// @return 新建的布局指针；重名或名称无效返回 nullptr
+    DmLayout* createLayout(const QString& name);
+
+    /// @brief 重命名布局（同步更新 ACAD_LAYOUT 键名，拒绝重命名 Model，可撤销）
+    bool renameLayout(const QString& oldName, const QString& newName);
+
+    /// @brief 删除用户图纸布局（自动切回 Model 并软删关联空间块，拒绝删除保留布局，可撤销）
+    bool removeLayout(const QString& name);
+
+    /// @brief 按名称切换当前激活布局（可撤销）
+    bool setActiveLayout(const QString& name);
+    /// @brief 切换当前激活布局（可撤销）
+    bool setActiveLayout(DmLayout* layout);
+    /// @brief 直接切换当前激活布局（不产生 Undo 记录）
+    bool setActiveLayoutDirect(DmLayout* layout);
+
+    /// @brief 供导入前清空调用：清除非保留布局与字典，重建默认 Model / Layout1 映射
+    void resetLayoutsAndDictionariesForImport();
 
     /// @brief 搜索包围框与指定区域有重叠的实体
     /// @param min 区域最小点
@@ -376,8 +419,15 @@ public:
     const DmHandleTable& handleTable() const { return m_handleTable; }
 
     friend class EntityTable;
+    friend class DmLayoutTable;
 
 private:
+    /// @brief 初始化默认 NOD、"ACAD_LAYOUT"、Model 与 Layout1 布局
+    void initDefaultDictionariesAndLayouts();
+
+    /// @brief 供 DmLayoutTable 回调同步当前激活布局状态与通知
+    void syncActiveLayoutFromTable(DmLayout* layout, bool changed);
+
     /// @brief 通知监听者 Undo/Redo 历史栈或事务状态变化
     void notifyHistoryChanged();
 
@@ -391,8 +441,13 @@ private:
     DmLayerTable*                       m_layerTable = nullptr; ///< 层表
     DmTextStyleTable*                   m_textStyleTable = nullptr; ///< 文字样式表
     DmDimensionStyleTable*              m_dimStyleTable = nullptr; ///< 标注样式表
-    DmBlockTable*                       m_blockTable = nullptr; ///< 块表
-    EntityTable*                        m_entityTable = nullptr; ///< 实体表
+    DmBlockTable*                       m_blockTable = nullptr; ///< 块表（内含 *Model_Space / *Paper_Space）
+    DmDictionaryTable*                  m_dictTable = nullptr; ///< 字典对象表
+    DmLayoutTable*                      m_layoutTable = nullptr; ///< 布局对象表
+
+    DmTypedId<DmDictionary>             m_namedObjectsDictId; ///< 文档根字典 NOD 强类型 ID
+    DmTypedId<DmDictionary>             m_layoutDictId;       ///< ACAD_LAYOUT 子字典强类型 ID
+    DmTypedId<DmLayout>                 m_activeLayoutId;     ///< 当前激活布局强类型 ID
 
     DmVariableDict                      m_variableDict; ///< 变量字典
     std::unique_ptr<DmUndoManager>      m_undoManager; ///< 纯 C++ Undo/Redo 引擎

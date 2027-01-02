@@ -20,6 +20,7 @@
 
 #include "DmDimensionStyleTable.h"
 #include <algorithm>
+#include "DmChangeSet.h"
 #include "DmSolid.h"
 #include "DmBlock.h"
 #include "DmLine.h"
@@ -28,20 +29,16 @@
 #include "Math2d.h"
 #include "DmDocument.h"
 
-DmDimensionStyleTable::~DmDimensionStyleTable()
-{
-    for (size_t i = 0; i < m_styles.size(); i++)
-    {
-        delete m_styles.at(i);
-    }
-    m_styles.clear();
-}
-
 /// @brief 设置关联文档并初始化
 void DmDimensionStyleTable::setDocument(DmDocument* pDocument)
 {
-    IDmObjectTable::setDocument(pDocument);
+    DmSymbolTable<DmDimensionStyle>::setDocument(pDocument);
     addMissingDefaults();
+}
+
+void DmDimensionStyleTable::notifyTableChanged() const
+{
+    docTouchTable(DmSymbolTableKind::DimensionStyle);
 }
 
 /// @brief 补上缺少的箭头块与 "ISO-25" 标注样式；没有当前标注样式时以 "ISO-25" 为当前
@@ -54,254 +51,17 @@ void DmDimensionStyleTable::addMissingDefaults()
         auto pStandardStyle = m_pDoc->getTextStyleTable()->find(DEFAULT_TEXTSTYLE_NAME);
         defaultStyle = new DmDimensionStyle(DEFAULT_DIMSTYLE_NAME, pStandardStyle);
         defaultStyle->setDocument(m_pDoc);
+        defaultStyle->setReserved(true);
         add_direct(defaultStyle);
     }
-    if (!m_pActiveStyle)
+    else
     {
-        m_pActiveStyle = defaultStyle;
+        defaultStyle->setReserved(true);
     }
-}
-
-/// @brief 直接删除全部标注样式（不产生命令），当前标注样式随之置空
-void DmDimensionStyleTable::clear_direct()
-{
-    for (DmDimensionStyle* style : m_styles)
+    if (!getActive())
     {
-        if (m_pDoc)
-        {
-            m_pDoc->handleTable().detachDestroyed(style->getId());
-        }
-        delete style;
+        activate_direct(defaultStyle);
     }
-    m_styles.clear();
-    m_dimStyleMap.clear();
-    m_pActiveStyle = nullptr;
-}
-
-/// @brief 开始修改标注样式
-void DmDimensionStyleTable::startModify(DmObject *e)
-{
-    if (!m_pDoc || !e)
-    {
-        return;
-    }
-    m_pDoc->undoManager().recordModify(this, e);
-    m_pDoc->changeTracker().touchTable(DmSymbolTableKind::DimensionStyle);
-}
-
-/// @brief 添加标注样式
-void DmDimensionStyleTable::add(DmDimensionStyle *e)
-{
-    if (!m_pDoc || !e)
-    {
-        return;
-    }
-    DmObjectId id = e->getId();
-    if (!id.isValid() || id.document() != m_pDoc)
-    {
-        id = m_pDoc->handleTable().bindNew(m_pDoc, e);
-    }
-    if (find(id) != nullptr)
-    {
-        return;
-    }
-    m_pDoc->undoManager().recordAdd(this, e);
-    add_direct(e);
-}
-
-/// @brief 通过 id 移除标注样式
-void DmDimensionStyleTable::remove(DmObjectId id)
-{
-    if (!m_pDoc)
-    {
-        return;
-    }
-    auto it = m_dimStyleMap.find(id);
-    if (it == m_dimStyleMap.end())
-    {
-        return;
-    }
-    m_pDoc->undoManager().recordRemove(this, it->second);
-}
-
-/// @brief 移除标注样式
-void DmDimensionStyleTable::remove(DmDimensionStyle *e)
-{
-    if (!e)
-    {
-        return;
-    }
-    remove(e->getId());
-}
-
-/// @brief 查找标注样式（不能获得已删除的）
-DmDimensionStyle *DmDimensionStyleTable::find(const QString &name)
-{
-    for (auto& style : m_styles)
-    {
-        if (!style->isErased() && style->getName() == name)
-        {
-            return style;
-        }
-    }
-    return nullptr;
-}
-
-/// @brief 通过 id 查找标注样式
-DmDimensionStyle *DmDimensionStyleTable::find(DmObjectId id)
-{
-    auto it = m_dimStyleMap.find(id);
-    if (it == m_dimStyleMap.end())
-        return nullptr;
-    return it->second;
-}
-
-/// @brief 直接添加（不产生命令）
-bool DmDimensionStyleTable::add_direct(DmDimensionStyle *e)
-{
-    if (!m_pDoc || !e)
-        return false;
-    DmObjectId id = e->getId();
-    if (!id.isValid() || id.document() != m_pDoc)
-    {
-        id = m_pDoc->handleTable().bindNew(m_pDoc, e);
-    }
-    auto it = m_dimStyleMap.find(id);
-    if (it != m_dimStyleMap.end())
-        return false;
-    if (e->getDocument() != m_pDoc)
-    {
-        e->setDocument(m_pDoc);
-    }
-    e->setOwnerTable(this);
-    m_dimStyleMap[id] = e;
-    m_styles.emplace_back(e);
-    m_pDoc->changeTracker().touchTable(DmSymbolTableKind::DimensionStyle);
-    return true;
-}
-
-/// @brief 直接删除（不产生命令）
-bool DmDimensionStyleTable::remove_direct(DmDimensionStyle* e)
-{
-    if (!e)
-        return false;
-    const DmObjectId id = e->getId();
-    if (m_pDoc)
-    {
-        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::DimensionStyle);
-    }
-    auto it2 = std::find(m_styles.begin(), m_styles.end(), e);
-    if (it2 != m_styles.end())
-    {
-        m_styles.erase(it2);
-    }
-    m_dimStyleMap.erase(id);
-    if (m_pActiveStyle == e)
-    {
-        m_pActiveStyle = nullptr;
-    }
-    if (m_pDoc)
-    {
-        m_pDoc->handleTable().detachDestroyed(id);
-    }
-    delete e;
-    return true;
-}
-
-void DmDimensionStyleTable::setObjectErased(DmObject* obj, bool erased)
-{
-    auto* style = static_cast<DmDimensionStyle*>(obj);
-    if (!style || style->isErased() == erased)
-    {
-        return;
-    }
-    style->setErased(erased);
-    if (erased && m_pActiveStyle == style)
-    {
-        m_pActiveStyle = nullptr;
-    }
-    if (m_pDoc)
-    {
-        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::DimensionStyle);
-    }
-}
-
-void DmDimensionStyleTable::onObjectModified(DmObject* obj)
-{
-    if (!obj)
-    {
-        return;
-    }
-    obj->update();
-    if (m_pDoc)
-    {
-        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::DimensionStyle);
-    }
-}
-
-void DmDimensionStyleTable::destroyObject(DmObject* obj)
-{
-    remove_direct(static_cast<DmDimensionStyle*>(obj));
-}
-
-void DmDimensionStyleTable::setActiveObjectDirect(DmObject* obj)
-{
-    m_pActiveStyle = static_cast<DmDimensionStyle*>(obj);
-    if (m_pDoc)
-    {
-        m_pDoc->changeTracker().touchTable(DmSymbolTableKind::DimensionStyle);
-    }
-}
-
-/// @brief 获取当前激活的标注样式
-DmDimensionStyle *DmDimensionStyleTable::getActive()
-{
-    return m_pActiveStyle;
-}
-
-/// @brief 按名称激活标注样式
-void DmDimensionStyleTable::activate(const QString &name)
-{
-    activate(find(name));
-}
-
-/// @brief 激活标注样式
-void DmDimensionStyleTable::activate(DmDimensionStyle *dimStyle)
-{
-    if (!m_pDoc || !dimStyle || !find(dimStyle->getId()))
-    {
-        return;
-    }
-    m_pDoc->undoManager().recordActivate(this, dimStyle);
-}
-
-/// @brief 直接激活标注样式
-void DmDimensionStyleTable::activate_direct(DmDimensionStyle *textStyle)
-{
-    m_pActiveStyle = textStyle;
-}
-
-DmDimensionStyleTable::iterator DmDimensionStyleTable::begin()
-{
-    return DmDimensionStyleTable::iterator(m_styles.begin(), m_styles.end());
-}
-
-DmDimensionStyleTable::iterator DmDimensionStyleTable::end()
-{
-    return DmDimensionStyleTable::iterator(m_styles.end());
-}
-
-unsigned int DmDimensionStyleTable::count() const
-{
-    unsigned int size = 0;
-    for (auto style : m_styles)
-    {
-        if (!style->isErased())
-        {
-            size++;
-        }
-    }
-    return size;
 }
 
 /// @brief 获取箭头块表

@@ -89,9 +89,17 @@ namespace
 /// 线型表不动：固定线型读入时已存在则跳过（MetaLineTypes）。按引用关系从上往下删，与 ~DmDocument 同序。
 void clearForImport(DmDocument& document)
 {
-    document.modelSpace()->clear_direct();
+    document.resetLayoutsAndDictionariesForImport();
+    if (EntityTable* ms = document.modelSpace())
+    {
+        ms->clear_direct();
+    }
+    if (EntityTable* ps = document.paperSpace())
+    {
+        ps->clear_direct();
+    }
     document.getDimStyleTable()->clear_direct();
-    document.getBlockTable()->clear_direct();
+    document.getBlockTable()->clearForImport_direct();
     document.getTextStyleTable()->clear_direct();
     document.getLayerTable()->clear_direct();
 }
@@ -101,6 +109,7 @@ void clearForImport(DmDocument& document)
 /// 标注样式表补 "ISO-25" 时要取 "Standard" 文字样式，所以放在文字样式表之后
 void addMissingDefaults(DmDocument& document)
 {
+    document.getBlockTable()->ensureSpaceBlocks();
     document.getLayerTable()->addMissingDefaults();
     document.getTextStyleTable()->addMissingDefaults();
     document.getDimStyleTable()->addMissingDefaults();
@@ -473,6 +482,11 @@ void FilterOcdIO::saveBlockTableRecords(Writer& writer)
     std::vector<DmBlock*> blocks;
     for (auto block : *m_pDocument->getBlockTable())
     {
+        // 空间块（*Model_Space / *Paper_Space*）不写入 Blocks.bin，模型空间图元统一由 <Entities> 保存
+        if (!block || block->isSpaceBlock())
+        {
+            continue;
+        }
         blocks.push_back(block);
     }
     m_spPersistBlockTableRecords->setBlockList(blocks);

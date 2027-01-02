@@ -68,6 +68,13 @@
 #include "DmHatch.h"
 #include "DmPolyline.h"
 #include "DmBlock.h"
+#include "DmDictionary.h"
+#include "DmDimensionStyle.h"
+#include "DmLayer.h"
+#include "DmLayout.h"
+#include "DmLineType.h"
+#include "DmSymbolTableRecord.h"
+#include "DmTextStyle.h"
 #include "DmCustomEntity.h"
 #include "DmPluginEntity.h"
 #include "DmProxyEntity.h"
@@ -288,10 +295,17 @@ void DmSystem::init(const QString& appName, const QString& appVersion, const QSt
 	Type::initialize();
 	MetaType::initialize();
 	Persistence::initialize();
-    DmObject::initialize();
+	DmObject::initialize();
+	DmSymbolTableRecord::initialize();
+	DmLayer::initialize();
+	DmLineType::initialize();
+	DmTextStyle::initialize();
+	DmDimensionStyle::initialize();
+	DmBlock::initialize();
+	DmDictionary::initialize();
+	DmLayout::initialize();
 	DmEntity::initialize();
 	DmCurve::initialize();
-	DmBlock::initialize();
 	// 注册所有实体
 	entityInitialize();
 

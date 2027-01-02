@@ -254,7 +254,16 @@ void BlockFileCommands::importBlocks(DmDocument* doc, QWidget* parent)
     DmBlockTable* srcTable = tempDoc.getBlockTable();
     DmBlockTable* dstTable = doc->getBlockTable();
 
-    if (srcTable->count() == 0)
+    bool hasImportableBlocks = false;
+    for (DmBlock* blk : *srcTable)
+    {
+        if (blk && !blk->isSpaceBlock())
+        {
+            hasImportableBlocks = true;
+            break;
+        }
+    }
+    if (!hasImportableBlocks)
     {
         QApplication::restoreOverrideCursor();
         QMessageBox::information(parent, tr("Import Block"),
@@ -360,6 +369,10 @@ void BlockFileCommands::importBlocks(DmDocument* doc, QWidget* parent)
     for (auto it = srcTable->begin(); it != srcTable->end(); ++it)
     {
         DmBlock* src = *it;
+        if (!src || src->isSpaceBlock())
+        {
+            continue;
+        }
         QString name = src->getName();
 
         // 重名处理：不导入
