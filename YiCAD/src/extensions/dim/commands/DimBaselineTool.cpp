@@ -27,6 +27,7 @@
 #include <QMouseEvent>
 #include <QStringList>
 #include "DmDimAligned.h"
+#include "GeInterop.h"
 #include "DmDimAngular.h"
 #include "DmDimLinear.h"
 #include "DmDimension.h"
@@ -106,7 +107,7 @@ void DimBaselineTool::trigger()
     document()->activeSpace()->add(newEnt);
     t.commit();
 
-    DmVector rz = view()->getRelativeZero();
+    DmVector rz = toDmVector(view()->getRelativeZero());
     addNum++;
 }
 
@@ -124,7 +125,7 @@ void DimBaselineTool::onMouseMove(QMouseEvent* e)
     case SetPos:
     {
         m_command.preview().clear();
-        DmVector pos = snapper()->snapPoint(e);
+        DmVector pos = toDmVector(snapper()->snapPoint(e));
 
         DmDimAligned* dimAligned = dynamic_cast<DmDimAligned*>(selectedDim);
 
@@ -188,7 +189,7 @@ void DimBaselineTool::onMouseRelease(QMouseEvent* e)
 
         case SetPos:
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         break;
 
@@ -264,20 +265,20 @@ DmDimLinear* DimBaselineTool::createDimForAligned(DmVector pos)
 
     DmDimensionData data = dimAligned->getData();
     DmDimAlignedData edata = dimAligned->getEData();
-    DmVector textCenter = data.textCenter;
-    DmVector textFoot = GeometryMethods::getPerpendicularFoot(
+    const GePoint3d textCenter = data.textCenter.value_or(GePoint3d::kOrigin);
+    const GePoint3d textFoot = GeometryMethods::getPerpendicularFoot(
         data.definitionPoint,
         data.definitionPoint + (edata.extensionPoint1 - edata.extensionPoint2),
-        textCenter);
+        textCenter).value_or(GePoint3d::kOrigin);
 
     double offsetDist = textCenter.distanceTo(textFoot) * DISTANCE_MULTIPLIER;
     offsetDist *= addNum;
 
-    DmVector textDir = (edata.extensionPoint1 - edata.extensionPoint2).normalize();
-    DmVector textVDir = DmVector(textDir).rotate(M_PI_2);
+    const GeVector3d textDir = (edata.extensionPoint1 - edata.extensionPoint2).normalized();
+    DmVector textVDir = toDmVector(textDir).rotate(M_PI_2);
     DmVector offsetDir(true);
 
-    if (textVDir.dotP(pos - textFoot) < 0)
+    if (textVDir.dotP(pos - toDmVector(textFoot)) < 0)
     {
         offsetDir = textVDir;
     }
@@ -287,14 +288,16 @@ DmDimLinear* DimBaselineTool::createDimForAligned(DmVector pos)
     }
 
     // 设置新标注信息
-    DmVector definitionFoot = GeometryMethods::getPerpendicularFoot(
-        pos, pos + offsetDir, data.definitionPoint);
-    data.definitionPoint = definitionFoot + offsetDir * offsetDist;
+    const GePoint3d pos3d = toGePoint3d(pos);
+    const GeVector3d offsetDir3d = toGeVector3d(offsetDir);
+    const GePoint3d definitionFoot = GeometryMethods::getPerpendicularFoot(
+        pos3d, pos3d + offsetDir3d, data.definitionPoint).value_or(GePoint3d::kOrigin);
+    data.definitionPoint = definitionFoot + offsetDir3d * offsetDist;
 
     DmDimLinearData edata_new;
     edata_new.extensionPoint1 = edata.extensionPoint1;
-    edata_new.extensionPoint2 = pos;
-    data.angle = textDir.angle();
+    edata_new.extensionPoint2 = pos3d;
+    data.angle = toDmVector(textDir).angle();
 
     DmDimLinear* dim = new DmDimLinear(nullptr, data, edata_new);
     dim->setDocument(document());
@@ -318,11 +321,11 @@ DmDimLinear* DimBaselineTool::createDimForLinear(DmVector pos)
 
     DmDimensionData data = dimLinear->getData();
     DmDimLinearData edata = dimLinear->getEData();
-    DmVector textCenter = data.textCenter;
-    DmVector textFoot = GeometryMethods::getPerpendicularFoot(
+    const GePoint3d textCenter = data.textCenter.value_or(GePoint3d::kOrigin);
+    const GePoint3d textFoot = GeometryMethods::getPerpendicularFoot(
         data.definitionPoint,
-        data.definitionPoint + DmVector(data.angle) * DIR_LINE_LENGTH,
-        textCenter);
+        data.definitionPoint + toGeVector3d(DmVector(data.angle) * DIR_LINE_LENGTH),
+        textCenter).value_or(GePoint3d::kOrigin);
 
     double offsetDist = textCenter.distanceTo(textFoot) * DISTANCE_MULTIPLIER;
     offsetDist *= addNum;
@@ -331,7 +334,7 @@ DmDimLinear* DimBaselineTool::createDimForLinear(DmVector pos)
     DmVector textVDir = DmVector(textDir).rotate(M_PI_2);
     DmVector offsetDir(true);
 
-    if (textVDir.dotP(pos - textFoot) < 0)
+    if (textVDir.dotP(pos - toDmVector(textFoot)) < 0)
     {
         offsetDir = textVDir;
     }
@@ -341,13 +344,15 @@ DmDimLinear* DimBaselineTool::createDimForLinear(DmVector pos)
     }
 
     // 设置新标注信息
-    DmVector definitionFoot = GeometryMethods::getPerpendicularFoot(
-        pos, pos + offsetDir, data.definitionPoint);
-    data.definitionPoint = definitionFoot + offsetDir * offsetDist;
+    const GePoint3d pos3d = toGePoint3d(pos);
+    const GeVector3d offsetDir3d = toGeVector3d(offsetDir);
+    const GePoint3d definitionFoot = GeometryMethods::getPerpendicularFoot(
+        pos3d, pos3d + offsetDir3d, data.definitionPoint).value_or(GePoint3d::kOrigin);
+    data.definitionPoint = definitionFoot + offsetDir3d * offsetDist;
 
     DmDimLinearData edata_new;
     edata_new.extensionPoint1 = edata.extensionPoint1;
-    edata_new.extensionPoint2 = pos;
+    edata_new.extensionPoint2 = pos3d;
     data.angle = textDir.angle();
 
     DmDimLinear* dim = new DmDimLinear(nullptr, data, edata_new);

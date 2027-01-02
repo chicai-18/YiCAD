@@ -23,6 +23,7 @@
 #include <cmath>
 #include <QPolygon>
 
+#include "Datamodel.h"
 #include "Math2d.h"
 #include "Debug.h"
 
@@ -39,7 +40,7 @@ InfoArea::InfoArea()
 
 /// @brief 添加点到点列表，自动记录第一个点的Y坐标为基准
 /// @param p 点的坐标
-void InfoArea::push_back(const DmVector& p)
+void InfoArea::push_back(const GePoint3d& p)
 {
 	if (m_thePoints.empty())
 	{
@@ -68,16 +69,16 @@ void InfoArea::reset()
 /// @brief 检查点是否已存在于轮廓中
 /// @param p 待检查的点坐标
 /// @return true 表示点重复，false 表示点不在轮廓中
-bool InfoArea::duplicated(const DmVector& p)
+bool InfoArea::duplicated(const GePoint3d& p)
 {
 	if (m_thePoints.size() < 1)
 	{
 		return false;
 	}
 
-	for (const DmVector& v : m_thePoints)
+	for (const GePoint3d& v : m_thePoints)
 	{
-		if ((v - p).squared() < DM_TOLERANCE2)
+		if (v.distance2dSqTo(p) < DM_TOLERANCE2)
 		{
 			return true;
 		}
@@ -95,12 +96,12 @@ void InfoArea::calculate()
 		return;
 	}
 
-	DmVector p1 = m_thePoints.front();
+	GePoint3d p1 = m_thePoints.front();
 	for (size_t i = 0; i < m_thePoints.size(); ++i)
 	{
-		DmVector p2 = m_thePoints.at((i + 1) % m_thePoints.size());
+		GePoint3d p2 = m_thePoints.at((i + 1) % m_thePoints.size());
 		m_dArea += calcSubArea(p1, p2);
-		m_dCircumference += p1.distanceTo(p2);
+		m_dCircumference += p1.distance2dTo(p2);
 		p1 = p2;
 	}
 
@@ -132,7 +133,7 @@ double InfoArea::getArea(const QPolygon& polygon)
 /// @param p1 第一个点
 /// @param p2 第二个点
 /// @return 子区域面积值
-double InfoArea::calcSubArea(const DmVector& p1, const DmVector& p2)
+double InfoArea::calcSubArea(const GePoint3d& p1, const GePoint3d& p2)
 {
 	double width = p2.x - p1.x;
 	double height = (p1.y - m_dBaseY) + (p2.y - m_dBaseY);
@@ -165,13 +166,13 @@ int InfoArea::size()
 	{
 		calculate();
 	}
-	return m_thePoints.size();
+	return static_cast<int>(m_thePoints.size());
 }
 
 /// @brief 获取指定索引的点
 /// @param i 索引
 /// @return 点的常量引用
-const DmVector& InfoArea::at(const int i) const
+const GePoint3d& InfoArea::at(const int i) const
 {
 	return m_thePoints.at(i);
 }

@@ -32,7 +32,6 @@
 #include "DmEntity.h"
 #include "DmLayer.h"
 #include "DmLine.h"
-#include "GeInterop.h"
 #include "IGiGeometry.h"
 
 static_assert(!std::is_base_of_v<DmEntity, DmEntityGroup>,
@@ -208,12 +207,12 @@ void DmEntityGroup::clear()
     resetBorders();
 }
 
-void DmEntityGroup::addRectangle(const DmVector& v0, const DmVector& v1)
+void DmEntityGroup::addRectangle(const GePoint3d& v0, const GePoint3d& v1)
 {
-    addEntity(new DmLine(v0, DmVector(v1.x, v0.y)));
-    addEntity(new DmLine(DmVector(v1.x, v0.y), v1));
-    addEntity(new DmLine(v1, DmVector(v0.x, v1.y)));
-    addEntity(new DmLine(DmVector(v0.x, v1.y), v0));
+    addEntity(new DmLine(v0, GePoint3d(v1.x, v0.y, v0.z)));
+    addEntity(new DmLine(GePoint3d(v1.x, v0.y, v0.z), v1));
+    addEntity(new DmLine(v1, GePoint3d(v0.x, v1.y, v1.z)));
+    addEntity(new DmLine(GePoint3d(v0.x, v1.y, v1.z), v0));
 }
 
 DmEntity* DmEntityGroup::entityAt(int index) const
@@ -322,31 +321,31 @@ void DmEntityGroup::forcedCalculateBorders()
     normalizeCalculatedBounds();
 }
 
-DmVector DmEntityGroup::getMin() const
+GePoint3d DmEntityGroup::getMin() const
 {
     if (m_bounds.isEmpty())
     {
-        return DmVector(DM_MAXDOUBLE, DM_MAXDOUBLE, DM_MAXDOUBLE);
+        return GePoint3d(DM_MAXDOUBLE, DM_MAXDOUBLE, DM_MAXDOUBLE);
     }
-    return toDmVector(m_bounds.minPoint());
+    return m_bounds.minPoint();
 }
 
-DmVector DmEntityGroup::getMax() const
+GePoint3d DmEntityGroup::getMax() const
 {
     if (m_bounds.isEmpty())
     {
-        return DmVector(DM_MINDOUBLE, DM_MINDOUBLE, DM_MINDOUBLE);
+        return GePoint3d(DM_MINDOUBLE, DM_MINDOUBLE, DM_MINDOUBLE);
     }
-    return toDmVector(m_bounds.maxPoint());
+    return m_bounds.maxPoint();
 }
 
-DmVector DmEntityGroup::getWidthHeight() const
+GeVector3d DmEntityGroup::getWidthHeight() const
 {
     if (m_bounds.isEmpty())
     {
-        return DmVector(0.0, 0.0, 0.0);
+        return GeVector3d::zero();
     }
-    return toDmVector(m_bounds.size());
+    return m_bounds.size();
 }
 
 void DmEntityGroup::update()
@@ -390,40 +389,28 @@ bool DmEntityGroup::transformBy(const GeMatrix3d& xform)
     return ok;
 }
 
-void DmEntityGroup::move(const DmVector& offset)
+void DmEntityGroup::move(const GeVector3d& offset)
 {
-    if (!offset.valid)
-    {
-        return;
-    }
-    (void)transformBy(GeMatrix3d::translation(toGeVector3d(offset)));
+    (void)transformBy(GeMatrix3d::translation(offset));
 }
 
-void DmEntityGroup::rotateAngle(const DmVector& center, double angle)
+void DmEntityGroup::rotateAngle(const GePoint3d& center, double angle)
 {
-    if (!center.valid)
-    {
-        return;
-    }
-    (void)transformBy(GeMatrix3d::rotationZ(angle, toGePoint3d(center)));
+    (void)transformBy(GeMatrix3d::rotationZ(angle, center));
 }
 
-void DmEntityGroup::rotate(const DmVector& center, const DmVector& angleVector)
+void DmEntityGroup::rotate(const GePoint3d& center, const GeVector3d& angleVector)
 {
-    if (!center.valid || !angleVector.valid || angleVector.squared() <= 1.0e-24)
+    if (angleVector.length2dSq() <= 1.0e-24)
     {
         return;
     }
-    (void)transformBy(GeMatrix3d::rotationZ(std::atan2(angleVector.y, angleVector.x), toGePoint3d(center)));
+    (void)transformBy(GeMatrix3d::rotationZ(std::atan2(angleVector.y, angleVector.x), center));
 }
 
-void DmEntityGroup::scale(const DmVector& center, const DmVector& factor)
+void DmEntityGroup::scale(const GePoint3d& center, const GeVector3d& factor)
 {
-    if (!center.valid || !factor.valid)
-    {
-        return;
-    }
-    // 2D DmVector(sx, sy) 默认 z = 0；直接构造缩放矩阵会导致 det = 0 奇异
+    // 2D 缩放因子默认 z = 0；直接构造缩放矩阵会导致 det = 0 奇异
     double sz = factor.z;
     if (sz == 0.0)
     {
@@ -431,39 +418,29 @@ void DmEntityGroup::scale(const DmVector& center, const DmVector& factor)
             ? std::fabs(factor.x)
             : 1.0;
     }
-    (void)transformBy(GeMatrix3d::scaling(factor.x, factor.y, sz, toGePoint3d(center)));
+    (void)transformBy(GeMatrix3d::scaling(factor.x, factor.y, sz, center));
 }
 
-void DmEntityGroup::scale(const DmVector& center, double factor)
+void DmEntityGroup::scale(const GePoint3d& center, double factor)
 {
-    if (!center.valid)
+    (void)transformBy(GeMatrix3d::scaling(factor, center));
+}
+
+void DmEntityGroup::scale(const GeVector3d& factor)
+{
+    scale(GePoint3d::kOrigin, factor);
+}
+
+void DmEntityGroup::mirror(const GePoint3d& axisPoint1, const GePoint3d& axisPoint2)
+{
+    if (axisPoint1.distanceTo(axisPoint2) <= GeTol::defaultTol().equalPoint)
     {
         return;
     }
-    (void)transformBy(GeMatrix3d::scaling(factor, toGePoint3d(center)));
+    (void)transformBy(GeMatrix3d::mirroring(axisPoint1, axisPoint2));
 }
 
-void DmEntityGroup::scale(const DmVector& factor)
-{
-    scale(DmVector(0.0, 0.0), factor);
-}
-
-void DmEntityGroup::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    if (!axisPoint1.valid || !axisPoint2.valid)
-    {
-        return;
-    }
-    const GePoint3d p1 = toGePoint3d(axisPoint1);
-    const GePoint3d p2 = toGePoint3d(axisPoint2);
-    if (p1.distanceTo(p2) <= GeTol::defaultTol().equalPoint)
-    {
-        return;
-    }
-    (void)transformBy(GeMatrix3d::mirroring(p1, p2));
-}
-
-void DmEntityGroup::moveRef(const DmVector& ref, const DmVector& offset)
+void DmEntityGroup::moveRef(const GePoint3d& ref, const GeVector3d& offset)
 {
     for (DmEntity* e : m_entities)
     {
@@ -509,7 +486,7 @@ double DmEntityGroup::getLength() const
     return ret;
 }
 
-double DmEntityGroup::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::ResolveLevel level) const
+double DmEntityGroup::getDistanceToPoint(const GePoint3d& coord, DmEntity** entity, DM::ResolveLevel level) const
 {
     double minDist = DM_MAXDOUBLE;
     DmEntity* closestEntity = nullptr;
@@ -548,7 +525,7 @@ double DmEntityGroup::getDistanceToPoint(const DmVector& coord, DmEntity** entit
     return minDist;
 }
 
-DmEntity* DmEntityGroup::getNearestEntity(const DmVector& coord, double* dist, DM::ResolveLevel level) const
+DmEntity* DmEntityGroup::getNearestEntity(const GePoint3d& coord, double* dist, DM::ResolveLevel level) const
 {
     DmEntity* e = nullptr;
     const double d = getDistanceToPoint(coord, &e, level);
@@ -559,17 +536,17 @@ DmEntity* DmEntityGroup::getNearestEntity(const DmVector& coord, double* dist, D
     return e;
 }
 
-DmVector DmEntityGroup::getNearestPointOnEntity(const DmVector& coord, bool onEntity,
-                                                double* dist, DmEntity** entity) const
+std::optional<GePoint3d> DmEntityGroup::getNearestPointOnEntity(const GePoint3d& coord, bool onEntity,
+                                                                double* dist, DmEntity** entity) const
 {
-    DmVector point(false);
+    std::optional<GePoint3d> point;
     DmEntity* en = getNearestEntity(coord, dist, DM::ResolveNone);
     if (en && en->isVisible())
     {
         point = en->getNearestPointOnEntity(coord, onEntity, dist, entity);
-        if (!point.valid)
+        if (!point)
         {
-            // DmText/DmMText 等实体的 getNearestPointOnEntity 返回无效点，回退到 getDistanceToPoint
+            // DmText/DmMText 等实体的 getNearestPointOnEntity 返回空值，回退到 getDistanceToPoint
             const double curDist = en->getDistanceToPoint(coord);
             if (dist)
             {
@@ -581,11 +558,11 @@ DmVector DmEntityGroup::getNearestPointOnEntity(const DmVector& coord, bool onEn
     return point;
 }
 
-DmVector DmEntityGroup::getNearestEndpoint(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmEntityGroup::getNearestEndpoint(const GePoint3d& coord, double* dist) const
 {
     double minDist = DM_MAXDOUBLE;
     double curDist = 0.0;
-    DmVector closestPoint(false);
+    std::optional<GePoint3d> closestPoint;
 
     for (DmEntity* en : m_entities)
     {
@@ -593,8 +570,8 @@ DmVector DmEntityGroup::getNearestEndpoint(const DmVector& coord, double* dist) 
         {
             continue;
         }
-        const DmVector point = en->getNearestEndpoint(coord, &curDist);
-        if (point.valid && curDist < minDist)
+        const std::optional<GePoint3d> point = en->getNearestEndpoint(coord, &curDist);
+        if (point && curDist < minDist)
         {
             closestPoint = point;
             minDist = curDist;
@@ -607,11 +584,11 @@ DmVector DmEntityGroup::getNearestEndpoint(const DmVector& coord, double* dist) 
     return closestPoint;
 }
 
-DmVector DmEntityGroup::getNearestCenter(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmEntityGroup::getNearestCenter(const GePoint3d& coord, double* dist) const
 {
     double minDist = DM_MAXDOUBLE;
     double curDist = DM_MAXDOUBLE;
-    DmVector closestPoint(false);
+    std::optional<GePoint3d> closestPoint;
 
     for (DmEntity* en : m_entities)
     {
@@ -619,8 +596,8 @@ DmVector DmEntityGroup::getNearestCenter(const DmVector& coord, double* dist) co
         {
             continue;
         }
-        const DmVector point = en->getNearestCenter(coord, &curDist);
-        if (point.valid && curDist < minDist)
+        const std::optional<GePoint3d> point = en->getNearestCenter(coord, &curDist);
+        if (point && curDist < minDist)
         {
             closestPoint = point;
             minDist = curDist;
@@ -633,11 +610,11 @@ DmVector DmEntityGroup::getNearestCenter(const DmVector& coord, double* dist) co
     return closestPoint;
 }
 
-DmVector DmEntityGroup::getNearestMiddle(const DmVector& coord, double* dist, int middlePoints) const
+std::optional<GePoint3d> DmEntityGroup::getNearestMiddle(const GePoint3d& coord, double* dist, int middlePoints) const
 {
     double minDist = DM_MAXDOUBLE;
     double curDist = DM_MAXDOUBLE;
-    DmVector closestPoint(false);
+    std::optional<GePoint3d> closestPoint;
 
     for (DmEntity* en : m_entities)
     {
@@ -645,8 +622,8 @@ DmVector DmEntityGroup::getNearestMiddle(const DmVector& coord, double* dist, in
         {
             continue;
         }
-        const DmVector point = en->getNearestMiddle(coord, &curDist, middlePoints);
-        if (point.valid && curDist < minDist)
+        const std::optional<GePoint3d> point = en->getNearestMiddle(coord, &curDist, middlePoints);
+        if (point && curDist < minDist)
         {
             closestPoint = point;
             minDist = curDist;
@@ -659,11 +636,11 @@ DmVector DmEntityGroup::getNearestMiddle(const DmVector& coord, double* dist, in
     return closestPoint;
 }
 
-DmVector DmEntityGroup::getNearestRef(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmEntityGroup::getNearestRef(const GePoint3d& coord, double* dist) const
 {
     double minDist = DM_MAXDOUBLE;
     double curDist = 0.0;
-    DmVector closestPoint(false);
+    std::optional<GePoint3d> closestPoint;
 
     for (DmEntity* en : m_entities)
     {
@@ -671,8 +648,8 @@ DmVector DmEntityGroup::getNearestRef(const DmVector& coord, double* dist) const
         {
             continue;
         }
-        const DmVector point = en->getNearestRef(coord, &curDist);
-        if (point.valid && curDist < minDist)
+        const std::optional<GePoint3d> point = en->getNearestRef(coord, &curDist);
+        if (point && curDist < minDist)
         {
             closestPoint = point;
             minDist = curDist;

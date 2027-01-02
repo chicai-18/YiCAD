@@ -23,8 +23,6 @@
 
 #include <string>
 
-#include "DmRect.h"
-#include "DmVector.h"
 #include "GeBox3d.h"
 #include "GePoint3d.h"
 #include "GeVector3d.h"
@@ -36,12 +34,12 @@ public:
     /// @brief 默认构造函数
     ImageData() = default;
 
-    /// @brief 带全部参数的构造函数（DmVector 桥接）
+    /// @brief 带全部参数的构造函数
     ImageData(int handle,
-              const DmVector& insertionPoint,
-              const DmVector& uVector,
-              const DmVector& vVector,
-              const DmVector& size,
+              const GePoint3d& insertionPoint,
+              const GeVector3d& uVector,
+              const GeVector3d& vVector,
+              const GeVector3d& size,
               const std::string& file,
               int brightness,
               int contrast,
@@ -49,34 +47,34 @@ public:
               int perLine = 1,
               unsigned char* buf = nullptr);
 
-    /// @brief 获取插入点（GePoint3d）
+    /// @brief 获取插入点
     const GePoint3d& insertionPoint() const noexcept { return m_insertionPoint; }
-    /// @brief 设置插入点（GePoint3d）
+    /// @brief 设置插入点
     void setInsertionPoint(const GePoint3d& pt) noexcept { m_insertionPoint = pt; }
 
-    /// @brief 获取 U 方向向量（GeVector3d）
+    /// @brief 获取 U 方向向量
     const GeVector3d& uVector() const noexcept { return m_uVector; }
-    /// @brief 设置 U 方向向量（GeVector3d）
+    /// @brief 设置 U 方向向量
     void setUVector(const GeVector3d& vec) noexcept { m_uVector = vec; }
 
-    /// @brief 获取 V 方向向量（GeVector3d）
+    /// @brief 获取 V 方向向量
     const GeVector3d& vVector() const noexcept { return m_vVector; }
-    /// @brief 设置 V 方向向量（GeVector3d）
+    /// @brief 设置 V 方向向量
     void setVVector(const GeVector3d& vec) noexcept { m_vVector = vec; }
 
-    /// @brief 获取图像尺寸（GeVector3d）
+    /// @brief 获取图像尺寸
     const GeVector3d& size() const noexcept { return m_size; }
-    /// @brief 设置图像尺寸（GeVector3d）
+    /// @brief 设置图像尺寸
     void setSize(const GeVector3d& s) noexcept { m_size = s; }
 
-    /// @brief 获取缩放向量（GeVector3d）
+    /// @brief 获取缩放向量
     const GeVector3d& scale() const noexcept { return m_scale; }
-    /// @brief 设置缩放向量（GeVector3d）
+    /// @brief 设置缩放向量
     void setScale(const GeVector3d& s) noexcept { m_scale = s; }
 
-    /// @brief 获取包围盒（GeBox3d）
+    /// @brief 获取包围盒
     const GeBox3d& roundBox() const noexcept { return m_boundsBox; }
-    /// @brief 设置包围盒（GeBox3d）
+    /// @brief 设置包围盒
     void setRoundBox(const GeBox3d& box) noexcept { m_boundsBox = box; }
 
     /// @brief 获取平面单位法向量
@@ -94,25 +92,14 @@ public:
     /// @brief 设置句柄
     void setHandle(const int& handle);
 
-    /// @brief 获取插入点（DmVector 桥接）
-    DmVector getInsertionPoint() const;
-    /// @brief 设置插入点（DmVector 桥接）
-    void setInsertionPoint(const DmVector& pos);
-
-    /// @brief 获取 U 方向向量（DmVector 桥接）
-    DmVector getUVector() const;
-    /// @brief 设置 U 方向向量（DmVector 桥接）
-    void setUVector(const DmVector& vec);
-
-    /// @brief 获取 V 方向向量（DmVector 桥接）
-    DmVector getVVector() const;
-    /// @brief 设置 V 方向向量（DmVector 桥接）
-    void setVVector(const DmVector& vec);
-
-    /// @brief 获取图像尺寸（DmVector 桥接）
-    DmVector getSize() const;
-    /// @brief 设置图像尺寸（DmVector 桥接）
-    void setSize(const DmVector& size);
+    /// @brief 获取插入点（兼容命名）
+    const GePoint3d& getInsertionPoint() const noexcept { return m_insertionPoint; }
+    /// @brief 获取 U 方向向量（兼容命名）
+    const GeVector3d& getUVector() const noexcept { return m_uVector; }
+    /// @brief 获取 V 方向向量（兼容命名）
+    const GeVector3d& getVVector() const noexcept { return m_vVector; }
+    /// @brief 获取图像尺寸（兼容命名）
+    const GeVector3d& getSize() const noexcept { return m_size; }
 
     /// @brief 获取文件路径
     std::string getPath() const;
@@ -134,15 +121,13 @@ public:
     /// @brief 设置褪色度（0-100）
     void setFade(const int& fade);
 
-    /// @brief 获取包围矩形（DmRect 桥接）
-    DmRect getRoundPoint() const;
-    /// @brief 设置包围矩形（DmRect 桥接）
-    void setRoundPoint(const DmRect& pt);
+    /// @brief 获取包围盒（兼容命名）
+    const GeBox3d& getRoundPoint() const noexcept { return m_boundsBox; }
+    /// @brief 设置包围盒（兼容命名）
+    void setRoundPoint(const GeBox3d& box) noexcept { m_boundsBox = box; }
 
-    /// @brief 获取缩放比例（DmVector 桥接）
-    DmVector getScale() const;
-    /// @brief 设置缩放比例（DmVector 桥接）
-    void setScale(const DmVector& scale);
+    /// @brief 获取缩放比例（兼容命名）
+    const GeVector3d& getScale() const noexcept { return m_scale; }
 
     /// @brief 获取每行字节数
     int getBytesPerLine();
@@ -164,10 +149,10 @@ private:
     int            m_iBrightness = 50;                  ///< 亮度
     int            m_iContrast = 50;                    ///< 对比度
     int            m_iFade = 0;                         ///< 褪色度
-    int            m_length = 0;                        ///< 每行字节数（修复未初始化缺陷）
+    int            m_length = 0;                        ///< 每行字节数
     GeBox3d        m_boundsBox;                         ///< 包围盒
     GeVector3d     m_scale = GeVector3d::zero();        ///< 缩放
-    unsigned char* m_pFirst = nullptr;                  ///< 位图数据首指针（修复未初始化缺陷）
+    unsigned char* m_pFirst = nullptr;                  ///< 位图数据首指针
     GeVector3d     m_normal = GeVector3d::kZAxis;       ///< 平面单位法向量（DXF 210）
     double         m_elevation = 0.0;                   ///< 平面高程
 };

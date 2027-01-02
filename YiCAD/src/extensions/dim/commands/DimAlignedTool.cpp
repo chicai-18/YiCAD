@@ -63,7 +63,7 @@ public:
         : DimensionTool(command, doc, view)
         , m_command(command)
     {
-        edata = std::make_unique<DmDimAlignedData>(DmVector(false), DmVector(false));
+        edata = std::make_unique<DmDimAlignedData>(GePoint3d::kOrigin, GePoint3d::kOrigin);
     }
 
 protected:
@@ -82,6 +82,8 @@ private:
     DimAlignedCommand& m_command;
     std::unique_ptr<DmDimAlignedData> edata; ///< 对齐标注数据
     Status lastStatus = SetExtPoint1;       ///< 进入文本输入前的上一状态
+    bool m_hasExt1 = false;                  ///< 是否已拾取第一条延伸线起点
+    bool m_hasExt2 = false;                  ///< 是否已拾取第二条延伸线起点
 };
 }  // namespace
 
@@ -89,7 +91,9 @@ void DimAlignedTool::reset()
 {
     resetDimension();
 
-    edata.reset(new DmDimAlignedData(DmVector(false), DmVector(false)));
+    edata.reset(new DmDimAlignedData(GePoint3d::kOrigin, GePoint3d::kOrigin));
+    m_hasExt1 = false;
+    m_hasExt2 = false;
     lastStatus = SetExtPoint1;
 }
 
@@ -110,8 +114,8 @@ void DimAlignedTool::trigger()
     document()->activeSpace()->add(dim);
     t.commit();
 
-    DmVector rz = view()->getRelativeZero();
-    view()->moveRelativeZero(rz);
+    DmVector rz = toDmVector(view()->getRelativeZero());
+    view()->moveRelativeZero(toGePoint3d(rz));
 }
 
 /// @brief 准备预览图形，计算标注线位置
@@ -121,20 +125,20 @@ void DimAlignedTool::preparePreview()
 
     DmVector dirV = DmVector::polar(
         PREVIEW_LINE_LENGTH,
-        edata->extensionPoint1.angleTo(edata->extensionPoint2) + M_PI_2);
+        toDmVector(edata->extensionPoint1).angleTo(toDmVector(edata->extensionPoint2)) + M_PI_2);
     const auto cl = GeLine3d::fromTwoPoints(
-        toGePoint3d(edata->extensionPoint2),
-        toGePoint3d(edata->extensionPoint2 + dirV));
+        edata->extensionPoint2,
+        edata->extensionPoint2 + toGeVector3d(dirV));
     if (cl)
     {
-        data->definitionPoint = toDmVector(cl->closestPointTo(toGePoint3d(data->definitionPoint)));
+        data->definitionPoint = cl->closestPointTo(data->definitionPoint);
     }
 }
 
 /// @brief 鼠标移动事件处理
 void DimAlignedTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = snapper()->snapPoint(e);
+    DmVector mouse = toDmVector(snapper()->snapPoint(e));
 
     switch (status())
     {
@@ -143,13 +147,13 @@ void DimAlignedTool::onMouseMove(QMouseEvent* e)
 
     case SetExtPoint2:
     {
-        if (edata->extensionPoint1.valid)
+        if (m_hasExt1)
         {
             m_command.preview().clear();
 
             auto l = new DmLine{
                 nullptr,
-                edata->extensionPoint1, mouse};
+                edata->extensionPoint1, toGePoint3d(mouse)};
             l->setDocument(document());
             m_command.preview().entities().addEntity(l);
             m_command.preview().draw();
@@ -159,10 +163,10 @@ void DimAlignedTool::onMouseMove(QMouseEvent* e)
 
     case SetDefPoint:
     {
-        if (edata->extensionPoint1.valid && edata->extensionPoint2.valid)
+        if (m_hasExt1 && m_hasExt2)
         {
             m_command.preview().clear();
-            data->definitionPoint = mouse;
+            data->definitionPoint = toGePoint3d(mouse);
 
             preparePreview();
 
@@ -186,7 +190,7 @@ void DimAlignedTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        onCoordinate(snapper()->snapPoint(e));
+        onCoordinate(toDmVector(snapper()->snapPoint(e)));
     }
     else if (e->button() == Qt::RightButton)
     {
@@ -203,19 +207,21 @@ void DimAlignedTool::onCoordinate(const DmVector& coord)
     switch (status())
     {
     case SetExtPoint1:
-        edata->extensionPoint1 = pos;
-        view()->moveRelativeZero(pos);
+        edata->extensionPoint1 = toGePoint3d(pos);
+        m_hasExt1 = true;
+        view()->moveRelativeZero(toGePoint3d(pos));
         setStatus(SetExtPoint2);
         break;
 
     case SetExtPoint2:
-        edata->extensionPoint2 = pos;
-        view()->moveRelativeZero(pos);
+        edata->extensionPoint2 = toGePoint3d(pos);
+        m_hasExt2 = true;
+        view()->moveRelativeZero(toGePoint3d(pos));
         setStatus(SetDefPoint);
         break;
 
     case SetDefPoint:
-        data->definitionPoint = pos;
+        data->definitionPoint = toGePoint3d(pos);
         trigger();
         finishIfOrthogonal();
         reset();

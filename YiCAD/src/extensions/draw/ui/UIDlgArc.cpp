@@ -64,9 +64,10 @@ void UIDlgArc::setArc(DmArc& a)
     }
 
     QString s;
-    s.setNum(arc->getCenter().x);
+    const GePoint3d center = arc->getCenter().value_or(GePoint3d::kOrigin);
+    s.setNum(center.x);
     leCenterX->setText(s);
-    s.setNum(arc->getCenter().y);
+    s.setNum(center.y);
     leCenterY->setText(s);
     s.setNum(arc->getRadius());
     leRadius->setText(s);
@@ -87,14 +88,14 @@ void UIDlgArc::updateArc()
     Transaction t(tr("Modify arc").toStdString(), arc->getDocument());
     t.start();
     arc->getDocument()->activeSpace()->startModify(arc);
-    arc->setCenter(DmVector(Math2d::eval(leCenterX->text()), Math2d::eval(leCenterY->text())));
+    arc->setCenter(GePoint3d(Math2d::eval(leCenterX->text()), Math2d::eval(leCenterY->text()), 0.0));
     arc->setRadius(Math2d::eval(leRadius->text()));
     arc->setStartAngle(Math2d::deg2rad(Math2d::eval(leAngle1->text())));
     arc->setEndAngle(Math2d::deg2rad(Math2d::eval(leAngle2->text())));
     double normalX = Math2d::eval(leNormalX->text());
     double normalY = Math2d::eval(leNormalY->text());
     double normalZ = Math2d::eval(leNormalZ->text());
-    arc->setNormal(DmVector(normalX, normalY, normalZ));
+    arc->setNormal(GeVector3d(normalX, normalY, normalZ));
     arc->setPen(wPen->getPen());
     arc->setLineTypeScale(wPen->getLineTypeScale());
     arc->setLayer(cbLayer->currentText());

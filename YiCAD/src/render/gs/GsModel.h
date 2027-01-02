@@ -45,7 +45,7 @@
 
 #include "DmChangeSet.h"
 #include "DmDocumentListener.h"
-#include "DmVector.h"
+#include "GePoint3d.h"
 #include "GiStream.h"
 #include "GiTransform.h"
 #include "GsArena.h"
@@ -152,13 +152,13 @@ public:
     /// @brief 可见分块的绘制命令
     /// @param minCorner、maxCorner 视口（世界坐标，外扩过）
     /// @param lod 按屏幕尺寸跳过或简化的阈值，见 GsLod
-    void collectVisible(const DmVector& minCorner, const DmVector& maxCorner, const GsLod& lod, GsDrawList& out) const;
+    void collectVisible(const GePoint3d& minCorner, const GePoint3d& maxCorner, const GsLod& lod, GsDrawList& out) const;
 
     /// @brief 视图画场景时调：可见的顶层实体里离散的曲线（样条、椭圆）在屏幕上的弦高超过半个像素时，按更细的容差重新离散
     ///        （第 4.3.10 节）。样条的离散在后台线程上做，先用旧结果画，离散好了下一次 update() 换上；椭圆直接在下一次 update() 重编。
     ///        已经加密过、默认容差又够用了的（缩小回去）恢复默认
     /// @param minCorner、maxCorner 视口（世界坐标）；worldPerPixel 每设备像素的世界长度
-    void refineVisible(const DmVector& minCorner, const DmVector& maxCorner, double worldPerPixel);
+    void refineVisible(const GePoint3d& minCorner, const GePoint3d& maxCorner, double worldPerPixel);
 
     /// @brief 有还没换上的重新离散（后台在算，或算好了等下一次 update()）：视图过一会儿再画一帧
     bool refinementPending() const;
@@ -178,7 +178,7 @@ public:
     std::uint32_t slotCapacity() const { return static_cast<std::uint32_t>(m_states.size()); }
 
     /// @brief 各分块的原点（按分块序号；视图每帧减去视点放进分块偏移）
-    const std::vector<DmVector>& cellOrigins() const { return m_cellOrigins; }
+    const std::vector<GePoint3d>& cellOrigins() const { return m_cellOrigins; }
 
     /// @brief 模型有没有可画的 GPU 数据（update 之后）
     bool isReady() const { return m_modelGroup != nullptr; }
@@ -196,7 +196,7 @@ public:
                       std::vector<GsInstanceRecord>& instances);
 
     /// @brief 实例的槽位、绘图次序等不变时，模型里的东西的包围框（容器模型取景用）
-    bool bounds(DmVector& minCorner, DmVector& maxCorner) const;
+    bool bounds(GePoint3d& minCorner, GePoint3d& maxCorner) const;
 
     /// @brief YICAD_GS_VERIFY=1 时抽查到的"实体改了却没有登记变更"的次数（测试用）
     std::uint64_t verifyMismatches() const { return m_verifyMismatches; }
@@ -230,8 +230,8 @@ private:
     // ---- 分块（松散四叉树） ----
     struct QuadNode;
     Cell& cellFor(Node& node);
-    Cell& createCell(QuadNode* quad, const DmVector& origin);
-    void growRoot(const DmVector& minCorner, const DmVector& maxCorner);
+    Cell& createCell(QuadNode* quad, const GePoint3d& origin);
+    void growRoot(const GePoint3d& minCorner, const GePoint3d& maxCorner);
     void splitIfNeeded(Cell& cell);
     void markCellDirty(Cell& cell);
     struct CellBuild;
@@ -264,7 +264,7 @@ private:
     void expand(Shared& shared, const GiTransform& transform, const GsAttributes& byBlock, double lineTypeScale,
                 std::vector<Leaf>& leaves, int depth);
     static GsAttributes resolveAgainst(const GsAttributes& inner, const GsAttributes& outer);
-    GsInstanceRecord instanceRecord(const Leaf& leaf, const DmVector& origin, std::uint32_t slot, std::uint32_t cell) const;
+    GsInstanceRecord instanceRecord(const Leaf& leaf, const GePoint3d& origin, std::uint32_t slot, std::uint32_t cell) const;
     /// @brief 整体变换的长度比例（非相似时取面积比例的平方根）
     double rootScale() const;
     /// @brief 一个节点的绘制命令（顶层几何、共享几何的实例、图片）
@@ -335,7 +335,7 @@ private:
     std::unique_ptr<QuadNode> m_root;
     std::vector<std::unique_ptr<Cell>> m_cells;                        ///< 按分块序号；序号 0 是总是可见的分块
     std::vector<std::uint32_t> m_freeCells;
-    std::vector<DmVector> m_cellOrigins;
+    std::vector<GePoint3d> m_cellOrigins;
     std::unordered_set<Cell*> m_dirtyCells;
 
     std::unordered_map<const IGiDrawable*, std::unique_ptr<Shared>> m_shared;

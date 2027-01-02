@@ -30,7 +30,6 @@
 #include "DmLine.h"
 #include "DmSolid.h"
 #include "DmArc.h"
-#include "GeInterop.h"
 #include "GeLinear3d.h"
 #include "DmUnits.h"
 #include "DmDimension.h"
@@ -44,7 +43,6 @@
 
 #include "Math2d.h"
 #include "Debug.h"
-#include "GeInterop.h"
 #include "IGiGeometry.h"
 #include <cassert>
 
@@ -109,7 +107,7 @@ void DmDimension::swapMemento(IDmMemento& memento)
 /// @param text Text string entered explicitly by user or null or "<>" for the actual measurement or " " (one blank space).for suppressing the text.
 /// @param style Dimension style name.
 /// @param angle Rotation angle of dimension text away from  default orientation.
-DmDimensionData::DmDimensionData(const DmVector& _definitionPoint, const DmVector& _middleOfText, EMTextVertMode _valign, EMTextHorzMode _halign,
+DmDimensionData::DmDimensionData(const GePoint3d& _definitionPoint, const std::optional<GePoint3d>& _middleOfText, EMTextVertMode _valign, EMTextHorzMode _halign,
 	double _lineSpacingFactor, QString _text, double _angle, DmTypedId<DmDimensionStyle> styleId)
 	: DmDimensionData(_definitionPoint, _middleOfText, _valign, _halign, _lineSpacingFactor, std::move(_text), _angle, styleId.get())
 {
@@ -119,7 +117,7 @@ DmDimensionData::DmDimensionData(const DmVector& _definitionPoint, const DmVecto
 	}
 }
 
-DmDimensionData::DmDimensionData(const DmVector& _definitionPoint, const DmVector& _middleOfText, EMTextVertMode _valign, EMTextHorzMode _halign,
+DmDimensionData::DmDimensionData(const GePoint3d& _definitionPoint, const std::optional<GePoint3d>& _middleOfText, EMTextVertMode _valign, EMTextHorzMode _halign,
 	double _lineSpacingFactor, QString _text, double _angle, DmDimensionStyle* pStyle)
 	: definitionPoint(_definitionPoint)
 	, textCenter(_middleOfText)
@@ -166,7 +164,7 @@ DmEntity* DmDimension::clone() const
 	return nullptr;
 }
 
-DmVector DmDimension::getNearestRef(const DmVector& coord, double* dist /*= nullptr*/) const
+std::optional<GePoint3d> DmDimension::getNearestRef(const GePoint3d& coord, double* dist /*= nullptr*/) const
 {
 	return DmEntity::getNearestRef(coord, dist);
 }
@@ -230,12 +228,12 @@ bool DmDimension::removeEntity(DmEntity* entity)
 	return m_entities.removeEntity(entity) || m_textGroup.removeEntity(entity);
 }
 
-DmVector DmDimension::getDefinitionPoint() const
+GePoint3d DmDimension::getDefinitionPoint() const
 {
 	return data.definitionPoint;
 }
 
-DmVector DmDimension::getMiddleOfText() const
+std::optional<GePoint3d> DmDimension::getMiddleOfText() const
 {
 	return data.textCenter;
 }
@@ -303,7 +301,7 @@ void DmDimension::calculateBorders()
 	}
 }
 
-double DmDimension::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::ResolveLevel level) const
+double DmDimension::getDistanceToPoint(const GePoint3d& coord, DmEntity** entity, DM::ResolveLevel level) const
 {
 	if (!m_bounds.isEmpty()
 		&& coord.x < m_bounds.maxPoint().x && coord.y < m_bounds.maxPoint().y
@@ -331,15 +329,15 @@ double DmDimension::getDistanceToPoint(const DmVector& coord, DmEntity** entity,
 	return DM_MAXDOUBLE;
 }
 
-DmVector DmDimension::getNearestEndpoint(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmDimension::getNearestEndpoint(const GePoint3d& coord, double* dist) const
 {
 	double minDist = DM_MAXDOUBLE;
 	double curDist = DM_MAXDOUBLE;
-	DmVector res(false);
+	std::optional<GePoint3d> res;
 	for (auto e : m_entities)
 	{
-		DmVector temp = e->getNearestEndpoint(coord, &curDist);
-		if (temp.valid && curDist < minDist)
+		const auto temp = e->getNearestEndpoint(coord, &curDist);
+		if (temp && curDist < minDist)
 		{
 			minDist = curDist;
 			res = temp;
@@ -352,15 +350,15 @@ DmVector DmDimension::getNearestEndpoint(const DmVector& coord, double* dist) co
 	return res;
 }
 
-DmVector DmDimension::getNearestPointOnEntity(const DmVector& coord, bool onEntity, double* dist, DmEntity** entity) const
+std::optional<GePoint3d> DmDimension::getNearestPointOnEntity(const GePoint3d& coord, bool onEntity, double* dist, DmEntity** entity) const
 {
 	double minDist = DM_MAXDOUBLE;
 	double curDist = DM_MAXDOUBLE;
-	DmVector res(false);
+	std::optional<GePoint3d> res;
 	for (auto e : m_entities)
 	{
-		DmVector temp = e->getNearestPointOnEntity(coord, true, &curDist);
-		if (temp.valid && curDist < minDist)
+		const auto temp = e->getNearestPointOnEntity(coord, true, &curDist);
+		if (temp && curDist < minDist)
 		{
 			minDist = curDist;
 			res = temp;
@@ -368,8 +366,8 @@ DmVector DmDimension::getNearestPointOnEntity(const DmVector& coord, bool onEnti
 	}
 	for (auto e : m_textGroup)
 	{
-		DmVector temp = e->getNearestPointOnEntity(coord, true, &curDist);
-		if (temp.valid && curDist < minDist)
+		const auto temp = e->getNearestPointOnEntity(coord, true, &curDist);
+		if (temp && curDist < minDist)
 		{
 			minDist = curDist;
 			res = temp;
@@ -382,15 +380,15 @@ DmVector DmDimension::getNearestPointOnEntity(const DmVector& coord, bool onEnti
 	return res;
 }
 
-DmVector DmDimension::getNearestCenter(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmDimension::getNearestCenter(const GePoint3d& coord, double* dist) const
 {
 	double minDist = DM_MAXDOUBLE;
 	double curDist = DM_MAXDOUBLE;
-	DmVector res(false);
+	std::optional<GePoint3d> res;
 	for (auto e : m_entities)
 	{
-		DmVector temp = e->getNearestCenter(coord, &curDist);
-		if (temp.valid && curDist < minDist)
+		const auto temp = e->getNearestCenter(coord, &curDist);
+		if (temp && curDist < minDist)
 		{
 			minDist = curDist;
 			res = temp;
@@ -403,15 +401,15 @@ DmVector DmDimension::getNearestCenter(const DmVector& coord, double* dist) cons
 	return res;
 }
 
-DmVector DmDimension::getNearestMiddle(const DmVector& coord, double* dist, int middlePoints) const
+std::optional<GePoint3d> DmDimension::getNearestMiddle(const GePoint3d& coord, double* dist, int middlePoints) const
 {
 	double minDist = DM_MAXDOUBLE;
 	double curDist = DM_MAXDOUBLE;
-	DmVector res(false);
+	std::optional<GePoint3d> res;
 	for (auto e : m_entities)
 	{
-		DmVector temp = e->getNearestMiddle(coord, &curDist);
-		if (temp.valid && curDist < minDist)
+		const auto temp = e->getNearestMiddle(coord, &curDist);
+		if (temp && curDist < minDist)
 		{
 			minDist = curDist;
 			res = temp;
@@ -454,20 +452,15 @@ bool DmDimension::transformDimensionBase(const GeMatrix3d& xform)
 	GeVector3d::arbitraryAxisBasis(oldNormal, oldOcsX, oldOcsY, oldOcsZ);
 	const GeVector3d oldDir = oldOcsX * std::cos(data.angle) + oldOcsY * std::sin(data.angle);
 
-	const GePoint3d refPt = data.definitionPoint.valid
-		? toGePoint3d(data.definitionPoint)
-		: (GePoint3d::kOrigin + oldNormal * data.elevation);
+	const GePoint3d refPt = data.definitionPoint;
 	GeVector3d newNormal = oldNormal;
 	double newElevation = data.elevation;
 	transformOcsPlane(xform, newNormal, newElevation, &refPt);
 
-	if (data.definitionPoint.valid)
+	data.definitionPoint = xform.transformPoint(data.definitionPoint);
+	if (data.textCenter)
 	{
-		data.definitionPoint = toDmVector(xform.transformPoint(toGePoint3d(data.definitionPoint)));
-	}
-	if (data.textCenter.valid)
-	{
-		data.textCenter = toDmVector(xform.transformPoint(toGePoint3d(data.textCenter)));
+		data.textCenter = xform.transformPoint(*data.textCenter);
 	}
 	const GeVector3d newDir = xform.transformVector(oldDir);
 	if (newDir.lengthSq() > GeTol::defaultTol().equalVectorSq())
@@ -566,16 +559,17 @@ void DmDimension::filerOut(IDmFiler& filer) const
 {
 	DmEntity::filerOut(filer);
 
-	auto writeOptPoint = [&filer](const DmVector& pt)
+	auto writeOptPoint = [&filer](const std::optional<GePoint3d>& pt)
 	{
-		filer.writeBool(pt.valid);
-		if (pt.valid)
+		filer.writeBool(pt.has_value());
+		if (pt)
 		{
-			filer.writePoint3d(GePoint3d(pt.x, pt.y, pt.z));
+			filer.writePoint3d(*pt);
 		}
 	};
 
-	writeOptPoint(data.definitionPoint);
+	filer.writeBool(true);
+	filer.writePoint3d(data.definitionPoint);
 	filer.writeInt32(static_cast<std::int32_t>(data.valign));
 	filer.writeInt32(static_cast<std::int32_t>(data.halign));
 	filer.writeDouble(data.lineSpacingFactor);
@@ -598,17 +592,16 @@ void DmDimension::filerIn(IDmFiler& filer)
 {
 	DmEntity::filerIn(filer);
 
-	auto readOptPoint = [&filer]() -> DmVector
+	auto readOptPoint = [&filer]() -> std::optional<GePoint3d>
 	{
 		if (!filer.readBool())
 		{
-			return DmVector(false);
+			return std::nullopt;
 		}
-		const GePoint3d p = filer.readPoint3d();
-		return DmVector(p.x, p.y, p.z);
+		return filer.readPoint3d();
 	};
 
-	data.definitionPoint = readOptPoint();
+	data.definitionPoint = readOptPoint().value_or(GePoint3d::kOrigin);
 	data.valign = static_cast<EMTextVertMode>(filer.readInt32());
 	data.halign = static_cast<EMTextHorzMode>(filer.readInt32());
 	data.lineSpacingFactor = filer.readDouble();
@@ -648,36 +641,45 @@ void DmDimension::postLoadFinalize()
 	}
 }
 
-bool DmDimension::clipLine(const DmLine* line, const DmVector& clipTextBasePt, const DmVector& textDir, const double clipTextWidth)
+bool DmDimension::clipLine(const DmLine* line, const GePoint3d& clipTextBasePt, const GeVector3d& textDir, const double clipTextWidth)
 {
-	DmVector lineStartPt = line->getStartpoint();
-	DmVector lineEndPt = line->getEndpoint();
-	DmVector dir = (lineEndPt - lineStartPt).normalize();
-	DmVector tempTextDir = textDir;
-	//if (DmVector::dotP(dir,textDir) < 0)
-	//{
-	//	tempTextDir = -textDir;
-	//}
-	bool needReverse = DmVector::dotP(dir, textDir) < 0;
+	const auto spOpt = line->getStartpoint();
+	const auto epOpt = line->getEndpoint();
+	if (!spOpt || !epOpt)
+	{
+		return false;
+	}
+	const GePoint3d& lineStartPt = *spOpt;
+	const GePoint3d& lineEndPt = *epOpt;
+	const GeVector3d lineVec = lineEndPt - lineStartPt;
+	const double lineLenSq = lineVec.lengthSq();
+	if (lineLenSq <= GeTol::defaultTol().equalVectorSq())
+	{
+		return false;
+	}
+	const GeVector3d dir = lineVec / std::sqrt(lineLenSq);
+	const bool needReverse = dir.dot2d(textDir) < 0;
 	DmDimension* lineContainer = this;
 	DmPen pen = line->getPen();
 	DmLayer* layer = line->getLayer();
-	const auto tempLine = GeLine3d::fromTwoPoints(toGePoint3d(lineStartPt), toGePoint3d(lineEndPt));
-	DmVector projTextbasePt = tempLine ? toDmVector(tempLine->closestPointTo(toGePoint3d(clipTextBasePt))) : DmVector(false);
-	DmVector projTextEndPt = tempLine ? toDmVector(tempLine->closestPointTo(toGePoint3d(clipTextBasePt + textDir * clipTextWidth))) : DmVector(false);
+	const auto tempLine = GeLine3d::fromTwoPoints(lineStartPt, lineEndPt);
+	if (!tempLine)
+	{
+		return false;
+	}
+	GePoint3d projTextbasePt = tempLine->closestPointTo(clipTextBasePt);
+	GePoint3d projTextEndPt = tempLine->closestPointTo(clipTextBasePt + textDir * clipTextWidth);
 	if (needReverse)
 	{
-		DmVector temp = projTextbasePt;
-		projTextbasePt = projTextEndPt;
-		projTextEndPt = temp;
+		std::swap(projTextbasePt, projTextEndPt);
 	}
-	double startFactor = DmVector::posInLine(lineStartPt, lineEndPt, projTextbasePt);
-	double endFactor = DmVector::posInLine(lineStartPt, lineEndPt, projTextEndPt);
+	const double startFactor = (projTextbasePt - lineStartPt).dot(lineVec) / lineLenSq;
+	const double endFactor = (projTextEndPt - lineStartPt).dot(lineVec) / lineLenSq;
 
 	//假设文字与直线同向
-	if (endFactor < 0.0 || startFactor>1.0)	//不相交
+	if (endFactor < 0.0 || startFactor > 1.0)	//不相交
 		return false;
-	if (startFactor < 0.0 && endFactor>1.0)	//完全切除
+	if (startFactor < 0.0 && endFactor > 1.0)	//完全切除
 		return true;
 	if (startFactor < 0.0)
 	{
@@ -721,7 +723,7 @@ bool DmDimension::clipLine(const DmLine* line, const DmVector& clipTextBasePt, c
 	return false;
 }
 
-bool DmDimension::clipArc(const DmArc* arc, const DmVector& clipTextBasePt, const DmVector& textDir, const double clipTextWidth)
+bool DmDimension::clipArc(const DmArc* arc, const GePoint3d& clipTextBasePt, const GeVector3d& textDir, const double clipTextWidth)
 {
 	DmPen pen = arc->getPen();
 	DmLayer* layer = arc->getLayer();
@@ -729,27 +731,11 @@ bool DmDimension::clipArc(const DmArc* arc, const DmVector& clipTextBasePt, cons
 	double arcStartAngle = arc->getStartAngle();
 	double arcEndAngle = arc->getEndAngle();
 	double radius = arc->getRadius();
-	DmVector arcCenter = arc->getCenter();
-	DmVector textStartPt = clipTextBasePt;
-	DmVector textEndPt = textStartPt + textDir * clipTextWidth;
-	double textStartAngle = (textStartPt - arcCenter).angle();
-	double textEndAngle = (textEndPt - arcCenter).angle();
-
-	////保证终点角度大于起点角度
-	//const double _2PI = M_PI * 2.0;
-	//if (arcEndAngle < arcStartAngle || textEndAngle < textStartAngle)
-	//{
-	//	arcEndAngle += _2PI;
-	//	if (arcEndAngle - arcStartAngle > _2PI)
-	//	{
-	//		arcStartAngle += _2PI;
-	//	}
-	//	textEndAngle += _2PI;
-	//	if (textEndAngle - textStartAngle > _2PI)
-	//	{
-	//		textStartAngle += _2PI;
-	//	}
-	//}
+	const GePoint3d arcCenter = arc->getData().center();
+	const GePoint3d textStartPt = clipTextBasePt;
+	const GePoint3d textEndPt = textStartPt + textDir * clipTextWidth;
+	double textStartAngle = geNormalizeAngle(std::atan2(textStartPt.y - arcCenter.y, textStartPt.x - arcCenter.x));
+	double textEndAngle = geNormalizeAngle(std::atan2(textEndPt.y - arcCenter.y, textEndPt.x - arcCenter.x));
 
 	bool isTextStartInRange = isAngleBetween(textStartAngle, arcStartAngle, arcEndAngle);
 	bool isTextEndInRange = isAngleBetween(textEndAngle, arcStartAngle, arcEndAngle);
@@ -774,7 +760,7 @@ bool DmDimension::clipArc(const DmArc* arc, const DmVector& clipTextBasePt, cons
 	{
 		if (isTextEndInRange)
 		{
-			DmArc* newArc = new DmArc(arcContainer, ArcData(arcCenter, DmVector(0.0,0.0,1.0), radius, textEndAngle, arcEndAngle));
+			DmArc* newArc = new DmArc(arcContainer, ArcData(arcCenter, GeVector3d::kZAxis, radius, textEndAngle, arcEndAngle));
 			newArc->setPen(pen);
 			newArc->setLayer(layer);
 			if (arcContainer)
@@ -786,8 +772,8 @@ bool DmDimension::clipArc(const DmArc* arc, const DmVector& clipTextBasePt, cons
 	{
 		if (isTextEndInRange)
 		{
-			DmArc* newArc1 = new DmArc(arcContainer, ArcData(arcCenter, DmVector(0.0, 0.0, 1.0), radius, arcStartAngle, textStartAngle));
-			DmArc* newArc2 = new DmArc(arcContainer, ArcData(arcCenter, DmVector(0.0, 0.0, 1.0), radius, textEndAngle, arcEndAngle));
+			DmArc* newArc1 = new DmArc(arcContainer, ArcData(arcCenter, GeVector3d::kZAxis, radius, arcStartAngle, textStartAngle));
+			DmArc* newArc2 = new DmArc(arcContainer, ArcData(arcCenter, GeVector3d::kZAxis, radius, textEndAngle, arcEndAngle));
 			newArc1->setPen(pen);
 			newArc1->setLayer(layer);
 			newArc2->setPen(pen);
@@ -801,7 +787,7 @@ bool DmDimension::clipArc(const DmArc* arc, const DmVector& clipTextBasePt, cons
 		}
 		else
 		{
-			DmArc* newArc = new DmArc(arcContainer, ArcData(arcCenter, DmVector(0.0, 0.0, 1.0), radius, arcStartAngle, textStartAngle));
+			DmArc* newArc = new DmArc(arcContainer, ArcData(arcCenter, GeVector3d::kZAxis, radius, arcStartAngle, textStartAngle));
 			newArc->setPen(pen);
 			newArc->setLayer(layer);
 			if (arcContainer)

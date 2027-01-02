@@ -94,7 +94,7 @@ struct ModifyFixture : BuiltinCommandFixture
 
     DmLine* addLine(const DmVector& p1, const DmVector& p2)
     {
-        auto* line = new DmLine(nullptr, LineData(p1, p2));
+        auto* line = new DmLine(nullptr, LineData(GePoint3d(p1.x, p1.y, p1.z), GePoint3d(p2.x, p2.y, p2.z)));
         line->calculateBorders();
         EXPECT_TRUE(doc.activeSpace()->add_direct(line));
         return line;
@@ -105,7 +105,13 @@ struct ModifyFixture : BuiltinCommandFixture
         const size_t segments = closed ? pts.size() : pts.size() - 1;
         std::vector<double> bulges(segments, 0.0);
         std::vector<double> weights(segments * 2, 0.0);
-        auto* poly = new DmPolyline(nullptr, PolylineData(pts, bulges, weights, closed));
+        std::vector<GePoint3d> gePts;
+        gePts.reserve(pts.size());
+        for (const DmVector& p : pts)
+        {
+            gePts.emplace_back(p.x, p.y, p.z);
+        }
+        auto* poly = new DmPolyline(nullptr, PolylineData(gePts, bulges, weights, closed));
         poly->update(); // 由顶点生成各段子实体，拾取按子实体计算距离
         EXPECT_TRUE(doc.activeSpace()->add_direct(poly));
         return poly;
@@ -247,7 +253,8 @@ TEST_F(ModifyFixture, 单个偏移选中实体后按选项条距离预览)
     DmEntity* offset = view.getPreviewContainer()->entityAt(0);
     auto* offsetCurve = yicad_dynamic_cast<DmCurve>(offset);
     ASSERT_NE(offsetCurve, nullptr);
-    EXPECT_NEAR(offsetCurve->getStartpoint().y, 2.0, 1e-9);
+    ASSERT_TRUE(offsetCurve->getStartpoint().has_value());
+    EXPECT_NEAR(offsetCurve->getStartpoint()->y, 2.0, 1e-9);
 
     // 只有一步：右键结束，取消高亮并收起选项条
     rightClick();
@@ -317,7 +324,8 @@ TEST_F(ModifyFixture, 修剪掉一条边界后它不再高亮)
     // 以水平线为界剪掉竖线的上半段：竖线就地修改（id 不变），ModifyTrimTool 把它移出边界列表。
     // 原先由修改命令清位，现在工具按边界列表重设高亮集
     click(0, 5);
-    EXPECT_NEAR(std::max(vertical->getStartpoint().y, vertical->getEndpoint().y), 0.0, 1e-9);
+    ASSERT_TRUE(vertical->getStartpoint().has_value() && vertical->getEndpoint().has_value());
+    EXPECT_NEAR(std::max(vertical->getStartpoint()->y, vertical->getEndpoint()->y), 0.0, 1e-9);
     EXPECT_EQ(doc.activeSpace()->find(vertical->getId()), vertical);
     EXPECT_FALSE(highlight().contains(vertical));
     EXPECT_TRUE(highlight().contains(horizontal));
@@ -342,7 +350,8 @@ TEST_F(ModifyFixture, 延伸预览隐藏的实体在结束时恢复显示)
     DmEntity* extended = view.getPreviewContainer()->entityAt(0);
     auto* extendedCurve = yicad_dynamic_cast<DmCurve>(extended);
     ASSERT_NE(extendedCurve, nullptr);
-    EXPECT_NEAR(extendedCurve->getEndpoint().x, 10.0, 1e-9);
+    ASSERT_TRUE(extendedCurve->getEndpoint().has_value());
+    EXPECT_NEAR(extendedCurve->getEndpoint()->x, 10.0, 1e-9);
 
     endCommand();
     EXPECT_TRUE(hidden().hiddenEntities().empty());
@@ -370,7 +379,7 @@ TEST_F(ModifyFixture, 追加节点从近端开始预览右键结束)
     ASSERT_TRUE(start("ext.modify.polyline_append"));
     click(10, 8);
     EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify next point"));
-    EXPECT_EQ(view.getRelativeZero(), DmVector(10, 10));
+    EXPECT_EQ(view.getRelativeZero(), GePoint3d(10, 10, 0));
     move(20, 10);
     EXPECT_GT(previewCount(), 0);
     EXPECT_EQ(poly->getVertexCount(), 3);
@@ -511,7 +520,7 @@ TEST_F(ModifyFixture, 打断选中实体后高亮结束时取消)
 TEST_F(ModifyFixture, 修改实体属性选中实体并弹出对话框)
 {
     DmLine* line = addLine(DmVector(0, 0), DmVector(10, 0));
-    auto* circle = new DmCircle(nullptr, CircleData(DmVector(50, 0), 5));
+    auto* circle = new DmCircle(nullptr, CircleData(GePoint3d(50, 0, 0), 5));
     circle->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(circle));
 
@@ -586,10 +595,10 @@ TEST_F(ModifyFixture, 粘贴别的图纸复制来的标注时标注改归本文�
     {
         DmDocument source;
         auto* dim = new DmDimLinear(nullptr,
-                                    DmDimensionData(DmVector(20.0, -10.0), DmVector(10.0, -10.0),
+                                    DmDimensionData(GePoint3d(20.0, -10.0, 0.0), GePoint3d(10.0, -10.0, 0.0),
                                                     EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 1.0,
                                                     QString(), 0.0, source.getDimStyleTable()->getActive()),
-                                    DmDimLinearData(DmVector(0.0, 0.0), DmVector(20.0, 0.0)));
+                                    DmDimLinearData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(20.0, 0.0, 0.0)));
         dim->setDocument(&source);
         dim->update();
         ASSERT_TRUE(source.activeSpace()->add_direct(dim));
@@ -648,7 +657,7 @@ TEST_F(ModifyFixture, 粘贴提交时只复制用到的图层并随撤销移除)
         };
         DmLayer* used = addLayer(QStringLiteral("用到"));
         addLayer(QStringLiteral("没用到"));
-        auto* line = new DmLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+        auto* line = new DmLine(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0));
         line->setDocument(&source);
         line->setLayer(used);
         ASSERT_TRUE(source.activeSpace()->add_direct(line));
@@ -670,8 +679,9 @@ TEST_F(ModifyFixture, 粘贴提交时只复制用到的图层并随撤销移除)
     ASSERT_NE(pastedCurve, nullptr);
     EXPECT_EQ(pasted->getDocument(), &doc);
     EXPECT_EQ(pasted->getLayer(false), pastedLayer);
-    EXPECT_NEAR(pastedCurve->getStartpoint().x, 5.0, 1e-9);
-    EXPECT_NEAR(pastedCurve->getStartpoint().y, 5.0, 1e-9);
+    ASSERT_TRUE(pastedCurve->getStartpoint().has_value());
+    EXPECT_NEAR(pastedCurve->getStartpoint()->x, 5.0, 1e-9);
+    EXPECT_NEAR(pastedCurve->getStartpoint()->y, 5.0, 1e-9);
 
     doc.undo();
     EXPECT_EQ(doc.activeSpace()->count(), 0);
@@ -711,12 +721,12 @@ TEST_F(ModifyFixture, 移动提交只移动选中实体并取消选中)
     typeCoordinate(0.0, 0.0);
     typeCoordinate(5.0, 5.0);
     EXPECT_FALSE(bus.hasActiveCommand());
-    EXPECT_EQ(selected->getStartpoint(), DmVector(15.0, 15.0));
-    EXPECT_EQ(other->getStartpoint(), DmVector(10.0, 30.0));
+    EXPECT_EQ(selected->getStartpoint(), GePoint3d(15.0, 15.0, 0.0));
+    EXPECT_EQ(other->getStartpoint(), GePoint3d(10.0, 30.0, 0.0));
     EXPECT_FALSE(selection.contains(selected));
 
     doc.undo();
-    EXPECT_EQ(selected->getStartpoint(), DmVector(10.0, 10.0));
+    EXPECT_EQ(selected->getStartpoint(), GePoint3d(10.0, 10.0, 0.0));
     EXPECT_FALSE(selection.contains(selected));
 }
 
@@ -733,8 +743,9 @@ TEST_F(ModifyFixture, 移动预览只生成一次拖动只改变换)
     DmEntity* preview = view.getPreviewContainer()->entityAt(0);
     auto* previewCurve = yicad_dynamic_cast<DmCurve>(preview);
     ASSERT_NE(previewCurve, nullptr);
-    EXPECT_EQ(previewCurve->getStartpoint(), DmVector(10.0, 10.0));
-    DmVector moved = view.previewTransform.apply(previewCurve->getStartpoint());
+    ASSERT_TRUE(previewCurve->getStartpoint().has_value());
+    EXPECT_EQ(*previewCurve->getStartpoint(), GePoint3d(10.0, 10.0, 0.0));
+    GePoint3d moved = view.previewTransform.apply(*previewCurve->getStartpoint());
     EXPECT_NEAR(moved.x, 110.0, 1e-9);
     EXPECT_NEAR(moved.y, 210.0, 1e-9);
 
@@ -742,7 +753,7 @@ TEST_F(ModifyFixture, 移动预览只生成一次拖动只改变换)
     move(300, 100);
     ASSERT_EQ(previewCount(), 1);
     EXPECT_EQ(view.getPreviewContainer()->entityAt(0), preview);
-    moved = view.previewTransform.apply(previewCurve->getStartpoint());
+    moved = view.previewTransform.apply(*previewCurve->getStartpoint());
     EXPECT_NEAR(moved.x, 310.0, 1e-9);
     EXPECT_NEAR(moved.y, 110.0, 1e-9);
 
@@ -763,9 +774,10 @@ TEST_F(ModifyFixture, 旋转与缩放预览用变换表达)
     DmEntity* preview = view.getPreviewContainer()->entityAt(0);
     auto* previewCurve = yicad_dynamic_cast<DmCurve>(preview);
     ASSERT_NE(previewCurve, nullptr);
-    EXPECT_EQ(previewCurve->getStartpoint(), DmVector(10.0, 0.0));
+    ASSERT_TRUE(previewCurve->getStartpoint().has_value());
+    EXPECT_EQ(*previewCurve->getStartpoint(), GePoint3d(10.0, 0.0, 0.0));
     // 光标在正上方：转 90 度
-    const DmVector rotated = view.previewTransform.apply(previewCurve->getStartpoint());
+    const GePoint3d rotated = view.previewTransform.apply(*previewCurve->getStartpoint());
     EXPECT_NEAR(rotated.x, 0.0, 1e-9);
     EXPECT_NEAR(rotated.y, 10.0, 1e-9);
     endCommand();
@@ -779,12 +791,13 @@ TEST_F(ModifyFixture, 旋转与缩放预览用变换表达)
     preview = view.getPreviewContainer()->entityAt(0);
     previewCurve = yicad_dynamic_cast<DmCurve>(preview);
     ASSERT_NE(previewCurve, nullptr);
-    EXPECT_EQ(previewCurve->getStartpoint(), DmVector(10.0, 0.0));
+    ASSERT_TRUE(previewCurve->getStartpoint().has_value());
+    EXPECT_EQ(*previewCurve->getStartpoint(), GePoint3d(10.0, 0.0, 0.0));
     double scale = 0.0;
     EXPECT_TRUE(view.previewTransform.isSimilarity(&scale));
     EXPECT_GT(scale, 0.0);
     // 基点不动
-    const DmVector base = view.previewTransform.apply(DmVector(0.0, 0.0));
+    const GePoint3d base = view.previewTransform.apply(GePoint3d(0.0, 0.0, 0.0));
     EXPECT_NEAR(base.x, 0.0, 1e-9);
     EXPECT_NEAR(base.y, 0.0, 1e-9);
     endCommand();
@@ -854,7 +867,7 @@ TEST_F(ModifyFixture, 剪切支持撤销重做且仅含不可剪切代理时不�
     EXPECT_TRUE(line->isErased());
 
     ui.messages.clear();
-    DmLine source(DmVector(0.0, 0.0), DmVector(40.0, 0.0));
+    DmLine source(GePoint3d(0.0, 0.0, 0.0), GePoint3d(40.0, 0.0, 0.0));
     auto* proxy = new DmProxyEntity(QStringLiteral("ext.sample.Pipe"), DmProxyFlags::None);
     proxy->setDocument(&doc);
     proxy->setProxyGraphics(GiStreamRecorder::record(source, GiRegenType::ProxyGraphics));
@@ -902,12 +915,12 @@ TEST_F(ModifyFixture, 删除与移动撤销名称正确且仅含受限代理时�
     doc.getCmdData(hasUndo, undoName, hasRedo, redoName);
     EXPECT_TRUE(hasUndo);
     EXPECT_EQ(undoName, "Move");
-    EXPECT_EQ(line->getStartpoint(), DmVector(15.0, 15.0));
+    EXPECT_EQ(line->getStartpoint(), GePoint3d(15.0, 15.0, 0.0));
 
     doc.undo();
-    EXPECT_EQ(line->getStartpoint(), DmVector(10.0, 10.0));
+    EXPECT_EQ(line->getStartpoint(), GePoint3d(10.0, 10.0, 0.0));
     doc.redo();
-    EXPECT_EQ(line->getStartpoint(), DmVector(15.0, 15.0));
+    EXPECT_EQ(line->getStartpoint(), GePoint3d(15.0, 15.0, 0.0));
 
     selection.add(line);
     ASSERT_TRUE(start("ext.modify.delete"));
@@ -924,7 +937,7 @@ TEST_F(ModifyFixture, 删除与移动撤销名称正确且仅含受限代理时�
     doc.redo();
     EXPECT_TRUE(line->isErased());
 
-    DmLine source(DmVector(0.0, 0.0), DmVector(40.0, 0.0));
+    DmLine source(GePoint3d(0.0, 0.0, 0.0), GePoint3d(40.0, 0.0, 0.0));
     auto* proxy = new DmProxyEntity(QStringLiteral("ext.sample.Pipe"), DmProxyFlags::None);
     proxy->setDocument(&doc);
     proxy->setProxyGraphics(GiStreamRecorder::record(source, GiRegenType::ProxyGraphics));
@@ -952,13 +965,13 @@ TEST_F(ModifyFixture, 删除与移动撤销名称正确且仅含受限代理时�
 
 TEST_F(ModifyFixture, 单点打断第一步拒绝圆闭合椭圆与锁定实体)
 {
-    auto* circle = new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 10.0));
+    auto* circle = new DmCircle(nullptr, CircleData(GePoint3d(0.0, 0.0, 0.0), 10.0));
     circle->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(circle));
 
     auto* ellipse = new DmEllipse(
         nullptr,
-        EllipseData(DmVector(50.0, 0.0), DmVector(10.0, 0.0), DmVector(0.0, 0.0, 1.0), 0.5, true, 0.0, 2.0 * M_PI));
+        EllipseData(GePoint3d(50.0, 0.0, 0.0), GeVector3d(10.0, 0.0, 0.0), GeVector3d(0.0, 0.0, 1.0), 0.5, true, 0.0, 2.0 * M_PI));
     ellipse->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(ellipse));
 
@@ -1081,7 +1094,8 @@ TEST_F(ModifyFixture, 延伸提交就地更新几何并支持撤销重做)
     click(4, 0);
     EXPECT_EQ(target->getId(), originalId);
     EXPECT_EQ(doc.activeSpace()->find(originalId), target);
-    EXPECT_NEAR(target->getEndpoint().x, 10.0, 1e-9);
+    ASSERT_TRUE(target->getEndpoint().has_value());
+    EXPECT_NEAR(target->getEndpoint()->x, 10.0, 1e-9);
 
     bool hasUndo = false;
     std::string undoName;
@@ -1092,9 +1106,9 @@ TEST_F(ModifyFixture, 延伸提交就地更新几何并支持撤销重做)
     EXPECT_EQ(undoName, "extend entity");
 
     doc.undo();
-    EXPECT_NEAR(target->getEndpoint().x, 5.0, 1e-9);
+    EXPECT_NEAR(target->getEndpoint()->x, 5.0, 1e-9);
     doc.redo();
-    EXPECT_NEAR(target->getEndpoint().x, 10.0, 1e-9);
+    EXPECT_NEAR(target->getEndpoint()->x, 10.0, 1e-9);
     endCommand();
 }
 
@@ -1125,10 +1139,10 @@ TEST_F(ModifyFixture, 单点打断直线保留原实体ID并支持撤销重做)
         }
     }
     ASSERT_NE(second, nullptr);
-    EXPECT_EQ(line->getStartpoint(), DmVector(0.0, 0.0));
-    EXPECT_EQ(line->getEndpoint(), DmVector(4.0, 0.0));
-    EXPECT_EQ(second->getStartpoint(), DmVector(4.0, 0.0));
-    EXPECT_EQ(second->getEndpoint(), DmVector(10.0, 0.0));
+    EXPECT_EQ(line->getStartpoint(), GePoint3d(0.0, 0.0, 0.0));
+    EXPECT_EQ(line->getEndpoint(), GePoint3d(4.0, 0.0, 0.0));
+    EXPECT_EQ(second->getStartpoint(), GePoint3d(4.0, 0.0, 0.0));
+    EXPECT_EQ(second->getEndpoint(), GePoint3d(10.0, 0.0, 0.0));
 
     bool hasUndo = false;
     std::string undoName;
@@ -1143,23 +1157,23 @@ TEST_F(ModifyFixture, 单点打断直线保留原实体ID并支持撤销重做)
     EXPECT_EQ(doc.activeSpace()->find(originalId), line);
     EXPECT_FALSE(line->isErased());
     EXPECT_TRUE(second->isErased());
-    EXPECT_EQ(line->getStartpoint(), DmVector(0.0, 0.0));
-    EXPECT_EQ(line->getEndpoint(), DmVector(10.0, 0.0));
+    EXPECT_EQ(line->getStartpoint(), GePoint3d(0.0, 0.0, 0.0));
+    EXPECT_EQ(line->getEndpoint(), GePoint3d(10.0, 0.0, 0.0));
 
     doc.redo();
     EXPECT_EQ(doc.activeSpace()->count(), 2);
     EXPECT_FALSE(second->isErased());
-    EXPECT_EQ(line->getStartpoint(), DmVector(0.0, 0.0));
-    EXPECT_EQ(line->getEndpoint(), DmVector(4.0, 0.0));
-    EXPECT_EQ(second->getStartpoint(), DmVector(4.0, 0.0));
-    EXPECT_EQ(second->getEndpoint(), DmVector(10.0, 0.0));
+    EXPECT_EQ(line->getStartpoint(), GePoint3d(0.0, 0.0, 0.0));
+    EXPECT_EQ(line->getEndpoint(), GePoint3d(4.0, 0.0, 0.0));
+    EXPECT_EQ(second->getStartpoint(), GePoint3d(4.0, 0.0, 0.0));
+    EXPECT_EQ(second->getEndpoint(), GePoint3d(10.0, 0.0, 0.0));
 
     endCommand();
 }
 
 TEST_F(ModifyFixture, 两点打断圆替换为圆弧并支持撤销重做)
 {
-    auto* circle = new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 10.0));
+    auto* circle = new DmCircle(nullptr, CircleData(GePoint3d(0.0, 0.0, 0.0), 10.0));
     circle->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(circle));
     const DmObjectId circleId = circle->getId();
@@ -1182,11 +1196,11 @@ TEST_F(ModifyFixture, 两点打断圆替换为圆弧并支持撤销重做)
     EXPECT_EQ(replaced->getEntityType(), DM::EntityArc);
     auto* arc = dynamic_cast<DmArc*>(replaced);
     ASSERT_NE(arc, nullptr);
-    EXPECT_EQ(arc->getCenter(), DmVector(0.0, 0.0));
+    EXPECT_EQ(arc->getCenter(), GePoint3d(0.0, 0.0, 0.0));
     EXPECT_NEAR(arc->getRadius(), 10.0, 1e-9);
     EXPECT_NEAR(arc->getAngleLength(), 1.5 * M_PI, 1e-9);
-    EXPECT_FALSE(arc->isPointOnEntity(DmVector(10.0 * std::cos(M_PI / 4.0), 10.0 * std::sin(M_PI / 4.0))));
-    EXPECT_TRUE(arc->isPointOnEntity(DmVector(-10.0, 0.0)));
+    EXPECT_FALSE(arc->isPointOnEntity(GePoint3d(10.0 * std::cos(M_PI / 4.0), 10.0 * std::sin(M_PI / 4.0), 0.0)));
+    EXPECT_TRUE(arc->isPointOnEntity(GePoint3d(-10.0, 0.0, 0.0)));
 
     bool hasUndo = false;
     std::string undoName;
@@ -1247,13 +1261,13 @@ TEST_F(ModifyFixture, 修剪提交后随层实体保留段维持ByLayer并支持
         }
         ASSERT_EQ(segs.size(), 2u);
         std::sort(segs.begin(), segs.end(), [](const DmLine* a, const DmLine* b) {
-            return std::min(a->getStartpoint().x, a->getEndpoint().x) <
-                   std::min(b->getStartpoint().x, b->getEndpoint().x);
+            return std::min(a->getStartpoint()->x, a->getEndpoint()->x) <
+                   std::min(b->getStartpoint()->x, b->getEndpoint()->x);
         });
-        EXPECT_NEAR(std::min(segs[0]->getStartpoint().x, segs[0]->getEndpoint().x), 0.0, 1e-9);
-        EXPECT_NEAR(std::max(segs[0]->getStartpoint().x, segs[0]->getEndpoint().x), 5.0, 1e-9);
-        EXPECT_NEAR(std::min(segs[1]->getStartpoint().x, segs[1]->getEndpoint().x), 15.0, 1e-9);
-        EXPECT_NEAR(std::max(segs[1]->getStartpoint().x, segs[1]->getEndpoint().x), 20.0, 1e-9);
+        EXPECT_NEAR(std::min(segs[0]->getStartpoint()->x, segs[0]->getEndpoint()->x), 0.0, 1e-9);
+        EXPECT_NEAR(std::max(segs[0]->getStartpoint()->x, segs[0]->getEndpoint()->x), 5.0, 1e-9);
+        EXPECT_NEAR(std::min(segs[1]->getStartpoint()->x, segs[1]->getEndpoint()->x), 15.0, 1e-9);
+        EXPECT_NEAR(std::max(segs[1]->getStartpoint()->x, segs[1]->getEndpoint()->x), 20.0, 1e-9);
     };
 
     ASSERT_TRUE(start("ext.modify.trim"));
@@ -1278,8 +1292,8 @@ TEST_F(ModifyFixture, 修剪提交后随层实体保留段维持ByLayer并支持
 
     doc.undo();
     EXPECT_EQ(doc.activeSpace()->count(), 3);
-    EXPECT_NEAR(std::min(target->getStartpoint().x, target->getEndpoint().x), 0.0, 1e-9);
-    EXPECT_NEAR(std::max(target->getStartpoint().x, target->getEndpoint().x), 20.0, 1e-9);
+    EXPECT_NEAR(std::min(target->getStartpoint()->x, target->getEndpoint()->x), 0.0, 1e-9);
+    EXPECT_NEAR(std::max(target->getStartpoint()->x, target->getEndpoint()->x), 20.0, 1e-9);
     EXPECT_EQ(target->getLayer(false), colorLayer);
     EXPECT_TRUE(target->getPen(false).getColor().isByLayer());
     EXPECT_EQ(target->getPen(false).getWidth(), DM::WidthByLayer);
@@ -1294,30 +1308,30 @@ TEST_F(ModifyFixture, 修剪提交后随层实体保留段维持ByLayer并支持
 
 TEST_F(ModifyFixture, 复制嵌套块参照正常提交并支持撤销重做)
 {
-    auto* block1 = new DmBlock(&doc, DmBlockData(QStringLiteral("1"), DmVector(0.0, 0.0), false));
+    auto* block1 = new DmBlock(&doc, DmBlockData(QStringLiteral("1"), GePoint3d(0.0, 0.0, 0.0), false));
     doc.getBlockTable()->add_direct(block1);
-    auto* circle = new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 10.0));
+    auto* circle = new DmCircle(nullptr, CircleData(GePoint3d(0.0, 0.0, 0.0), 10.0));
     circle->setDocument(&doc);
     ASSERT_TRUE(block1->getEntityTable().add_direct(circle));
 
-    auto* block2 = new DmBlock(&doc, DmBlockData(QStringLiteral("2"), DmVector(0.0, 0.0), false));
+    auto* block2 = new DmBlock(&doc, DmBlockData(QStringLiteral("2"), GePoint3d(0.0, 0.0, 0.0), false));
     doc.getBlockTable()->add_direct(block2);
     auto* nestedRef = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("1"), DmVector(0.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1,
-                             DmVector(0.0, 0.0)));
+        DmBlockReferenceData(QStringLiteral("1"), GePoint3d(0.0, 0.0, 0.0), GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1,
+                             GeVector3d(0.0, 0.0, 0.0)));
     nestedRef->setDocument(&doc);
     nestedRef->update();
     ASSERT_TRUE(block2->getEntityTable().add_direct(nestedRef));
 
-    auto* line = new DmLine(nullptr, LineData(DmVector(0.0, 0.0), DmVector(20.0, 0.0)));
+    auto* line = new DmLine(nullptr, LineData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(20.0, 0.0, 0.0)));
     line->setDocument(&doc);
     ASSERT_TRUE(block2->getEntityTable().add_direct(line));
 
     auto* origRef = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("2"), DmVector(0.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1,
-                             DmVector(0.0, 0.0)));
+        DmBlockReferenceData(QStringLiteral("2"), GePoint3d(0.0, 0.0, 0.0), GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1,
+                             GeVector3d(0.0, 0.0, 0.0)));
     origRef->setDocument(&doc);
     origRef->update();
     ASSERT_TRUE(doc.activeSpace()->add_direct(origRef));
@@ -1372,44 +1386,44 @@ TEST_F(ModifyFixture, 复制嵌套块参照正常提交并支持撤销重做)
 
 TEST_F(ModifyFixture, 克隆复杂实体重置对象ID与删除标记且镜像不冲突)
 {
-    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("CloneBlk"), DmVector(0.0, 0.0), false));
+    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("CloneBlk"), GePoint3d(0.0, 0.0, 0.0), false));
     doc.getBlockTable()->add_direct(block);
-    auto* blkLine = new DmLine(nullptr, LineData(DmVector(0.0, 0.0), DmVector(5.0, 0.0)));
+    auto* blkLine = new DmLine(nullptr, LineData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 0.0, 0.0)));
     blkLine->setDocument(&doc);
     ASSERT_TRUE(block->getEntityTable().add_direct(blkLine));
 
     auto* ref = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("CloneBlk"), DmVector(10.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1,
-                             DmVector(0.0, 0.0)));
+        DmBlockReferenceData(QStringLiteral("CloneBlk"), GePoint3d(10.0, 0.0, 0.0), GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1,
+                             GeVector3d(0.0, 0.0, 0.0)));
     ref->setDocument(&doc);
     ref->update();
     ASSERT_TRUE(doc.activeSpace()->add_direct(ref));
 
     DmTextStyle* ts = doc.getTextStyleTable()->getActive();
-    TextData td(DmVector(0.0, 0.0), 2.5, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+    TextData td(GePoint3d(0.0, 0.0, 0.0), 2.5, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
                 QStringLiteral("Hi"), ts, 0.0);
     auto* text = new DmText(nullptr, td);
     text->setDocument(&doc);
     ASSERT_TRUE(doc.activeSpace()->add_direct(text));
 
-    MTextData mtd(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 3.0, 20.0,
+    MTextData mtd(GePoint3d(0.0, 0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 3.0, 20.0,
                   QStringLiteral("Multi"), ts, 0.0);
     auto* mtext = new DmMText(nullptr, mtd);
     mtext->setDocument(&doc);
     ASSERT_TRUE(doc.activeSpace()->add_direct(mtext));
 
     DmDimensionStyle* ds = doc.getDimStyleTable()->getActive();
-    const DmDimensionData dimData(DmVector(0.0, 5.0), DmVector(5.0, 5.0),
+    const DmDimensionData dimData(GePoint3d(0.0, 5.0, 0.0), GePoint3d(5.0, 5.0, 0.0),
                                   EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter,
                                   1.0, QStringLiteral("<>"), 0.0, ds);
-    auto* dim = new DmDimLinear(nullptr, dimData, DmDimLinearData(DmVector(0.0, 0.0), DmVector(5.0, 0.0)));
+    auto* dim = new DmDimLinear(nullptr, dimData, DmDimLinearData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 0.0, 0.0)));
     dim->setDocument(&doc);
     ASSERT_TRUE(doc.activeSpace()->add_direct(dim));
 
     DmLeaderData leaderData;
     leaderData.setDimStyle(ds);
-    leaderData.vertextes = {DmVector(0.0, 0.0), DmVector(5.0, 5.0)};
+    leaderData.vertextes = {GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 5.0, 0.0)};
     auto* leader = new DmLeader(nullptr, leaderData);
     leader->setDocument(&doc);
     ASSERT_TRUE(doc.activeSpace()->add_direct(leader));
@@ -1449,7 +1463,7 @@ TEST_F(ModifyFixture, 克隆复杂实体重置对象ID与删除标记且镜像�
     EXPECT_NE(mirroredRef->getId(), ref->getId());
 
     DmEntity* clonedRef = ref->clone();
-    clonedRef->move(DmVector(20.0, 0.0));
+    clonedRef->move(GeVector3d(20.0, 0.0, 0.0));
     {
         Transaction tx("Add cloned ref", &doc);
         tx.start();
@@ -1464,10 +1478,10 @@ TEST_F(ModifyFixture, 克隆复杂实体重置对象ID与删除标记且镜像�
 
 TEST_F(ModifyFixture, ExplodeCommand分解块参照与含弧多段线并支持UndoRedo)
 {
-    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("ExpBlk"), DmVector(0.0, 0.0), false));
-    auto* bLine1 = new DmLine(DmVector(0.0, 0.0), DmVector(5.0, 0.0));
+    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("ExpBlk"), GePoint3d(0.0, 0.0, 0.0), false));
+    auto* bLine1 = new DmLine(GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 0.0, 0.0));
     bLine1->setDocument(&doc);
-    auto* bLine2 = new DmLine(DmVector(5.0, 0.0), DmVector(5.0, 5.0));
+    auto* bLine2 = new DmLine(GePoint3d(5.0, 0.0, 0.0), GePoint3d(5.0, 5.0, 0.0));
     bLine2->setDocument(&doc);
     blk->getEntityTable().add_direct(bLine1);
     blk->getEntityTable().add_direct(bLine2);
@@ -1475,8 +1489,8 @@ TEST_F(ModifyFixture, ExplodeCommand分解块参照与含弧多段线并支持Un
 
     auto* ref = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("ExpBlk"), DmVector(10.0, 0.0),
-                             DmVector(1.0, 1.0), 0.0, 1, 1, DmVector(0.0, 0.0),
+        DmBlockReferenceData(QStringLiteral("ExpBlk"), GePoint3d(10.0, 0.0, 0.0),
+                             GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1, GeVector3d(0.0, 0.0, 0.0),
                              doc.getBlockTable(), DM::Update));
     ref->setDocument(&doc);
     ref->setLayer(QStringLiteral("0"));
@@ -1487,7 +1501,7 @@ TEST_F(ModifyFixture, ExplodeCommand分解块参照与含弧多段线并支持Un
     std::vector<double> polyWidths(4, 0.0);
     auto* poly = new DmPolyline(
         nullptr,
-        PolylineData({ DmVector(0.0, 20.0), DmVector(10.0, 20.0), DmVector(20.0, 20.0) },
+        PolylineData({ GePoint3d(0.0, 20.0, 0.0), GePoint3d(10.0, 20.0, 0.0), GePoint3d(20.0, 20.0, 0.0) },
                      { 0.0, 1.0 }, polyWidths, false));
     poly->setDocument(&doc);
     poly->setLayer(QStringLiteral("0"));

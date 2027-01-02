@@ -42,6 +42,7 @@
 #include "ISnapService.h"
 #include "Math2d.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 /// @brief 相切圆弧工具：选基实体（点在哪端就从哪端开始），再指定终点
 class DrawArcTangentialTool : public BasePlaceTool
@@ -98,7 +99,7 @@ protected:
     {
         if (status() == SetEndAngle)
         {
-            m_point = snapper()->snapPoint(e);
+            m_point = toDmVector(snapper()->snapPoint(e));
             updatePreview();
         }
     }
@@ -111,20 +112,20 @@ protected:
             {
             case SetBaseEntity:
             {
-                DmVector coord = view()->toGraph(e->pos().x(), e->pos().y());
-                DmEntity* entity = snapper()->catchEntity(coord, DM::ResolveAll);
+                const GePoint3d coord3d = view()->toGraph(e->pos().x(), e->pos().y());
+                DmEntity* entity = snapper()->catchEntity(coord3d, DM::ResolveAll);
                 if (!entity)
                 {
                     break;
                 }
                 auto* curve = yicad_dynamic_cast<DmCurve>(entity);
                 const bool supported = curve && curve->hasStartPoint() && curve->hasEndPoint() && !curve->isClosed()
-                    && curve->getStartpoint().valid && curve->getEndpoint().valid;
+                    && curve->getStartpoint().has_value() && curve->getEndpoint().has_value();
                 if (supported)
                 {
                     m_baseEntity = curve;
                     m_isStartPoint =
-                        m_baseEntity->getStartpoint().distanceTo(coord) < m_baseEntity->getEndpoint().distanceTo(coord);
+                        m_baseEntity->getStartpoint()->distanceTo(coord3d) < m_baseEntity->getEndpoint()->distanceTo(coord3d);
                     setStatus(SetEndAngle);
                     updateHints();
                 }
@@ -136,7 +137,7 @@ protected:
                 break;
             }
             case SetEndAngle:
-                onCoordinate(snapper()->snapPoint(e));
+                onCoordinate(toDmVector(snapper()->snapPoint(e)));
                 break;
             default:
                 break;
@@ -189,16 +190,16 @@ private:
         {
             return;
         }
-        DmVector startPoint;
+        GePoint3d startPoint;
         double direction = 0.0;
         if (m_isStartPoint)
         {
-            startPoint = m_baseEntity->getStartpoint();
+            startPoint = m_baseEntity->getStartpoint().value_or(GePoint3d::kOrigin);
             direction = Math2d::correctAngle(m_baseEntity->getDirection1() + M_PI);
         }
         else
         {
-            startPoint = m_baseEntity->getEndpoint();
+            startPoint = m_baseEntity->getEndpoint().value_or(GePoint3d::kOrigin);
             direction = Math2d::correctAngle(m_baseEntity->getDirection2() + M_PI);
         }
 
@@ -206,31 +207,33 @@ private:
         double radius = 0.0;
         double startAngle = 0.0;
         double endAngle = 0.0;
-        DmVector normal(true);
-        DmVector center(true);
+        GeVector3d normal;
+        GePoint3d center;
+        const GeVector3d dirVec(std::cos(direction), std::sin(direction), 0.0);
+        const GePoint3d pt3d = toGePoint3d(m_point);
         const bool lockAngle = m_command.isLockAngle();
         const bool lockRadius = m_command.isLockRadius();
         if (!lockAngle && !lockRadius)
         {
-            res = GeometryMethods::createArcInfoTangentialFree(startPoint, DmVector(direction), m_point, center,
+            res = GeometryMethods::createArcInfoTangentialFree(startPoint, dirVec, pt3d, center,
                                                                normal, radius, startAngle, endAngle);
         }
         else if (lockAngle && !lockRadius)
         {
-            res = GeometryMethods::createArcInfoTangentialLockAngle(startPoint, DmVector(direction), m_point,
+            res = GeometryMethods::createArcInfoTangentialLockAngle(startPoint, dirVec, pt3d,
                                                                     m_command.lockAngle(), center, normal, radius,
                                                                     startAngle, endAngle);
         }
         else if (!lockAngle && lockRadius)
         {
-            res = GeometryMethods::createArcInfoTangentialLockRadius(startPoint, DmVector(direction), m_point,
+            res = GeometryMethods::createArcInfoTangentialLockRadius(startPoint, dirVec, pt3d,
                                                                      m_command.lockRadius(), center, normal, radius,
                                                                      startAngle, endAngle);
         }
         else
         {
             res = GeometryMethods::createArcInfoTangentialLockRadiusAngle(
-                startPoint, DmVector(direction), m_point, m_command.lockRadius(), m_command.lockAngle(), center,
+                startPoint, dirVec, pt3d, m_command.lockRadius(), m_command.lockAngle(), center,
                 normal, radius, startAngle, endAngle);
         }
 
@@ -333,7 +336,7 @@ void DrawArcTangentialCommand::commitArc(const ArcData& data)
     arc->setDocument(document());
     document()->activeSpace()->add(arc);
     t.commit();
-    view()->moveRelativeZero(arc->getCenter());
+    view()->moveRelativeZero(arc->getCenter().value_or(GePoint3d::kOrigin));
 }
 
 ExclusiveCommandFactory DrawCommands::arcTangential()

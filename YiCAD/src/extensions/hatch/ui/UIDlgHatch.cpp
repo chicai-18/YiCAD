@@ -172,22 +172,24 @@ void UIDlgHatch::updatePreview()
     }
 
     // 计算预览的范围
-    DmVector min(false), max(false);
+    GePoint3d min;
+    GePoint3d max;
+    bool hasRange = false;
     if (m_pPattern != nullptr)
     {
-        bool ret = m_pPattern->getMaxRange(min, max);
-        if (ret)
+        if (m_pPattern->getMaxRange(min, max))
         {
-            DmVector delta = max - min;
-            double range = std::max(delta.x, delta.y);
-            min -= DmVector(range / RANGE_MARGIN_RATIO, range / RANGE_MARGIN_RATIO);
-            max = min + DmVector(range * RANGE_SCALE_RATIO, range * RANGE_SCALE_RATIO);
+            const GeVector3d delta = max - min;
+            const double range = std::max(delta.x, delta.y);
+            min -= GeVector3d(range / RANGE_MARGIN_RATIO, range / RANGE_MARGIN_RATIO, 0.0);
+            max = min + GeVector3d(range * RANGE_SCALE_RATIO, range * RANGE_SCALE_RATIO, 0.0);
+            hasRange = true;
         }
     }
-    if (!min.valid)
+    if (!hasRange)
     {
-        min = DmVector(0.0, 0.0);
-        max = DmVector(DEFAULT_RANGE, DEFAULT_RANGE);
+        min = GePoint3d::kOrigin;
+        max = GePoint3d(DEFAULT_RANGE, DEFAULT_RANGE, 0.0);
     }
 
     DmEntityGroupPtr loop = std::make_shared<DmEntityGroup>(true);

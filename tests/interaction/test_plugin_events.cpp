@@ -202,7 +202,7 @@ public:
 
 void addLineEntity(DmDocument& doc, double x2)
 {
-    auto* line = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(x2, 0.0));
+    auto* line = new DmLine(nullptr, GePoint3d(0.0, 0.0, 0.0), GePoint3d(x2, 0.0, 0.0));
     line->setDocument(&doc);
     line->update();
     ASSERT_TRUE(doc.activeSpace()->add_direct(line));

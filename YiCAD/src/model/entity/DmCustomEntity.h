@@ -135,18 +135,18 @@ public:
     /// @brief 包围框：基本实体包围框的并
     void calculateBorders() override;
     /// @brief 到点的距离：到最近的基本实体（含文字的笔画）
-    double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr,
+    double getDistanceToPoint(const GePoint3d& coord, DmEntity** entity = nullptr,
                               DM::ResolveLevel level = DM::ResolveNone) const override;
-    bool isPointOnEntity(const DmVector& coord, double tolerance = DM_TOLERANCE) const override;
+    bool isPointOnEntity(const GePoint3d& coord, double tolerance = DM_TOLERANCE) const override;
     /// @brief 捕捉：基本实体（不含文字的笔画）里最近的端点、实体上的点、圆心、中点
-    DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
-    DmVector getNearestPointOnEntity(const DmVector& coord, bool onEntity = true, double* dist = nullptr,
-                                     DmEntity** entity = nullptr) const override;
-    DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
-    DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
+    std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& coord, bool onEntity = true, double* dist = nullptr,
+                                                     DmEntity** entity = nullptr) const override;
+    std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr, int middlePoints = 1) const override;
     /// @brief 与另一个实体的交点（对应 ObjectARX 的 subIntersectWith）；默认按基本实体（不含文字的笔画）逐个求交
     /// @details Information::getIntersection 遇到自定义实体时交给它
-    virtual DmVectorSolutions intersectWith(const DmEntity* other, bool onEntities) const;
+    virtual GeVectorSolutions intersectWith(const DmEntity* other, bool onEntities) const;
 
     /// @brief 炸开：将生成的新实体追加到 out，所有权归调用方；默认按 worldDraw 的图元做成基本实体（DmGiExplode，Purpose::Explode）
     void explode(std::vector<std::unique_ptr<DmEntity>>& out) const override;

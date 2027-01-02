@@ -56,7 +56,7 @@ struct DmPolylineMemento final : IDmMemento
     std::size_t memoryBytes() const override
     {
         return sizeof(*this)
-            + static_cast<std::size_t>(data.getVertexCount()) * sizeof(DmVector)
+            + static_cast<std::size_t>(data.getVertexCount()) * sizeof(GePoint3d)
             + static_cast<std::size_t>(data.getBulgesCount()) * sizeof(double)
             + data.getLineWeights().size() * sizeof(double);
     }
@@ -147,7 +147,7 @@ int DmPolyline::getSegmentCount() const
     return data.getBulgesCount();
 }
 
-void DmPolyline::insertVertex(int i, const DmVector& v, double bulge,
+void DmPolyline::insertVertex(int i, const GePoint3d& v, double bulge,
                               double startWeight, double endWeight)
 {
     data.insertVertex(i, v);
@@ -155,7 +155,7 @@ void DmPolyline::insertVertex(int i, const DmVector& v, double bulge,
     data.insertLineWeight(i - 1, startWeight, endWeight);
 }
 
-void DmPolyline::appendVertex(const DmVector& v, double bulge,
+void DmPolyline::appendVertex(const GePoint3d& v, double bulge,
                               double startWeight, double endWeight)
 {
     // 第一次仅添加点
@@ -187,35 +187,20 @@ void DmPolyline::update()
     }
 
     // 生成实体
-    std::vector<double> bulges = data.getBulges();
-    std::vector<DmVector> vertexes = data.getVertexs();
+    const std::vector<double>& bulges = data.bulges();
+    const std::vector<GePoint3d>& vertexes = data.vertices();
     std::vector<double> weights = data.getLineWeights();
-    int bulgeCount = bulges.size();
-    double bulge = 0.0;
-    DmVector startPt(true), endPt(true), center(true);
-    DmVector normal(0.0, 0.0, 1.0);
-    double startAngle = 0.0, endAngle = 0.0, radius = 0.0;
-    double startWeight = 0.0, endWeight = 0.0;
+    const int bulgeCount = static_cast<int>(bulges.size());
 
     for (int i = 0; i < bulgeCount; i++)
     {
-        bulge = bulges.at(i);
-        startPt = vertexes.at(i);
-
-        // 最后一个实体
-        if (i == bulgeCount - 1 && isClosed())
-        {
-            // 闭合，第一个点作为终点
-            endPt = vertexes.front();
-        }
-        // 不是最后一个实体
-        else
-        {
-            endPt = vertexes.at(i + 1);
-        }
-
-        startWeight = weights.at(2 * i);
-        endWeight = weights.at(2 * i + 1);
+        const double bulge = bulges.at(i);
+        const GePoint3d startPt = vertexes.at(i);
+        const GePoint3d endPt = (i == bulgeCount - 1 && isClosed())
+            ? vertexes.front()
+            : vertexes.at(i + 1);
+        const double startWeight = weights.at(2 * i);
+        const double endWeight = weights.at(2 * i + 1);
 
         // 生成实体
         addEntityByInfo(bulge, startPt, endPt, startWeight, endWeight);
@@ -257,8 +242,8 @@ bool DmPolyline::hasEntity() const
     return entities.size() != 0;
 }
 
-void DmPolyline::addEntityByInfo(double bulge, const DmVector& startPt,
-                                 const DmVector& endPt,
+void DmPolyline::addEntityByInfo(double bulge, const GePoint3d& startPt,
+                                 const GePoint3d& endPt,
                                  double startWeight, double endWeight)
 {
     std::vector<DmEntity*> ents;
@@ -272,16 +257,13 @@ void DmPolyline::addEntityByInfo(double bulge, const DmVector& startPt,
     }
 }
 
-DmVector DmPolyline::getStartpoint() const
+std::optional<GePoint3d> DmPolyline::getStartpoint() const
 {
     if (isValid())
     {
         return data.getVertexAt(0);
     }
-    else
-    {
-        return DmVector(false);
-    }
+    return std::nullopt;
 }
 
 void DmPolyline::setLayerId(DmTypedId<DmLayer> id)
@@ -305,21 +287,15 @@ void DmPolyline::setLayer(DmLayer* l)
     DmEntity::setLayer(l);
 }
 
-DmVector DmPolyline::getEndpoint() const
+std::optional<GePoint3d> DmPolyline::getEndpoint() const
 {
     if (isValid())
     {
-        if (isClosed())
-        {
-            return data.getVertexAt(0);
-        }
-        else
-        {
-            return data.getVertexAt(data.getVertexCount() - 1);
-        }
+        return isClosed()
+            ? data.getVertexAt(0)
+            : data.getVertexAt(data.getVertexCount() - 1);
     }
-
-    return DmVector(false);
+    return std::nullopt;
 }
 
 bool DmPolyline::isClosed() const
@@ -332,7 +308,7 @@ void DmPolyline::setClosed(bool cl)
     data.setIsClosed(cl);
 }
 
-DmVector DmPolyline::getVertexAt(int i) const
+GePoint3d DmPolyline::getVertexAt(int i) const
 {
     return data.getVertexAt(i);
 }
@@ -347,20 +323,15 @@ double DmPolyline::getBulgeAt(int i) const
     return data.getBulgeAt(i);
 }
 
-// 已由 DmCurve 统一表示非容器曲线
-
-DmVector DmPolyline::getNearestEndpoint(const DmVector& coord,
-                                        double* dist) const
+std::optional<GePoint3d> DmPolyline::getNearestEndpoint(const GePoint3d& coord,
+                                                        double* dist) const
 {
-    // 从所有顶点中获得最近点
-    double minDist = DM_MAXDOUBLE;    // minimum measured distance
-    double curDist = 0.0;             // currently measured distance
-    DmVector closestPoint(false);     // closest found endpoint
+    double minDist = DM_MAXDOUBLE;
+    std::optional<GePoint3d> closestPoint;
 
-    std::vector<DmVector> vertexes = getDataConstRef().getVertexs();
-    for (DmVector v : vertexes)
+    for (const GePoint3d& v : data.vertices())
     {
-        curDist = v.distanceTo(coord);
+        const double curDist = v.distanceTo(coord);
         if (curDist < minDist)
         {
             closestPoint = v;
@@ -375,27 +346,20 @@ DmVector DmPolyline::getNearestEndpoint(const DmVector& coord,
     return closestPoint;
 }
 
-DmVectorSolutions DmPolyline::getRefPoints() const
+GeVectorSolutions DmPolyline::getRefPoints() const
 {
-    DmVectorSolutions ret;
-
-    for (auto& pt : data.getVertexs())
-    {
-        ret.push_back(pt);
-    }
-
-    return ret;
+    return GeVectorSolutions(data.vertices());
 }
 
-DmVector DmPolyline::getNearestMiddle(const DmVector& coord, double* dist,
-                                      int middlePoints) const
+std::optional<GePoint3d> DmPolyline::getNearestMiddle(const GePoint3d& coord, double* dist,
+                                                      int middlePoints) const
 {
-    int segmentCount = data.getBulgesCount();
+    const int segmentCount = data.getBulgesCount();
     double bulge = 0.0;
-    DmVector pt1(false), pt2(false);
+    GePoint3d pt1, pt2, center;
+    GeVector3d normal;
     double minDist = DM_MAXDOUBLE, d = DM_MAXDOUBLE;
-    DmVector res(false), temp(false);
-    DmVector center(false), normal(false);
+    std::optional<GePoint3d> res, temp;
     double r = 0.0, startAng = 0.0, endAng = 0.0;
 
     for (int i = 0; i < segmentCount; i++)
@@ -410,19 +374,18 @@ DmVector DmPolyline::getNearestMiddle(const DmVector& coord, double* dist,
         {
             GeometryMethods::getArcInfo(pt1, pt2, bulge, center,
                                         r, startAng, endAng, normal);
-            DmArc arc(nullptr, ArcData(center, normal, r, startAng,
-                                       endAng));
+            DmArc arc(nullptr, ArcData(center, normal, r, startAng, endAng));
             temp = arc.getNearestMiddle(coord, &d, middlePoints);
         }
 
-        if (temp.valid && d < minDist)
+        if (temp && d < minDist)
         {
             minDist = d;
             res = temp;
         }
     }
 
-    if (res.valid && dist)
+    if (res && dist)
     {
         *dist = minDist;
     }
@@ -430,22 +393,22 @@ DmVector DmPolyline::getNearestMiddle(const DmVector& coord, double* dist,
     return res;
 }
 
-DmVector DmPolyline::getNearestRef(const DmVector& coord,
-                                   double* dist /*= nullptr*/) const
+std::optional<GePoint3d> DmPolyline::getNearestRef(const GePoint3d& coord,
+                                                   double* dist /*= nullptr*/) const
 {
     return DmEntity::getNearestRef(coord, dist);
 }
 
-DmVector DmPolyline::getNearestPointOnEntity(const DmVector& coord,
-                                             bool onEntity, double* dist,
-                                             DmEntity** entity) const
+std::optional<GePoint3d> DmPolyline::getNearestPointOnEntity(const GePoint3d& coord,
+                                                             bool /*onEntity*/, double* dist,
+                                                             DmEntity** /*entity*/) const
 {
-    int segmentCount = data.getBulgesCount();
+    const int segmentCount = data.getBulgesCount();
     double bulge = 0.0;
-    DmVector pt1(false), pt2(false);
+    GePoint3d pt1, pt2, center;
+    GeVector3d normal;
     double minDist = DM_MAXDOUBLE, d = DM_MAXDOUBLE;
-    DmVector res(false), temp(false);
-    DmVector center(false), normal(false);
+    std::optional<GePoint3d> res, temp;
     double r = 0.0, startAng = 0.0, endAng = 0.0;
 
     for (int i = 0; i < segmentCount; i++)
@@ -460,19 +423,18 @@ DmVector DmPolyline::getNearestPointOnEntity(const DmVector& coord,
         {
             GeometryMethods::getArcInfo(pt1, pt2, bulge, center,
                                         r, startAng, endAng, normal);
-            DmArc arc(nullptr, ArcData(center, normal, r, startAng,
-                                       endAng));
+            DmArc arc(nullptr, ArcData(center, normal, r, startAng, endAng));
             temp = arc.getNearestPointOnEntity(coord, true, &d);
         }
 
-        if (temp.valid && d < minDist)
+        if (temp && d < minDist)
         {
             minDist = d;
             res = temp;
         }
     }
 
-    if (res.valid && dist)
+    if (res && dist)
     {
         *dist = minDist;
     }
@@ -480,15 +442,15 @@ DmVector DmPolyline::getNearestPointOnEntity(const DmVector& coord,
     return res;
 }
 
-DmVector DmPolyline::getNearestCenter(const DmVector& coord,
-                                      double* dist) const
+std::optional<GePoint3d> DmPolyline::getNearestCenter(const GePoint3d& coord,
+                                                      double* dist) const
 {
-    int segmentCount = data.getBulgesCount();
+    const int segmentCount = data.getBulgesCount();
     double bulge = 0.0;
-    DmVector pt1(false), pt2(false);
+    GePoint3d pt1, pt2, center;
+    GeVector3d normal;
     double minDist = DM_MAXDOUBLE, d = DM_MAXDOUBLE;
-    DmVector res(false), temp(false);
-    DmVector center(false), normal(false);
+    std::optional<GePoint3d> res, temp;
     double r = 0.0, startAng = 0.0, endAng = 0.0;
 
     for (int i = 0; i < segmentCount; i++)
@@ -498,19 +460,18 @@ DmVector DmPolyline::getNearestCenter(const DmVector& coord,
         {
             GeometryMethods::getArcInfo(pt1, pt2, bulge, center,
                                         r, startAng, endAng, normal);
-            DmArc arc(nullptr, ArcData(center, normal, r, startAng,
-                                       endAng));
+            DmArc arc(nullptr, ArcData(center, normal, r, startAng, endAng));
             temp = arc.getNearestCenter(coord, &d);
         }
 
-        if (temp.valid && d < minDist)
+        if (temp && d < minDist)
         {
             minDist = d;
             res = temp;
         }
     }
 
-    if (res.valid && dist)
+    if (res && dist)
     {
         *dist = minDist;
     }
@@ -528,14 +489,8 @@ void DmPolyline::calculateBorders()
     }
 }
 
-bool DmPolyline::offset(const DmVector& coord, const double& distance)
+bool DmPolyline::offset(const GePoint3d& /*coord*/, const double& /*distance*/)
 {
-    // TODO cc: 暂不支持多段线偏移
-    // 该操作融合了延申、打断、修剪等操作，跟打断修剪等实现过后可考虑算法复用，
-    // 所以留待打断修剪功能实现后再实现此处
-    // 需参照AutoCAD的offset命令 1.需考虑直线+圆弧时补圆弧或裁切
-    // 2.考虑多段线自相交时处理
-
     return false;
 }
 
@@ -600,29 +555,25 @@ bool DmPolyline::transformBy(const GeMatrix3d& xform)
     return true;
 }
 
-void DmPolyline::moveRef(const DmVector& ref, const DmVector& offset)
+void DmPolyline::moveRef(const GePoint3d& ref, const GeVector3d& offset)
 {
-    auto vertexs = data.getVertexs();
-    auto newVertexs = std::vector<DmVector>();
-    for (auto& pt : vertexs)
+    std::vector<GePoint3d> newVertexs = data.vertices();
+    for (GePoint3d& pt : newVertexs)
     {
         if (ref.distanceTo(pt) < 1.0e-4)
         {
-            pt = pt.move(offset);
+            pt += offset;
         }
-
-        newVertexs.emplace_back(pt);
     }
 
-    data.setVertexs(newVertexs);
+    data.setVertices(std::move(newVertexs));
     update();
 }
 
 void DmPolyline::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
 {
     double bulge = 0.0;
-    DmVector pt1(false);
-    DmVector pt2(false);
+    GePoint3d pt1, pt2;
     const int segCount = getSegmentCount();
     DmDocument* doc = getDocument();
     const DmTypedId<DmLayer> lid = m_layerId;
@@ -638,8 +589,8 @@ void DmPolyline::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
         }
         else
         {
-            DmVector center(false);
-            DmVector normal(false);
+            GePoint3d center;
+            GeVector3d normal;
             double radius = 0.0;
             double startAng = 0.0;
             double endAng = 0.0;
@@ -760,14 +711,15 @@ bool DmPolyline::validateData()
     return true;
 }
 
-void DmPolyline::getEntitiesByInfo(const DmVector& startPt,
-                                   const DmVector& endPt,
+void DmPolyline::getEntitiesByInfo(const GePoint3d& startPt,
+                                   const GePoint3d& endPt,
                                    const double bulge,
                                    const double startWeight,
                                    const double endWeight,
                                    std::vector<DmEntity*>& ents)
 {
-    DmVector center(true), normal(0.0, 0.0, 1.0);
+    GePoint3d center;
+    GeVector3d normal = GeVector3d::kZAxis;
     double startAngle = 0.0, endAngle = 0.0, radius = 0.0;
 
     // 直线
@@ -776,8 +728,7 @@ void DmPolyline::getEntitiesByInfo(const DmVector& startPt,
         // 不带线宽
         if (startWeight == 0.0 && endWeight == 0.0)
         {
-            DmLine* line = new DmLine(nullptr,
-                                      LineData(startPt, endPt));
+            DmLine* line = new DmLine(nullptr, LineData(startPt, endPt));
             line->setPen(DmPen::invalid());
             line->setLayer(nullptr);
             ents.emplace_back(line);
@@ -785,16 +736,16 @@ void DmPolyline::getEntitiesByInfo(const DmVector& startPt,
         // 带线宽
         else
         {
-            auto vertexs = std::vector<DmVector>();
-            DmVector dir = (startPt - endPt).normalize();
-            DmVector vDir = DmVector(dir).rotate(M_PI_2);
-            auto pt1 = startPt + vDir * startWeight * 0.5;
-            auto pt2 = startPt - vDir * startWeight * 0.5;
-            auto pt3 = endPt + vDir * endWeight * 0.5;
-            auto pt4 = endPt - vDir * endWeight * 0.5;
-            vertexs = { pt1, pt2, pt3, pt4 };
-            SolidData solidData = SolidData(vertexs);
-            DmSolid* s = new DmSolid(nullptr, solidData);
+            const GeVector3d raw = startPt - endPt;
+            const GeVector3d dir = raw.normalized();
+            const GeVector3d vDir(-dir.y, dir.x, 0.0);
+            const std::vector<GePoint3d> vertexs = {
+                startPt + vDir * (startWeight * 0.5),
+                startPt - vDir * (startWeight * 0.5),
+                endPt + vDir * (endWeight * 0.5),
+                endPt - vDir * (endWeight * 0.5)
+            };
+            DmSolid* s = new DmSolid(nullptr, SolidData(vertexs));
             s->setPen(DmPen::invalid());
             s->setLayer(nullptr);
             ents.emplace_back(s);
@@ -818,8 +769,6 @@ void DmPolyline::getEntitiesByInfo(const DmVector& startPt,
         // 带线宽
         else
         {
-            // 由一段段solid拼凑
-            // 部分参考DmArc::setDrawData()
             double start = startAngle;
             double end = endAngle;
             if (start > end)
@@ -831,10 +780,7 @@ void DmPolyline::getEntitiesByInfo(const DmVector& startPt,
             float delta = std::abs(end - start);
             float angle = 0.0f;
 
-            DmVector lastPt1(true);
-            DmVector lastPt2(true);
-            DmVector curPt1(true);
-            DmVector curPt2(true);
+            GePoint3d lastPt1, lastPt2, curPt1, curPt2;
             double curWeight = 0.0;
 
             bool first = true;
@@ -842,26 +788,20 @@ void DmPolyline::getEntitiesByInfo(const DmVector& startPt,
             {
                 if (normal.z > 0)
                 {
-                    angle = start
-                            + (((float)i) / DM_CURVE_VERTEXS) * (delta);
+                    angle = start + (((float)i) / DM_CURVE_VERTEXS) * (delta);
                 }
                 else
                 {
-                    angle = -start + M_PI
-                            - (((float)i) / DM_CURVE_VERTEXS) * (delta);
+                    angle = -start + M_PI - (((float)i) / DM_CURVE_VERTEXS) * (delta);
                 }
 
-                curWeight = startWeight
-                            + (((float)i) / DM_CURVE_VERTEXS)
-                                  * (weightDelta);
-                curPt1.x = center.x
-                           + (radius - curWeight / 2.0) * cos(angle);
-                curPt1.y = center.y
-                           + (radius - curWeight / 2.0) * sin(angle);
-                curPt2.x = center.x
-                           + (radius + curWeight / 2.0) * cos(angle);
-                curPt2.y = center.y
-                           + (radius + curWeight / 2.0) * sin(angle);
+                curWeight = startWeight + (((float)i) / DM_CURVE_VERTEXS) * (weightDelta);
+                curPt1 = GePoint3d(center.x + (radius - curWeight / 2.0) * cos(angle),
+                                   center.y + (radius - curWeight / 2.0) * sin(angle),
+                                   center.z);
+                curPt2 = GePoint3d(center.x + (radius + curWeight / 2.0) * cos(angle),
+                                   center.y + (radius + curWeight / 2.0) * sin(angle),
+                                   center.z);
 
                 if (first)
                 {
@@ -871,11 +811,8 @@ void DmPolyline::getEntitiesByInfo(const DmVector& startPt,
                 }
                 else
                 {
-                    std::vector<DmVector> vertexs {
-                        lastPt1, lastPt2, curPt2, curPt1
-                    };
-                    SolidData solidData = SolidData(vertexs);
-                    DmSolid* s = new DmSolid(nullptr, solidData);
+                    const std::vector<GePoint3d> vertexs { lastPt1, lastPt2, curPt2, curPt1 };
+                    DmSolid* s = new DmSolid(nullptr, SolidData(vertexs));
                     s->setPen(DmPen::invalid());
                     s->setLayer(nullptr);
                     ents.emplace_back(s);
@@ -887,8 +824,8 @@ void DmPolyline::getEntitiesByInfo(const DmVector& startPt,
     }
 }
 
-void DmPolyline::getSegmentInfoAt(int i, double& bulge, DmVector& pt1,
-                                  DmVector& pt2, double* startWeight,
+void DmPolyline::getSegmentInfoAt(int i, double& bulge, GePoint3d& pt1,
+                                  GePoint3d& pt2, double* startWeight,
                                   double* endWeight) const
 {
     assert(i < data.getBulgesCount());
@@ -1006,8 +943,8 @@ void DmPolyline::worldDraw(IGiWorldDraw& wd) const
     {
         return;
     }
-    const std::vector<DmVector> points = data.getVertexs();
-    const std::vector<double> bulges = data.getBulges();
+    const std::vector<GePoint3d>& points = data.vertices();
+    const std::vector<double>& bulges = data.bulges();
     const std::vector<double> weights = data.getLineWeights();
     // 各段宽度都为 0 时是细线，不传线宽
     std::vector<GiSegmentWidth> widths;
@@ -1028,7 +965,7 @@ bool DmPolyline::canSplit() const
     return true;
 }
 
-bool DmPolyline::splitAt(const DmVector& cutCoord,
+bool DmPolyline::splitAt(const GePoint3d& cutCoord,
                          std::vector<std::unique_ptr<DmEntity>>& outSegments) const
 {
     outSegments.clear();
@@ -1042,8 +979,8 @@ bool DmPolyline::splitAt(const DmVector& cutCoord,
     const int vertexCount = getVertexCount();
     for (int i = 0; i < vertexCount; ++i)
     {
-        const DmVector v = getVertexAt(i);
-        const double square = v.squaredTo(cutCoord);
+        const GePoint3d v = getVertexAt(i);
+        const double square = (v - cutCoord).lengthSq();
         if (square < minDistSquare)
         {
             closestIdx = i;
@@ -1051,8 +988,8 @@ bool DmPolyline::splitAt(const DmVector& cutCoord,
         }
     }
 
-    const std::vector<DmVector> vertices = data.getVertexs();
-    const std::vector<double> bulges = data.getBulges();
+    const std::vector<GePoint3d>& vertices = data.vertices();
+    const std::vector<double>& bulges = data.bulges();
     std::vector<double> weights = data.getLineWeights();
     if (weights.size() < bulges.size() * 2)
     {
@@ -1068,8 +1005,8 @@ bool DmPolyline::splitAt(const DmVector& cutCoord,
             return false;
         }
 
-        std::vector<DmVector> vertices1(vertices.begin(), vertices.begin() + closestIdx + 1);
-        std::vector<DmVector> vertices2(vertices.begin() + closestIdx, vertices.end());
+        std::vector<GePoint3d> vertices1(vertices.begin(), vertices.begin() + closestIdx + 1);
+        std::vector<GePoint3d> vertices2(vertices.begin() + closestIdx, vertices.end());
         std::vector<double> bulges1(bulges.begin(), bulges.begin() + closestIdx);
         std::vector<double> bulges2(bulges.begin() + closestIdx, bulges.end());
         std::vector<double> weights1(weights.begin(), weights.begin() + static_cast<std::ptrdiff_t>(bulges1.size() * 2));
@@ -1094,10 +1031,8 @@ bool DmPolyline::splitAt(const DmVector& cutCoord,
     double radius = 0.0;
     double startAngle = 0.0;
     double endAngle = 0.0;
-    DmVector pt1;
-    DmVector pt2;
-    DmVector center;
-    DmVector normal;
+    GePoint3d pt1, pt2, center;
+    GeVector3d normal;
     std::unique_ptr<DmEntity> segment;
     int cutSegmentIdx = -1;
     for (int i = 0; i < segCount; ++i)
@@ -1131,7 +1066,6 @@ bool DmPolyline::splitAt(const DmVector& cutCoord,
         return false;
     }
 
-    // 直接从 weights 读取线宽，避免 getSegmentInfoAt 在闭合末段提前返回漏写线宽
     const double startWeight = weights[static_cast<std::size_t>(cutSegmentIdx) * 2];
     const double endWeight = weights[static_cast<std::size_t>(cutSegmentIdx) * 2 + 1];
 
@@ -1141,7 +1075,8 @@ bool DmPolyline::splitAt(const DmVector& cutCoord,
     if (segment->getEntityType() == DM::EntityArc)
     {
         DmArc* arc = static_cast<DmArc*>(segment.get());
-        double cutAngle = arc->getCenter().angleTo(cutCoord);
+        const GePoint3d ac = arc->getCenter().value_or(GePoint3d::kOrigin);
+        double cutAngle = Math2d::correctAngle((cutCoord - ac).angle2d());
         if (arc->isClockwise())
         {
             cutAngle = Math2d::correctAngle(M_PI - cutAngle);
@@ -1163,12 +1098,13 @@ bool DmPolyline::splitAt(const DmVector& cutCoord,
     {
         DmLine* line = static_cast<DmLine*>(segment.get());
         const double len = line->getLength();
-        const double factor = (len > DM_TOLERANCE) ? (line->getStartpoint().distanceTo(cutCoord) / len) : 0.0;
+        const GePoint3d sp = line->getStartpoint().value_or(GePoint3d::kOrigin);
+        const double factor = (len > DM_TOLERANCE) ? (sp.distanceTo(cutCoord) / len) : 0.0;
         cutWeight = startWeight + factor * (endWeight - startWeight);
     }
 
     const int nextVertexIdx = cutSegmentIdx + 1;
-    std::vector<DmVector> vertices1(vertices.begin(), vertices.begin() + nextVertexIdx);
+    std::vector<GePoint3d> vertices1(vertices.begin(), vertices.begin() + nextVertexIdx);
     vertices1.emplace_back(cutCoord);
     std::vector<double> bulges1(bulges.begin(), bulges.begin() + cutSegmentIdx);
     bulges1.emplace_back(cutBulge1);
@@ -1176,7 +1112,7 @@ bool DmPolyline::splitAt(const DmVector& cutCoord,
     weights1.emplace_back(startWeight);
     weights1.emplace_back(cutWeight);
 
-    std::vector<DmVector> vertices2(vertices.begin() + nextVertexIdx, vertices.end());
+    std::vector<GePoint3d> vertices2(vertices.begin() + nextVertexIdx, vertices.end());
     vertices2.insert(vertices2.begin(), cutCoord);
     if (isClosed())
     {

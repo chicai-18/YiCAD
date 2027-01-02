@@ -24,7 +24,6 @@
 #include <cmath>
 #include <iterator>
 
-#include "GeInterop.h"
 #include "Quadratic.h"
 
 TYPESYSTEM_SOURCE_ABSTRACT(DmCurve, DmEntity, 0)
@@ -78,24 +77,22 @@ double DmCurve::getLength() const
     return std::isfinite(l) ? l : -1.0;
 }
 
-DmVector DmCurve::getStartpoint() const
+std::optional<GePoint3d> DmCurve::getStartpoint() const
 {
     if (!hasStartPoint() || isPeriodic())
     {
-        return DmVector(false);
+        return std::nullopt;
     }
-    const std::optional<GePoint3d> p = startPoint();
-    return p ? toDmVector(*p) : DmVector(false);
+    return startPoint();
 }
 
-DmVector DmCurve::getEndpoint() const
+std::optional<GePoint3d> DmCurve::getEndpoint() const
 {
     if (!hasEndPoint() || isPeriodic())
     {
-        return DmVector(false);
+        return std::nullopt;
     }
-    const std::optional<GePoint3d> p = endPoint();
-    return p ? toDmVector(*p) : DmVector(false);
+    return endPoint();
 }
 
 double DmCurve::getDirection1() const
@@ -118,24 +115,20 @@ double DmCurve::getDirection2() const
     return d.isZeroLength() ? 0.0 : d.angle2d();
 }
 
-DmVectorSolutions DmCurve::getTangentPoint(const DmVector& /*point*/) const
+GeVectorSolutions DmCurve::getTangentPoint(const GePoint3d& /*point*/) const
 {
     return {};
 }
 
-DmVector DmCurve::getTangentDirection(const DmVector& point) const
+std::optional<GeVector3d> DmCurve::getTangentDirection(const GePoint3d& point) const
 {
-    if (!point.valid)
-    {
-        return DmVector(false);
-    }
-    const std::optional<double> t = paramAtPoint(toGePoint3d(point));
+    const std::optional<double> t = paramAtPoint(point);
     if (!t)
     {
-        return DmVector(false);
+        return std::nullopt;
     }
     const GeVector3d d = firstDeriv(*t);
-    return d.isZeroLength() ? DmVector(false) : toDmVector(d);
+    return d.isZeroLength() ? std::nullopt : std::optional<GeVector3d>(d);
 }
 
 Quadratic DmCurve::getQuadratic() const
@@ -148,7 +141,7 @@ bool DmCurve::isTangent(const CircleData& /*circleData*/) const
     return false;
 }
 
-bool DmCurve::offset(const DmVector& /*coord*/, const double& /*distance*/)
+bool DmCurve::offset(const GePoint3d& /*coord*/, const double& /*distance*/)
 {
     return false;
 }
@@ -158,25 +151,25 @@ std::vector<DmEntity*> DmCurve::offsetTwoSides(const double& /*distance*/) const
     return {};
 }
 
-void DmCurve::moveStartpoint(const DmVector& /*pos*/)
+void DmCurve::moveStartpoint(const GePoint3d& /*pos*/)
 {
 }
 
-void DmCurve::moveEndpoint(const DmVector& /*pos*/)
+void DmCurve::moveEndpoint(const GePoint3d& /*pos*/)
 {
 }
 
-void DmCurve::trimStartpoint(const DmVector& pos)
+void DmCurve::trimStartpoint(const GePoint3d& pos)
 {
     moveStartpoint(pos);
 }
 
-void DmCurve::trimEndpoint(const DmVector& pos)
+void DmCurve::trimEndpoint(const GePoint3d& pos)
 {
     moveEndpoint(pos);
 }
 
-DM::Ending DmCurve::getTrimPoint(const DmVector& /*coord*/, const DmVector& /*trimPoint*/)
+DM::Ending DmCurve::getTrimPoint(const GePoint3d& /*coord*/, const GePoint3d& /*trimPoint*/)
 {
     return DM::EndingNone;
 }
@@ -191,15 +184,15 @@ bool DmCurve::canSplitAtPoint() const
     return canSplit();
 }
 
-bool DmCurve::splitAt(const DmVector& /*cutCoord*/,
+bool DmCurve::splitAt(const GePoint3d& /*cutCoord*/,
                       std::vector<std::unique_ptr<DmEntity>>& outSegments) const
 {
     outSegments.clear();
     return false;
 }
 
-bool DmCurve::splitBetween(const DmVector& firstCoord,
-                           const DmVector& secondCoord,
+bool DmCurve::splitBetween(const GePoint3d& firstCoord,
+                           const GePoint3d& secondCoord,
                            std::vector<std::unique_ptr<DmEntity>>& outSegments) const
 {
     outSegments.clear();
@@ -252,13 +245,13 @@ bool DmCurve::splitBetween(const DmVector& firstCoord,
     return splitAt(secondCoord, outSegments);
 }
 
-DmVector DmCurve::getNearestEndpoint(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmCurve::getNearestEndpoint(const GePoint3d& coord, double* dist) const
 {
     double minDist = DM_MAXDOUBLE;
-    DmVector ret(false);
-    const DmVector vp1(getStartpoint());
-    const DmVector vp2(getEndpoint());
-    if (!vp1.valid || !vp2.valid)
+    std::optional<GePoint3d> ret;
+    const std::optional<GePoint3d> vp1 = getStartpoint();
+    const std::optional<GePoint3d> vp2 = getEndpoint();
+    if (!vp1 || !vp2)
     {
         if (dist)
         {
@@ -267,8 +260,8 @@ DmVector DmCurve::getNearestEndpoint(const DmVector& coord, double* dist) const
         return ret;
     }
 
-    const double d1((coord - vp1).squared());
-    const double d2((coord - vp2).squared());
+    const double d1 = (coord - *vp1).length2dSq();
+    const double d2 = (coord - *vp2).length2dSq();
     if (d1 < d2)
     {
         ret = vp1;
@@ -286,36 +279,34 @@ DmVector DmCurve::getNearestEndpoint(const DmVector& coord, double* dist) const
     return ret;
 }
 
-DmVector DmCurve::getNearestCenter(const DmVector& /*coord*/, double* dist) const
+std::optional<GePoint3d> DmCurve::getNearestCenter(const GePoint3d& /*coord*/, double* dist) const
 {
     if (dist)
     {
         *dist = DM_MAXDOUBLE;
     }
-    return DmVector(false);
+    return std::nullopt;
 }
 
-bool DmCurve::validateSplitAtPoint(const DmVector& cutCoord) const
+bool DmCurve::validateSplitAtPoint(const GePoint3d& cutCoord) const
 {
-    if (!cutCoord.valid || !canSplitAtPoint())
+    if (!canSplitAtPoint())
     {
         return false;
     }
-    if (cutCoord.distanceTo(getStartpoint()) < DM_TOLERANCE ||
-        cutCoord.distanceTo(getEndpoint()) < DM_TOLERANCE)
+    const std::optional<GePoint3d> sp = getStartpoint();
+    const std::optional<GePoint3d> ep = getEndpoint();
+    if ((sp && cutCoord.distance2dTo(*sp) < DM_TOLERANCE) ||
+        (ep && cutCoord.distance2dTo(*ep) < DM_TOLERANCE))
     {
         return false;
     }
     return isPointOnEntity(cutCoord);
 }
 
-bool DmCurve::validateSplitBetweenPoints(const DmVector& firstCoord, const DmVector& secondCoord) const
+bool DmCurve::validateSplitBetweenPoints(const GePoint3d& firstCoord, const GePoint3d& secondCoord) const
 {
-    if (!firstCoord.valid || !secondCoord.valid)
-    {
-        return false;
-    }
-    if (firstCoord.distanceTo(secondCoord) < DM_TOLERANCE)
+    if (firstCoord.distance2dTo(secondCoord) < DM_TOLERANCE)
     {
         return false;
     }

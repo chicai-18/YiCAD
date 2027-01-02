@@ -28,6 +28,7 @@
 
 #include "DmCustomEntity.h"
 #include "DmCustomEntityRegistry.h"
+#include "DmVector.h"
 
 /// @brief 示例实体"管道"，类名 ext.sample.Pipe
 /// @details 画法：沿折点的中心线；每段两侧距中心线管径一半的两条边线；起点、终点各一个朝外的半圆端头；
@@ -55,8 +56,8 @@ public:
     using DmCustomEntity::transformBy;
     bool transformBy(const GeMatrix3d& xform) override;
 
-    DmVectorSolutions getRefPoints() const override;
-    void moveRef(const DmVector& ref, const DmVector& offset) override;
+    GeVectorSolutions getRefPoints() const override;
+    void moveRef(const GePoint3d& ref, const GeVector3d& offset) override;
 
     void saveData(IDmFiler& filer) const override;
     bool restoreData(IDmFiler& filer, std::uint32_t version) override;

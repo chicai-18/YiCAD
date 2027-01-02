@@ -70,13 +70,14 @@ void UIDlgImage::setImage(DmImage& e)
     leHeight->setValidator(val);
     leScale->setValidator(val);
     leAngle->setValidator(val);
-    m_dScale = m_pImage->getUVector().magnitude();
+    const GeVector3d uVec = m_pImage->getUVector();
+    m_dScale = uVec.length();
     leInsertX->setText(QString("%1").arg(m_pImage->getInsertionPoint().x));
     leInsertY->setText(QString("%1").arg(m_pImage->getInsertionPoint().y));
     leWidth->setText(QString("%1").arg(m_pImage->getImageWidth()));
     leHeight->setText(QString("%1").arg(m_pImage->getImageHeight()));
     leScale->setText(QString("%1").arg(m_dScale));
-    leAngle->setText(QString("%1").arg(Math2d::rad2deg(m_pImage->getUVector().angle())));
+    leAngle->setText(QString("%1").arg(Math2d::rad2deg(std::atan2(uVec.y, uVec.x))));
     lePath->setText(m_pImage->getFile());
     leSize->setText(QString("%1 x %2").arg(m_pImage->getWidth()).arg(m_pImage->getHeight()));
     DM::Unit unit = DM::None;
@@ -137,12 +138,13 @@ void UIDlgImage::updateImage()
     m_pImage->setPen(wPen->getPen());
     m_pImage->setLineTypeScale(wPen->getLineTypeScale());
     m_pImage->setLayer(cbLayer->currentText());
-    m_pImage->setInsertionPoint(DmVector(leInsertX->text().toDouble(), leInsertY->text().toDouble()));
-    double orgScale = m_pImage->getUVector().magnitude();
+    m_pImage->setInsertionPoint(GePoint3d(leInsertX->text().toDouble(), leInsertY->text().toDouble(), 0.0));
+    const GeVector3d uVec = m_pImage->getUVector();
+    double orgScale = uVec.length();
     m_dScale /= orgScale;
-    double orgAngle = m_pImage->getUVector().angle();
+    double orgAngle = std::atan2(uVec.y, uVec.x);
     double angle = Math2d::deg2rad(leAngle->text().toDouble());
-    m_pImage->scale(m_pImage->getInsertionPoint(), DmVector(m_dScale, m_dScale));
+    m_pImage->scale(m_pImage->getInsertionPoint(), GeVector3d(m_dScale, m_dScale, 1.0));
     m_pImage->rotateAngle(m_pImage->getInsertionPoint(), angle - orgAngle);
 
     m_pImage->update();

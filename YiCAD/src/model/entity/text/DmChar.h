@@ -34,9 +34,10 @@
 #include "Datamodel.h"
 #include "DmColor.h"
 #include "DmObjectId.h"
-#include "DmVector.h"
 #include "GeBox3d.h"
 #include "GeMatrix3d.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 #include "GiTransform.h"
 
 class DmCharTemplate;
@@ -144,8 +145,8 @@ public:
     void setSlashAngle(double slashAngle) noexcept { m_style.slashAngle = slashAngle; }
     double getNominalHeight() const noexcept { return m_style.nominalHeight; }
     void setNominalHeight(double nominalHeight) noexcept { m_style.nominalHeight = nominalHeight; }
-    DmVector getPosition() const;
-    void setPosition(const DmVector& pos);
+    GePoint3d getPosition() const;
+    void setPosition(const GePoint3d& pos);
 
     bool hasOverline() const noexcept { return m_hasOverline; }
     DmLine* getOverline() const noexcept { return m_overline.get(); }
@@ -172,23 +173,23 @@ public:
     /// @brief 获取字符 3D 轴对齐包围盒
     const GeBox3d& boundingBox() const noexcept { return m_bounds; }
     /// @brief 获取包围盒最小角点（空盒返回 DM_MAXDOUBLE）
-    DmVector getMin() const;
+    GePoint3d getMin() const;
     /// @brief 获取包围盒最大角点（空盒返回 DM_MINDOUBLE）
-    DmVector getMax() const;
+    GePoint3d getMax() const;
 
     /// @brief 计算文字到点的距离；在包围盒内计算最近距离，否则返回 DM_MAXDOUBLE
-    double getDistanceToPoint(const DmVector& coord) const;
+    double getDistanceToPoint(const GePoint3d& coord) const;
 
     /// @brief 按 4×4 仿射矩阵变换字符装饰线、度量与字形变换
     bool transformBy(const GeMatrix3d& xform);
     /// @brief 平移字符
-    void move(const DmVector& offset);
+    void move(const GeVector3d& offset);
     /// @brief 绕中心按方向向量旋转字符
-    void rotate(const DmVector& center, const DmVector& angleVector);
+    void rotate(const GePoint3d& center, const GeVector3d& angleVector);
     /// @brief 绕中心按各轴因子缩放字符
-    void scale(const DmVector& center, const DmVector& factor);
+    void scale(const GePoint3d& center, const GeVector3d& factor);
     /// @brief 关于过两点的直线镜像字符
-    void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2);
+    void mirror(const GePoint3d& axisPoint1, const GePoint3d& axisPoint2);
 
     /// @brief 将字符笔画与装饰线分解为独立实体并追加到 out（所有权归调用方）
     void explode(std::vector<std::unique_ptr<DmEntity>>& out) const;
@@ -213,7 +214,7 @@ public:
     bool isNewLine() const;
     bool isSpace() const;
     bool isTab() const;
-    void moveTo(const DmVector& newPos);
+    void moveTo(const GePoint3d& newPos);
 
 private:
     /// @brief 解析装饰线使用的线型 ID（优先取字符自身，空则尝试从所属文档取 Continuous）
@@ -233,7 +234,7 @@ private:
     bool m_hasOverline = false;                                 ///< 是否有上划线
     bool m_hasUnderline = false;                                ///< 是否有下划线
     bool m_hasStrikethrough = false;                            ///< 是否有删除线
-    DmVector m_pos{0.0, 0.0};                                   ///< 文字所在的位置
+    GePoint3d m_pos = GePoint3d::kOrigin;                       ///< 文字所在的位置
     GeBox3d m_bounds;                                           ///< 字符 3D 轴对齐包围盒
 
     std::unique_ptr<DmLine> m_overline;                         ///< 上划线实体

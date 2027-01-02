@@ -23,7 +23,7 @@
 
 #include <vector>
 
-#include "DmVector.h"
+#include "GePoint3d.h"
 
 class QPolygon;
 
@@ -38,12 +38,12 @@ public:
 
 	/// @brief 添加点到点列表
 	/// @param p 点的坐标
-	void push_back(const DmVector& p);
+	void push_back(const GePoint3d& p);
 
 	/// @brief 检查点是否已存在于轮廓中
 	/// @param p 待检查的点坐标
 	/// @return true 表示点重复，false 表示点不在轮廓中
-	bool duplicated(const DmVector& p);
+	bool duplicated(const GePoint3d& p);
 
 	/// @brief 移除最后一个点
 	void pop_back();
@@ -63,7 +63,7 @@ public:
 	/// @brief 获取指定索引的点
 	/// @param i 索引
 	/// @return 点的常量引用
-	const DmVector& at(const int i) const;
+	const GePoint3d& at(const int i) const;
 
 	/// @brief 计算QPolygon的面积（静态方法）
 	/// @param polygon 多边形
@@ -78,10 +78,10 @@ private:
 	/// @param p1 第一个点
 	/// @param p2 第二个点
 	/// @return 子区域面积
-	double calcSubArea(const DmVector& p1, const DmVector& p2);
+	double calcSubArea(const GePoint3d& p1, const GePoint3d& p2);
 
 private:
-	std::vector<DmVector> m_thePoints;          ///< 点列表
+	std::vector<GePoint3d> m_thePoints;          ///< 点列表
 	double m_dBaseY = 0.0;                       ///< 基准Y坐标
 	double m_dArea = 0.0;                        ///< 面积
 	double m_dCircumference = 0.0;               ///< 周长

@@ -23,7 +23,8 @@
 #include <vector>
 
 #include "DmEntityGroup.h"
-#include "DmVector.h"
+#include "GeBox3d.h"
+#include "GeVectorSolutions.h"
 #include "DmCurve.h"
 #include "DmArc.h"
 #include "DmCircle.h"
@@ -34,7 +35,6 @@
 #include "DmSpline.h"
 #include "Quadratic.h"
 #include "Math2d.h"
-#include "DmRect.h"
 #include "GeometryMethods.h"
 #include "Debug.h"
 
@@ -93,10 +93,10 @@ bool Information::isDimension(DM::EntityType type)
 /// @param e2 实体2指针
 /// @param onEntities true仅返回同时在两实体上的交点，false返回曲线方程的交点
 /// @return 交点集合
-DmVectorSolutions Information::getIntersection(DmEntity const* e1, DmEntity const* e2, bool onEntities)
+GeVectorSolutions Information::getIntersection(DmEntity const* e1, DmEntity const* e2, bool onEntities)
 {
 	// 求得可能的交点ret（比如在求圆弧与圆弧的交点时，把对应圆与圆的交点求出）
-	DmVectorSolutions ret;
+	GeVectorSolutions ret;
 	const double tol = INTERSECTION_TOLERANCE;
 
 	if (!(e1 && e2))
@@ -120,10 +120,9 @@ DmVectorSolutions Information::getIntersection(DmEntity const* e1, DmEntity cons
 	// 交点限定在实体上，如果boundingbox不相交，返回空
 	if (onEntities)
 	{
-		DmRect const rect1{ e1->getMin(), e1->getMax() };
-		DmRect const rect2{ e2->getMin(), e2->getMax() };
-
-		if (!rect1.intersects(rect2, DM_TOLERANCE))
+		const GeBox3d box1 = e1->boundingBox();
+		const GeBox3d box2 = e2->boundingBox();
+		if (!box1.intersects2d(box2, DM_TOLERANCE))
 		{
 			return ret;
 		}
@@ -173,14 +172,9 @@ DmVectorSolutions Information::getIntersection(DmEntity const* e1, DmEntity cons
 	}
 
 	// 在可能的交点中过滤出在实体上的
-	DmVectorSolutions ret2;
-	for (const DmVector& vp : ret)
+	GeVectorSolutions ret2;
+	for (const GePoint3d& vp : ret)
 	{
-		if (!vp.valid)
-		{
-			continue;
-		}
-
 		if (onEntities)
 		{
 			if (!(e1->isPointOnEntity(vp, tol) && e2->isPointOnEntity(vp, tol)))
@@ -192,15 +186,18 @@ DmVectorSolutions Information::getIntersection(DmEntity const* e1, DmEntity cons
 		// 求实体在交点处的切向
 		const auto* c1 = yicad_dynamic_cast<const DmCurve>(e1);
 		const auto* c2 = yicad_dynamic_cast<const DmCurve>(e2);
-		DmVector direction1 = c1 ? c1->getTangentDirection(vp) : DmVector(false);
-		DmVector direction2 = c2 ? c2->getTangentDirection(vp) : DmVector(false);
+		const auto direction1 = c1 ? c1->getTangentDirection(vp) : std::nullopt;
+		const auto direction2 = c2 ? c2->getTangentDirection(vp) : std::nullopt;
 
 		// 2个切向平行
-		double dotAbs = fabs(direction1.dotP(direction2));
-		double magnitudeProduct = sqrt(direction1.squared() * direction2.squared());
-		if (direction1.valid && direction2.valid && fabs(dotAbs - magnitudeProduct) < sqrt(tol) * tol)
+		if (direction1 && direction2)
 		{
-			ret2.setTangent(true);
+			double dotAbs = fabs(direction1->dot2d(*direction2));
+			double magnitudeProduct = sqrt(direction1->length2dSq() * direction2->length2dSq());
+			if (fabs(dotAbs - magnitudeProduct) < sqrt(tol) * tol)
+			{
+				ret2.setTangent(true);
+			}
 		}
 		ret2.push_back(vp);
 	}
@@ -212,9 +209,9 @@ DmVectorSolutions Information::getIntersection(DmEntity const* e1, DmEntity cons
 /// @param e2 实体2指针
 /// @param onEntities 是否限定在实体上
 /// @return 交点集合
-DmVectorSolutions Information::getIntersectionPolyline(DmEntity const* e1, DmEntity const* e2, bool onEntities)
+GeVectorSolutions Information::getIntersectionPolyline(DmEntity const* e1, DmEntity const* e2, bool onEntities)
 {
-	DmVectorSolutions res;
+	GeVectorSolutions res;
 	auto type1 = e1->getEntityType();
 	auto type2 = e2->getEntityType();
 	if (type1 == DM::EntityPolyline && type2 == DM::EntityPolyline)
@@ -223,12 +220,13 @@ DmVectorSolutions Information::getIntersectionPolyline(DmEntity const* e1, DmEnt
 		const DmPolyline* poly2 = static_cast<const DmPolyline*>(e2);
 		int segCount = poly1->getSegmentCount();
 		double bulge;
-		DmVector pt1, pt2, center, normal;
+		GePoint3d pt1, pt2, center;
+		GeVector3d normal;
 		double radius, startAngle, endAngle;
 		for (int i = 0; i < segCount; i++)
 		{
 			poly1->getSegmentInfoAt(i, bulge, pt1, pt2);
-			DmVectorSolutions subRes;
+			GeVectorSolutions subRes;
 			if (bulge == 0.0)
 			{
 				DmLine line(pt1, pt2);
@@ -240,7 +238,7 @@ DmVectorSolutions Information::getIntersectionPolyline(DmEntity const* e1, DmEnt
 				DmArc arc(nullptr, ArcData(center, normal, radius, startAngle, endAngle));
 				subRes = getIntersectionPolyline(poly2, &arc, onEntities);
 			}
-			for (auto pt : subRes)
+			for (const auto& pt : subRes)
 			{
 				res.push_back(pt);
 			}
@@ -251,13 +249,13 @@ DmVectorSolutions Information::getIntersectionPolyline(DmEntity const* e1, DmEnt
 		const DmPolyline* poly1 = static_cast<const DmPolyline*>(e1);
 		int segCount = poly1->getSegmentCount();
 		double bulge;
-		DmVector pt1, pt2;
-		DmVector center, normal;
+		GePoint3d pt1, pt2, center;
+		GeVector3d normal;
 		double radius, startAngle, endAngle;
 		for (int i = 0; i < segCount; i++)
 		{
 			poly1->getSegmentInfoAt(i, bulge, pt1, pt2);
-			DmVectorSolutions subRes;
+			GeVectorSolutions subRes;
 			if (bulge == 0.0)
 			{
 				DmLine line(pt1, pt2);
@@ -269,7 +267,7 @@ DmVectorSolutions Information::getIntersectionPolyline(DmEntity const* e1, DmEnt
 				DmArc arc(nullptr, ArcData(center, normal, radius, startAngle, endAngle));
 				subRes = getIntersection(e2, &arc, onEntities);
 			}
-			for (auto pt : subRes)
+			for (const auto& pt : subRes)
 			{
 				res.push_back(pt);
 			}
@@ -293,18 +291,26 @@ DmVectorSolutions Information::getIntersectionPolyline(DmEntity const* e1, DmEnt
 /// @param e1 直线1指针
 /// @param e2 直线2指针
 /// @return 交点集合（平行时为空）
-DmVectorSolutions Information::getIntersectionLineLine(DmLine* e1, DmLine* e2)
+GeVectorSolutions Information::getIntersectionLineLine(DmLine* e1, DmLine* e2)
 {
-	DmVectorSolutions ret;
+	GeVectorSolutions ret;
 	if (!(e1 && e2))
 	{
 		return ret;
 	}
 
-	DmVector p1 = e1->getStartpoint();
-	DmVector p2 = e1->getEndpoint();
-	DmVector p3 = e2->getStartpoint();
-	DmVector p4 = e2->getEndpoint();
+	const auto sp1 = e1->getStartpoint();
+	const auto ep1 = e1->getEndpoint();
+	const auto sp2 = e2->getStartpoint();
+	const auto ep2 = e2->getEndpoint();
+	if (!sp1 || !ep1 || !sp2 || !ep2)
+	{
+		return ret;
+	}
+	const GePoint3d& p1 = *sp1;
+	const GePoint3d& p2 = *ep1;
+	const GePoint3d& p3 = *sp2;
+	const GePoint3d& p4 = *ep2;
 
 	double num = ((p4.x - p3.x) * (p1.y - p3.y) - (p4.y - p3.y) * (p1.x - p3.x));
 	double div = ((p4.y - p3.y) * (p2.x - p1.x) - (p4.x - p3.x) * (p2.y - p1.y));
@@ -315,14 +321,8 @@ DmVectorSolutions Information::getIntersectionLineLine(DmLine* e1, DmLine* e2)
 
 		double xs = p1.x + u * (p2.x - p1.x);
 		double ys = p1.y + u * (p2.y - p1.y);
-		ret = DmVectorSolutions({ DmVector(xs, ys) });
+		ret = GeVectorSolutions({ GePoint3d(xs, ys, 0.0) });
 	}
-	else
-	{
-		// lines are parallel
-		ret = DmVectorSolutions();
-	}
-
 	return ret;
 }
 
@@ -330,46 +330,52 @@ DmVectorSolutions Information::getIntersectionLineLine(DmLine* e1, DmLine* e2)
 /// @param line 直线指针
 /// @param arc 圆弧指针
 /// @return 交点集合（相切时含切点标记）
-DmVectorSolutions Information::getIntersectionLineArc(DmLine* line, DmArc* arc)
+GeVectorSolutions Information::getIntersectionLineArc(DmLine* line, DmArc* arc)
 {
-	DmVectorSolutions ret;
+	GeVectorSolutions ret;
 
 	if (!(line && arc))
 	{
 		return ret;
 	}
 
-	double dist = 0.0;
-	DmVector nearest;
-	nearest = line->getNearestPointOnEntity(arc->getCenter(), false, &dist);
-
-	if (nearest.valid && fabs(dist - arc->getRadius()) < INTERSECTION_TOLERANCE)
+	const auto cOpt = arc->getCenter();
+	const auto spOpt = line->getStartpoint();
+	const auto epOpt = line->getEndpoint();
+	if (!cOpt || !spOpt || !epOpt)
 	{
-		ret = DmVectorSolutions({ nearest });
+		return ret;
+	}
+	const GePoint3d& c = *cOpt;
+	const GePoint3d& p = *spOpt;
+	double dist = 0.0;
+	const auto nearest = line->getNearestPointOnEntity(c, false, &dist);
+
+	if (nearest && fabs(dist - arc->getRadius()) < INTERSECTION_TOLERANCE)
+	{
+		ret = GeVectorSolutions({ *nearest });
 		ret.setTangent(true);
 		return ret;
 	}
 
-	DmVector p = line->getStartpoint();
-	DmVector d = line->getEndpoint() - line->getStartpoint();
-	double d2 = d.squared();
-	DmVector c = arc->getCenter();
+	GeVector3d d = *epOpt - p;
+	double d2 = d.length2dSq();
 	double r = arc->getRadius();
-	DmVector delta = p - c;
+	GeVector3d delta = p - c;
 	if (d2 < DM_TOLERANCE2)
 	{
-		if (fabs(delta.squared() - r * r) < TANGENT_TOLERANCE_FACTOR * DM_TOLERANCE * r)
+		if (fabs(delta.length2dSq() - r * r) < TANGENT_TOLERANCE_FACTOR * DM_TOLERANCE * r)
 		{
-			return DmVectorSolutions({ line->getMiddlePoint() });
+			if (const auto mid = line->getMiddlePoint())
+			{
+				return GeVectorSolutions({ *mid });
+			}
 		}
-		else
-		{
-			return ret;
-		}
+		return ret;
 	}
 
-	double a1 = DmVector::dotP(delta, d);
-	double term1 = a1 * a1 - d2 * (delta.squared() - r * r);
+	double a1 = delta.dot(d);
+	double term1 = a1 * a1 - d2 * (delta.length2dSq() - r * r);
 	if (term1 < -DM_TOLERANCE)
 	{
 		return ret;
@@ -379,14 +385,17 @@ DmVectorSolutions Information::getIntersectionLineArc(DmLine* line, DmArc* arc)
 		term1 = fabs(term1);
 		if (term1 < DM_TOLERANCE * d2)
 		{
-			ret = DmVectorSolutions({ line->getNearestPointOnEntity(c, false) });
-			ret.setTangent(true);
+			if (const auto n = line->getNearestPointOnEntity(c, false))
+			{
+				ret = GeVectorSolutions({ *n });
+				ret.setTangent(true);
+			}
 			return ret;
 		}
 		else
 		{
 			double t = sqrt(fabs(term1));
-			return DmVectorSolutions({ p + d * (t - a1) / d2, p - d * (t + a1) / d2 });
+			return GeVectorSolutions({ p + d * ((t - a1) / d2), p - d * ((t + a1) / d2) });
 		}
 	}
 }
@@ -396,9 +405,9 @@ DmVectorSolutions Information::getIntersectionLineArc(DmLine* line, DmArc* arc)
 /// @param e1 实体1指针（必须是圆或圆弧类型）
 /// @param e2 实体2指针（必须是圆或圆弧类型）
 /// @return 相切返回1个交点，相交返回2个，不相交返回0个
-DmVectorSolutions Information::getIntersectionArcArc(DmEntity const* e1, DmEntity const* e2)
+GeVectorSolutions Information::getIntersectionArcArc(DmEntity const* e1, DmEntity const* e2)
 {
-	DmVectorSolutions ret;
+	GeVectorSolutions ret;
 
 	if (!(e1 && e2))
 	{
@@ -414,56 +423,50 @@ DmVectorSolutions Information::getIntersectionArcArc(DmEntity const* e1, DmEntit
 		return ret;
 	}
 
-	DmVector c1 = e1->getCenter();
-	DmVector c2 = e2->getCenter();
+	const auto c1Opt = e1->getCenter();
+	const auto c2Opt = e2->getCenter();
+	if (!c1Opt || !c2Opt)
+	{
+		return ret;
+	}
+	const GePoint3d& c1 = *c1Opt;
+	const GePoint3d& c2 = *c2Opt;
 	double r1 = e1->getRadius();
 	double r2 = e2->getRadius();
 
 	// c1到c2的向量
-	DmVector u = c2 - c1;
+	GeVector3d u = c2 - c1;
+	const double uLen = u.length2d();
 
 	// 同心圆/圆弧
-	if (u.magnitude() < CONCENTRIC_TOLERANCE)
+	if (uLen < CONCENTRIC_TOLERANCE)
 	{
 		return ret;
 	}
 
-	// 判断圆的交点是否存在，并计算交点
-	// （1）先计算特殊情况下的两个圆交点：分别以P1(0,0),P2(d,0)为圆心，半径为r1,r2作圆
-	// 令s=1/2*[(r1^2-r2^2)/d^2 + 1.0], term=r1^2/(d^2) - s^2
-	// 通过几何计算或方程求解，可得交点坐标x=cos(alpha)*r1 =(r1^2+d^2-r2^2)/(2*d) =s*d
-	// 交点y坐标：y^2=r1^2-x^2 =r1^2-(s*d)^2 =d^2*term，=> y=±d*sqrt(term)
-	// 如果term<0，则y无解，所以两个圆无交点
-	// （2）在一般情况下，以上x表示交点在P1P2方向上的偏移，y表示P1P2垂直方向的偏移
-	// 所以一般情况下的交点P = P1 + s*u ± sqrt(term)*v
-	DmVector v = DmVector(u.y, -u.x);
-	double s, t1, t2, term;
-	s = 1.0 / 2.0 * ((r1 * r1 - r2 * r2) / (Math2d::pow(u.magnitude(), 2.0)) + 1.0);
-	term = (r1 * r1) / (Math2d::pow(u.magnitude(), 2.0)) - s * s;
+	GeVector3d v(u.y, -u.x, 0.0);
+	const double uLenSq = uLen * uLen;
+	double s = 0.5 * ((r1 * r1 - r2 * r2) / uLenSq + 1.0);
+	double term = (r1 * r1) / uLenSq - s * s;
 
 	// 没有交点
-	if (term < 0.0)
+	if (term >= 0.0)
 	{
-		ret = DmVectorSolutions();
-	}
-	else
-	{
-		t1 = sqrt(term);
-		t2 = -sqrt(term);
+		double t1 = sqrt(term);
+		double t2 = -sqrt(term);
 		bool tangent = false;
-		DmVector sol1 = c1 + u * s + v * t1;
-		DmVector sol2 = c1 + u * s + v * t2;
+		GePoint3d sol1 = c1 + u * s + v * t1;
+		GePoint3d sol2 = c1 + u * s + v * t2;
 
 		// 两个圆相切
-		if (sol1.distanceTo(sol2) < INTERSECTION_TOLERANCE)
+		if (sol1.distance2dTo(sol2) < INTERSECTION_TOLERANCE)
 		{
-			sol2 = DmVector(false);
-			ret = DmVectorSolutions({ sol1 });
+			ret = GeVectorSolutions({ sol1 });
 			tangent = true;
 		}
 		else
 		{
-			ret = DmVectorSolutions({ sol1, sol2 });
+			ret = GeVectorSolutions({ sol1, sol2 });
 		}
 
 		ret.setTangent(tangent);
@@ -476,16 +479,18 @@ DmVectorSolutions Information::getIntersectionArcArc(DmEntity const* e1, DmEntit
 /// @param e1 椭圆1指针
 /// @param e2 椭圆2指针
 /// @return 交点集合
-DmVectorSolutions Information::getIntersectionEllipseEllipse(DmEllipse const* e1, DmEllipse const* e2)
+GeVectorSolutions Information::getIntersectionEllipseEllipse(DmEllipse const* e1, DmEllipse const* e2)
 {
-	DmVectorSolutions ret;
+	GeVectorSolutions ret;
 
 	if (!(e1 && e2))
 	{
 		return ret;
 	}
-	if ((e1->getCenter() - e2->getCenter()).squared() < DM_TOLERANCE2 &&
-		(e1->getMajorP() - e2->getMajorP()).squared() < DM_TOLERANCE2 &&
+	const GePoint3d c1 = e1->getData().center();
+	const GePoint3d c2 = e2->getData().center();
+	if (c1.distance2dSqTo(c2) < DM_TOLERANCE2 &&
+		(e1->getMajorP() - e2->getMajorP()).length2dSq() < DM_TOLERANCE2 &&
 		fabs(e1->getRatio() - e2->getRatio()) < DM_TOLERANCE)
 	{
 		return ret;
@@ -505,33 +510,34 @@ DmVectorSolutions Information::getIntersectionEllipseEllipse(DmEllipse const* e1
 	{
 		e02->switchMajorMinor();
 	}
-	DmVector shiftc1 = -e01->getCenter();
+	GeVector3d shiftc1 = -e01->getData().center().asVector();
 	double shifta1 = -e01->getAngle();
 	e02->move(shiftc1);
 	e02->rotate(shifta1);
 
 	double a1 = e01->getMajorRadius();
 	double b1 = e01->getMinorRadius();
-	double x2 = e02->getCenter().x;
-	double y2 = e02->getCenter().y;
+	const GePoint3d e02c = e02->getData().center();
+	double x2 = e02c.x;
+	double y2 = e02c.y;
 	double a2 = e02->getMajorRadius();
 	double b2 = e02->getMinorRadius();
 
 	if (e01->getMinorRadius() < DM_TOLERANCE || e01->getRatio() < DM_TOLERANCE)
 	{
-		DmLine line(nullptr, LineData(DmVector(-a1, 0.), DmVector(a1, 0.)));
+		DmLine line(nullptr, LineData(GePoint3d(-a1, 0., 0.), GePoint3d(a1, 0., 0.)));
 		ret = getIntersectionEllipseLine(&line, e02);
-		ret.rotate(-shifta1);
+		ret.rotate(GePoint3d::kOrigin, -shifta1);
 		ret.move(-shiftc1);
 		return ret;
 	}
 	if (e02->getMinorRadius() < DM_TOLERANCE || e02->getRatio() < DM_TOLERANCE)
 	{
-		DmLine line(nullptr, LineData(DmVector(-a2, 0.), DmVector(a2, 0.)));
-		line.rotateAngle({ 0., 0. }, e02->getAngle());
-		line.move(e02->getCenter());
+		DmLine line(nullptr, LineData(GePoint3d(-a2, 0., 0.), GePoint3d(a2, 0., 0.)));
+		line.rotateAngle(GePoint3d::kOrigin, e02->getAngle());
+		line.move(e02c.asVector());
 		ret = getIntersectionEllipseLine(&line, e01);
-		ret.rotate(-shifta1);
+		ret.rotate(GePoint3d::kOrigin, -shifta1);
 		ret.move(-shiftc1);
 		return ret;
 	}
@@ -556,11 +562,10 @@ DmVectorSolutions Information::getIntersectionEllipseEllipse(DmEllipse const* e1
 	auto vs0 = Math2d::simultaneousQuadraticSolver(m);
 	shifta1 = -shifta1;
 	shiftc1 = -shiftc1;
-	for (DmVector vp : vs0)
+	for (const GePoint3d& vp : vs0)
 	{
-		vp.rotate(shifta1);
-		vp.move(shiftc1);
-		ret.push_back(vp);
+		GeVector3d rv = vp.asVector().rotateBy(shifta1) + shiftc1;
+		ret.push_back(GePoint3d(rv.x, rv.y, rv.z));
 	}
 	return ret;
 }
@@ -570,15 +575,15 @@ DmVectorSolutions Information::getIntersectionEllipseEllipse(DmEllipse const* e1
 /// @param c1 圆指针
 /// @param e1 椭圆指针
 /// @return 交点集合
-DmVectorSolutions Information::getIntersectionCircleEllipse(DmCircle* c1, DmEllipse* e1)
+GeVectorSolutions Information::getIntersectionCircleEllipse(DmCircle* c1, DmEllipse* e1)
 {
-	DmVectorSolutions ret;
+	GeVectorSolutions ret;
 	if (!(c1 && e1))
 	{
 		return ret;
 	}
 
-	DmEllipse const e2(nullptr, {c1->getCenter(), {c1->getRadius(), 0.}, DmVector(0.0, 0.0, 1.0), 1.0, true, 0., FULL_CIRCLE_ANGLE});
+	DmEllipse const e2(nullptr, { c1->getData().center(), GeVector3d(c1->getRadius(), 0., 0.), GeVector3d(0.0, 0.0, 1.0), 1.0, true, 0., FULL_CIRCLE_ANGLE });
 	return getIntersectionEllipseEllipse(e1, &e2);
 }
 
@@ -587,15 +592,15 @@ DmVectorSolutions Information::getIntersectionCircleEllipse(DmCircle* c1, DmElli
 /// @param a1 圆弧指针
 /// @param e1 椭圆指针
 /// @return 交点集合
-DmVectorSolutions Information::getIntersectionArcEllipse(DmArc* a1, DmEllipse* e1)
+GeVectorSolutions Information::getIntersectionArcEllipse(DmArc* a1, DmEllipse* e1)
 {
-	DmVectorSolutions ret;
+	GeVectorSolutions ret;
 	if (!(a1 && e1))
 	{
 		return ret;
 	}
 	// TODO : 圆弧reverse去除了，需要改逻辑
-	DmEllipse const e2(nullptr, {a1->getCenter(), {a1->getRadius(), 0.}, DmVector(0.0, 0.0, 1.0), 1.0, false, a1->getStartAngle(), a1->getEndAngle()});
+	DmEllipse const e2(nullptr, { a1->getData().center(), GeVector3d(a1->getRadius(), 0., 0.), GeVector3d(0.0, 0.0, 1.0), 1.0, false, a1->getStartAngle(), a1->getEndAngle() });
 	return getIntersectionEllipseEllipse(e1, &e2);
 }
 
@@ -603,39 +608,47 @@ DmVectorSolutions Information::getIntersectionArcEllipse(DmArc* a1, DmEllipse* e
 /// @param line 直线指针
 /// @param ellipse 椭圆指针
 /// @return 交点集合（0~2个交点）
-DmVectorSolutions Information::getIntersectionEllipseLine(DmLine* line, DmEllipse* ellipse)
+GeVectorSolutions Information::getIntersectionEllipseLine(DmLine* line, DmEllipse* ellipse)
 {
-	DmVectorSolutions ret;
+	GeVectorSolutions ret;
 
 	if (!(line && ellipse))
 	{
 		return ret;
 	}
 
+	const GePoint3d center = ellipse->getData().center();
 	// rotate into normal position:
 	double rx = ellipse->getMajorRadius();
 	if (rx < DM_TOLERANCE)
 	{
-		DmVector vp(line->getNearestPointOnEntity(ellipse->getCenter(), true));
-		if ((vp - ellipse->getCenter()).squared() < DM_TOLERANCE2)
+		if (const auto vp = line->getNearestPointOnEntity(center, true))
 		{
-			ret.push_back(vp);
+			if (vp->distance2dSqTo(center) < DM_TOLERANCE2)
+			{
+				ret.push_back(*vp);
+			}
 		}
 		return ret;
 	}
-	DmVector angleVector = ellipse->getMajorP().scale(DmVector(1. / rx, -1. / rx));
+	const auto spOpt = line->getStartpoint();
+	const auto epOpt = line->getEndpoint();
+	if (!spOpt || !epOpt)
+	{
+		return ret;
+	}
+	const double majorAng = ellipse->getAngle();
 	double ry = rx * ellipse->getRatio();
-	DmVector center = ellipse->getCenter();
-	DmVector a1 = line->getStartpoint().rotate(center, angleVector);
-	DmVector a2 = line->getEndpoint().rotate(center, angleVector);
-	DmVector dir = a2 - a1;
-	DmVector diff = a1 - center;
-	DmVector mDir = DmVector(dir.x / (rx * rx), dir.y / (ry * ry));
-	DmVector mDiff = DmVector(diff.x / (rx * rx), diff.y / (ry * ry));
+	GePoint3d a1 = center + (*spOpt - center).rotateBy(-majorAng);
+	GePoint3d a2 = center + (*epOpt - center).rotateBy(-majorAng);
+	GeVector3d dir = a2 - a1;
+	GeVector3d diff = a1 - center;
+	GeVector3d mDir(dir.x / (rx * rx), dir.y / (ry * ry), 0.0);
+	GeVector3d mDiff(diff.x / (rx * rx), diff.y / (ry * ry), 0.0);
 
-	double a = DmVector::dotP(dir, mDir);
-	double b = DmVector::dotP(dir, mDiff);
-	double c = DmVector::dotP(diff, mDiff) - 1.0;
+	double a = dir.dot(mDir);
+	double b = dir.dot(mDiff);
+	double c = diff.dot(mDiff) - 1.0;
 	double d = b * b - a * c;
 
 	if (d < -ELLIPSE_QUADRATIC_TOLERANCE * DM_TOLERANCE * sqrt(DM_TOLERANCE))
@@ -650,23 +663,25 @@ DmVectorSolutions Information::getIntersectionEllipseLine(DmLine* line, DmEllips
 	double t_a = -b / a;
 	double t_b = root / a;
 
-	ret.push_back(a1.lerp(a2, t_a + t_b));
-	DmVector vp(a1.lerp(a2, t_a - t_b));
-	if ((ret.get(0) - vp).squared() > DM_TOLERANCE2)
+	const double t1 = t_a + t_b;
+	const double t2 = t_a - t_b;
+	const GePoint3d p1(a1.x + (a2.x - a1.x) * t1, a1.y + (a2.y - a1.y) * t1, a1.z + (a2.z - a1.z) * t1);
+	const GePoint3d p2(a1.x + (a2.x - a1.x) * t2, a1.y + (a2.y - a1.y) * t2, a1.z + (a2.z - a1.z) * t2);
+	ret.push_back(p1);
+	if (p1.distance2dSqTo(p2) > DM_TOLERANCE2)
 	{
-		ret.push_back(vp);
+		ret.push_back(p2);
 	}
-	angleVector.y *= -1.;
-	ret.rotate(center, angleVector);
+	ret.rotate(center, majorAng);
 	return ret;
 }
 
 /// @brief 从4条直线构造四边形
 /// @param container 包含4条直线的实体容器
 /// @return 按角度排序的四边形顶点集合，非4条直线时返回空
-DmVectorSolutions Information::createQuadrilateral(const DmEntityGroup& container)
+GeVectorSolutions Information::createQuadrilateral(const DmEntityGroup& container)
 {
-	DmVectorSolutions ret;
+	GeVectorSolutions ret;
 	if (container.size() != QUADRILATERAL_EDGE_COUNT)
 	{
 		return ret;
@@ -686,12 +701,12 @@ DmVectorSolutions Information::createQuadrilateral(const DmEntityGroup& containe
 	}
 
 	// find intersections
-	std::vector<DmVector> vertices;
+	std::vector<GePoint3d> vertices;
 	for (auto it = lines.begin() + 1; it != lines.end(); ++it)
 	{
 		for (auto jt = lines.begin(); jt != it; ++jt)
 		{
-			DmVectorSolutions const& sol = Information::getIntersectionLineLine(*it, *jt);
+			GeVectorSolutions const& sol = Information::getIntersectionLineLine(*it, *jt);
 			if (sol.size())
 			{
 				vertices.push_back(sol.at(0));
@@ -710,16 +725,21 @@ DmVectorSolutions Information::createQuadrilateral(const DmEntityGroup& containe
 		for (DmLine* pl : lines)
 		{
 			const double a0 = pl->getDirection1();
-			std::vector<std::vector<DmVector>::iterator> left;
-			std::vector<std::vector<DmVector>::iterator> right;
+			std::vector<std::vector<GePoint3d>::iterator> left;
+			std::vector<std::vector<GePoint3d>::iterator> right;
 			for (auto it = vertices.begin(); it != vertices.end(); ++it)
 			{
-				DmVector const& dir = *it - pl->getNearestPointOnEntity(*it, false);
-				if (dir.squared() < DM_TOLERANCE15)
+				const auto nearOpt = pl->getNearestPointOnEntity(*it, false);
+				if (!nearOpt)
 				{
 					continue;
 				}
-				if (remainder(dir.angle() - a0, FULL_CIRCLE_ANGLE) > 0.)
+				GeVector3d const dir = *it - *nearOpt;
+				if (dir.length2dSq() < DM_TOLERANCE15)
+				{
+					continue;
+				}
+				if (remainder(std::atan2(dir.y, dir.x) - a0, FULL_CIRCLE_ANGLE) > 0.)
 				{
 					left.push_back(it);
 				}
@@ -747,14 +767,18 @@ DmVectorSolutions Information::createQuadrilateral(const DmEntityGroup& containe
 		break;
 	}
 
-	DmVector center{ 0., 0. };
-	for (const DmVector& vp : vertices)
+	double cx = 0.0, cy = 0.0, cz = 0.0;
+	for (const GePoint3d& vp : vertices)
 	{
-		center += vp;
+		cx += vp.x;
+		cy += vp.y;
+		cz += vp.z;
 	}
-	center *= QUADRILATERAL_CENTER_WEIGHT;
-	std::sort(vertices.begin(), vertices.end(), [&center](const DmVector& a, const DmVector& b)->bool {return center.angleTo(a) < center.angleTo(b); });
-	for (const DmVector& vp : vertices)
+	const GePoint3d center(cx * QUADRILATERAL_CENTER_WEIGHT, cy * QUADRILATERAL_CENTER_WEIGHT, cz * QUADRILATERAL_CENTER_WEIGHT);
+	std::sort(vertices.begin(), vertices.end(), [&center](const GePoint3d& a, const GePoint3d& b)->bool {
+		return geNormalizeAngle(std::atan2(a.y - center.y, a.x - center.x)) < geNormalizeAngle(std::atan2(b.y - center.y, b.x - center.x));
+	});
+	for (const GePoint3d& vp : vertices)
 	{
 		ret.push_back(vp);
 	}

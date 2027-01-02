@@ -40,7 +40,6 @@
 #include "Debug.h"
 #include "DmSettings.h"
 #include "DmMemento.h"
-#include "GeInterop.h"
 #include "IGiGeometry.h"
 #include "IGiSubEntityTraits.h"
 #include <cassert>
@@ -151,8 +150,8 @@ void DmBlockReference::swapMemento(IDmMemento& memento)
     }
 }
 
-DmBlockReferenceData::DmBlockReferenceData(const QString& _name, DmVector _insertionPoint, DmVector _scaleFactor, double _angle,
-    int _cols, int _rows, DmVector _spacing, DmBlockTable* _blockSource, DM::UpdateMode _updateMode, QString _path)
+DmBlockReferenceData::DmBlockReferenceData(const QString& _name, GePoint3d _insertionPoint, GeVector3d _scaleFactor, double _angle,
+    int _cols, int _rows, GeVector3d _spacing, DmBlockTable* _blockSource, DM::UpdateMode _updateMode, QString _path)
     : name(_name)
     , insertionPoint(_insertionPoint)
     , scaleFactor(_scaleFactor)
@@ -272,7 +271,7 @@ void DmBlockReference::update()
     }
 
     const DmPen ownerPen = getPen(true);
-    const DmVector basePoint = blk->getBasePoint();
+    const GePoint3d basePoint = blk->getBasePoint();
     double sz = data.scaleFactor.z;
     if (sz == 0.0)
     {
@@ -281,9 +280,9 @@ void DmBlockReference::update()
             ? std::fabs(data.scaleFactor.x)
             : 1.0;
     }
-    const GeMatrix3d baseXf = GeMatrix3d::translation(toGeVector3d(basePoint) * -1.0);
+    const GeMatrix3d baseXf = GeMatrix3d::translation(-basePoint.asVector());
     const GeMatrix3d scaleXf = GeMatrix3d::scaling(data.scaleFactor.x, data.scaleFactor.y, sz);
-    const GeMatrix3d placeXf = GeMatrix3d::translation(toGeVector3d(data.insertionPoint)) *
+    const GeMatrix3d placeXf = GeMatrix3d::translation(data.insertionPoint.asVector()) *
                                GeMatrix3d::rotationZ(data.angle);
 
     for (auto e : blk->getEntityTable())
@@ -305,7 +304,8 @@ void DmBlockReference::update()
                     if (e->getEntityType() == DM::EntityArc)
                     {
                         DmArc* a = static_cast<DmArc*>(e);
-                        ne = new DmEllipse(nullptr, {a->getCenter(), {a->getRadius(), 0.}, DmVector(0.0, 0.0, 1.0), 1, false, a->getStartAngleNormal(), a->getEndAngleNormal()});
+                        const GePoint3d c = a->getCenter().value_or(GePoint3d::kOrigin);
+                        ne = new DmEllipse(nullptr, {c, GeVector3d(a->getRadius(), 0.0, 0.0), GeVector3d::kZAxis, 1, false, a->getStartAngleNormal(), a->getEndAngleNormal()});
                         if (DmDocument* doc = getDocument())
                         {
                             ne->setDocument(doc);
@@ -316,7 +316,8 @@ void DmBlockReference::update()
                     else if (e->getEntityType() == DM::EntityCircle)
                     {
                         DmCircle* a = static_cast<DmCircle*>(e);
-                        ne = new DmEllipse(nullptr, {a->getCenter(), {a->getRadius(), 0.}, DmVector(0.0, 0.0, 1.0), 1, true, 0., 2. * M_PI});
+                        const GePoint3d c = a->getCenter().value_or(GePoint3d::kOrigin);
+                        ne = new DmEllipse(nullptr, {c, GeVector3d(a->getRadius(), 0.0, 0.0), GeVector3d::kZAxis, 1, true, 0., 2. * M_PI});
                         if (DmDocument* doc = getDocument())
                         {
                             ne->setDocument(doc);
@@ -405,22 +406,22 @@ void DmBlockReference::setName(const QString& newName)
     update();
 }
 
-DmVector DmBlockReference::getInsertionPoint() const
+GePoint3d DmBlockReference::getInsertionPoint() const
 {
     return data.insertionPoint;
 }
 
-void DmBlockReference::setInsertionPoint(const DmVector& i)
+void DmBlockReference::setInsertionPoint(const GePoint3d& i)
 {
     data.insertionPoint = i;
 }
 
-DmVector DmBlockReference::getScale() const
+GeVector3d DmBlockReference::getScale() const
 {
     return data.scaleFactor;
 }
 
-void DmBlockReference::setScale(const DmVector& s)
+void DmBlockReference::setScale(const GeVector3d& s)
 {
     data.scaleFactor = s;
 }
@@ -455,12 +456,12 @@ void DmBlockReference::setRows(int r)
     data.rows = r;
 }
 
-DmVector DmBlockReference::getSpacing() const
+GeVector3d DmBlockReference::getSpacing() const
 {
     return data.spacing;
 }
 
-void DmBlockReference::setSpacing(const DmVector& s)
+void DmBlockReference::setSpacing(const GeVector3d& s)
 {
     data.spacing = s;
 }
@@ -622,22 +623,22 @@ bool DmBlockReference::isVisible() const
     return DmEntity::isVisible();
 }
 
-DmVectorSolutions DmBlockReference::getRefPoints() const
+GeVectorSolutions DmBlockReference::getRefPoints() const
 {
-    return DmVectorSolutions{ data.insertionPoint };
+    return GeVectorSolutions{ data.insertionPoint };
 }
 
-DmVector DmBlockReference::getMiddlePoint(void) const
+std::optional<GePoint3d> DmBlockReference::getMiddlePoint(void) const
 {
-    return DmVector(false);
+    return std::nullopt;
 }
 
-DmVector DmBlockReference::getNearestRef(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmBlockReference::getNearestRef(const GePoint3d& coord, double* dist) const
 {
     return getRefPoints().getClosest(coord, dist);
 }
 
-double DmBlockReference::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::ResolveLevel level) const
+double DmBlockReference::getDistanceToPoint(const GePoint3d& coord, DmEntity** entity, DM::ResolveLevel level) const
 {
     if (entity)
     {
@@ -649,9 +650,9 @@ double DmBlockReference::getDistanceToPoint(const DmVector& coord, DmEntity** en
     return dist;
 }
 
-DmVector DmBlockReference::getNearestPointOnEntity(const DmVector& coord, bool onEntity, double* dist, DmEntity** entity) const
+std::optional<GePoint3d> DmBlockReference::getNearestPointOnEntity(const GePoint3d& coord, bool onEntity, double* dist, DmEntity** entity) const
 {
-    DmVector point(false);
+    std::optional<GePoint3d> point;
     double minDist = DM_MAXDOUBLE;
     double curDist = DM_MAXDOUBLE;
 
@@ -659,14 +660,15 @@ DmVector DmBlockReference::getNearestPointOnEntity(const DmVector& coord, bool o
     {
         if (en->isVisible())
         {
-            point = en->getNearestPointOnEntity(coord, onEntity, &curDist, entity);
-            if (point.valid && curDist < minDist)
+            const std::optional<GePoint3d> p = en->getNearestPointOnEntity(coord, onEntity, &curDist, entity);
+            if (p && curDist < minDist)
             {
                 minDist = curDist;
+                point = p;
             }
-            else if (!point.valid)
+            else if (!p)
             {
-                // 文字(DmText/DmMText)的getNearestPointOnEntity返回无效点，
+                // 文字(DmText/DmMText)的getNearestPointOnEntity返回空值，
                 // 回退到getDistanceToPoint以正确计算到文字的距离
                 curDist = en->getDistanceToPoint(coord);
                 if (curDist < minDist)
@@ -685,19 +687,18 @@ DmVector DmBlockReference::getNearestPointOnEntity(const DmVector& coord, bool o
     return point;
 }
 
-DmVector DmBlockReference::getNearestEndpoint(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmBlockReference::getNearestEndpoint(const GePoint3d& coord, double* dist) const
 {
     double minDist = DM_MAXDOUBLE;
     double curDist = DM_MAXDOUBLE;
-    DmVector closestPoint(false);
-    DmVector point;
+    std::optional<GePoint3d> closestPoint;
 
     for (auto en : m_subEntities)
     {
         if (en->isVisible())
         {
-            point = en->getNearestEndpoint(coord, &curDist);
-            if (point.valid && curDist < minDist)
+            const std::optional<GePoint3d> point = en->getNearestEndpoint(coord, &curDist);
+            if (point && curDist < minDist)
             {
                 closestPoint = point;
                 minDist = curDist;
@@ -712,19 +713,18 @@ DmVector DmBlockReference::getNearestEndpoint(const DmVector& coord, double* dis
     return closestPoint;
 }
 
-DmVector DmBlockReference::getNearestCenter(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmBlockReference::getNearestCenter(const GePoint3d& coord, double* dist) const
 {
     double minDist = DM_MAXDOUBLE;
     double curDist = DM_MAXDOUBLE;
-    DmVector closestPoint(false);
-    DmVector point;
+    std::optional<GePoint3d> closestPoint;
 
     for (auto en : m_subEntities)
     {
         if (en->isVisible())
         {
-            point = en->getNearestCenter(coord, &curDist);
-            if (point.valid && curDist < minDist)
+            const std::optional<GePoint3d> point = en->getNearestCenter(coord, &curDist);
+            if (point && curDist < minDist)
             {
                 closestPoint = point;
                 minDist = curDist;
@@ -739,19 +739,18 @@ DmVector DmBlockReference::getNearestCenter(const DmVector& coord, double* dist)
     return closestPoint;
 }
 
-DmVector DmBlockReference::getNearestMiddle(const DmVector& coord, double* dist, int middlePoints) const
+std::optional<GePoint3d> DmBlockReference::getNearestMiddle(const GePoint3d& coord, double* dist, int middlePoints) const
 {
     double minDist = DM_MAXDOUBLE;
     double curDist = DM_MAXDOUBLE;
-    DmVector closestPoint(false);
-    DmVector point;
+    std::optional<GePoint3d> closestPoint;
 
     for (auto en : m_subEntities)
     {
         if (en->isVisible())
         {
-            point = en->getNearestMiddle(coord, &curDist, middlePoints);
-            if (point.valid && curDist < minDist)
+            const std::optional<GePoint3d> point = en->getNearestMiddle(coord, &curDist, middlePoints);
+            if (point && curDist < minDist)
             {
                 closestPoint = point;
                 minDist = curDist;
@@ -831,12 +830,12 @@ bool DmBlockReference::transformBy(const GeMatrix3d& xform)
     GeVector3d::arbitraryAxisBasis(newNormal, newOcsX, newOcsY, newOcsZ);
     const double newAngle = geNormalizeAngle(std::atan2(newU.dot(newOcsY), newU.dot(newOcsX)));
 
-    const GePoint3d oldIns = toGePoint3d(data.insertionPoint);
+    const GePoint3d oldIns = data.insertionPoint;
     const GePoint3d newIns = xform.transformPoint(oldIns);
     const GeVector3d newStepX = xform.transformVector(stepX);
     const GeVector3d newStepY = xform.transformVector(stepY);
 
-    data.insertionPoint = toDmVector(newIns);
+    data.insertionPoint = newIns;
     data.angle = newAngle;
     data.scaleFactor.x = newScaleX;
     data.scaleFactor.y = newScaleY;
@@ -854,7 +853,7 @@ bool DmBlockReference::transformBy(const GeMatrix3d& xform)
     return true;
 }
 
-void DmBlockReference::moveRef(const DmVector& ref, const DmVector& offset)
+void DmBlockReference::moveRef(const GePoint3d& /*ref*/, const GeVector3d& offset)
 {
     // 对块参照来说，移动锚点等于整体移动
     move(offset);
@@ -874,12 +873,12 @@ void DmBlockReference::filerOut(IDmFiler& filer) const
     }
     filer.writeHardPointerId(blkId);
     filer.writeQString(data.name);
-    filer.writePoint3d(GePoint3d(data.insertionPoint.x, data.insertionPoint.y, data.insertionPoint.z));
-    filer.writeVector3d(GeVector3d(data.scaleFactor.x, data.scaleFactor.y, data.scaleFactor.z));
+    filer.writePoint3d(data.insertionPoint);
+    filer.writeVector3d(data.scaleFactor);
     filer.writeDouble(data.angle);
     filer.writeInt32(data.cols);
     filer.writeInt32(data.rows);
-    filer.writeVector3d(GeVector3d(data.spacing.x, data.spacing.y, data.spacing.z));
+    filer.writeVector3d(data.spacing);
     filer.writeQString(data.path);
     filer.writeVector3d(data.normal);
     filer.writeDouble(data.elevation);
@@ -898,15 +897,12 @@ void DmBlockReference::filerIn(IDmFiler& filer)
 
     m_blockId = filer.readHardPointerTypedId<DmBlock>();
     data.name = filer.readQString();
-    const GePoint3d ins = filer.readPoint3d();
-    data.insertionPoint = DmVector(ins.x, ins.y, ins.z);
-    const GeVector3d sc = filer.readVector3d();
-    data.scaleFactor = DmVector(sc.x, sc.y, sc.z);
+    data.insertionPoint = filer.readPoint3d();
+    data.scaleFactor = filer.readVector3d();
     data.angle = filer.readDouble();
     data.cols = filer.readInt32();
     data.rows = filer.readInt32();
-    const GeVector3d sp = filer.readVector3d();
-    data.spacing = DmVector(sp.x, sp.y, sp.z);
+    data.spacing = filer.readVector3d();
     data.path = filer.readQString();
     data.normal = filer.readVector3d();
     if (data.normal.lengthSq() < 1.0e-24)
@@ -995,13 +991,13 @@ void DmBlockReference::worldDraw(IGiWorldDraw& wd) const
             byBlock.lineTypeId = pen.lineTypeId();
         }
         // 块坐标 p 到世界：插入点 + 旋转(缩放(p - 基点) + 阵列偏移)，与原先生成子实体时的顺序相同
-        const GiTransform placement = GiTransform::translation(data.insertionPoint) * GiTransform::rotation(data.angle);
-        const GiTransform local = GiTransform::scaling(data.scaleFactor) * GiTransform::translation(blk->getBasePoint() * -1.0);
+        const GiTransform placement = GiTransform::translation(data.insertionPoint.asVector()) * GiTransform::rotation(data.angle);
+        const GiTransform local = GiTransform::scaling(data.scaleFactor) * GiTransform::translation(-blk->getBasePoint().asVector());
         for (int c = 0; c < data.cols; ++c)
         {
             for (int r = 0; r < data.rows; ++r)
             {
-                const GiTransform cell = GiTransform::translation(DmVector(data.spacing.x * c, data.spacing.y * r));
+                const GiTransform cell = GiTransform::translation(GeVector3d(data.spacing.x * c, data.spacing.y * r, 0.0));
                 wd.geometry().drawShared(*blk, placement * cell * local, byBlock);
             }
         }

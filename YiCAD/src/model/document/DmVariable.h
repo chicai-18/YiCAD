@@ -28,7 +28,7 @@
 #include <QString>
 
 #include "Datamodel.h"
-#include "DmVector.h"
+#include "GeVector3d.h"
 
 /// @brief A variable of type int, double, string or vector.
 ///	The variable also contains its type and an int code which can identify its contents in any way.
@@ -37,14 +37,14 @@ class DmVariable
 	struct DmVariableContents
 	{
 		QString s;
-		int i;
-		double d;
-		DmVector v;
+		int i = 0;
+		double d = 0.0;
+		GeVector3d v;
 	};
 
 public:
 	DmVariable() = default;
-	DmVariable(const DmVector& v, int c)
+	DmVariable(const GeVector3d& v, int c)
 		: m_iCode(c)
 	{
 		setVector(v);
@@ -86,7 +86,7 @@ public:
 		m_eType = DM::VariableDouble;
 	}
 
-	void setVector(const DmVector& v)
+	void setVector(const GeVector3d& v)
 	{
 		m_contents.v = v;
 		m_eType = DM::VariableVector;
@@ -107,7 +107,7 @@ public:
 		return m_contents.d;
 	}
 
-	DmVector getVector() const
+	GeVector3d getVector() const
 	{
 		return m_contents.v;
 	}

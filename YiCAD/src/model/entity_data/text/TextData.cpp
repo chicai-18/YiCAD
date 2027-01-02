@@ -23,7 +23,6 @@
 #include <cmath>
 
 #include "DmTextStyle.h"
-#include "GeInterop.h"
 
 namespace
 {
@@ -49,7 +48,7 @@ TextData::TextData()
 {
 }
 
-TextData::TextData(const DmVector& insertionPoint,
+TextData::TextData(const GePoint3d& insertionPoint,
                    double height,
                    ETextVertMode valign,
                    ETextHorzMode halign,
@@ -60,9 +59,9 @@ TextData::TextData(const DmVector& insertionPoint,
     : m_strTextString(text)
     , m_textStyleId(styleId)
     , m_dAngle(angle)
-    , m_position(toGePoint3d(insertionPoint))
+    , m_position(insertionPoint)
     , m_alignment(GePoint3d::origin())
-    , m_elevation(insertionPoint.valid ? insertionPoint.z : 0.0)
+    , m_elevation(insertionPoint.z)
     , m_eTextHorzMode(halign)
     , m_eTextVertMode(valign)
     , m_dTextHeight(height)
@@ -70,7 +69,7 @@ TextData::TextData(const DmVector& insertionPoint,
 {
 }
 
-TextData::TextData(const DmVector& insertionPoint,
+TextData::TextData(const GePoint3d& insertionPoint,
                    double height,
                    ETextVertMode valign,
                    ETextHorzMode halign,
@@ -81,9 +80,9 @@ TextData::TextData(const DmVector& insertionPoint,
     : m_strTextString(text)
     , m_textStyleId(style ? DmTypedId<DmTextStyle>(style->getId()) : DmTypedId<DmTextStyle>{})
     , m_dAngle(angle)
-    , m_position(toGePoint3d(insertionPoint))
+    , m_position(insertionPoint)
     , m_alignment(GePoint3d::origin())
-    , m_elevation(insertionPoint.valid ? insertionPoint.z : 0.0)
+    , m_elevation(insertionPoint.z)
     , m_eTextHorzMode(halign)
     , m_eTextVertMode(valign)
     , m_dTextHeight(height)
@@ -134,26 +133,6 @@ double TextData::getAngle() const
 void TextData::setAngle(const double& dAngle)
 {
     m_dAngle = dAngle;
-}
-
-DmVector TextData::getPosition() const
-{
-    return toDmVector(m_position);
-}
-
-void TextData::setPosition(const DmVector& pt)
-{
-    m_position = toGePoint3d(pt);
-}
-
-DmVector TextData::getAlignment() const
-{
-    return toDmVector(m_alignment);
-}
-
-void TextData::setAlignment(const DmVector& pt)
-{
-    m_alignment = toGePoint3d(pt);
 }
 
 ETextHorzMode TextData::getTextHorzMode() const

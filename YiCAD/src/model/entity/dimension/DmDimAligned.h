@@ -36,12 +36,12 @@ struct DmDimAlignedData
 
 	/// @para extensionPoint1 尺寸界线1的起点
 	/// @para extensionPoint2 尺寸界线2的起点
-	DmDimAlignedData(const DmVector& extensionPoint1, const DmVector& extensionPoint2);
+	DmDimAlignedData(const GePoint3d& extensionPoint1, const GePoint3d& extensionPoint2);
 
 	/// @brief 尺寸界线1的起点
-	DmVector extensionPoint1;
+	GePoint3d extensionPoint1 = GePoint3d::kOrigin;
 	/// @brief 尺寸界线2的起点
-	DmVector extensionPoint2;
+	GePoint3d extensionPoint2 = GePoint3d::kOrigin;
 };
 
 /// @brief 对齐标注
@@ -61,24 +61,15 @@ public:
 	/// @see getData()
 	DmDimAlignedData const& getEData() const;
 
-	DmVectorSolutions getRefPoints() const override;
+	GeVectorSolutions getRefPoints() const override;
 
-	//void updateDim(bool autoText = false) override;
+	GePoint3d const& getExtensionPoint1() const;
 
-	DmVector const& getExtensionPoint1() const;
-
-	DmVector const& getExtensionPoint2() const;
-
-	//DmVector const& getDefinitionPoint() const;
-
-	// Recalculate the original Dimension Point to remove Dim oblique angle.
-	//void updateDimPoint();
-	//void update() override;
+	GePoint3d const& getExtensionPoint2() const;
 
 	bool transformBy(const GeMatrix3d& xform) override;
-	bool hasEndpointsWithinWindow(const DmVector& v1, const DmVector& v2) override;
-	//void stretch(const DmVector& firstCorner, const DmVector& secondCorner, const DmVector& offset) override;
-	void moveRef(const DmVector& ref, const DmVector& offset) override;
+	bool hasEndpointsWithinWindow(const GePoint3d& v1, const GePoint3d& v2) override;
+	void moveRef(const GePoint3d& ref, const GeVector3d& offset) override;
 
 	virtual void updateDim(bool autoText = false) override;
 
@@ -96,10 +87,10 @@ private:
 	/// @param extendBoundaryLine1 [out] 延伸标注界线1（水平方向在"尺寸界线上方"才可能延伸标注界线）
 	/// @param extendBoundaryLine2 [out] 延伸标注界线2
 	/// @param clipUnderLine [out] 是否裁剪标注界线（只有垂直方向居中才可能裁剪）
-	void updateInnerDim(const DmVector& offsetVec, const DmVector& boundaryLineDir, const double boundaryLineStartOffset, const double boundaryLineEndOffset,
-		bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const DmVector& textSize);
-	void updateOuterDim(const DmVector& offsetVec, const DmVector& boundaryLineDir, const double boundaryLineStartOffset, const double boundaryLineEndOffset,
-		bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const DmVector& textSize);
+	void updateInnerDim(const GeVector3d& offsetVec, const GeVector3d& boundaryLineDir, const double boundaryLineStartOffset, const double boundaryLineEndOffset,
+		bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const GeVector3d& textSize);
+	void updateOuterDim(const GeVector3d& offsetVec, const GeVector3d& boundaryLineDir, const double boundaryLineStartOffset, const double boundaryLineEndOffset,
+		bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const GeVector3d& textSize);
 	
 protected:
 	// Extended data. 

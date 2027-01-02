@@ -86,7 +86,27 @@ namespace
 {
 constexpr double kPi = 3.14159265358979323846;
 
-void expectVectorNear(const DmVector& got, const DmVector& expected, double tol = 1e-9)
+void expectVectorNear(const GePoint3d& got, const GePoint3d& expected, double tol = 1e-9)
+{
+    EXPECT_NEAR(got.x, expected.x, tol);
+    EXPECT_NEAR(got.y, expected.y, tol);
+    EXPECT_NEAR(got.z, expected.z, tol);
+}
+
+void expectVectorNear(const std::optional<GePoint3d>& got, const GePoint3d& expected, double tol = 1e-9)
+{
+    ASSERT_TRUE(got.has_value());
+    expectVectorNear(*got, expected, tol);
+}
+
+void expectVectorNear(const std::optional<GePoint3d>& got, const std::optional<GePoint3d>& expected, double tol = 1e-9)
+{
+    ASSERT_TRUE(got.has_value());
+    ASSERT_TRUE(expected.has_value());
+    expectVectorNear(*got, *expected, tol);
+}
+
+void expectVectorNear(const GeVector3d& got, const GeVector3d& expected, double tol = 1e-9)
 {
     EXPECT_NEAR(got.x, expected.x, tol);
     EXPECT_NEAR(got.y, expected.y, tol);
@@ -168,7 +188,7 @@ TEST(PersistenceRoundTrip, 线段三维坐标与基类属性往返)
     DmLineType* lt = new DmLineType(DmLineTypeData(QStringLiteral("CENTER"), QStringLiteral("Center"), QStringLiteral(""), {0.8, -0.2, 0.1, -0.2}));
     ASSERT_TRUE(doc.getLineTypeTable()->add_direct(lt));
 
-    DmLine src(DmVector(1.5, -2.25, 3.75), DmVector(30.75, 41.125, -9.5));
+    DmLine src(GePoint3d(1.5, -2.25, 3.75), GePoint3d(30.75, 41.125, -9.5));
     src.setDocument(&doc);
     src.setLayer(layer);
     src.setPen(DmPen(DmColor(12, 34, 56), DM::Width07, lt));
@@ -197,33 +217,33 @@ TEST(PersistenceRoundTrip, 点圆圆弧椭圆射线构造线三维与OCS往返)
     const GeVector3d tilted = GeVector3d(1.0, 2.0, 3.0).normalized();
 
     // 点
-    DmPoint srcPt(nullptr, PointData(DmVector(5.0, -6.0, 7.0)));
+    DmPoint srcPt(nullptr, PointData(GePoint3d(5.0, -6.0, 7.0)));
     DmPoint dstPt;
     roundTrip(srcPt, dstPt);
-    expectVectorNear(dstPt.getPos(), DmVector(5.0, -6.0, 7.0));
+    expectVectorNear(dstPt.getPos(), GePoint3d(5.0, -6.0, 7.0));
     expectIdempotent(srcPt);
 
     // 圆
-    CircleData cData(DmVector(10.0, 20.0), 15.5);
+    CircleData cData(GePoint3d(10.0, 20.0, 0.0), 15.5);
     cData.setNormal(tilted);
     cData.setElevation(4.25);
     DmCircle srcCir(nullptr, cData);
     DmCircle dstCir;
     roundTrip(srcCir, dstCir);
-    expectVectorNear(dstCir.getCenter(), DmVector(10.0, 20.0));
+    expectVectorNear(dstCir.getCenter(), GePoint3d(10.0, 20.0, 0.0));
     EXPECT_DOUBLE_EQ(dstCir.getRadius(), 15.5);
     expectVec3Near(dstCir.getData().normal(), tilted);
     EXPECT_DOUBLE_EQ(dstCir.getData().elevation(), 4.25);
     expectIdempotent(srcCir);
 
     // 圆弧
-    ArcData aData(DmVector(3.0, 4.0), DmVector(0.0, 0.0, 1.0), 7.5, 0.25, 2.75);
+    ArcData aData(GePoint3d(3.0, 4.0, 0.0), GeVector3d(0.0, 0.0, 1.0), 7.5, 0.25, 2.75);
     aData.setNormal(tilted);
     aData.setElevation(-1.5);
     DmArc srcArc(nullptr, aData);
     DmArc dstArc;
     roundTrip(srcArc, dstArc);
-    expectVectorNear(dstArc.getCenter(), DmVector(3.0, 4.0));
+    expectVectorNear(dstArc.getCenter(), GePoint3d(3.0, 4.0, 0.0));
     EXPECT_DOUBLE_EQ(dstArc.getRadius(), 7.5);
     EXPECT_DOUBLE_EQ(dstArc.getStartAngle(), 0.25);
     EXPECT_DOUBLE_EQ(dstArc.getEndAngle(), 2.75);
@@ -236,21 +256,21 @@ TEST(PersistenceRoundTrip, 点圆圆弧椭圆射线构造线三维与OCS往返)
     DmEllipse srcEll(nullptr, eData);
     DmEllipse dstEll;
     roundTrip(srcEll, dstEll);
-    expectVectorNear(dstEll.getCenter(), DmVector(1.0, 2.0, 3.0));
-    expectVectorNear(dstEll.getMajorP(), DmVector(8.0, 0.0, 0.0));
+    expectVectorNear(dstEll.getCenter(), GePoint3d(1.0, 2.0, 3.0));
+    expectVectorNear(dstEll.getMajorP(), GeVector3d(8.0, 0.0, 0.0));
     EXPECT_DOUBLE_EQ(dstEll.getRatio(), 0.5);
     expectVec3Near(dstEll.getData().normal(), tilted);
     expectIdempotent(srcEll);
 
     // 射线与构造线
-    DmRay srcRay(nullptr, RayData(DmVector(1.0, 2.0, 3.0), DmVector(0.0, 1.0, 0.5)));
+    DmRay srcRay(nullptr, RayData(GePoint3d(1.0, 2.0, 3.0), GeVector3d(0.0, 1.0, 0.5)));
     DmRay dstRay;
     roundTrip(srcRay, dstRay);
     expectVectorNear(dstRay.getBasePoint(), srcRay.getBasePoint());
     expectVec3Near(dstRay.getData().direction(), srcRay.getData().direction());
     expectIdempotent(srcRay);
 
-    DmXline srcXline(nullptr, XLineData(DmVector(-1.0, -2.0, -3.0), DmVector(1.0, 0.0, 0.2)));
+    DmXline srcXline(nullptr, XLineData(GePoint3d(-1.0, -2.0, -3.0), GeVector3d(1.0, 0.0, 0.2)));
     DmXline dstXline;
     roundTrip(srcXline, dstXline);
     expectVectorNear(dstXline.getBasePoint(), srcXline.getBasePoint());
@@ -264,13 +284,13 @@ TEST(PersistenceRoundTrip, 多段线样条实体面片图片区域与填充往�
 
     // 多段线（含凸度、线宽、闭合与 OCS）
     PolylineData plData;
-    plData.appendVertex(DmVector(0.0, 0.0));
+    plData.appendVertex(GePoint3d(0.0, 0.0, 0.0));
     plData.appendBulge(0.0);
     plData.appendLineWeight(0.0, 0.0);
-    plData.appendVertex(DmVector(10.0, 0.0));
+    plData.appendVertex(GePoint3d(10.0, 0.0, 0.0));
     plData.appendBulge(0.5);
     plData.appendLineWeight(0.0, 0.0);
-    plData.appendVertex(DmVector(10.0, 10.0));
+    plData.appendVertex(GePoint3d(10.0, 10.0, 0.0));
     plData.appendBulge(-0.25);
     plData.appendLineWeight(0.0, 0.0);
     plData.setIsClosed(true);
@@ -300,16 +320,16 @@ TEST(PersistenceRoundTrip, 多段线样条实体面片图片区域与填充往�
     roundTrip(srcSp, dstSp);
     EXPECT_EQ(dstSp.getDegree(), 3);
     ASSERT_EQ(dstSp.getControlPoints().size(), 4u);
-    expectVectorNear(dstSp.getControlPoints()[2], DmVector(10.0, 10.0, 3.0));
+    expectVectorNear(dstSp.getControlPoints()[2], GePoint3d(10.0, 10.0, 3.0));
 
     // Solid
-    DmSolid srcSolid(nullptr, SolidData({DmVector(0, 0, 1), DmVector(10, 0, 1), DmVector(10, 5, 1), DmVector(0, 5, 1)}));
+    DmSolid srcSolid(nullptr, SolidData({GePoint3d(0.0, 0.0, 1.0), GePoint3d(10.0, 0.0, 1.0), GePoint3d(10.0, 5.0, 1.0), GePoint3d(0.0, 5.0, 1.0)}));
     DmSolid dstSolid;
     roundTrip(srcSolid, dstSolid);
-    expectVectorNear(dstSolid.getCorner(2), DmVector(10, 5, 1));
+    expectVectorNear(dstSolid.getCorner(2), GePoint3d(10.0, 5.0, 1.0));
 
     // Image
-    ImageData imgData(0, DmVector(1, 2), DmVector(10, 0), DmVector(0, 8), DmVector(800, 600), "图纸/logo.png", 50, 50, 0);
+    ImageData imgData(0, GePoint3d(1.0, 2.0, 0.0), GeVector3d(10.0, 0.0, 0.0), GeVector3d(0.0, 8.0, 0.0), GeVector3d(800.0, 600.0, 0.0), "图纸/logo.png", 50, 50, 0);
     DmImage srcImg(nullptr, imgData);
     DmImage dstImg;
     roundTrip(srcImg, dstImg);
@@ -319,12 +339,12 @@ TEST(PersistenceRoundTrip, 多段线样条实体面片图片区域与填充往�
 
     // Region（外环 + 内孔）
     DmEntityGroupPtr outer = std::make_shared<DmEntityGroup>(true);
-    outer->addEntity(new DmLine(DmVector(0, 0), DmVector(20, 0)));
-    outer->addEntity(new DmLine(DmVector(20, 0), DmVector(20, 20)));
-    outer->addEntity(new DmLine(DmVector(20, 20), DmVector(0, 20)));
-    outer->addEntity(new DmLine(DmVector(0, 20), DmVector(0, 0)));
+    outer->addEntity(new DmLine(GePoint3d(0.0, 0.0, 0.0), GePoint3d(20.0, 0.0, 0.0)));
+    outer->addEntity(new DmLine(GePoint3d(20.0, 0.0, 0.0), GePoint3d(20.0, 20.0, 0.0)));
+    outer->addEntity(new DmLine(GePoint3d(20.0, 20.0, 0.0), GePoint3d(0.0, 20.0, 0.0)));
+    outer->addEntity(new DmLine(GePoint3d(0.0, 20.0, 0.0), GePoint3d(0.0, 0.0, 0.0)));
     DmEntityGroupPtr hole = std::make_shared<DmEntityGroup>(true);
-    hole->addEntity(new DmCircle(nullptr, CircleData(DmVector(10, 10), 3.0)));
+    hole->addEntity(new DmCircle(nullptr, CircleData(GePoint3d(10.0, 10.0, 0.0), 3.0)));
     RegionData regData(outer, {hole});
     regData.setNormal(tilted);
     regData.setElevation(6.0);
@@ -363,16 +383,16 @@ TEST(PersistenceRoundTrip, 极端浮点值与确定性往返)
 {
     const double big = 1.0e12;
     const double tiny = -1.0e-12;
-    DmLine src(DmVector(big, tiny, std::numeric_limits<double>::denorm_min()),
-               DmVector(-big, big, 0.0));
+    DmLine src(GePoint3d(big, tiny, std::numeric_limits<double>::denorm_min()),
+               GePoint3d(-big, big, 0.0));
     DmLine dst;
     roundTrip(src, dst);
-    EXPECT_DOUBLE_EQ(dst.getStartpoint().x, src.getStartpoint().x);
-    EXPECT_DOUBLE_EQ(dst.getStartpoint().y, src.getStartpoint().y);
-    EXPECT_DOUBLE_EQ(dst.getStartpoint().z, src.getStartpoint().z);
-    EXPECT_DOUBLE_EQ(dst.getEndpoint().x, src.getEndpoint().x);
-    EXPECT_DOUBLE_EQ(dst.getEndpoint().y, src.getEndpoint().y);
-    EXPECT_DOUBLE_EQ(dst.getEndpoint().z, src.getEndpoint().z);
+    EXPECT_DOUBLE_EQ(dst.getStartpoint()->x, src.getStartpoint()->x);
+    EXPECT_DOUBLE_EQ(dst.getStartpoint()->y, src.getStartpoint()->y);
+    EXPECT_DOUBLE_EQ(dst.getStartpoint()->z, src.getStartpoint()->z);
+    EXPECT_DOUBLE_EQ(dst.getEndpoint()->x, src.getEndpoint()->x);
+    EXPECT_DOUBLE_EQ(dst.getEndpoint()->y, src.getEndpoint()->y);
+    EXPECT_DOUBLE_EQ(dst.getEndpoint()->z, src.getEndpoint()->z);
 }
 
 TEST(PersistenceRoundTrip, 文字属性块参照与标注往返)
@@ -384,7 +404,7 @@ TEST(PersistenceRoundTrip, 文字属性块参照与标注往返)
     ASSERT_NE(ds, nullptr);
 
     // Text
-    TextData tData(DmVector(1, 2, 3), 4.0, ETextVertMode::kTextVertMid, ETextHorzMode::kTextCenter,
+    TextData tData(GePoint3d(1.0, 2.0, 3.0), 4.0, ETextVertMode::kTextVertMid, ETextHorzMode::kTextCenter,
                    QStringLiteral("单行文字"), ts, 0.35, EUpdateMode::NoUpdate);
     tData.setElevation(2.0);
     DmText srcText(nullptr, tData);
@@ -416,7 +436,7 @@ TEST(PersistenceRoundTrip, 文字属性块参照与标注往返)
     EXPECT_EQ(dstDef.getPrompt(), QStringLiteral("提示"));
 
     // MText
-    MTextData mtData(DmVector(5, 6, 7), 3.0, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+    MTextData mtData(GePoint3d(5.0, 6.0, 7.0), 3.0, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                      4.5, 20.0, QStringLiteral("第一行\n第二行"), ts, 0.25, EUpdateMode::NoUpdate);
     DmMText srcMText(nullptr, mtData);
     srcMText.setDocument(&doc);
@@ -428,9 +448,9 @@ TEST(PersistenceRoundTrip, 文字属性块参照与标注往返)
     EXPECT_EQ(dstMText.textStyleId().untyped(), ts->getId());
 
     // DmDimLinear（延迟后处理验证无效 textCenter 标志位无损保留） & DmLeader
-    DmDimensionData dimBase(DmVector(10, -5), DmVector(false), EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter,
+    DmDimensionData dimBase(GePoint3d(10.0, -5.0, 0.0), std::nullopt, EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter,
                             1.2, QStringLiteral("<>"), 0.0, ds);
-    DmDimLinear srcDim(nullptr, dimBase, DmDimLinearData(DmVector(0, 0), DmVector(10, 0)));
+    DmDimLinear srcDim(nullptr, dimBase, DmDimLinearData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0)));
     srcDim.setDocument(&doc);
     DmDimLinear dstDim;
     dstDim.setDocument(&doc);
@@ -442,20 +462,20 @@ TEST(PersistenceRoundTrip, 文字属性块参照与标注往返)
         dstDim.filerIn(reader);
         EXPECT_TRUE(reader.atEnd());
     }
-    expectVectorNear(dstDim.getExtensionPoint1(), DmVector(0, 0));
-    expectVectorNear(dstDim.getExtensionPoint2(), DmVector(10, 0));
-    expectVectorNear(dstDim.getDefinitionPoint(), DmVector(10, -5));
-    EXPECT_FALSE(dstDim.getData().textCenter.valid);
+    expectVectorNear(dstDim.getExtensionPoint1(), GePoint3d(0.0, 0.0, 0.0));
+    expectVectorNear(dstDim.getExtensionPoint2(), GePoint3d(10.0, 0.0, 0.0));
+    expectVectorNear(dstDim.getDefinitionPoint(), GePoint3d(10.0, -5.0, 0.0));
+    EXPECT_FALSE(dstDim.getData().textCenter.has_value());
     EXPECT_EQ(dstDim.dimStyleId().untyped(), ds->getId());
     dstDim.postLoadFinalize();
 
-    DmLeader srcLeader(nullptr, DmLeaderData(ds, {DmVector(0, 0), DmVector(5, 5), DmVector(12, 5)}));
+    DmLeader srcLeader(nullptr, DmLeaderData(ds, {GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 5.0, 0.0), GePoint3d(12.0, 5.0, 0.0)}));
     srcLeader.setDocument(&doc);
     DmLeader dstLeader;
     dstLeader.setDocument(&doc);
     roundTrip(srcLeader, dstLeader, &doc);
     ASSERT_EQ(dstLeader.getData().vertextes.size(), 3u);
-    expectVectorNear(dstLeader.getData().vertextes[2], DmVector(12, 5));
+    expectVectorNear(dstLeader.getData().vertextes[2], GePoint3d(12.0, 5.0, 0.0));
     EXPECT_EQ(dstLeader.dimStyleId().untyped(), ds->getId());
 }
 
@@ -522,7 +542,7 @@ TEST(PersistenceRoundTrip, 符号表记录字典与布局往返)
 TEST(PersistencePacket, 未知标准类型与自定义实体版本不匹配均不串位)
 {
     DmDocument src;
-    DmLine* line = new DmLine(DmVector(1, 2), DmVector(3, 4));
+    DmLine* line = new DmLine(GePoint3d(1.0, 2.0, 0.0), GePoint3d(3.0, 4.0, 0.0));
     line->setDocument(&src);
     ASSERT_TRUE(src.modelSpace()->add_direct(line));
 
@@ -601,36 +621,36 @@ TEST(PersistencePacket, 乱序对象记录前向引用三阶段加载完整解�
     ds->getDataRef().setDimLineTypeId(DmTypedId<DmLineType>(lt->getId()));
     ASSERT_TRUE(src.getDimStyleTable()->add_direct(ds));
 
-    auto* blk = new DmBlock(&src, DmBlockData(QStringLiteral("FWD_BLK"), DmVector(0.0, 0.0), false));
+    auto* blk = new DmBlock(&src, DmBlockData(QStringLiteral("FWD_BLK"), GePoint3d(0.0, 0.0, 0.0), false));
     ASSERT_TRUE(src.getBlockTable()->add_direct(blk));
-    auto* blkLine = new DmLine(DmVector(0.0, 0.0), DmVector(5.0, 0.0));
+    auto* blkLine = new DmLine(GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 0.0, 0.0));
     blkLine->setDocument(&src);
     blkLine->setLayer(layer);
     blkLine->setPen(DmPen(DmColor(255, 0, 0), DM::Width03, lt));
     ASSERT_TRUE(blk->getEntityTable().add_direct(blkLine));
 
-    auto* line = new DmLine(DmVector(1.0, 2.0), DmVector(10.0, 20.0));
+    auto* line = new DmLine(GePoint3d(1.0, 2.0, 0.0), GePoint3d(10.0, 20.0, 0.0));
     line->setDocument(&src);
     line->setLayer(layer);
     line->setPen(DmPen(DmColor(1, 2, 3), DM::Width07, lt));
     ASSERT_TRUE(src.modelSpace()->add_direct(line));
 
-    TextData td(DmVector(2.0, 3.0), 3.0, ETextVertMode::kTextBottom, ETextHorzMode::kTextLeft,
+    TextData td(GePoint3d(2.0, 3.0, 0.0), 3.0, ETextVertMode::kTextBottom, ETextHorzMode::kTextLeft,
                 QStringLiteral("FWD_TEXT"), ts, 0.0, EUpdateMode::NoUpdate);
     auto* text = new DmText(nullptr, td);
     text->setDocument(&src);
     text->setLayer(layer);
     ASSERT_TRUE(src.modelSpace()->add_direct(text));
 
-    DmDimensionData dimBase(DmVector(10.0, -5.0), DmVector(false), EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter,
+    DmDimensionData dimBase(GePoint3d(10.0, -5.0, 0.0), std::nullopt, EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter,
                             1.0, QStringLiteral("<>"), 0.0, ds);
-    auto* dim = new DmDimLinear(nullptr, dimBase, DmDimLinearData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));
+    auto* dim = new DmDimLinear(nullptr, dimBase, DmDimLinearData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0)));
     dim->setDocument(&src);
     dim->setLayer(layer);
     ASSERT_TRUE(src.modelSpace()->add_direct(dim));
 
-    DmBlockReferenceData refData(QStringLiteral("FWD_BLK"), DmVector(20.0, 30.0), DmVector(1.0, 1.0), 0.0,
-                                 1, 1, DmVector(0.0, 0.0), src.getBlockTable(), DM::NoUpdate);
+    DmBlockReferenceData refData(QStringLiteral("FWD_BLK"), GePoint3d(20.0, 30.0, 0.0), GeVector3d(1.0, 1.0, 1.0), 0.0,
+                                 1, 1, GeVector3d(0.0, 0.0, 0.0), src.getBlockTable(), DM::NoUpdate);
     auto* ref = new DmBlockReference(nullptr, refData);
     ref->setDocument(&src);
     ref->setLayer(layer);
@@ -751,7 +771,7 @@ TEST(ReferenceFilerTest, 收集四类引用并支持文档级引用判断)
     auto* lt = new DmLineType(DmLineTypeData(QStringLiteral("RefLT"), QStringLiteral("desc"), QStringLiteral(""), {1.0, -0.5}));
     ASSERT_TRUE(doc.getLineTypeTable()->add_direct(lt));
 
-    auto* line = new DmLine(DmVector(0, 0), DmVector(5, 0));
+    auto* line = new DmLine(GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 0.0, 0.0));
     line->setDocument(&doc);
     line->setLayer(layer);
     line->setPen(DmPen(DmColor(255, 0, 0), DM::Width05, lt));

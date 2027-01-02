@@ -23,9 +23,11 @@
 /// @brief 填充图案类实现：数据管理、缩放、旋转、范围计算
 
 #include "DmPattern.h"
-#include "DmVector.h"
+#include <algorithm>
+#include <cmath>
 #include "DmSystem.h"
 #include "DmLayer.h"
+#include "GeVector3d.h"
 #include "Math2d.h"
 #include "Debug.h"
 
@@ -80,7 +82,7 @@ void DmPattern::addPattern(std::vector<double> _pats)
     m_pats.emplace_back(_pats);
 }
 
-bool DmPattern::getMaxRange(DmVector& min, DmVector& max) const
+bool DmPattern::getMaxRange(GePoint3d& min, GePoint3d& max) const
 {
     if (m_pats.empty())
     {
@@ -92,16 +94,20 @@ bool DmPattern::getMaxRange(DmVector& min, DmVector& max) const
         return false;
     }
 
-    auto firstLine = m_pats.at(0);
-    min = DmVector(firstLine.at(1), firstLine.at(2));
-    max = DmVector(firstLine.at(3), firstLine.at(4));
+    const auto& firstLine = m_pats.at(0);
+    min = GePoint3d(firstLine.at(1), firstLine.at(2));
+    max = GePoint3d(firstLine.at(3), firstLine.at(4));
 
-    for (auto& line : m_pats)
+    for (const auto& line : m_pats)
     {
-        DmVector tmpMin(line.at(1), line.at(2));
-        DmVector tmpMax(line.at(3), line.at(4));
-        min = DmVector::minimum(min, tmpMin);
-        max = DmVector::maximum(max, tmpMax);
+        const GePoint3d tmpMin(line.at(1), line.at(2));
+        const GePoint3d tmpMax(line.at(3), line.at(4));
+        min.x = std::min(min.x, tmpMin.x);
+        min.y = std::min(min.y, tmpMin.y);
+        min.z = std::min(min.z, tmpMin.z);
+        max.x = std::max(max.x, tmpMax.x);
+        max.y = std::max(max.y, tmpMax.y);
+        max.z = std::max(max.z, tmpMax.z);
     }
 
     return true;
@@ -139,8 +145,7 @@ void DmPattern::angle(double d_angle)
         line.at(0) += r_angle;
         double x = line.at(1);
         double y = line.at(2);
-        DmVector pt(x, y);
-        pt.rotate(r_angle);
+        const GeVector3d pt = GeVector3d(x, y).rotateBy(r_angle, GeVector3d::kZAxis);
         line.at(1) = pt.x;
         line.at(2) = pt.y;
     }

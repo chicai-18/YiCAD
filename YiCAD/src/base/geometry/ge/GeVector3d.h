@@ -182,6 +182,12 @@ public:
                           x * rhs.y - y * rhs.x);
     }
 
+    /// @brief XY 平面 2D 点积标量
+    constexpr double dot2d(const GeVector3d& rhs) const noexcept
+    {
+        return x * rhs.x + y * rhs.y;
+    }
+
     /// @brief XY 平面 2D 叉积标量
     constexpr double cross2d(const GeVector3d& rhs) const noexcept
     {

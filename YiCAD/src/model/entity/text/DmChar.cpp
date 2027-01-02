@@ -43,7 +43,6 @@
 #include "DmSolid.h"
 #include "DmText.h"
 #include "DmTextLayoutIter.h"
-#include "GeInterop.h"
 #include "GeTol.h"
 #include "GeometryMethods.h"
 #include "IGiDrawable.h"
@@ -57,7 +56,7 @@ constexpr int kGlyphArcSegments = 12;
 
 /// @brief 用当前字形变换采样圆弧段为折线
 std::unique_ptr<DmPolyline> sampleTransformedArc(
-    const DmVector& center,
+    const GePoint3d& center,
     double radius,
     double startAngle,
     double endAngle,
@@ -69,13 +68,13 @@ std::unique_ptr<DmPolyline> sampleTransformedArc(
         endAngle += M_PI * 2.0;
     }
     const double delta = (endAngle - startAngle) / static_cast<double>(kGlyphArcSegments);
-    std::vector<DmVector> pts;
+    std::vector<GePoint3d> pts;
     const int count = closed ? kGlyphArcSegments : (kGlyphArcSegments + 1);
     pts.reserve(static_cast<std::size_t>(count));
     for (int i = 0; i < count; ++i)
     {
         const double ang = startAngle + i * delta;
-        pts.push_back(xf.apply(DmVector(center.x + std::cos(ang) * radius, center.y + std::sin(ang) * radius, 0.0)));
+        pts.push_back(xf.apply(GePoint3d(center.x + std::cos(ang) * radius, center.y + std::sin(ang) * radius, 0.0)));
     }
     std::vector<double> bulges(static_cast<std::size_t>(closed ? pts.size() : pts.size() - 1), 0.0);
     std::vector<double> widths(bulges.size() * 2, 0.0);
@@ -190,10 +189,10 @@ void DmChar::ensureGlyphStrokes() const
     const DmPen triPen(DmColor::byBlock(), DM::Width00, DmTypedId<DmLineType>{});
     for (const GeTriangle3d& tri : m_pCharTemplate->triangles())
     {
-        const std::vector<DmVector> dst = {
-            m_glyphTransform.apply(toDmVector(tri.a)),
-            m_glyphTransform.apply(toDmVector(tri.b)),
-            m_glyphTransform.apply(toDmVector(tri.c))
+        const std::vector<GePoint3d> dst = {
+            m_glyphTransform.apply(tri.a),
+            m_glyphTransform.apply(tri.b),
+            m_glyphTransform.apply(tri.c)
         };
         auto solid = std::make_unique<DmSolid>(nullptr, SolidData(dst));
         solid->setPen(triPen);
@@ -218,7 +217,7 @@ void DmChar::ensureGlyphStrokes() const
             if (similarity || !hasArc)
             {
                 auto verts = pdata.getVertexs();
-                for (DmVector& v : verts)
+                for (GePoint3d& v : verts)
                 {
                     v = m_glyphTransform.apply(v);
                 }
@@ -239,7 +238,7 @@ void DmChar::ensureGlyphStrokes() const
             {
                 const int segCount = static_cast<int>(srcBulges.size());
                 double bulge = 0.0;
-                DmVector pt1(true), pt2(true);
+                GePoint3d pt1, pt2;
                 for (int i = 0; i < segCount; ++i)
                 {
                     poly->getSegmentInfoAt(i, bulge, pt1, pt2);
@@ -249,7 +248,8 @@ void DmChar::ensureGlyphStrokes() const
                     }
                     else
                     {
-                        DmVector center(true), normal(true);
+                        GePoint3d center;
+                        GeVector3d normal;
                         double radius = 0.0, startAngle = 0.0, endAngle = 0.0;
                         GeometryMethods::getArcInfo(pt1, pt2, bulge, center, radius, startAngle, endAngle, normal);
                         pushStroke(sampleTransformedArc(center, radius, startAngle, endAngle, m_glyphTransform, false), stroke);
@@ -260,13 +260,14 @@ void DmChar::ensureGlyphStrokes() const
         else if (type == DM::EntityCircle)
         {
             const auto* circle = static_cast<const DmCircle*>(stroke);
+            const GePoint3d cPt = circle->getData().center();
             if (similarity && simScale > DM_TOLERANCE)
             {
-                pushStroke(std::make_unique<DmCircle>(nullptr, CircleData(m_glyphTransform.apply(circle->getCenter()), circle->getRadius() * simScale)), stroke);
+                pushStroke(std::make_unique<DmCircle>(nullptr, CircleData(m_glyphTransform.apply(cPt), circle->getRadius() * simScale)), stroke);
             }
             else
             {
-                pushStroke(sampleTransformedArc(circle->getCenter(), circle->getRadius(), 0.0, M_PI * 2.0, m_glyphTransform, true), stroke);
+                pushStroke(sampleTransformedArc(cPt, circle->getRadius(), 0.0, M_PI * 2.0, m_glyphTransform, true), stroke);
             }
         }
         else
@@ -326,12 +327,12 @@ double DmChar::getDescender() const
     return m_pCharTemplate ? (1.0 - m_pCharTemplate->getAscenderFactor()) * getHeight() : 0.0;
 }
 
-DmVector DmChar::getPosition() const
+GePoint3d DmChar::getPosition() const
 {
     return m_pos;
 }
 
-void DmChar::setPosition(const DmVector& pos)
+void DmChar::setPosition(const GePoint3d& pos)
 {
     m_pos = pos;
 }
@@ -360,8 +361,8 @@ void DmChar::addOverline()
     }
     if (!isNewLine())  // 换行不能有真实的上划线
     {
-        const DmVector p1(m_pos.x - CHARGAPFACTOR * m_style.nominalHeight, m_pos.y + m_style.nominalHeight * 1.2);
-        const DmVector p2(m_pos.x + m_dWidth + CHARGAPFACTOR * m_style.nominalHeight, m_pos.y + m_style.nominalHeight * 1.2);
+        const GePoint3d p1(m_pos.x - CHARGAPFACTOR * m_style.nominalHeight, m_pos.y + m_style.nominalHeight * 1.2, 0.0);
+        const GePoint3d p2(m_pos.x + m_dWidth + CHARGAPFACTOR * m_style.nominalHeight, m_pos.y + m_style.nominalHeight * 1.2, 0.0);
         auto line = std::make_unique<DmLine>(nullptr, p1, p2);
         line->setPen(DmPen(DmColor::byBlock(), DM::LineWidth::Width00, resolveDecorationLineTypeId()));
         m_overline = std::move(line);
@@ -387,8 +388,8 @@ void DmChar::addUnderline()
     }
     if (!isNewLine())
     {
-        const DmVector p1(m_pos.x - CHARGAPFACTOR * m_style.nominalHeight, m_pos.y - m_style.nominalHeight * 0.3);
-        const DmVector p2(m_pos.x + m_dWidth + CHARGAPFACTOR * m_style.nominalHeight, m_pos.y - m_style.nominalHeight * 0.3);
+        const GePoint3d p1(m_pos.x - CHARGAPFACTOR * m_style.nominalHeight, m_pos.y - m_style.nominalHeight * 0.3, 0.0);
+        const GePoint3d p2(m_pos.x + m_dWidth + CHARGAPFACTOR * m_style.nominalHeight, m_pos.y - m_style.nominalHeight * 0.3, 0.0);
         auto line = std::make_unique<DmLine>(nullptr, p1, p2);
         line->setPen(DmPen(DmColor::byBlock(), DM::LineWidth::Width00, resolveDecorationLineTypeId()));
         m_underline = std::move(line);
@@ -414,8 +415,8 @@ void DmChar::addStrikethrough()
     }
     if (!isNewLine())
     {
-        const DmVector p1(m_pos.x - CHARGAPFACTOR * m_style.nominalHeight, m_pos.y + m_style.nominalHeight * 0.5);
-        const DmVector p2(m_pos.x + m_dWidth + CHARGAPFACTOR * m_style.nominalHeight, m_pos.y + m_style.nominalHeight * 0.5);
+        const GePoint3d p1(m_pos.x - CHARGAPFACTOR * m_style.nominalHeight, m_pos.y + m_style.nominalHeight * 0.5, 0.0);
+        const GePoint3d p2(m_pos.x + m_dWidth + CHARGAPFACTOR * m_style.nominalHeight, m_pos.y + m_style.nominalHeight * 0.5, 0.0);
         auto line = std::make_unique<DmLine>(nullptr, p1, p2);
         line->setPen(DmPen(DmColor::byBlock(), DM::LineWidth::Width00, resolveDecorationLineTypeId()));
         m_strikethrough = std::move(line);
@@ -450,25 +451,25 @@ void DmChar::calculateBorders()
     }
 }
 
-DmVector DmChar::getMin() const
+GePoint3d DmChar::getMin() const
 {
     if (m_bounds.isEmpty())
     {
-        return DmVector(DM_MAXDOUBLE, DM_MAXDOUBLE, DM_MAXDOUBLE);
+        return GePoint3d(DM_MAXDOUBLE, DM_MAXDOUBLE, DM_MAXDOUBLE);
     }
-    return toDmVector(m_bounds.minPoint());
+    return m_bounds.minPoint();
 }
 
-DmVector DmChar::getMax() const
+GePoint3d DmChar::getMax() const
 {
     if (m_bounds.isEmpty())
     {
-        return DmVector(DM_MINDOUBLE, DM_MINDOUBLE, DM_MINDOUBLE);
+        return GePoint3d(DM_MINDOUBLE, DM_MINDOUBLE, DM_MINDOUBLE);
     }
-    return toDmVector(m_bounds.maxPoint());
+    return m_bounds.maxPoint();
 }
 
-double DmChar::getDistanceToPoint(const DmVector& coord) const
+double DmChar::getDistanceToPoint(const GePoint3d& coord) const
 {
     if (!m_bounds.isEmpty()
         && coord.x < m_bounds.maxPoint().x && coord.y < m_bounds.maxPoint().y
@@ -536,52 +537,38 @@ bool DmChar::transformBy(const GeMatrix3d& xform)
         m_dHeight *= scaleY;
         m_style.nominalHeight *= scaleY;
     }
-    m_pos = toDmVector(xform.transformPoint(toGePoint3d(m_pos)));
+    m_pos = xform.transformPoint(m_pos);
     m_glyphTransform = GiTransform::fromGeMatrix3d(xform) * m_glyphTransform;
     calculateBorders();
     return true;
 }
 
-void DmChar::move(const DmVector& offset)
+void DmChar::move(const GeVector3d& offset)
 {
-    if (!offset.valid)
-    {
-        return;
-    }
-    (void)transformBy(GeMatrix3d::translation(toGeVector3d(offset)));
+    (void)transformBy(GeMatrix3d::translation(offset));
 }
 
-void DmChar::rotate(const DmVector& center, const DmVector& angleVector)
+void DmChar::rotate(const GePoint3d& center, const GeVector3d& angleVector)
 {
-    if (!center.valid || !angleVector.valid || angleVector.squared() <= 1.0e-24)
+    if (angleVector.length2dSq() <= 1.0e-24)
     {
         return;
     }
-    (void)transformBy(GeMatrix3d::rotationZ(std::atan2(angleVector.y, angleVector.x), toGePoint3d(center)));
+    (void)transformBy(GeMatrix3d::rotationZ(std::atan2(angleVector.y, angleVector.x), center));
 }
 
-void DmChar::scale(const DmVector& center, const DmVector& factor)
+void DmChar::scale(const GePoint3d& center, const GeVector3d& factor)
 {
-    if (!center.valid || !factor.valid)
-    {
-        return;
-    }
     (void)transformBy(makeTextLayoutScaleMatrix(center, factor));
 }
 
-void DmChar::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
+void DmChar::mirror(const GePoint3d& axisPoint1, const GePoint3d& axisPoint2)
 {
-    if (!axisPoint1.valid || !axisPoint2.valid)
+    if (axisPoint1.distanceTo(axisPoint2) <= GeTol::defaultTol().equalPoint)
     {
         return;
     }
-    const GePoint3d p1 = toGePoint3d(axisPoint1);
-    const GePoint3d p2 = toGePoint3d(axisPoint2);
-    if (p1.distanceTo(p2) <= GeTol::defaultTol().equalPoint)
-    {
-        return;
-    }
-    (void)transformBy(GeMatrix3d::mirroring(p1, p2));
+    (void)transformBy(GeMatrix3d::mirroring(axisPoint1, axisPoint2));
 }
 
 void DmChar::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
@@ -612,7 +599,7 @@ bool DmChar::isTab() const
     return m_name == "\t";
 }
 
-void DmChar::moveTo(const DmVector& newPos)
+void DmChar::moveTo(const GePoint3d& newPos)
 {
     move(newPos - m_pos);
 }

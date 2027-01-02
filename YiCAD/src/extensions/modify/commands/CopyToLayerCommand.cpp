@@ -31,6 +31,7 @@
 #include "CommandPreview.h"
 #include "ModifyCommands.h"
 #include "DmDocument.h"
+#include "GeInterop.h"
 #include "DmLayer.h"
 #include "DmProxyEntity.h"
 #include "EntityTable.h"
@@ -94,7 +95,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        const DmVector pos = snapper()->snapPoint(e);
+        const DmVector pos = toDmVector(snapper()->snapPoint(e));
         if (status() == SetEndPoint)
         {
             m_command.previewAt(m_basePoint, pos);
@@ -117,7 +118,7 @@ protected:
                 break;
             case SetBasePoint:
             case SetEndPoint:
-                onCoordinate(snapper()->snapPoint(e));
+                onCoordinate(toDmVector(snapper()->snapPoint(e)));
                 break;
             default:
                 break;
@@ -215,7 +216,7 @@ void CopyToLayerCommand::commitCopy(const DmVector& basePoint, const DmVector& e
     {
         selection()->remove(e);
         DmEntity* ent = e->clone();
-        ent->move(endPoint - basePoint);
+        ent->move(toGeVector3d(endPoint - basePoint));
         ent->setLayer(m_targetLayer->getName());
         ent->setPen(m_targetLayer->getPen());
         vec.emplace_back(ent);

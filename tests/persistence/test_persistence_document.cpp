@@ -155,7 +155,19 @@ int countLineTypes(DmLineTypeTable* table, const QString& name)
     return n;
 }
 
-void expectVectorNear(const DmVector& got, const DmVector& expected, double tol = kTol)
+void expectVectorNear(const GePoint3d& got, const GePoint3d& expected, double tol = kTol)
+{
+    EXPECT_NEAR(got.x, expected.x, tol);
+    EXPECT_NEAR(got.y, expected.y, tol);
+}
+
+void expectVectorNear(const std::optional<GePoint3d>& got, const GePoint3d& expected, double tol = kTol)
+{
+    ASSERT_TRUE(got.has_value());
+    expectVectorNear(*got, expected, tol);
+}
+
+void expectVectorNear(const GeVector3d& got, const GeVector3d& expected, double tol = kTol)
 {
     EXPECT_NEAR(got.x, expected.x, tol);
     EXPECT_NEAR(got.y, expected.y, tol);
@@ -293,32 +305,32 @@ TEST_F(OcdDocumentRoundTrip, 基本曲线的几何不变)
 
     auto* line = first<DmLine>(model, DM::EntityLine);
     ASSERT_NE(line, nullptr);
-    expectVectorNear(line->getStartpoint(), DmVector(1.5, -2.25));
-    expectVectorNear(line->getEndpoint(), DmVector(30.75, 41.125));
+    expectVectorNear(line->getStartpoint(), GePoint3d(1.5, -2.25, 0.0));
+    expectVectorNear(line->getEndpoint(), GePoint3d(30.75, 41.125, 0.0));
 
     auto* circle = first<DmCircle>(model, DM::EntityCircle);
     ASSERT_NE(circle, nullptr);
-    expectVectorNear(circle->getCenter(), DmVector(12.0, -34.5));
+    expectVectorNear(circle->getCenter(), GePoint3d(12.0, -34.5, 0.0));
     EXPECT_NEAR(circle->getRadius(), 6.125, kTol);
 
     auto* arc = first<DmArc>(model, DM::EntityArc);
     ASSERT_NE(arc, nullptr);
-    expectVectorNear(arc->getCenter(), DmVector(3.0, 4.0));
+    expectVectorNear(arc->getCenter(), GePoint3d(3.0, 4.0, 0.0));
     EXPECT_NEAR(arc->getRadius(), 7.5, kTol);
     EXPECT_NEAR(arc->getStartAngle(), 0.25, kTol);
     EXPECT_NEAR(arc->getEndAngle(), 2.75, kTol);
 
     auto* ellipse = first<DmEllipse>(model, DM::EntityEllipse);
     ASSERT_NE(ellipse, nullptr);
-    expectVectorNear(ellipse->getCenter(), DmVector(1.0, 2.0));
-    expectVectorNear(ellipse->getMajorP(), DmVector(8.0, 0.0));
+    expectVectorNear(ellipse->getCenter(), GePoint3d(1.0, 2.0, 0.0));
+    expectVectorNear(ellipse->getMajorP(), GeVector3d(8.0, 0.0, 0.0));
     EXPECT_NEAR(ellipse->getRatio(), 0.5, kTol);
 
     auto* solid = first<DmSolid>(model, DM::EntitySolid);
     ASSERT_NE(solid, nullptr);
-    expectVectorNear(solid->getCorner(0), DmVector(50.0, 0.0));
-    expectVectorNear(solid->getCorner(1), DmVector(60.0, 0.0));
-    expectVectorNear(solid->getCorner(2), DmVector(55.0, 8.0));
+    expectVectorNear(solid->getCorner(0), GePoint3d(50.0, 0.0, 0.0));
+    expectVectorNear(solid->getCorner(1), GePoint3d(60.0, 0.0, 0.0));
+    expectVectorNear(solid->getCorner(2), GePoint3d(55.0, 8.0, 0.0));
 
     auto* polyline = first<DmPolyline>(model, DM::EntityPolyline);
     ASSERT_NE(polyline, nullptr);
@@ -329,10 +341,10 @@ TEST_F(OcdDocumentRoundTrip, 基本曲线的几何不变)
     auto* spline = first<DmSpline>(model, DM::EntitySpline);
     ASSERT_NE(spline, nullptr);
     EXPECT_EQ(spline->getDegree(), 3);
-    const std::vector<DmVector> controlPoints = spline->getControlPoints();
+    const std::vector<GePoint3d> controlPoints = spline->getControlPoints();
     ASSERT_EQ(controlPoints.size(), 4u);
-    expectVectorNear(controlPoints.front(), DmVector(0.0, 50.0));
-    expectVectorNear(controlPoints.back(), DmVector(30.0, 50.0));
+    expectVectorNear(controlPoints.front(), GePoint3d(0.0, 50.0, 0.0));
+    expectVectorNear(controlPoints.back(), GePoint3d(30.0, 50.0, 0.0));
 }
 
 TEST_F(OcdDocumentRoundTrip, 点射线与构造线不变)
@@ -348,19 +360,19 @@ TEST_F(OcdDocumentRoundTrip, 点射线与构造线不变)
 
     auto* point = first<DmPoint>(model, DM::EntityPoint);
     ASSERT_NE(point, nullptr);
-    expectVectorNear(point->getPos(), DmVector(-7.0, 9.0));
+    expectVectorNear(point->getPos(), GePoint3d(-7.0, 9.0, 0.0));
     ASSERT_NE(point->getLayer(), nullptr);
     EXPECT_EQ(point->getLayer()->getName(), QStringLiteral("0"));
 
     auto* ray = first<DmRay>(model, DM::EntityRay);
     ASSERT_NE(ray, nullptr);
-    expectVectorNear(ray->getBasePoint(), DmVector(0.0, 100.0));
+    expectVectorNear(ray->getBasePoint(), GePoint3d(0.0, 100.0, 0.0));
     ASSERT_NE(ray->getLayer(), nullptr);
     EXPECT_EQ(ray->getLayer()->getName(), kLayerHidden);
 
     auto* xline = first<DmXline>(model, DM::EntityXline);
     ASSERT_NE(xline, nullptr);
-    expectVectorNear(xline->getBasePoint(), DmVector(0.0, -100.0));
+    expectVectorNear(xline->getBasePoint(), GePoint3d(0.0, -100.0, 0.0));
     ASSERT_NE(xline->getLayer(), nullptr);
     EXPECT_EQ(xline->getLayer()->getName(), kLayerHidden);
 }
@@ -494,7 +506,7 @@ TEST_F(OcdDocumentRoundTrip, 块里随块线型读回后仍取块参照的线型
     DmLineType* byBlock = original.getLineTypeTable()->find(LineType::ByBlock);
     ASSERT_NE(lineType, nullptr);
     ASSERT_NE(byBlock, nullptr);
-    addTo(block->getEntityTable(), original, new DmLine(DmVector(0.0, 5.0), DmVector(5.0, 5.0)),
+    addTo(block->getEntityTable(), original, new DmLine(GePoint3d(0.0, 5.0, 0.0), GePoint3d(5.0, 5.0, 0.0)),
           original.getLayerTable()->find(QStringLiteral("0")),
           DmPen(DmColor::byBlock(), DM::WidthByBlock, byBlock));
     auto* insert = first<DmBlockReference>(*original.modelSpace(), DM::EntityBlockReference);
@@ -539,7 +551,7 @@ TEST_F(OcdDocumentRoundTrip, 实体线型比例与文档变量不变)
     original.addVariable(QStringLiteral("$CELTSCALE"), 0.1, 40);
     original.addVariable(QStringLiteral("$TESTINT"), 7, 70);
     original.addVariable(QStringLiteral("$TESTSTR"), QStringLiteral("中文 <&\"'> a\tb"), 1);
-    original.addVariable(QStringLiteral("$TESTVEC"), DmVector(1.5, -2.25, 1.0 / 3.0), 10);
+    original.addVariable(QStringLiteral("$TESTVEC"), GeVector3d(1.5, -2.25, 1.0 / 3.0), 10);
 
     const QString file = path(QStringLiteral("variables.ycd"));
     ASSERT_NO_FATAL_FAILURE(exportTo(original, file));
@@ -557,14 +569,14 @@ TEST_F(OcdDocumentRoundTrip, 实体线型比例与文档变量不变)
     EXPECT_DOUBLE_EQ(restored.getVariableDouble(QStringLiteral("$CELTSCALE"), 0.0), 0.1);
     EXPECT_EQ(restored.getVariableInt(QStringLiteral("$TESTINT"), 0), 7);
     EXPECT_EQ(restored.getVariableString(QStringLiteral("$TESTSTR"), QString()), QStringLiteral("中文 <&\"'> a\tb"));
-    const DmVector v = restored.getVariableVector(QStringLiteral("$TESTVEC"), DmVector(0.0, 0.0));
+    const GeVector3d v = restored.getVariableVector(QStringLiteral("$TESTVEC"), GeVector3d(0.0, 0.0, 0.0));
     EXPECT_DOUBLE_EQ(v.x, 1.5);
     EXPECT_DOUBLE_EQ(v.y, -2.25);
     EXPECT_DOUBLE_EQ(v.z, 1.0 / 3.0);
     EXPECT_EQ(restored.getVariableDict().value(QStringLiteral("$TESTINT")).getCode(), 70);
 
     // 读回的文档里新画的实体取当前对象线型比例
-    DmLine added(DmVector(0.0, 0.0), DmVector(1.0, 0.0));
+    DmLine added(GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 0.0, 0.0));
     added.setDocument(&restored);
     EXPECT_DOUBLE_EQ(added.getLineTypeScale(), 0.1);
 }
@@ -602,20 +614,20 @@ TEST_F(OcdDocumentRoundTrip, 标注与引线不变)
 
     auto* linear = first<DmDimLinear>(model, DM::EntityDimLinear);
     ASSERT_NE(linear, nullptr);
-    expectVectorNear(linear->getExtensionPoint1(), DmVector(0.0, 0.0));
-    expectVectorNear(linear->getExtensionPoint2(), DmVector(20.0, 0.0));
-    expectVectorNear(linear->getDefinitionPoint(), DmVector(20.0, -10.0));
+    expectVectorNear(linear->getExtensionPoint1(), GePoint3d(0.0, 0.0, 0.0));
+    expectVectorNear(linear->getExtensionPoint2(), GePoint3d(20.0, 0.0, 0.0));
+    expectVectorNear(linear->getDefinitionPoint(), GePoint3d(20.0, -10.0, 0.0));
 
     auto* aligned = first<DmDimAligned>(model, DM::EntityDimAligned);
     ASSERT_NE(aligned, nullptr);
-    expectVectorNear(aligned->getExtensionPoint1(), DmVector(0.0, 10.0));
-    expectVectorNear(aligned->getExtensionPoint2(), DmVector(20.0, 10.0));
+    expectVectorNear(aligned->getExtensionPoint1(), GePoint3d(0.0, 10.0, 0.0));
+    expectVectorNear(aligned->getExtensionPoint2(), GePoint3d(20.0, 10.0, 0.0));
 
     auto* angular = first<DmDimAngular>(model, DM::EntityDimAngular);
     ASSERT_NE(angular, nullptr);
     const DmDimAngularData angularData = angular->getEData();
-    expectVectorNear(angularData.line1EndPt, DmVector(10.0, 0.0));
-    expectVectorNear(angularData.line2EndPt, DmVector(0.0, 10.0));
+    expectVectorNear(angularData.line1EndPt, GePoint3d(10.0, 0.0, 0.0));
+    expectVectorNear(angularData.line2EndPt, GePoint3d(0.0, 10.0, 0.0));
 
     // 半径与直径标注在构造、更新之后定义点已经变成箭头点（与读写无关），所以与写出前的文档比
     auto* radial = first<DmDimRadial>(model, DM::EntityDimRadial);
@@ -650,8 +662,8 @@ TEST_F(OcdDocumentRoundTrip, 标注与引线不变)
     ASSERT_NE(leader, nullptr);
     const DmLeaderData leaderData = leader->getData();
     ASSERT_EQ(leaderData.vertextes.size(), 3u);
-    expectVectorNear(leaderData.vertextes[0], DmVector(70.0, 0.0));
-    expectVectorNear(leaderData.vertextes[2], DmVector(90.0, 10.0));
+    expectVectorNear(leaderData.vertextes[0], GePoint3d(70.0, 0.0, 0.0));
+    expectVectorNear(leaderData.vertextes[2], GePoint3d(90.0, 10.0, 0.0));
 }
 
 TEST_F(OcdDocumentRoundTrip, 填充不变)
@@ -664,8 +676,8 @@ TEST_F(OcdDocumentRoundTrip, 填充不变)
     ASSERT_NE(hatch, nullptr);
     EXPECT_TRUE(hatch->isSolid());
     // 边界是 20×15 的矩形
-    expectVectorNear(hatch->getMin(), DmVector(100.0, 0.0), 1e-6);
-    expectVectorNear(hatch->getMax(), DmVector(120.0, 15.0), 1e-6);
+    expectVectorNear(hatch->getMin(), GePoint3d(100.0, 0.0, 0.0), 1e-6);
+    expectVectorNear(hatch->getMax(), GePoint3d(120.0, 15.0, 0.0), 1e-6);
 }
 
 TEST_F(OcdDocumentRoundTrip, 块定义与块引用不变)
@@ -688,8 +700,8 @@ TEST_F(OcdDocumentRoundTrip, 块定义与块引用不变)
     ASSERT_NE(insert, nullptr);
     EXPECT_EQ(insert->getName(), kBlockName);
     EXPECT_EQ(insert->getBlockForInsert(), block) << "块引用没有指向读回文档里的块";
-    expectVectorNear(insert->getInsertionPoint(), DmVector(100.0, 50.0));
-    expectVectorNear(insert->getScale(), DmVector(2.0, 2.0));
+    expectVectorNear(insert->getInsertionPoint(), GePoint3d(100.0, 50.0, 0.0));
+    expectVectorNear(insert->getScale(), GeVector3d(2.0, 2.0, 1.0));
     EXPECT_NEAR(insert->getAngle(), 0.5, kTol);
 
     const std::list<DmAttribute*> attributes = insert->getAttributes();
@@ -953,7 +965,7 @@ TEST_F(OcdDocumentRoundTrip, 读进已有内容的文档时以文件为准)
                                                                   simple.getLineTypeTable()->continuousId()),
                                    false, false));
     ASSERT_TRUE(simple.getLayerTable()->add_direct(onlyLayer));
-    addTo(*simple.modelSpace(), simple, new DmLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0)), onlyLayer);
+    addTo(*simple.modelSpace(), simple, new DmLine(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0)), onlyLayer);
     const QString simpleFile = path(QStringLiteral("simple.ycd"));
     ASSERT_NO_FATAL_FAILURE(exportTo(simple, simpleFile));
 
@@ -986,7 +998,7 @@ TEST_F(OcdDocumentRoundTrip, 多布局命名字典图纸空间实体与扩展数
     ASSERT_NO_FATAL_FAILURE(build(original));
 
     // 添加自定义布局与图纸空间块
-    auto* extraBlock = new DmBlock(&original, DmBlockData(QStringLiteral("*Paper_Space0"), DmVector(0.0, 0.0), false));
+    auto* extraBlock = new DmBlock(&original, DmBlockData(QStringLiteral("*Paper_Space0"), GePoint3d(0.0, 0.0, 0.0), false));
     extraBlock->setKind(DmBlockKind::PaperSpace);
     ASSERT_TRUE(original.getBlockTable()->add_direct(extraBlock));
 
@@ -1012,7 +1024,7 @@ TEST_F(OcdDocumentRoundTrip, 多布局命名字典图纸空间实体与扩展数
     original.namedObjectsDictionary()->setAt(QStringLiteral("MY_EXT_DICT"), customDict->getId());
 
     // 在图纸空间加一条带扩展数据的线段
-    auto* psLine = new DmLine(DmVector(1.0, 2.0), DmVector(100.0, 200.0));
+    auto* psLine = new DmLine(GePoint3d(1.0, 2.0, 0.0), GePoint3d(100.0, 200.0, 0.0));
     psLine->setDocument(&original);
     psLine->setUserDefVar(QStringLiteral("sheet"), QStringLiteral("01"));
     ASSERT_TRUE(original.paperSpace()->add_direct(psLine));
@@ -1040,7 +1052,7 @@ TEST_F(OcdDocumentRoundTrip, 多布局命名字典图纸空间实体与扩展数
     ASSERT_NE(restored.paperSpace(), nullptr);
     auto* rPsLine = first<DmLine>(*restored.paperSpace(), DM::EntityLine);
     ASSERT_NE(rPsLine, nullptr);
-    expectVectorNear(rPsLine->getEndpoint(), DmVector(100.0, 200.0));
+    expectVectorNear(rPsLine->getEndpoint(), GePoint3d(100.0, 200.0, 0.0));
     EXPECT_EQ(rPsLine->getUserDefVar(QStringLiteral("sheet")), QStringLiteral("01"));
 }
 

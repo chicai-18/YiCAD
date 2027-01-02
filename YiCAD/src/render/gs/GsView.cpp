@@ -211,7 +211,7 @@ void GsView::setBlock(std::shared_ptr<GsModel> model, const DmBlock* block)
     invalidateScene();
 }
 
-void GsView::setCamera(const DmVector& center, double worldPerPixel)
+void GsView::setCamera(const GePoint3d& center, double worldPerPixel)
 {
     m_center = center;
     m_worldPerPixel = worldPerPixel;
@@ -246,7 +246,7 @@ void GsView::setHidden(std::vector<DmEntity*> entities)
     invalidateScene();
 }
 
-void GsView::setGrips(std::vector<DmVector> grips)
+void GsView::setGrips(std::vector<GePoint3d> grips)
 {
     m_grips = std::move(grips);
 }
@@ -365,7 +365,7 @@ void GsView::prepareViewBits()
     }
 }
 
-void GsView::uploadCellOffsets(const std::vector<DmVector>& origins, RhiBufferPtr& buffer, std::vector<float>& uploaded,
+void GsView::uploadCellOffsets(const std::vector<GePoint3d>& origins, RhiBufferPtr& buffer, std::vector<float>& uploaded,
                                double eyeX, double eyeY)
 {
     std::vector<float> offsets(std::max<std::size_t>(origins.size(), 1) * 2, 0.0f);
@@ -741,10 +741,10 @@ bool GsView::renderFrame(RhiSurface* surface, std::uint32_t width, std::uint32_t
             const double margin = 16.0 * wpp;
             const double halfW = width * 0.5 * wpp + margin;
             const double halfH = height * 0.5 * wpp + margin;
-            m_model->collectVisible(DmVector(eyeX - halfW, eyeY - halfH), DmVector(eyeX + halfW, eyeY + halfH), lod,
+            m_model->collectVisible(GePoint3d(eyeX - halfW, eyeY - halfH), GePoint3d(eyeX + halfW, eyeY + halfH), lod,
                                     m_sceneList);
             // 放大后弦高超过半个像素的曲线重新离散（第 4.3.10 节）：这一帧先用旧结果画，好了模型的版本变，场景重画
-            m_model->refineVisible(DmVector(eyeX - halfW, eyeY - halfH), DmVector(eyeX + halfW, eyeY + halfH), wpp);
+            m_model->refineVisible(GePoint3d(eyeX - halfW, eyeY - halfH), GePoint3d(eyeX + halfW, eyeY + halfH), wpp);
         }
         // 不显示线宽时线段按细线画（每段 2 个顶点，片段只判划线），选中的线另按四边形画在上面；
         // 显示线宽、高亮走状态位图或选中的太多时全部按四边形画
@@ -817,7 +817,7 @@ bool GsView::renderFrame(RhiSurface* surface, std::uint32_t width, std::uint32_t
         m_nextChunk = 0;
         m_sceneInProgress = true;
         m_sceneModelVersion = modelVersion;
-        m_sceneCenter = DmVector(eyeX, eyeY);
+        m_sceneCenter = GePoint3d(eyeX, eyeY);
         m_sceneWorldPerPixel = wpp;
         m_sceneWidth = width;
         m_sceneHeight = height;
@@ -838,7 +838,7 @@ bool GsView::renderFrame(RhiSurface* surface, std::uint32_t width, std::uint32_t
     m_transientList.clear();
     if (m_transient)
     {
-        m_transient->collectVisible(DmVector(-1.0e300, -1.0e300), DmVector(1.0e300, 1.0e300), lod, m_transientList);
+        m_transient->collectVisible(GePoint3d(-1.0e300, -1.0e300), GePoint3d(1.0e300, 1.0e300), lod, m_transientList);
     }
 
     // 叠加通道的间接参数：高亮、临时模型依次排，每帧上传
@@ -912,7 +912,7 @@ bool GsView::renderFrame(RhiSurface* surface, std::uint32_t width, std::uint32_t
     rhi.upload(*m_frameBuffer, 0, frameBytes);
 
     // 分块偏移：模型各分块原点相对视点（块缩略图只有一个原点为 (0, 0) 的"分块"）
-    static const std::vector<DmVector> kOrigin{DmVector(0.0, 0.0)};
+    static const std::vector<GePoint3d> kOrigin{GePoint3d::kOrigin};
     uploadCellOffsets(m_model && !m_block ? m_model->cellOrigins() : kOrigin, m_cellOffsets, m_cellOffsetsUploaded, eyeX,
                       eyeY);
     if (m_transient)
@@ -958,7 +958,7 @@ bool GsView::renderFrame(RhiSurface* surface, std::uint32_t width, std::uint32_t
         if (!m_grips.empty())
         {
             const double half = kGripSize * 0.5;
-            for (const DmVector& g : m_grips)
+            for (const GePoint3d& g : m_grips)
             {
                 const double px = (g.x - eyeX) / m_worldPerPixel + width / dpr * 0.5;
                 const double py = height / dpr * 0.5 - (g.y - eyeY) / m_worldPerPixel;

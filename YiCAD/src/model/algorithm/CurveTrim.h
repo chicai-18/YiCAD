@@ -26,7 +26,7 @@
 #include <vector>
 
 #include "DmEntity.h"
-#include "DmVector.h"
+#include "GePoint3d.h"
 
 /// @brief 曲线裁剪或两点打断的纯几何计算结果（不含预览颜色与文档状态）
 struct CurveTrimResult
@@ -47,7 +47,7 @@ public:
     /// @return 修剪计算成功返回 true
     static bool trim(std::span<DmEntity* const> boundaries,
                      const DmEntity* target,
-                     const DmVector& pickPoint,
+                     const GePoint3d& pickPoint,
                      CurveTrimResult& out);
 
     /// @brief 按两点计算打断并移除中间段的结果
@@ -57,8 +57,8 @@ public:
     /// @param out 输出打断结果；进入函数先清空，失败时保持为空
     /// @return 打断计算成功返回 true
     static bool breakBetween(const DmEntity* target,
-                             const DmVector& firstCoord,
-                             const DmVector& secondCoord,
+                             const GePoint3d& firstCoord,
+                             const GePoint3d& secondCoord,
                              CurveTrimResult& out);
 };
 

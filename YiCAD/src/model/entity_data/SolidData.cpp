@@ -22,8 +22,6 @@
 
 #include <cmath>
 
-#include "GeInterop.h"
-
 namespace
 {
 GeVector3d normalizeOrZ(const GeVector3d& n) noexcept
@@ -35,9 +33,9 @@ GeVector3d normalizeOrZ(const GeVector3d& n) noexcept
 }
 }  // namespace
 
-SolidData::SolidData(const std::vector<DmVector>& corners)
+SolidData::SolidData(const std::vector<GePoint3d>& corners)
+    : m_corners(corners)
 {
-    setCorners(corners);
 }
 
 void SolidData::setNormal(const GeVector3d& n) noexcept
@@ -45,41 +43,20 @@ void SolidData::setNormal(const GeVector3d& n) noexcept
     m_normal = normalizeOrZ(n);
 }
 
-std::vector<DmVector> SolidData::getCorners() const
-{
-    std::vector<DmVector> out;
-    out.reserve(m_corners.size());
-    for (const GePoint3d& p : m_corners)
-    {
-        out.push_back(toDmVector(p));
-    }
-    return out;
-}
-
-void SolidData::setCorners(const std::vector<DmVector>& corners)
-{
-    m_corners.clear();
-    m_corners.reserve(corners.size());
-    for (const DmVector& v : corners)
-    {
-        m_corners.push_back(toGePoint3d(v));
-    }
-}
-
-DmVector SolidData::getCornerAt(const int& index) const
+GePoint3d SolidData::getCornerAt(const int& index) const
 {
     if (index < 0 || index >= static_cast<int>(m_corners.size()))
     {
-        return DmVector(false);
+        return GePoint3d::origin();
     }
-    return toDmVector(m_corners.at(index));
+    return m_corners.at(index);
 }
 
-void SolidData::setCornerAt(const int& index, const DmVector& corner)
+void SolidData::setCornerAt(const int& index, const GePoint3d& corner)
 {
     if (index >= 0 && index < static_cast<int>(m_corners.size()))
     {
-        m_corners.at(index) = toGePoint3d(corner);
+        m_corners.at(index) = corner;
     }
 }
 

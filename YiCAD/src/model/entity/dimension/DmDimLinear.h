@@ -31,12 +31,12 @@
 struct DmDimLinearData
 {
 	DmDimLinearData();
-	DmDimLinearData(const DmVector& extensionPoint1, const DmVector& extensionPoint2);
+	DmDimLinearData(const GePoint3d& extensionPoint1, const GePoint3d& extensionPoint2);
 
 	/// @brief 尺寸界线1的起点
-	DmVector extensionPoint1;
+	GePoint3d extensionPoint1 = GePoint3d::kOrigin;
 	/// @brief 尺寸界线2的起点
-	DmVector extensionPoint2;
+	GePoint3d extensionPoint2 = GePoint3d::kOrigin;
 };
 
 /// @brief 线性标注
@@ -55,13 +55,13 @@ public:
 
 	DmDimLinearData getEData() const;
 
-	virtual DmVectorSolutions getRefPoints() const;
+	virtual GeVectorSolutions getRefPoints() const;
 
 	virtual void updateDim(bool autoText = false);
 
-	DmVector getExtensionPoint1() const;
+	GePoint3d getExtensionPoint1() const;
 
-	DmVector getExtensionPoint2() const;
+	GePoint3d getExtensionPoint2() const;
 
 	double getAngle() const;
 
@@ -70,9 +70,9 @@ public:
 	double getDistance() const;
 
 	bool transformBy(const GeMatrix3d& xform) override;
-	virtual bool hasEndpointsWithinWindow(const DmVector& v1, const DmVector& v2);
-	virtual void stretch(const DmVector& firstCorner, const DmVector& secondCorner, const DmVector& offset);
-	virtual void moveRef(const DmVector& ref, const DmVector& offset);
+	virtual bool hasEndpointsWithinWindow(const GePoint3d& v1, const GePoint3d& v2);
+	virtual void stretch(const GePoint3d& firstCorner, const GePoint3d& secondCorner, const GeVector3d& offset);
+	virtual void moveRef(const GePoint3d& ref, const GeVector3d& offset);
 
 	/// @brief 捕获线性标注纯内存备忘录
 	std::unique_ptr<IDmMemento> captureMemento() const override;
@@ -85,18 +85,18 @@ public:
 
 private:
 	//内部使用
-	void getBoundaryLineInfos(DmVector& dimLineStartPt, DmVector& dimLineEndPt, DmVector& boundaryLineDir1, DmVector& boundaryLineDir2,
+	void getBoundaryLineInfos(GePoint3d& dimLineStartPt, GePoint3d& dimLineEndPt, GeVector3d& boundaryLineDir1, GeVector3d& boundaryLineDir2,
 		double& boundaryLine1StartOffset, double& boundaryLine1EndOffset, double& boundaryLine2StartOffset, double& boundaryLine2EndOffset) const;
 	/// @brief 绘制内部标注（除标注界线）
 	/// @param extendBoundaryLine1 [out] 延伸标注界线1（水平方向在"尺寸界线上方"才可能延伸标注界线）
 	/// @param extendBoundaryLine2 [out] 延伸标注界线2
 	/// @param clipUnderLine [out] 是否裁剪标注界线（只有垂直方向居中才可能裁剪）
-	void updateInnerDim(const DmVector& dimLineStartPtTemp, const DmVector& dimLineEndPtTemp, const DmVector& boundaryLineDir1, const DmVector& boundaryLineDir2, const double boundaryLine1StartOffset, const double boundaryLine1EndOffset,
+	void updateInnerDim(const GePoint3d& dimLineStartPtTemp, const GePoint3d& dimLineEndPtTemp, const GeVector3d& boundaryLineDir1, const GeVector3d& boundaryLineDir2, const double boundaryLine1StartOffset, const double boundaryLine1EndOffset,
 		const double boundaryLine2StartOffset, const double boundaryLine2EndOffset,
-		bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const DmVector& textSize);
-	void updateOuterDim(const DmVector& dimLineStartPtTemp, const DmVector& dimLineEndPtTemp, const DmVector& boundaryLineDir1, const DmVector& boundaryLineDir2, const double boundaryLine1StartOffset, const double boundaryLine1EndOffset,
+		bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const GeVector3d& textSize);
+	void updateOuterDim(const GePoint3d& dimLineStartPtTemp, const GePoint3d& dimLineEndPtTemp, const GeVector3d& boundaryLineDir1, const GeVector3d& boundaryLineDir2, const double boundaryLine1StartOffset, const double boundaryLine1EndOffset,
 		const double boundaryLine2StartOffset, const double boundaryLine2EndOffset,
-		bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const DmVector& textSize);
+		bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const GeVector3d& textSize);
 protected:
 	// Extended data.
 	DmDimLinearData edata;

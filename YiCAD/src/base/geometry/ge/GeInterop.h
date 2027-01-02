@@ -31,6 +31,7 @@
 #include "GeBox3d.h"
 #include "GePoint3d.h"
 #include "GeVector3d.h"
+#include "GeVectorSolutions.h"
 
 /// @brief 将 DmVector 显式转换为 GePoint3d（临时桥接，供 S12A/S12B 清理）
 inline GePoint3d toGePoint3d(const DmVector& v) noexcept
@@ -133,6 +134,77 @@ inline DmVectorSolutions toDmVectorSolutions(const std::vector<GePoint3d>& pts, 
         out.push_back(toDmVector(p));
     }
     out.setTangent(tangent);
+    return out;
+}
+
+/// @brief 将 DmVectorSolutions 转换为 GeVectorSolutions（临时桥接，供 S12A/S12B 清理）
+inline GeVectorSolutions toGeVectorSolutions(const DmVectorSolutions& sols)
+{
+    GeVectorSolutions out;
+    out.reserve(sols.size());
+    for (std::size_t i = 0; i < sols.size(); ++i)
+    {
+        const DmVector& v = sols[i];
+        if (v.valid)
+        {
+            out.push_back(toGePoint3d(v));
+        }
+    }
+    out.setTangent(sols.isTangent());
+    return out;
+}
+
+/// @brief 将 GeVectorSolutions 转换为 DmVectorSolutions（临时桥接，供 S12A/S12B 清理）
+inline DmVectorSolutions toDmVectorSolutions(const GeVectorSolutions& sols)
+{
+    return toDmVectorSolutions(sols.points(), sols.isTangent());
+}
+
+/// @brief 将 std::vector<DmVector> 转换为 std::vector<GePoint3d>（临时桥接，供 S12A/S12B 清理）
+inline std::vector<GePoint3d> toGePoints(const std::vector<DmVector>& pts)
+{
+    std::vector<GePoint3d> out;
+    out.reserve(pts.size());
+    for (const DmVector& v : pts)
+    {
+        out.push_back(toGePoint3d(v));
+    }
+    return out;
+}
+
+/// @brief 将 std::vector<DmVector> 转换为 std::vector<GeVector3d>（临时桥接，供 S12A/S12B 清理）
+inline std::vector<GeVector3d> toGeVectors(const std::vector<DmVector>& vecs)
+{
+    std::vector<GeVector3d> out;
+    out.reserve(vecs.size());
+    for (const DmVector& v : vecs)
+    {
+        out.push_back(toGeVector3d(v));
+    }
+    return out;
+}
+
+/// @brief 将 std::vector<GePoint3d> 转换为 std::vector<DmVector>（临时桥接，供 S12A/S12B 清理）
+inline std::vector<DmVector> toDmVectors(const std::vector<GePoint3d>& pts)
+{
+    std::vector<DmVector> out;
+    out.reserve(pts.size());
+    for (const GePoint3d& p : pts)
+    {
+        out.push_back(toDmVector(p));
+    }
+    return out;
+}
+
+/// @brief 将 std::vector<GeVector3d> 转换为 std::vector<DmVector>（临时桥接，供 S12A/S12B 清理）
+inline std::vector<DmVector> toDmVectors(const std::vector<GeVector3d>& vecs)
+{
+    std::vector<DmVector> out;
+    out.reserve(vecs.size());
+    for (const GeVector3d& v : vecs)
+    {
+        out.push_back(toDmVector(v));
+    }
     return out;
 }
 

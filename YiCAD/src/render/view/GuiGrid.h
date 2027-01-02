@@ -21,7 +21,10 @@
 #ifndef GUIGRID_H
 #define GUIGRID_H
 
-#include "DmVector.h"
+#include <vector>
+
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 
 /// @brief 栅格背景
 class GuiGrid
@@ -31,31 +34,31 @@ public:
 
     /// @brief 获取栅格交点集合
     /// @return 栅格交点集合的常量引用
-    std::vector<DmVector> const& getPoints() const;
+    std::vector<GePoint3d> const& getPoints() const;
     /// @brief 设置栅格交点集合
     /// @param points 栅格交点集合
-    void setPoints(const std::vector<DmVector>& points);
+    void setPoints(const std::vector<GePoint3d>& points);
 
     /// @brief 获取最近的栅格交点
     /// @param coord 当前鼠标点击的点
     /// @return 最近的栅格交点坐标
-    DmVector snapGrid(const DmVector& coord) const;
+    GePoint3d snapGrid(const GePoint3d& coord) const;
 
     /// @brief 获取网格单元向量
     /// @return 网格单元向量 (dx, dy)
-    DmVector const& getCellVector() const;
+    GeVector3d const& getCellVector() const;
     /// @brief 设置网格单元向量
     /// @param cellVec 网格单元向量 (dx, dy)
-    void setCellVector(const DmVector& cellVec);
+    void setCellVector(const GeVector3d& cellVec);
 
     /// @brief 设置基准网格点
     /// @param baseGrid 左下角的基准网格点
-    void setBaseGrid(const DmVector& baseGrid);
+    void setBaseGrid(const GePoint3d& baseGrid);
 
 private:
-    std::vector<DmVector>   m_pts;          ///< 栅格交点集
-    DmVector                m_cellV;        ///< 网格单元向量 (dx, dy)
-    DmVector                m_baseGrid;     ///< 左下角基准网格点
+    std::vector<GePoint3d>  m_pts;          ///< 栅格交点集
+    GeVector3d              m_cellV;        ///< 网格单元向量 (dx, dy)
+    GePoint3d               m_baseGrid;     ///< 左下角基准网格点
 };
 
 #endif

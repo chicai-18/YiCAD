@@ -141,13 +141,13 @@ TEST(RenderCanvasTest, 嵌套块批量离屏缩略图与保存重读后均包含
         const DmPen byLayerPen(DmColor::byLayer(), DM::WidthByLayer,
                                doc.getLineTypeTable()->getLineTypeByLayer());
 
-        auto* block1 = new DmBlock(&doc, DmBlockData(QStringLiteral("1"), DmVector(0.0, 0.0), false));
+        auto* block1 = new DmBlock(&doc, DmBlockData(QStringLiteral("1"), GePoint3d(0.0, 0.0, 0.0), false));
         doc.getBlockTable()->add_direct(block1);
 
         std::vector<double> lineWeights(8, 0.0);
         auto* poly = new DmPolyline(
             nullptr,
-            PolylineData({DmVector(-60.0, -40.0), DmVector(60.0, -40.0), DmVector(60.0, 40.0), DmVector(-60.0, 40.0)},
+            PolylineData({GePoint3d(-60.0, -40.0, 0.0), GePoint3d(60.0, -40.0, 0.0), GePoint3d(60.0, 40.0, 0.0), GePoint3d(-60.0, 40.0, 0.0)},
                          {0.0, 0.0, 0.0, 0.0}, lineWeights, true));
         poly->setDocument(&doc);
         poly->setLayer(layer0);
@@ -155,34 +155,34 @@ TEST(RenderCanvasTest, 嵌套块批量离屏缩略图与保存重读后均包含
         poly->update();
         ASSERT_TRUE(block1->getEntityTable().add_direct(poly));
 
-        auto* circle = new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 50.0));
+        auto* circle = new DmCircle(nullptr, CircleData(GePoint3d(0.0, 0.0, 0.0), 50.0));
         circle->setDocument(&doc);
         circle->setLayer(layer0);
         circle->setPen(byLayerPen);
         circle->update();
         ASSERT_TRUE(block1->getEntityTable().add_direct(circle));
 
-        auto* block2 = new DmBlock(&doc, DmBlockData(QStringLiteral("2"), DmVector(0.0, 0.0), false));
+        auto* block2 = new DmBlock(&doc, DmBlockData(QStringLiteral("2"), GePoint3d(0.0, 0.0, 0.0), false));
         doc.getBlockTable()->add_direct(block2);
 
         auto* nestedRef = new DmBlockReference(
             nullptr,
-            DmBlockReferenceData(QStringLiteral("1"), DmVector(-20.0, -5.0), DmVector(1.0, 1.0), 0.0, 1, 1,
-                                 DmVector(0.0, 0.0)));
+            DmBlockReferenceData(QStringLiteral("1"), GePoint3d(-20.0, -5.0, 0.0), GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1,
+                                 GeVector3d(0.0, 0.0, 0.0)));
         nestedRef->setDocument(&doc);
         nestedRef->setLayer(layer0);
         nestedRef->setPen(byLayerPen);
         nestedRef->update();
         ASSERT_TRUE(block2->getEntityTable().add_direct(nestedRef));
 
-        auto* line1 = new DmLine(nullptr, LineData(DmVector(-30.0, 30.0), DmVector(-45.0, -10.0)));
+        auto* line1 = new DmLine(nullptr, LineData(GePoint3d(-30.0, 30.0, 0.0), GePoint3d(-45.0, -10.0, 0.0)));
         line1->setDocument(&doc);
         line1->setLayer(layer0);
         line1->setPen(byLayerPen);
         line1->update();
         ASSERT_TRUE(block2->getEntityTable().add_direct(line1));
 
-        auto* line2 = new DmLine(nullptr, LineData(DmVector(-45.0, -10.0), DmVector(0.0, 0.0)));
+        auto* line2 = new DmLine(nullptr, LineData(GePoint3d(-45.0, -10.0, 0.0), GePoint3d(0.0, 0.0, 0.0)));
         line2->setDocument(&doc);
         line2->setLayer(layer0);
         line2->setPen(byLayerPen);
@@ -191,8 +191,8 @@ TEST(RenderCanvasTest, 嵌套块批量离屏缩略图与保存重读后均包含
 
         auto* topRef = new DmBlockReference(
             nullptr,
-            DmBlockReferenceData(QStringLiteral("2"), DmVector(0.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1,
-                                 DmVector(0.0, 0.0)));
+            DmBlockReferenceData(QStringLiteral("2"), GePoint3d(0.0, 0.0, 0.0), GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1,
+                                 GeVector3d(0.0, 0.0, 0.0)));
         topRef->setDocument(&doc);
         topRef->setLayer(layer0);
         topRef->setPen(byLayerPen);
@@ -281,7 +281,7 @@ TEST(RenderCanvasTest, 主画布四层叠色与非持有借用预览)
     // 第 1 层（Scene）：红色实心矩形，覆盖 (120, 100) - (280, 200)
     auto* sceneSolid = new DmSolid(
         nullptr,
-        SolidData({DmVector(120.0, 100.0), DmVector(280.0, 100.0), DmVector(280.0, 200.0), DmVector(120.0, 200.0)}));
+        SolidData({GePoint3d(120.0, 100.0, 0.0), GePoint3d(280.0, 100.0, 0.0), GePoint3d(280.0, 200.0, 0.0), GePoint3d(120.0, 200.0, 0.0)}));
     sceneSolid->setDocument(&doc);
     sceneSolid->setLayer(layer0);
     sceneSolid->setPen(DmPen(DmColor(200, 40, 40), DM::Width00, doc.getLineTypeTable()->getLineTypeByLayer()));
@@ -293,11 +293,11 @@ TEST(RenderCanvasTest, 主画布四层叠色与非持有借用预览)
     view.setIsDrawCursor(false);
     view.setDraftMode(true);
     view.resize(400, 300);
-    const DmVector viewCenter(200.0, 150.0);
+    const GePoint3d viewCenter(200.0, 150.0, 0.0);
     view.setView(viewCenter, 1.0);
 
     const double dpr = view.devicePixelRatioF() > 0.0 ? view.devicePixelRatioF() : 1.0;
-    auto worldToPx = [&](const QImage& img, const DmVector& world) -> QPoint
+    auto worldToPx = [&](const QImage& img, const GePoint3d& world) -> QPoint
     {
         const double logicalW = static_cast<double>(img.width()) / dpr;
         const double logicalH = static_cast<double>(img.height()) / dpr;
@@ -306,7 +306,7 @@ TEST(RenderCanvasTest, 主画布四层叠色与非持有借用预览)
         return QPoint(std::clamp(static_cast<int>(std::lround(lx * dpr)), 0, img.width() - 1),
                       std::clamp(static_cast<int>(std::lround(ly * dpr)), 0, img.height() - 1));
     };
-    auto expectNearColor = [&](const QImage& img, const DmVector& world, const QColor& expected, const char* label)
+    auto expectNearColor = [&](const QImage& img, const GePoint3d& world, const QColor& expected, const char* label)
     {
         const QPoint pt = worldToPx(img, world);
         const QColor actual = img.pixelColor(pt);
@@ -317,8 +317,8 @@ TEST(RenderCanvasTest, 主画布四层叠色与非持有借用预览)
     auto countMatchingInWorldRect = [&](const QImage& img, double x0, double y0, double x1, double y1,
                                         const QColor& target, int tol) -> int
     {
-        const QPoint pA = worldToPx(img, DmVector(x0, y1));
-        const QPoint pB = worldToPx(img, DmVector(x1, y0));
+        const QPoint pA = worldToPx(img, GePoint3d(x0, y1, 0.0));
+        const QPoint pB = worldToPx(img, GePoint3d(x1, y0, 0.0));
         const int minX = std::min(pA.x(), pB.x());
         const int maxX = std::max(pA.x(), pB.x());
         const int minY = std::min(pA.y(), pB.y());
@@ -340,7 +340,7 @@ TEST(RenderCanvasTest, 主画布四层叠色与非持有借用预览)
     };
 
     // 第 3 层（Transient）：拥有型预览亮绿粗线 + 非持有借用黄色多行文字
-    auto* ownedGreenLine = new DmLine(nullptr, LineData(DmVector(145.0, 130.0), DmVector(255.0, 130.0)));
+    auto* ownedGreenLine = new DmLine(nullptr, LineData(GePoint3d(145.0, 130.0, 0.0), GePoint3d(255.0, 130.0, 0.0)));
     ownedGreenLine->setDocument(&doc);
     ownedGreenLine->setLayer(layer0);
     ownedGreenLine->setPen(DmPen(DmColor(0, 255, 0), DM::Width17, doc.getLineTypeTable()->getLineTypeByLayer()));
@@ -349,15 +349,15 @@ TEST(RenderCanvasTest, 主画布四层叠色与非持有借用预览)
     view.specifyPreviewModified();
 
     bool destroyed = false;
-    MTextData mtextData(DmVector(145.0, 184.0), 16.0, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 1.0, 110.0,
+    MTextData mtextData(GePoint3d(145.0, 184.0, 0.0), 16.0, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 1.0, 110.0,
                         QStringLiteral("\\c65535;HHHHHH"), style, 0.0);
     auto borrowedText = std::make_unique<TrackedMText>(mtextData, destroyed);
     borrowedText->setDocument(&doc);
     borrowedText->setLayer(layer0);
     borrowedText->setPen(DmPen(DmColor(255, 255, 0), DM::Width00, doc.getLineTypeTable()->getLineTypeByLayer()));
     borrowedText->update();
-    ASSERT_TRUE(borrowedText->getMin().valid);
-    ASSERT_TRUE(borrowedText->getMax().valid);
+    EXPECT_TRUE(std::isfinite(borrowedText->getMin().x));
+    EXPECT_TRUE(std::isfinite(borrowedText->getMax().x));
     ASSERT_GT(borrowedText->getMin().y, 145.0) << "单行测试文字不应换行压到下方绿线";
     view.setBorrowedPreviewEntity(borrowedText.get());
 
@@ -366,26 +366,26 @@ TEST(RenderCanvasTest, 主画布四层叠色与非持有借用预览)
     {
         std::vector<GuiOverlayItem> items;
         // 半透明底板（Underlay）
-        items.push_back({GuiOverlayLayer::Underlay, GuiOverlayKind::FillRect, DmVector(140.0, 110.0),
-                         DmVector(260.0, 190.0), QColor(100, 100, 100, 80)});
+        items.push_back({GuiOverlayLayer::Underlay, GuiOverlayKind::FillRect, GePoint3d(140.0, 110.0, 0.0),
+                         GePoint3d(260.0, 190.0, 0.0), QColor(100, 100, 100, 80)});
         // 1px 细边框（Overlay）
         const QColor borderColor(210, 210, 210, 200);
-        items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::Line, DmVector(140.0, 110.0),
-                         DmVector(260.0, 110.0), borderColor, 1.0});
-        items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::Line, DmVector(260.0, 110.0),
-                         DmVector(260.0, 190.0), borderColor, 1.0});
-        items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::Line, DmVector(260.0, 190.0),
-                         DmVector(140.0, 190.0), borderColor, 1.0});
-        items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::Line, DmVector(140.0, 190.0),
-                         DmVector(140.0, 110.0), borderColor, 1.0});
+        items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::Line, GePoint3d(140.0, 110.0, 0.0),
+                         GePoint3d(260.0, 110.0, 0.0), borderColor, 1.0});
+        items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::Line, GePoint3d(260.0, 110.0, 0.0),
+                         GePoint3d(260.0, 190.0, 0.0), borderColor, 1.0});
+        items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::Line, GePoint3d(260.0, 190.0, 0.0),
+                         GePoint3d(140.0, 190.0, 0.0), borderColor, 1.0});
+        items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::Line, GePoint3d(140.0, 190.0, 0.0),
+                         GePoint3d(140.0, 110.0, 0.0), borderColor, 1.0});
         // 半透明选区遮罩（Overlay）：覆盖绿线与黄字右半部分
-        items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::FillRect, DmVector(200.0, 115.0),
-                         DmVector(255.0, 188.0), QColor(121, 144, 169, 100)});
+        items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::FillRect, GePoint3d(200.0, 115.0, 0.0),
+                         GePoint3d(255.0, 188.0, 0.0), QColor(121, 144, 169, 100)});
         // 白色光标（Overlay）
         if (withCursor)
         {
-            items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::Line, DmVector(185.0, 118.0),
-                             DmVector(185.0, 185.0), QColor(255, 255, 255, 255), 3.0});
+            items.push_back({GuiOverlayLayer::Overlay, GuiOverlayKind::Line, GePoint3d(185.0, 118.0, 0.0),
+                             GePoint3d(185.0, 185.0, 0.0), QColor(255, 255, 255, 255), 3.0});
         }
         return items;
     };
@@ -403,12 +403,12 @@ TEST(RenderCanvasTest, 主画布四层叠色与非持有借用预览)
     const QColor yellowPlusMask(202, 211, 66);
     const QColor pureWhite(255, 255, 255);
 
-    expectNearColor(full, DmVector(130.0, 150.0), pureRed, "Scene 裸露区");
-    expectNearColor(full, DmVector(160.0, 145.0), redPlusUnderlay, "Scene + Underlay 底板");
-    expectNearColor(full, DmVector(165.0, 130.0), pureGreen, "拥有型预览绿线左半");
-    expectNearColor(full, DmVector(225.0, 130.0), greenPlusMask, "拥有型预览绿线右半 + Overlay 遮罩");
-    expectNearColor(full, DmVector(225.0, 145.0), underlayPlusMask, "Scene + Underlay + Overlay 遮罩空白区");
-    expectNearColor(full, DmVector(185.0, 145.0), pureWhite, "Overlay 白色光标");
+    expectNearColor(full, GePoint3d(130.0, 150.0, 0.0), pureRed, "Scene 裸露区");
+    expectNearColor(full, GePoint3d(160.0, 145.0, 0.0), redPlusUnderlay, "Scene + Underlay 底板");
+    expectNearColor(full, GePoint3d(165.0, 130.0, 0.0), pureGreen, "拥有型预览绿线左半");
+    expectNearColor(full, GePoint3d(225.0, 130.0, 0.0), greenPlusMask, "拥有型预览绿线右半 + Overlay 遮罩");
+    expectNearColor(full, GePoint3d(225.0, 145.0, 0.0), underlayPlusMask, "Scene + Underlay + Overlay 遮罩空白区");
+    expectNearColor(full, GePoint3d(185.0, 145.0, 0.0), pureWhite, "Overlay 白色光标");
 
     EXPECT_GT(countMatchingInWorldRect(full, 145.0, 150.0, 195.0, 188.0, pureYellow, 6), 10)
         << "借用 DmMText 左半应在 Underlay 之上呈现纯黄字形";
@@ -421,13 +421,13 @@ TEST(RenderCanvasTest, 主画布四层叠色与非持有借用预览)
     view.setToolOverlays(makeOverlays(false));
     const QImage noCursor = view.grabFrame();
     EXPECT_FALSE(view.graphicsView().lastFrameRedrewScene());
-    expectNearColor(noCursor, DmVector(185.0, 145.0), redPlusUnderlay, "移除光标后恢复底板混合色");
+    expectNearColor(noCursor, GePoint3d(185.0, 145.0, 0.0), redPlusUnderlay, "移除光标后恢复底板混合色");
 
     // 拥有型预览清空不应影响借用预览
     view.getPreviewContainer()->clear();
     view.specifyPreviewModified();
     const QImage noOwnedLine = view.grabFrame();
-    expectNearColor(noOwnedLine, DmVector(165.0, 130.0), redPlusUnderlay, "拥有型预览清空后绿线消失");
+    expectNearColor(noOwnedLine, GePoint3d(165.0, 130.0, 0.0), redPlusUnderlay, "拥有型预览清空后绿线消失");
     EXPECT_GT(countMatchingInWorldRect(noOwnedLine, 145.0, 150.0, 195.0, 188.0, pureYellow, 6), 10)
         << "拥有型预览清空不应影响借用 DmMText";
     EXPECT_FALSE(destroyed);
@@ -442,8 +442,8 @@ TEST(RenderCanvasTest, 主画布四层叠色与非持有借用预览)
     view.clearToolOverlays();
     const QImage sceneOnly = view.grabFrame();
     EXPECT_FALSE(view.graphicsView().lastFrameRedrewScene());
-    expectNearColor(sceneOnly, DmVector(160.0, 145.0), pureRed, "清空叠层后左区恢复纯红 Scene");
-    expectNearColor(sceneOnly, DmVector(225.0, 145.0), pureRed, "清空叠层后右区恢复纯红 Scene");
+    expectNearColor(sceneOnly, GePoint3d(160.0, 145.0, 0.0), pureRed, "清空叠层后左区恢复纯红 Scene");
+    expectNearColor(sceneOnly, GePoint3d(225.0, 145.0, 0.0), pureRed, "清空叠层后右区恢复纯红 Scene");
 
     // 视图析构不 delete 仍挂接的借用实体
     {

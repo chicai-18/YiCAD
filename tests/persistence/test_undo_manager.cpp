@@ -65,10 +65,16 @@ namespace
 {
 constexpr double kTol = 1e-9;
 
-void expectVecNear(const DmVector& a, const DmVector& b)
+void expectVecNear(const GePoint3d& a, const GePoint3d& b)
 {
     EXPECT_NEAR(a.x, b.x, kTol);
     EXPECT_NEAR(a.y, b.y, kTol);
+}
+
+void expectVecNear(const std::optional<GePoint3d>& a, const GePoint3d& b)
+{
+    ASSERT_TRUE(a.has_value());
+    expectVecNear(*a, b);
 }
 
 /// @brief 轻量 Mock 对象，用于隔离测试 DmUndoManager 各种语义与 GC 规则
@@ -1092,36 +1098,36 @@ TEST(DependencyPropagatorTest, TextStyleDimStyleAndNestedBlocks)
     ASSERT_NE(dimStyle, nullptr);
 
     // 3 层嵌套块：Assembly -> Door -> Handle
-    auto* handleBlock = new DmBlock(&doc, DmBlockData(QStringLiteral("Handle"), DmVector(0.0, 0.0), false));
-    auto* handleLine = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    auto* handleBlock = new DmBlock(&doc, DmBlockData(QStringLiteral("Handle"), GePoint3d(0.0, 0.0, 0.0), false));
+    auto* handleLine = new DmLine(nullptr, GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0));
     handleLine->setDocument(&doc);
     handleBlock->getEntityTable().add_direct(handleLine);
     doc.getBlockTable()->add_direct(handleBlock);
 
-    auto* doorBlock = new DmBlock(&doc, DmBlockData(QStringLiteral("Door"), DmVector(0.0, 0.0), false));
+    auto* doorBlock = new DmBlock(&doc, DmBlockData(QStringLiteral("Door"), GePoint3d(0.0, 0.0, 0.0), false));
     auto* handleRefInDoor = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("Handle"), DmVector(0.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1, DmVector(0.0, 0.0), doc.getBlockTable()));
+        DmBlockReferenceData(QStringLiteral("Handle"), GePoint3d(0.0, 0.0, 0.0), GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1, GeVector3d(0.0, 0.0, 0.0), doc.getBlockTable()));
     handleRefInDoor->setDocument(&doc);
     doorBlock->getEntityTable().add_direct(handleRefInDoor);
     doc.getBlockTable()->add_direct(doorBlock);
 
-    auto* assemblyBlock = new DmBlock(&doc, DmBlockData(QStringLiteral("Assembly"), DmVector(0.0, 0.0), false));
+    auto* assemblyBlock = new DmBlock(&doc, DmBlockData(QStringLiteral("Assembly"), GePoint3d(0.0, 0.0, 0.0), false));
     auto* doorRefInAssembly = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("Door"), DmVector(0.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1, DmVector(0.0, 0.0), doc.getBlockTable()));
+        DmBlockReferenceData(QStringLiteral("Door"), GePoint3d(0.0, 0.0, 0.0), GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1, GeVector3d(0.0, 0.0, 0.0), doc.getBlockTable()));
     doorRefInAssembly->setDocument(&doc);
     assemblyBlock->getEntityTable().add_direct(doorRefInAssembly);
     doc.getBlockTable()->add_direct(assemblyBlock);
 
     auto* assemblyRefInModel = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("Assembly"), DmVector(0.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1, DmVector(0.0, 0.0), doc.getBlockTable()));
+        DmBlockReferenceData(QStringLiteral("Assembly"), GePoint3d(0.0, 0.0, 0.0), GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1, GeVector3d(0.0, 0.0, 0.0), doc.getBlockTable()));
     assemblyRefInModel->setDocument(&doc);
     doc.modelSpace()->add_direct(assemblyRefInModel);
 
     // 模型空间文字、多行文字、标注、引线 + 块内属性定义
-    TextData td(DmVector(0.0, 0.0), 2.5, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+    TextData td(GePoint3d(0.0, 0.0, 0.0), 2.5, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
                 QStringLiteral("TXT"), textStyle, 0.0);
     auto* text = new DmText(nullptr, td);
     text->setDocument(&doc);
@@ -1133,22 +1139,22 @@ TEST(DependencyPropagatorTest, TextStyleDimStyleAndNestedBlocks)
     attrDef->update();
     handleBlock->getEntityTable().add_direct(attrDef);
 
-    MTextData md(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+    MTextData md(GePoint3d(0.0, 0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                  1.0, 20.0, QStringLiteral("MTXT"), textStyle, 0.0);
     auto* mtext = new DmMText(nullptr, md);
     mtext->setDocument(&doc);
     mtext->update();
     doc.modelSpace()->add_direct(mtext);
 
-    DmDimensionData dd(DmVector(0.0, 5.0), DmVector(5.0, 5.0),
+    DmDimensionData dd(GePoint3d(0.0, 5.0, 0.0), GePoint3d(5.0, 5.0, 0.0),
                        EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter,
                        1.0, QStringLiteral("<>"), 0.0, dimStyle);
-    auto* dim = new DmDimLinear(nullptr, dd, DmDimLinearData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));
+    auto* dim = new DmDimLinear(nullptr, dd, DmDimLinearData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0)));
     dim->setDocument(&doc);
     dim->update();
     doc.modelSpace()->add_direct(dim);
 
-    auto* leader = new DmLeader(nullptr, DmLeaderData(dimStyle, {DmVector(0.0, 0.0), DmVector(5.0, 5.0)}));
+    auto* leader = new DmLeader(nullptr, DmLeaderData(dimStyle, {GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 5.0, 0.0)}));
     leader->setDocument(&doc);
     leader->update();
     doc.modelSpace()->add_direct(leader);
@@ -1182,7 +1188,7 @@ TEST(DependencyPropagatorTest, TextStyleDimStyleAndNestedBlocks)
     EXPECT_GT(leader->revision(), revLeaderBefore2);
 
     // 3. 3 层嵌套块自底向上传播：改 Handle 内线段端点 -> Assembly 展开子实体精确更新
-    handleLine->setEndpoint(DmVector(42.0, 17.0));
+    handleLine->setEndpoint(GePoint3d(42.0, 17.0, 0.0));
     {
         DmDependencyDirty dirty;
         dirty.blocks.insert(handleBlock);
@@ -1199,7 +1205,7 @@ TEST(DependencyPropagatorTest, TextStyleDimStyleAndNestedBlocks)
             if (sub->getEntityType() == DM::EntityLine)
             {
                 auto* line = static_cast<DmLine*>(sub);
-                expectVecNear(line->getEndpoint(), DmVector(42.0, 17.0));
+                expectVecNear(line->getEndpoint(), GePoint3d(42.0, 17.0, 0.0));
                 foundUpdatedLine = true;
             }
             else if (sub->getEntityType() == DM::EntityBlockReference)
@@ -1212,20 +1218,20 @@ TEST(DependencyPropagatorTest, TextStyleDimStyleAndNestedBlocks)
     EXPECT_TRUE(foundUpdatedLine);
 
     // 4. 循环嵌套块 CycleA <-> CycleB：不死循环、不栈溢出
-    auto* cycleA = new DmBlock(&doc, DmBlockData(QStringLiteral("CycleA"), DmVector(0.0, 0.0), false));
-    auto* cycleB = new DmBlock(&doc, DmBlockData(QStringLiteral("CycleB"), DmVector(0.0, 0.0), false));
+    auto* cycleA = new DmBlock(&doc, DmBlockData(QStringLiteral("CycleA"), GePoint3d(0.0, 0.0, 0.0), false));
+    auto* cycleB = new DmBlock(&doc, DmBlockData(QStringLiteral("CycleB"), GePoint3d(0.0, 0.0, 0.0), false));
     doc.getBlockTable()->add_direct(cycleA);
     doc.getBlockTable()->add_direct(cycleB);
 
     auto* refToB = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("CycleB"), DmVector(0.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1, DmVector(0.0, 0.0), doc.getBlockTable(), DM::NoUpdate));
+        DmBlockReferenceData(QStringLiteral("CycleB"), GePoint3d(0.0, 0.0, 0.0), GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1, GeVector3d(0.0, 0.0, 0.0), doc.getBlockTable(), DM::NoUpdate));
     refToB->setDocument(&doc);
     cycleA->getEntityTable().add_direct(refToB);
 
     auto* refToA = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("CycleA"), DmVector(0.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1, DmVector(0.0, 0.0), doc.getBlockTable(), DM::NoUpdate));
+        DmBlockReferenceData(QStringLiteral("CycleA"), GePoint3d(0.0, 0.0, 0.0), GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1, GeVector3d(0.0, 0.0, 0.0), doc.getBlockTable(), DM::NoUpdate));
     refToA->setDocument(&doc);
     cycleB->getEntityTable().add_direct(refToA);
 
@@ -1321,7 +1327,7 @@ TEST(UndoManagerTest, RealDocumentBidirectionalGcStress)
 
     auto makeModelLine = [&](double y) -> DmLine*
     {
-        auto* line = new DmLine(nullptr, DmVector(0.0, y), DmVector(10.0, y));
+        auto* line = new DmLine(nullptr, GePoint3d(0.0, y, 0.0), GePoint3d(10.0, y, 0.0));
         line->setDocument(&doc);
         line->setLayer(QStringLiteral("0"));
         line->update();
@@ -1330,8 +1336,8 @@ TEST(UndoManagerTest, RealDocumentBidirectionalGcStress)
 
     auto makeBlockWithLine = [&](const QString& name) -> std::pair<DmBlock*, DmLine*>
     {
-        auto* blk = new DmBlock(&doc, DmBlockData(name, DmVector(0.0, 0.0), false));
-        auto* child = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(2.0, 2.0));
+        auto* blk = new DmBlock(&doc, DmBlockData(name, GePoint3d(0.0, 0.0, 0.0), false));
+        auto* child = new DmLine(nullptr, GePoint3d(0.0, 0.0, 0.0), GePoint3d(2.0, 2.0, 0.0));
         child->setDocument(&doc);
         child->setLayer(QStringLiteral("0"));
         child->update();
@@ -1407,7 +1413,7 @@ TEST(UndoManagerTest, RealDocumentBidirectionalGcStress)
             DmEntity* target = liveEntityOrder.back();
             DmTransaction tx("Modify_" + std::to_string(round), &doc, true);
             tx.modify(target);
-            target->move(DmVector(1.0, 0.5));
+            target->move(GeVector3d(1.0, 0.5, 0.0));
             target->update();
             tx.commit();
             drainDestroyed();
@@ -1483,7 +1489,7 @@ TEST(UndoManagerTest, RealDocumentBidirectionalGcStress)
             {
                 DmTransaction tx("BranchCommit_" + std::to_string(round), &doc, true);
                 tx.modify(keepTarget);
-                keepTarget->move(DmVector(0.25, 0.0));
+                keepTarget->move(GeVector3d(0.25, 0.0, 0.0));
                 keepTarget->update();
                 tx.commit();
             }
@@ -1518,7 +1524,7 @@ TEST(UndoManagerTest, RealDocumentBidirectionalGcStress)
     {
         DmTransaction tx("FlushTombstones_" + std::to_string(i), &doc, true);
         tx.modify(survivor);
-        survivor->move(DmVector(0.1, 0.1));
+        survivor->move(GeVector3d(0.1, 0.1, 0.0));
         survivor->update();
         tx.commit();
         drainDestroyed();

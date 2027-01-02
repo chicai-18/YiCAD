@@ -423,7 +423,7 @@ TEST_F(AppEventExtensionFixture, 文字扩展经事件总线响应选区变化)
     // 跨图层多选：不启动属性面板
     auto* otherLayer = new DmLayer(QStringLiteral("other_layer"));
     ASSERT_TRUE(doc.getLayerTable()->add_direct(otherLayer));
-    auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
+    auto* line = new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(10, 0, 0)));
     line->setLayer(otherLayer);
     ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     selection.add(line);
@@ -457,8 +457,8 @@ TEST_F(AppEventExtensionFixture, 块编辑撤销不穿越作用域且退出后�
     ASSERT_NE(block, nullptr);
     auto* ref = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("DoorBlock"), DmVector(0.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1,
-                             DmVector(0.0, 0.0)));
+        DmBlockReferenceData(QStringLiteral("DoorBlock"), GePoint3d(0.0, 0.0, 0.0), GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1,
+                             GeVector3d(0.0, 0.0, 0.0)));
     ref->setDocument(&doc);
     ASSERT_TRUE(doc.modelSpace()->add_direct(ref));
 
@@ -474,7 +474,7 @@ TEST_F(AppEventExtensionFixture, 块编辑撤销不穿越作用域且退出后�
     {
         Transaction tx("Add line in block", &doc);
         tx.start();
-        auto* line = new DmLine(nullptr, LineData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));
+        auto* line = new DmLine(nullptr, LineData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0)));
         line->setDocument(&doc);
         doc.activeSpace()->add(line);
         tx.commit();

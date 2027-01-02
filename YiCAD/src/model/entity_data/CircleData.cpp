@@ -22,7 +22,7 @@
 
 #include <cmath>
 
-#include "GeInterop.h"
+#include "Datamodel.h"
 #include "Tools.h"
 
 namespace
@@ -41,14 +41,6 @@ CircleData::CircleData(const GePoint3d& center, double radius, const GeVector3d&
     , m_radius(radius)
     , m_normal(normalizeOrZ(normal))
     , m_elevation(elevation)
-{
-}
-
-CircleData::CircleData(const DmVector& center, double radius) noexcept
-    : m_center(center.valid ? toGePoint3d(center) : GePoint3d::origin())
-    , m_radius(center.valid ? radius : 0.0)
-    , m_normal(GeVector3d::kZAxis)
-    , m_elevation(center.valid ? center.z : 0.0)
 {
 }
 
@@ -78,14 +70,4 @@ bool CircleData::operator==(const CircleData& rhs) const noexcept
 void CircleData::setNormal(const GeVector3d& n) noexcept
 {
     m_normal = normalizeOrZ(n);
-}
-
-DmVector CircleData::getCenter() const noexcept
-{
-    return toDmVector(m_center);
-}
-
-void CircleData::setCenter(const DmVector& ptCenter) noexcept
-{
-    m_center = toGePoint3d(ptCenter);
 }

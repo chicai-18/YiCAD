@@ -132,7 +132,7 @@ private:
 /// @param coord current mouse position
 /// @param dist if this pointer is not nullptr, save the distance from the new end point to mouse position coord
 /// @return the new end point of the trimmed. Only one end of the entity is trimmed
-DmVector getNearestDistHelper(DmEllipse const& e, double trimAmount, DmVector const& coord, double* dist = nullptr)
+std::optional<GePoint3d> getNearestDistHelper(DmEllipse const& e, double trimAmount, GePoint3d const& coord, double* dist = nullptr)
 {
     double const x1 = e.getStartParam();
 
@@ -144,7 +144,9 @@ DmVector getNearestDistHelper(DmEllipse const& e, double trimAmount, DmVector co
     double trimmed = e.getLength() + trimAmount;
 
     // choose the end to trim by the mouse position coord
-    bool const trimEnd = coord.squaredTo(e.getStartpoint()) <= coord.squaredTo(e.getEndpoint());
+    const auto sp = e.getStartpoint();
+    const auto ep = e.getEndpoint();
+    bool const trimEnd = (sp && ep) && coord.distanceSqTo(*sp) <= coord.distanceSqTo(*ep);
 
     if (trimEnd)
     {
@@ -156,7 +158,7 @@ DmVector getNearestDistHelper(DmEllipse const& e, double trimAmount, DmVector co
     using namespace boost::math::tools;
     double const sol = halley_iterate<EllipseDistanceFunctor, double>(X, guess, x1, x1 + 2 * M_PI - DM_TOLERANCE_ANGLE, digits);
 
-    DmVector const vp = e.getEllipsePoint(sol);
+    GePoint3d const vp = e.getEllipsePoint(sol);
     if (dist)
     {
         *dist = vp.distanceTo(coord);
@@ -195,39 +197,46 @@ void DmEllipse::calculateBorders()
     m_bounds = e.boundingBox();
 }
 
-DmVectorSolutions DmEllipse::getFoci() const
+GeVectorSolutions DmEllipse::getFoci() const
 {
     DmEllipse e = *this;
     if (getRatio() > 1.)
     {
         e.switchMajorMinor();
     }
-    DmVector vp(e.getMajorP() * sqrt(1. - e.getRatio() * e.getRatio()));  //长轴方向（MajorP），c长度的矢量
-    return DmVectorSolutions({ getCenter() + vp, getCenter() - vp });
+    GeVector3d vp(e.getMajorP() * sqrt(1. - e.getRatio() * e.getRatio()));  //长轴方向（MajorP），c长度的矢量
+    const GePoint3d c = data.center();
+    return GeVectorSolutions({ c + vp, c - vp });
 }
 
-DmVectorSolutions DmEllipse::getRefPoints() const
+GeVectorSolutions DmEllipse::getRefPoints() const
 {
-    DmVectorSolutions ret;
+    GeVectorSolutions ret;
     if (!isClosed())
     {
         //no start/end point for whole ellipse
-        ret.push_back(getStartpoint());
-        ret.push_back(getEndpoint());
+        if (auto sp = getStartpoint())
+        {
+            ret.push_back(*sp);
+        }
+        if (auto ep = getEndpoint())
+        {
+            ret.push_back(*ep);
+        }
     }
-    ret.push_back(data.getCenter());
+    ret.push_back(data.center());
     //ret.push_back(getFoci()); //不显示焦点
     ret.push_back(getMajorPoint());
     ret.push_back(getMinorPoint());
     return ret;
 }
 
-DmVector DmEllipse::getNormal() const
+GeVector3d DmEllipse::getNormal() const
 {
-    return data.getNormal();
+    return data.normal();
 }
 
-void DmEllipse::setNormal(const DmVector& normal)
+void DmEllipse::setNormal(const GeVector3d& normal)
 {
     data.setNormal(normal);
 }
@@ -239,13 +248,12 @@ bool DmEllipse::isClockwise() const
 
 void DmEllipse::setClockwise(const bool& clockwise)
 {
-    DmVector normal = data.getNormal();
     bool changed = false;
     if (clockwise)
     {
         if (!isClockwise())
         {
-            data.setNormal(DmVector(0.0, 0.0, -1.0));
+            data.setNormal(GeVector3d(0.0, 0.0, -1.0));
             changed = true;
         }
     }
@@ -253,7 +261,7 @@ void DmEllipse::setClockwise(const bool& clockwise)
     {
         if (isClockwise())
         {
-            data.setNormal(DmVector(0.0, 0.0, 1.0));
+            data.setNormal(GeVector3d(0.0, 0.0, 1.0));
             changed = true;
         }
     }
@@ -271,20 +279,27 @@ void DmEllipse::setClockwise(const bool& clockwise)
 
 void DmEllipse::switchStartEndParam()
 {
-    double oldStart = data.getStartParam();
-    double oldEnd = data.getEndParam();
+    double oldStart = data.startParam();
+    double oldEnd = data.endParam();
     data.setStartParam(oldEnd);
     data.setEndParam(oldStart);
 }
 
-DmVector DmEllipse::getNearestEndpoint(const DmVector& coord, double* dist)const
+std::optional<GePoint3d> DmEllipse::getNearestEndpoint(const GePoint3d& coord, double* dist) const
 {
-    double dist1 = 0.0, dist2 = 0.0;
-    DmVector startpoint = getStartpoint();
-    DmVector endpoint = getEndpoint();
+    const auto startpoint = getStartpoint();
+    const auto endpoint = getEndpoint();
+    if (!startpoint || !endpoint)
+    {
+        if (dist)
+        {
+            *dist = DM_MAXDOUBLE;
+        }
+        return std::nullopt;
+    }
 
-    dist1 = (startpoint - coord).squared();
-    dist2 = (endpoint - coord).squared();
+    const double dist1 = startpoint->distanceSqTo(coord);
+    const double dist2 = endpoint->distanceSqTo(coord);
 
     if (dist2 < dist1)
     {
@@ -305,45 +320,45 @@ DmVector DmEllipse::getNearestEndpoint(const DmVector& coord, double* dist)const
 }
 
 // find the tangential points from a given point, i.e., the tangent lines should pass the given point and tangential points
-DmVectorSolutions DmEllipse::getTangentPoint(const DmVector& point) const
+GeVectorSolutions DmEllipse::getTangentPoint(const GePoint3d& point) const
 {
-    DmVector point2(point);
-    point2.move(-getCenter());
-    DmVector aV(-getAngle());
-    point2.rotate(aV);
-    DmVectorSolutions sol;
+    const GePoint3d cPt = data.center();
+    GeVector3d point2 = point - cPt;
+    const double angle = getAngle();
+    point2 = point2.rotateBy(-angle);
+    GeVectorSolutions sol;
     double a = getMajorRadius();
     if (a < DM_TOLERANCE || getRatio() < DM_TOLERANCE)
     {
         return sol;
     }
-    DmCircle c(nullptr, CircleData(DmVector(0., 0.), a));
+    DmCircle c(nullptr, CircleData(GePoint3d::kOrigin, a));
     point2.y /= getRatio();
-    sol = c.getTangentPoint(point2);
-    sol.scale(DmVector(1., getRatio()));
-    aV.y *= -1.;
-    sol.rotate(aV);
-    sol.move(getCenter());
+    sol = c.getTangentPoint(GePoint3d(point2.x, point2.y, point2.z));
+    sol.scale(GeVector3d(1., getRatio(), 1.));
+    sol.rotate(GePoint3d::kOrigin, angle);
+    sol.move(cPt.asVector());
     return sol;
 }
 
-DmVector DmEllipse::getTangentDirection(const DmVector& point) const
+std::optional<GeVector3d> DmEllipse::getTangentDirection(const GePoint3d& point) const
 {
-    DmVector vp(point - getCenter());
-    DmVector aV(-getAngle());
-    vp.rotate(aV);
+    const double angle = getAngle();
+    GeVector3d vp = (point - data.center()).rotateBy(-angle);
     vp.y /= getRatio();
     double a = getMajorRadius();
     if (a < DM_TOLERANCE || getRatio() < DM_TOLERANCE)
     {
-        return DmVector(false);
+        return std::nullopt;
     }
-    DmCircle c(nullptr, CircleData(DmVector(0., 0.), a));
-    DmVector direction = c.getTangentDirection(vp);
-    direction.y *= getRatio();
-    aV.y *= -1.;
-    direction.rotate(aV);
-    return direction;
+    DmCircle c(nullptr, CircleData(GePoint3d::kOrigin, a));
+    auto direction = c.getTangentDirection(GePoint3d(vp.x, vp.y, vp.z));
+    if (!direction)
+    {
+        return std::nullopt;
+    }
+    direction->y *= getRatio();
+    return direction->rotateBy(angle);
 }
 
 // find total length of the ellipse (arc)
@@ -385,43 +400,43 @@ double DmEllipse::getEllipseLength(double x2) const
 
 bool DmEllipse::switchMajorMinor(void)
 {
-    if (fabs(data.getRatio()) < DM_TOLERANCE)
+    if (fabs(data.ratio()) < DM_TOLERANCE)
     {
         return false;
     }
-    DmVector vp_start = getStartpoint();
-    DmVector vp_end = getEndpoint();
-    DmVector vp = getMajorP();
-    setMajorP(DmVector(-data.getRatio() * vp.y, data.getRatio() * vp.x)); // direction pi/2 relative to old MajorP;
-    setRatio(1. / data.getRatio());
-    if (!isClosed())
+    const auto vp_start = getStartpoint();
+    const auto vp_end = getEndpoint();
+    GeVector3d vp = getMajorP();
+    setMajorP(GeVector3d(-data.ratio() * vp.y, data.ratio() * vp.x, 0.0)); // direction pi/2 relative to old MajorP;
+    setRatio(1. / data.ratio());
+    if (!isClosed() && vp_start && vp_end)
     {
         // only reset start/end points for ellipse arcs, i.e., startAngle endAngle are not both zero
-        setStartParam(getEllipseParam(vp_start));
-        setEndParam(getEllipseParam(vp_end));
+        setStartParam(getEllipseParam(*vp_start));
+        setEndParam(getEllipseParam(*vp_end));
     }
     return true;
 }
 
-DmVector  DmEllipse::getStartpoint() const
+std::optional<GePoint3d> DmEllipse::getStartpoint() const
 {
     if (!isClosed())
     {
-        return getEllipsePoint(data.getStartParam());
+        return getEllipsePoint(data.startParam());
     }
-    return DmVector(false);
+    return std::nullopt;
 }
 
-DmVector  DmEllipse::getEndpoint() const
+std::optional<GePoint3d> DmEllipse::getEndpoint() const
 {
     if (!isClosed())
     {
-        return getEllipsePoint(data.getEndParam());
+        return getEllipsePoint(data.endParam());
     }
-    return DmVector(false);
+    return std::nullopt;
 }
 
-DmVector  DmEllipse::getEllipsePoint(const double& a) const
+GePoint3d DmEllipse::getEllipsePoint(const double& a) const
 {
     double ra = getMajorRadius();
     double x = 0.0;
@@ -438,54 +453,21 @@ DmVector  DmEllipse::getEllipsePoint(const double& a) const
         x = ra * std::cos(-a);
         y = ra * getRatio() * std::sin(-a);
     }
-    DmVector point(x, y);
-    point.rotate(getAngle());
-    point.move(getCenter());
-    return point;
+    const GeVector3d point = GeVector3d(x, y, 0.0).rotateBy(getAngle());
+    return data.center() + point;
 }
 
-DmVector DmEllipse::getNearestPointOnEntity(const DmVector& coord, bool onEntity, double* dist, DmEntity** entity)const
+std::optional<GePoint3d> DmEllipse::getNearestPointOnEntity(const GePoint3d& coord, bool onEntity, double* dist, DmEntity** entity) const
 {
-    DmVector ret(false);
-
-    if (!coord.valid)
-    {
-        if (dist)
-        {
-            *dist = DM_MAXDOUBLE;
-        }
-        return ret;
-    }
-
     if (entity)
     {
         *entity = const_cast<DmEllipse*>(this);
     }
 
-    // 最近点不能像下面这样求，这样求的是中心到coord延长线与椭圆弧的交点
-    //double para = getEllipseParam(coord);
-    //ret = getEllipsePoint(para);
-
-    // 步骤：
-    // （1）将椭圆旋转为长轴与X轴对齐，中心移动到(0,0)点；同步将coord旋转移动。
-    // （2）根据"切点和coord的连线与最近点的切线垂直"，求解方程，具体如下：
-    //      椭圆参数方程为：x=acos(theta), y=bsin(theta); 切线方程为：x'=-asin(theta), y=bcos(theta)；
-    //      设coord为P(x0,y0)，待求椭圆上一点为Pa(xa, ya)。 向量PPa(xa-x0, ya-y0),它与切向量点积为：
-    //      dot = x' * (xa - x0) + y' * (ya - y0) = 0;
-    //      => -asin(theta) * (acos(theta) - x0) + bsin(theta) * (bsin(theta) - y0) = 0
-    //      => (b^2-a^2)*sin(theta)cos(theta) + a*x0*sin(theta) - b*y0*cos(theta) = 0
-    //      => (b^2-a^2)*sin(theta) + a*x0*tan(theta) - b*y0 = 0
-    //      采用三角万能公式
-    //      => (b^2-a^2) * ( 2tan(theta/2)/(1+tan(theta/2)^2)) + a*x0*2tan(theta/2)/(1-tan(theta/2)^2) - b*y0 = 0
-    //      设A=(b^2-a^2)， B=a*x0, C=-b*y0, m=tan(theta/2)
-    //      => -C*m^4 + 2(B-A)m^3 + 2(B-A)m + C = 0
-    //      令a' = -C, b'= 2(B-A), d' = 2(B+A), e'=C
-    //      => a'*m^4 + b'*m^3 + d'*m + e' = 0
-    //      求解出m，反求theta，从而得到xa,ya
-
-    DmVector coord_copy = coord;
-    coord_copy.move(-getCenter());
-    coord_copy.rotate(-getMajorP().angle());
+    const GePoint3d cPt = data.center();
+    const double majorAng = getAngle();
+    const GeVector3d coordVec = (coord - cPt).rotateBy(-majorAng);
+    const GePoint3d coord_copy(coordVec.x, coordVec.y, 0.0);
     double x0 = coord_copy.x;
     double y0 = coord_copy.y;
     double a = getMajorRadius();
@@ -503,7 +485,7 @@ DmVector DmEllipse::getNearestPointOnEntity(const DmVector& coord, bool onEntity
     double endParam = getEndParamNormal();
     double minDist = DM_MAXDOUBLE;
     bool found = false;
-    DmVector closetPt(true);
+    GePoint3d closetPt;
     for (int i = 0; i < (int)res.size(); i++)
     {
         double mres = res[i];
@@ -518,7 +500,7 @@ DmVector DmEllipse::getNearestPointOnEntity(const DmVector& coord, bool onEntity
         }
         double xa = a * std::cos(theta);
         double ya = b * std::sin(theta);
-        DmVector tanPt(xa, ya);
+        GePoint3d tanPt(xa, ya, 0.0);
         double distance = coord_copy.distanceTo(tanPt);
         if (distance < minDist)
         {
@@ -530,12 +512,13 @@ DmVector DmEllipse::getNearestPointOnEntity(const DmVector& coord, bool onEntity
 
     if (!found)
     {
-        return ret;
+        if (dist)
+        {
+            *dist = DM_MAXDOUBLE;
+        }
+        return std::nullopt;
     }
-    DmVector closetPt_truePos = closetPt;
-    closetPt_truePos.rotate(getMajorP().angle());
-    closetPt_truePos.move(getCenter());
-    ret = closetPt_truePos;
+    const GePoint3d ret = cPt + GeVector3d(closetPt.x, closetPt.y, 0.0).rotateBy(majorAng);
 
     if (dist)
     {
@@ -544,64 +527,67 @@ DmVector DmEllipse::getNearestPointOnEntity(const DmVector& coord, bool onEntity
     return ret;
 }
 
-bool DmEllipse::isPointOnEntity(const DmVector& coord, double tolerance) const
+bool DmEllipse::isPointOnEntity(const GePoint3d& coord, double tolerance) const
 {
     // 将点转到以majorP为X轴，椭圆中心为原点的坐标系，判断椭圆方程左边的值是否接近1。
     double t = fabs(tolerance);
     double a = getMajorRadius();
     double b = a * getRatio();
-    DmVector vp((coord - getCenter()).rotate(-getAngle()));
-    vp.scale(DmVector(1. / a, 1. / b));
-    if (fabs(vp.squared() - 1.) > t)
+    GeVector3d vp = (coord - data.center()).rotateBy(-getAngle());
+    vp.x /= a;
+    vp.y /= b;
+    if (fabs(vp.length2dSq() - 1.) > t)
     {
         return false;
     }
-    return Math2d::isAngleBetween(vp.angle(), getStartParam(), getEndParam());
+    return Math2d::isAngleBetween(std::atan2(vp.y, vp.x), getStartParam(), getEndParam());
 }
 
-bool DmEllipse::isPointInside(const DmVector& coord, double tolerance) const
+bool DmEllipse::isPointInside(const GePoint3d& coord, double tolerance) const
 {
     // 将点转到以majorP为X轴，椭圆中心为原点的坐标系，判断椭圆方程左边的值是否<=1。
     double t = fabs(tolerance);
     double a = getMajorRadius();
     double b = a * getRatio();
-    DmVector vp((coord - getCenter()).rotate(-getAngle()));
-    vp.scale(DmVector(1. / a, 1. / b));
-    if (vp.squared() <= t + 1.0)
+    GeVector3d vp = (coord - data.center()).rotateBy(-getAngle());
+    vp.x /= a;
+    vp.y /= b;
+    if (vp.length2dSq() <= t + 1.0)
     {
         return true;
     }
     return false;
 }
 
-DmVector DmEllipse::getLocalOfPoint(const DmVector& coord) const
+GePoint3d DmEllipse::getLocalOfPoint(const GePoint3d& coord) const
 {
-    DmVector vp((coord - getCenter()).rotate(-getAngle()));
-    return vp;
+    const GeVector3d vp = (coord - data.center()).rotateBy(-getAngle());
+    return GePoint3d(vp.x, vp.y, vp.z);
 }
 
-DmVector DmEllipse::getNearestCenter(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmEllipse::getNearestCenter(const GePoint3d& coord, double* dist) const
 {
-    DmVector vCenter = data.getCenter();
-    double distCenter = coord.distanceTo(data.getCenter());
+    GePoint3d vCenter = data.center();
+    double distCenter = coord.distanceTo(vCenter);
 
-    DmVectorSolutions  vsFoci = getFoci();
-    DmVector const& vFocus1 = vsFoci.get(0);
-    DmVector const& vFocus2 = vsFoci.get(1);
-
-    double distFocus1 = coord.distanceTo(vFocus1);
-    double distFocus2 = coord.distanceTo(vFocus2);
-
-    // if (distFocus1 < distCenter) is true then (distFocus1 < distFocus2) must be true too and vice versa no need to check this
-    if (distFocus1 < distCenter)
+    GeVectorSolutions vsFoci = getFoci();
+    if (const auto vFocus1 = vsFoci.get(0))
     {
-        vCenter = vFocus1;
-        distCenter = distFocus1;
+        const double distFocus1 = coord.distanceTo(*vFocus1);
+        if (distFocus1 < distCenter)
+        {
+            vCenter = *vFocus1;
+            distCenter = distFocus1;
+        }
     }
-    else if (distFocus2 < distCenter)
+    if (const auto vFocus2 = vsFoci.get(1))
     {
-        vCenter = vFocus2;
-        distCenter = distFocus2;
+        const double distFocus2 = coord.distanceTo(*vFocus2);
+        if (distFocus2 < distCenter)
+        {
+            vCenter = *vFocus2;
+            distCenter = distFocus2;
+        }
     }
 
     if (dist)
@@ -633,14 +619,9 @@ bool DmEllipse::createFromQuadratic(const std::vector<double>& dn)
     {
         return false;
     }
-    if (a >= b)
-    {
-        setMajorP(DmVector(atan2(d + s, -c)) / sqrt(0.5 * (a + b - s)));
-    }
-    else
-    {
-        setMajorP(DmVector(atan2(-c, s - d)) / sqrt(0.5 * (a + b - s)));
-    }
+    const double denom = sqrt(0.5 * (a + b - s));
+    const double ang = (a >= b) ? atan2(d + s, -c) : atan2(-c, s - d);
+    setMajorP(GeVector3d(std::cos(ang), std::sin(ang), 0.0) / denom);
     setRatio(sqrt((a + b - s) / (a + b + s)));
 
     // start/end angle at 0. means a whole ellipse, instead of an elliptic arc
@@ -656,11 +637,11 @@ bool DmEllipse::createFromQuadratic(const Quadratic& q)
     {
         return false;
     }
-    auto  const& mQ = q.getQuad();
+    auto const& mQ = q.getQuad();
     double const& a = mQ(0, 0);
     double const& c = 2. * mQ(0, 1);
     double const& b = mQ(1, 1);
-    auto  const& mL = q.getLinear();
+    auto const& mL = q.getLinear();
     double const& d = mL(0);
     double const& e = mL(1);
     double determinant = c * c - 4. * a * b;
@@ -669,7 +650,7 @@ bool DmEllipse::createFromQuadratic(const Quadratic& q)
         return false;
     }
 
-    const DmVector eCenter = DmVector(2. * b * d - e * c, 2. * a * e - d * c) / determinant;
+    const GeVector3d eCenter = GeVector3d(2. * b * d - e * c, 2. * a * e - d * c, 0.0) / determinant;
     // generate centered quadratic
     Quadratic qCentered = q;
     qCentered.move(-eCenter);
@@ -706,7 +687,7 @@ bool DmEllipse::createInscribeQuadrilateral(const std::vector<DmLine*>& lines)
             // copy the line pointers
             c0.addEntity(p);
         }
-        DmVectorSolutions const& s0 = Information::createQuadrilateral(c0);
+        GeVectorSolutions const& s0 = Information::createQuadrilateral(c0);
         if (s0.size() != 4)
         {
             return false;
@@ -718,43 +699,47 @@ bool DmEllipse::createInscribeQuadrilateral(const std::vector<DmLine*>& lines)
     }
 
     // center of original square projected, intersection of diagonal
-    DmVector centerProjection;
+    GePoint3d centerProjection;
     {
         std::vector<DmLine> diagonal;
-        diagonal.emplace_back(quad[0]->getStartpoint(), quad[1]->getEndpoint());
-        diagonal.emplace_back(quad[1]->getStartpoint(), quad[2]->getEndpoint());
-        DmVectorSolutions const& sol = Information::getIntersectionLineLine(&diagonal[0], &diagonal[1]);
-        if (sol.getNumber() == 0)
+        diagonal.emplace_back(quad[0]->getStartpoint().value_or(GePoint3d::kOrigin),
+                              quad[1]->getEndpoint().value_or(GePoint3d::kOrigin));
+        diagonal.emplace_back(quad[1]->getStartpoint().value_or(GePoint3d::kOrigin),
+                              quad[2]->getEndpoint().value_or(GePoint3d::kOrigin));
+        GeVectorSolutions const& sol = Information::getIntersectionLineLine(&diagonal[0], &diagonal[1]);
+        const auto cp = sol.get(0);
+        if (!cp)
         {
             //this should not happen
             return false;
         }
-        centerProjection = sol.get(0);
+        centerProjection = *cp;
     }
-    std::vector<DmVector> tangent;//holds the tangential points on edges, in the order of edges: 1 3 2 0
+    std::vector<GeVector3d> tangent;//holds the tangential points on edges, in the order of edges: 1 3 2 0
     int parallel = 0;
     int parallel_index = 0;
     for (int i = 0; i <= 1; ++i)
     {
-        DmVectorSolutions const& sol1 = Information::getIntersectionLineLine(quad[i].get(), quad[(i + 2) % 4].get());
-        DmVector direction;
-        if (sol1.getNumber() == 0)
+        GeVectorSolutions const& sol1 = Information::getIntersectionLineLine(quad[i].get(), quad[(i + 2) % 4].get());
+        GeVector3d direction;
+        if (const auto s1 = sol1.get(0))
         {
-            direction = quad[i]->getEndpoint() - quad[i]->getStartpoint();
-            ++parallel;
-            parallel_index = i;
+            direction = *s1 - centerProjection;
         }
         else
         {
-            direction = sol1.get(0) - centerProjection;
+            direction = quad[i]->getEndpoint().value_or(GePoint3d::kOrigin)
+                      - quad[i]->getStartpoint().value_or(GePoint3d::kOrigin);
+            ++parallel;
+            parallel_index = i;
         }
         DmLine l(centerProjection, centerProjection + direction);
         for (int k = 1; k <= 3; k += 2)
         {
-            DmVectorSolutions sol2 = Information::getIntersectionLineLine(&l, quad[(i + k) % 4].get());
-            if (sol2.size())
+            GeVectorSolutions sol2 = Information::getIntersectionLineLine(&l, quad[(i + k) % 4].get());
+            if (const auto s2 = sol2.get(0))
             {
-                tangent.push_back(sol2.get(0));
+                tangent.push_back(s2->asVector());
             }
         }
     }
@@ -765,25 +750,32 @@ bool DmEllipse::createInscribeQuadrilateral(const std::vector<DmLine*>& lines)
     }
 
     //find ellipse center by projection
-    DmVector ellipseCenter;
+    GePoint3d ellipseCenter;
     {
-        DmLine cl0(quad[1]->getEndpoint(), (tangent[0] + tangent[2]) * 0.5);
-        DmLine cl1(quad[2]->getEndpoint(), (tangent[1] + tangent[2]) * 0.5);
-        DmVectorSolutions const& sol = Information::getIntersection(&cl0, &cl1, false);
-        if (sol.getNumber() == 0)
+        const GeVector3d m0 = (tangent[0] + tangent[2]) * 0.5;
+        const GeVector3d m1 = (tangent[1] + tangent[2]) * 0.5;
+        DmLine cl0(quad[1]->getEndpoint().value_or(GePoint3d::kOrigin), GePoint3d(m0.x, m0.y, m0.z));
+        DmLine cl1(quad[2]->getEndpoint().value_or(GePoint3d::kOrigin), GePoint3d(m1.x, m1.y, m1.z));
+        GeVectorSolutions const& sol = Information::getIntersection(&cl0, &cl1, false);
+        const auto ec = sol.get(0);
+        if (!ec)
         {
             return false;
         }
-        ellipseCenter = sol.get(0);
+        ellipseCenter = *ec;
     }
     if (parallel == 1)
     {
         // trapezoid
         DmLine* l0 = quad[parallel_index].get();
         DmLine* l1 = quad[(parallel_index + 2) % 4].get();
-        DmVector centerPoint = (l0->getMiddlePoint() + l1->getMiddlePoint()) * 0.5;
+        const GePoint3d mid0 = l0->getMiddlePoint().value_or(GePoint3d::kOrigin);
+        const GePoint3d mid1 = l1->getMiddlePoint().value_or(GePoint3d::kOrigin);
+        const GePoint3d centerPoint((mid0.x + mid1.x) * 0.5, (mid0.y + mid1.y) * 0.5, (mid0.z + mid1.z) * 0.5);
+        const GePoint3d l0Start = l0->getStartpoint().value_or(GePoint3d::kOrigin);
+        const GePoint3d l0End = l0->getEndpoint().value_or(GePoint3d::kOrigin);
         // not symmetric, no inscribed ellipse
-        if (fabs(centerPoint.distanceTo(l0->getStartpoint()) - centerPoint.distanceTo(l0->getEndpoint())) > DM_TOLERANCE)
+        if (fabs(centerPoint.distanceTo(l0Start) - centerPoint.distanceTo(l0End)) > DM_TOLERANCE)
         {
             return false;
         }
@@ -800,24 +792,25 @@ bool DmEllipse::createInscribeQuadrilateral(const std::vector<DmLine*>& lines)
 
         // major axis
         double a = d / (k * tan(theta));
-        setCenter(DmVector(0., 0.));
-        setMajorP(DmVector(a, 0.));
+        setCenter(GePoint3d::kOrigin);
+        setMajorP(GeVector3d(a, 0., 0.));
         setRatio(d / a);
         rotate(l0->getStartAngle());
         setCenter(centerPoint);
         return true;
     }
     std::vector<double> dn(3);
-    DmVector angleVector(false);
+    std::optional<GeVector3d> angleVector;
 
+    const GeVector3d ecVec = ellipseCenter.asVector();
     for (size_t i = 0; i < tangent.size(); i++)
     {
-        tangent[i] -= ellipseCenter; // relative to ellipse center
+        tangent[i] -= ecVec; // relative to ellipse center
     }
     std::vector<std::vector<double> > mt;
     mt.clear();
     const double symTolerance = 20. * DM_TOLERANCE;
-    for (const DmVector& vp : tangent)
+    for (const GeVector3d& vp : tangent)
     {
         // form the linear equation
         // need to remove duplicated {x^2, xy, y^2} terms due to symmetry (x => -x, y=> -y)
@@ -830,8 +823,8 @@ bool DmEllipse::createInscribeQuadrilateral(const std::vector<DmLine*>& lines)
         bool addRow(true);
         for (const auto& v : mt)
         {
-            DmVector const dv{ v[0] - mtRow[0], v[1] - mtRow[1], v[2] - mtRow[2] };
-            if (dv.magnitude() < symTolerance * l)
+            GeVector3d const dv{ v[0] - mtRow[0], v[1] - mtRow[1], v[2] - mtRow[2] };
+            if (dv.length() < symTolerance * l)
             {
                 // symmetric
                 addRow = false;
@@ -849,20 +842,21 @@ bool DmEllipse::createInscribeQuadrilateral(const std::vector<DmLine*>& lines)
     case 2:
     {
         // fixme, need to handle degenerate case better
-        DmVector majorP(tangent[0]);
-        double dx(majorP.magnitude());
+        GeVector3d majorP(tangent[0]);
+        double dx(majorP.length());
         if (dx < DM_TOLERANCE2)
         {
             return false; // refuse to return zero size ellipse
         }
-        angleVector.set(majorP.x / dx, -majorP.y / dx);
+        angleVector = GeVector3d(majorP.x / dx, -majorP.y / dx, 0.0);
+        const double rotAng = std::atan2(angleVector->y, angleVector->x);
         for (size_t i = 0; i < tangent.size(); i++)
         {
-            tangent[i].rotate(angleVector);
+            tangent[i] = tangent[i].rotateBy(rotAng);
         }
 
-        DmVector minorP(tangent[2]);
-        double dy2(minorP.squared());
+        GeVector3d minorP(tangent[2]);
+        double dy2(minorP.length2dSq());
         if (fabs(minorP.y) < DM_TOLERANCE || dy2 < DM_TOLERANCE2)
         {
             return false; // refuse to return zero size ellipse
@@ -892,11 +886,11 @@ bool DmEllipse::createInscribeQuadrilateral(const std::vector<DmLine*>& lines)
     }
     setCenter(ellipseCenter);
 
-    if (angleVector.valid)
+    if (angleVector)
     {
         // need to rotate back, for the parallelogram case
-        angleVector.y *= -1.;
-        rotate(ellipseCenter, angleVector);
+        angleVector->y *= -1.;
+        rotate(ellipseCenter, *angleVector);
     }
     calculateBorders();
     return true;
@@ -904,13 +898,13 @@ bool DmEllipse::createInscribeQuadrilateral(const std::vector<DmLine*>& lines)
 
 // a naive implementation of middle point
 // to accurately locate the middle point from arc length is possible by using elliptic integral to find the total arc length, then, using elliptic function to find the half length point
-DmVector DmEllipse::getMiddlePoint()const
+std::optional<GePoint3d> DmEllipse::getMiddlePoint() const
 {
-    return getNearestMiddle(getCenter());
+    return getNearestMiddle(data.center());
 }
 
 // get Nearest equidistant point
-DmVector DmEllipse::getNearestMiddle(const DmVector& coord, double* dist, int middlePoints) const
+std::optional<GePoint3d> DmEllipse::getNearestMiddle(const GePoint3d& coord, double* dist, int middlePoints) const
 {
     if (isClosed())
     {
@@ -919,22 +913,32 @@ DmVector DmEllipse::getNearestMiddle(const DmVector& coord, double* dist, int mi
         {
             *dist = DM_MAXDOUBLE;
         }
-        return DmVector(false);
+        return std::nullopt;
     }
+    const GePoint3d cPt = data.center();
     double ra(getMajorRadius());
     double rb(getRatio() * ra);
     if (ra < DM_TOLERANCE || rb < DM_TOLERANCE)
     {
         // zero radius, return the center
-        DmVector vp(getCenter());
         if (dist)
         {
-            *dist = vp.distanceTo(coord);
+            *dist = cPt.distanceTo(coord);
         }
-        return vp;
+        return cPt;
     }
-    double amin = getCenter().angleTo(getStartpoint());
-    double amax = getCenter().angleTo(getEndpoint());
+    const auto sp = getStartpoint();
+    const auto ep = getEndpoint();
+    if (!sp || !ep)
+    {
+        if (dist)
+        {
+            *dist = DM_MAXDOUBLE;
+        }
+        return std::nullopt;
+    }
+    double amin = geNormalizeAngle(std::atan2(sp->y - cPt.y, sp->x - cPt.x));
+    double amax = geNormalizeAngle(std::atan2(ep->y - cPt.y, ep->x - cPt.x));
     if (isClockwise())
     {
         std::swap(amin, amax);
@@ -946,8 +950,16 @@ DmVector DmEllipse::getNearestMiddle(const DmVector& coord, double* dist, int mi
     }
 
     //获得距离coord最近的分段点
-    DmVector vp(getNearestPointOnEntity(coord, true, dist));
-    double a = getCenter().angleTo(vp);
+    const auto nearOpt = getNearestPointOnEntity(coord, true, dist);
+    if (!nearOpt)
+    {
+        if (dist)
+        {
+            *dist = DM_MAXDOUBLE;
+        }
+        return std::nullopt;
+    }
+    double a = geNormalizeAngle(std::atan2(nearOpt->y - cPt.y, nearOpt->x - cPt.x));
     int counts(middlePoints + 1);
     int i(static_cast<int>(fmod(a - amin + 2. * M_PI, 2. * M_PI) / da * counts + 0.5));
     if (!i)
@@ -959,43 +971,44 @@ DmVector DmEllipse::getNearestMiddle(const DmVector& coord, double* dist, int mi
         i--;
     }
     a = amin + da * (double(i) / double(counts)) - getAngle();
-    vp.set(a);
-    DmVector vp2(vp);
-    vp2.scale(DmVector(1. / ra, 1. / rb));
-    vp.scale(1. / vp2.magnitude());
-    vp.rotate(getAngle());
-    vp.move(getCenter());
+    GeVector3d vp(std::cos(a), std::sin(a), 0.0);
+    const double invMag = std::hypot(vp.x / ra, vp.y / rb);
+    vp = (vp / invMag).rotateBy(getAngle());
+    const GePoint3d res = cPt + vp;
 
     if (dist)
     {
-        *dist = vp.distanceTo(coord);
+        *dist = res.distanceTo(coord);
     }
-    return vp;
+    return res;
 }
 
 /// @brief get the tangential point of a tangential line orthogonal to a given line
 /// @param coord current cursor position
 /// @param normal the given line
 /// @param onEntity should the tangential be required to on entity of the elliptic arc
-DmVector DmEllipse::getNearestOrthTan(const DmVector& coord, const DmLine& normal, bool onEntity) const
+std::optional<GePoint3d> DmEllipse::getNearestOrthTan(const GePoint3d& coord, const DmLine& normal, bool onEntity) const
 {
-    if (!coord.valid)
+    const auto sp = normal.getStartpoint();
+    const auto ep = normal.getEndpoint();
+    if (!sp || !ep)
     {
-        return DmVector(false);
+        return std::nullopt;
     }
-    DmVector direction = normal.getEndpoint() - normal.getStartpoint();
-    if (direction.squared() < DM_TOLERANCE15)
+    GeVector3d direction = *ep - *sp;
+    if (direction.length2dSq() < DM_TOLERANCE15)
     {
         // undefined direction
-        return DmVector(false);
+        return std::nullopt;
     }
     // scale to ellipse angle
-    DmVector aV(-getAngle());
-    direction.rotate(aV);
-    double angle = direction.scale(DmVector(1., getRatio())).angle();
+    const double majorAng = getAngle();
+    direction = direction.rotateBy(-majorAng);
+    direction.y *= getRatio();
+    double angle = geNormalizeAngle(std::atan2(direction.y, direction.x));
     double ra(getMajorRadius());
-    direction.set(ra * cos(angle), getRatio() * ra * sin(angle)); // relative to center
-    std::vector<DmVector> sol;
+    direction = GeVector3d(ra * cos(angle), getRatio() * ra * sin(angle), 0.0); // relative to center
+    std::vector<GeVector3d> sol;
     for (int i = 0; i < 2; i++)
     {
         if (!onEntity || Math2d::isAngleBetween(angle, getStartParam(), getEndParam()))
@@ -1011,22 +1024,22 @@ DmVector DmEllipse::getNearestOrthTan(const DmVector& coord, const DmLine& norma
         }
         angle = Math2d::correctAngle(angle + M_PI);
     }
-    if (sol.size() < 1)
+    if (sol.empty())
     {
-        return DmVector(false);
+        return std::nullopt;
     }
-    aV.y *= -1.;
     for (auto& v : sol)
     {
-        v.rotate(aV);
+        v = v.rotateBy(majorAng);
     }
-    DmVector vp;
+    const GePoint3d cPt = data.center();
+    GeVector3d vp;
     switch (sol.size())
     {
     case 0:
-        return DmVector(false);
+        return std::nullopt;
     case 2:
-        if (DmVector::dotP(sol[1], coord - getCenter()) > 0.)
+        if (sol[1].dot(coord - cPt) > 0.)
         {
             vp = sol[1];
             break;
@@ -1036,7 +1049,7 @@ DmVector DmEllipse::getNearestOrthTan(const DmVector& coord, const DmLine& norma
         vp = sol[0];
         break;
     }
-    return getCenter() + vp;
+    return cPt + vp;
 }
 
 bool DmEllipse::transformBy(const GeMatrix3d& xform)
@@ -1101,9 +1114,9 @@ void DmEllipse::rotate(const double& angle)
     (void)transformBy(GeMatrix3d::rotationZ(angle));
 }
 
-void DmEllipse::rotate(const DmVector& angleVector)
+void DmEllipse::rotate(const GeVector3d& angleVector)
 {
-    if (!angleVector.valid || angleVector.squared() <= 1.0e-24)
+    if (angleVector.length2dSq() <= 1.0e-24)
     {
         return;
     }
@@ -1113,10 +1126,10 @@ void DmEllipse::rotate(const DmVector& angleVector)
 // make sure angleLength() is not more than 2*M_PI
 void DmEllipse::correctAngles()
 {
-    double pa1 = data.getStartParam();
-    double pa2 = data.getEndParam();
+    double pa1 = data.startParam();
+    double pa2 = data.endParam();
     pa2 = pa1 + fmod(pa2 - pa1, 2. * M_PI);
-    if (fabs(data.getStartParam() - data.getEndParam()) < DM_TOLERANCE_ANGLE)
+    if (fabs(data.startParam() - data.endParam()) < DM_TOLERANCE_ANGLE)
     {
         pa2 += 2. * M_PI;
     }
@@ -1124,24 +1137,24 @@ void DmEllipse::correctAngles()
     data.setEndParam(pa1);
 }
 
-void DmEllipse::moveStartpoint(const DmVector& pos)
+void DmEllipse::moveStartpoint(const GePoint3d& pos)
 {
     data.setStartParam(getEllipseParam(pos));
     correctAngles(); // make sure angleLength is no more than 2*M_PI
     calculateBorders();
 }
 
-void DmEllipse::moveEndpoint(const DmVector& pos)
+void DmEllipse::moveEndpoint(const GePoint3d& pos)
 {
     data.setEndParam(getEllipseParam(pos));
     correctAngles(); // make sure angleLength is no more than 2*M_PI
     calculateBorders();
 }
 
-DM::Ending DmEllipse::getTrimPoint(const DmVector& trimCoord, const DmVector& /*trimPoint*/)
+DM::Ending DmEllipse::getTrimPoint(const GePoint3d& trimCoord, const GePoint3d& /*trimPoint*/)
 {
     double angM = getEllipseParam(trimCoord);
-    if (Math2d::getAngleDifference(angM, data.getStartParam()) > Math2d::getAngleDifference(data.getEndParam(), angM))
+    if (Math2d::getAngleDifference(angM, data.startParam()) > Math2d::getAngleDifference(data.endParam(), angM))
     {
         return DM::EndingStart;
     }
@@ -1151,26 +1164,24 @@ DM::Ending DmEllipse::getTrimPoint(const DmVector& trimCoord, const DmVector& /*
     }
 }
 
-double DmEllipse::getEllipseParam(const DmVector& pos) const
+double DmEllipse::getEllipseParam(const GePoint3d& pos) const
 {
     // 计算：中心到pos的角度所代表的参数。
 
-    DmVector m = pos - data.getCenter();
+    GeVector3d m = (pos - data.center()).rotateBy(-getAngle());
     // 逆时针
     if (!isClockwise())
     {
-        m.rotate(-data.getMajorP().angle());
-        m.x *= data.getRatio(); //等效于m.y /= data.getRatio();
+        m.x *= data.ratio(); //等效于m.y /= data.getRatio();
     }
     // 顺时针
     else
     {
-        m.rotate(-data.getMajorP().angle());
-        m.x *= data.getRatio();
+        m.x *= data.ratio();
         m.y *= -1.0;    //计算顺时针角度时y得取反
     }
 
-    return m.angle();
+    return geNormalizeAngle(std::atan2(m.y, m.x));
 }
 
 double DmEllipse::paramToAngle(double param) const
@@ -1219,75 +1230,66 @@ void DmEllipse::setData(const EllipseData& d)
 
 double DmEllipse::getDirection1() const
 {
-    DmVector vp;
-    if (isClockwise())
-    {
-        vp.set(-sin(getStartParam()), -getRatio() * cos(getStartParam()));
-    }
-    else
-    {
-        vp.set(-sin(getStartParam()), getRatio() * cos(getStartParam()));
-    }
-    return vp.angle() + getAngle();
+    double vx = -sin(getStartParam());
+    double vy = isClockwise() ? -getRatio() * cos(getStartParam()) : getRatio() * cos(getStartParam());
+    return geNormalizeAngle(std::atan2(vy, vx)) + getAngle();
 }
 
 // getDirection2 for end point
 double DmEllipse::getDirection2() const
 {
-    DmVector vp;
-    if (isClockwise())
-    {
-        vp.set(sin(getEndParam()), getRatio() * cos(getEndParam()));
-    }
-    else
-    {
-        vp.set(sin(getEndParam()), -getRatio() * cos(getEndParam()));
-    }
-    return vp.angle() + getAngle();
+    double vx = sin(getEndParam());
+    double vy = isClockwise() ? getRatio() * cos(getEndParam()) : -getRatio() * cos(getEndParam());
+    return geNormalizeAngle(std::atan2(vy, vx)) + getAngle();
 }
 
-void DmEllipse::moveRef(const DmVector& ref, const DmVector& offset)
+void DmEllipse::moveRef(const GePoint3d& ref, const GeVector3d& offset)
 {
     //椭圆弧移动端点
     if (!isClosed())
     {
-        DmVector startpoint = getStartpoint();
-        DmVector endpoint = getEndpoint();
-        if ((ref - startpoint).squared() < DM_TOLERANCE_ANGLE)
+        if (const auto startpoint = getStartpoint())
         {
-            moveStartpoint(startpoint + offset);
-            correctAngles();// avoid extra 2.*M_PI in angles
-            calculateBorders();
-            return;
+            if (ref.distanceSqTo(*startpoint) < DM_TOLERANCE_ANGLE)
+            {
+                moveStartpoint(*startpoint + offset);
+                correctAngles();// avoid extra 2.*M_PI in angles
+                calculateBorders();
+                return;
+            }
         }
-        if ((ref - endpoint).squared() < DM_TOLERANCE_ANGLE)
+        if (const auto endpoint = getEndpoint())
         {
-            moveEndpoint(endpoint + offset);
-            correctAngles();// avoid extra 2.*M_PI in angles
-            calculateBorders();
-            return;
+            if (ref.distanceSqTo(*endpoint) < DM_TOLERANCE_ANGLE)
+            {
+                moveEndpoint(*endpoint + offset);
+                correctAngles();// avoid extra 2.*M_PI in angles
+                calculateBorders();
+                return;
+            }
         }
     }
 
     //移动中心
-    if ((ref - getCenter()).squared() < DM_TOLERANCE_ANGLE)
+    const GePoint3d cPt = data.center();
+    if (ref.distanceSqTo(cPt) < DM_TOLERANCE_ANGLE)
     {
         // move center
-        setCenter(getCenter() + offset);
+        setCenter(cPt + offset);
         moveBorders(offset);
         return;
     }
 
-    if (data.getRatio() > 1.)
+    if (data.ratio() > 1.)
     {
         switchMajorMinor();
     }
 
     // 移动长轴端点
-    if ((ref - getMajorPoint()).squared() < DM_TOLERANCE_ANGLE)
+    if (ref.distanceSqTo(getMajorPoint()) < DM_TOLERANCE_ANGLE)
     {
-        DmVector majorP = getMajorP() + offset;
-        double r = majorP.magnitude();
+        GeVector3d majorP = getMajorP() + offset;
+        double r = majorP.length2d();
         if (r < DM_TOLERANCE)
         {
             return;
@@ -1295,7 +1297,7 @@ void DmEllipse::moveRef(const DmVector& ref, const DmVector& offset)
         double ratio = getRatio() * getMajorRadius() / r;
         setMajorP(majorP);
         setRatio(ratio);
-        if (data.getRatio() > 1.)
+        if (data.ratio() > 1.)
         {
             switchMajorMinor();
         }
@@ -1304,23 +1306,24 @@ void DmEllipse::moveRef(const DmVector& ref, const DmVector& offset)
     }
 
     //移动短轴端点
-    if ((ref - getMinorPoint()).squared() < DM_TOLERANCE_ANGLE)
+    if (ref.distanceSqTo(getMinorPoint()) < DM_TOLERANCE_ANGLE)
     {
-        DmVector minorP = getMinorPoint() + offset;     // 移动后的短轴端点
-        double r2 = getMajorP().squared();
+        GePoint3d minorP = getMinorPoint() + offset;     // 移动后的短轴端点
+        GeVector3d majorV = getMajorP();
+        double r2 = majorV.length2dSq();
         if (r2 < DM_TOLERANCE2)
         {
             return;
         }
-        DmVector projected = getCenter() + getMajorP() * getMajorP().dotP(minorP - getCenter()) / r2;   //移动后的短轴端点在长轴的投影点。求向量b到向量a的投影向量p：p = a/|a| * |b|*cos_theta = a*a*b/|a|^2
-        double r = (minorP - projected).magnitude();    //短轴长度为0，这一般是移动短轴端点时吸附了中心点，这种情况椭圆不变
+        GePoint3d projected = cPt + majorV * majorV.dot2d(minorP - cPt) / r2;   //移动后的短轴端点在长轴的投影点
+        double r = (minorP - projected).length2d();
         if (r < DM_TOLERANCE)
         {
             return;
         }
         double ratio = getRatio() * r / getMinorRadius();
         setRatio(ratio);
-        if (data.getRatio() > 1.)
+        if (data.ratio() > 1.)
         {
             switchMajorMinor();
         }
@@ -1333,8 +1336,8 @@ Quadratic DmEllipse::getQuadratic() const
 {
     // 参考：https://chat.deepseek.com/share/btkje5jq173hhdlexp
     std::vector<double> ce(6, 0.);
-    ce[0] = data.getMajorP().squared(); // a^2
-    ce[2] = data.getRatio() * data.getRatio() * ce[0]; // b^2
+    ce[0] = data.majorVector().length2dSq(); // a^2
+    ce[2] = data.ratio() * data.ratio() * ce[0]; // b^2
     if (ce[0] < DM_TOLERANCE2 || ce[2] < DM_TOLERANCE2)
     {
         return Quadratic();
@@ -1344,33 +1347,31 @@ Quadratic DmEllipse::getQuadratic() const
     ce[5] = -1.;        // F = -1
     Quadratic ret(ce);
     ret.rotate(getAngle());
-    ret.move(data.getCenter());
+    ret.move(data.center().asVector());
     return ret;
 }
 
 double DmEllipse::getAngle() const
 {
-    return data.getMajorP().angle();
+    const GeVector3d m = data.majorVector();
+    return geNormalizeAngle(std::atan2(m.y, m.x));
 }
 
 double DmEllipse::getParam(double angle) const
 {
-    DmVector center = data.getCenter();
-    DmVector pos = center + DmVector(angle);
-    double param = getEllipseParam(pos);
-    return param;
+    GePoint3d pos = data.center() + GeVector3d(std::cos(angle), std::sin(angle), 0.0);
+    return getEllipseParam(pos);
 }
 
 double DmEllipse::getAngle(double param) const
 {
-    double a = getMajorP().magnitude();
+    double a = getMajorRadius();
     double b = a * getRatio();
     double x_a = a * cos(param);
-    double y_a = a * sin(param);
     double y_b = b * sin(param);
     double tan_alpha = y_b / x_a;
     double alpha = atan(tan_alpha); //摆正时的角度
-    double mAngle = getMajorP().angle();
+    double mAngle = getAngle();
     double ret = 0.0;
     if (!isClockwise())
     {
@@ -1385,7 +1386,7 @@ double DmEllipse::getAngle(double param) const
 
 double DmEllipse::getStartParam() const
 {
-    return data.getStartParam();
+    return data.startParam();
 }
 
 double DmEllipse::getStartParamNormal() const
@@ -1407,7 +1408,7 @@ void DmEllipse::setStartParam(double a1)
 
 double DmEllipse::getEndParam() const
 {
-    return data.getEndParam();
+    return data.endParam();
 }
 
 double DmEllipse::getEndParamNormal() const
@@ -1463,29 +1464,29 @@ void DmEllipse::setEndAngle(double endAngle)
     setEndParam(param);
 }
 
-DmVector DmEllipse::getCenter() const
+std::optional<GePoint3d> DmEllipse::getCenter() const
 {
-    return data.getCenter();
+    return data.center();
 }
 
-void DmEllipse::setCenter(const DmVector& c)
+void DmEllipse::setCenter(const GePoint3d& c)
 {
     data.setCenter(c);
 }
 
-DmVector DmEllipse::getMajorP() const
+GeVector3d DmEllipse::getMajorP() const
 {
-    return data.getMajorP();
+    return data.majorVector();
 }
 
-void DmEllipse::setMajorP(const DmVector& p)
+void DmEllipse::setMajorP(const GeVector3d& p)
 {
-    data.setMajorP(p);
+    data.setMajorVector(p);
 }
 
 double DmEllipse::getRatio() const
 {
-    return data.getRatio();
+    return data.ratio();
 }
 
 void DmEllipse::setRatio(double r)
@@ -1495,17 +1496,17 @@ void DmEllipse::setRatio(double r)
 
 bool DmEllipse::isClosed() const
 {
-    return data.getIsClosed();
+    return data.isClosed();
 }
 
 void DmEllipse::setClosed(bool closed)
 {
-    data.setIsClosed(closed);
+    data.setClosed(closed);
 }
 
 double DmEllipse::getAngleLength() const
 {
-    double ret = Math2d::correctAngle(data.getEndParam() - data.getStartParam());
+    double ret = Math2d::correctAngle(data.endParam() - data.startParam());
     if (ret < DM_TOLERANCE_ANGLE)
     {
         ret = 2. * M_PI;
@@ -1515,29 +1516,29 @@ double DmEllipse::getAngleLength() const
 
 double DmEllipse::getMajorRadius() const
 {
-    return data.getMajorP().magnitude();
+    return data.majorVector().length2d();
 }
 
-DmVector DmEllipse::getMajorPoint() const
+GePoint3d DmEllipse::getMajorPoint() const
 {
-    return data.getCenter() + data.getMajorP();
+    return data.center() + data.majorVector();
 }
 
-DmVector DmEllipse::getMinorPoint() const
+GePoint3d DmEllipse::getMinorPoint() const
 {
-    return data.getCenter() + DmVector(-data.getMajorP().y, data.getMajorP().x) * data.getRatio();
+    const GeVector3d m = data.majorVector();
+    return data.center() + GeVector3d(-m.y, m.x, 0.0) * data.ratio();
 }
 
 double DmEllipse::getMinorRadius() const
 {
-    return data.getMajorP().magnitude() * data.getRatio();
+    return data.majorVector().length2d() * data.ratio();
 }
 
-std::vector<double> DmEllipse::calculateVertexs(const DmVector& center, const double radius)
+std::vector<double> DmEllipse::calculateVertexs(const GePoint3d& center, const double radius)
 {
     std::vector<double> vertexs;
-    double mAngle = 0.;
-    mAngle = getAngle();
+    double mAngle = getAngle();
     double start = 0.;  //此参数代表绘制时，按逆时针方向的起始角度
     double end = 0.;    //此参数代表绘制时，按逆时针方向的终止角度
 
@@ -1579,7 +1580,7 @@ std::vector<double> DmEllipse::calculateVertexs(const DmVector& center, const do
     return vertexs;
 }
 
-void DmEllipse::getPoints(std::vector<DmVector>& pts, bool reverse /*= false*/)
+void DmEllipse::getPoints(std::vector<GePoint3d>& pts, bool reverse /*= false*/)
 {
     // 计算分段数
     double a = getEndParam() - getStartParam();
@@ -1593,11 +1594,11 @@ void DmEllipse::getPoints(std::vector<DmVector>& pts, bool reverse /*= false*/)
 
     // 计算点
     int iCount = (int)count;
-    DmVector startPt = getStartpoint();
-    DmVector center = getCenter();
-    DmVector major = getMajorP();
-    double majorLen = major.magnitude();
-    DmVector majorDir = major / majorLen;
+    GePoint3d startPt = getStartpoint().value_or(data.center());
+    GePoint3d center = data.center();
+    GeVector3d major = getMajorP();
+    double majorLen = major.length2d();
+    double majorAng = std::atan2(major.y, major.x);
     double ratio = getRatio();
     int startIdx = (int)pts.size();
     pts.emplace_back(startPt);
@@ -1608,7 +1609,7 @@ void DmEllipse::getPoints(std::vector<DmVector>& pts, bool reverse /*= false*/)
         ang = getParaNormal(ang); // 翻正之后的参数
         double tx = majorLen * std::cos(ang); // parametric equation
         double ty = ratio * majorLen * std::sin(ang);
-        DmVector p =  DmVector(tx, ty).rotate(majorDir) + center; // first rotate then shift origin
+        GePoint3d p = center + GeVector3d(tx, ty, 0.0).rotateBy(majorAng); // first rotate then shift origin
         pts.emplace_back(p);
     }
     if (reverse)
@@ -1656,7 +1657,7 @@ void DmEllipse::worldDraw(IGiWorldDraw& wd) const
 {
     if (isClosed())
     {
-        wd.geometry().ellipseArc(getCenter(), getMajorP(), getRatio(), 0.0, 2.0 * M_PI);
+        wd.geometry().ellipseArc(data.center(), getMajorP(), getRatio(), 0.0, 2.0 * M_PI);
         return;
     }
     // 按"翻正"后的参数从起点逆时针画到终点
@@ -1666,7 +1667,7 @@ void DmEllipse::worldDraw(IGiWorldDraw& wd) const
     {
         end += 2.0 * M_PI;
     }
-    wd.geometry().ellipseArc(getCenter(), getMajorP(), getRatio(), start, end);
+    wd.geometry().ellipseArc(data.center(), getMajorP(), getRatio(), start, end);
 }
 
 bool DmEllipse::canSplit() const
@@ -1679,7 +1680,7 @@ bool DmEllipse::canSplitAtPoint() const
     return !isClosed();
 }
 
-bool DmEllipse::splitAt(const DmVector& cutCoord,
+bool DmEllipse::splitAt(const GePoint3d& cutCoord,
                         std::vector<std::unique_ptr<DmEntity>>& outSegments) const
 {
     outSegments.clear();
@@ -1688,14 +1689,15 @@ bool DmEllipse::splitAt(const DmVector& cutCoord,
         return false;
     }
 
-    const double cutAngle = getCenter().angleTo(cutCoord);
+    const GePoint3d cPt = data.center();
+    const double cutAngle = geNormalizeAngle(std::atan2(cutCoord.y - cPt.y, cutCoord.x - cPt.x));
     const double cutParam = getParam(cutAngle);
     auto seg1 = std::make_unique<DmEllipse>(
         nullptr,
-        EllipseData(getCenter(), getMajorP(), getNormal(), getRatio(), false, getStartParam(), cutParam));
+        EllipseData(cPt, getMajorP(), getNormal(), getRatio(), false, getStartParam(), cutParam));
     auto seg2 = std::make_unique<DmEllipse>(
         nullptr,
-        EllipseData(getCenter(), getMajorP(), getNormal(), getRatio(), false, cutParam, getEndParam()));
+        EllipseData(cPt, getMajorP(), getNormal(), getRatio(), false, cutParam, getEndParam()));
     seg1->calculateBorders();
     seg2->calculateBorders();
     applySplitSegmentAttributes(*seg1);
@@ -1705,8 +1707,8 @@ bool DmEllipse::splitAt(const DmVector& cutCoord,
     return true;
 }
 
-bool DmEllipse::splitBetween(const DmVector& firstCoord,
-                             const DmVector& secondCoord,
+bool DmEllipse::splitBetween(const GePoint3d& firstCoord,
+                             const GePoint3d& secondCoord,
                              std::vector<std::unique_ptr<DmEntity>>& outSegments) const
 {
     if (!isClosed())
@@ -1720,14 +1722,15 @@ bool DmEllipse::splitBetween(const DmVector& firstCoord,
         return false;
     }
 
-    const double param1 = getParam(getCenter().angleTo(firstCoord));
-    const double param2 = getParam(getCenter().angleTo(secondCoord));
+    const GePoint3d cPt = data.center();
+    const double param1 = getParam(geNormalizeAngle(std::atan2(firstCoord.y - cPt.y, firstCoord.x - cPt.x)));
+    const double param2 = getParam(geNormalizeAngle(std::atan2(secondCoord.y - cPt.y, secondCoord.x - cPt.x)));
     auto seg1 = std::make_unique<DmEllipse>(
         nullptr,
-        EllipseData(getCenter(), getMajorP(), getNormal(), getRatio(), false, param1, param2));
+        EllipseData(cPt, getMajorP(), getNormal(), getRatio(), false, param1, param2));
     auto seg2 = std::make_unique<DmEllipse>(
         nullptr,
-        EllipseData(getCenter(), getMajorP(), getNormal(), getRatio(), false, param2, param1));
+        EllipseData(cPt, getMajorP(), getNormal(), getRatio(), false, param2, param1));
     seg1->calculateBorders();
     seg2->calculateBorders();
     applySplitSegmentAttributes(*seg1);

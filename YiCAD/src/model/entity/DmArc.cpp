@@ -31,7 +31,6 @@
 #include "Math2d.h"
 #include "Quadratic.h"
 #include "Debug.h"
-#include "DmRect.h"
 
 #include "IDmFiler.h"
 #include "DmMemento.h"
@@ -104,12 +103,12 @@ void DmArc::setData(const ArcData& d)
     data = d;
 }
 
-DmVector DmArc::getCenter() const
+std::optional<GePoint3d> DmArc::getCenter() const
 {
-    return data.getCenter();
+    return data.center();
 }
 
-void DmArc::setCenter(const DmVector& c)
+void DmArc::setCenter(const GePoint3d& c)
 {
     data.setCenter(c);
 }
@@ -180,9 +179,9 @@ double DmArc::getAngleNormal(double a) const
     }
 }
 
-double DmArc::getArcAngle(const DmVector& vp)
+double DmArc::getArcAngle(const GePoint3d& vp)
 {
-    return (vp - data.getCenter()).angle();
+    return Math2d::correctAngle((vp - data.center()).angle2d());
 }
 
 /// @brief 从3个给定点创建圆弧
@@ -190,40 +189,41 @@ double DmArc::getArcAngle(const DmVector& vp)
 /// @param p2 第2个点
 /// @param p3 第3个点
 /// @return 创建成功返回true，否则返回false
-bool DmArc::createFrom3P(const DmVector& p1, const DmVector& p2, const DmVector& p3)
+bool DmArc::createFrom3P(const GePoint3d& p1, const GePoint3d& p2, const GePoint3d& p3)
 {
     // 求出向量p1p2, p1p3的圆心，再平移p1位移
-    DmVector vra = p2 - p1;
-    DmVector vrb = p3 - p1;
-    double ra2 = vra.squared() * 0.5;
-    double rb2 = vrb.squared() * 0.5;
+    const GeVector3d vra = p2 - p1;
+    const GeVector3d vrb = p3 - p1;
+    const double ra2 = vra.length2dSq() * 0.5;
+    const double rb2 = vrb.length2dSq() * 0.5;
     double crossp = vra.x * vrb.y - vra.y * vrb.x;
     if (fabs(crossp) < DM_TOLERANCE2)
     {
         return false;
     }
     crossp = 1. / crossp;
-    data.setCenter(DmVector((ra2 * vrb.y - rb2 * vra.y) * crossp, (rb2 * vra.x - ra2 * vrb.x) * crossp));
-    data.setRadius(data.getCenter().magnitude());
-    data.setCenter(data.getCenter() + p1);
+    const GeVector3d offset((ra2 * vrb.y - rb2 * vra.y) * crossp, (rb2 * vra.x - ra2 * vrb.x) * crossp, 0.0);
+    data.setRadius(offset.length2d());
+    const GePoint3d center = p1 + offset;
+    data.setCenter(center);
 
     //计算起始终止角度，法向
-    double p1Angle = data.getCenter().angleTo(p1);
-    double p3Angle = data.getCenter().angleTo(p3);
-    double p2Angle = data.getCenter().angleTo(p2);
+    const double p1Angle = Math2d::correctAngle((p1 - center).angle2d());
+    const double p3Angle = Math2d::correctAngle((p3 - center).angle2d());
+    const double p2Angle = Math2d::correctAngle((p2 - center).angle2d());
     if (Math2d::isAngleBetween(p2Angle, p1Angle, p3Angle))
     {
         data.setStartAngle(p1Angle);
         data.setEndAngle(p3Angle);
-        data.setNormal(DmVector(0.0, 0.0, 1.0));
+        data.setNormal(GeVector3d::kZAxis);
     }
     else
     {
-        double startAngle = Math2d::correctAngle(M_PI - p1Angle);
-        double endAngle = Math2d::correctAngle(M_PI - p3Angle);
+        const double startAngle = Math2d::correctAngle(M_PI - p1Angle);
+        const double endAngle = Math2d::correctAngle(M_PI - p3Angle);
         data.setStartAngle(startAngle);
         data.setEndAngle(endAngle);
-        data.setNormal(DmVector(0.0, 0.0, -1.0));
+        data.setNormal(GeVector3d(0.0, 0.0, -1.0));
         setClockwise(!isClockwise());//最终法向设置为正
     }
     calculateBorders();
@@ -231,19 +231,19 @@ bool DmArc::createFrom3P(const DmVector& p1, const DmVector& p2, const DmVector&
 }
 
 // Creates an arc from its startpoint, endpoint and bulge.
-bool DmArc::createFrom2PBulge(const DmVector& startPoint, const DmVector& endPoint, double bulge)
+bool DmArc::createFrom2PBulge(const GePoint3d& startPoint, const GePoint3d& endPoint, double bulge)
 {
-    double alpha = atan(bulge) * 4.0;    //圆弧所对应的弧度角。逆时针为正，顺时针为负
+    const double alpha = atan(bulge) * 4.0;    //圆弧所对应的弧度角。逆时针为正，顺时针为负
 
-    DmVector middle = (startPoint + endPoint) / 2.0;
-    double dist = startPoint.distanceTo(endPoint) / 2.0;    //半个弦长
+    const GePoint3d middle = startPoint + (endPoint - startPoint) * 0.5;
+    const double dist = startPoint.distance2dTo(endPoint) / 2.0;    //半个弦长
 
     // alpha can't be 0.0 at this point
     data.setRadius(fabs(dist / sin(alpha / 2.0)));
 
-    double wu = fabs(Math2d::pow(data.getRadius(), 2.0) - Math2d::pow(dist, 2.0));
+    const double wu = fabs(Math2d::pow(data.getRadius(), 2.0) - Math2d::pow(dist, 2.0));
     double h = sqrt(wu);
-    double angle = startPoint.angleTo(endPoint);    //h对应的向量。指向圆心方向
+    double angle = Math2d::correctAngle((endPoint - startPoint).angle2d());    //h对应的向量。指向圆心方向
 
     if (bulge > 0.0)
     {
@@ -259,13 +259,11 @@ bool DmArc::createFrom2PBulge(const DmVector& startPoint, const DmVector& endPoi
         h *= -1.0;
     }
 
-    DmVector center = getCenter();
-    center.setPolar(h, angle);
+    const GePoint3d center = middle + GeVector3d(std::cos(angle) * h, std::sin(angle) * h, 0.0);
     data.setCenter(center);
-    data.setCenter(data.getCenter() + middle);
 
-    double startAngle = data.getCenter().angleTo(startPoint);
-    double endAngle = data.getCenter().angleTo(endPoint);
+    const double startAngle = Math2d::correctAngle((startPoint - center).angle2d());
+    const double endAngle = Math2d::correctAngle((endPoint - center).angle2d());
     if (bulge > 0.0)
     {
         data.setStartAngle(startAngle);
@@ -276,7 +274,7 @@ bool DmArc::createFrom2PBulge(const DmVector& startPoint, const DmVector& endPoi
         data.setStartAngle(endAngle);
         data.setEndAngle(startAngle);
     }
-    data.setNormal(DmVector(0.0, 0.0, 1.0));
+    data.setNormal(GeVector3d::kZAxis);
 
     calculateBorders();
 
@@ -293,39 +291,26 @@ void DmArc::calculateBorders()
     m_bounds = data.toGeCircArc3d().boundingBox();
 }
 
-DmVector DmArc::getStartpoint() const
+std::optional<GePoint3d> DmArc::getStartpoint() const
 {
-    double angle = 0.0;
-    if (isClockwise())
-    {
-        angle = Math2d::correctAngle(M_PI - getStartAngle());
-    }
-    else
-    {
-        angle = data.getStartAngle();
-    }
-    return data.getCenter() + DmVector::polar(data.getRadius(), angle);
+    const double angle = isClockwise()
+        ? Math2d::correctAngle(M_PI - getStartAngle())
+        : data.getStartAngle();
+    return data.center() + GeVector3d(std::cos(angle), std::sin(angle), 0.0) * data.getRadius();
 }
 
-/// @return End point of the entity.
-DmVector DmArc::getEndpoint() const
+std::optional<GePoint3d> DmArc::getEndpoint() const
 {
-    double angle = 0.0;
-    if (isClockwise())
-    {
-        angle = Math2d::correctAngle(M_PI - getEndAngle());
-    }
-    else
-    {
-        angle = data.getEndAngle();
-    }
-    return data.getCenter() + DmVector::polar(data.getRadius(), angle);
+    const double angle = isClockwise()
+        ? Math2d::correctAngle(M_PI - getEndAngle())
+        : data.getEndAngle();
+    return data.center() + GeVector3d(std::cos(angle), std::sin(angle), 0.0) * data.getRadius();
 }
 
-DmVectorSolutions DmArc::getRefPoints() const
+GeVectorSolutions DmArc::getRefPoints() const
 {
     // order: start, end, center
-    return { getStartpoint(), getEndpoint(), data.getCenter() };
+    return { *getStartpoint(), *getEndpoint(), data.center() };
 }
 
 double DmArc::getDirection1() const
@@ -356,18 +341,17 @@ double DmArc::getDirection2() const
 
 bool DmArc::isClockwise() const
 {
-    return data.getNormal().z < 0.0;
+    return data.normal().z < 0.0;
 }
 
 void DmArc::setClockwise(const bool& clockwise)
 {
-    DmVector normal = data.getNormal();
     bool changed = false;
     if (clockwise)
     {
         if (!isClockwise())
         {
-            data.setNormal(DmVector(0.0, 0.0, -1.0));
+            data.setNormal(GeVector3d(0.0, 0.0, -1.0));
             changed = true;
         }
     }
@@ -375,16 +359,16 @@ void DmArc::setClockwise(const bool& clockwise)
     {
         if (isClockwise())
         {
-            data.setNormal(DmVector(0.0, 0.0, 1.0));
+            data.setNormal(GeVector3d::kZAxis);
             changed = true;
         }
     }
     if (changed)
     {
-        double oldStart = getStartAngle();
-        double oldEnd = getEndAngle();
-        double newStart = Math2d::correctAngle(M_PI - oldEnd);
-        double newEnd = Math2d::correctAngle(M_PI - oldStart);
+        const double oldStart = getStartAngle();
+        const double oldEnd = getEndAngle();
+        const double newStart = Math2d::correctAngle(M_PI - oldEnd);
+        const double newEnd = Math2d::correctAngle(M_PI - oldStart);
         data.setStartAngle(newStart);
         data.setEndAngle(newEnd);
     }
@@ -392,79 +376,75 @@ void DmArc::setClockwise(const bool& clockwise)
 
 void DmArc::switchStartEndAngle()
 {
-    double oldStart = data.getStartAngle();
-    double oldEnd = data.getEndAngle();
+    const double oldStart = data.getStartAngle();
+    const double oldEnd = data.getEndAngle();
     data.setStartAngle(oldEnd);
     data.setEndAngle(oldStart);
 }
 
-DmVector DmArc::getNormal() const
+GeVector3d DmArc::getNormal() const
 {
-    return data.getNormal();
+    return data.normal();
 }
 
-void DmArc::setNormal(const DmVector& normal)
+void DmArc::setNormal(const GeVector3d& normal)
 {
     data.setNormal(normal);
 }
 
-DmVector DmArc::getNearestEndpoint(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmArc::getNearestEndpoint(const GePoint3d& coord, double* dist) const
 {
-    double dist1, dist2;
+    const GePoint3d startpoint = *getStartpoint();
+    const GePoint3d endpoint = *getEndpoint();
 
-    auto const startpoint = getStartpoint();
-    auto const endpoint = getEndpoint();
-
-    dist1 = coord.squaredTo(startpoint);
-    dist2 = coord.squaredTo(endpoint);
+    const double dist1 = (coord - startpoint).length2dSq();
+    const double dist2 = (coord - endpoint).length2dSq();
 
     if (dist2 < dist1)
     {
         if (dist)
         {
-            *dist = sqrt(dist2);
+            *dist = std::sqrt(dist2);
         }
-
         return endpoint;
     }
     else
     {
         if (dist)
         {
-            *dist = sqrt(dist1);
+            *dist = std::sqrt(dist1);
         }
-
         return startpoint;
     }
 }
 
 // find the tangential points from a given point, i.e., the tangent lines should pass the given point and tangential points
-DmVectorSolutions DmArc::getTangentPoint(const DmVector& point) const
+GeVectorSolutions DmArc::getTangentPoint(const GePoint3d& point) const
 {
-    DmVectorSolutions ret;
-    double r2(getRadius() * getRadius());
+    GeVectorSolutions ret;
+    const double r = data.getRadius();
+    const double r2 = r * r;
     if (r2 < DM_TOLERANCE2)
     {
         return ret; // circle too small
     }
-    DmVector vp(point - getCenter());
-    double c2(vp.squared());
-    if (c2 < r2 - getRadius() * 2. * DM_TOLERANCE)
+    const GeVector3d vp = point - data.center();
+    const double c2 = vp.length2dSq();
+    if (c2 < r2 - r * 2. * DM_TOLERANCE)
     {
         //inside point, no tangential point
         return ret;
     }
-    if (c2 > r2 + getRadius() * 2. * DM_TOLERANCE)
+    if (c2 > r2 + r * 2. * DM_TOLERANCE)
     {
         //external point
-        DmVector vp1(-vp.y, vp.x);
-        vp1 *= getRadius() * sqrt(c2 - r2) / c2;
-        vp *= r2 / c2;
-        vp += getCenter();
-        if (vp1.squared() > DM_TOLERANCE2)
+        GeVector3d vp1(-vp.y, vp.x, 0.0);
+        vp1 *= r * sqrt(c2 - r2) / c2;
+        const GePoint3d base = data.center() + vp * (r2 / c2);
+        if (vp1.length2dSq() > DM_TOLERANCE2)
         {
-            ret.push_back(vp + vp1);
-            ret.push_back(vp - vp1);
+            ret.push_back(base + vp1);
+            ret.push_back(base - vp1);
             return ret;
         }
     }
@@ -472,76 +452,78 @@ DmVectorSolutions DmArc::getTangentPoint(const DmVector& point) const
     return ret;
 }
 
-DmVector DmArc::getTangentDirection(const DmVector& point) const
+std::optional<GeVector3d> DmArc::getTangentDirection(const GePoint3d& point) const
 {
-    DmVector vp(point - getCenter());
-    return DmVector(-vp.y, vp.x);
-
+    const GeVector3d vp = point - data.center();
+    return GeVector3d(-vp.y, vp.x, 0.0);
 }
 
-DmVector DmArc::getNearestPointOnEntity(const DmVector& coord, bool onEntity, double* dist, DmEntity** entity) const
+std::optional<GePoint3d> DmArc::getNearestPointOnEntity(const GePoint3d& coord, bool onEntity, double* dist, DmEntity** entity) const
 {
-    DmVector vec(false);
     if (entity)
     {
         *entity = const_cast<DmArc*>(this);
     }
 
-    double angle = (coord - data.getCenter()).angle();
+    const double angle = Math2d::correctAngle((coord - data.center()).angle2d());
+    GePoint3d vec;
     if (!onEntity || Math2d::isAngleBetween(angle, getStartAngleNormal(), getEndAngleNormal()))
     {
-        vec.setPolar(data.getRadius(), angle);
-        vec += data.getCenter();
+        vec = data.center() + GeVector3d(std::cos(angle), std::sin(angle), 0.0) * data.getRadius();
     }
     else
     {
-        return vec = getNearestEndpoint(coord, dist);
+        return getNearestEndpoint(coord, dist);
     }
     if (dist)
     {
-        *dist = vec.distanceTo(coord);
+        *dist = vec.distance2dTo(coord);
     }
 
     return vec;
 }
 
-DmVector DmArc::getNearestCenter(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmArc::getNearestCenter(const GePoint3d& coord, double* dist) const
 {
     if (dist)
     {
-        *dist = coord.distanceTo(data.getCenter());
+        *dist = coord.distance2dTo(data.center());
     }
-    return data.getCenter();
+    return data.center();
 }
 
 /// @brief get the nearest equidistant middle points
 /// @param coord coordinate
 /// @param middlePoints number of equidistant middle points
-DmVector DmArc::getNearestMiddle(const DmVector& coord, double* dist, int middlePoints) const
+std::optional<GePoint3d> DmArc::getNearestMiddle(const GePoint3d& coord, double* dist, int middlePoints) const
 {
 #ifndef EMU_C99
     using std::isnormal;
 #endif
 
-    double amin = getStartAngleNormal();
-    double amax = getEndAngleNormal();
+    const double amin = getStartAngleNormal();
+    const double amax = getEndAngleNormal();
     if (!(isnormal(amin) || isnormal(amax)))
     {
         if (dist)
         {
             *dist = DM_MAXDOUBLE;
         }
-        return DmVector(false);
+        return std::nullopt;
     }
     double da = fmod(amax - amin + 2. * M_PI, 2. * M_PI);
     if (da < DM_TOLERANCE)
     {
         da = 2. * M_PI; // whole circle
     }
-    DmVector vp(getNearestPointOnEntity(coord, true, dist));
-    double angle = getCenter().angleTo(vp);
-    int counts = middlePoints + 1;
-    int i(static_cast<int>(fmod(angle - amin + 2. * M_PI, 2. * M_PI) / da * counts + 0.5));
+    const std::optional<GePoint3d> nearest = getNearestPointOnEntity(coord, true, dist);
+    if (!nearest)
+    {
+        return std::nullopt;
+    }
+    double angle = Math2d::correctAngle((*nearest - data.center()).angle2d());
+    const int counts = middlePoints + 1;
+    int i = static_cast<int>(fmod(angle - amin + 2. * M_PI, 2. * M_PI) / da * counts + 0.5);
     if (!i)
     {
         i++; // remove end points
@@ -551,70 +533,59 @@ DmVector DmArc::getNearestMiddle(const DmVector& coord, double* dist, int middle
         i--;
     }
     angle = amin + da * (double(i) / double(counts));
-    vp.setPolar(getRadius(), angle);
-    vp.move(getCenter());
+    const GePoint3d vp = data.center() + GeVector3d(std::cos(angle), std::sin(angle), 0.0) * data.getRadius();
 
     if (dist)
     {
-        *dist = vp.distanceTo(coord);
+        *dist = vp.distance2dTo(coord);
     }
     return vp;
 }
 
-DmVector DmArc::getNearestOrthTan(const DmVector& coord, const DmLine& normal, bool onEntity) const
+std::optional<GePoint3d> DmArc::getNearestOrthTan(const GePoint3d& coord, const DmLine& normal, bool onEntity) const
 {
-    if (!coord.valid)
-    {
-        return DmVector(false);
-    }
     double angle = normal.getStartAngle();
-    DmVector vp = DmVector::polar(getRadius(), angle);
-    std::vector<DmVector> sol;
+    const GeVector3d vp(std::cos(angle) * data.getRadius(), std::sin(angle) * data.getRadius(), 0.0);
+    std::vector<GeVector3d> sol;
     for (int i = 0; i <= 1; i++)
     {
         if (!onEntity || Math2d::isAngleBetween(angle, getStartAngleNormal(), getEndAngleNormal()))
         {
-            if (i)
-            {
-                sol.push_back(-vp);
-            }
-            else
-            {
-                sol.push_back(vp);
-            }
+            sol.push_back(i ? -vp : vp);
         }
         angle = Math2d::correctAngle(angle + M_PI);
     }
+    GeVector3d chosen;
     switch (sol.size())
     {
     case 0:
-        return DmVector(false);
+        return std::nullopt;
     case 2:
-        if (DmVector::dotP(sol[1], coord - getCenter()) > 0.)
+        if (sol[1].dot2d(coord - data.center()) > 0.)
         {
-            vp = sol[1];
+            chosen = sol[1];
             break;
         }
         // fall-through
     default:
-        vp = sol[0];
+        chosen = sol[0];
         break;
     }
-    return getCenter() + vp;
+    return data.center() + chosen;
 }
 
-void DmArc::moveStartpoint(const DmVector& pos)
+void DmArc::moveStartpoint(const GePoint3d& pos)
 {
-    double bulge = getBulge();
-    createFrom2PBulge(pos, getEndpoint(), bulge);
+    const double bulge = getBulge();
+    createFrom2PBulge(pos, *getEndpoint(), bulge);
     setClockwise(!(bulge > 0.0));    //createFrom2PBulge会将法向设为正，设置回原始值
     correctAngles();
 }
 
-void DmArc::moveEndpoint(const DmVector& pos)
+void DmArc::moveEndpoint(const GePoint3d& pos)
 {
-    double bulge = getBulge();
-    createFrom2PBulge(getStartpoint(), pos, bulge);
+    const double bulge = getBulge();
+    createFrom2PBulge(*getStartpoint(), pos, bulge);
     setClockwise(!(bulge > 0.0));    //createFrom2PBulge会将法向设为正，设置回原始值
     correctAngles();
 }
@@ -623,16 +594,16 @@ void DmArc::moveEndpoint(const DmVector& pos)
 /// @param coord, position indicates the direction of offset
 /// @param distance, distance of offset
 /// @return true, if success, otherwise, false
-bool DmArc::offset(const DmVector& coord, const double& distance)
+bool DmArc::offset(const GePoint3d& coord, const double& distance)
 {
-    double r0(coord.distanceTo(getCenter()));
-    if (r0 > getRadius())
+    double r0 = coord.distance2dTo(data.center());
+    if (r0 > data.getRadius())
     {
-        r0 = getRadius() + fabs(distance);
+        r0 = data.getRadius() + fabs(distance);
     }
     else
     {
-        r0 = getRadius() - fabs(distance);
+        r0 = data.getRadius() - fabs(distance);
         if (r0 < DM_TOLERANCE)
         {
             return false;
@@ -645,11 +616,11 @@ bool DmArc::offset(const DmVector& coord, const double& distance)
 
 std::vector<DmEntity*> DmArc::offsetTwoSides(const double& distance) const
 {
-    std::vector<DmEntity*> ret(0, nullptr);
-    ret.push_back(new DmArc(nullptr, ArcData(getCenter(), getNormal(), getRadius() + distance, getStartAngle(), getEndAngle())));
-    if (getRadius() > distance)
+    std::vector<DmEntity*> ret;
+    ret.push_back(new DmArc(nullptr, ArcData(data.center(), data.normal(), data.getRadius() + distance, getStartAngle(), getEndAngle())));
+    if (data.getRadius() > distance)
     {
-        ret.push_back(new DmArc(nullptr, ArcData(getCenter(), getNormal(), getRadius() - distance, getStartAngle(), getEndAngle())));
+        ret.push_back(new DmArc(nullptr, ArcData(data.center(), data.normal(), data.getRadius() - distance, getStartAngle(), getEndAngle())));
     }
     return ret;
 }
@@ -664,25 +635,25 @@ void DmArc::correctAngles()
     }
 }
 
-void DmArc::trimStartpoint(const DmVector& pos)
+void DmArc::trimStartpoint(const GePoint3d& pos)
 {
-    data.setStartAngle(data.getCenter().angleTo(pos));
+    data.setStartAngle(Math2d::correctAngle((pos - data.center()).angle2d()));
     correctAngles();
     calculateBorders();
 }
 
-void DmArc::trimEndpoint(const DmVector& pos)
+void DmArc::trimEndpoint(const GePoint3d& pos)
 {
-    data.setEndAngle(data.getCenter().angleTo(pos));
+    data.setEndAngle(Math2d::correctAngle((pos - data.center()).angle2d()));
     correctAngles();
     calculateBorders();
 }
 
 // trimCoord, mouse point
 // trimPoint, trim to this intersection point
-DM::Ending DmArc::getTrimPoint(const DmVector& trimCoord, const DmVector& /*trimPoint*/)
+DM::Ending DmArc::getTrimPoint(const GePoint3d& trimCoord, const GePoint3d& /*trimPoint*/)
 {
-    double angMouse = data.getCenter().angleTo(trimCoord);
+    const double angMouse = Math2d::correctAngle((trimCoord - data.center()).angle2d());
     if (fabs(remainder(angMouse - data.getStartAngle(), 2. * M_PI)) < fabs(remainder(angMouse - data.getEndAngle(), 2. * M_PI)))
     {
         return DM::EndingEnd;
@@ -745,13 +716,13 @@ bool DmArc::transformBy(const GeMatrix3d& xform)
     return true;
 }
 
-void DmArc::moveRef(const DmVector& ref, const DmVector& offset)
+void DmArc::moveRef(const GePoint3d& ref, const GeVector3d& offset)
 {
-    auto const refs = getRefPoints();
-    double dMin;
-    size_t index;
-    DmVector const vp = refs.getClosest(ref, &dMin, &index);
-    if (dMin >= 1.0e-4)
+    const GeVectorSolutions refs = getRefPoints();
+    double dMin = DM_MAXDOUBLE;
+    std::size_t index = 0;
+    const std::optional<GePoint3d> vp = refs.getClosest(ref, &dMin, &index);
+    if (!vp || dMin >= 1.0e-4)
     {
         return;
     }
@@ -760,10 +731,10 @@ void DmArc::moveRef(const DmVector& ref, const DmVector& offset)
     switch (index)
     {
     case 0:
-        moveStartpoint(vp + offset);
+        moveStartpoint(*vp + offset);
         return;
     case 1:
-        moveEndpoint(vp + offset);
+        moveEndpoint(*vp + offset);
         return;
     default:
         move(offset);
@@ -772,7 +743,7 @@ void DmArc::moveRef(const DmVector& ref, const DmVector& offset)
     correctAngles(); // make sure angleLength is no more than 2*M_PI
 }
 
-std::vector<double> DmArc::calculateVertexs(const DmVector& center, const double radius)
+std::vector<double> DmArc::calculateVertexs(const GePoint3d& center, const double radius)
 {
     std::vector<double> vertexs;
     double start = 0.;
@@ -790,7 +761,7 @@ std::vector<double> DmArc::calculateVertexs(const DmVector& center, const double
     float angle = 0;
 
     // z轴由里向外为正，x轴向右为正，y轴向上为正
-    if (data.getNormal().z > 0)
+    if (data.normal().z > 0)
     {
         for (int i = 0; i <= DM_CURVE_VERTEXS; i++)
         {
@@ -812,7 +783,7 @@ std::vector<double> DmArc::calculateVertexs(const DmVector& center, const double
     return vertexs;
 }
 
-void DmArc::getPoints(std::vector<DmVector>& pts, bool reverse /*= false*/)
+void DmArc::getPoints(std::vector<GePoint3d>& pts, bool reverse /*= false*/)
 {
     // 计算分段数
     double a = getEndAngle() - getStartAngle();
@@ -824,20 +795,18 @@ void DmArc::getPoints(std::vector<DmVector>& pts, bool reverse /*= false*/)
     delta = a / count;
 
     // 计算点
-    int iCount = (int)count;
-    DmVector startPt = getStartpoint();
-    DmVector center = getCenter();
-    double r = getRadius();
-    int startIdx = (int)pts.size();
+    const int iCount = static_cast<int>(count);
+    const GePoint3d startPt = *getStartpoint();
+    const GePoint3d center = data.center();
+    const double r = data.getRadius();
+    const int startIdx = static_cast<int>(pts.size());
     pts.emplace_back(startPt);
-    double startAng = getStartAngle();
+    const double startAng = getStartAngle();
     for (int i = 1; i <= iCount; i++)
     {
         double ang = startAng + delta * i;
         ang = getAngleNormal(ang); // 翻正之后的角度
-        DmVector vec(ang);
-        DmVector p = center + vec * r;
-        pts.emplace_back(p);
+        pts.emplace_back(center + GeVector3d(std::cos(ang), std::sin(ang), 0.0) * r);
     }
     if (reverse)
     {
@@ -846,13 +815,12 @@ void DmArc::getPoints(std::vector<DmVector>& pts, bool reverse /*= false*/)
 }
 
 /// @return Middle point of the entity.
-DmVector DmArc::getMiddlePoint() const
+std::optional<GePoint3d> DmArc::getMiddlePoint() const
 {
     double a = getStartAngleNormal();
-    double b = getEndAngleNormal();
+    const double b = getEndAngleNormal();
     a += Math2d::correctAngle(b - a) * 0.5;
-    DmVector ret(a);
-    return getCenter() + ret * getRadius();
+    return data.center() + GeVector3d(std::cos(a), std::sin(a), 0.0) * data.getRadius();
 }
 
 double DmArc::getAngleLength() const
@@ -898,7 +866,7 @@ Quadratic DmArc::getQuadratic() const
     ce[2] = 1.;
     ce[5] = -data.getRadius() * data.getRadius();
     Quadratic ret(ce);
-    ret.move(data.getCenter());
+    ret.move(data.center().asVector());
     return ret;
 }
 
@@ -942,7 +910,7 @@ void DmArc::worldDraw(IGiWorldDraw& wd) const
     {
         sweep += 2.0 * M_PI;
     }
-    wd.geometry().arc(getCenter(), getRadius(), start, sweep);
+    wd.geometry().arc(data.center(), data.getRadius(), start, sweep);
 }
 
 bool DmArc::canSplit() const
@@ -950,7 +918,7 @@ bool DmArc::canSplit() const
     return true;
 }
 
-bool DmArc::splitAt(const DmVector& cutCoord,
+bool DmArc::splitAt(const GePoint3d& cutCoord,
                     std::vector<std::unique_ptr<DmEntity>>& outSegments) const
 {
     outSegments.clear();
@@ -962,12 +930,12 @@ bool DmArc::splitAt(const DmVector& cutCoord,
     const bool clockwise = isClockwise();
     const double startAngle = getStartAngleNormal();
     const double endAngle = getEndAngleNormal();
-    const double cutAngle = getCenter().angleTo(cutCoord);
+    const double cutAngle = Math2d::correctAngle((cutCoord - data.center()).angle2d());
 
     auto seg1 = std::make_unique<DmArc>(
-        nullptr, ArcData(getCenter(), DmVector(0.0, 0.0, 1.0), getRadius(), startAngle, cutAngle));
+        nullptr, ArcData(data.center(), GeVector3d::kZAxis, data.getRadius(), startAngle, cutAngle));
     auto seg2 = std::make_unique<DmArc>(
-        nullptr, ArcData(getCenter(), DmVector(0.0, 0.0, 1.0), getRadius(), cutAngle, endAngle));
+        nullptr, ArcData(data.center(), GeVector3d::kZAxis, data.getRadius(), cutAngle, endAngle));
     if (clockwise)
     {
         seg1->setClockwise(true);

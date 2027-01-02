@@ -22,6 +22,7 @@
 #define PREVIEW_H
 
 #include "DmEntityGroup.h"
+#include "DmVector.h"
 #include "GiTransform.h"
 
 class IDocumentView;

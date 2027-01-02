@@ -22,11 +22,44 @@
 #ifndef _BJ_KD_TREE_H
 #define _BJ_KD_TREE_H
 
+#include <algorithm>
 #include <iostream>
 #include <vector>
 #include <memory>
 #include <numeric>
 #include <limits>
+#include <type_traits>
+
+/// @brief KD 树点类型特征萃取，兼容含 DIMENSION/getDimension 的旧式点类型与 GePoint3d/GeVector3d（3+operator[]）
+template <typename PointType>
+struct KDTreeTraits
+{
+    /// @brief 获取点维度
+    static constexpr int dimension() noexcept
+    {
+        if constexpr (requires { PointType::DIMENSION; })
+        {
+            return PointType::DIMENSION;
+        }
+        else
+        {
+            return 3;
+        }
+    }
+
+    /// @brief 读取指定维度分量
+    static constexpr double get(const PointType& pt, int dim) noexcept
+    {
+        if constexpr (requires { pt.getDimension(dim); })
+        {
+            return pt.getDimension(dim);
+        }
+        else
+        {
+            return pt[dim];
+        }
+    }
+};
 
 /// @brief KD树点结构，包含三维坐标和维度信息
 struct KDTreePoint
@@ -62,7 +95,9 @@ template <typename PointType, int SplitDimension>
 class KDNode
 {
 public:
-    typedef KDNode<PointType, (SplitDimension + 1) % PointType::DIMENSION> ChildType;
+    constexpr static int kDimension = KDTreeTraits<PointType>::dimension();
+
+    typedef KDNode<PointType, (SplitDimension + 1) % kDimension> ChildType;
 
     KDNode(size_t ind)
         : treeIndex(ind)
@@ -171,7 +206,7 @@ private:
     /// @param [out] ret 结果点索引列表
     template<int SplitDimension>
     void getPointsWithinCubeSubtree(PointType testPoint,
-        double queryRange[2 * PointType::DIMENSION],
+        double queryRange[2 * KDTreeTraits<PointType>::dimension()],
         std::unique_ptr<KDNode<PointType, SplitDimension> >& node,
         std::vector<size_t>& ret);
 
@@ -179,12 +214,13 @@ private:
     /// @param [in] testPoint 测试点
     /// @param [in] queryRange 查询范围数组
     /// @return 在范围内返回true
-    static bool pointInRange(PointType testPoint, double queryRange[2 * PointType::DIMENSION])
+    static bool pointInRange(PointType testPoint, double queryRange[2 * KDTreeTraits<PointType>::dimension()])
     {
-        for (int i = 0; i < PointType::DIMENSION; ++i)
+        constexpr int kDimension = KDTreeTraits<PointType>::dimension();
+        for (int i = 0; i < kDimension; ++i)
         {
-            if (testPoint.getDimension(i) < queryRange[2 * i]
-                || testPoint.getDimension(i) > queryRange[2 * i + 1])
+            const double val = KDTreeTraits<PointType>::get(testPoint, i);
+            if (val < queryRange[2 * i] || val > queryRange[2 * i + 1])
             {
                 return false;
             }
@@ -254,15 +290,17 @@ KDTree<PointType, PointArray>::buildSubtree(std::vector<size_t>::iterator begin,
     }
     else
     {
+        constexpr int kDimension = KDTreeTraits<PointType>::dimension();
         std::sort(begin, end,
             [this](size_t a, size_t b)
             {
-                return points[a].getDimension(SplitDimension) < points[b].getDimension(SplitDimension);
+                return KDTreeTraits<PointType>::get(points[a], SplitDimension)
+                     < KDTreeTraits<PointType>::get(points[b], SplitDimension);
             });
         auto median = begin + rangeSize / 2;
         while (median != begin
-            && points[*(median)].getDimension(SplitDimension) ==
-            points[*(median - 1)].getDimension(SplitDimension))
+            && KDTreeTraits<PointType>::get(points[*(median)], SplitDimension) ==
+               KDTreeTraits<PointType>::get(points[*(median - 1)], SplitDimension))
         {
             --median;
             // put all the nodes with equal coord value in the right subtree
@@ -270,8 +308,8 @@ KDTree<PointType, PointArray>::buildSubtree(std::vector<size_t>::iterator begin,
         auto ret = std::unique_ptr<KDNode<PointType, SplitDimension> >
             (new KDNode<PointType, SplitDimension>(*median));
 
-        ret->leftChild = buildSubtree<(SplitDimension + 1) % PointType::DIMENSION>(begin, median);
-        ret->rightChild = buildSubtree<(SplitDimension + 1) % PointType::DIMENSION>(median + 1, end);
+        ret->leftChild = buildSubtree<(SplitDimension + 1) % kDimension>(begin, median);
+        ret->rightChild = buildSubtree<(SplitDimension + 1) % kDimension>(median + 1, end);
 
         return ret;
     }
@@ -288,14 +326,15 @@ template<int SplitDimension>
 void KDTree<PointType, PointArray>::dumpSubtree(
     std::unique_ptr<KDNode<PointType, SplitDimension> >& node)
 {
+    constexpr int kDimension = KDTreeTraits<PointType>::dimension();
     if (node->leftChild)
     {
-        dumpSubtree<(SplitDimension + 1) % PointType::DIMENSION>(node->leftChild);
+        dumpSubtree<(SplitDimension + 1) % kDimension>(node->leftChild);
     }
     //std::cout << node->treeIndex << ": " << points[node->treeIndex] << std::endl;
     if (node->rightChild)
     {
-        dumpSubtree<(SplitDimension + 1) % PointType::DIMENSION>(node->rightChild);
+        dumpSubtree<(SplitDimension + 1) % kDimension>(node->rightChild);
     }
 }
 
@@ -303,11 +342,12 @@ template<typename PointType, typename PointArray>
 std::vector<size_t> KDTree<PointType, PointArray>::getPointsWithinCube(
     PointType testPoint, double radius)
 {
-    double queryRange[2 * PointType::DIMENSION];
-    for (int i = 0; i < PointType::DIMENSION; ++i)
+    constexpr static int kDimension = KDTreeTraits<PointType>::dimension();
+    double queryRange[2 * kDimension];
+    for (int i = 0; i < kDimension; ++i)
     {
-        queryRange[2 * i] = testPoint.getDimension(i) - radius;
-        queryRange[2 * i + 1] = testPoint.getDimension(i) + radius;
+        queryRange[2 * i] = KDTreeTraits<PointType>::get(testPoint, i) - radius;
+        queryRange[2 * i + 1] = KDTreeTraits<PointType>::get(testPoint, i) + radius;
     }
 
     std::vector<size_t> ret;
@@ -320,7 +360,7 @@ template<typename PointType, typename PointArray>
 template<int SplitDimension>
 void KDTree<PointType, PointArray>::getPointsWithinCubeSubtree(
     PointType testPoint,
-    double queryRange[2 * PointType::DIMENSION],
+    double queryRange[2 * KDTreeTraits<PointType>::dimension()],
     std::unique_ptr<KDNode<PointType, SplitDimension> >& node,
     std::vector<size_t>& ret)
 {
@@ -329,23 +369,25 @@ void KDTree<PointType, PointArray>::getPointsWithinCubeSubtree(
         return;
     }
 
+    constexpr int kDimension = KDTreeTraits<PointType>::dimension();
     auto nodePoint = points[node->treeIndex];
     if (pointInRange(nodePoint, queryRange))
     {
         ret.push_back(node->treeIndex);
     }
-    if (nodePoint.getDimension(SplitDimension) >= queryRange[2 * SplitDimension])
+    const double splitVal = KDTreeTraits<PointType>::get(nodePoint, SplitDimension);
+    if (splitVal >= queryRange[2 * SplitDimension])
     {
         // query range goes into the left subtree
-        getPointsWithinCubeSubtree<(SplitDimension + 1) % PointType::DIMENSION>(testPoint,
+        getPointsWithinCubeSubtree<(SplitDimension + 1) % kDimension>(testPoint,
             queryRange,
             node->leftChild,
             ret);
     }
-    if (nodePoint.getDimension(SplitDimension) <= queryRange[2 * SplitDimension + 1])
+    if (splitVal <= queryRange[2 * SplitDimension + 1])
     {
         // query range goes into the right subtree
-        getPointsWithinCubeSubtree<(SplitDimension + 1) % PointType::DIMENSION>(testPoint,
+        getPointsWithinCubeSubtree<(SplitDimension + 1) % kDimension>(testPoint,
             queryRange,
             node->rightChild,
             ret);
@@ -364,6 +406,7 @@ size_t KDTree<PointType, PointArray>::findMinSubtree(int dimension,
     std::unique_ptr<KDNode<PointType, SplitDimension> >& node)
 {
     constexpr size_t INVALID_INDEX = 123456; // 无效索引标记，用于最小值查找的初始值
+    constexpr int kDimension = KDTreeTraits<PointType>::dimension();
 
     if (SplitDimension == dimension)
     {
@@ -373,7 +416,7 @@ size_t KDTree<PointType, PointArray>::findMinSubtree(int dimension,
         }
         else
         {
-            return findMinSubtree<(SplitDimension + 1) % PointType::DIMENSION>(dimension,
+            return findMinSubtree<(SplitDimension + 1) % kDimension>(dimension,
                 node->leftChild);
         }
     }
@@ -383,23 +426,23 @@ size_t KDTree<PointType, PointArray>::findMinSubtree(int dimension,
         size_t rightMin = INVALID_INDEX;
         if (node->leftChild)
         {
-            leftMin = findMinSubtree<(SplitDimension + 1) % PointType::DIMENSION>(dimension,
+            leftMin = findMinSubtree<(SplitDimension + 1) % kDimension>(dimension,
                 node->leftChild);
         }
         if (node->rightChild)
         {
-            rightMin = findMinSubtree<(SplitDimension + 1) % PointType::DIMENSION>(dimension,
+            rightMin = findMinSubtree<(SplitDimension + 1) % kDimension>(dimension,
                 node->rightChild);
         }
 
-        auto nodeValue = points[node->treeIndex].getDimension(dimension);
+        const auto nodeValue = KDTreeTraits<PointType>::get(points[node->treeIndex], dimension);
         if (node->leftChild
-            && points[leftMin].getDimension(dimension) < nodeValue)
+            && KDTreeTraits<PointType>::get(points[leftMin], dimension) < nodeValue)
         {
             if (node->rightChild)
             {
-                return (points[leftMin].getDimension(dimension) <
-                    points[rightMin].getDimension(dimension)) ? leftMin : rightMin;
+                return (KDTreeTraits<PointType>::get(points[leftMin], dimension) <
+                    KDTreeTraits<PointType>::get(points[rightMin], dimension)) ? leftMin : rightMin;
             }
             else
             {
@@ -407,7 +450,7 @@ size_t KDTree<PointType, PointArray>::findMinSubtree(int dimension,
             }
         }
         else if (node->rightChild
-            && points[rightMin].getDimension(dimension) < nodeValue)
+            && KDTreeTraits<PointType>::get(points[rightMin], dimension) < nodeValue)
         {
             return rightMin;
         }
@@ -430,7 +473,8 @@ std::unique_ptr<KDNode<PointType, SplitDimension> >
 KDTree<PointType, PointArray>::deleteFromSubtree(size_t nodeIndex,
     std::unique_ptr<KDNode<PointType, SplitDimension> >& node)
 {
-    constexpr size_t nextDimension = (SplitDimension + 1) % PointType::DIMENSION;
+    constexpr int kDimension = KDTreeTraits<PointType>::dimension();
+    constexpr size_t nextDimension = (SplitDimension + 1) % kDimension;
 
     if (node->treeIndex == nodeIndex)
     {
@@ -454,8 +498,8 @@ KDTree<PointType, PointArray>::deleteFromSubtree(size_t nodeIndex,
             return nullptr;
         }
     }
-    else if (points[nodeIndex].getDimension(SplitDimension) <
-        points[node->treeIndex].getDimension(SplitDimension))
+    else if (KDTreeTraits<PointType>::get(points[nodeIndex], SplitDimension) <
+             KDTreeTraits<PointType>::get(points[node->treeIndex], SplitDimension))
     {
         node->leftChild = deleteFromSubtree<nextDimension>(nodeIndex,
             node->leftChild);
@@ -480,7 +524,8 @@ template<int SplitDimension, typename F>
 void KDTree<PointType, PointArray>::inorderTraversalSubtree(F func,
     std::unique_ptr<KDNode<PointType, SplitDimension> >& node)
 {
-    auto constexpr nextDimension = (SplitDimension + 1) % PointType::DIMENSION;
+    constexpr int kDimension = KDTreeTraits<PointType>::dimension();
+    auto constexpr nextDimension = (SplitDimension + 1) % kDimension;
     if (node->leftChild)
     {
         inorderTraversalSubtree<nextDimension, F>(func, node->leftChild);
@@ -506,15 +551,16 @@ KDTree<PointType, PointArray>::insertPointSubtree(
     std::unique_ptr<KDNode<PointType, SplitDimension> >& node,
     size_t pointIndex)
 {
-    auto constexpr nextDimension = (SplitDimension + 1) % PointType::DIMENSION;
+    constexpr int kDimension = KDTreeTraits<PointType>::dimension();
+    constexpr size_t nextDimension = (SplitDimension + 1) % kDimension;
 
     if (node == nullptr)
     {
         return std::unique_ptr<KDNode<PointType, SplitDimension> >(
             new KDNode<PointType, SplitDimension>(pointIndex));
     }
-    else if (points[pointIndex].getDimension(SplitDimension) <
-        points[node->treeIndex].getDimension(SplitDimension))
+    else if (KDTreeTraits<PointType>::get(points[pointIndex], SplitDimension) <
+             KDTreeTraits<PointType>::get(points[node->treeIndex], SplitDimension))
     {
         node->leftChild = insertPointSubtree<nextDimension>(node->leftChild, pointIndex);
     }

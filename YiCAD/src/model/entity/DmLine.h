@@ -44,10 +44,10 @@ public:
     DmLine(DmEntity* parent, const LineData& d);
 
     /// @brief 通过父实体和两点构造线段
-    DmLine(DmEntity* parent, const DmVector& pStart, const DmVector& pEnd);
+    DmLine(DmEntity* parent, const GePoint3d& pStart, const GePoint3d& pEnd);
 
     /// @brief 通过两点构造线段
-    DmLine(const DmVector& pStart, const DmVector& pEnd);
+    DmLine(const GePoint3d& pStart, const GePoint3d& pEnd);
 
     DmEntity* clone() const override;
 
@@ -78,15 +78,15 @@ public:
     /// @brief 设置线段几何数据
     void setData(const LineData& d);
 
-    DmVectorSolutions getRefPoints() const override;
-    DmVector getStartpoint() const override;
-    DmVector getEndpoint() const override;
+    GeVectorSolutions getRefPoints() const override;
+    std::optional<GePoint3d> getStartpoint() const override;
+    std::optional<GePoint3d> getEndpoint() const override;
 
     /// @brief 设置起点
-    void setStartpoint(DmVector s);
+    void setStartpoint(const GePoint3d& s);
 
     /// @brief 设置终点
-    void setEndpoint(DmVector e);
+    void setEndpoint(const GePoint3d& e);
 
     /// @return Direction 1. The angle at which the line starts at the startpoint.
     double getDirection1() const override;
@@ -94,14 +94,14 @@ public:
     /// @return Direction 2. The angle at which the line starts at the endpoint.
     double getDirection2() const override;
 
-    DmVector getTangentDirection(const DmVector& point) const override;
-    void moveStartpoint(const DmVector& pos) override;
-    void moveEndpoint(const DmVector& pos) override;
-    DM::Ending getTrimPoint(const DmVector& trimCoord,
-        const DmVector& trimPoint) override;
+    std::optional<GeVector3d> getTangentDirection(const GePoint3d& point) const override;
+    void moveStartpoint(const GePoint3d& pos) override;
+    void moveEndpoint(const GePoint3d& pos) override;
+    DM::Ending getTrimPoint(const GePoint3d& trimCoord,
+        const GePoint3d& trimPoint) override;
 
-    bool hasEndpointsWithinWindow(const DmVector& v1,
-        const DmVector& v2) override;
+    bool hasEndpointsWithinWindow(const GePoint3d& v1,
+        const GePoint3d& v2) override;
 
     /// @return The length of the line.
     double getLength() const override;
@@ -115,28 +115,28 @@ public:
     bool isTangent(const CircleData& circleData) const override;
 
     /// @return a perpendicular vector
-    DmVector getNormalVector() const;
+    std::optional<GeVector3d> getNormalVector() const;
 
-    DmVector getMiddlePoint() const override;
-    DmVector getNearestEndpoint(const DmVector& coord,
+    std::optional<GePoint3d> getMiddlePoint() const override;
+    std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord,
         double* dist = nullptr) const override;
-    DmVector getNearestPointOnEntity(const DmVector& coord,
+    std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& coord,
         bool onEntity = true, double* dist = nullptr,
         DmEntity** entity = nullptr) const override;
-    DmVector getNearestMiddle(const DmVector& coord,
+    std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord,
         double* dist = nullptr, int middlePoints = 1) const override;
 
     std::vector<DmEntity*> offsetTwoSides(const double& distance) const override;
-    bool offset(const DmVector& coord, const double& distance) override;
+    bool offset(const GePoint3d& coord, const double& distance) override;
     bool transformBy(const GeMatrix3d& xform) override;
 
     using DmEntity::rotate;
     /// @brief 以原点为中心旋转
     void rotate(const double& angle);
 
-    void moveRef(const DmVector& ref, const DmVector& offset) override;
+    void moveRef(const GePoint3d& ref, const GeVector3d& offset) override;
     bool canSplit() const override;
-    bool splitAt(const DmVector& cutCoord,
+    bool splitAt(const GePoint3d& cutCoord,
                  std::vector<std::unique_ptr<DmEntity>>& outSegments) const override;
     bool copyGeometryFrom(const DmEntity& other) override;
 

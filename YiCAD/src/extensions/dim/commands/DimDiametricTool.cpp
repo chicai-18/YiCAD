@@ -30,6 +30,7 @@
 #include "DmArc.h"
 #include "DmCircle.h"
 #include "DmDimDiametric.h"
+#include "GeInterop.h"
 #include "DmLine.h"
 #include "Math2d.h"
 
@@ -63,7 +64,7 @@ public:
         : DimensionTool(command, doc, view)
         , m_command(command)
     {
-        edata = std::make_unique<DmDimDiametricData>(DmVector{false}, 0.0);
+        edata = std::make_unique<DmDimDiametricData>(GePoint3d::kOrigin, 0.0);
     }
 
 protected:
@@ -91,7 +92,7 @@ void DimDiametricTool::reset()
 {
     resetDimension();
 
-    edata.reset(new DmDimDiametricData(DmVector{false}, 0.0));
+    edata.reset(new DmDimDiametricData(GePoint3d::kOrigin, 0.0));
     entity = nullptr;
     *pos = {};
 }
@@ -114,8 +115,8 @@ void DimDiametricTool::trigger()
         document()->activeSpace()->add(newEntity);
         t.commit();
 
-        DmVector rz = view()->getRelativeZero();
-        view()->moveRelativeZero(rz);
+        DmVector rz = toDmVector(view()->getRelativeZero());
+        view()->moveRelativeZero(toGePoint3d(rz));
         snapper()->finish();
     }
 }
@@ -132,22 +133,19 @@ void DimDiametricTool::preparePreview()
         {
             DmArc* p = static_cast<DmArc*>(entity);
             radius = p->getRadius();
-            center = p->getCenter();
+            center = toDmVector(p->getCenter().value_or(GePoint3d::kOrigin));
         }
         else if (entity->getEntityType() == DM::EntityCircle)
         {
             DmCircle* p = static_cast<DmCircle*>(entity);
             radius = p->getRadius();
-            center = p->getCenter();
+            center = toDmVector(p->getCenter().value_or(GePoint3d::kOrigin));
         }
 
         double angle = center.angleTo(*pos);
 
-        data->definitionPoint.setPolar(radius, angle + M_PI);
-        data->definitionPoint += center;
-
-        edata->endPoint.setPolar(radius, angle);
-        edata->endPoint += center;
+        data->definitionPoint = toGePoint3d(center + DmVector::polar(radius, angle + M_PI));
+        edata->endPoint = toGePoint3d(center + DmVector::polar(radius, angle));
 
         // 圆心到鼠标距离减去半径 = 引线长度
         double dist = center.distanceTo(*pos);
@@ -164,7 +162,7 @@ void DimDiametricTool::onMouseMove(QMouseEvent* e)
     {
         if (entity)
         {
-            *pos = snapper()->snapPoint(e);
+            *pos = toDmVector(snapper()->snapPoint(e));
 
             preparePreview();
 
@@ -207,14 +205,14 @@ void DimDiametricTool::onMouseRelease(QMouseEvent* e)
 
                     if (entity->getEntityType() == DM::EntityArc)
                     {
-                        center = static_cast<DmArc*>(entity)->getCenter();
+                        center = toDmVector(static_cast<DmArc*>(entity)->getCenter().value_or(GePoint3d::kOrigin));
                     }
                     else
                     {
-                        center = static_cast<DmCircle*>(entity)->getCenter();
+                        center = toDmVector(static_cast<DmCircle*>(entity)->getCenter().value_or(GePoint3d::kOrigin));
                     }
 
-                    view()->moveRelativeZero(center);
+                    view()->moveRelativeZero(toGePoint3d(center));
                     setStatus(SetPos);
                 }
                 else
@@ -228,7 +226,7 @@ void DimDiametricTool::onMouseRelease(QMouseEvent* e)
 
         case SetPos:
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         break;
 
@@ -301,7 +299,7 @@ void DimDiametricTool::onCommand(GuiCommandEvent* e)
         if (ok)
         {
             pos->setPolar(1.0, Math2d::deg2rad(a));
-            *pos += data->definitionPoint;
+            *pos += toDmVector(data->definitionPoint);
             trigger();
             reset();
             setStatus(SetEntity);

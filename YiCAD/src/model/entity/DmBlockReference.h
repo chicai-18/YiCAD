@@ -36,16 +36,16 @@ struct DmBlockReferenceData
     DmBlockReferenceData() = default;
     ~DmBlockReferenceData() = default;
 
-    DmBlockReferenceData(const QString& name, DmVector insertionPoint, DmVector scaleFactor, double angle, int cols, int rows,
-        DmVector spacing, DmBlockTable* blockSource = NULL, DM::UpdateMode updateMode = DM::Update, QString path = NULL);
+    DmBlockReferenceData(const QString& name, GePoint3d insertionPoint, GeVector3d scaleFactor, double angle, int cols, int rows,
+        GeVector3d spacing, DmBlockTable* blockSource = NULL, DM::UpdateMode updateMode = DM::Update, QString path = NULL);
 
     QString         name;
-    DmVector        insertionPoint;
-    DmVector        scaleFactor;
+    GePoint3d       insertionPoint = GePoint3d::kOrigin;
+    GeVector3d      scaleFactor = GeVector3d(1.0, 1.0, 1.0);
     double          angle = 0.0;
     int             cols = 0;
     int             rows = 0;
-    DmVector        spacing;
+    GeVector3d      spacing = GeVector3d::zero();
     DmBlockTable*   blockSource = nullptr;  ///< 块来源表
     DM::UpdateMode  updateMode = DM::Update;  ///< 更新模式
     QString         path = NULL;
@@ -89,11 +89,11 @@ public:
     QString getName() const;
     void setName(const QString& newName);
 
-    DmVector getInsertionPoint() const;
-    void setInsertionPoint(const DmVector& i);
+    GePoint3d getInsertionPoint() const;
+    void setInsertionPoint(const GePoint3d& i);
 
-    DmVector getScale() const;
-    void setScale(const DmVector& s);
+    GeVector3d getScale() const;
+    void setScale(const GeVector3d& s);
 
     double getAngle() const;
     void setAngle(double a);
@@ -104,8 +104,8 @@ public:
     int getRows() const;
     void setRows(int r);
 
-    DmVector getSpacing() const;
-    void setSpacing(const DmVector& s);
+    GeVector3d getSpacing() const;
+    void setSpacing(const GeVector3d& s);
 
     /// @brief 获取平面单位法向量
     const GeVector3d& normal() const noexcept { return data.normal; }
@@ -147,17 +147,17 @@ public:
 
     virtual bool isVisible() const;
 
-    virtual DmVectorSolutions getRefPoints() const;
-    virtual DmVector getMiddlePoint(void) const;
-    virtual DmVector getNearestRef(const DmVector& coord, double* dist = nullptr) const;
-    virtual double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const override;
-    virtual DmVector getNearestPointOnEntity(const DmVector& coord, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
-    virtual DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
-    virtual DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
-    virtual DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
+    virtual GeVectorSolutions getRefPoints() const override;
+    virtual std::optional<GePoint3d> getMiddlePoint(void) const override;
+    virtual std::optional<GePoint3d> getNearestRef(const GePoint3d& coord, double* dist = nullptr) const override;
+    virtual double getDistanceToPoint(const GePoint3d& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const override;
+    virtual std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& coord, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
+    virtual std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const override;
+    virtual std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = nullptr) const override;
+    virtual std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr, int middlePoints = 1) const override;
 
     bool transformBy(const GeMatrix3d& xform) override;
-    void moveRef(const DmVector& ref, const DmVector& offset) override;
+    void moveRef(const GePoint3d& ref, const GeVector3d& offset) override;
 
     void filerOut(IDmFiler& filer) const override;
     void filerIn(IDmFiler& filer) override;

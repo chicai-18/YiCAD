@@ -23,7 +23,6 @@
 /// @brief DmXline 无限长构造线实体类的实现
 
 #include "DmXline.h"
-#include "DmRect.h"
 
 #include "GeometryMethods.h"
 #include "Math2d.h"
@@ -102,22 +101,22 @@ DM::EntityType DmXline::getEntityType() const
 	return DM::EntityXline;
 }
 
-DmVector DmXline::getBasePoint()
+GePoint3d DmXline::getBasePoint()
 {
-	return data.getBasePoint();
+	return data.basePoint();
 }
 
-void DmXline::setBasePoint(const DmVector& pt)
+void DmXline::setBasePoint(const GePoint3d& pt)
 {
 	data.setBasePoint(pt);
 }
 
-DmVector DmXline::getDirecion()
+GeVector3d DmXline::getDirecion()
 {
-	return data.getDirection();
+	return data.direction();
 }
 
-void DmXline::setDirection(const DmVector& vec)
+void DmXline::setDirection(const GeVector3d& vec)
 {
 	data.setDirection(vec);
 }
@@ -129,21 +128,21 @@ XLineData DmXline::getData() const
 
 double DmXline::getAngle() const
 {
-	double ang = std::atan2(data.getDirection().y, data.getDirection().x);
+	double ang = std::atan2(data.direction().y, data.direction().x);
 	return Math2d::correctAngle(ang);
 }
 
-DmVectorSolutions DmXline::getRefPoints() const
+GeVectorSolutions DmXline::getRefPoints() const
 {
-	return DmVectorSolutions({ data.getBasePoint(), data.getBasePoint() + data.getDirection() });
+	return GeVectorSolutions({ data.basePoint(), data.basePoint() + data.direction() });
 }
 
-DmVector DmXline::getNearestEndpoint(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmXline::getNearestEndpoint(const GePoint3d& /*coord*/, double* /*dist*/) const
 {
-	return data.getBasePoint();
+	return data.basePoint();
 }
 
-DmVector DmXline::getNearestPointOnEntity(const DmVector& coord, bool onEntity, double* dist, DmEntity** entity) const
+std::optional<GePoint3d> DmXline::getNearestPointOnEntity(const GePoint3d& coord, bool /*onEntity*/, double* dist, DmEntity** entity) const
 {
 	if (entity)
 	{
@@ -156,36 +155,45 @@ DmVector DmXline::getNearestPointOnEntity(const DmVector& coord, bool onEntity, 
 		{
 			*dist = DM_MAXDOUBLE;
 		}
-		return DmVector(false);
+		return std::nullopt;
 	}
 
-	DmVector vDir = data.getDirection().rotate(M_PI_2);
-	DmVector crossPt = GeometryMethods::getIntersectionOfTwoLine(data.getBasePoint(), data.getBasePoint() + data.getDirection(), coord, coord + vDir);
+	const GeVector3d vDir = data.direction().rotateBy(M_PI_2, GeVector3d::kZAxis);
+	const std::optional<GePoint3d> crossPt = GeometryMethods::getIntersectionOfTwoLine(
+		data.basePoint(), data.basePoint() + data.direction(), coord, coord + vDir);
+	if (!crossPt)
+	{
+		if (dist)
+		{
+			*dist = DM_MAXDOUBLE;
+		}
+		return std::nullopt;
+	}
 	if (dist)
 	{
-		*dist = crossPt.distanceTo(coord);
+		*dist = crossPt->distance2dTo(coord);
 	}
 	return crossPt;
 }
 
-DmVector DmXline::getTangentDirection(const DmVector& /*point*/) const
+std::optional<GeVector3d> DmXline::getTangentDirection(const GePoint3d& /*point*/) const
 {
-	return data.direction().isZeroLength() ? DmVector(false) : data.getDirection();
+	return data.direction().isZeroLength() ? std::nullopt : std::optional<GeVector3d>(data.direction());
 }
 
-bool DmXline::offset(const DmVector& coord, const double& distance)
+bool DmXline::offset(const GePoint3d& coord, const double& distance)
 {
-	DmVector direction = data.getDirection();
-	const double ds = direction.magnitude();
+	GeVector3d direction = data.direction();
+	const double ds = direction.length2d();
 	if (ds < DM_TOLERANCE)
 	{
 		return false;
 	}
 
 	direction /= ds;
-	const DmVector vp(coord - data.getBasePoint());
-	direction.set(-direction.y, direction.x);
-	if (DmVector::dotP(direction, vp) < 0.0)
+	const GeVector3d vp = coord - data.basePoint();
+	direction = GeVector3d(-direction.y, direction.x, 0.0);
+	if (direction.dot2d(vp) < 0.0)
 	{
 		direction *= -1.0;
 	}
@@ -195,9 +203,9 @@ bool DmXline::offset(const DmVector& coord, const double& distance)
 	return true;
 }
 
-DmVector DmXline::getNearestMiddle(const DmVector& coord, double* dist, int middlePoints) const
+std::optional<GePoint3d> DmXline::getNearestMiddle(const GePoint3d& /*coord*/, double* /*dist*/, int /*middlePoints*/) const
 {
-	return {};
+	return std::nullopt;
 }
 
 bool DmXline::transformBy(const GeMatrix3d& xform)
@@ -222,7 +230,7 @@ void DmXline::rotate(const double& angle)
 	(void)transformBy(GeMatrix3d::rotationZ(angle));
 }
 
-void DmXline::moveRef(const DmVector& ref, const DmVector& offset)
+void DmXline::moveRef(const GePoint3d& /*ref*/, const GeVector3d& /*offset*/)
 {
 
 }
@@ -230,11 +238,11 @@ void DmXline::moveRef(const DmVector& ref, const DmVector& offset)
 Quadratic DmXline::getQuadratic() const
 {
 	std::vector<double> ce(3, 0.);
-	auto dvp = data.getDirection();
-	DmVector normal(-dvp.y, dvp.x);
+	const GeVector3d& dvp = data.direction();
+	const GeVector3d normal(-dvp.y, dvp.x, 0.0);
 	ce[0] = normal.x;
 	ce[1] = normal.y;
-	ce[2] = -normal.dotP(data.getBasePoint() + data.getDirection());
+	ce[2] = -normal.dot2d((data.basePoint() + data.direction()).asVector());
 	return Quadratic(ce);
 }
 

@@ -43,6 +43,7 @@
 #include "Information.h"
 #include "Math2d.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 namespace
 {
@@ -63,15 +64,16 @@ std::vector<DmLine*> createBisectors(DmEntityGroup* container, DmDocument* doc, 
         return res;
     }
 
-    DmVectorSolutions const& sol = Information::getIntersection(l1, l2, false);
-    DmVector inters = sol.get(0);
-    if (!inters.valid)
+    const GeVectorSolutions sol = Information::getIntersection(l1, l2, false);
+    const GePoint3d inters3d = sol.get(0).value_or(GePoint3d::kOrigin);
+    if (!sol.get(0).has_value())
     {
         return res;
     }
+    const DmVector inters = toDmVector(inters3d);
 
-    double startAngle = inters.angleTo(l1->getNearestPointOnEntity(coord1));
-    double endAngle = inters.angleTo(l2->getNearestPointOnEntity(coord2));
+    double startAngle = inters.angleTo(toDmVector(l1->getNearestPointOnEntity(toGePoint3d(coord1))));
+    double endAngle = inters.angleTo(toDmVector(l2->getNearestPointOnEntity(toGePoint3d(coord2))));
     double angleDiff = Math2d::getAngleDifference(startAngle, endAngle);
     if (angleDiff > M_PI)
     {
@@ -82,7 +84,7 @@ std::vector<DmLine*> createBisectors(DmEntityGroup* container, DmDocument* doc, 
     {
         double angle = startAngle + (angleDiff / (num + 1) * n);
         DmVector const& v = DmVector::polar(length, angle);
-        DmLine* newLine = new DmLine(nullptr, inters, inters + v);
+        DmLine* newLine = new DmLine(nullptr, inters3d, toGePoint3d(inters + v));
         newLine->setDocument(doc);
         res.emplace_back(newLine);
     }

@@ -39,7 +39,7 @@ DimensionTool::~DimensionTool() = default;
 
 void DimensionTool::resetDimension()
 {
-    data = std::make_unique<DmDimensionData>(DmVector(false), DmVector(false), EMTextVertMode::kTextVertMid,
+    data = std::make_unique<DmDimensionData>(GePoint3d::kOrigin, std::optional<GePoint3d>{}, EMTextVertMode::kTextVertMid,
                                              EMTextHorzMode::kTextCenter, 1.0, "", 0.0,
                                              document()->getDimStyleTable()->getActive());
     diameter = false;

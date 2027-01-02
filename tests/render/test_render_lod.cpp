@@ -114,10 +114,10 @@ void saveImage(const char* name, const QImage& image)
 DmEntityGroupPtr rectangle(double x0, double y0, double x1, double y1)
 {
     auto boundary = std::make_shared<DmEntityGroup>(true);
-    boundary->addEntity(new DmLine(DmVector(x0, y0), DmVector(x1, y0)));
-    boundary->addEntity(new DmLine(DmVector(x1, y0), DmVector(x1, y1)));
-    boundary->addEntity(new DmLine(DmVector(x1, y1), DmVector(x0, y1)));
-    boundary->addEntity(new DmLine(DmVector(x0, y1), DmVector(x0, y0)));
+    boundary->addEntity(new DmLine(GePoint3d(x0, y0, 0.0), GePoint3d(x1, y0, 0.0)));
+    boundary->addEntity(new DmLine(GePoint3d(x1, y0, 0.0), GePoint3d(x1, y1, 0.0)));
+    boundary->addEntity(new DmLine(GePoint3d(x1, y1, 0.0), GePoint3d(x0, y1, 0.0)));
+    boundary->addEntity(new DmLine(GePoint3d(x0, y1, 0.0), GePoint3d(x0, y0, 0.0)));
     return boundary;
 }
 
@@ -159,9 +159,9 @@ TEST(RenderLodTest, 小字在字高不足阈值时画成跨整个字形串的细
         text->setText(QStringLiteral("I                I"));
         text->update();
         // 挪离原点：原点标记画在叠加层里，会盖住画面中心
-        text->move(DmVector(100.0, 100.0));
+        text->move(GeVector3d(100.0, 100.0, 0.0));
     });
-    const DmVector center = (text->getMin() + text->getMax()) * 0.5;
+    const GePoint3d center = text->getMin().midPoint(text->getMax());
     const int cx = r.width / 2;
     const int cy = r.height / 2;
 
@@ -192,10 +192,10 @@ TEST(RenderLodTest, 亚像素对象画成一个点)
     DmDocument& document = scene.document();
     // 每像素 1 个单位：0.2 见方的三角形、长 0.3 的直线都远小于一个像素
     addEntity(document,
-              new DmSolid(nullptr, SolidData({DmVector(1000.0, 0.0), DmVector(1000.2, 0.0), DmVector(1000.0, 0.2)})),
+              new DmSolid(nullptr, SolidData({GePoint3d(1000.0, 0.0, 0.0), GePoint3d(1000.2, 0.0, 0.0), GePoint3d(1000.0, 0.2, 0.0)})),
               DmColor(255, 0, 0));
-    addEntity(document, new DmLine(nullptr, DmVector(1020.0, 0.0), DmVector(1020.3, 0.0)), DmColor(255, 0, 0));
-    scene.view().setView(DmVector(1010.0, 0.0), 1.0);
+    addEntity(document, new DmLine(nullptr, GePoint3d(1020.0, 0.0, 0.0), GePoint3d(1020.3, 0.0, 0.0)), DmColor(255, 0, 0));
+    scene.view().setView(GePoint3d(1010.0, 0.0, 0.0), 1.0);
     const QImage image = scene.grab();
     const QRgb background = image.pixel(0, 0);
     const int cy = scene.view().height() / 2;
@@ -214,16 +214,16 @@ TEST(RenderLodTest, 小圆弧只画一个四边形与画环带逐像素一致)
     double x = 2000.0;
     for (double radius : radii)
     {
-        addEntity(document, new DmCircle(nullptr, CircleData(DmVector(x, 0.0), radius)), DmColor(255, 255, 0));
+        addEntity(document, new DmCircle(nullptr, CircleData(GePoint3d(x, 0.0, 0.0), radius)), DmColor(255, 255, 0));
         addEntity(document,
-                  new DmArc(nullptr, ArcData(DmVector(x, 20.0), DmVector(0.0, 0.0, 1.0), radius, 0.3, 2.2)),
+                  new DmArc(nullptr, ArcData(GePoint3d(x, 20.0, 0.0), GeVector3d(0.0, 0.0, 1.0), radius, 0.3, 2.2)),
                   DmColor(0, 255, 255));
         x += 20.0;
     }
     for (bool lineWidth : {false, true})
     {
         scene.view().setDraftMode(lineWidth);
-        scene.view().setView(DmVector(2060.0, 10.0), 1.0);
+        scene.view().setView(GePoint3d(2060.0, 10.0, 0.0), 1.0);
         scene.view().setLevelOfDetail(false);
         const QImage rings = scene.grab();
         scene.view().setLevelOfDetail(true);
@@ -253,7 +253,7 @@ TEST(RenderLodTest, 密填充在线距不足阈值时按覆盖率画实心)
     addHatch(dashed, 3050.0);
 
     // 线距 3 像素（不密）：简化与否逐像素一致（画图案线，替身不画）
-    scene.view().setView(DmVector(3045.0, 20.0), 1.0 / 3.0);
+    scene.view().setView(GePoint3d(3045.0, 20.0, 0.0), 1.0 / 3.0);
     scene.view().setLevelOfDetail(false);
     const QImage linesOff = scene.grab();
     scene.view().setLevelOfDetail(true);
@@ -262,7 +262,7 @@ TEST(RenderLodTest, 密填充在线距不足阈值时按覆盖率画实心)
 
     // 线距 1.25 像素（密）：简化时按覆盖率画实心，平均覆盖率与逐条画线相当（实线约 1/1.25）
     const double wpp = 0.8;
-    scene.view().setView(DmVector(3045.0, 20.0), wpp);
+    scene.view().setView(GePoint3d(3045.0, 20.0, 0.0), wpp);
     scene.view().setLevelOfDetail(false);
     const QImage denseOff = scene.grab();
     scene.view().setLevelOfDetail(true);
@@ -311,14 +311,14 @@ TEST(RenderLodTest, 椭圆放大到弦高超过半个像素时重新离散)
     ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
     DmDocument& document = scene.document();
     // 半径 1000 的整椭圆（长短轴相等）：默认 120 段，每段 3°，弦高 1000 × (1 - cos 1.5°) ≈ 0.34
-    const DmVector center(5000.0, 0.0);
+    const GePoint3d center(5000.0, 0.0, 0.0);
     addEntity(document,
-              new DmEllipse(nullptr, EllipseData(center, DmVector(1000.0, 0.0), DmVector(0.0, 0.0, 1.0), 1.0, true, 0.0,
+              new DmEllipse(nullptr, EllipseData(center, GeVector3d(1000.0, 0.0, 0.0), GeVector3d(0.0, 0.0, 1.0), 1.0, true, 0.0,
                                                  2.0 * M_PI)),
               DmColor(255, 255, 0));
     // 画面中心对准椭圆上 91.5° 处（两个分段点 90°、93° 正中，折线离曲线最远），每像素 0.01：默认的折线离中心约 34 像素
     const double angle = 91.5 * M_PI / 180.0;
-    const DmVector onCurve = center + DmVector(std::cos(angle), std::sin(angle)) * 1000.0;
+    const GePoint3d onCurve = center + GeVector3d(std::cos(angle), std::sin(angle), 0.0) * 1000.0;
     scene.view().setView(onCurve, 0.01);
     const int cx = scene.view().width() / 2;
     const int cy = scene.view().height() / 2;
@@ -343,15 +343,15 @@ TEST(RenderLodTest, 样条放大到弦高超过半个像素时在后台重新离
     // 一条跨 2000 个单位的三次样条：默认弦高容差 2000 × 2e-4 = 0.4，每像素 0.001 时是 400 像素
     auto* spline = new DmSpline(nullptr, SplineData(3, false));
     DmSpline::setControlPointsKnotsByClose(spline, false,
-                                           {DmVector(6000.0, 0.0), DmVector(6500.0, 800.0), DmVector(7500.0, 800.0),
-                                            DmVector(8000.0, 0.0)});
+                                           {GePoint3d(6000.0, 0.0, 0.0), GePoint3d(6500.0, 800.0, 0.0), GePoint3d(7500.0, 800.0, 0.0),
+                                            GePoint3d(8000.0, 0.0, 0.0)});
     addEntity(document, spline, DmColor(0, 255, 255));
     // 画面中心对准曲线上的一点（参数在定义域的 0.37 处，不是分段点）
     const GiNurbs curve = spline->toNurbs();
     double t1 = 0.0;
     double t2 = 1.0;
     curve.domain(t1, t2);
-    const DmVector onCurve = curve.evaluate(t1 + (t2 - t1) * 0.37);
+    const GePoint3d onCurve = curve.evaluate(t1 + (t2 - t1) * 0.37);
     scene.view().setView(onCurve, 0.001);
     bool waited = false;
     const QImage fine = grabUntilRefined(scene, &waited);
@@ -374,14 +374,14 @@ void addManyEntities(DmDocument& document)
             DmEntity* e = nullptr;
             switch (i % 4)
             {
-            case 0: e = new DmLine(nullptr, DmVector(x, y), DmVector(x + 2.0, y + 1.0)); break;
-            case 1: e = new DmCircle(nullptr, CircleData(DmVector(x + 1.0, y + 1.0), 0.8)); break;
-            case 2: e = new DmArc(nullptr, ArcData(DmVector(x + 1.0, y + 1.0), DmVector(0.0, 0.0, 1.0), 1.0, 0.2, 2.5)); break;
+            case 0: e = new DmLine(nullptr, GePoint3d(x, y, 0.0), GePoint3d(x + 2.0, y + 1.0, 0.0)); break;
+            case 1: e = new DmCircle(nullptr, CircleData(GePoint3d(x + 1.0, y + 1.0, 0.0), 0.8)); break;
+            case 2: e = new DmArc(nullptr, ArcData(GePoint3d(x + 1.0, y + 1.0, 0.0), GeVector3d(0.0, 0.0, 1.0), 1.0, 0.2, 2.5)); break;
             default:
             {
                 auto* s = new DmSpline(nullptr, SplineData(3, false));
-                DmSpline::setControlPointsKnotsByClose(s, false, {DmVector(x, y), DmVector(x + 0.7, y + 2.0),
-                                                                  DmVector(x + 1.4, y - 1.0), DmVector(x + 2.0, y + 1.0)});
+                DmSpline::setControlPointsKnotsByClose(s, false, {GePoint3d(x, y, 0.0), GePoint3d(x + 0.7, y + 2.0, 0.0),
+                                                                  GePoint3d(x + 1.4, y - 1.0, 0.0), GePoint3d(x + 2.0, y + 1.0, 0.0)});
                 e = s;
                 break;
             }
@@ -401,7 +401,7 @@ TEST(RenderLodTest, 多线程编译与单线程编译逐像素一致)
     DmDocument& document = scene.document();
     // 整图重建时各线程分着编译十几个分块
     addManyEntities(document);
-    scene.view().setView(DmVector(10300.0, 150.0), 1.0);
+    scene.view().setView(GePoint3d(10300.0, 150.0, 0.0), 1.0);
     ASSERT_GT(gsWorkerCount(), 0u);
     gsSetMaxWorkers(1);
     scene.view().graphicsModel()->invalidate();
@@ -419,8 +419,8 @@ TEST(RenderLodTest, 场景超出预算时分几帧先粗后细画完与一次画
     DmDocument& document = scene.document();
     addManyEntities(document);
     // 一条横贯的长直线：松散四叉树里在浅层的分块，渐进绘制的第一批就有它
-    addEntity(document, new DmLine(nullptr, DmVector(9950.0, 151.5), DmVector(10650.0, 151.5)), DmColor(255, 0, 255));
-    scene.view().setView(DmVector(10300.0, 150.0), 1.0);
+    addEntity(document, new DmLine(nullptr, GePoint3d(9950.0, 151.5, 0.0), GePoint3d(10650.0, 151.5, 0.0)), DmColor(255, 0, 255));
+    scene.view().setView(GePoint3d(10300.0, 150.0, 0.0), 1.0);
     const QImage whole = scene.grab();
     ASSERT_TRUE(scene.view().isSceneComplete());
 

@@ -19,36 +19,9 @@
 /// @brief 直线数据结构类实现
 
 #include "LineData.h"
-#include "GeInterop.h"
 
 LineData::LineData(const GePoint3d& startPt, const GePoint3d& endPt) noexcept
     : m_startPoint(startPt)
     , m_endPoint(endPt)
 {
-}
-
-LineData::LineData(const DmVector& startPt, const DmVector& endPt) noexcept
-    : m_startPoint(toGePoint3d(startPt))
-    , m_endPoint(toGePoint3d(endPt))
-{
-}
-
-DmVector LineData::getStartPoint() const noexcept
-{
-    return toDmVector(m_startPoint);
-}
-
-void LineData::setStartPoint(const DmVector& pt) noexcept
-{
-    m_startPoint = toGePoint3d(pt);
-}
-
-DmVector LineData::getEndPoint() const noexcept
-{
-    return toDmVector(m_endPoint);
-}
-
-void LineData::setEndPoint(const DmVector& pt) noexcept
-{
-    m_endPoint = toGePoint3d(pt);
 }

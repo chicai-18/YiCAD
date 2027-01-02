@@ -123,8 +123,8 @@ struct GsRunSummary
 /// @brief 一条射线或构造线（double，本单元坐标，不减原点）
 struct GsInfiniteLine
 {
-    DmVector base;
-    DmVector direction;
+    GePoint3d base;
+    GeVector3d direction;
     bool ray = false;
     std::uint32_t prim = 0;       ///< 本单元的图元记录序号
 };
@@ -190,7 +190,7 @@ public:
     virtual std::uint16_t lineTypeIndex(DmTypedId<DmLineType> lineTypeId) = 0;
 
     /// @brief 样条按弦高容差的离散点（缓存，同样的曲线与容差只离散一次）；可能在多个线程上同时调用
-    virtual std::shared_ptr<const std::vector<DmVector>> sampleNurbs(const GiNurbs& curve, double tolerance) = 0;
+    virtual std::shared_ptr<const std::vector<GePoint3d>> sampleNurbs(const GiNurbs& curve, double tolerance) = 0;
 
     /// @brief 顶层实体在 transform 下画共享对象，是否要展开成自己的几何：展开到叶子后有非相似变换、
     ///        且（按 byBlock 解析后）内容里有虚线的
@@ -229,12 +229,12 @@ public:
     /// @brief 编译一个顶层实体：先 setAttributes 再 worldDraw；图元记录带它的槽位，顶层的 ByBlock 无处可取
     /// @param origin 分块的原点，记录里的坐标减去它
     /// @param tolerance 样条、椭圆的弦高容差（世界长度）；为 0 时按默认（gsCurveTolerance）
-    void compileNode(const IGiDrawable& drawable, std::uint32_t slot, const DmVector& origin, GsCompiled& out,
+    void compileNode(const IGiDrawable& drawable, std::uint32_t slot, const GePoint3d& origin, GsCompiled& out,
                      double tolerance = 0.0);
 
     /// @brief 编译一个共享对象（块定义、字形）：它最外层的 ByBlock 取实例记录，图层为空取实例图层
     /// @param origin 定义坐标里的原点，记录里的坐标减去它
-    void compileShared(const IGiDrawable& drawable, const DmVector& origin, GsCompiled& out);
+    void compileShared(const IGiDrawable& drawable, const GePoint3d& origin, GsCompiled& out);
 
     // IGiWorldDraw
     IGiGeometry& geometry() override { return *this; }
@@ -253,23 +253,23 @@ public:
     void setLineWeight(DM::LineWidth weight) override;
     void setTransparency(std::uint8_t alpha) override;
     void setSelectionMarker(std::int32_t marker) override;
-    void setScreenSpace(const DmVector* anchor) override;
+    void setScreenSpace(const GePoint3d* anchor) override;
 
     // IGiGeometry
-    void polyline(std::span<const DmVector> points, std::span<const double> bulges,
+    void polyline(std::span<const GePoint3d> points, std::span<const double> bulges,
                   std::span<const GiSegmentWidth> widths, GiPolylineFlags flags) override;
-    void circle(const DmVector& center, double radius) override;
-    void arc(const DmVector& center, double radius, double startAngle, double sweepAngle) override;
-    void ellipseArc(const DmVector& center, const DmVector& majorAxis, double ratio,
+    void circle(const GePoint3d& center, double radius) override;
+    void arc(const GePoint3d& center, double radius, double startAngle, double sweepAngle) override;
+    void ellipseArc(const GePoint3d& center, const GeVector3d& majorAxis, double ratio,
                     double startParam, double endParam) override;
     void nurbs(const GiNurbs& curve) override;
     void fill(std::span<const GiLoop> loops, GiFillRule rule) override;
-    void triangles(std::span<const DmVector> vertices, std::span<const std::uint32_t> indices) override;
+    void triangles(std::span<const GePoint3d> vertices, std::span<const std::uint32_t> indices) override;
     void glyphRun(const GiGlyphRun& run) override;
     void image(const GiImage& image) override;
-    void point(const DmVector& position) override;
-    void ray(const DmVector& base, const DmVector& direction) override;
-    void xline(const DmVector& base, const DmVector& direction) override;
+    void point(const GePoint3d& position) override;
+    void ray(const GePoint3d& base, const GeVector3d& direction) override;
+    void xline(const GePoint3d& base, const GeVector3d& direction) override;
     void draw(const IGiDrawable& drawable) override;
     void drawShared(const IGiDrawable& drawable, const GiTransform& transform,
                     const GiByBlockTraits& byBlock) override;
@@ -309,7 +309,7 @@ private:
         std::vector<std::array<float, 4>> dash; ///< 每段的 dash（不分段时一个）
     };
 
-    void begin(std::uint32_t slot, const DmVector& origin, GsCompiled& out);
+    void begin(std::uint32_t slot, const GePoint3d& origin, GsCompiled& out);
     void pushFrame(const GiTransform& transform, const GsAttributes* parent, bool sharedTop, double parentLineTypeScale);
     void drawInFrame(const IGiDrawable& drawable);
     Frame& frame() { return m_frames.back(); }
@@ -332,40 +332,40 @@ private:
     std::uint32_t fillPrim(std::uint8_t flags);
 
     /// @brief 本单元坐标的点 -> 记录里的 float（减去原点）
-    GsTexel localPoint(const DmVector& p, float z, std::uint32_t prim) const;
+    GsTexel localPoint(const GePoint3d& p, float z, std::uint32_t prim) const;
 
     // 各类几何（点已在本单元坐标）
     // patternScale 见 planRun()
-    void addStrip(const std::vector<DmVector>& points, bool closed, double patternScale = -1.0);
-    void addLine(const DmVector& a, const DmVector& b, double patternScale = -1.0);
-    void addArcRecord(const DmVector& center, double radius, double start, double sweep, bool closed,
+    void addStrip(const std::vector<GePoint3d>& points, bool closed, double patternScale = -1.0);
+    void addLine(const GePoint3d& a, const GePoint3d& b, double patternScale = -1.0);
+    void addArcRecord(const GePoint3d& center, double radius, double start, double sweep, bool closed,
                       double patternScale = -1.0);
-    void addTransformedArc(const DmVector& center, double radius, double start, double sweep, bool full);
-    void addTransformedEllipse(const DmVector& center, const DmVector& majorAxis, double ratio,
+    void addTransformedArc(const GePoint3d& center, double radius, double start, double sweep, bool full);
+    void addTransformedEllipse(const GePoint3d& center, const GeVector3d& majorAxis, double ratio,
                                double startParam, double endParam, bool closed);
-    void addEllipse(const DmVector& center, const DmVector& majorAxis, double ratio,
+    void addEllipse(const GePoint3d& center, const GeVector3d& majorAxis, double ratio,
                     double startParam, double endParam, bool closed);
-    void addBulgeArc(const DmVector& start, const DmVector& end, double bulge);
-    void addWideSegment(const DmVector& start, const DmVector& end, double bulge, const GiSegmentWidth& width);
-    void addTriangle(const DmVector& a, const DmVector& b, const DmVector& c, std::uint32_t prim);
+    void addBulgeArc(const GePoint3d& start, const GePoint3d& end, double bulge);
+    void addWideSegment(const GePoint3d& start, const GePoint3d& end, double bulge, const GiSegmentWidth& width);
+    void addTriangle(const GePoint3d& a, const GePoint3d& b, const GePoint3d& c, std::uint32_t prim);
     /// @brief 环（本层坐标）变换到本单元后剖分成三角形
-    void triangulate(std::span<const GiLoop> loops, std::vector<std::array<DmVector, 3>>& triangles);
+    void triangulate(std::span<const GiLoop> loops, std::vector<std::array<GePoint3d, 3>>& triangles);
     /// @brief 按填充图案画 fill：每族图案线切进边界、按图案画，另加一份过密时的替身三角形（第 4.3.10 节）
     void addHatchPattern(std::span<const GiLoop> loops);
     /// @brief 一条填充图案线（本单元坐标）：按图案与相位画（实线族不按图案），图元记录标上线距
     /// @param patternScale 图案长度到本单元长度的比例；spacing 线距（本单元长度）
-    void addHatchLine(const DmVector& a, const DmVector& b, const std::vector<double>& dashes, double phase,
+    void addHatchLine(const GePoint3d& a, const GePoint3d& b, const std::vector<double>& dashes, double phase,
                       double patternScale, double spacing);
     /// @brief 字形串的细条：沿基线跨整个字形串，字高小于阈值时代替字形（第 4.3.10 节）
     /// @param glyphs 各字形的几何（与 run.glyphs 一一对应，查不到的为空）
     void addTextBar(const GiGlyphRun& run, const std::vector<const IGiDrawable*>& glyphs);
-    void addQuad(const DmVector& a, const DmVector& b, const DmVector& c, const DmVector& d, std::uint32_t prim);
+    void addQuad(const GePoint3d& a, const GePoint3d& b, const GePoint3d& c, const GePoint3d& d, std::uint32_t prim);
 
     GsCompileContext& m_context;
     GsCompiled* m_out = nullptr;
     double m_tolerance = 0.0;   ///< 节点的弦高容差（compileNode 的 tolerance）
     std::uint32_t m_slot = kGsNoSlot;
-    DmVector m_origin;
+    GePoint3d m_origin;
     std::vector<Frame> m_frames;
     /// @brief 填充类图元记录的复用：同一组属性与标志只建一条（一个单元里通常只有几组）
     struct FillPrim

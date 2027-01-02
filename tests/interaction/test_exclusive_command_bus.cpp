@@ -190,7 +190,7 @@ struct BusFixture : ::testing::Test
     /// @brief 放一条选中的直线 (10,10)-(50,10)，两端是夹点
     void addSelectedLine()
     {
-        auto* line = new DmLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+        auto* line = new DmLine(GePoint3d(10.0, 10.0, 0.0), GePoint3d(50.0, 10.0, 0.0));
         line->calculateBorders();
         ASSERT_TRUE(doc.activeSpace()->add_direct(line));
         selection.add(line);

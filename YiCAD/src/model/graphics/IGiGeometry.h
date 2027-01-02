@@ -42,19 +42,19 @@ public:
     /// @param bulges 每段的凸度；为空表示全是直线段，否则每段一个（闭合时与 points 等长，否则少一个）
     /// @param widths 每段的起止宽度；为空表示细线，否则与 bulges 的段数相同
     /// @param flags 闭合、线型生成
-    virtual void polyline(std::span<const DmVector> points, std::span<const double> bulges,
+    virtual void polyline(std::span<const GePoint3d> points, std::span<const double> bulges,
                           std::span<const GiSegmentWidth> widths, GiPolylineFlags flags) = 0;
 
     /// @brief 整圆，从 0° 方向起逆时针
-    virtual void circle(const DmVector& center, double radius) = 0;
+    virtual void circle(const GePoint3d& center, double radius) = 0;
 
     /// @brief 圆弧，从 startAngle 起转过 sweepAngle（弧度，正为逆时针）
-    virtual void arc(const DmVector& center, double radius, double startAngle, double sweepAngle) = 0;
+    virtual void arc(const GePoint3d& center, double radius, double startAngle, double sweepAngle) = 0;
 
     /// @brief 椭圆弧，参数从 startParam 到 endParam 逆时针；endParam - startParam 为 2π 时是整椭圆
     /// @param majorAxis 长轴向量（圆心到长轴端点）
     /// @param ratio 短轴与长轴之比
-    virtual void ellipseArc(const DmVector& center, const DmVector& majorAxis, double ratio,
+    virtual void ellipseArc(const GePoint3d& center, const GeVector3d& majorAxis, double ratio,
                             double startParam, double endParam) = 0;
 
     /// @brief B 样条（NURBS）曲线
@@ -64,7 +64,7 @@ public:
     virtual void fill(std::span<const GiLoop> loops, GiFillRule rule) = 0;
 
     /// @brief 已剖分好的三角形；indices 每 3 个一组
-    virtual void triangles(std::span<const DmVector> vertices, std::span<const std::uint32_t> indices) = 0;
+    virtual void triangles(std::span<const GePoint3d> vertices, std::span<const std::uint32_t> indices) = 0;
 
     /// @brief 已排版的字形
     virtual void glyphRun(const GiGlyphRun& run) = 0;
@@ -73,13 +73,13 @@ public:
     virtual void image(const GiImage& image) = 0;
 
     /// @brief 点
-    virtual void point(const DmVector& position) = 0;
+    virtual void point(const GePoint3d& position) = 0;
 
     /// @brief 射线：从 base 沿 direction 无限延伸
-    virtual void ray(const DmVector& base, const DmVector& direction) = 0;
+    virtual void ray(const GePoint3d& base, const GeVector3d& direction) = 0;
 
     /// @brief 构造线：过 base、沿 direction 两端无限延伸
-    virtual void xline(const DmVector& base, const DmVector& direction) = 0;
+    virtual void xline(const GePoint3d& base, const GeVector3d& direction) = 0;
 
     /// @brief 画一个嵌套的可绘制对象：按它自己的属性（setAttributes）画，它的 ByBlock 取当前属性
     /// @details 对应 AutoCAD 的 AcGiGeometry::draw。与 drawShared 不同，GS 不为它单独缓存，

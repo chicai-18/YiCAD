@@ -84,9 +84,9 @@ std::vector<std::byte> asBytes(const std::vector<T>& v)
     return bytes;
 }
 
-bool validBounds(const DmVector& minCorner, const DmVector& maxCorner)
+bool validBounds(const GePoint3d& minCorner, const GePoint3d& maxCorner)
 {
-    return minCorner.valid && maxCorner.valid && std::isfinite(minCorner.x) && std::isfinite(minCorner.y)
+    return std::isfinite(minCorner.x) && std::isfinite(minCorner.y)
         && std::isfinite(maxCorner.x) && std::isfinite(maxCorner.y) && maxCorner.x >= minCorner.x
         && maxCorner.y >= minCorner.y && maxCorner.x - minCorner.x < kHugeExtent
         && maxCorner.y - minCorner.y < kHugeExtent;
@@ -159,7 +159,7 @@ GsLineTypeRecord lineTypeRecord(const std::vector<double>& data)
 class NurbsCache
 {
 public:
-    std::shared_ptr<const std::vector<DmVector>> sample(const GiNurbs& curve, double tolerance)
+    std::shared_ptr<const std::vector<GePoint3d>> sample(const GiNurbs& curve, double tolerance)
     {
         std::size_t hash = hashOf(curve);
         hashBytes(hash, &tolerance, sizeof(tolerance));
@@ -170,7 +170,7 @@ public:
                 return found;
             }
         }
-        auto points = std::make_shared<std::vector<DmVector>>();
+        auto points = std::make_shared<std::vector<GePoint3d>>();
         curve.sample(*points, tolerance);
         const std::lock_guard<std::mutex> lock(m_mutex);
         if (auto found = find(hash, curve, tolerance))
@@ -207,12 +207,12 @@ private:
     {
         GiNurbs curve;
         double tolerance = 0.0;
-        std::shared_ptr<const std::vector<DmVector>> points;
+        std::shared_ptr<const std::vector<GePoint3d>> points;
         std::uint64_t generation = 0;  ///< 最近一次用到它的整图重建
     };
 
     /// @brief 找到时记上这一轮并返回（调用方持锁）
-    std::shared_ptr<const std::vector<DmVector>> find(std::size_t hash, const GiNurbs& curve, double tolerance)
+    std::shared_ptr<const std::vector<GePoint3d>> find(std::size_t hash, const GiNurbs& curve, double tolerance)
     {
         auto it = m_entries.find(hash);
         if (it == m_entries.end())
@@ -249,7 +249,7 @@ private:
         {
             hashBytes(h, &k, sizeof(k));
         }
-        for (const DmVector& p : curve.controlPoints)
+        for (const GePoint3d& p : curve.controlPoints)
         {
             hashBytes(h, &p.x, sizeof(p.x));
             hashBytes(h, &p.y, sizeof(p.y));
@@ -307,8 +307,8 @@ struct GsModel::Node
     std::uint64_t revision = 0;
     std::uint32_t slot = kGsNoSlot;
     Cell* cell = nullptr;
-    DmVector minCorner;
-    DmVector maxCorner;
+    GePoint3d minCorner;
+    GePoint3d maxCorner;
     bool global = false;
     std::size_t weight = 0;
     // 编译分块时填写
@@ -327,7 +327,7 @@ struct GsModel::Node
 
 struct GsModel::QuadNode
 {
-    DmVector center;
+    GePoint3d center;
     double half = 0.0;
     int depth = 0;
     QuadNode* parent = nullptr;
@@ -340,11 +340,11 @@ struct GsModel::Cell
 {
     std::uint32_t index = 0;
     QuadNode* quad = nullptr;          ///< 为空：总是可见的分块（序号 0）
-    DmVector origin;
+    GePoint3d origin;
     std::vector<Node*> nodes;
     std::size_t weight = 0;
-    DmVector minCorner;
-    DmVector maxCorner;
+    GePoint3d minCorner;
+    GePoint3d maxCorner;
     bool hasBounds = false;
     bool dirty = false;
     // 编译结果
@@ -393,7 +393,7 @@ struct GsModel::Cell
 struct GsModel::Shared
 {
     const IGiDrawable* drawable = nullptr;
-    DmVector origin;
+    GePoint3d origin;
     std::array<GsRange, kGsClassCount> ranges{};
     GsRange prims;
     std::vector<GsPrimRecord> primRecords;     ///< CPU 副本（展开无限线时复制）
@@ -423,7 +423,7 @@ public:
 
     std::uint16_t layerIndex(DmTypedId<DmLayer> layerId) override { return m_model.layerIndexOf(layerId); }
     std::uint16_t lineTypeIndex(DmTypedId<DmLineType> lineTypeId) override { return m_model.lineTypeIndexOf(lineTypeId); }
-    std::shared_ptr<const std::vector<DmVector>> sampleNurbs(const GiNurbs& curve, double tolerance) override
+    std::shared_ptr<const std::vector<GePoint3d>> sampleNurbs(const GiNurbs& curve, double tolerance) override
     {
         return m_nurbs.sample(curve, tolerance);
     }
@@ -489,7 +489,7 @@ public:
         const std::lock_guard<std::recursive_mutex> lock(m_model.m_mutex);
         return m_lineTypes[lineTypeId] = m_model.lineTypeIndexOf(lineTypeId);
     }
-    std::shared_ptr<const std::vector<DmVector>> sampleNurbs(const GiNurbs& curve, double tolerance) override
+    std::shared_ptr<const std::vector<GePoint3d>> sampleNurbs(const GiNurbs& curve, double tolerance) override
     {
         return m_model.m_compileContext->nurbs().sample(curve, tolerance);
     }
@@ -558,8 +558,8 @@ struct GsModel::CellBuild
     std::vector<GsRunSummary> runs;
     bool hasPieces = false;
     bool hasBounds = false;
-    DmVector minCorner;
-    DmVector maxCorner;
+    GePoint3d minCorner;
+    GePoint3d maxCorner;
     float maxArcRadius = 0.0f;                   ///< 顶层几何里圆弧的最大半径
     std::vector<std::pair<Node*, std::vector<Shared*>>> oldUses;  ///< 各节点原先用到的共享几何（更新依赖索引）
     double maxCurveTolerance = 0.0;              ///< 节点里离散曲线的最大弦高容差
@@ -592,20 +592,20 @@ public:
     void setLineWeight(DM::LineWidth) override {}
     void setTransparency(std::uint8_t) override {}
     void setSelectionMarker(std::int32_t) override {}
-    void setScreenSpace(const DmVector*) override {}
+    void setScreenSpace(const GePoint3d*) override {}
 
-    void polyline(std::span<const DmVector>, std::span<const double>, std::span<const GiSegmentWidth>,
+    void polyline(std::span<const GePoint3d>, std::span<const double>, std::span<const GiSegmentWidth>,
                   GiPolylineFlags) override {}
-    void circle(const DmVector&, double) override {}
-    void arc(const DmVector&, double, double, double) override {}
-    void ellipseArc(const DmVector&, const DmVector&, double, double, double) override {}
+    void circle(const GePoint3d&, double) override {}
+    void arc(const GePoint3d&, double, double, double) override {}
+    void ellipseArc(const GePoint3d&, const GeVector3d&, double, double, double) override {}
     void nurbs(const GiNurbs& curve) override
     {
         // 与 GsCompiler::nurbs 相同：变换控制点，默认容差按控制点包围框
         GiNurbs transformed = curve;
         double minX = 0.0, minY = 0.0, maxX = 0.0, maxY = 0.0;
         bool first = true;
-        for (DmVector& p : transformed.controlPoints)
+        for (GePoint3d& p : transformed.controlPoints)
         {
             p = m_transforms.back().apply(p);
             minX = first ? p.x : std::min(minX, p.x);
@@ -619,12 +619,12 @@ public:
                             gsCurveTolerance(std::max(size * kGsCurveRelativeTolerance, 1.0e-12), m_tolerance));
     }
     void fill(std::span<const GiLoop>, GiFillRule) override {}
-    void triangles(std::span<const DmVector>, std::span<const std::uint32_t>) override {}
+    void triangles(std::span<const GePoint3d>, std::span<const std::uint32_t>) override {}
     void glyphRun(const GiGlyphRun&) override {}
     void image(const GiImage&) override {}
-    void point(const DmVector&) override {}
-    void ray(const DmVector&, const DmVector&) override {}
-    void xline(const DmVector&, const DmVector&) override {}
+    void point(const GePoint3d&) override {}
+    void ray(const GePoint3d&, const GeVector3d&) override {}
+    void xline(const GePoint3d&, const GeVector3d&) override {}
     void draw(const IGiDrawable& drawable) override
     {
         m_transforms.push_back(m_transforms.back());
@@ -1059,9 +1059,9 @@ void GsModel::rebuildAll()
     // 总是可见的分块（序号 0）
     auto global = std::make_unique<Cell>();
     global->index = 0;
-    global->origin = DmVector(0.0, 0.0);
+    global->origin = GePoint3d::kOrigin;
     m_cells.push_back(std::move(global));
-    m_cellOrigins.push_back(DmVector(0.0, 0.0));
+    m_cellOrigins.push_back(GePoint3d::kOrigin);
 
     m_layerIndex.clear();
     m_layers.clear();
@@ -1075,8 +1075,8 @@ void GsModel::rebuildAll()
 
     // 先建全部节点（记录 GI 流），再按内容的范围定四叉树的根，最后逐个放进分块
     std::vector<Node*> nodes;
-    DmVector minCorner(std::numeric_limits<double>::max(), std::numeric_limits<double>::max());
-    DmVector maxCorner(-std::numeric_limits<double>::max(), -std::numeric_limits<double>::max());
+    GePoint3d minCorner(std::numeric_limits<double>::max(), std::numeric_limits<double>::max());
+    GePoint3d maxCorner(-std::numeric_limits<double>::max(), -std::numeric_limits<double>::max());
     bool any = false;
     forEachRootEntity([&](DmEntity* e) {
         if (m_document || e->isVisible())
@@ -1101,13 +1101,13 @@ void GsModel::rebuildAll()
     m_root = std::make_unique<QuadNode>();
     if (any)
     {
-        m_root->center = (minCorner + maxCorner) * 0.5;
+        m_root->center = minCorner.midPoint(maxCorner);
         const double extent = std::max({maxCorner.x - minCorner.x, maxCorner.y - minCorner.y, 1.0e-6});
         m_root->half = std::exp2(std::ceil(std::log2(extent * 0.5 * 1.0001)));
     }
     else
     {
-        m_root->center = DmVector(0.0, 0.0);
+        m_root->center = GePoint3d::kOrigin;
         m_root->half = 1024.0;
     }
     for (Node* node : nodes)
@@ -1248,7 +1248,7 @@ void GsModel::removeNode(Node* node)
 // 分块
 // ---------------------------------------------------------------------------
 
-GsModel::Cell& GsModel::createCell(QuadNode* quad, const DmVector& origin)
+GsModel::Cell& GsModel::createCell(QuadNode* quad, const GePoint3d& origin)
 {
     std::uint32_t index = 0;
     if (!m_freeCells.empty())
@@ -1276,7 +1276,7 @@ GsModel::Cell& GsModel::createCell(QuadNode* quad, const DmVector& origin)
     return *raw;
 }
 
-void GsModel::growRoot(const DmVector& minCorner, const DmVector& maxCorner)
+void GsModel::growRoot(const GePoint3d& minCorner, const GePoint3d& maxCorner)
 {
     // 根的范围（不含松散外扩）装不下时，往包围框的方向加一层父节点，旧根成为它的一个子节点
     for (int guard = 0; guard < 64; ++guard)
@@ -1288,12 +1288,12 @@ void GsModel::growRoot(const DmVector& minCorner, const DmVector& maxCorner)
         {
             return;
         }
-        const DmVector mid = (minCorner + maxCorner) * 0.5;
+        const GePoint3d mid = minCorner.midPoint(maxCorner);
         const double sx = mid.x >= r.center.x ? 1.0 : -1.0;
         const double sy = mid.y >= r.center.y ? 1.0 : -1.0;
         auto parent = std::make_unique<QuadNode>();
         parent->half = r.half * 2.0;
-        parent->center = DmVector(r.center.x + sx * r.half, r.center.y + sy * r.half);
+        parent->center = GePoint3d(r.center.x + sx * r.half, r.center.y + sy * r.half);
         parent->split = true;
         // 旧根在新根里的象限：与新根中心的相对位置
         const int qx = r.center.x >= parent->center.x ? 1 : 0;
@@ -1327,7 +1327,7 @@ GsModel::Cell& GsModel::cellFor(Node& node)
         return *m_cells[0];
     }
     growRoot(node.minCorner, node.maxCorner);
-    const DmVector center = (node.minCorner + node.maxCorner) * 0.5;
+    const GePoint3d center = node.minCorner.midPoint(node.maxCorner);
     const double extent = std::max(node.maxCorner.x - node.minCorner.x, node.maxCorner.y - node.minCorner.y);
     QuadNode* q = m_root.get();
     // 松散四叉树：子节点的松散范围是它自身的两倍，尺寸不超过子节点边长的对象按中心放进子节点
@@ -1342,8 +1342,8 @@ GsModel::Cell& GsModel::cellFor(Node& node)
             child->parent = q;
             child->depth = q->depth + 1;
             child->half = q->half * 0.5;
-            child->center = DmVector(q->center.x + (qx ? 1.0 : -1.0) * child->half,
-                                     q->center.y + (qy ? 1.0 : -1.0) * child->half);
+            child->center = GePoint3d(q->center.x + (qx ? 1.0 : -1.0) * child->half,
+                                      q->center.y + (qy ? 1.0 : -1.0) * child->half);
         }
         q = child.get();
     }
@@ -1484,7 +1484,7 @@ GsModel::Shared& GsModel::sharedFor(const IGiDrawable& drawable)
     }
     else
     {
-        shared->origin = DmVector(0.0, 0.0);
+        shared->origin = GePoint3d::kOrigin;
     }
     Shared& ref = *shared;
     m_shared[&drawable] = std::move(shared);
@@ -1778,12 +1778,12 @@ void GsModel::expand(Shared& shared, const GiTransform& transform, const GsAttri
     }
 }
 
-GsInstanceRecord GsModel::instanceRecord(const Leaf& leaf, const DmVector& origin, std::uint32_t slot,
+GsInstanceRecord GsModel::instanceRecord(const Leaf& leaf, const GePoint3d& origin, std::uint32_t slot,
                                          std::uint32_t cell) const
 {
     // 世界 = 变换(共享原点 + 局部)；相对分块原点 = 线性部分·局部 + (变换(共享原点) - 分块原点)
     const GiTransform t = m_rootTransform * leaf.transform;
-    const DmVector anchor = t.apply(leaf.shared->origin);
+    const GePoint3d anchor = t.apply(leaf.shared->origin);
     GsInstanceRecord r;
     r.linear = {static_cast<float>(t.a()), static_cast<float>(t.b()), static_cast<float>(t.c()),
                 static_cast<float>(t.d())};
@@ -1822,7 +1822,7 @@ GsInstanceRecord GsModel::instanceRecord(const Leaf& leaf, const DmVector& origi
     if (leaf.shared->glyph)
     {
         // 字高：字形坐标里竖直的一个单位在世界里垂直于基线的长度
-        const DmVector baseline = t.applyVector(DmVector(1.0, 0.0));
+        const GeVector3d baseline = t.applyVector(GeVector3d(1.0, 0.0));
         const double length = std::hypot(baseline.x, baseline.y);
         r.textHeight = length > 0.0 ? static_cast<float>(std::fabs(t.determinant()) / length) : 0.0f;
     }
@@ -2225,7 +2225,7 @@ std::vector<GsInstanceRecord> GsModel::instanceRecords(const Cell& cell) const
         {
             // 顶层几何：恒等变换（容器模型为整体变换）
             GsInstanceRecord identity;
-            const DmVector moved = m_rootTransform.apply(cell.origin);
+            const GePoint3d moved = m_rootTransform.apply(cell.origin);
             identity.linear = {static_cast<float>(m_rootTransform.a()), static_cast<float>(m_rootTransform.b()),
                                static_cast<float>(m_rootTransform.c()), static_cast<float>(m_rootTransform.d())};
             double scale = 1.0;
@@ -2737,8 +2737,8 @@ void GsModel::rebuildInfiniteLines()
                 hi = static_cast<float>(v);
                 lo = static_cast<float>(v - static_cast<double>(hi));
             };
-            const DmVector base = m_rootTransform.apply(line.base);
-            const DmVector direction = m_rootTransform.applyVector(line.direction);
+            const GePoint3d base = m_rootTransform.apply(line.base);
+            const GeVector3d direction = m_rootTransform.applyVector(line.direction);
             GsTexel a;
             split(base.x, a.x, a.z);
             split(base.y, a.y, a.w);
@@ -3044,7 +3044,7 @@ constexpr double kRefineErrorPixels = 0.5;    ///< 弦高在屏幕上超过它�
 constexpr double kRefineTargetPixels = 0.125; ///< 重新离散的弦高（像素）：比阈值细，再放大一些不用马上又重算
 }  // namespace
 
-void GsModel::refineVisible(const DmVector& minCorner, const DmVector& maxCorner, double worldPerPixel)
+void GsModel::refineVisible(const GePoint3d& minCorner, const GePoint3d& maxCorner, double worldPerPixel)
 {
     if (!m_document || !(worldPerPixel > 0.0))
     {
@@ -3154,7 +3154,7 @@ void GsModel::applyFinishedRefinements()
 // 收集绘制命令
 // ---------------------------------------------------------------------------
 
-void GsModel::collectVisible(const DmVector& minCorner, const DmVector& maxCorner, const GsLod& lod, GsDrawList& out) const
+void GsModel::collectVisible(const GePoint3d& minCorner, const GePoint3d& maxCorner, const GsLod& lod, GsDrawList& out) const
 {
     auto mark = [&out]() {
         GsDrawList::Chunk chunk;
@@ -3318,7 +3318,7 @@ void GsModel::collectBlock(const DmBlock* block, const GiTransform& transform, G
     std::map<Shared*, std::vector<GsInstanceRecord>> grouped;
     for (const Leaf& leaf : leaves)
     {
-        grouped[leaf.shared].push_back(instanceRecord(leaf, DmVector(0.0, 0.0), kGsNoSlot, 0));
+        grouped[leaf.shared].push_back(instanceRecord(leaf, GePoint3d::kOrigin, kGsNoSlot, 0));
     }
     for (auto& [shared, list] : grouped)
     {
@@ -3338,7 +3338,7 @@ void GsModel::collectBlock(const DmBlock* block, const GiTransform& transform, G
     }
 }
 
-bool GsModel::bounds(DmVector& minCorner, DmVector& maxCorner) const
+bool GsModel::bounds(GePoint3d& minCorner, GePoint3d& maxCorner) const
 {
     bool any = false;
     for (const auto& [key, node] : m_nodes)

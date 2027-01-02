@@ -26,7 +26,6 @@
 #include "DmEntityEnums.h"
 #include "DmPattern.h"
 #include "DmRegion.h"
-#include "DmVector.h"
 #include "GeVector3d.h"
 
 /// @brief 填充数据结构（平面 OCS 实体）

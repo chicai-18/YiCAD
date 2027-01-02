@@ -97,20 +97,30 @@ public:
 
     void op(GiOp code) { put(static_cast<std::uint8_t>(code)); }
 
-    void point(const DmVector& p)
+    void point(const GePoint3d& p)
     {
         put(p.x);
         put(p.y);
+        put(p.z);
+    }
+
+    void vector(const GeVector3d& v)
+    {
+        put(v.x);
+        put(v.y);
+        put(v.z);
     }
 
     void transform(const GiTransform& xf)
     {
-        put(xf.a());
-        put(xf.b());
-        put(xf.c());
-        put(xf.d());
-        put(xf.tx());
-        put(xf.ty());
+        const GeMatrix3d& m = xf.matrix();
+        for (int r = 0; r < 4; ++r)
+        {
+            for (int c = 0; c < 4; ++c)
+            {
+                put(m.entry[r][c]);
+            }
+        }
     }
 
     void color(const DmColor& c)
@@ -134,10 +144,10 @@ public:
         }
     }
 
-    void points(std::span<const DmVector> pts)
+    void points(std::span<const GePoint3d> pts)
     {
         put(static_cast<std::uint32_t>(pts.size()));
-        for (const DmVector& p : pts)
+        for (const GePoint3d& p : pts)
         {
             point(p);
         }
@@ -190,22 +200,33 @@ public:
         return value;
     }
 
-    DmVector point()
+    GePoint3d point()
     {
         const double x = get<double>();
         const double y = get<double>();
-        return DmVector(x, y);
+        const double z = get<double>();
+        return GePoint3d(x, y, z);
+    }
+
+    GeVector3d vector()
+    {
+        const double x = get<double>();
+        const double y = get<double>();
+        const double z = get<double>();
+        return GeVector3d(x, y, z);
     }
 
     GiTransform transform()
     {
-        const double a = get<double>();
-        const double b = get<double>();
-        const double c = get<double>();
-        const double d = get<double>();
-        const double tx = get<double>();
-        const double ty = get<double>();
-        return GiTransform(a, b, c, d, tx, ty);
+        GeMatrix3d m;
+        for (int r = 0; r < 4; ++r)
+        {
+            for (int c = 0; c < 4; ++c)
+            {
+                m.entry[r][c] = get<double>();
+            }
+        }
+        return GiTransform(m);
     }
 
     DmColor color()
@@ -240,11 +261,11 @@ public:
         return s;
     }
 
-    std::vector<DmVector> points()
+    std::vector<GePoint3d> points()
     {
         const auto count = get<std::uint32_t>();
-        std::vector<DmVector> pts;
-        pts.reserve(std::min<std::size_t>(count, remaining() / (2 * sizeof(double))));
+        std::vector<GePoint3d> pts;
+        pts.reserve(std::min<std::size_t>(count, remaining() / (3 * sizeof(double))));
         for (std::uint32_t i = 0; i < count && !m_failed; ++i)
         {
             pts.emplace_back(point());
@@ -349,8 +370,8 @@ public:
             for (const GiHatchPatternLine& line : pattern->lines)
             {
                 m_out.point(line.base);
-                m_out.point(line.direction);
-                m_out.point(line.offset);
+                m_out.vector(line.direction);
+                m_out.vector(line.offset);
                 m_out.doubles(line.dashes);
             }
         }
@@ -374,7 +395,7 @@ public:
         m_out.put(marker);
     }
 
-    void setScreenSpace(const DmVector* anchor) override
+    void setScreenSpace(const GePoint3d* anchor) override
     {
         m_out.op(GiOp::SetScreenSpace);
         m_out.put(static_cast<std::uint8_t>(anchor ? 1 : 0));
@@ -385,7 +406,7 @@ public:
     }
 
     // IGiGeometry
-    void polyline(std::span<const DmVector> points, std::span<const double> bulges,
+    void polyline(std::span<const GePoint3d> points, std::span<const double> bulges,
                   std::span<const GiSegmentWidth> widths, GiPolylineFlags flags) override
     {
         m_out.op(GiOp::Polyline);
@@ -400,14 +421,14 @@ public:
         }
     }
 
-    void circle(const DmVector& center, double radius) override
+    void circle(const GePoint3d& center, double radius) override
     {
         m_out.op(GiOp::Circle);
         m_out.point(center);
         m_out.put(radius);
     }
 
-    void arc(const DmVector& center, double radius, double startAngle, double sweepAngle) override
+    void arc(const GePoint3d& center, double radius, double startAngle, double sweepAngle) override
     {
         m_out.op(GiOp::Arc);
         m_out.point(center);
@@ -416,12 +437,12 @@ public:
         m_out.put(sweepAngle);
     }
 
-    void ellipseArc(const DmVector& center, const DmVector& majorAxis, double ratio,
+    void ellipseArc(const GePoint3d& center, const GeVector3d& majorAxis, double ratio,
                     double startParam, double endParam) override
     {
         m_out.op(GiOp::EllipseArc);
         m_out.point(center);
-        m_out.point(majorAxis);
+        m_out.vector(majorAxis);
         m_out.put(ratio);
         m_out.put(startParam);
         m_out.put(endParam);
@@ -449,7 +470,7 @@ public:
         }
     }
 
-    void triangles(std::span<const DmVector> vertices, std::span<const std::uint32_t> indices) override
+    void triangles(std::span<const GePoint3d> vertices, std::span<const std::uint32_t> indices) override
     {
         m_out.op(GiOp::Triangles);
         m_out.points(vertices);
@@ -476,32 +497,32 @@ public:
     {
         m_out.op(GiOp::Image);
         m_out.point(image.origin);
-        m_out.point(image.u);
-        m_out.point(image.v);
+        m_out.vector(image.u);
+        m_out.vector(image.v);
         m_out.put(static_cast<std::int32_t>(image.width));
         m_out.put(static_cast<std::int32_t>(image.height));
         m_out.string(image.path);
         m_out.put(reference(GiReferenceKind::Image, image.pixels));
     }
 
-    void point(const DmVector& position) override
+    void point(const GePoint3d& position) override
     {
         m_out.op(GiOp::Point);
         m_out.point(position);
     }
 
-    void ray(const DmVector& base, const DmVector& direction) override
+    void ray(const GePoint3d& base, const GeVector3d& direction) override
     {
         m_out.op(GiOp::Ray);
         m_out.point(base);
-        m_out.point(direction);
+        m_out.vector(direction);
     }
 
-    void xline(const DmVector& base, const DmVector& direction) override
+    void xline(const GePoint3d& base, const GeVector3d& direction) override
     {
         m_out.op(GiOp::Xline);
         m_out.point(base);
-        m_out.point(direction);
+        m_out.vector(direction);
     }
 
     void draw(const IGiDrawable& drawable) override
@@ -679,8 +700,8 @@ private:
             {
                 GiHatchPatternLine line;
                 line.base = in.point();
-                line.direction = in.point();
-                line.offset = in.point();
+                line.direction = in.vector();
+                line.offset = in.vector();
                 line.dashes = in.doubles();
                 pattern.lines.emplace_back(std::move(line));
             }
@@ -703,7 +724,7 @@ private:
         {
             if (in.get<std::uint8_t>() != 0)
             {
-                const DmVector anchor = in.point();
+                const GePoint3d anchor = in.point();
                 traits.setScreenSpace(&anchor);
             }
             else
@@ -754,7 +775,7 @@ public:
             void setLineWeight(DM::LineWidth) override {}
             void setTransparency(std::uint8_t) override {}
             void setSelectionMarker(std::int32_t) override {}
-            void setScreenSpace(const DmVector*) override {}
+            void setScreenSpace(const GePoint3d*) override {}
         };
         NullTraits nullTraits;
         const std::byte* body = m_reader.replayAttributes(m_first, m_last, nullTraits);
@@ -785,7 +806,7 @@ void GiStreamReader::replayBody(const std::byte* first, const std::byte* last, I
         case GiOp::Polyline:
         {
             const auto flags = static_cast<GiPolylineFlags>(in.get<std::uint32_t>());
-            const std::vector<DmVector> pts = in.points();
+            const std::vector<GePoint3d> pts = in.points();
             const std::vector<double> bulges = in.doubles();
             const auto widthCount = in.get<std::uint32_t>();
             std::vector<GiSegmentWidth> widths;
@@ -805,14 +826,14 @@ void GiStreamReader::replayBody(const std::byte* first, const std::byte* last, I
         }
         case GiOp::Circle:
         {
-            const DmVector center = in.point();
+            const GePoint3d center = in.point();
             const double radius = in.get<double>();
             geo.circle(center, radius);
             break;
         }
         case GiOp::Arc:
         {
-            const DmVector center = in.point();
+            const GePoint3d center = in.point();
             const double radius = in.get<double>();
             const double start = in.get<double>();
             const double sweep = in.get<double>();
@@ -821,8 +842,8 @@ void GiStreamReader::replayBody(const std::byte* first, const std::byte* last, I
         }
         case GiOp::EllipseArc:
         {
-            const DmVector center = in.point();
-            const DmVector major = in.point();
+            const GePoint3d center = in.point();
+            const GeVector3d major = in.vector();
             const double ratio = in.get<double>();
             const double start = in.get<double>();
             const double end = in.get<double>();
@@ -863,7 +884,7 @@ void GiStreamReader::replayBody(const std::byte* first, const std::byte* last, I
         }
         case GiOp::Triangles:
         {
-            const std::vector<DmVector> vertices = in.points();
+            const std::vector<GePoint3d> vertices = in.points();
             const auto indexCount = in.get<std::uint32_t>();
             std::vector<std::uint32_t> indices;
             indices.reserve(std::min<std::size_t>(indexCount, in.remaining() / sizeof(std::uint32_t)));
@@ -899,8 +920,8 @@ void GiStreamReader::replayBody(const std::byte* first, const std::byte* last, I
         {
             GiImage image;
             image.origin = in.point();
-            image.u = in.point();
-            image.v = in.point();
+            image.u = in.vector();
+            image.v = in.vector();
             image.width = in.get<std::int32_t>();
             image.height = in.get<std::int32_t>();
             image.path = in.string();
@@ -916,15 +937,15 @@ void GiStreamReader::replayBody(const std::byte* first, const std::byte* last, I
             break;
         case GiOp::Ray:
         {
-            const DmVector base = in.point();
-            const DmVector dir = in.point();
+            const GePoint3d base = in.point();
+            const GeVector3d dir = in.vector();
             geo.ray(base, dir);
             break;
         }
         case GiOp::Xline:
         {
-            const DmVector base = in.point();
-            const DmVector dir = in.point();
+            const GePoint3d base = in.point();
+            const GeVector3d dir = in.vector();
             geo.xline(base, dir);
             break;
         }

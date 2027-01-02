@@ -1,7 +1,9 @@
 /*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
- * This file is free software: you can redistribute it and/or modify
+ * This file is part of the YiCAD project.
+ *
+ * YiCAD is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
@@ -16,83 +18,88 @@
  */
 
 /// @file GiTransform.h
-/// @brief GI 的二维仿射变换（2×3，double）
+/// @brief GI 的仿射变换（内部存储 4×4 GeMatrix3d，支持 2×3 XY 投影子矩阵上传 GPU）
 
 #ifndef GITRANSFORM_H
 #define GITRANSFORM_H
 
-#include "DmVector.h"
 #include "GeMatrix3d.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 
-/// @brief 二维仿射变换，x' = a·x + c·y + tx，y' = b·x + d·y + ty
-/// @details 列 (a, b)、(c, d) 是 X、Y 轴的像，(tx, ty) 是原点的像。块参照的插入、字符的排版都用它表示，
-///          可以是非等比缩放、镜像与错切（RENDER_PLAN.md 第 4.3.3 节）
+/// @brief GI 仿射变换，内部存储完整 3D 4×4 行主序矩阵 GeMatrix3d
+/// @details 在 2D 渲染阶段通过 a()/b()/c()/d()/tx()/ty() 读取 XY 平面 2×3 子矩阵上传 GPU：
+///          x' = a·x + c·y + tx，y' = b·x + d·y + ty
 class GiTransform
 {
 public:
     /// @brief 恒等变换
-    GiTransform() = default;
+    constexpr GiTransform() noexcept = default;
 
-    /// @brief 由 6 个系数构造，含义见类说明
-    GiTransform(double a, double b, double c, double d, double tx, double ty);
+    /// @brief 由 2×3 仿射系数构造（XY 平面变换，Z 轴保持不变）
+    GiTransform(double a, double b, double c, double d, double tx, double ty) noexcept;
+
+    /// @brief 由 4×4 矩阵直接构造
+    explicit constexpr GiTransform(const GeMatrix3d& m) noexcept
+        : m_matrix(m)
+    {
+    }
 
     /// @brief 平移
-    static GiTransform translation(const DmVector& offset);
+    static GiTransform translation(const GeVector3d& offset) noexcept;
 
-    /// @brief 绕 center 逆时针旋转 angle 弧度
-    static GiTransform rotation(double angle, const DmVector& center = DmVector(0.0, 0.0));
+    /// @brief 绕 center 沿 Z 轴逆时针旋转 angle 弧度
+    static GiTransform rotation(double angle, const GePoint3d& center = GePoint3d::kOrigin) noexcept;
 
-    /// @brief 以 center 为中心按 factor.x、factor.y 缩放
-    static GiTransform scaling(const DmVector& factor, const DmVector& center = DmVector(0.0, 0.0));
+    /// @brief 以 center 为中心按 factor 缩放（factor.z == 0 时自动按 1.0 处理以保持非奇异）
+    static GiTransform scaling(const GeVector3d& factor, const GePoint3d& center = GePoint3d::kOrigin) noexcept;
 
     /// @brief 以过 axisPoint1、axisPoint2 的直线为轴镜像；两点重合时为恒等变换
-    static GiTransform mirroring(const DmVector& axisPoint1, const DmVector& axisPoint2);
+    static GiTransform mirroring(const GePoint3d& axisPoint1, const GePoint3d& axisPoint2) noexcept;
 
-    double a() const { return m_a; }
-    double b() const { return m_b; }
-    double c() const { return m_c; }
-    double d() const { return m_d; }
-    double tx() const { return m_tx; }
-    double ty() const { return m_ty; }
+    /// @brief 读取 XY 投影子矩阵分量
+    constexpr double a() const noexcept { return m_matrix.entry[0][0]; }
+    constexpr double b() const noexcept { return m_matrix.entry[1][0]; }
+    constexpr double c() const noexcept { return m_matrix.entry[0][1]; }
+    constexpr double d() const noexcept { return m_matrix.entry[1][1]; }
+    constexpr double tx() const noexcept { return m_matrix.entry[0][3]; }
+    constexpr double ty() const noexcept { return m_matrix.entry[1][3]; }
 
-    /// @brief 变换一个点
-    DmVector apply(const DmVector& point) const;
+    /// @brief 只读访问底层 4×4 矩阵
+    constexpr const GeMatrix3d& matrix() const noexcept { return m_matrix; }
 
-    /// @brief 变换一个向量（不含平移）
-    DmVector applyVector(const DmVector& vector) const;
+    /// @brief 变换一个 3D 点
+    GePoint3d apply(const GePoint3d& point) const noexcept;
+
+    /// @brief 变换一个 3D 向量（不含平移）
+    GeVector3d applyVector(const GeVector3d& vector) const noexcept;
 
     /// @brief 合成：先做 rhs，再做本变换
-    GiTransform operator*(const GiTransform& rhs) const;
+    GiTransform operator*(const GiTransform& rhs) const noexcept;
 
-    /// @brief 逆变换；行列式为 0 时返回恒等变换
-    GiTransform inverse() const;
+    /// @brief 逆变换；奇异时返回恒等变换
+    GiTransform inverse() const noexcept;
 
-    /// @brief 线性部分的行列式；小于 0 表示含镜像
-    double determinant() const;
+    /// @brief XY 线性部分的行列式；小于 0 表示平面内含镜像
+    double determinant() const noexcept;
 
     /// @brief 是否为恒等变换
-    bool isIdentity(double tolerance = 1.0e-12) const;
+    bool isIdentity(double tolerance = 1.0e-12) const noexcept;
 
-    /// @brief 是否为相似变换（旋转、等比缩放、镜像与平移的组合），即圆仍变成圆
+    /// @brief 是否为 XY 平面相似变换（旋转、等比缩放、镜像与平移的组合），即圆仍变成圆
     /// @param scale 非空时输出缩放比例（正数）
-    bool isSimilarity(double* scale = nullptr, double tolerance = 1.0e-9) const;
+    bool isSimilarity(double* scale = nullptr, double tolerance = 1.0e-9) const noexcept;
 
-    /// @brief 转换为 3D 仿射矩阵（XY 平面变换，Z 轴保持不变）
-    GeMatrix3d toGeMatrix3d() const noexcept;
+    /// @brief 转换为 3D 仿射矩阵
+    constexpr const GeMatrix3d& toGeMatrix3d() const noexcept { return m_matrix; }
 
-    /// @brief 从 3D 仿射矩阵提取 XY 平面 2×3 仿射变换
-    static GiTransform fromGeMatrix3d(const GeMatrix3d& m) noexcept;
+    /// @brief 从 3D 仿射矩阵构造
+    static constexpr GiTransform fromGeMatrix3d(const GeMatrix3d& m) noexcept { return GiTransform(m); }
 
-    bool operator==(const GiTransform& other) const;
-    bool operator!=(const GiTransform& other) const { return !(*this == other); }
+    constexpr bool operator==(const GiTransform& other) const noexcept = default;
 
 private:
-    double m_a = 1.0;   ///< X 轴的像的 x 分量
-    double m_b = 0.0;   ///< X 轴的像的 y 分量
-    double m_c = 0.0;   ///< Y 轴的像的 x 分量
-    double m_d = 1.0;   ///< Y 轴的像的 y 分量
-    double m_tx = 0.0;  ///< 平移 x
-    double m_ty = 0.0;  ///< 平移 y
+    GeMatrix3d m_matrix = GeMatrix3d::identity(); ///< 4×4 行主序仿射矩阵
 };
 
 #endif // GITRANSFORM_H

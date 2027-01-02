@@ -35,7 +35,6 @@
 
 #include "DmLineTypeTable.h"
 
-class DmVector;
 class DmTextStyle;
 class DmEntityGroup;
 class DmDimension;

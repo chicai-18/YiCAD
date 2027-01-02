@@ -24,6 +24,7 @@
 #include "DmEntity.h"
 #include "DmLayer.h"
 #include "EntityTable.h"
+#include "GeInterop.h"
 #include "ScopedTimer.h"
 
 SelectionSet::ScopedSelectionReason::ScopedSelectionReason(SelectionSet* selection,
@@ -168,7 +169,8 @@ void SelectionSet::selectWindow(const DmVector& corner1, const DmVector& corner2
     // 几何判断由实体表的矩形查询完成，命中的都是当前实体表里可见、未删除的实体
     EntityTable* table = m_document.activeSpace();
     const std::vector<DmEntity*> hits =
-        cross ? table->entitiesCrossingRect(corner1, corner2, types) : table->entitiesInsideRect(corner1, corner2, types);
+        cross ? table->entitiesCrossingRect(toGePoint3d(corner1), toGePoint3d(corner2), types)
+              : table->entitiesInsideRect(toGePoint3d(corner1), toGePoint3d(corner2), types);
     bool modified = false;
     for (auto e : hits)
     {
@@ -286,13 +288,14 @@ DmVector SelectionSet::nearestRef(const DmVector& coord, double* dist) const
     double minDist = DM_MAXDOUBLE;
     DmVector closest(false);
     // 按实体表的顺序，距离相等时取在前的实体的夹点，与原 EntityTable::getNearestSelectedRef 相同
+    const GePoint3d query = toGePoint3d(coord);
     for (auto e : entities())
     {
         double curDist = DM_MAXDOUBLE;
-        const DmVector point = e->getNearestRef(coord, &curDist);
-        if (point.valid && curDist < minDist)
+        const std::optional<GePoint3d> point = e->getNearestRef(query, &curDist);
+        if (point.has_value() && curDist < minDist)
         {
-            closest = point;
+            closest = toDmVector(*point);
             minDist = curDist;
             if (dist)
             {

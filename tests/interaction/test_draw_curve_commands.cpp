@@ -197,16 +197,16 @@ TEST_F(DrawCurveFixture, 相切圆弧合法支持开多段线并安全拒绝非�
         }
     };
 
-    auto* pt = new DmPoint(nullptr, PointData(DmVector(0, 40)));
+    auto* pt = new DmPoint(nullptr, PointData(GePoint3d(0, 40, 0)));
     pt->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(pt));
 
-    auto* circle = new DmCircle(nullptr, CircleData(DmVector(0, 60), 5.0));
+    auto* circle = new DmCircle(nullptr, CircleData(GePoint3d(0, 60, 0), 5.0));
     circle->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(circle));
 
     std::vector<double> weights{0.0, 0.0};
-    auto* poly = new UnexpandedPolyline(nullptr, PolylineData({DmVector(0, 0), DmVector(10, 0)}, {0.0}, weights, false));
+    auto* poly = new UnexpandedPolyline(nullptr, PolylineData({GePoint3d(0, 0, 0), GePoint3d(10, 0, 0)}, {0.0}, weights, false));
     poly->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(poly));
 
@@ -240,15 +240,15 @@ TEST_F(DrawCurveFixture, 相切圆弧合法支持开多段线并安全拒绝非�
 
 TEST_F(DrawCurveFixture, 圆角与倒角及三切圆在DmCurve重构后安全处理各类实体)
 {
-    auto* line1 = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
+    auto* line1 = new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(10, 0, 0)));
     line1->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(line1));
 
-    auto* line2 = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(0, 10)));
+    auto* line2 = new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(0, 10, 0)));
     line2->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(line2));
 
-    auto* pt = new DmPoint(nullptr, PointData(DmVector(20, 20)));
+    auto* pt = new DmPoint(nullptr, PointData(GePoint3d(20, 20, 0)));
     pt->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(pt));
 
@@ -262,7 +262,7 @@ TEST_F(DrawCurveFixture, 圆角与倒角及三切圆在DmCurve重构后安全处
     // 圆角遇不支持 offset 的 DmSpline 时静默无预览且不崩溃
     auto* spline = new DmSpline(nullptr, SplineData(3, false, ESplineType::eControlPoints));
     DmSpline::setControlPointsKnotsByClose(
-        spline, false, {DmVector(30, 0), DmVector(33, 5), DmVector(36, 5), DmVector(40, 0)});
+        spline, false, {GePoint3d(30, 0, 0), GePoint3d(33, 5, 0), GePoint3d(36, 5, 0), GePoint3d(40, 0, 0)});
     spline->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(spline));
 
@@ -297,7 +297,7 @@ TEST_F(DrawCurveFixture, 内切椭圆已选的线高亮预览里只有椭圆)
 {
     auto addLine = [this](const DmVector& a, const DmVector& b)
     {
-        auto* line = new DmLine(nullptr, LineData(a, b));
+        auto* line = new DmLine(nullptr, LineData(GePoint3d(a.x, a.y, a.z), GePoint3d(b.x, b.y, b.z)));
         line->calculateBorders();
         EXPECT_TRUE(doc.activeSpace()->add_direct(line));
         return line;

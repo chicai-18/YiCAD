@@ -22,6 +22,7 @@
 /// @brief DrawTextCommand 与单行文字工具的实现
 
 #include "DrawTextCommand.h"
+#include "GeInterop.h"
 
 #include <QMouseEvent>
 #include <QStringList>
@@ -89,7 +90,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        const DmVector mouse = snapper()->snapPoint(e);
+        const DmVector mouse = toDmVector(snapper()->snapPoint(e));
         if (status() == SetPos)
         {
             m_pos = mouse;
@@ -105,7 +106,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -213,7 +214,7 @@ std::unique_ptr<BasePlaceTool> DrawTextCommand::createTool()
 {
     // 原 reset()：当前文字样式、左对齐、字高 1
     DmTextStyle* style = document()->getTextStyleTable()->getActive();
-    m_data = std::make_unique<TextData>(DmVector(0.0, 0.0), 1.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+    m_data = std::make_unique<TextData>(GePoint3d::kOrigin, 1.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
                                         QString(), style, 0.0, EUpdateMode::Update);
     DmText tmp(nullptr, *m_data);
     tmp.setDocument(document());
@@ -277,7 +278,7 @@ void DrawTextCommand::previewText(const DmVector& pos)
 void DrawTextCommand::previewLine(const DmVector& first, const DmVector& second)
 {
     preview().clear();
-    preview().entities().appendEntity(new DmLine(nullptr, LineData(first, second)));
+    preview().entities().appendEntity(new DmLine(nullptr, LineData(toGePoint3d(first), toGePoint3d(second))));
     preview().draw();
 }
 
@@ -289,8 +290,8 @@ void DrawTextCommand::commitOnePoint(const DmVector& pos)
 
 void DrawTextCommand::commitTwoPoints(const DmVector& first, const DmVector& second)
 {
-    m_data->setPosition(first);
-    m_data->setAlignment(second);
+    m_data->setPosition(toGePoint3d(first));
+    m_data->setAlignment(toGePoint3d(second));
     commit();
 }
 
@@ -299,12 +300,12 @@ void DrawTextCommand::setDataWithOnePoint(const DmVector& pos)
     if (m_data->getTextMode() == ETextMode::kTextLeft)
     {
         // 左对齐的对齐点为 0，位置随插入点
-        m_data->setPosition(pos);
-        m_data->setAlignment(DmVector(0.0, 0.0));
+        m_data->setPosition(toGePoint3d(pos));
+        m_data->setAlignment(GePoint3d::kOrigin);
     }
     else
     {
-        m_data->setAlignment(pos);
+        m_data->setAlignment(toGePoint3d(pos));
     }
 }
 

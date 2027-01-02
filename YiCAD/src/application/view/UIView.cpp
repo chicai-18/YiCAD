@@ -34,6 +34,7 @@
 #include "DmSettings.h"
 #include "EditTool.h"
 #include "ExclusiveCommandBus.h"
+#include "GeInterop.h"
 #include "GuiCommandEvent.h"
 #include "GuiCoordinateInput.h"
 #include "HostUiService.h"
@@ -335,7 +336,7 @@ void UIView::commandEvent(GuiCommandEvent* e)
     switch (input.status)
     {
     case GuiCoordinateInput::Status::Ok:
-        m_pViewToolControl->coordinateEvent(input.position);
+        m_pViewToolControl->coordinateEvent(toDmVector(input.position));
         e->accept();
         break;
     case GuiCoordinateInput::Status::SyntaxError:
@@ -429,13 +430,13 @@ SnapResultType UIView::currentSnapResult()
     return m_pSelectSnapper ? m_pSelectSnapper->getSnapResult() : SnapResultType::SnapNone;
 }
 
-DmVector UIView::currentSnapSpot()
+std::optional<GePoint3d> UIView::currentSnapSpot()
 {
     if (ISnapService* snapper = commandSnapService())
     {
         return snapper->getSnapSpot();
     }
-    return m_pSelectSnapper ? m_pSelectSnapper->getSnapSpot() : DmVector(false);
+    return m_pSelectSnapper ? m_pSelectSnapper->getSnapSpot() : std::nullopt;
 }
 
 void UIView::mousePressEvent(QMouseEvent* e)
@@ -591,7 +592,7 @@ void UIView::wheelEvent(QWheelEvent* e)
     const int TRACKPAD_ANGLE_DIVISOR = 4;        // 触控板角度增量除数
 
     const QPoint pos = e->position().toPoint();
-    DmVector mouse = toGraph(pos.x(), pos.y());
+    const GePoint3d mouse = toGraph(pos.x(), pos.y());
     DispatchScope scope(m_pCommandBus.get());
 
     if (getStrDevice() == "Trackpad")

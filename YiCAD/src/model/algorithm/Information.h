@@ -26,8 +26,7 @@
 class DmEllipse;
 class DmEntity;
 class DmEntityGroup;
-class DmVector;
-class DmVectorSolutions;
+class GeVectorSolutions;
 class DmArc;
 class DmCircle;
 class DmLine;
@@ -52,62 +51,62 @@ public:
 	/// @param e2 实体2指针
 	/// @param onEntities true仅返回同时在两实体上的交点，false返回曲线方程的交点
 	/// @return 交点集合
-	static DmVectorSolutions getIntersection(DmEntity const* e1, DmEntity const* e2, bool onEntities = false);
+	static GeVectorSolutions getIntersection(DmEntity const* e1, DmEntity const* e2, bool onEntities = false);
 
 	/// @brief 计算多段线与实体的交点
 	/// @param e1 实体1指针
 	/// @param e2 实体2指针
 	/// @param onEntities 是否限定在实体上
 	/// @return 交点集合
-	static DmVectorSolutions getIntersectionPolyline(DmEntity const* e1, DmEntity const* e2, bool onEntities = false);
+	static GeVectorSolutions getIntersectionPolyline(DmEntity const* e1, DmEntity const* e2, bool onEntities = false);
 
 	/// @brief 计算两直线的交点
 	/// @param e1 直线1指针
 	/// @param e2 直线2指针
 	/// @return 交点集合
-	static DmVectorSolutions getIntersectionLineLine(DmLine* e1, DmLine* e2);
+	static GeVectorSolutions getIntersectionLineLine(DmLine* e1, DmLine* e2);
 
 	/// @brief 计算直线与圆弧的交点
 	/// @param line 直线指针
 	/// @param arc 圆弧指针
 	/// @return 交点集合
-	static DmVectorSolutions getIntersectionLineArc(DmLine* line, DmArc* arc);
+	static GeVectorSolutions getIntersectionLineArc(DmLine* line, DmArc* arc);
 
 	/// @brief 计算两圆/圆弧的交点
 	/// @details 圆弧当作圆处理，所以圆弧得到的交点不一定在圆弧上
 	/// @param e1 实体1指针
 	/// @param e2 实体2指针
 	/// @return 相切返回1个交点，相交返回2个，不相交返回0个
-	static DmVectorSolutions getIntersectionArcArc(DmEntity const* e1, DmEntity const* e2);
+	static GeVectorSolutions getIntersectionArcArc(DmEntity const* e1, DmEntity const* e2);
 
 	/// @brief 计算两椭圆的交点
 	/// @param e1 椭圆1指针
 	/// @param e2 椭圆2指针
 	/// @return 交点集合
-	static DmVectorSolutions getIntersectionEllipseEllipse(DmEllipse const* e1, DmEllipse const* e2);
+	static GeVectorSolutions getIntersectionEllipseEllipse(DmEllipse const* e1, DmEllipse const* e2);
 
 	/// @brief 计算圆弧与椭圆的交点
 	/// @param e1 圆弧指针
 	/// @param e2 椭圆指针
 	/// @return 交点集合
-	static DmVectorSolutions getIntersectionArcEllipse(DmArc* e1, DmEllipse* e2);
+	static GeVectorSolutions getIntersectionArcEllipse(DmArc* e1, DmEllipse* e2);
 
 	/// @brief 计算圆与椭圆的交点
 	/// @param e1 圆指针
 	/// @param e2 椭圆指针
 	/// @return 交点集合
-	static DmVectorSolutions getIntersectionCircleEllipse(DmCircle* e1, DmEllipse* e2);
+	static GeVectorSolutions getIntersectionCircleEllipse(DmCircle* e1, DmEllipse* e2);
 
 	/// @brief 计算直线与椭圆的交点
 	/// @param line 直线指针
 	/// @param ellipse 椭圆指针
 	/// @return 交点集合
-	static DmVectorSolutions getIntersectionEllipseLine(DmLine* line, DmEllipse* ellipse);
+	static GeVectorSolutions getIntersectionEllipseLine(DmLine* line, DmEllipse* ellipse);
 
 	/// @brief 从4条直线构造四边形
 	/// @param group 包含4条直线的实体组
 	/// @return 按角度排序的四边形顶点集合
-	static DmVectorSolutions createQuadrilateral(const DmEntityGroup& group);
+	static GeVectorSolutions createQuadrilateral(const DmEntityGroup& group);
 
 private:
 	DmEntityGroup* container = nullptr; ///< 实体组指针

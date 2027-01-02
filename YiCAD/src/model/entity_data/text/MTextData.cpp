@@ -23,7 +23,6 @@
 #include <cmath>
 
 #include "DmTextStyle.h"
-#include "GeInterop.h"
 #include "TextConsts.h"
 
 namespace
@@ -54,7 +53,7 @@ MTextData::MTextData()
 {
 }
 
-MTextData::MTextData(const DmVector& insertionPoint,
+MTextData::MTextData(const GePoint3d& insertionPoint,
                      double charHeight,
                      EMTextVertMode valign,
                      EMTextHorzMode halign,
@@ -67,8 +66,8 @@ MTextData::MTextData(const DmVector& insertionPoint,
     : m_strTextString(text)
     , m_textStyleId(styleId)
     , m_dAngle(angle)
-    , m_position(toGePoint3d(insertionPoint))
-    , m_elevation(insertionPoint.valid ? insertionPoint.z : 0.0)
+    , m_position(insertionPoint)
+    , m_elevation(insertionPoint.z)
     , m_eTextHorzMode(halign)
     , m_eTextVertMode(valign)
     , m_dLineSpacingFactor(1.0)
@@ -81,7 +80,7 @@ MTextData::MTextData(const DmVector& insertionPoint,
 {
 }
 
-MTextData::MTextData(const DmVector& insertionPoint,
+MTextData::MTextData(const GePoint3d& insertionPoint,
                      double charHeight,
                      EMTextVertMode valign,
                      EMTextHorzMode halign,
@@ -94,8 +93,8 @@ MTextData::MTextData(const DmVector& insertionPoint,
     : m_strTextString(text)
     , m_textStyleId(style ? DmTypedId<DmTextStyle>(style->getId()) : DmTypedId<DmTextStyle>{})
     , m_dAngle(angle)
-    , m_position(toGePoint3d(insertionPoint))
-    , m_elevation(insertionPoint.valid ? insertionPoint.z : 0.0)
+    , m_position(insertionPoint)
+    , m_elevation(insertionPoint.z)
     , m_eTextHorzMode(halign)
     , m_eTextVertMode(valign)
     , m_dLineSpacingFactor(1.0)
@@ -151,16 +150,6 @@ double MTextData::getAngle() const
 void MTextData::setAngle(const double& dAngle)
 {
     m_dAngle = dAngle;
-}
-
-DmVector MTextData::getPosition() const
-{
-    return toDmVector(m_position);
-}
-
-void MTextData::setPosition(const DmVector& pt)
-{
-    m_position = toGePoint3d(pt);
 }
 
 EMTextHorzMode MTextData::getTextHorzMode() const

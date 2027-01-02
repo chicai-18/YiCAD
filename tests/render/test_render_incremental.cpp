@@ -253,7 +253,7 @@ TEST(RenderIncrementalTest, 视图与显示设置改变时重画场景底图)
     };
 
     EXPECT_EQ(sceneRedraws([&view]() { view.zoomPan(10, 5); }), 1) << "平移";
-    EXPECT_EQ(sceneRedraws([&view]() { view.zoomIn(1.5, DmVector(0.0, 0.0)); }), 1) << "缩放";
+    EXPECT_EQ(sceneRedraws([&view]() { view.zoomIn(1.5, GePoint3d(0.0, 0.0, 0.0)); }), 1) << "缩放";
     EXPECT_EQ(sceneRedraws([&view]() { view.setDraftMode(true); }), 1) << "线宽显示";
     EXPECT_EQ(sceneRedraws([&view]() { view.setBackground(QColor(Qt::white)); }), 1) << "背景色";
     EXPECT_EQ(sceneRedraws([&view]() { view.setSelectedColor(QColor(Qt::red)); }), 1) << "选中色";
@@ -282,7 +282,7 @@ TEST(RenderIncrementalTest, 网格线落在两列像素正中间时也画)
     RenderScene scene(request("entities.dxf"));
     ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
     scene.document().setGridOn(true);
-    scene.view().setView(DmVector(0.0, 0.0), 1.0);
+    scene.view().setView(GePoint3d(0.0, 0.0, 0.0), 1.0);
     const QImage image = scene.grab();
     ASSERT_EQ(image.width() % 2, 0);
 
@@ -322,7 +322,7 @@ TEST(RenderIncrementalTest, 修改实体只处理变更集且与整图重建的�
     Counts before = Counts::now();
     inTransaction(document, [&]() {
         table.startModify(lines.front());
-        lines.front()->move(DmVector(3.0, 2.0));
+        lines.front()->move(GeVector3d(3.0, 2.0, 0.0));
         lines.front()->update();
     });
     const QImage moved = scene.grab();
@@ -359,7 +359,7 @@ TEST(RenderIncrementalTest, 修改实体只处理变更集且与整图重建的�
     // 加一条直线
     before = Counts::now();
     inTransaction(document, [&]() {
-        auto* line = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(40.0, 30.0));
+        auto* line = new DmLine(nullptr, GePoint3d(0.0, 0.0, 0.0), GePoint3d(40.0, 30.0, 0.0));
         table.add(line);
     });
     const QImage added = scene.grab();
@@ -435,7 +435,7 @@ TEST(RenderIncrementalTest, 预览变换只改实例记录)
     const std::vector<DmEntity*> sources =
         visibleEntitiesOfType(scene.document(), {DM::EntityCircle, DM::EntityArc, DM::EntityBlockReference});
     ASSERT_FALSE(sources.empty());
-    const DmVector offset(7.0, -4.0);
+    const GeVector3d offset(7.0, -4.0, 0.0);
 
     // 预览几何生成一次，拖动只改变换
     DmEntityGroup* preview = view.getPreviewContainer();
@@ -480,7 +480,7 @@ TEST(RenderIncrementalTest, 高亮集很大时改走状态位图)
     inTransaction(document, [&]() {
         for (int i = 0; i < 1200; ++i)
         {
-            auto* line = new DmLine(nullptr, DmVector(i * 0.05, -5.0), DmVector(i * 0.05, -4.0));
+            auto* line = new DmLine(nullptr, GePoint3d(i * 0.05, -5.0, 0.0), GePoint3d(i * 0.05, -4.0, 0.0));
             document.activeSpace()->add(line);
             lines.push_back(line);
         }
@@ -516,7 +516,7 @@ TEST(RenderIncrementalTest, 抽查修订号找得到没有登记的修改)
     // 经事务的修改、撤销、重做都已登记
     inTransaction(document, [&]() {
         document.activeSpace()->startModify(lines.front());
-        lines.front()->move(DmVector(1.0, 0.0));
+        lines.front()->move(GeVector3d(1.0, 0.0, 0.0));
         lines.front()->update();
     });
     document.undo();
@@ -528,7 +528,7 @@ TEST(RenderIncrementalTest, 抽查修订号找得到没有登记的修改)
 
     // 在活动事务内故意漏调 startModify 直接改：写屏障与 GS 修订号校验同时捕获
     inTransaction(document, [&]() {
-        circles.front()->move(DmVector(1.0, 0.0));
+        circles.front()->move(GeVector3d(1.0, 0.0, 0.0));
         circles.front()->update();
     });
     (void)scene.grab();
@@ -575,14 +575,14 @@ TEST(RenderIncrementalTest, 块编辑放弃回滚与保存后撤销重做逐像�
     inTransaction(document, [&]() {
         document.activeSpace()->startModify(origCircle);
         origCircle->setRadius(0.85);
-        origCircle->move(DmVector(0.15, 0.1));
+        origCircle->move(GeVector3d(0.15, 0.1, 0.0));
         origCircle->update();
     });
     inTransaction(document, [&]() {
         document.activeSpace()->remove(origLine);
     });
     inTransaction(document, [&]() {
-        auto* added = new DmLine(nullptr, DmVector(-0.45, -0.45), DmVector(0.45, 0.45));
+        auto* added = new DmLine(nullptr, GePoint3d(-0.45, -0.45, 0.0), GePoint3d(0.45, 0.45, 0.0));
         added->setDocument(&document);
         added->setLayer(QStringLiteral("0"));
         added->update();
@@ -604,7 +604,7 @@ TEST(RenderIncrementalTest, 块编辑放弃回滚与保存后撤销重做逐像�
     inTransaction(document, [&]() {
         document.activeSpace()->startModify(origCircle);
         origCircle->setRadius(0.85);
-        origCircle->move(DmVector(0.15, 0.1));
+        origCircle->move(GeVector3d(0.15, 0.1, 0.0));
         origCircle->update();
     });
     inTransaction(document, [&]() {
@@ -612,13 +612,13 @@ TEST(RenderIncrementalTest, 块编辑放弃回滚与保存后撤销重做逐像�
     });
     DmCircle* tempCircle = nullptr;
     inTransaction(document, [&]() {
-        auto* keptLine = new DmLine(nullptr, DmVector(-0.45, -0.45), DmVector(0.45, 0.45));
+        auto* keptLine = new DmLine(nullptr, GePoint3d(-0.45, -0.45, 0.0), GePoint3d(0.45, 0.45, 0.0));
         keptLine->setDocument(&document);
         keptLine->setLayer(QStringLiteral("0"));
         keptLine->update();
         document.activeSpace()->add(keptLine);
 
-        tempCircle = new DmCircle(nullptr, CircleData(DmVector(0.2, -0.2), 0.3));
+        tempCircle = new DmCircle(nullptr, CircleData(GePoint3d(0.2, -0.2, 0.0), 0.3));
         tempCircle->setDocument(&document);
         tempCircle->setLayer(QStringLiteral("0"));
         tempCircle->update();
@@ -701,11 +701,11 @@ TEST(RenderIncrementalTest, 多线程GsModel编译与跨表引用增量变更零
     ASSERT_TRUE(document.getDimStyleTable()->add_direct(customDs));
     const DmTypedId<DmDimensionStyle> dsId(customDs->getId());
 
-    auto* customBlk = new DmBlock(&document, DmBlockData(QStringLiteral("S3_BLK"), DmVector(0.0, 0.0), false));
+    auto* customBlk = new DmBlock(&document, DmBlockData(QStringLiteral("S3_BLK"), GePoint3d(0.0, 0.0, 0.0), false));
     document.getBlockTable()->add_direct(customBlk);
     const DmTypedId<DmBlock> blkId(customBlk->getId());
     ASSERT_TRUE(blkId.isValid());
-    auto* blkLine = new DmLine(nullptr, DmVector(-1.5, -1.5), DmVector(1.5, 1.5));
+    auto* blkLine = new DmLine(nullptr, GePoint3d(-1.5, -1.5, 0.0), GePoint3d(1.5, 1.5, 0.0));
     blkLine->setDocument(&document);
     blkLine->setLayerId(layerId);
     blkLine->setPen(DmPen(DmColor::byBlock(), DM::WidthByBlock, document.getLineTypeTable()->byBlockId()));
@@ -723,7 +723,7 @@ TEST(RenderIncrementalTest, 多线程GsModel编译与跨表引用增量变更零
             const int idx = gy * 20 + gx;
             if ((idx % 4) == 0)
             {
-                auto* l = new DmLine(nullptr, DmVector(x, y), DmVector(x + 6.0, y + 3.0));
+                auto* l = new DmLine(nullptr, GePoint3d(x, y, 0.0), GePoint3d(x + 6.0, y + 3.0, 0.0));
                 l->setDocument(&document);
                 l->setLayerId(layerId);
                 l->setPen(DmPen(DmColor::byLayer(), DM::WidthByLayer, document.getLineTypeTable()->byLayerId()));
@@ -738,7 +738,7 @@ TEST(RenderIncrementalTest, 多线程GsModel编译与跨表引用增量变更零
             {
                 auto* t = new DmText(
                     nullptr,
-                    TextData(DmVector(x, y), 1.5, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+                    TextData(GePoint3d(x, y, 0.0), 1.5, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
                              QStringLiteral("A"), tsId, 0.0, EUpdateMode::Update));
                 t->setDocument(&document);
                 t->setLayerId(layerId);
@@ -748,10 +748,10 @@ TEST(RenderIncrementalTest, 多线程GsModel编译与跨表引用增量变更零
             }
             else if ((idx % 4) == 2)
             {
-                const DmDimensionData dimData(DmVector(x, y + 4.0), DmVector(x + 3.0, y + 4.0),
+                const DmDimensionData dimData(GePoint3d(x, y + 4.0, 0.0), GePoint3d(x + 3.0, y + 4.0, 0.0),
                                               EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 1.0,
                                               QStringLiteral("6"), 0.0, dsId);
-                auto* d = new DmDimLinear(nullptr, dimData, DmDimLinearData(DmVector(x, y), DmVector(x + 6.0, y)));
+                auto* d = new DmDimLinear(nullptr, dimData, DmDimLinearData(GePoint3d(x, y, 0.0), GePoint3d(x + 6.0, y, 0.0)));
                 d->setDocument(&document);
                 d->setLayerId(layerId);
                 d->update();
@@ -760,8 +760,8 @@ TEST(RenderIncrementalTest, 多线程GsModel编译与跨表引用增量变更零
             else
             {
                 auto* ref = new DmBlockReference(
-                    nullptr, DmBlockReferenceData(QStringLiteral("S3_BLK"), DmVector(x + 3.0, y + 3.0),
-                                                  DmVector(1.0, 1.0), 0.0, 1, 1, DmVector(0.0, 0.0),
+                    nullptr, DmBlockReferenceData(QStringLiteral("S3_BLK"), GePoint3d(x + 3.0, y + 3.0, 0.0),
+                                                  GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1, GeVector3d(0.0, 0.0, 0.0),
                                                   document.getBlockTable(), DM::Update));
                 ref->setDocument(&document);
                 ref->setLayerId(layerId);
@@ -774,7 +774,7 @@ TEST(RenderIncrementalTest, 多线程GsModel编译与跨表引用增量变更零
     }
     ASSERT_GE(createdLines.size(), 80u);
 
-    scene.view().setView(DmVector(100.0, 80.0), 0.4);
+    scene.view().setView(GePoint3d(100.0, 80.0, 0.0), 0.4);
     const QImage initial = fullRebuild(scene);
     const QImage initialAgain = scene.grab();
     yicad_test::expectIdenticalImage(QStringLiteral("s3_parallel_initial"), initial, initialAgain);
@@ -798,7 +798,7 @@ TEST(RenderIncrementalTest, 多线程GsModel编译与跨表引用增量变更零
         for (std::size_t i = 4; i < 8 && i < createdLines.size(); ++i)
         {
             document.modelSpace()->startModify(createdLines[i]);
-            createdLines[i]->move(DmVector(2.0, 2.0));
+            createdLines[i]->move(GeVector3d(2.0, 2.0, 0.0));
             createdLines[i]->update();
         }
         for (DmEntity* e : toRemove)
@@ -833,7 +833,7 @@ TEST(RenderIncrementalTest, 实体组直接作为GsModel根渲染非背景像素
 {
     DmDocument doc;
     DmEntityGroup group(true);
-    auto* line = new DmLine(DmVector(-10.0, 0.0), DmVector(10.0, 0.0));
+    auto* line = new DmLine(GePoint3d(-10.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0));
     line->setDocument(&doc);
     line->setPen(DmPen(DmColor(255, 0, 0), DM::Width05, doc.getLineTypeTable()->continuousId()));
     group.addEntity(line);
@@ -844,7 +844,7 @@ TEST(RenderIncrementalTest, 实体组直接作为GsModel根渲染非背景像素
     style.background = QColor(0, 0, 0, 255);
     view.setModel(model, false);
     view.setStyle(style);
-    view.setCamera(DmVector(0.0, 0.0), 0.25);
+    view.setCamera(GePoint3d(0.0, 0.0, 0.0), 0.25);
     const QImage img = view.renderImage(120, 80, 1, 1.0);
     view.release();
 

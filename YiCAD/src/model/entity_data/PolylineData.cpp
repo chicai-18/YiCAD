@@ -22,7 +22,6 @@
 
 #include <cmath>
 
-#include "GeInterop.h"
 #include "GeMatrix3d.h"
 
 namespace
@@ -36,15 +35,15 @@ GeVector3d normalizeOrZ(const GeVector3d& n) noexcept
 }
 }  // namespace
 
-PolylineData::PolylineData(const std::vector<DmVector>& vertexs,
+PolylineData::PolylineData(const std::vector<GePoint3d>& vertexs,
                            const std::vector<double>& bulges,
                            std::vector<double>& lineWeights,
                            bool isClosed)
-    : m_lineWeights(lineWeights)
+    : m_vertices(vertexs)
+    , m_lineWeights(lineWeights)
     , m_bulges(bulges)
     , m_isClosed(isClosed)
 {
-    setVertexs(vertexs);
 }
 
 void PolylineData::setNormal(const GeVector3d& n) noexcept
@@ -67,53 +66,37 @@ GePolyline2d PolylineData::toGePolyline2d() const
     return GePolyline2d(std::move(verts), m_isClosed, m_normal, elev);
 }
 
-std::vector<DmVector> PolylineData::getVertexs() const
+void PolylineData::setVertexs(const std::vector<GePoint3d>& vecVertexs)
 {
-    std::vector<DmVector> out;
-    out.reserve(m_vertices.size());
-    for (const GePoint3d& p : m_vertices)
-    {
-        out.push_back(toDmVector(p));
-    }
-    return out;
+    m_vertices = vecVertexs;
 }
 
-void PolylineData::setVertexs(const std::vector<DmVector>& vecVertexs)
-{
-    m_vertices.clear();
-    m_vertices.reserve(vecVertexs.size());
-    for (const DmVector& v : vecVertexs)
-    {
-        m_vertices.push_back(toGePoint3d(v));
-    }
-}
-
-DmVector PolylineData::getVertexAt(int i) const
+GePoint3d PolylineData::getVertexAt(int i) const
 {
     if (i < 0 || i >= static_cast<int>(m_vertices.size()))
     {
-        return DmVector(false);
+        return GePoint3d::origin();
     }
-    return toDmVector(m_vertices.at(i));
+    return m_vertices.at(i);
 }
 
-void PolylineData::setVertexAt(int i, const DmVector& vertex)
+void PolylineData::setVertexAt(int i, const GePoint3d& vertex)
 {
     if (i < 0 || i >= getVertexCount())
     {
         return;
     }
-    m_vertices.at(i) = toGePoint3d(vertex);
+    m_vertices.at(i) = vertex;
 }
 
-void PolylineData::insertVertex(int i, const DmVector& vertex)
+void PolylineData::insertVertex(int i, const GePoint3d& vertex)
 {
-    m_vertices.insert(m_vertices.begin() + i, toGePoint3d(vertex));
+    m_vertices.insert(m_vertices.begin() + i, vertex);
 }
 
-void PolylineData::appendVertex(const DmVector& vertex)
+void PolylineData::appendVertex(const GePoint3d& vertex)
 {
-    m_vertices.push_back(toGePoint3d(vertex));
+    m_vertices.push_back(vertex);
 }
 
 void PolylineData::removeVertex(int i)

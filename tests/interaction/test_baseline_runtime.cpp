@@ -332,7 +332,7 @@ Result measure(yicad_test::DxfRuntime& runtime, const QString& path)
             Transaction t("benchmark move", &document);
             t.start();
             document.activeSpace()->startModify(line);
-            line->move(DmVector(1.0, 0.0));
+            line->move(GeVector3d(1.0, 0.0, 0.0));
             line->update();
             t.commit();
             const long long beforeNs = yicad::counters::paintGL().totalNs();
@@ -370,7 +370,8 @@ Result measure(yicad_test::DxfRuntime& runtime, const QString& path)
         yicad::Profiler::resetAll();
         for (DmLine* line : lines)
         {
-            DmEntity* picked = snapper.catchEntity(line->getMiddlePoint());
+            const auto mid = line->getMiddlePoint();
+            DmEntity* picked = mid ? snapper.catchEntity(*mid) : nullptr;
             selection.clear();
             if (picked)
             {
@@ -386,17 +387,19 @@ Result measure(yicad_test::DxfRuntime& runtime, const QString& path)
         // 全选：框选盖住全部实体
         selection.clear();
         renderFrame(view);
-        DmVector min;
-        DmVector max;
+        GePoint3d min;
+        GePoint3d max;
         const bool hasBounds = document.activeSpace()->getSearchBounds(min, max);
         EXPECT_TRUE(hasBounds);
         if (!hasBounds)
         {
             return result;
         }
-        const DmVector margin = (max - min) * 0.01 + DmVector(1.0, 1.0);
+        const GeVector3d margin = (max - min) * 0.01 + GeVector3d(1.0, 1.0, 0.0);
+        const GePoint3d winMin = min - margin;
+        const GePoint3d winMax = max + margin;
         yicad::Profiler::resetAll();
-        selection.selectWindow(min - margin, max + margin);
+        selection.selectWindow(DmVector(winMin.x, winMin.y, winMin.z), DmVector(winMax.x, winMax.y, winMax.z));
         renderFrame(view);
         result.selectWindowMs = yicad::counters::selectWindow().averageMs();
         result.selectedByWindow = selection.count();
@@ -409,8 +412,14 @@ Result measure(yicad_test::DxfRuntime& runtime, const QString& path)
         yicad::Profiler::resetAll();
         for (DmLine* line : lines)
         {
-            const DmVector start = line->getStartpoint();
-            const DmVector end = line->getEndpoint();
+            const auto startOpt = line->getStartpoint();
+            const auto endOpt = line->getEndpoint();
+            if (!startOpt || !endOpt)
+            {
+                continue;
+            }
+            const GePoint3d start = *startOpt;
+            const GePoint3d end = *endOpt;
             const double angle = std::atan2(end.y - start.y, end.x - start.x);
             double dist = 0.0;
             document.activeSpace()->getNearestVirtualIntersection(end, angle, &dist);

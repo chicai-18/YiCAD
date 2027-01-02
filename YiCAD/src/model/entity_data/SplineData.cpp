@@ -19,7 +19,6 @@
 /// @brief NURBS 样条曲线数据类实现
 
 #include "SplineData.h"
-#include "GeInterop.h"
 
 SplineData::SplineData()
     : m_eType(ESplineType::eControlPoints)
@@ -70,30 +69,9 @@ GeNurbsCurve3d SplineData::toGeNurbsCurve3d() const
     return GeNurbsCurve3d(m_iDegree, m_vecControlPoints, m_vecKnots, {}, m_bClosed);
 }
 
-std::vector<DmVector> SplineData::getControlPoints() const
+GePoint3d SplineData::getControlPointAt(int i) const
 {
-    std::vector<DmVector> out;
-    out.reserve(m_vecControlPoints.size());
-    for (const GePoint3d& p : m_vecControlPoints)
-    {
-        out.push_back(toDmVector(p));
-    }
-    return out;
-}
-
-void SplineData::setControlPoints(const std::vector<DmVector>& controlPoints)
-{
-    m_vecControlPoints.clear();
-    m_vecControlPoints.reserve(controlPoints.size());
-    for (const DmVector& v : controlPoints)
-    {
-        m_vecControlPoints.push_back(toGePoint3d(v));
-    }
-}
-
-DmVector SplineData::getControlPointAt(int i) const
-{
-    return toDmVector(m_vecControlPoints.at(i));
+    return m_vecControlPoints.at(i);
 }
 
 int SplineData::getControlPointsSize() const
@@ -131,30 +109,9 @@ void SplineData::removeKnotAt(int i)
     m_vecKnots.erase(m_vecKnots.begin() + i);
 }
 
-std::vector<DmVector> SplineData::getFitPoints() const
+GePoint3d SplineData::getFitPointAt(int i) const
 {
-    std::vector<DmVector> out;
-    out.reserve(m_vecFitPoints.size());
-    for (const GePoint3d& p : m_vecFitPoints)
-    {
-        out.push_back(toDmVector(p));
-    }
-    return out;
-}
-
-void SplineData::setFitPoints(const std::vector<DmVector>& fitPoints)
-{
-    m_vecFitPoints.clear();
-    m_vecFitPoints.reserve(fitPoints.size());
-    for (const DmVector& v : fitPoints)
-    {
-        m_vecFitPoints.push_back(toGePoint3d(v));
-    }
-}
-
-DmVector SplineData::getFitPointAt(int i) const
-{
-    return toDmVector(m_vecFitPoints.at(i));
+    return m_vecFitPoints.at(i);
 }
 
 int SplineData::getFitPointsSize() const

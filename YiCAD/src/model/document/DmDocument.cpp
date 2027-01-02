@@ -580,7 +580,7 @@ DmLayout* DmDocument::createLayout(const QString& name)
         m_undoManager->beginTransaction("Create Layout: " + trimmed.toStdString());
     }
 
-    DmBlockData blockData(m_blockTable->newPaperSpaceName(), DmVector(0.0, 0.0), false);
+    DmBlockData blockData(m_blockTable->newPaperSpaceName(), GePoint3d::kOrigin, false);
     blockData.kind = DmBlockKind::PaperSpace;
     blockData.visibleInBlockList = false;
     auto* spaceBlock = new DmBlock(this, blockData);
@@ -822,7 +822,7 @@ DmLineTypeTable* DmDocument::getLineTypeTable()
     return m_LineTypeTable;
 }
 
-void DmDocument::searchEntities(const DmVector& min, const DmVector& max, std::vector<DmEntity*>& ents, bool onlyVisible /*=true*/, bool searchSubEnts/* = true*/)
+void DmDocument::searchEntities(const GePoint3d& min, const GePoint3d& max, std::vector<DmEntity*>& ents, bool onlyVisible /*=true*/, bool searchSubEnts/* = true*/)
 {
     activeSpace()->searchEntities(min, max, ents, onlyVisible, searchSubEnts);
 }
@@ -1166,7 +1166,7 @@ int DmDocument::countVariables()
     return m_variableDict.count();
 }
 
-void DmDocument::addVariable(const QString& key, const DmVector& value, int code)
+void DmDocument::addVariable(const QString& key, const GeVector3d& value, int code)
 {
     m_variableDict.add(key, value, code);
     m_changeTracker.touchVariables();
@@ -1190,7 +1190,7 @@ void DmDocument::addVariable(const QString& key, double value, int code)
     m_changeTracker.touchVariables();
 }
 
-DmVector DmDocument::getVariableVector(const QString& key, const DmVector& def)
+GeVector3d DmDocument::getVariableVector(const QString& key, const GeVector3d& def)
 {
     return m_variableDict.getVector(key, def);
 }

@@ -49,7 +49,7 @@ constexpr double kFullSweep = 2.0 * M_PI - 1.0e-9;  ///< 扫角达到它即为�
 constexpr int kMinOpenEllipseSegments = 10;
 constexpr int kMaxCurveSegments = 1000000;          ///< 一条曲线最多离散成这么多段（极端放大时的保护）
 
-double dot(const DmVector& a, const DmVector& b)
+double dot(const GeVector3d& a, const GeVector3d& b)
 {
     return a.x * b.x + a.y * b.y;
 }
@@ -100,10 +100,10 @@ namespace
 {
 
 /// @brief 多段线凸度段的圆弧：圆心、半径与逆时针的起止角，同原先 DmPolyline 生成的 DmArc 的"翻正"角度
-void bulgeArc(const DmVector& start, const DmVector& end, double bulge, DmVector& center, double& radius,
+void bulgeArc(const GePoint3d& start, const GePoint3d& end, double bulge, GePoint3d& center, double& radius,
               double& startAngle, double& endAngle)
 {
-    DmVector normal(0.0, 0.0, 1.0);
+    GeVector3d normal = GeVector3d::kZAxis;
     double a0 = 0.0;
     double a1 = 0.0;
     GeometryMethods::getArcInfo(start, end, bulge, center, radius, a0, a1, normal);
@@ -120,8 +120,8 @@ void bulgeArc(const DmVector& start, const DmVector& end, double bulge, DmVector
 }
 
 /// @brief 圆弧上从 startAngle 逆时针到 endAngle 的点（不含起止点），每 6° 一段，同 DmArc::getPoints
-void appendArcInterior(const DmVector& center, double radius, double startAngle, double endAngle,
-                       std::vector<DmVector>& pts)
+void appendArcInterior(const GePoint3d& center, double radius, double startAngle, double endAngle,
+                       std::vector<GePoint3d>& pts)
 {
     const double a = Math2d::correctAngle(endAngle - startAngle);
     double count = std::round(Math2d::rad2deg(a) / 6.0);
@@ -129,7 +129,7 @@ void appendArcInterior(const DmVector& center, double radius, double startAngle,
     const double delta = a / count;
     for (int i = 1; i < static_cast<int>(count); ++i)
     {
-        pts.emplace_back(center + DmVector(startAngle + delta * i) * radius);
+        pts.emplace_back(center + GeVector3d::polar(radius, startAngle + delta * i));
     }
 }
 
@@ -191,7 +191,7 @@ GsCompiler::GsCompiler(GsCompileContext& context)
 {
 }
 
-void GsCompiler::begin(std::uint32_t slot, const DmVector& origin, GsCompiled& out)
+void GsCompiler::begin(std::uint32_t slot, const GePoint3d& origin, GsCompiled& out)
 {
     m_out = &out;
     m_slot = slot;
@@ -200,7 +200,7 @@ void GsCompiler::begin(std::uint32_t slot, const DmVector& origin, GsCompiled& o
     m_fillPrims.clear();
 }
 
-void GsCompiler::compileNode(const IGiDrawable& drawable, std::uint32_t slot, const DmVector& origin, GsCompiled& out,
+void GsCompiler::compileNode(const IGiDrawable& drawable, std::uint32_t slot, const GePoint3d& origin, GsCompiled& out,
                              double tolerance)
 {
     begin(slot, origin, out);
@@ -211,7 +211,7 @@ void GsCompiler::compileNode(const IGiDrawable& drawable, std::uint32_t slot, co
     m_out = nullptr;
 }
 
-void GsCompiler::compileShared(const IGiDrawable& drawable, const DmVector& origin, GsCompiled& out)
+void GsCompiler::compileShared(const IGiDrawable& drawable, const GePoint3d& origin, GsCompiled& out)
 {
     begin(kGsNoSlot, origin, out);
     m_tolerance = 0.0;
@@ -280,7 +280,7 @@ void GsCompiler::setSelectionMarker(std::int32_t)
 {
 }
 
-void GsCompiler::setScreenSpace(const DmVector*)
+void GsCompiler::setScreenSpace(const GePoint3d*)
 {
 }
 
@@ -628,7 +628,7 @@ std::uint32_t GsCompiler::fillPrim(std::uint8_t flags)
     return index;
 }
 
-GsTexel GsCompiler::localPoint(const DmVector& p, float z, std::uint32_t prim) const
+GsTexel GsCompiler::localPoint(const GePoint3d& p, float z, std::uint32_t prim) const
 {
     return GsTexel{static_cast<float>(p.x - m_origin.x), static_cast<float>(p.y - m_origin.y), z, bitsToFloat(prim)};
 }
@@ -743,7 +743,7 @@ void GsCompiler::addTextBar(const GiGlyphRun& run, const std::vector<const IGiDr
             continue;
         }
         const GiTransform toFirst = inverse * (frame().transform * g.transform);
-        for (const DmVector& corner : {DmVector(minX, 0.0), DmVector(maxX, 0.0), DmVector(minX, 1.0), DmVector(maxX, 1.0)})
+        for (const GePoint3d& corner : {GePoint3d(minX, 0.0), GePoint3d(maxX, 0.0), GePoint3d(minX, 1.0), GePoint3d(maxX, 1.0)})
         {
             const double x = toFirst.apply(corner).x;
             low = any ? std::min(low, x) : x;
@@ -756,15 +756,15 @@ void GsCompiler::addTextBar(const GiGlyphRun& run, const std::vector<const IGiDr
         return;
     }
     // 字高：字形坐标里竖直的一个单位在本单元里垂直于基线的长度（|det| / 基线方向的伸缩，倾斜不影响）
-    const DmVector baseline = first.applyVector(DmVector(1.0, 0.0));
+    const GeVector3d baseline = first.applyVector(GeVector3d(1.0, 0.0));
     const double baselineLength = std::hypot(baseline.x, baseline.y);
     if (!(baselineLength > 0.0))
     {
         return;
     }
     const double height = std::fabs(first.determinant()) / baselineLength;
-    const DmVector a = first.apply(DmVector(low, 0.5));
-    const DmVector b = first.apply(DmVector(high, 0.5));
+    const GePoint3d a = first.apply(GePoint3d(low, 0.5));
+    const GePoint3d b = first.apply(GePoint3d(high, 0.5));
     const double length = a.distanceTo(b);
     const std::uint32_t prim = addPrim(GsDashMode::None, length, kGsPrimFlagTextBar);
     m_out->prims[prim].dash = {0.0f, 1.0f, static_cast<float>(height), 0.0f};
@@ -777,7 +777,7 @@ void GsCompiler::addTextBar(const GiGlyphRun& run, const std::vector<const IGiDr
 // 图元
 // ---------------------------------------------------------------------------
 
-void GsCompiler::polyline(std::span<const DmVector> points, std::span<const double> bulges,
+void GsCompiler::polyline(std::span<const GePoint3d> points, std::span<const double> bulges,
                           std::span<const GiSegmentWidth> widths, GiPolylineFlags flags)
 {
     const std::size_t n = points.size();
@@ -793,26 +793,26 @@ void GsCompiler::polyline(std::span<const DmVector> points, std::span<const doub
     if (hasFlag(flags, GiPolylineFlags::ContinuousLinetype) && widths.empty())
     {
         // 整条连续：连成一条线串（原先的 LineStrip，样条离散后也是它），圆弧段每 6° 一段
-        std::vector<DmVector> strip;
+        std::vector<GePoint3d> strip;
         strip.reserve(n + 1);
         for (std::size_t i = 0; i < segments; ++i)
         {
-            const DmVector& s = points[i];
-            const DmVector& e = points[(i + 1) % n];
+            const GePoint3d& s = points[i];
+            const GePoint3d& e = points[(i + 1) % n];
             strip.emplace_back(m.apply(s));
             const double b = bulgeAt(i);
             if (std::fabs(b) >= kBulgeTolerance)
             {
-                DmVector center;
+                GePoint3d center;
                 double radius = 0.0, a0 = 0.0, a1 = 0.0;
                 bulgeArc(s, e, b, center, radius, a0, a1);
-                std::vector<DmVector> interior;
+                std::vector<GePoint3d> interior;
                 appendArcInterior(center, radius, a0, a1, interior);
                 if (b < 0.0)
                 {
                     std::reverse(interior.begin(), interior.end());
                 }
-                for (const DmVector& p : interior)
+                for (const GePoint3d& p : interior)
                 {
                     strip.emplace_back(m.apply(p));
                 }
@@ -829,8 +829,8 @@ void GsCompiler::polyline(std::span<const DmVector> points, std::span<const doub
     // 每段单独
     for (std::size_t i = 0; i < segments; ++i)
     {
-        const DmVector& s = points[i];
-        const DmVector& e = points[(i + 1) % n];
+        const GePoint3d& s = points[i];
+        const GePoint3d& e = points[(i + 1) % n];
         const double b = bulgeAt(i);
         const GiSegmentWidth w = i < widths.size() ? widths[i] : GiSegmentWidth{};
         if (w.start != 0.0 || w.end != 0.0)
@@ -841,7 +841,7 @@ void GsCompiler::polyline(std::span<const DmVector> points, std::span<const doub
         {
             // 填充图案线的图案按这一段在变换下的长度比例伸缩
             const double local = s.distanceTo(e);
-            const DmVector worldDir = m.applyVector(e - s);
+            const GeVector3d worldDir = m.applyVector(e - s);
             const double k = local > 0.0 ? std::hypot(worldDir.x, worldDir.y) / local : 1.0;
             addLine(m.apply(s), m.apply(e), k);
         }
@@ -852,12 +852,12 @@ void GsCompiler::polyline(std::span<const DmVector> points, std::span<const doub
     }
 }
 
-void GsCompiler::circle(const DmVector& center, double radius)
+void GsCompiler::circle(const GePoint3d& center, double radius)
 {
     addTransformedArc(center, radius, 0.0, 2.0 * M_PI, true);
 }
 
-void GsCompiler::arc(const DmVector& center, double radius, double startAngle, double sweepAngle)
+void GsCompiler::arc(const GePoint3d& center, double radius, double startAngle, double sweepAngle)
 {
     if (sweepAngle < 0.0)
     {
@@ -867,7 +867,7 @@ void GsCompiler::arc(const DmVector& center, double radius, double startAngle, d
     addTransformedArc(center, radius, startAngle, sweepAngle, false);
 }
 
-void GsCompiler::ellipseArc(const DmVector& center, const DmVector& majorAxis, double ratio, double startParam,
+void GsCompiler::ellipseArc(const GePoint3d& center, const GeVector3d& majorAxis, double ratio, double startParam,
                             double endParam)
 {
     const bool closed = endParam - startParam >= kFullSweep;
@@ -881,7 +881,7 @@ void GsCompiler::nurbs(const GiNurbs& curve)
     const GiTransform& m = frame().transform;
     double minX = 0.0, minY = 0.0, maxX = 0.0, maxY = 0.0;
     bool first = true;
-    for (DmVector& p : transformed.controlPoints)
+    for (GePoint3d& p : transformed.controlPoints)
     {
         p = m.apply(p);
         minX = first ? p.x : std::min(minX, p.x);
@@ -896,7 +896,7 @@ void GsCompiler::nurbs(const GiNurbs& curve)
     m_out->curveTolerance = std::max(m_out->curveTolerance, tolerance);
     m_out->defaultCurveTolerance = std::max(m_out->defaultCurveTolerance, defaultTolerance);
     m_out->hasNurbs = true;
-    const std::shared_ptr<const std::vector<DmVector>> points = m_context.sampleNurbs(transformed, tolerance);
+    const std::shared_ptr<const std::vector<GePoint3d>> points = m_context.sampleNurbs(transformed, tolerance);
     if (points)
     {
         addStrip(*points, transformed.closed);
@@ -910,7 +910,7 @@ void GsCompiler::fill(std::span<const GiLoop> loops, GiFillRule)
         addHatchPattern(loops);
         return;
     }
-    std::vector<std::array<DmVector, 3>> tris;
+    std::vector<std::array<GePoint3d, 3>> tris;
     triangulate(loops, tris);
     if (tris.empty())
     {
@@ -929,7 +929,7 @@ void GsCompiler::addHatchPattern(std::span<const GiLoop> loops)
     // 图案沿线的伸缩是方向在变换下的长度，线距是 |det| / 方向的伸缩
     const GiTransform m = frame().transform;
     const GiHatchPattern pattern = frame().fill;
-    std::vector<std::array<DmVector, 3>> tris;
+    std::vector<std::array<GePoint3d, 3>> tris;
     triangulate(loops, tris);
     std::vector<HatchPatternRun> runs;
     for (std::size_t family = 0; family < pattern.lines.size(); ++family)
@@ -941,7 +941,7 @@ void GsCompiler::addHatchPattern(std::span<const GiLoop> loops)
             continue;
         }
         const double len = std::hypot(line.direction.x, line.direction.y);
-        const DmVector dir = m.applyVector(line.direction / len);
+        const GeVector3d dir = m.applyVector(line.direction / len);
         const double stretch = std::hypot(dir.x, dir.y);
         if (!(stretch > 0.0))
         {
@@ -986,7 +986,7 @@ void GsCompiler::addHatchPattern(std::span<const GiLoop> loops)
     }
 }
 
-void GsCompiler::addHatchLine(const DmVector& a, const DmVector& b, const std::vector<double>& dashes, double phase,
+void GsCompiler::addHatchLine(const GePoint3d& a, const GePoint3d& b, const std::vector<double>& dashes, double phase,
                               double patternScale, double spacing)
 {
     const double length = a.distanceTo(b);
@@ -1018,8 +1018,8 @@ void GsCompiler::addHatchLine(const DmVector& a, const DmVector& b, const std::v
     {
         const bool last = k == plan.cuts.size();
         const double end = last ? length : plan.cuts[k];
-        const DmVector pa = k == 0 ? a : a + (b - a) * (start / length);
-        const DmVector pb = last ? b : a + (b - a) * (end / length);
+        const GePoint3d pa = k == 0 ? a : a + (b - a) * (start / length);
+        const GePoint3d pb = last ? b : a + (b - a) * (end / length);
         const std::uint32_t prim = addRunPrim(plan, k, end - start);
         GsPrimRecord& p = m_out->prims[prim];
         p.kinds |= static_cast<std::uint32_t>(kGsPrimFlagHatchLine) << kGsKindsFlagsShift;
@@ -1030,16 +1030,16 @@ void GsCompiler::addHatchLine(const DmVector& a, const DmVector& b, const std::v
     }
 }
 
-void GsCompiler::triangulate(std::span<const GiLoop> loops, std::vector<std::array<DmVector, 3>>& tris)
+void GsCompiler::triangulate(std::span<const GiLoop> loops, std::vector<std::array<GePoint3d, 3>>& tris)
 {
     // 约束 Delaunay 三角剖分按嵌套深度判断内外，即奇偶规则
     const GiTransform& m = frame().transform;
-    std::vector<DmVector> outer;
-    std::vector<std::vector<DmVector>> holes;
+    std::vector<GePoint3d> outer;
+    std::vector<std::vector<GePoint3d>> holes;
     for (std::size_t li = 0; li < loops.size(); ++li)
     {
         const GiLoop& loop = loops[li];
-        std::vector<DmVector> pts;
+        std::vector<GePoint3d> pts;
         const std::size_t n = loop.points.size();
         for (std::size_t i = 0; i < n; ++i)
         {
@@ -1047,16 +1047,16 @@ void GsCompiler::triangulate(std::span<const GiLoop> loops, std::vector<std::arr
             const double b = i < loop.bulges.size() ? loop.bulges[i] : 0.0;
             if (std::fabs(b) >= kBulgeTolerance)
             {
-                DmVector center;
+                GePoint3d center;
                 double radius = 0.0, a0 = 0.0, a1 = 0.0;
                 bulgeArc(loop.points[i], loop.points[(i + 1) % n], b, center, radius, a0, a1);
-                std::vector<DmVector> interior;
+                std::vector<GePoint3d> interior;
                 appendArcInterior(center, radius, a0, a1, interior);
                 if (b < 0.0)
                 {
                     std::reverse(interior.begin(), interior.end());
                 }
-                for (const DmVector& p : interior)
+                for (const GePoint3d& p : interior)
                 {
                     pts.emplace_back(m.apply(p));
                 }
@@ -1074,7 +1074,7 @@ void GsCompiler::triangulate(std::span<const GiLoop> loops, std::vector<std::arr
     ConstrainedDelaunayTriangulation::triangulatePoints(outer, holes, tris);
 }
 
-void GsCompiler::triangles(std::span<const DmVector> vertices, std::span<const std::uint32_t> indices)
+void GsCompiler::triangles(std::span<const GePoint3d> vertices, std::span<const std::uint32_t> indices)
 {
     const GiTransform& m = frame().transform;
     std::uint32_t prim = 0;
@@ -1098,9 +1098,9 @@ void GsCompiler::triangles(std::span<const DmVector> vertices, std::span<const s
 void GsCompiler::image(const GiImage& image)
 {
     const GiTransform& m = frame().transform;
-    const DmVector origin = m.apply(image.origin);
-    const DmVector u = m.applyVector(image.u);
-    const DmVector v = m.applyVector(image.v);
+    const GePoint3d origin = m.apply(image.origin);
+    const GeVector3d u = m.applyVector(image.u);
+    const GeVector3d v = m.applyVector(image.v);
     const std::uint32_t prim = fillPrim(kGsPrimFlagFill);
     auto& records = m_out->records[static_cast<std::size_t>(GsClass::Image)];
     records.push_back(GsTexel{static_cast<float>(origin.x - m_origin.x), static_cast<float>(origin.y - m_origin.y),
@@ -1119,21 +1119,21 @@ void GsCompiler::image(const GiImage& image)
                              }});
 }
 
-void GsCompiler::point(const DmVector& position)
+void GsCompiler::point(const GePoint3d& position)
 {
-    const DmVector p = frame().transform.apply(position);
+    const GePoint3d p = frame().transform.apply(position);
     const std::uint32_t prim = fillPrim(kGsPrimFlagPoint);
     m_out->records[static_cast<std::size_t>(GsClass::Point)].push_back(localPoint(p, 0.0f, prim));
 }
 
-void GsCompiler::ray(const DmVector& base, const DmVector& direction)
+void GsCompiler::ray(const GePoint3d& base, const GeVector3d& direction)
 {
     const GiTransform& m = frame().transform;
     const std::uint32_t prim = addPrim(GsDashMode::Infinite, 0.0, 0);
     m_out->infinite.push_back({m.apply(base), m.applyVector(direction), true, prim});
 }
 
-void GsCompiler::xline(const DmVector& base, const DmVector& direction)
+void GsCompiler::xline(const GePoint3d& base, const GeVector3d& direction)
 {
     const GiTransform& m = frame().transform;
     const std::uint32_t prim = addPrim(GsDashMode::Infinite, 0.0, 0);
@@ -1144,14 +1144,14 @@ void GsCompiler::xline(const DmVector& base, const DmVector& direction)
 // 变换后的圆弧、椭圆、多段线段
 // ---------------------------------------------------------------------------
 
-void GsCompiler::addTransformedArc(const DmVector& center, double radius, double startAngle, double sweepAngle,
+void GsCompiler::addTransformedArc(const GePoint3d& center, double radius, double startAngle, double sweepAngle,
                                    bool full)
 {
     const GiTransform& m = frame().transform;
     double scale = 1.0;
     if (m.isSimilarity(&scale))
     {
-        const DmVector c = m.apply(center);
+        const GePoint3d c = m.apply(center);
         const double r = radius * scale;
         if (full)
         {
@@ -1165,10 +1165,10 @@ void GsCompiler::addTransformedArc(const DmVector& center, double radius, double
         return;
     }
     // 非等比缩放或错切：圆的像是椭圆
-    addTransformedEllipse(center, DmVector(radius, 0.0), 1.0, startAngle, startAngle + sweepAngle, full);
+    addTransformedEllipse(center, GeVector3d(radius, 0.0), 1.0, startAngle, startAngle + sweepAngle, full);
 }
 
-void GsCompiler::addTransformedEllipse(const DmVector& center, const DmVector& majorAxis, double ratio,
+void GsCompiler::addTransformedEllipse(const GePoint3d& center, const GeVector3d& majorAxis, double ratio,
                                        double startParam, double endParam, bool closed)
 {
     const GiTransform& m = frame().transform;
@@ -1178,15 +1178,15 @@ void GsCompiler::addTransformedEllipse(const DmVector& center, const DmVector& m
         return;
     }
     // p(t) = c + cos t·u + sin t·v，u、v 是一对共轭半径；换成主轴 a、b：p = c + cos(t - t0)·a + sin(t - t0)·b
-    const DmVector u = m.applyVector(majorAxis);
-    const DmVector v = m.applyVector(DmVector(-majorAxis.y, majorAxis.x) * ratio);
+    const GeVector3d u = m.applyVector(majorAxis);
+    const GeVector3d v = m.applyVector(GeVector3d(-majorAxis.y, majorAxis.x) * ratio);
     double t0 = 0.5 * std::atan2(2.0 * dot(u, v), dot(u, u) - dot(v, v));
-    DmVector a = u * std::cos(t0) + v * std::sin(t0);
-    DmVector b = u * -std::sin(t0) + v * std::cos(t0);
+    GeVector3d a = u * std::cos(t0) + v * std::sin(t0);
+    GeVector3d b = u * -std::sin(t0) + v * std::cos(t0);
     if (dot(a, a) < dot(b, b))
     {
         t0 += M_PI_2;
-        const DmVector major = b;
+        const GeVector3d major = b;
         b = a * -1.0;
         a = major;
     }
@@ -1202,7 +1202,7 @@ void GsCompiler::addTransformedEllipse(const DmVector& center, const DmVector& m
     addEllipse(m.apply(center), a, newRatio, s, e, closed);
 }
 
-void GsCompiler::addBulgeArc(const DmVector& start, const DmVector& end, double bulge)
+void GsCompiler::addBulgeArc(const GePoint3d& start, const GePoint3d& end, double bulge)
 {
     const GiTransform& m = frame().transform;
     double scale = 1.0;
@@ -1210,7 +1210,7 @@ void GsCompiler::addBulgeArc(const DmVector& start, const DmVector& end, double 
     {
         // 端点先变换，再由凸度求圆弧；镜像时凸度反号（与原先的复制品相同）
         const double b = m.determinant() >= 0.0 ? bulge : -bulge;
-        DmVector center;
+        GePoint3d center;
         double radius = 0.0, a0 = 0.0, a1 = 0.0;
         bulgeArc(m.apply(start), m.apply(end), b, center, radius, a0, a1);
         double sweep = a1 - a0;
@@ -1221,7 +1221,7 @@ void GsCompiler::addBulgeArc(const DmVector& start, const DmVector& end, double 
         addArcRecord(center, radius, a0, sweep, false);
         return;
     }
-    DmVector center;
+    GePoint3d center;
     double radius = 0.0, a0 = 0.0, a1 = 0.0;
     bulgeArc(start, end, bulge, center, radius, a0, a1);
     double sweep = a1 - a0;
@@ -1229,10 +1229,10 @@ void GsCompiler::addBulgeArc(const DmVector& start, const DmVector& end, double 
     {
         sweep += 2.0 * M_PI;
     }
-    addTransformedEllipse(center, DmVector(radius, 0.0), 1.0, a0, a0 + sweep, false);
+    addTransformedEllipse(center, GeVector3d(radius, 0.0), 1.0, a0, a0 + sweep, false);
 }
 
-void GsCompiler::addWideSegment(const DmVector& startPt, const DmVector& endPt, double bulge,
+void GsCompiler::addWideSegment(const GePoint3d& startPt, const GePoint3d& endPt, double bulge,
                                 const GiSegmentWidth& width)
 {
     const GiTransform& m = frame().transform;
@@ -1241,18 +1241,19 @@ void GsCompiler::addWideSegment(const DmVector& startPt, const DmVector& endPt, 
     const double endWeight = width.end;
     if (std::fabs(bulge) < kBulgeTolerance)
     {
-        DmVector dir = (startPt - endPt).normalize();
-        DmVector vDir = DmVector(dir).rotate(M_PI_2);
-        const DmVector pt1 = startPt + vDir * startWeight * 0.5;
-        const DmVector pt2 = startPt - vDir * startWeight * 0.5;
-        const DmVector pt3 = endPt + vDir * endWeight * 0.5;
-        const DmVector pt4 = endPt - vDir * endWeight * 0.5;
+        const GeVector3d dir = (startPt - endPt).normalized();
+        const GeVector3d vDir = dir.perpVector2d();
+        const GePoint3d pt1 = startPt + vDir * startWeight * 0.5;
+        const GePoint3d pt2 = startPt - vDir * startWeight * 0.5;
+        const GePoint3d pt3 = endPt + vDir * endWeight * 0.5;
+        const GePoint3d pt4 = endPt - vDir * endWeight * 0.5;
         addQuad(m.apply(pt1), m.apply(pt2), m.apply(pt4), m.apply(pt3), prim);
         return;
     }
 
     // 圆弧：由一段段四边形拼成，同原先 DmPolyline::getEntitiesByInfo
-    DmVector center(true), normal(0.0, 0.0, 1.0);
+    GePoint3d center;
+    GeVector3d normal = GeVector3d::kZAxis;
     double startAngle = 0.0, endAngle = 0.0, radius = 0.0;
     GeometryMethods::getArcInfo(startPt, endPt, bulge, center, radius, startAngle, endAngle, normal);
     double start = startAngle;
@@ -1263,17 +1264,17 @@ void GsCompiler::addWideSegment(const DmVector& startPt, const DmVector& endPt, 
     }
     const double weightDelta = endWeight - startWeight;
     const double delta = std::abs(end - start);
-    DmVector lastPt1(true), lastPt2(true);
+    GePoint3d lastPt1, lastPt2;
     bool first = true;
     for (int i = 0; i <= DM_CURVE_VERTEXS; i++)
     {
         const double t = static_cast<double>(i) / DM_CURVE_VERTEXS;
         const double angle = normal.z > 0 ? start + t * delta : -start + M_PI - t * delta;
         const double curWeight = startWeight + t * weightDelta;
-        const DmVector curPt1(center.x + (radius - curWeight / 2.0) * std::cos(angle),
-                              center.y + (radius - curWeight / 2.0) * std::sin(angle));
-        const DmVector curPt2(center.x + (radius + curWeight / 2.0) * std::cos(angle),
-                              center.y + (radius + curWeight / 2.0) * std::sin(angle));
+        const GePoint3d curPt1(center.x + (radius - curWeight / 2.0) * std::cos(angle),
+                               center.y + (radius - curWeight / 2.0) * std::sin(angle), center.z);
+        const GePoint3d curPt2(center.x + (radius + curWeight / 2.0) * std::cos(angle),
+                               center.y + (radius + curWeight / 2.0) * std::sin(angle), center.z);
         if (!first)
         {
             addQuad(m.apply(lastPt1), m.apply(lastPt2), m.apply(curPt2), m.apply(curPt1), prim);
@@ -1288,7 +1289,7 @@ void GsCompiler::addWideSegment(const DmVector& startPt, const DmVector& endPt, 
 // 记录
 // ---------------------------------------------------------------------------
 
-void GsCompiler::addLine(const DmVector& a, const DmVector& b, double patternScale)
+void GsCompiler::addLine(const GePoint3d& a, const GePoint3d& b, double patternScale)
 {
     const double length = a.distanceTo(b);
     const RunPlan plan = planRun(GsDashMode::Open, length, patternScale);
@@ -1299,8 +1300,8 @@ void GsCompiler::addLine(const DmVector& a, const DmVector& b, double patternSca
     {
         const bool last = k == plan.cuts.size();
         const double end = last ? length : plan.cuts[k];
-        const DmVector pa = k == 0 ? a : a + (b - a) * (start / length);
-        const DmVector pb = last ? b : a + (b - a) * (end / length);
+        const GePoint3d pa = k == 0 ? a : a + (b - a) * (start / length);
+        const GePoint3d pb = last ? b : a + (b - a) * (end / length);
         const std::uint32_t prim = addRunPrim(plan, k, end - start);
         points.push_back(localPoint(pa, 0.0f, prim));
         points.push_back(localPoint(pb, static_cast<float>(end - start), prim | kGsPointBreak));
@@ -1308,7 +1309,7 @@ void GsCompiler::addLine(const DmVector& a, const DmVector& b, double patternSca
     }
 }
 
-void GsCompiler::addArcRecord(const DmVector& center, double radius, double start, double sweep, bool closed,
+void GsCompiler::addArcRecord(const GePoint3d& center, double radius, double start, double sweep, bool closed,
                               double patternScale)
 {
     const double length = radius * sweep;
@@ -1329,7 +1330,7 @@ void GsCompiler::addArcRecord(const DmVector& center, double radius, double star
     }
 }
 
-void GsCompiler::addEllipse(const DmVector& center, const DmVector& majorAxis, double ratio, double startParam,
+void GsCompiler::addEllipse(const GePoint3d& center, const GeVector3d& majorAxis, double ratio, double startParam,
                             double endParam, bool closed)
 {
     // 默认同原 DmEllipse::updateVertices 的分段：开放椭圆弧按扫角比例取 120 段（至少 10 段），整椭圆 120 段从参数 0 起。
@@ -1351,9 +1352,9 @@ void GsCompiler::addEllipse(const DmVector& center, const DmVector& majorAxis, d
     auto at = [&](double t) {
         const double tx = radius * std::cos(t);
         const double ty = ratio * radius * std::sin(t);
-        return DmVector(tx * cosa - ty * sina + center.x, tx * sina + ty * cosa + center.y);
+        return GePoint3d(tx * cosa - ty * sina + center.x, tx * sina + ty * cosa + center.y, center.z);
     };
-    std::vector<DmVector> pts;
+    std::vector<GePoint3d> pts;
     if (!closed)
     {
         const double s = Math2d::correctAngle(startParam);
@@ -1388,16 +1389,16 @@ void GsCompiler::addEllipse(const DmVector& center, const DmVector& majorAxis, d
     }
 }
 
-void GsCompiler::addStrip(const std::vector<DmVector>& pts, bool closed, double patternScale)
+void GsCompiler::addStrip(const std::vector<GePoint3d>& pts, bool closed, double patternScale)
 {
     // 去掉相邻的重复点，闭合时末点不与首点重复
     if (pts.empty())
     {
         return;
     }
-    std::vector<DmVector> unique;
+    std::vector<GePoint3d> unique;
     unique.reserve(pts.size() + 1);
-    for (const DmVector& p : pts)
+    for (const GePoint3d& p : pts)
     {
         if (!unique.empty() && static_cast<float>(p.x) == static_cast<float>(unique.back().x)
             && static_cast<float>(p.y) == static_cast<float>(unique.back().y))
@@ -1438,7 +1439,7 @@ void GsCompiler::addStrip(const std::vector<DmVector>& pts, bool closed, double 
         const double d = unique[i - 1].distanceTo(unique[i]);
         while (piece < plan.cuts.size() && plan.cuts[piece] < s + d)
         {
-            const DmVector cut = unique[i - 1] + (unique[i] - unique[i - 1]) * ((plan.cuts[piece] - s) / d);
+            const GePoint3d cut = unique[i - 1] + (unique[i] - unique[i - 1]) * ((plan.cuts[piece] - s) / d);
             points.push_back(localPoint(cut, static_cast<float>(plan.cuts[piece] - pieceStart), prim | kGsPointBreak));
             pieceStart = plan.cuts[piece];
             ++piece;
@@ -1451,7 +1452,7 @@ void GsCompiler::addStrip(const std::vector<DmVector>& pts, bool closed, double 
     }
 }
 
-void GsCompiler::addTriangle(const DmVector& a, const DmVector& b, const DmVector& c, std::uint32_t prim)
+void GsCompiler::addTriangle(const GePoint3d& a, const GePoint3d& b, const GePoint3d& c, std::uint32_t prim)
 {
     auto& vertices = m_out->records[static_cast<std::size_t>(GsClass::Fill)];
     vertices.push_back(localPoint(a, 0.0f, prim));
@@ -1459,7 +1460,7 @@ void GsCompiler::addTriangle(const DmVector& a, const DmVector& b, const DmVecto
     vertices.push_back(localPoint(c, 0.0f, prim));
 }
 
-void GsCompiler::addQuad(const DmVector& a, const DmVector& b, const DmVector& c, const DmVector& d,
+void GsCompiler::addQuad(const GePoint3d& a, const GePoint3d& b, const GePoint3d& c, const GePoint3d& d,
                          std::uint32_t prim)
 {
     addTriangle(a, b, c, prim);

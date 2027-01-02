@@ -35,11 +35,14 @@
 #define IDOCUMENTVIEW_H
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <QString>
 
-#include "DmRect.h"
+#include "GeBox3d.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 #include "GiTransform.h"
 #include "GuiOverlayPrimitive.h"
 #include "ISnapService.h"
@@ -68,16 +71,16 @@ public:
     virtual QObject* asQObject() = 0;
 
     /// @brief 放大视图
-    virtual void zoomIn(double f = 1.5, const DmVector& center = DmVector(false)) = 0;
+    virtual void zoomIn(double f = 1.5, const std::optional<GePoint3d>& center = std::nullopt) = 0;
     /// @brief 缩小视图
-    virtual void zoomOut(double f = 1.5, const DmVector& center = DmVector(false)) = 0;
+    virtual void zoomOut(double f = 1.5, const std::optional<GePoint3d>& center = std::nullopt) = 0;
     /// @brief 适屏显示
     virtual void zoomAuto() = 0;
     /// @brief 移动视图
     virtual void zoomPan(int dx, int dy) = 0;
 
     /// @brief 设置选择框角点
-    virtual void setOverlayCorners(const DmVector& corner1, const DmVector& corner2) = 0;
+    virtual void setOverlayCorners(const GePoint3d& corner1, const GePoint3d& corner2) = 0;
     /// @brief 禁用选择框
     virtual void disableOverlayBox() = 0;
 
@@ -96,22 +99,22 @@ public:
     virtual void setSnapRestriction(DM::SnapRestriction sr) = 0;
 
     /// @brief 实际坐标转屏幕坐标
-    virtual DmVector toGui(DmVector v) const = 0;
+    virtual GePoint3d toGui(GePoint3d v) const = 0;
     virtual double toGuiDX(double d) const = 0;
 
     /// @brief 屏幕坐标转实际坐标
-    virtual DmVector toGraph(DmVector v) const = 0;
-    virtual DmVector toGraph(int x, int y) const = 0;
+    virtual GePoint3d toGraph(GePoint3d v) const = 0;
+    virtual GePoint3d toGraph(int x, int y) const = 0;
     virtual double toGraphX(int x) const = 0;
     virtual double toGraphY(int y) const = 0;
     virtual double toGraphDX(int d) const = 0;
 
     /// @return 相对零点坐标
-    virtual DmVector const& getRelativeZero() const = 0;
-    virtual void moveRelativeZero(const DmVector& pos) = 0;
+    virtual GePoint3d const& getRelativeZero() const = 0;
+    virtual void moveRelativeZero(const GePoint3d& pos) = 0;
 
-    virtual void setOrthogonalZero(const DmVector& pos) = 0;
-    virtual DmVector const& getOrthogonalZero() const = 0;
+    virtual void setOrthogonalZero(const GePoint3d& pos) = 0;
+    virtual GePoint3d const& getOrthogonalZero() const = 0;
 
     virtual bool isCleanUp() const = 0;
 
@@ -137,7 +140,7 @@ public:
     virtual std::shared_ptr<GsModel> graphicsModel() const = 0;
 
     /// @brief 获得视图范围（世界坐标）
-    virtual DmRect getViewRect() = 0;
+    virtual GeBox3d getViewRect() = 0;
 
     virtual void setIsDrawCursor(const bool& isDrawCursor) = 0;
 
@@ -154,7 +157,7 @@ public:
     /// @brief 获取关联的文档对象
     virtual DmDocument* getDocument() const = 0;
     /// @brief 获取缩放因子
-    virtual DmVector getFactor() const = 0;
+    virtual GeVector3d getFactor() const = 0;
 };
 
 #endif // IDOCUMENTVIEW_H

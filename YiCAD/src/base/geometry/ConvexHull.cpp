@@ -24,13 +24,13 @@
 
 constexpr double CONVEX_TOLERANCE = 1e-9; ///< 共线/重叠容差
 
-ConvexHull::ConvexHull(const std::vector<DmVector>& pts)
+ConvexHull::ConvexHull(const std::vector<GePoint3d>& pts)
 {
     points = pts;
     needsUpdate = true;
 }
 
-ConvexHull::ConvexHull(const DmVector& min, const DmVector& max)
+ConvexHull::ConvexHull(const GePoint3d& min, const GePoint3d& max)
 {
     // 逆时针构建
     addPoint(min);
@@ -40,24 +40,39 @@ ConvexHull::ConvexHull(const DmVector& min, const DmVector& max)
     needsUpdate = true;
 }
 
+ConvexHull::ConvexHull(const GeBox3d& box)
+    : needsUpdate(false)
+{
+    if (!box.isEmpty())
+    {
+        const GePoint3d& min = box.minPoint();
+        const GePoint3d& max = box.maxPoint();
+        addPoint(min);
+        addPoint(max.x, min.y);
+        addPoint(max);
+        addPoint(min.x, max.y);
+        needsUpdate = true;
+    }
+}
+
 void ConvexHull::addPoint(double x, double y)
 {
     points.emplace_back(x, y);
     needsUpdate = true;
 }
 
-void ConvexHull::addPoint(const DmVector& p)
+void ConvexHull::addPoint(const GePoint3d& p)
 {
     points.push_back(p);
     needsUpdate = true;
 }
 
-const std::vector<DmVector>& ConvexHull::getPoints() const
+const std::vector<GePoint3d>& ConvexHull::getPoints() const
 {
     return points;
 }
 
-bool ConvexHull::containsPoint(const DmVector& p)
+bool ConvexHull::containsPoint(const GePoint3d& p)
 {
     const auto& hull = getHull();
     int n = static_cast<int>(hull.size());
@@ -70,8 +85,8 @@ bool ConvexHull::containsPoint(const DmVector& p)
     // 检查点是否在多边形内
     for (int i = 0; i < n; i++)
     {
-        DmVector p1 = hull[i];
-        DmVector p2 = hull[(i + 1) % n];
+        GePoint3d p1 = hull[i];
+        GePoint3d p2 = hull[(i + 1) % n];
 
         // 检查点是否在边上
         if (std::abs(cross(p1, p2, p)) < CONVEX_TOLERANCE)
@@ -124,13 +139,13 @@ bool ConvexHull::intersects(ConvexHull& other)
 
     for (int i = 0; i < n1; i++)
     {
-        DmVector a1 = hull1[i];
-        DmVector a2 = hull1[(i + 1) % n1];
+        GePoint3d a1 = hull1[i];
+        GePoint3d a2 = hull1[(i + 1) % n1];
 
         for (int j = 0; j < n2; j++)
         {
-            DmVector b1 = hull2[j];
-            DmVector b2 = hull2[(j + 1) % n2];
+            GePoint3d b1 = hull2[j];
+            GePoint3d b2 = hull2[(j + 1) % n2];
 
             if (doSegmentsIntersect(a1, a2, b1, b2))
             {
@@ -142,12 +157,12 @@ bool ConvexHull::intersects(ConvexHull& other)
     return false;
 }
 
-double ConvexHull::cross(const DmVector& O, const DmVector& A, const DmVector& B)
+double ConvexHull::cross(const GePoint3d& O, const GePoint3d& A, const GePoint3d& B)
 {
     return (A.x - O.x) * (B.y - O.y) - (A.y - O.y) * (B.x - O.x);
 }
 
-double ConvexHull::distSq(const DmVector& p1, const DmVector& p2)
+double ConvexHull::distSq(const GePoint3d& p1, const GePoint3d& p2)
 {
     return (p1.x - p2.x) * (p1.x - p2.x) + (p1.y - p2.y) * (p1.y - p2.y);
 }
@@ -176,9 +191,9 @@ void ConvexHull::updateHull()
     std::swap(points[0], points[minIdx]);
 
     // 按极角排序
-    DmVector pivot = points[0];
+    GePoint3d pivot = points[0];
     std::sort(points.begin() + 1, points.end(),
-              [&pivot, this](const DmVector& a, const DmVector& b)
+              [&pivot, this](const GePoint3d& a, const GePoint3d& b)
               {
                   double orientation = cross(pivot, a, b);
                   if (std::abs(orientation) < CONVEX_TOLERANCE)
@@ -192,7 +207,7 @@ void ConvexHull::updateHull()
               });
 
     // Graham Scan 算法
-    std::stack<DmVector> st;
+    std::stack<GePoint3d> st;
     st.push(points[0]);
     st.push(points[1]);
     st.push(points[2]);
@@ -201,9 +216,9 @@ void ConvexHull::updateHull()
     {
         while (st.size() >= 2)
         {
-            DmVector top = st.top();
+            GePoint3d top = st.top();
             st.pop();
-            DmVector nextTop = st.top();
+            GePoint3d nextTop = st.top();
 
             if (cross(nextTop, top, points[i]) > CONVEX_TOLERANCE)
             {
@@ -226,7 +241,7 @@ void ConvexHull::updateHull()
     needsUpdate = false;
 }
 
-const std::vector<DmVector>& ConvexHull::getHull()
+const std::vector<GePoint3d>& ConvexHull::getHull()
 {
     if (needsUpdate)
     {
@@ -235,8 +250,8 @@ const std::vector<DmVector>& ConvexHull::getHull()
     return hull;
 }
 
-bool ConvexHull::doSegmentsIntersect(const DmVector& p1, const DmVector& p2,
-                                     const DmVector& q1, const DmVector& q2)
+bool ConvexHull::doSegmentsIntersect(const GePoint3d& p1, const GePoint3d& p2,
+                                     const GePoint3d& q1, const GePoint3d& q2)
 {
     double cross1 = cross(p1, p2, q1);
     double cross2 = cross(p1, p2, q2);
@@ -270,7 +285,7 @@ bool ConvexHull::doSegmentsIntersect(const DmVector& p1, const DmVector& p2,
     return false;
 }
 
-bool ConvexHull::onSegment(const DmVector& p, const DmVector& q, const DmVector& r)
+bool ConvexHull::onSegment(const GePoint3d& p, const GePoint3d& q, const GePoint3d& r)
 {
     if (std::abs(cross(p, q, r)) > CONVEX_TOLERANCE)
     {

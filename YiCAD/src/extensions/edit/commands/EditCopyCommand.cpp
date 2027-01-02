@@ -31,6 +31,7 @@
 #include "DmEntity.h"
 #include "EditCommands.h"
 #include "EntityTable.h"
+#include "GeInterop.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -82,7 +83,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -117,7 +118,7 @@ void EditCopyCommand::commitCopy(const DmVector& referencePoint)
     const DmProxyFlags operation = m_copy ? DmProxyFlags::Cloning | DmProxyFlags::Transform
                                           : DmProxyFlags::Cloning | DmProxyFlags::Transform | DmProxyFlags::Erase;
     const std::vector<DmEntity*> ents = allowedForProxies(selection()->entities(), operation);
-    DMCLIPBOARD->copyFrom(document(), ents, referencePoint);
+    DMCLIPBOARD->copyFrom(document(), ents, toGePoint3d(referencePoint));
     if (!m_copy && document() && !ents.empty())
     {
         Transaction t(tr("Cut").toStdString(), document());

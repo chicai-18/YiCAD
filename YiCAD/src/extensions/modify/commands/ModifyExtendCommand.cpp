@@ -34,6 +34,7 @@
 #include "BasePlaceTool.h"
 #include "CommandPreview.h"
 #include "ModifyCommands.h"
+#include "GeInterop.h"
 #include "DmArc.h"
 #include "DmCircle.h"
 #include "DmDocument.h"
@@ -218,7 +219,7 @@ void ModifyExtendTool::trigger()
 void ModifyExtendTool::onMouseMove(QMouseEvent* e)
 {
     DmEntity* se = snapper()->catchEntity(e);
-    DmVector mouse = view()->toGraph(e->pos().x(), e->pos().y());
+    DmVector mouse = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
     switch (status())
     {
     case ChooseEntity:
@@ -232,7 +233,7 @@ void ModifyExtendTool::onMouseMove(QMouseEvent* e)
         bool needRecalculate = true;
         if (se == m_entUnderCursor && m_entUnderCursor != nullptr)
         {
-            DmVector ptOnEntity = se->getNearestPointOnEntity(mouse);
+            DmVector ptOnEntity = toDmVector(se->getNearestPointOnEntity(toGePoint3d(mouse)));
             auto side = getEntitySide(se, ptOnEntity);
             if (side == m_side && m_extendedEnt != nullptr)
             {
@@ -253,7 +254,7 @@ void ModifyExtendTool::onMouseMove(QMouseEvent* e)
             {
                 if (isExtendableEntity(m_entUnderCursor))
                 {
-                    DmVector ptOnEntity = m_entUnderCursor->getNearestPointOnEntity(mouse);
+                    DmVector ptOnEntity = toDmVector(m_entUnderCursor->getNearestPointOnEntity(toGePoint3d(mouse)));
                     auto side = getEntitySide(m_entUnderCursor, ptOnEntity);
                     DmEntity* extendEnt = extend(m_entUnderCursor, side);
                     if (extendEnt)
@@ -278,7 +279,7 @@ void ModifyExtendTool::onMouseMove(QMouseEvent* e)
 /// @param [in] e 鼠标事件指针
 void ModifyExtendTool::onMouseRelease(QMouseEvent* e)
 {
-    DmVector mouse = view()->toGraph(e->pos().x(), e->pos().y());
+    DmVector mouse = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
     if (e->button() == Qt::LeftButton)
     {
         switch (status())
@@ -299,7 +300,7 @@ void ModifyExtendTool::onMouseRelease(QMouseEvent* e)
                 }
                 else
                 {
-                    DmVector ptOnEntity = m_entToTrim->getNearestPointOnEntity(mouse);
+                    DmVector ptOnEntity = toDmVector(m_entToTrim->getNearestPointOnEntity(toGePoint3d(mouse)));
                     m_trimPt = ptOnEntity;
                     trigger();
                     snapper()->deleteSnapper();
@@ -367,8 +368,8 @@ ModifyExtendTool::PickEntitySide ModifyExtendTool::getEntitySide(DmEntity* e, co
 /// @return 拾取的实体端点侧
 ModifyExtendTool::PickEntitySide ModifyExtendTool::getEntitySideOfLine(DmLine* line, const DmVector& pt)
 {
-    double d1 = line->getStartpoint().distanceTo(pt);
-    double d2 = line->getEndpoint().distanceTo(pt);
+    double d1 = toDmVector(line->getStartpoint()).distanceTo(pt);
+    double d2 = toDmVector(line->getEndpoint()).distanceTo(pt);
     if (d1 <= d2)
     {
         return PickEntitySide::Begin;
@@ -387,7 +388,7 @@ ModifyExtendTool::PickEntitySide ModifyExtendTool::getEntitySideOfArc(DmArc* arc
 {
     double sAngle = arc->getStartAngle();
     double eAngle = arc->getEndAngle();
-    double angle = arc->getCenter().angleTo(pt);
+    double angle = toDmVector(arc->getCenter()).angleTo(pt);
     if (arc->isClockwise())
     {
         angle = Math2d::correctAngle(M_PI - angle);
@@ -414,7 +415,9 @@ ModifyExtendTool::PickEntitySide ModifyExtendTool::getEntitySideOfPolyline(DmPol
     int minDistIdx = -1;
     int segCount = poly->getSegmentCount();
     double bulge = 0.0, radius = 0.0, startAng = 0.0, endAng = 0.0;
-    DmVector pt1(false), pt2(false), center(false), normal(false);
+    GePoint3d pt1, pt2, center;
+    GeVector3d normal;
+    const GePoint3d pt3d = toGePoint3d(pt);
     // 多段
     if (segCount > 1)
     {
@@ -425,13 +428,13 @@ ModifyExtendTool::PickEntitySide ModifyExtendTool::getEntitySideOfPolyline(DmPol
             if (bulge == 0.0)
             {
                 DmLine line(pt1, pt2);
-                dist = line.getDistanceToPoint(pt);
+                dist = line.getDistanceToPoint(pt3d);
             }
             else
             {
                 GeometryMethods::getArcInfo(pt1, pt2, bulge, center, radius, startAng, endAng, normal);
                 DmArc arc(nullptr, ArcData(center, normal, radius, startAng, endAng));
-                dist = arc.getDistanceToPoint(pt);
+                dist = arc.getDistanceToPoint(pt3d);
             }
             if (dist < minDist)
             {
@@ -475,7 +478,7 @@ ModifyExtendTool::PickEntitySide ModifyExtendTool::getEntitySideOfEllipse(DmElli
     // 跟圆弧一样处理
     double sAngle = ellipse->getStartAngle();
     double eAngle = ellipse->getEndAngle();
-    double angle = ellipse->getCenter().angleTo(pt);
+    double angle = toDmVector(ellipse->getCenter()).angleTo(pt);
     if (ellipse->isClockwise())
     {
         angle = Math2d::correctAngle(M_PI - angle);
@@ -498,8 +501,8 @@ ModifyExtendTool::PickEntitySide ModifyExtendTool::getEntitySideOfEllipse(DmElli
 /// @return 拾取的实体端点侧
 ModifyExtendTool::PickEntitySide ModifyExtendTool::getEntitySideOfSpline(DmSpline* e, const DmVector& pt)
 {
-    double d1 = e->getStartpoint().distanceTo(pt);
-    double d2 = e->getEndpoint().distanceTo(pt);
+    double d1 = toDmVector(e->getStartpoint()).distanceTo(pt);
+    double d2 = toDmVector(e->getEndpoint()).distanceTo(pt);
     if (d1 <= d2)
     {
         return PickEntitySide::Begin;
@@ -570,40 +573,42 @@ DmLine* ModifyExtendTool::extendForLine(DmLine* line, PickEntitySide side)
         {
             if (min.valid == false)
             {
-                min = e->getMin();
-                max = e->getMax();
+                min = toDmVector(e->getMin());
+                max = toDmVector(e->getMax());
             }
             else
             {
-                min = DmVector::minimum(e->getMin(), min);
-                max = DmVector::maximum(e->getMax(), max);
+                min = DmVector::minimum(toDmVector(e->getMin()), min);
+                max = DmVector::maximum(toDmVector(e->getMax()), max);
             }
         }
-        min = DmVector::minimum(line->getMin(), min);
-        max = DmVector::maximum(line->getMax(), max);
+        min = DmVector::minimum(toDmVector(line->getMin()), min);
+        max = DmVector::maximum(toDmVector(line->getMax()), max);
         extLength = 2.0 * (std::max(max.x - min.x, max.y - min.y));
     }
     else
     {
-        DmRect rect = view()->getViewRect();
-        min = rect.minP();
-        max = rect.maxP();
+        const GeBox3d rect = view()->getViewRect();
+        min = toDmVector(rect.minPoint());
+        max = toDmVector(rect.maxPoint());
         extLength = 2.0 * (std::max(max.x - min.x, max.y - min.y));
     }
 
     // 求交
     DmVector extendPartStart{false}, extendPartEnd{false}, extendPartDir{false}; // 直线延伸部分的起终点
+    const DmVector lineStart = toDmVector(line->getStartpoint());
+    const DmVector lineEnd = toDmVector(line->getEndpoint());
     if (side == PickEntitySide::Begin)
     {
-        extendPartDir = (line->getStartpoint() - line->getEndpoint()).normalize();
-        extendPartStart = line->getStartpoint();
+        extendPartDir = (lineStart - lineEnd).normalize();
+        extendPartStart = lineStart;
     }
     else
     {
-        extendPartDir = (line->getEndpoint() - line->getStartpoint()).normalize();
-        extendPartStart = line->getEndpoint();
+        extendPartDir = (lineEnd - lineStart).normalize();
+        extendPartStart = lineEnd;
     }
-    DmLine extendLine(extendPartStart, extendPartStart + extendPartDir * extLength);
+    DmLine extendLine(toGePoint3d(extendPartStart), toGePoint3d(extendPartStart + extendPartDir * extLength));
     double minDistSquare = DM_MAXDOUBLE;
     std::vector<DmEntity*>* entsToIntersect = nullptr;
     if (m_bExtendToSelect)
@@ -616,7 +621,7 @@ DmLine* ModifyExtendTool::extendForLine(DmLine* line, PickEntitySide side)
     }
     for (auto e : *entsToIntersect)
     {
-        auto sol = Information::getIntersection(&extendLine, e, true);
+        auto sol = toDmVectorSolutions(Information::getIntersection(&extendLine, e, true));
         for (auto pt : sol)
         {
             double distSquare = pt.squaredTo(extendPartStart);
@@ -639,11 +644,11 @@ DmLine* ModifyExtendTool::extendForLine(DmLine* line, PickEntitySide side)
     }
     if (side == PickEntitySide::Begin)
     {
-        return new DmLine(nullptr, extendPartEnd, line->getEndpoint());
+        return new DmLine(nullptr, toGePoint3d(extendPartEnd), toGePoint3d(lineEnd));
     }
     else
     {
-        return new DmLine(nullptr, line->getStartpoint(), extendPartEnd);
+        return new DmLine(nullptr, toGePoint3d(lineStart), toGePoint3d(extendPartEnd));
     }
 }
 
@@ -654,8 +659,9 @@ DmLine* ModifyExtendTool::extendForLine(DmLine* line, PickEntitySide side)
 DmArc* ModifyExtendTool::extendForArc(DmArc* arc, PickEntitySide side)
 {
     // 获得一些参数
-    DmVector center = arc->getCenter();
-    DmCircle circle(nullptr, CircleData(center, arc->getRadius()));
+    const GePoint3d center3d = arc->getCenter().value_or(GePoint3d::kOrigin);
+    const DmVector center = toDmVector(center3d);
+    DmCircle circle(nullptr, CircleData(center3d, arc->getRadius()));
     std::vector<DmEntity*>* entsToIntersect = nullptr;
     if (m_bExtendToSelect)
     {
@@ -701,7 +707,7 @@ DmArc* ModifyExtendTool::extendForArc(DmArc* arc, PickEntitySide side)
     // 求交，获得最近的延伸点
     for (auto e : *entsToIntersect)
     {
-        auto sol = Information::getIntersection(&circle, e, true);
+        auto sol = toDmVectorSolutions(Information::getIntersection(&circle, e, true));
         for (auto pt : sol)
         {
             double angle = center.angleTo(pt);
@@ -728,11 +734,11 @@ DmArc* ModifyExtendTool::extendForArc(DmArc* arc, PickEntitySide side)
     DmArc* newArc = nullptr;
     if (isSideStart)
     {
-        newArc = new DmArc(nullptr, ArcData(center, DmVector(0.0, 0.0, 1.0), arc->getRadius(), newAngle, endAngleNormal));
+        newArc = new DmArc(nullptr, ArcData(center3d, GeVector3d::kZAxis, arc->getRadius(), newAngle, endAngleNormal));
     }
     else
     {
-        newArc = new DmArc(nullptr, ArcData(center, DmVector(0.0, 0.0, 1.0), arc->getRadius(), startAngleNormal, newAngle));
+        newArc = new DmArc(nullptr, ArcData(center3d, GeVector3d::kZAxis, arc->getRadius(), startAngleNormal, newAngle));
     }
     if (arc->isClockwise())
     {
@@ -749,7 +755,8 @@ DmPolyline* ModifyExtendTool::extendForPolyline(DmPolyline* poly, PickEntitySide
 {
     int segCount = poly->getSegmentCount();
     double bulge = 0.0, radius = 0.0, startAng = 0.0, endAng = 0.0;
-    DmVector pt1(false), pt2(false), center(false), normal(false);
+    GePoint3d pt1, pt2, center;
+    GeVector3d normal;
     int modifiedSegIndex = 0;
     // 多段
     if (segCount > 1)
@@ -785,16 +792,16 @@ DmPolyline* ModifyExtendTool::extendForPolyline(DmPolyline* poly, PickEntitySide
             {
                 if (side == PickEntitySide::Begin)
                 {
-                    data.setVertexAt(0, newLine->getStartpoint());
+                    data.setVertexAt(0, newLine->getStartpoint().value_or(GePoint3d::kOrigin));
                 }
                 else
                 {
-                    data.setVertexAt(1, newLine->getEndpoint());
+                    data.setVertexAt(1, newLine->getEndpoint().value_or(GePoint3d::kOrigin));
                 }
             }
             else
             {
-                data.setVertexAt(data.getVertexCount() - 1, newLine->getEndpoint());
+                data.setVertexAt(data.getVertexCount() - 1, newLine->getEndpoint().value_or(GePoint3d::kOrigin));
             }
         }
         else
@@ -814,11 +821,11 @@ DmPolyline* ModifyExtendTool::extendForPolyline(DmPolyline* poly, PickEntitySide
             {
                 if (side == PickEntitySide::Begin)
                 {
-                    data.setVertexAt(0, newArc->getStartpoint());
+                    data.setVertexAt(0, newArc->getStartpoint().value_or(GePoint3d::kOrigin));
                 }
                 else
                 {
-                    data.setVertexAt(1, newArc->getEndpoint());
+                    data.setVertexAt(1, newArc->getEndpoint().value_or(GePoint3d::kOrigin));
                 }
                 auto bulges = data.getBulges();
                 bulges.at(0) = newArc->getBulge();
@@ -826,7 +833,7 @@ DmPolyline* ModifyExtendTool::extendForPolyline(DmPolyline* poly, PickEntitySide
             }
             else
             {
-                data.setVertexAt(data.getVertexCount() - 1, newArc->getEndpoint());
+                data.setVertexAt(data.getVertexCount() - 1, newArc->getEndpoint().value_or(GePoint3d::kOrigin));
                 auto bulges = data.getBulges();
                 bulges.at(bulges.size() - 1) = newArc->getBulge();
                 data.setBulges(bulges);
@@ -852,8 +859,9 @@ DmEllipse* ModifyExtendTool::extendForEllipse(DmEllipse* ellipse, PickEntitySide
 {
     // 与圆弧类似处理
     // 获得一些参数
-    DmVector center = ellipse->getCenter();
-    DmEllipse fullEllipse(nullptr, EllipseData(center, ellipse->getMajorP(), ellipse->getNormal(), ellipse->getRatio(), true, 0.0, M_PI * 2.0));
+    const GePoint3d center3d = ellipse->getCenter().value_or(GePoint3d::kOrigin);
+    const DmVector center = toDmVector(center3d);
+    DmEllipse fullEllipse(nullptr, EllipseData(center3d, ellipse->getMajorP(), ellipse->getNormal(), ellipse->getRatio(), true, 0.0, M_PI * 2.0));
     std::vector<DmEntity*>* entsToIntersect = nullptr;
     if (m_bExtendToSelect)
     {
@@ -899,7 +907,7 @@ DmEllipse* ModifyExtendTool::extendForEllipse(DmEllipse* ellipse, PickEntitySide
     // 求交，获得最近的延伸点
     for (auto e : *entsToIntersect)
     {
-        auto sol = Information::getIntersection(&fullEllipse, e, true);
+        auto sol = toDmVectorSolutions(Information::getIntersection(&fullEllipse, e, true));
         for (auto pt : sol)
         {
             double angle = center.angleTo(pt);
@@ -928,11 +936,11 @@ DmEllipse* ModifyExtendTool::extendForEllipse(DmEllipse* ellipse, PickEntitySide
     DmEllipse* newEllipse = nullptr;
     if (isSideStart)
     {
-        newEllipse = new DmEllipse(nullptr, EllipseData(center, ellipse->getMajorP(), DmVector(0.0, 0.0, 1.0), ellipse->getRatio(), false, newParam, endParamNormal));
+        newEllipse = new DmEllipse(nullptr, EllipseData(center3d, ellipse->getMajorP(), GeVector3d::kZAxis, ellipse->getRatio(), false, newParam, endParamNormal));
     }
     else
     {
-        newEllipse = new DmEllipse(nullptr, EllipseData(center, ellipse->getMajorP(), DmVector(0.0, 0.0, 1.0), ellipse->getRatio(), false, startParamNormal, newParam));
+        newEllipse = new DmEllipse(nullptr, EllipseData(center3d, ellipse->getMajorP(), GeVector3d::kZAxis, ellipse->getRatio(), false, startParamNormal, newParam));
     }
     if (ellipse->isClockwise())
     {
@@ -954,13 +962,13 @@ DmSpline* ModifyExtendTool::extendForSpline(DmSpline* spline, PickEntitySide sid
     spline->getDomainOfDefinition(t1, t2);
     if (side == ModifyExtendTool::PickEntitySide::Begin)
     {
-        beginPt = spline->getStartpoint();
-        dir = -spline->derivative(t1).normalize(); // 切向的反向
+        beginPt = toDmVector(spline->getStartpoint());
+        dir = -toDmVector(spline->derivative(t1)).normalize(); // 切向的反向
     }
     else
     {
-        beginPt = spline->getEndpoint();
-        dir = spline->derivative(t2).normalize();
+        beginPt = toDmVector(spline->getEndpoint());
+        dir = toDmVector(spline->derivative(t2)).normalize();
     }
 
     // 构造直线并与其他实体求交（与extendForLine相似）
@@ -972,13 +980,13 @@ DmSpline* ModifyExtendTool::extendForSpline(DmSpline* spline, PickEntitySide sid
         {
             if (min.valid == false)
             {
-                min = e->getMin();
-                max = e->getMax();
+                min = toDmVector(e->getMin());
+                max = toDmVector(e->getMax());
             }
             else
             {
-                min = DmVector::minimum(e->getMin(), min);
-                max = DmVector::maximum(e->getMax(), max);
+                min = DmVector::minimum(toDmVector(e->getMin()), min);
+                max = DmVector::maximum(toDmVector(e->getMax()), max);
             }
         }
         min = DmVector::minimum(beginPt, min);
@@ -987,15 +995,15 @@ DmSpline* ModifyExtendTool::extendForSpline(DmSpline* spline, PickEntitySide sid
     }
     else
     {
-        DmRect rect = view()->getViewRect();
-        min = rect.minP();
-        max = rect.maxP();
+        const GeBox3d rect = view()->getViewRect();
+        min = toDmVector(rect.minPoint());
+        max = toDmVector(rect.maxPoint());
         extLength = 2.0 * (std::max(max.x - min.x, max.y - min.y));
     }
 
     // 求交
     DmVector extendPartStart = beginPt, extendPartEnd{false}, extendPartDir = dir; // 与extendForLine不同处
-    DmLine extendLine(extendPartStart, extendPartStart + extendPartDir * extLength);
+    DmLine extendLine(toGePoint3d(extendPartStart), toGePoint3d(extendPartStart + extendPartDir * extLength));
     double minDistSquare = DM_MAXDOUBLE;
     std::vector<DmEntity*>* entsToIntersect = nullptr;
     if (m_bExtendToSelect)
@@ -1008,7 +1016,7 @@ DmSpline* ModifyExtendTool::extendForSpline(DmSpline* spline, PickEntitySide sid
     }
     for (auto e : *entsToIntersect)
     {
-        auto sol = Information::getIntersection(&extendLine, e, true);
+        auto sol = toDmVectorSolutions(Information::getIntersection(&extendLine, e, true));
         for (auto pt : sol)
         {
             double distSquare = pt.squaredTo(extendPartStart);
@@ -1030,7 +1038,7 @@ DmSpline* ModifyExtendTool::extendForSpline(DmSpline* spline, PickEntitySide sid
     }
 
     // 由求出的最近交点与起点构造直线，与原样条线合并
-    DmSpline* addSpline = DmSpline::createSplineWithTwoPoints(beginPt, extendPartEnd, spline->getDegree());
+    DmSpline* addSpline = DmSpline::createSplineWithTwoPoints(toGePoint3d(beginPt), toGePoint3d(extendPartEnd), spline->getDegree());
     std::shared_ptr<DmSpline> addSpline_sptr(addSpline);
     DmSpline* combinedSpline = nullptr;
     DmSpline::combineTwoSplines(spline, addSpline, combinedSpline);
@@ -1098,8 +1106,8 @@ bool ModifyExtendTool::isExtendableEntity(DmEntity* ent)
 void ModifyExtendTool::updateEntitiesInView()
 {
     m_entsInView.clear();
-    DmRect rect = view()->getViewRect();
-    document()->searchEntities(rect.minP(), rect.maxP(), m_entsInView);
+    const GeBox3d rect = view()->getViewRect();
+    document()->searchEntities(rect.minPoint(), rect.maxPoint(), m_entsInView);
 }
 
 /// @brief 视图变化后重新收集视图内的实体（原 slotViewChanged）

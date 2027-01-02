@@ -76,13 +76,13 @@ public:
     /// @param d 新的圆数据
     void setData(const CircleData& d);
 
-    DmVectorSolutions getRefPoints() const override;
+    GeVectorSolutions getRefPoints() const override;
 
     double getDirection1() const override;
     double getDirection2() const override;
 
-    DmVector getCenter() const override;
-    void setCenter(const DmVector& c);
+    std::optional<GePoint3d> getCenter() const override;
+    void setCenter(const GePoint3d& c);
 
     double getRadius() const override;
     void setRadius(double r);
@@ -93,31 +93,31 @@ public:
     double getLength() const override;
     bool isTangent(const CircleData& circleData) const override;
 
-    bool createFrom2P(const DmVector& p1, const DmVector& p2);
-    bool createFrom3P(const DmVector& p1, const DmVector& p2, const DmVector& p3);
+    bool createFrom2P(const GePoint3d& p1, const GePoint3d& p2);
+    bool createFrom3P(const GePoint3d& p1, const GePoint3d& p2, const GePoint3d& p3);
     std::vector<DmEntity*> offsetTwoSides(const double& distance) const override;
-    static DmVectorSolutions createTan2(const std::vector<DmEntity*>& circles, const double& r);
+    static GeVectorSolutions createTan2(const std::vector<DmEntity*>& circles, const double& r);
 
     static std::vector<DmCircle> solveAppolloniusSingle(const std::vector<DmCircle>& circles);
 
     std::vector<DmCircle> createTan3(const std::vector<DmEntity*>& circles);
     bool testTan3(const std::vector<DmEntity*>& circles);
-    DmVector getMiddlePoint(void) const override;
-    DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
-    DmVector getNearestPointOnEntity(const DmVector& coord, bool onEntity = true, double* dist = NULL, DmEntity** entity = NULL) const override;
-    DmVector getNearestCenter(const DmVector& coord, double* dist = NULL) const override;
-    DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
-    DmVector getNearestOrthTan(const DmVector& coord, const DmLine& normal, bool onEntity = false) const override;
+    std::optional<GePoint3d> getMiddlePoint(void) const override;
+    std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& coord, bool onEntity = true, double* dist = NULL, DmEntity** entity = NULL) const override;
+    std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = NULL) const override;
+    std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr, int middlePoints = 1) const override;
+    std::optional<GePoint3d> getNearestOrthTan(const GePoint3d& coord, const DmLine& normal, bool onEntity = false) const override;
 
-    bool offset(const DmVector& coord, const double& distance) override;
-    DmVectorSolutions getTangentPoint(const DmVector& point) const override;  // find the tangential points seeing from given point
-    DmVector getTangentDirection(const DmVector& point) const override;
+    bool offset(const GePoint3d& coord, const double& distance) override;
+    GeVectorSolutions getTangentPoint(const GePoint3d& point) const override;  // find the tangential points seeing from given point
+    std::optional<GeVector3d> getTangentDirection(const GePoint3d& point) const override;
     bool transformBy(const GeMatrix3d& xform) override;
-    void moveRef(const DmVector& ref, const DmVector& offset) override;
+    void moveRef(const GePoint3d& ref, const GeVector3d& offset) override;
     bool canSplit() const override;
     bool canSplitAtPoint() const override;
-    bool splitBetween(const DmVector& firstCoord,
-                      const DmVector& secondCoord,
+    bool splitBetween(const GePoint3d& firstCoord,
+                      const GePoint3d& secondCoord,
                       std::vector<std::unique_ptr<DmEntity>>& outSegments) const override;
     bool copyGeometryFrom(const DmEntity& other) override;
 
@@ -125,7 +125,7 @@ public:
     /// @param center 圆心
     /// @param radius 半径
     /// @return 离散化点坐标
-    std::vector<double> calculateVertexs(const DmVector& center, const double radius);
+    std::vector<double> calculateVertexs(const GePoint3d& center, const double radius);
 
     Quadratic getQuadratic() const override;
 

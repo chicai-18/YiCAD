@@ -157,16 +157,16 @@ public:
     bool transformBy(const GeMatrix3d& xform) override;
 
     /// @brief 夹点：插件给的；插件没提供时没有夹点，只能整体移动
-    DmVectorSolutions getRefPoints() const override;
+    GeVectorSolutions getRefPoints() const override;
     /// @brief 拖动夹点：按位置找出 ref 是哪几个夹点，交给插件的 moveGrips
-    void moveRef(const DmVector& ref, const DmVector& offset) override;
+    void moveRef(const GePoint3d& ref, const GeVector3d& offset) override;
 
     /// @brief 捕捉：插件提供时用插件给的候选，否则用默认实现（按 GI 流）
-    DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
-    DmVector getNearestPointOnEntity(const DmVector& coord, bool onEntity = true, double* dist = nullptr,
-                                     DmEntity** entity = nullptr) const override;
-    DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
-    DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
+    std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& coord, bool onEntity = true, double* dist = nullptr,
+                                                     DmEntity** entity = nullptr) const override;
+    std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr, int middlePoints = 1) const override;
 
     /// @brief 炸开：插件提供时用插件的，否则或插件失败时用默认实现（按 GI 流做成基本实体）
     void explode(std::vector<std::unique_ptr<DmEntity>>& out) const override;
@@ -184,8 +184,8 @@ protected:
 private:
     /// @brief 插件在、有数据，可以调用插件（读盘时按类建出、尚未读入数据的实体不调用）
     bool callable() const { return m_class && m_class->alive() && !m_data.empty(); }
-    /// @brief 插件给的某种捕捉点里离 coord 最近的；没有时返回无效点
-    DmVector nearestSnap(DmPluginEntityClass::SnapMode mode, const DmVector& coord, double* dist) const;
+    /// @brief 插件给的某种捕捉点里离 coord 最近的；没有时返回 std::nullopt
+    std::optional<GePoint3d> nearestSnap(DmPluginEntityClass::SnapMode mode, const GePoint3d& coord, double* dist) const;
     /// @brief 换实例缓存
     void resetCache();
 

@@ -34,6 +34,7 @@
 #include "ISnapService.h"
 #include "PlaceCommand.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 #include "support/SamplePipeEntity.h"
 
 int SampleEntityExtension::propertyRuns = 0;
@@ -93,7 +94,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        const DmVector mouse = snapper()->snapPoint(e);
+        const DmVector mouse = toDmVector(snapper()->snapPoint(e));
         if (status() == 1 && m_start.valid)
         {
             m_command.previewPipe(m_start, mouse);
@@ -104,7 +105,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {

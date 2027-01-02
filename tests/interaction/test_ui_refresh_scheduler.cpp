@@ -422,7 +422,7 @@ TEST(UiRefreshSchedulerTest, 多域事件经调度器合并且不依赖临时Cha
         tx.commit();
     }
 
-    auto* line = new DmLine(nullptr, LineData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));
+    auto* line = new DmLine(nullptr, LineData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0)));
     app.document().activeSpace()->add_direct(line);
     app.selection().add(line);
     app.selection().remove(line);

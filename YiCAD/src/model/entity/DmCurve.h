@@ -91,11 +91,11 @@ public:
     /// @brief 获取有限曲线总长度；无界或无效曲线返回 -1.0
     virtual double getLength() const;
 
-    /// @brief 获取曲线起点（周期闭合或无起点曲线返回无效向量）
-    virtual DmVector getStartpoint() const;
+    /// @brief 获取曲线起点（周期闭合或无起点曲线返回 std::nullopt）
+    virtual std::optional<GePoint3d> getStartpoint() const;
 
-    /// @brief 获取曲线终点（周期闭合或无终点曲线返回无效向量）
-    virtual DmVector getEndpoint() const;
+    /// @brief 获取曲线终点（周期闭合或无终点曲线返回 std::nullopt）
+    virtual std::optional<GePoint3d> getEndpoint() const;
 
     /// @brief 计算起点处沿曲线向内的切向角（弧度）
     virtual double getDirection1() const;
@@ -104,10 +104,10 @@ public:
     virtual double getDirection2() const;
 
     /// @brief 给定外部点求切点集合
-    virtual DmVectorSolutions getTangentPoint(const DmVector& point) const;
+    virtual GeVectorSolutions getTangentPoint(const GePoint3d& point) const;
 
     /// @brief 给定点处的切向量（不一定为单位向量）
-    virtual DmVector getTangentDirection(const DmVector& point) const;
+    virtual std::optional<GeVector3d> getTangentDirection(const GePoint3d& point) const;
 
     /// @brief 返回曲线的一次/二次代数方程
     virtual Quadratic getQuadratic() const;
@@ -116,25 +116,25 @@ public:
     virtual bool isTangent(const CircleData& circleData) const;
 
     /// @brief 向参考点所在侧偏移指定距离
-    virtual bool offset(const DmVector& coord, const double& distance);
+    virtual bool offset(const GePoint3d& coord, const double& distance);
 
     /// @brief 向两侧各偏移指定距离（用于公切圆求解等）
     virtual std::vector<DmEntity*> offsetTwoSides(const double& distance) const;
 
     /// @brief 移动有限曲线起点
-    virtual void moveStartpoint(const DmVector& pos);
+    virtual void moveStartpoint(const GePoint3d& pos);
 
     /// @brief 移动有限曲线终点
-    virtual void moveEndpoint(const DmVector& pos);
+    virtual void moveEndpoint(const GePoint3d& pos);
 
     /// @brief 修剪有限曲线起点（默认转发至 moveStartpoint）
-    virtual void trimStartpoint(const DmVector& pos);
+    virtual void trimStartpoint(const GePoint3d& pos);
 
     /// @brief 修剪有限曲线终点（默认转发至 moveEndpoint）
-    virtual void trimEndpoint(const DmVector& pos);
+    virtual void trimEndpoint(const GePoint3d& pos);
 
     /// @brief 依据拾取点与修剪交点判定要修剪的端点
-    virtual DM::Ending getTrimPoint(const DmVector& coord, const DmVector& trimPoint);
+    virtual DM::Ending getTrimPoint(const GePoint3d& coord, const GePoint3d& trimPoint);
 
     /// @brief 几何上是否支持打断/修剪（不含锁定、可见等编辑态判断）
     virtual bool canSplit() const;
@@ -143,10 +143,10 @@ public:
     virtual bool canSplitAtPoint() const;
 
     /// @brief 单点打断：在 cutCoord 处切分曲线
-    /// @param cutCoord 打断点坐标（须有效、不在起终点处且位于曲线上）
+    /// @param cutCoord 打断点坐标（须不在起终点处且位于曲线上）
     /// @param outSegments 输出切分后的子实体列表；进入函数先清空，失败时保持为空
     /// @return 成功返回 true
-    virtual bool splitAt(const DmVector& cutCoord,
+    virtual bool splitAt(const GePoint3d& cutCoord,
                          std::vector<std::unique_ptr<DmEntity>>& outSegments) const;
 
     /// @brief 两点打断：在 firstCoord 与 secondCoord 处切分曲线
@@ -154,24 +154,24 @@ public:
     /// @param secondCoord 第二打断点
     /// @param outSegments 输出切分后的子实体列表；进入函数先清空，失败时保持为空
     /// @return 成功返回 true
-    virtual bool splitBetween(const DmVector& firstCoord,
-                              const DmVector& secondCoord,
+    virtual bool splitBetween(const GePoint3d& firstCoord,
+                              const GePoint3d& secondCoord,
                               std::vector<std::unique_ptr<DmEntity>>& outSegments) const;
 
     // --- DmEntity 重写 ---
 
-    DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
-    DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = nullptr) const override;
 
     void filerOut(IDmFiler& filer) const override;
     void filerIn(IDmFiler& filer) override;
 
 protected:
-    /// @brief 校验单点打断公共前置条件（点有效、支持单点打断、不在端点处、在曲线上）
-    bool validateSplitAtPoint(const DmVector& cutCoord) const;
+    /// @brief 校验单点打断公共前置条件（支持单点打断、不在端点处、在曲线上）
+    bool validateSplitAtPoint(const GePoint3d& cutCoord) const;
 
-    /// @brief 校验两点打断公共前置条件（两点有效、不重合、支持打断、均在曲线上）
-    bool validateSplitBetweenPoints(const DmVector& firstCoord, const DmVector& secondCoord) const;
+    /// @brief 校验两点打断公共前置条件（两点不重合、支持打断、均在曲线上）
+    bool validateSplitBetweenPoints(const GePoint3d& firstCoord, const GePoint3d& secondCoord) const;
 
     /// @brief 为打断产生的子实体复制未解析的画笔与图层（保留 ByLayer/ByBlock）并调用 update()
     void applySplitSegmentAttributes(DmEntity& seg) const;

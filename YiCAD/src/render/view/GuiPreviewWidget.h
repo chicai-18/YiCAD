@@ -34,7 +34,7 @@
 #include <QWidget>
 
 #include "DmColor.h"
-#include "DmVector.h"
+#include "GePoint3d.h"
 #include "GuiCanvasSurface.h"
 
 class DmBlock;
@@ -101,7 +101,7 @@ private:
     /// @brief 确保容器模式下 m_model 与 m_container 同步
     void syncContainerModel();
     /// @brief 内容的包围框
-    bool contentBounds(DmVector& minCorner, DmVector& maxCorner) const;
+    bool contentBounds(GePoint3d& minCorner, GePoint3d& maxCorner) const;
     /// @brief 按当前尺寸与内容算适屏的相机
     void fitCamera();
 
@@ -112,10 +112,10 @@ private:
     std::shared_ptr<GsModel>            m_model;            ///< 文档的图形模型（块模式）或容器模型
     const DmEntityGroup*                m_modelContainer = nullptr;  ///< m_model 画的实体组（容器模式）
     const DmBlock*                      m_block = nullptr;  ///< 块模式下预览的块
-    DmVector                            m_blockMin;         ///< 块的包围框（setBlock 时算好）
-    DmVector                            m_blockMax;
+    GePoint3d                           m_blockMin;         ///< 块的包围框（setBlock 时算好）
+    GePoint3d                           m_blockMax;
     bool                                m_hasBlockBounds = false;
-    DmVector                            m_center = DmVector(0.0, 0.0);
+    GePoint3d                           m_center = GePoint3d::kOrigin;
     double                              m_worldPerPixel = 1.0;
 };
 

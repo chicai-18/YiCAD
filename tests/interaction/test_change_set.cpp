@@ -76,7 +76,7 @@ struct ChangeSetFixture : ::testing::Test
 
     DmLine* makeLine(double y)
     {
-        auto* line = new DmLine(DmVector(0.0, y), DmVector(10.0, y));
+        auto* line = new DmLine(GePoint3d(0.0, y, 0.0), GePoint3d(10.0, y, 0.0));
         line->setDocument(&doc);
         line->setLayer(QStringLiteral("0"));
         line->calculateBorders();
@@ -88,7 +88,7 @@ struct ChangeSetFixture : ::testing::Test
 TEST(ChangeSet, 没有监听者时不记录但修订号照样递增)
 {
     DmDocument doc;
-    auto* line = new DmLine(DmVector(0.0, 0.0), DmVector(1.0, 0.0));
+    auto* line = new DmLine(GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 0.0, 0.0));
     line->setDocument(&doc);
     const std::uint64_t before = line->revision();
     ASSERT_TRUE(doc.activeSpace()->add_direct(line));
@@ -152,7 +152,7 @@ TEST_F(ChangeSetFixture, 修改与删除经事务登记修改递增修订号)
         Transaction t("Move", &doc);
         t.start();
         doc.activeSpace()->startModify(line);
-        line->move(DmVector(0.0, 5.0));
+        line->move(GeVector3d(0.0, 5.0, 0.0));
         t.commit();
     }
     EXPECT_TRUE(contains(recorder.touched(), line));
@@ -202,13 +202,14 @@ TEST_F(ChangeSetFixture, 回滚交出被撤回的实体)
         Transaction t("ModifyAndRemove", &doc);
         t.start();
         doc.activeSpace()->startModify(existing);
-        existing->move(DmVector(5.0, 0.0));
+        existing->move(GeVector3d(5.0, 0.0, 0.0));
         doc.activeSpace()->remove(existing);
         t.rollback();
     }
     EXPECT_EQ(doc.activeSpace()->count(), 1);
     EXPECT_FALSE(existing->isErased());
-    EXPECT_DOUBLE_EQ(existing->getStartpoint().x, 0.0);
+    ASSERT_TRUE(existing->getStartpoint().has_value());
+    EXPECT_DOUBLE_EQ(existing->getStartpoint()->x, 0.0);
     EXPECT_TRUE(contains(recorder.touched(), existing));
 }
 
@@ -228,7 +229,7 @@ TEST_F(ChangeSetFixture, 释放的实体只给地址且作废之前的登记)
 
 TEST_F(ChangeSetFixture, 块内图元的改动同时登记块定义)
 {
-    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("B"), DmVector(0.0, 0.0), false));
+    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("B"), GePoint3d(0.0, 0.0, 0.0), false));
     doc.getBlockTable()->add_direct(block);
     doc.flushChanges();
     recorder.changes.clear();
@@ -247,7 +248,7 @@ TEST_F(ChangeSetFixture, 块内图元的改动同时登记块定义)
 
 TEST_F(ChangeSetFixture, 释放块定义时作废块内图元的登记)
 {
-    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("B"), DmVector(0.0, 0.0), false));
+    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("B"), GePoint3d(0.0, 0.0, 0.0), false));
     DmLine* line = makeLine(0.0);
     ASSERT_TRUE(block->getEntityTable().add_direct(line));
     const void* address = block;
@@ -288,7 +289,7 @@ TEST_F(ChangeSetFixture, 读盘交出全部重建而不逐个列出实体)
         DmDocument source;
         for (int i = 0; i < 3; ++i)
         {
-            auto* line = new DmLine(DmVector(0.0, i), DmVector(1.0, i));
+            auto* line = new DmLine(GePoint3d(0.0, i, 0.0), GePoint3d(1.0, i, 0.0));
             line->setDocument(&source);
             line->setLayer(QStringLiteral("0"));
             ASSERT_TRUE(source.activeSpace()->add_direct(line));
@@ -444,7 +445,7 @@ TEST_F(ChangeSetFixture, 添加修改删除恢复携带正确的变更标志位)
         Transaction t("Move", &doc);
         t.start();
         doc.activeSpace()->startModify(txLine);
-        txLine->move(DmVector(1.0, 0.0));
+        txLine->move(GeVector3d(1.0, 0.0, 0.0));
         t.commit();
     }
     ASSERT_EQ(recorder.changes.size(), 1u);
@@ -502,7 +503,7 @@ TEST_F(ChangeSetFixture, 同批次重复登记实体时变更标志按位或合�
         Transaction t("ModifyAndRemove", &doc);
         t.start();
         doc.activeSpace()->startModify(addedAndModified);
-        addedAndModified->move(DmVector(0.0, 3.0));
+        addedAndModified->move(GeVector3d(0.0, 3.0, 0.0));
         doc.activeSpace()->remove(addedAndModified);
         t.commit();
     }

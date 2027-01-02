@@ -26,17 +26,18 @@
 #define HATCHPATTERNCLIPPER_H
 
 #include <span>
+#include <utility>
 #include <vector>
 
-#include "DmVector.h"
+#include "GePoint3d.h"
 #include "GiTypes.h"
 
 /// @brief 一条图案线在边界内的一整段
 struct HatchPatternRun
 {
-    DmVector start;       ///< 沿图案线方向在前的一端
-    DmVector end;
-    double phase = 0.0;   ///< 起点在图案里的位置（图案从这条线经过的 base + k·offset 起算，对周期取模；实线为 0）
+    GePoint3d start = GePoint3d::kOrigin; ///< 沿图案线方向在前的一端
+    GePoint3d end = GePoint3d::kOrigin;
+    double phase = 0.0;                   ///< 起点在图案里的位置（图案从这条线经过的 base + k·offset 起算，对周期取模；实线为 0）
 };
 
 /// @brief 填充图案线的切分，见文件说明
@@ -59,7 +60,7 @@ public:
     /// @param segments 追加划线的两端
     /// @param dots 追加点
     static void splitRun(const HatchPatternRun& run, const std::vector<double>& dashes,
-                         std::vector<std::pair<DmVector, DmVector>>& segments, std::vector<DmVector>& dots);
+                         std::vector<std::pair<GePoint3d, GePoint3d>>& segments, std::vector<GePoint3d>& dots);
 
     /// @brief 相邻两条线的距离（offset 在线的法向上的分量的绝对值）；方向为零时为 0
     static double spacing(const GiHatchPatternLine& line);

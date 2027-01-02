@@ -40,6 +40,7 @@
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 namespace
 {
@@ -90,7 +91,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = snapper()->snapPoint(e);
+        DmVector mouse = toDmVector(snapper()->snapPoint(e));
         if (status() == SetPoint && m_center.valid)
         {
             m_point = mouse;
@@ -102,7 +103,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -118,7 +119,7 @@ protected:
         case SetCenter:
             m_center = mouse;
             setStatus(SetPoint);
-            view()->moveRelativeZero(mouse);
+            view()->moveRelativeZero(toGePoint3d(mouse));
             break;
         case SetPoint:
             m_point = mouse;
@@ -207,7 +208,7 @@ std::vector<DmLine*> createRegularPolygon(DmEntityGroup* container, DmDocument* 
     {
         const DmVector& c0 = center + DmVector::polar(r, angle0 + i * da);
         const DmVector& c1 = center + DmVector::polar(r, angle0 + ((i + 1) % number) * da);
-        DmLine* line = new DmLine(nullptr, c0, c1);
+        DmLine* line = new DmLine(nullptr, toGePoint3d(c0), toGePoint3d(c1));
         line->setDocument(doc);
         ret.emplace_back(line);
         if (container)

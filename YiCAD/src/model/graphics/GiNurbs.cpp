@@ -25,6 +25,7 @@
 #include <cmath>
 #include <utility>
 
+#include "Datamodel.h"
 #include "Math2d.h"
 
 namespace
@@ -315,24 +316,24 @@ double GiNurbs::basisDerivative(double t, int i, int k, int q) const
     return (a1 * N1 - a2 * N2) * (double)k;
 }
 
-DmVector GiNurbs::evaluate(double t) const
+GePoint3d GiNurbs::evaluate(double t) const
 {
     double tStart = 0.0;
     double tEnd = 0.0;
     domain(tStart, tEnd);
-    if (t == tEnd && !closed)// 上界特殊处理
+    if (t == tEnd && !closed) // 上界特殊处理
     {
         return controlPoints.at(controlPoints.size() - 1);
     }
-    const int k = degree;   //k次B样条曲线
-    const int found_i = findSpan(t);   //t所在节点区间的索引
+    const int k = degree;
+    const int found_i = findSpan(t);
     if (found_i == -1)
     {
-        return DmVector();
+        return GePoint3d::origin();
     }
 
     // 非递归计算局部非零基函数（最多 k + 1 项），低次曲线直接走栈数组零堆分配
-    DmVector pt(0.0, 0.0);
+    GeVector3d acc = GeVector3d::zero();
     if (k <= kMaxStackDegree)
     {
         std::array<double, kMaxStackDegree + 1> N{};
@@ -341,7 +342,7 @@ DmVector GiNurbs::evaluate(double t) const
         computeBasisFuns(found_i, t, k, knots, N.data(), left.data(), right.data());
         for (int j = 0; j <= k; ++j)
         {
-            pt += controlPoints[static_cast<std::size_t>(found_i - k + j)] * N[static_cast<std::size_t>(j)];
+            acc += controlPoints[static_cast<std::size_t>(found_i - k + j)].asVector() * N[static_cast<std::size_t>(j)];
         }
     }
     else
@@ -354,13 +355,13 @@ DmVector GiNurbs::evaluate(double t) const
         computeBasisFuns(found_i, t, k, knots, N, left, right);
         for (int j = 0; j <= k; ++j)
         {
-            pt += controlPoints[static_cast<std::size_t>(found_i - k + j)] * N[static_cast<std::size_t>(j)];
+            acc += controlPoints[static_cast<std::size_t>(found_i - k + j)].asVector() * N[static_cast<std::size_t>(j)];
         }
     }
-    return pt;
+    return GePoint3d::fromVector(acc);
 }
 
-DmVector GiNurbs::derivative(double t, int q) const
+std::optional<GeVector3d> GiNurbs::derivative(double t, int q) const
 {
     // 参考《非均匀有理B样条  第2版》P66，式3.3
     double t1 = 0.0;
@@ -368,29 +369,29 @@ DmVector GiNurbs::derivative(double t, int q) const
     domain(t1, t2);
     if (t < (t1 - TOL) || t > (t2 + TOL))
     {
-        return DmVector(false);
+        return std::nullopt;
     }
-    if (t >= t2 - TOL) //靠近上边界
+    if (t >= t2 - TOL) // 靠近上边界
     {
-        t -= TOL; //上边界避免求出为0
+        t -= TOL; // 上边界避免求出为0
     }
     if (q <= 0)
     {
-        return evaluate(t);
+        return evaluate(t).asVector();
     }
     const int k = degree;
     if (q > k)
     {
-        return DmVector(true);
+        return GeVector3d::zero();
     }
     const int span = findSpan(t);
     if (span == -1)
     {
-        return DmVector(false);
+        return std::nullopt;
     }
 
     // 仅在局部非零支撑 [span - k, span] 上使用非递归导数算法求和
-    DmVector res(true);
+    GeVector3d res = GeVector3d::zero();
     if (k <= 7 && q <= 2)
     {
         constexpr int kFastMax = 7;
@@ -400,7 +401,7 @@ DmVector GiNurbs::derivative(double t, int q) const
         computeBasisDerivativesAtOrder(span, t, k, q, knots, dN.data(), scratch.data());
         for (int j = 0; j <= k; ++j)
         {
-            res += controlPoints[static_cast<std::size_t>(span - k + j)] * dN[static_cast<std::size_t>(j)];
+            res += controlPoints[static_cast<std::size_t>(span - k + j)].asVector() * dN[static_cast<std::size_t>(j)];
         }
     }
     else
@@ -412,58 +413,50 @@ DmVector GiNurbs::derivative(double t, int q) const
         computeBasisDerivativesAtOrder(span, t, k, q, knots, dN.data(), scratch.data());
         for (int j = 0; j <= k; ++j)
         {
-            res += controlPoints[static_cast<std::size_t>(span - k + j)] * dN[static_cast<std::size_t>(j)];
+            res += controlPoints[static_cast<std::size_t>(span - k + j)].asVector() * dN[static_cast<std::size_t>(j)];
         }
     }
     return res;
 }
 
-void GiNurbs::sample(std::vector<DmVector>& pts) const
+void GiNurbs::sample(std::vector<GePoint3d>& pts) const
 {
-    const int k = degree;   //k次B样条曲线
-    // 包含n+k+1个节点区间，即t的范围为[t0,t1,...,t(m+k+1)]。节点个数(c+1)与n,k应满足:c = n+k+1
-    // B样条曲线的定义域为[tk, t(n+1)]
-    const int count = segmentCount();   //n-k+1段B样条曲线
+    const int k = degree;
+    const int count = segmentCount();
     for (int i = 0; i < count; i++)
     {
         const double t1 = knots.at(k + i);
         const double t2 = knots.at(k + i + 1);
-        if (std::abs(t2 - t1) < TOL)  //重复的节点
+        if (std::abs(t2 - t1) < TOL)
         {
             continue;
         }
-        // 1次曲线在连接处不可导，直接取控制点
         if (k == 1)
         {
             pts.emplace_back(controlPoints.at(i));
         }
-        // 2次及以上，递归求点（点的切线夹角变化不大于某个值）
         else
         {
-            const int parts = k * 5;    //一段B样条分成多段，计算对应的点坐标，每个控制点之间的段至少分5段，防止S型变直线
-            const double step = (t2 - t1) / (double)parts;
+            const int parts = k * 5;
+            const double step = (t2 - t1) / static_cast<double>(parts);
             const double maxStep = step / 100.0;
-            DmVector prevV = derivative(t1);
+            GeVector3d prevV = derivative(t1).value_or(GeVector3d::zero());
             for (int j = 0; j < parts; j++)
             {
                 const double tmpT1 = t1 + step * j;
                 const double tmpT2 = t1 + step * (j + 1);
-                const DmVector nextV = derivative(tmpT2);
+                const GeVector3d nextV = derivative(tmpT2).value_or(GeVector3d::zero());
                 sampleRecursive(tmpT1, prevV, tmpT2, nextV, pts, maxStep);
                 prevV = nextV;
             }
         }
 
-        //最后一段连接上
         if (i == count - 1)
         {
-            // 闭合的情况采用均匀B样条，最后一个点通过t计算正确
             if (closed)
             {
-                pts.emplace_back(evaluate(t2));   //对于闭合情况上边界获得的点正确
+                pts.emplace_back(evaluate(t2));
             }
-            // 非闭合的情况采用准均匀B样条，计算时应算作最后一个定义域区间，且0阶基函数计算值为1.0，但通过basis()获得0.0值，
-            // 这里不修改basis，直接采用最后一个控制点
             else
             {
                 pts.emplace_back(controlPoints.at(controlPoints.size() - 1));
@@ -472,7 +465,7 @@ void GiNurbs::sample(std::vector<DmVector>& pts) const
     }
 }
 
-void GiNurbs::sample(std::vector<DmVector>& pts, double tolerance) const
+void GiNurbs::sample(std::vector<GePoint3d>& pts, double tolerance) const
 {
     const int k = degree;
     const int count = segmentCount();
@@ -480,7 +473,7 @@ void GiNurbs::sample(std::vector<DmVector>& pts, double tolerance) const
     {
         const double t1 = knots.at(k + i);
         const double t2 = knots.at(k + i + 1);
-        if (std::abs(t2 - t1) < TOL)  // 重复的节点
+        if (std::abs(t2 - t1) < TOL)
         {
             continue;
         }
@@ -499,7 +492,6 @@ void GiNurbs::sample(std::vector<DmVector>& pts, double tolerance) const
                 sampleTolerance(a, evaluate(a), b, evaluate(b), tolerance, 0, pts);
             }
         }
-        // 最后一段连接上，同 sample()
         if (i == count - 1)
         {
             if (closed)
@@ -514,14 +506,13 @@ void GiNurbs::sample(std::vector<DmVector>& pts, double tolerance) const
     }
 }
 
-void GiNurbs::sampleTolerance(double t1, const DmVector& p1, double t2, const DmVector& p2, double tolerance, int depth,
-                              std::vector<DmVector>& pts) const
+void GiNurbs::sampleTolerance(double t1, const GePoint3d& p1, double t2, const GePoint3d& p2, double tolerance, int depth,
+                              std::vector<GePoint3d>& pts) const
 {
     constexpr int kMaxDepth = 24;
-    constexpr double kMaxTurn = M_PI / 6.0;  // 30°
+    constexpr double kMaxTurn = M_PI / 6.0;
     const double mid = (t1 + t2) * 0.5;
-    const DmVector pm = evaluate(mid);
-    // 中点到弦的距离
+    const GePoint3d pm = evaluate(mid);
     const double cx = p2.x - p1.x;
     const double cy = p2.y - p1.y;
     const double chord = std::hypot(cx, cy);
@@ -530,9 +521,9 @@ void GiNurbs::sampleTolerance(double t1, const DmVector& p1, double t2, const Dm
     bool split = deviation > tolerance;
     if (!split)
     {
-        const DmVector v1 = derivative(t1);
-        const DmVector v2 = derivative(t2);
-        split = v1.valid && v2.valid && std::abs(Math2d::correctAngle2(v1.angleToDir(v2))) > kMaxTurn;
+        const std::optional<GeVector3d> v1 = derivative(t1);
+        const std::optional<GeVector3d> v2 = derivative(t2);
+        split = v1 && v2 && std::abs(Math2d::correctAngle2(v2->angle2d() - v1->angle2d())) > kMaxTurn;
     }
     if (split && depth < kMaxDepth)
     {
@@ -543,22 +534,20 @@ void GiNurbs::sampleTolerance(double t1, const DmVector& p1, double t2, const Dm
     pts.emplace_back(p1);
 }
 
-void GiNurbs::sampleRecursive(double t1, const DmVector& v1, double t2, const DmVector& v2,
-                              std::vector<DmVector>& pts, double maxStep) const
+void GiNurbs::sampleRecursive(double t1, const GeVector3d& v1, double t2, const GeVector3d& v2,
+                              std::vector<GePoint3d>& pts, double maxStep) const
 {
     if (std::abs(t2 - t1) < maxStep)
     {
         pts.emplace_back(evaluate(t1));
         return;
     }
-    double angle = Math2d::correctAngle2(v1.angleToDir(v2));
-    angle = std::abs(angle); // 俩向量夹角(<=PI)，外部分段保证满足此条件
-    constexpr double MaxDelta = M_PI / 60.0; //3度
+    const double angle = std::abs(Math2d::correctAngle2(v2.angle2d() - v1.angle2d()));
+    constexpr double MaxDelta = M_PI / 60.0;
     if (angle > MaxDelta)
     {
-        // 二分到每段转角不超过 3 度，并沿递归复用端点切向量避免重复求导
         const double mid = (t1 + t2) * 0.5;
-        const DmVector vm = derivative(mid);
+        const GeVector3d vm = derivative(mid).value_or(GeVector3d::zero());
         sampleRecursive(t1, v1, mid, vm, pts, maxStep);
         sampleRecursive(mid, vm, t2, v2, pts, maxStep);
     }

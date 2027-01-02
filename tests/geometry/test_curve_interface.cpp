@@ -93,7 +93,7 @@ void expectAllSampledPointsOnPlane(const DmCurve& curve, const GePlane& plane, d
 
 TEST(CurveInterfaceTest, 八个曲线派生自DmCurve且非曲线实体不派生自DmCurve)
 {
-    DmLine line(DmVector(0.0, 0.0), DmVector(1.0, 0.0));
+    DmLine line(GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 0.0, 0.0));
     DmArc arc(nullptr, ArcData(GePoint3d::kOrigin, GeVector3d::kZAxis, 5.0, 0.0, kGeHalfPi));
     DmCircle circle(nullptr, CircleData(GePoint3d::kOrigin, 5.0));
     DmEllipse ellipse(nullptr, EllipseData(GePoint3d::kOrigin, GeVector3d(5.0, 0.0, 0.0),
@@ -101,7 +101,7 @@ TEST(CurveInterfaceTest, 八个曲线派生自DmCurve且非曲线实体不派生
     DmRay ray(nullptr, RayData(GePoint3d::kOrigin, GeVector3d::kXAxis));
     DmXline xline(nullptr, XLineData(GePoint3d::kOrigin, GeVector3d::kYAxis));
     std::vector<double> weights{0.0, 0.0};
-    DmPolyline poly(nullptr, PolylineData({DmVector(0.0, 0.0), DmVector(5.0, 0.0)}, {0.0}, weights, false));
+    DmPolyline poly(nullptr, PolylineData({GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 0.0, 0.0)}, {0.0}, weights, false));
     DmSpline spline(nullptr, SplineData(3, false, ESplineType::eControlPoints));
 
     const DmEntity* curves[] = {&line, &arc, &circle, &ellipse, &ray, &xline, &poly, &spline};
@@ -113,7 +113,7 @@ TEST(CurveInterfaceTest, 八个曲线派生自DmCurve且非曲线实体不派生
     }
 
     DmPoint pt(nullptr, PointData(GePoint3d::kOrigin));
-    DmSolid solid(nullptr, SolidData({DmVector(0.0, 0.0), DmVector(1.0, 0.0), DmVector(0.0, 1.0)}));
+    DmSolid solid(nullptr, SolidData({GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 0.0, 0.0), GePoint3d(0.0, 1.0, 0.0)}));
     DmImage image(nullptr, ImageData());
     DmText text;
     DmHatch hatch;
@@ -162,7 +162,7 @@ TEST(CurveInterfaceTest, 有限线段与射线及无限构造线参数化契约)
     ASSERT_TRUE(ray.startPoint().has_value());
     expectPointNear(*ray.startPoint(), GePoint3d(2.0, 1.0, 0.0));
     EXPECT_FALSE(ray.endPoint().has_value());
-    EXPECT_FALSE(ray.getEndpoint().valid);
+    EXPECT_FALSE(ray.getEndpoint().has_value());
     const auto rayT = ray.paramAtPoint(GePoint3d(8.0, 9.0, 0.0));
     ASSERT_TRUE(rayT.has_value());
     EXPECT_NEAR(*rayT, 10.0, kTol);
@@ -190,7 +190,7 @@ TEST(CurveInterfaceTest, 有限线段与射线及无限构造线参数化契约)
     expectAllSampledPointsOnPlane(xline, xlPlane, -10.0, 10.0);
 
     // 无限构造线支持多态偏移
-    EXPECT_TRUE(xline.offset(DmVector(0.0, 10.0), 3.0));
+    EXPECT_TRUE(xline.offset(GePoint3d(0.0, 10.0, 0.0), 3.0));
     EXPECT_NEAR(xline.getData().basePoint().y, 8.0, kTol);
 }
 
@@ -201,8 +201,8 @@ TEST(CurveInterfaceTest, 圆与圆弧及椭圆参数求值导数弧长与平面�
     EXPECT_TRUE(circle.isPeriodic());
     EXPECT_NEAR(circle.length(), kGeTwoPi * 10.0, kTol);
     expectPointNear(*circle.startPoint(), *circle.endPoint());
-    EXPECT_FALSE(circle.getStartpoint().valid);
-    EXPECT_FALSE(circle.getEndpoint().valid);
+    EXPECT_FALSE(circle.getStartpoint().has_value());
+    EXPECT_FALSE(circle.getEndpoint().has_value());
     const GePoint3d cPt = circle.pointAtParam(1.2);
     const auto cT = circle.paramAtPoint(cPt);
     ASSERT_TRUE(cT.has_value());
@@ -218,8 +218,8 @@ TEST(CurveInterfaceTest, 圆与圆弧及椭圆参数求值导数弧长与平面�
     EXPECT_FALSE(arc.isClosed());
     EXPECT_FALSE(arc.isPeriodic());
     EXPECT_NEAR(arc.length(), 4.0 * kGeHalfPi, kTol);
-    expectPointNear(*arc.startPoint(), toGePoint3d(arc.getStartpoint()));
-    expectPointNear(*arc.endPoint(), toGePoint3d(arc.getEndpoint()));
+    expectPointNear(*arc.startPoint(), *arc.getStartpoint());
+    expectPointNear(*arc.endPoint(), *arc.getEndpoint());
     const double midT = 0.5 * (arc.startParam() + arc.endParam());
     expectNumericDerivMatches(arc, midT);
     const auto arcT = arc.paramAtPoint(arc.pointAtParam(midT));
@@ -242,8 +242,8 @@ TEST(CurveInterfaceTest, 圆与圆弧及椭圆参数求值导数弧长与平面�
                                            GeVector3d::kZAxis, 0.6, false, 0.2, 2.1));
     EXPECT_FALSE(openEll.isClosed());
     EXPECT_FALSE(openEll.isPeriodic());
-    expectPointNear(*openEll.startPoint(), toGePoint3d(openEll.getStartpoint()));
-    expectPointNear(*openEll.endPoint(), toGePoint3d(openEll.getEndpoint()));
+    expectPointNear(*openEll.startPoint(), *openEll.getStartpoint());
+    expectPointNear(*openEll.endPoint(), *openEll.getEndpoint());
     const auto ellT = openEll.paramAtPoint(openEll.pointAtParam(1.1));
     ASSERT_TRUE(ellT.has_value());
     EXPECT_NEAR(*ellT, 1.1, kTol);
@@ -255,8 +255,8 @@ TEST(CurveInterfaceTest, 圆与圆弧及椭圆参数求值导数弧长与平面�
     // 顺时针（normal = -Z）圆弧与椭圆弧参数化、起终点与切向一致性
     DmArc cwArc(nullptr, ArcData(GePoint3d(0.0, 0.0, 0.0), GeVector3d(0.0, 0.0, -1.0), 4.0,
                                  30.0 * kGePi / 180.0, 120.0 * kGePi / 180.0));
-    expectPointNear(*cwArc.startPoint(), toGePoint3d(cwArc.getStartpoint()));
-    expectPointNear(*cwArc.endPoint(), toGePoint3d(cwArc.getEndpoint()));
+    expectPointNear(*cwArc.startPoint(), *cwArc.getStartpoint());
+    expectPointNear(*cwArc.endPoint(), *cwArc.getEndpoint());
     const double cwArcMidT = 0.5 * (cwArc.startParam() + cwArc.endParam());
     expectNumericDerivMatches(cwArc, cwArcMidT);
     EXPECT_NEAR(cwArc.getDirection1(), cwArc.firstDeriv(cwArc.startParam()).angle2d(), kTol);
@@ -264,8 +264,8 @@ TEST(CurveInterfaceTest, 圆与圆弧及椭圆参数求值导数弧长与平面�
 
     DmEllipse cwEll(nullptr, EllipseData(GePoint3d(1.0, -1.0, 0.0), GeVector3d(5.0, 0.0, 0.0),
                                          GeVector3d(0.0, 0.0, -1.0), 0.6, false, 0.3, 1.8));
-    expectPointNear(*cwEll.startPoint(), toGePoint3d(cwEll.getStartpoint()));
-    expectPointNear(*cwEll.endPoint(), toGePoint3d(cwEll.getEndpoint()));
+    expectPointNear(*cwEll.startPoint(), *cwEll.getStartpoint());
+    expectPointNear(*cwEll.endPoint(), *cwEll.getEndpoint());
     const double cwEllMidT = 0.5 * (cwEll.startParam() + cwEll.endParam());
     expectNumericDerivMatches(cwEll, cwEllMidT);
     EXPECT_NEAR(cwEll.getDirection1(), cwEll.firstDeriv(cwEll.startParam()).angle2d(), kTol);
@@ -277,7 +277,7 @@ TEST(CurveInterfaceTest, 多段线跨零度圆弧长度修复与参数求值及�
     // bulge = 1 表示 CCW 180° 半圆；从 (5, 0) 到 (-5, 0) 经过 (0, 5)，半径 5，弧长 5π
     std::vector<double> weights{0.0, 0.0, 0.0, 0.0};
     DmPolyline poly(nullptr, PolylineData(
-        {DmVector(0.0, 0.0), DmVector(5.0, 0.0), DmVector(-5.0, 0.0)},
+        {GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 0.0, 0.0), GePoint3d(-5.0, 0.0, 0.0)},
         {0.0, 1.0}, weights, false));
     EXPECT_FALSE(poly.isClosed());
     EXPECT_NEAR(poly.startParam(), 0.0, kTol);
@@ -299,7 +299,7 @@ TEST(CurveInterfaceTest, 多段线跨零度圆弧长度修复与参数求值及�
     // 经 DmCurve 多态指针打断多段线
     DmCurve& curveRef = poly;
     std::vector<std::unique_ptr<DmEntity>> segs;
-    ASSERT_TRUE(curveRef.splitAt(DmVector(2.5, 0.0), segs));
+    ASSERT_TRUE(curveRef.splitAt(GePoint3d(2.5, 0.0, 0.0), segs));
     EXPECT_EQ(segs.size(), 2u);
 }
 
@@ -307,7 +307,7 @@ TEST(CurveInterfaceTest, 样条平面性判定含非共面三维样条与参数�
 {
     DmSpline planar(nullptr, SplineData(3, false, ESplineType::eControlPoints));
     DmSpline::setControlPointsKnotsByClose(
-        &planar, false, {DmVector(0.0, 0.0), DmVector(3.0, 4.0), DmVector(6.0, 4.0), DmVector(9.0, 0.0)});
+        &planar, false, {GePoint3d(0.0, 0.0, 0.0), GePoint3d(3.0, 4.0, 0.0), GePoint3d(6.0, 4.0, 0.0), GePoint3d(9.0, 0.0, 0.0)});
     EXPECT_FALSE(planar.isClosed());
     EXPECT_TRUE(planar.hasStartPoint());
     EXPECT_TRUE(planar.hasEndPoint());

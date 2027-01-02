@@ -28,7 +28,7 @@
 #include "DmDocument.h"
 #include "DmLeader.h"
 #include "DmTextStyleTable.h"
-#include "DmVector.h"
+#include "GePoint3d.h"
 #include "EntityTable.h"
 
 namespace
@@ -111,7 +111,7 @@ struct DimensionDocumentFixture : ::testing::Test
         }
     }
 
-    DmDimensionData dimData(DmDimensionStyle* style, const DmVector& definitionPoint, const DmVector& textPos)
+    DmDimensionData dimData(DmDimensionStyle* style, const GePoint3d& definitionPoint, const GePoint3d& textPos)
     {
         return DmDimensionData(definitionPoint, textPos, EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter,
                                1.0, QString(), 0.0, style);
@@ -124,22 +124,22 @@ TEST_F(DimensionDocumentFixture, 标注与引线取自己文档的箭头块)
     DmDimensionStyle* ownStyle = addStyle(own, QStringLiteral("自身样式"), 3.0);
     addStyle(other, QStringLiteral("当前文档样式"), 5.0);
 
-    auto* linear = addToOwn(new DmDimLinear(nullptr, dimData(ownStyle, DmVector(20.0, -10.0), DmVector(10.0, -10.0)),
-                                            DmDimLinearData(DmVector(0.0, 0.0), DmVector(20.0, 0.0))));
+    auto* linear = addToOwn(new DmDimLinear(nullptr, dimData(ownStyle, GePoint3d(20.0, -10.0, 0.0), GePoint3d(10.0, -10.0, 0.0)),
+                                            DmDimLinearData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(20.0, 0.0, 0.0))));
     auto* aligned =
-        addToOwn(new DmDimAligned(nullptr, dimData(ownStyle, DmVector(24.0, 13.0), DmVector(17.0, 16.0)),
-                                  DmDimAlignedData(DmVector(0.0, 10.0), DmVector(20.0, 10.0))));
-    auto* angular = addToOwn(new DmDimAngular(nullptr, dimData(ownStyle, DmVector(0.0, 0.0), DmVector(6.0, 3.0)),
-                                              DmDimAngularData(DmVector(0.0, 0.0), DmVector(10.0, 0.0),
-                                                               DmVector(0.0, 0.0), DmVector(0.0, 10.0),
-                                                               DmVector(5.0, 5.0))));
-    auto* radial = addToOwn(new DmDimRadial(nullptr, dimData(ownStyle, DmVector(12.0, -34.5), DmVector(15.0, -30.0)),
-                                            DmDimRadialData(DmVector(18.125, -34.5), 5.0)));
+        addToOwn(new DmDimAligned(nullptr, dimData(ownStyle, GePoint3d(24.0, 13.0, 0.0), GePoint3d(17.0, 16.0, 0.0)),
+                                  DmDimAlignedData(GePoint3d(0.0, 10.0, 0.0), GePoint3d(20.0, 10.0, 0.0))));
+    auto* angular = addToOwn(new DmDimAngular(nullptr, dimData(ownStyle, GePoint3d(0.0, 0.0, 0.0), GePoint3d(6.0, 3.0, 0.0)),
+                                              DmDimAngularData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0),
+                                                               GePoint3d(0.0, 0.0, 0.0), GePoint3d(0.0, 10.0, 0.0),
+                                                               GePoint3d(5.0, 5.0, 0.0))));
+    auto* radial = addToOwn(new DmDimRadial(nullptr, dimData(ownStyle, GePoint3d(12.0, -34.5, 0.0), GePoint3d(15.0, -30.0, 0.0)),
+                                            DmDimRadialData(GePoint3d(18.125, -34.5, 0.0), 5.0)));
     auto* diametric =
-        addToOwn(new DmDimDiametric(nullptr, dimData(ownStyle, DmVector(5.875, -34.5), DmVector(12.0, -34.5)),
-                                    DmDimDiametricData(DmVector(18.125, -34.5), 5.0)));
+        addToOwn(new DmDimDiametric(nullptr, dimData(ownStyle, GePoint3d(5.875, -34.5, 0.0), GePoint3d(12.0, -34.5, 0.0)),
+                                    DmDimDiametricData(GePoint3d(18.125, -34.5, 0.0), 5.0)));
     auto* leader = addToOwn(new DmLeader(
-        nullptr, DmLeaderData(ownStyle, {DmVector(70.0, 0.0), DmVector(80.0, 10.0), DmVector(90.0, 10.0)})));
+        nullptr, DmLeaderData(ownStyle, {GePoint3d(70.0, 0.0, 0.0), GePoint3d(80.0, 10.0, 0.0), GePoint3d(90.0, 10.0, 0.0)})));
 
     {
         SCOPED_TRACE("线性");
@@ -172,11 +172,11 @@ TEST_F(DimensionDocumentFixture, 两份文档里的标注各取自己文档的�
     // S4a 之前两者都取宿主的当前文档，不管当前文档是哪份，总有一份取错
     DmDimensionStyle* ownStyle = addStyle(own, QStringLiteral("自身样式"), 3.0);
     DmDimensionStyle* otherStyle = addStyle(other, QStringLiteral("另一份的样式"), 5.0);
-    auto* ownLinear = addTo(own, new DmDimLinear(nullptr, dimData(ownStyle, DmVector(20.0, -10.0), DmVector(10.0, -10.0)),
-                                                 DmDimLinearData(DmVector(0.0, 0.0), DmVector(20.0, 0.0))));
+    auto* ownLinear = addTo(own, new DmDimLinear(nullptr, dimData(ownStyle, GePoint3d(20.0, -10.0, 0.0), GePoint3d(10.0, -10.0, 0.0)),
+                                                 DmDimLinearData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(20.0, 0.0, 0.0))));
     auto* otherLinear =
-        addTo(other, new DmDimLinear(nullptr, dimData(otherStyle, DmVector(20.0, -10.0), DmVector(10.0, -10.0)),
-                                     DmDimLinearData(DmVector(0.0, 0.0), DmVector(20.0, 0.0))));
+        addTo(other, new DmDimLinear(nullptr, dimData(otherStyle, GePoint3d(20.0, -10.0, 0.0), GePoint3d(10.0, -10.0, 0.0)),
+                                     DmDimLinearData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(20.0, 0.0, 0.0))));
 
     DmBlockTable* ownArrows = own.getDimStyleTable()->getArrowBlocks();
     DmBlockTable* otherArrows = other.getDimStyleTable()->getArrowBlocks();

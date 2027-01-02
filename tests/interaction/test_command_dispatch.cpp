@@ -418,7 +418,7 @@ TEST(CommandDispatcherTest, 撤销重做与文件命令声明式元数据)
     EXPECT_FALSE(dispatcher.canExecute(QStringLiteral("ext.edit.redo")));
 
     // 通过事务提交一条直线：undo 可用、redo 不可用
-    auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
+    auto* line = new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(10, 0, 0)));
     {
         Transaction tx("AddLine", &doc);
         tx.start();
@@ -533,10 +533,10 @@ TEST_F(CommandFixture, EditExtension全选命令元数据与事件语义)
                     DmPen(DmColor(255, 0, 0), DM::Width05, targetDoc.getLineTypeTable()->continuousId()), false, true));
     targetDoc.getLayerTable()->add_direct(lockedLayer);
 
-    auto* visibleLine = new DmLine(nullptr, LineData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));
-    auto* hiddenLine = new DmLine(nullptr, LineData(DmVector(0.0, 5.0), DmVector(10.0, 5.0)));
+    auto* visibleLine = new DmLine(nullptr, LineData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0)));
+    auto* hiddenLine = new DmLine(nullptr, LineData(GePoint3d(0.0, 5.0, 0.0), GePoint3d(10.0, 5.0, 0.0)));
     hiddenLine->setVisible(false);
-    auto* lockedLine = new DmLine(nullptr, LineData(DmVector(0.0, 10.0), DmVector(10.0, 10.0)));
+    auto* lockedLine = new DmLine(nullptr, LineData(GePoint3d(0.0, 10.0, 0.0), GePoint3d(10.0, 10.0, 0.0)));
     lockedLine->setLayer(lockedLayer);
     lockedLayer->lock(true);
     targetDoc.activeSpace()->add_direct(visibleLine);
@@ -705,7 +705,7 @@ TEST_F(CommandFixture, CommandLineController完整解析流水线)
     EXPECT_EQ(bus.activeCommand(), rawActive);
 
     // 5. edit.kill_all 经命令行结束活动命令并清空选择集
-    auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
+    auto* line = new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(10, 0, 0)));
     ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     selection.add(line);
     EXPECT_EQ(cli.submit(QStringLiteral("clikill")), CommandLineOutcome::Dispatched);

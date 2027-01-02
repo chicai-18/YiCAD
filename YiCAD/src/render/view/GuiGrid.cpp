@@ -22,56 +22,57 @@
 
 #include<cmath>
 
+#include "Datamodel.h"
 #include "Debug.h"
 
 
 GuiGrid::GuiGrid()
-    : m_baseGrid(false)
+    : m_baseGrid(GePoint3d::kOrigin)
 {
 }
 
 /// @brief 获取最近的栅格交点
 /// @param coord 当前鼠标点击的点
 /// @return 最近的栅格交点坐标
-DmVector GuiGrid::snapGrid(const DmVector& coord) const
+GePoint3d GuiGrid::snapGrid(const GePoint3d& coord) const
 {
     if (m_cellV.x < DM_TOLERANCE || m_cellV.y < DM_TOLERANCE)
     {
         return coord;
     }
 
-    DmVector vp(coord - m_baseGrid);
+    const GeVector3d vp = coord - m_baseGrid;
 
-    return m_baseGrid + vp - DmVector(remainder(vp.x, m_cellV.x), remainder(vp.y, m_cellV.y));
+    return m_baseGrid + vp - GeVector3d(remainder(vp.x, m_cellV.x), remainder(vp.y, m_cellV.y));
 }
 
 /// @brief 获取栅格交点集合
-std::vector<DmVector> const& GuiGrid::getPoints() const
+std::vector<GePoint3d> const& GuiGrid::getPoints() const
 {
     return m_pts;
 }
 
 /// @brief 设置栅格交点集合
-void GuiGrid::setPoints(const std::vector<DmVector>& points)
+void GuiGrid::setPoints(const std::vector<GePoint3d>& points)
 {
     m_pts.clear();
     m_pts = points;
 }
 
 /// @brief 获取网格单元向量
-DmVector const& GuiGrid::getCellVector() const
+GeVector3d const& GuiGrid::getCellVector() const
 {
     return m_cellV;
 }
 
 /// @brief 设置网格单元向量
-void GuiGrid::setCellVector(const DmVector& cellVec)
+void GuiGrid::setCellVector(const GeVector3d& cellVec)
 {
     m_cellV = cellVec;
 }
 
 /// @brief 设置基准网格点
-void GuiGrid::setBaseGrid(const DmVector& baseGrid)
+void GuiGrid::setBaseGrid(const GePoint3d& baseGrid)
 {
     m_baseGrid = baseGrid;
 }

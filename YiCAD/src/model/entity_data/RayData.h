@@ -21,7 +21,6 @@
 #ifndef RAYDATA_H
 #define RAYDATA_H
 
-#include "DmVector.h"
 #include "GeLinear3d.h"
 #include "GePoint3d.h"
 #include "GeVector3d.h"
@@ -36,9 +35,6 @@ public:
     /// @brief 由 GePoint3d 与方向向量构造
     RayData(const GePoint3d& startPt, const GeVector3d& dir) noexcept;
 
-    /// @brief 由 DmVector 构造（临时桥接，供 S12A/S12B 清理）
-    RayData(const DmVector& startPt, const DmVector& dir) noexcept;
-
     /// @brief 获取基点（GePoint3d）
     const GePoint3d& basePoint() const noexcept { return m_basePoint; }
     /// @brief 设置基点（GePoint3d）
@@ -52,15 +48,10 @@ public:
     /// @brief 转换为纯数学 3D 射线
     GeRay3d toGeRay3d() const noexcept { return GeRay3d(m_basePoint, m_direction); }
 
-    /// @brief 获取起点（DmVector 桥接）
-    DmVector getBasePoint() const noexcept;
-    /// @brief 设置起点（DmVector 桥接）
-    void setBasePoint(const DmVector& pt) noexcept;
-
-    /// @brief 获取方向向量（DmVector 桥接）
-    DmVector getDirection() const noexcept;
-    /// @brief 设置方向向量（DmVector 桥接）
-    void setDirection(const DmVector& pt) noexcept;
+    /// @brief 获取起点（兼容命名）
+    const GePoint3d& getBasePoint() const noexcept { return m_basePoint; }
+    /// @brief 获取方向向量（兼容命名）
+    const GeVector3d& getDirection() const noexcept { return m_direction; }
 
 private:
     GePoint3d m_basePoint = GePoint3d::origin(); ///< 起点

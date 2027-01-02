@@ -152,6 +152,16 @@ bool GeBox3d::contains2d(const GePoint3d& pt, double tol) const noexcept
         && pt.y >= m_min.y - tol && pt.y <= m_max.y + tol;
 }
 
+bool GeBox3d::contains2d(const GeBox3d& other, double tol) const noexcept
+{
+    if (m_empty || other.m_empty)
+    {
+        return false;
+    }
+    return other.m_min.x >= m_min.x - tol && other.m_max.x <= m_max.x + tol
+        && other.m_min.y >= m_min.y - tol && other.m_max.y <= m_max.y + tol;
+}
+
 bool GeBox3d::intersects(const GeBox3d& other, double tol) const noexcept
 {
     if (m_empty || other.m_empty)

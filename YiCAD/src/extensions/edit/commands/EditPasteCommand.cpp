@@ -37,6 +37,7 @@
 #include "DmDocumentTransfer.h"
 #include "DmUnits.h"
 #include "EntityTable.h"
+#include "GeInterop.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -80,7 +81,7 @@ public:
         if (document())
         {
             double const f = DmUnits::convert(1.0, clipDoc->getUnit(), document()->getUnit());
-            entities.getEntityContainer()->scale(targetPoint, {f, f});
+            entities.getEntityContainer()->scale(toGePoint3d(targetPoint), GeVector3d(f, f, 1.0));
         }
         preview().draw();
     }
@@ -111,10 +112,10 @@ public:
             DmEntity* clone = src->clone();
             clone->resetId();
             clone->transferTo(transfer);
-            clone->move(targetPoint);
+            clone->move(toGeVector3d(targetPoint));
             if (std::fabs(factor - 1.0) > DM_TOLERANCE)
             {
-                clone->scale(targetPoint, {factor, factor});
+                clone->scale(toGePoint3d(targetPoint), GeVector3d(factor, factor, 1.0));
             }
             entTable->add(clone);
         }
@@ -156,7 +157,7 @@ protected:
     {
         if (status() == 0)
         {
-            m_command.previewPaste(snapper()->snapPoint(e));
+            m_command.previewPaste(toDmVector(snapper()->snapPoint(e)));
         }
     }
 
@@ -164,7 +165,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {

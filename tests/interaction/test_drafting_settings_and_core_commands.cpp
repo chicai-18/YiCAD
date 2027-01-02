@@ -288,7 +288,7 @@ TEST_F(CommandFixture, edit_kill_all遵循作用域并在被否决时保留选�
     // 无宿主直接调用必须安全无操作
     EXPECT_TRUE(registry.runInstant(id, CommandContext{}));
 
-    auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
+    auto* line = new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(10, 0, 0)));
     ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     selection.add(line);
 

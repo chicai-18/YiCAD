@@ -39,13 +39,14 @@
 #include "ISnapService.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 void ModifySingleOffsetCommand::previewOffset(DmEntity* original, const DmVector& coord)
 {
     preview().clear();
     DmEntity* clone = original->clone();
     auto* cloneCurve = yicad_dynamic_cast<DmCurve>(clone);
-    if (cloneCurve && cloneCurve->offset(coord, m_distance))
+    if (cloneCurve && cloneCurve->offset(toGePoint3d(coord), m_distance))
     {
         preview().entities().addEntity(clone);
     }
@@ -68,7 +69,7 @@ void ModifySingleOffsetCommand::commitOffset(DmEntity* original, const DmVector&
     ec->setPenToActive();
 
     auto* ecCurve = yicad_dynamic_cast<DmCurve>(ec);
-    if (!ecCurve || !ecCurve->offset(coord, m_distance))
+    if (!ecCurve || !ecCurve->offset(toGePoint3d(coord), m_distance))
     {
         delete ec;
     }
@@ -129,7 +130,7 @@ protected:
         // 已选中实体后：偏移预览
         if (m_pOriginalEntity)
         {
-            m_coord = view()->toGraph(e->pos().x(), e->pos().y());
+            m_coord = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
             m_command.previewOffset(m_pOriginalEntity, m_coord);
         }
     }

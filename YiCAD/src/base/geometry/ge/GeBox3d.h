@@ -98,6 +98,9 @@ public:
     /// @brief 判断点在 XY 投影上是否在盒内
     bool contains2d(const GePoint3d& pt, double tol = 0.0) const noexcept;
 
+    /// @brief 判断另一包围盒在 XY 投影上是否完全包含于本盒内
+    bool contains2d(const GeBox3d& other, double tol = 0.0) const noexcept;
+
     /// @brief 判断两包围盒在 3D 上是否相交
     bool intersects(const GeBox3d& other, double tol = 0.0) const noexcept;
 

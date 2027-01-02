@@ -207,6 +207,16 @@ inline YiCadVector3d toAbiVector3d(const GeVector3d& vector) noexcept
     return {vector.x, vector.y, vector.z};
 }
 
+inline YiCadPoint2d readPoint2d(const GePoint3d& value) noexcept
+{
+    return {value.x, value.y};
+}
+
+inline YiCadPoint2d readPoint2d(const GeVector3d& value) noexcept
+{
+    return {value.x, value.y};
+}
+
 inline YiCadPoint2d readPoint2d(const DmVector& value) noexcept
 {
     return {value.x, value.y};

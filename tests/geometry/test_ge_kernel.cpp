@@ -17,6 +17,8 @@
 #include "GePoint3d.h"
 #include "GeTol.h"
 #include "GeVector3d.h"
+#include "GeVectorSolutions.h"
+#include "KDTree.h"
 
 namespace
 {
@@ -524,4 +526,74 @@ TEST(GeKernel, GeInterop与DmVector和DmRect无损桥接往返)
     const DmRect rBack = toDmRect(box);
     EXPECT_DOUBLE_EQ(rBack.minP().x, -1.0);
     EXPECT_DOUBLE_EQ(rBack.maxP().y, 4.0);
+}
+
+TEST(GeKernel, GeVectorSolutions增删变换与最近点查询)
+{
+    GeVectorSolutions sol;
+    EXPECT_TRUE(sol.empty());
+    EXPECT_FALSE(sol.get(0).has_value());
+
+    sol.push_back(GePoint3d(1.0, 0.0, 0.0));
+    sol.push_back(GePoint3d(4.0, 0.0, 0.0));
+    sol.setTangent(true);
+    EXPECT_EQ(sol.size(), 2u);
+    EXPECT_TRUE(sol.isTangent());
+
+    const auto closest = sol.getClosest(GePoint3d(3.5, 0.2, 0.0));
+    ASSERT_TRUE(closest.has_value());
+    expectPointNear(*closest, GePoint3d(4.0, 0.0, 0.0));
+
+    sol.move(GeVector3d(0.0, 2.0, 0.0));
+    expectPointNear(sol[0], GePoint3d(1.0, 2.0, 0.0));
+    sol.rotate(GePoint3d(0.0, 2.0, 0.0), kGeHalfPi);
+    expectPointNear(sol[0], GePoint3d(0.0, 3.0, 0.0), 1.0e-10);
+    sol.scale(GePoint3d::kOrigin, GeVector3d(2.0, 2.0, 1.0));
+    expectPointNear(sol[0], GePoint3d(0.0, 6.0, 0.0), 1.0e-10);
+
+    GeVectorSolutions other;
+    other.push_back(sol[0]);
+    other.push_back(sol[1]);
+    other.setTangent(true);
+    EXPECT_EQ(sol, other);
+}
+
+TEST(GeKernel, KDTree支持GePoint3d范围查询与最小维度查询)
+{
+    const std::vector<GePoint3d> pts = {
+        GePoint3d(0.0, 0.0, 0.0),
+        GePoint3d(1.0, 0.0, 0.0),
+        GePoint3d(5.0, 5.0, 0.0),
+        GePoint3d(10.0, -2.0, 0.0),
+    };
+    KDTree<GePoint3d> tree(pts);
+    EXPECT_EQ(tree.findMin(0), 0u);
+    EXPECT_EQ(tree.findMin(1), 3u);
+
+    const std::vector<size_t> inCube = tree.getPointsWithinCube(GePoint3d(0.5, 0.0, 0.0), 0.75);
+    ASSERT_EQ(inCube.size(), 2u);
+    EXPECT_TRUE(std::find(inCube.begin(), inCube.end(), 0u) != inCube.end());
+    EXPECT_TRUE(std::find(inCube.begin(), inCube.end(), 1u) != inCube.end());
+
+    tree.insertPoint(GePoint3d(-3.0, 0.2, 0.0));
+    EXPECT_EQ(tree.findMin(0), 4u);
+}
+
+TEST(GeKernel, 二维辅助函数dot2d与distance2dSqTo与contains2d)
+{
+    const GeVector3d v1(3.0, 4.0, 100.0);
+    const GeVector3d v2(-2.0, 5.0, -50.0);
+    EXPECT_DOUBLE_EQ(v1.dot2d(v2), 14.0);
+
+    const GePoint3d p1(1.0, 2.0, 99.0);
+    const GePoint3d p2(4.0, 6.0, -17.0);
+    EXPECT_DOUBLE_EQ(p1.distance2dSqTo(p2), 25.0);
+
+    const GeBox3d outer(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 10.0, 1.0));
+    const GeBox3d inner(GePoint3d(2.0, 3.0, 50.0), GePoint3d(8.0, 7.0, 60.0));
+    const GeBox3d outside(GePoint3d(2.0, 3.0, 0.0), GePoint3d(10.5, 7.0, 1.0));
+    EXPECT_TRUE(outer.contains2d(inner));
+    EXPECT_FALSE(outer.contains2d(outside));
+    EXPECT_TRUE(outer.contains2d(outside, 0.6));
+    EXPECT_FALSE(outer.contains2d(GeBox3d{}));
 }

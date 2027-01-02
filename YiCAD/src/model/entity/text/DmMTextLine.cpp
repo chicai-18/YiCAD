@@ -126,7 +126,7 @@ void DmMTextLine::updateWidth()
     m_dWidth = totalWidth;
 }
 
-void DmMTextLine::locateChar(const DmVector& pos, bool force, DmChar*& preChar, DmChar*& postChar, bool containNewLine)
+void DmMTextLine::locateChar(const GePoint3d& pos, bool force, DmChar*& preChar, DmChar*& postChar, bool containNewLine)
 {
     preChar = nullptr;
     postChar = nullptr;
@@ -164,10 +164,10 @@ void DmMTextLine::locateChar(const DmVector& pos, bool force, DmChar*& preChar, 
             postChar = getLastChar(true);
             return;
         }
-        const DmVector firstCharPos = firstChar->getPosition();
+        const GePoint3d firstCharPos = firstChar->getPosition();
         const double firstCharWidth = firstChar->getWidth();
         DmChar* lastChar = getLastChar(false);  // 不含换行
-        const DmVector lastCharPos = lastChar->getPosition();
+        const GePoint3d lastCharPos = lastChar->getPosition();
         const double lastCharWidth = lastChar->getWidth();
         const bool hasNewLine = hasLineFeed();
         // 开始处
@@ -452,7 +452,7 @@ void DmMTextLine::calculateBorders()
     }
 }
 
-double DmMTextLine::getDistanceToPoint(const DmVector& coord) const
+double DmMTextLine::getDistanceToPoint(const GePoint3d& coord) const
 {
     if (!m_bounds.isEmpty()
         && coord.x < m_bounds.maxPoint().x && coord.y < m_bounds.maxPoint().y

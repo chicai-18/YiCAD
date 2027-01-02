@@ -29,6 +29,7 @@
 #include "DmCustomEntity.h"
 #include "DmLayer.h"
 #include "DmSpline.h"
+#include "GeInterop.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
 #include "SelectionSet.h"
@@ -58,7 +59,7 @@ public:
         // 原 ActionInfoSelected 设置了 Action 类型，结束时复位正交零点
         if (view)
         {
-            view->setOrthogonalZero(DmVector(false));
+            view->setOrthogonalZero(GePoint3d::kOrigin);
         }
     }
 
@@ -122,11 +123,11 @@ private:
     /// @param info 输出信息字符串
     static void getInfoForSpline(const DmSpline* spline, QString& info)
     {
-        const DmVector startPt = spline->getStartpoint();
-        const DmVector endPt = spline->getEndpoint();
+        const DmVector startPt = toDmVector(spline->getStartpoint());
+        const DmVector endPt = toDmVector(spline->getEndpoint());
         auto knots = spline->getKnots();
         int knotCount = static_cast<int>(knots.size());
-        auto ctrlPts = spline->getControlPoints();
+        const auto ctrlPts = toDmVectors(spline->getControlPoints());
         int ctrlPtCount = static_cast<int>(ctrlPts.size());
 
         info.append(tr("start point: "));

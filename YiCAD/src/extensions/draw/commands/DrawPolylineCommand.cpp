@@ -46,6 +46,7 @@
 #include "ISnapService.h"
 #include "Math2d.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 namespace
 {
@@ -84,7 +85,7 @@ public:
             m_command.updatePolyline(m_polyline);
             finishPolyline();
             setStatus(SetStartpoint);
-            view()->moveRelativeZero(m_start);
+            view()->moveRelativeZero(toGePoint3d(m_start));
         }
         else
         {
@@ -105,7 +106,7 @@ public:
 
             if (m_history.size() == 1)
             {
-                view()->moveRelativeZero(m_history.front());
+                view()->moveRelativeZero(toGePoint3d(m_history.front()));
                 m_command.removePolyline(m_polyline);
                 m_polyline = nullptr;
                 view()->redraw();
@@ -113,7 +114,7 @@ public:
             if (m_polyline)
             {
                 auto& dataRef = m_polyline->getDataRef();
-                std::vector<DmVector> vertexs = dataRef.getVertexs();
+                std::vector<GePoint3d> vertexs = dataRef.getVertexs();
                 vertexs.erase(vertexs.end() - 1);
                 dataRef.setVertexs(vertexs);
 
@@ -127,7 +128,7 @@ public:
 
                 m_polyline->update();
                 m_command.updatePolyline(m_polyline);
-                view()->moveRelativeZero(m_polyline->getEndpoint());
+                view()->moveRelativeZero(m_polyline->getEndpoint().value_or(GePoint3d::kOrigin));
                 view()->redraw();
             }
         }
@@ -179,7 +180,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = snapper()->snapPoint(e);
+        DmVector mouse = toDmVector(snapper()->snapPoint(e));
         m_mouse = mouse;
         double bulge = solveBulge(mouse);
         if ((status() == SetNextPoint) && m_point.valid)
@@ -199,7 +200,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -233,7 +234,7 @@ protected:
             m_bulgeHistory.append(0.0);
             m_start = m_point;
             setStatus(SetNextPoint);
-            view()->moveRelativeZero(mouse);
+            view()->moveRelativeZero(toGePoint3d(mouse));
             updateHints();
             break;
 
@@ -245,7 +246,7 @@ protected:
             else
             {
                 DmArc arc(nullptr, m_arcData);
-                addNextPoint(arc.getEndpoint(), arc.getBulge());
+                addNextPoint(toDmVector(arc.getEndpoint()), arc.getBulge());
             }
             break;
 
@@ -326,7 +327,7 @@ private:
             return;
         }
         snapper()->deleteSnapper();
-        view()->moveRelativeZero(m_polyline->getEndpoint());
+        view()->moveRelativeZero(m_polyline->getEndpoint().value_or(GePoint3d::kOrigin));
         snapper()->drawSnapper();
         m_polyline = nullptr;
     }
@@ -337,11 +338,13 @@ private:
         double b = 0.0;
         bool suc = false;
         double direction = 0.0;
-        DmVector arcCenter(true);
-        DmVector arcNormal(true);
+        GePoint3d arcCenter;
+        GeVector3d arcNormal;
         double arcRadius = 0.0;
         double arcStartAngle = 0.0;
         double arcEndAngle = 0.0;
+        const GePoint3d mPt3d = toGePoint3d(m_point);
+        const GePoint3d mouse3d = toGePoint3d(mouse);
 
         switch (m_command.getMode())
         {
@@ -349,8 +352,9 @@ private:
             if (m_polyline)
             {
                 direction = lastPartDirection();
-                suc = GeometryMethods::createArcInfoTangentialFree(m_point, DmVector(direction), mouse, arcCenter,
-                                                                   arcNormal, arcRadius, arcStartAngle, arcEndAngle);
+                suc = GeometryMethods::createArcInfoTangentialFree(
+                    mPt3d, GeVector3d(std::cos(direction), std::sin(direction), 0.0), mouse3d, arcCenter,
+                    arcNormal, arcRadius, arcStartAngle, arcEndAngle);
                 if (suc)
                 {
                     m_arcData = ArcData(arcCenter, arcNormal, arcRadius, arcStartAngle, arcEndAngle);
@@ -364,8 +368,8 @@ private:
             {
                 direction = lastPartDirection();
                 suc = GeometryMethods::createArcInfoTangentialLockRadius(
-                    m_point, DmVector(direction), mouse, m_command.getRadius(), arcCenter, arcNormal, arcRadius,
-                    arcStartAngle, arcEndAngle);
+                    mPt3d, GeVector3d(std::cos(direction), std::sin(direction), 0.0), mouse3d, m_command.getRadius(),
+                    arcCenter, arcNormal, arcRadius, arcStartAngle, arcEndAngle);
                 if (suc)
                 {
                     m_arcData = ArcData(arcCenter, arcNormal, arcRadius, arcStartAngle, arcEndAngle);
@@ -385,12 +389,12 @@ private:
             }
             if (std::fabs(b) > SMALL_BULGE_THRESHOLD)
             {
-                DmVector center(true);
+                GePoint3d center;
                 double radius = 0.0;
                 double startAng = 0.0;
                 double endAng = 0.0;
-                DmVector normal(true);
-                GeometryMethods::getArcInfo(m_point, mouse, b, center, radius, startAng, endAng, normal);
+                GeVector3d normal;
+                GeometryMethods::getArcInfo(mPt3d, mouse3d, b, center, radius, startAng, endAng, normal);
                 DmArc arcCalc(nullptr, ArcData(center, normal, radius, startAng, endAng));
                 m_arcData = arcCalc.getData();
             }
@@ -409,7 +413,7 @@ private:
     /// @brief 添加下一点：第一段落下时多段线加入文档，此后就地修改
     void addNextPoint(const DmVector& mouse, double bulge)
     {
-        view()->moveRelativeZero(mouse);
+        view()->moveRelativeZero(toGePoint3d(mouse));
         m_point = mouse;
         m_history.append(mouse);
         m_bulgeHistory.append(bulge);
@@ -417,10 +421,10 @@ private:
         {
             m_polyline = new DmPolyline(nullptr, PolylineData());
             m_polyline->setDocument(document());
-            m_polyline->getDataRef().setVertexs({m_start});
+            m_polyline->getDataRef().setVertexs({toGePoint3d(m_start)});
         }
 
-        m_polyline->insertVertex(m_polyline->getDataConstRef().getVertexCount(), mouse, bulge,
+        m_polyline->insertVertex(m_polyline->getDataConstRef().getVertexCount(), toGePoint3d(mouse), bulge,
                                  m_command.getStartWeight(), m_command.getEndWeight());
         m_polyline->update();
         if (m_polyline->getDataConstRef().getBulgesCount() == 1)
@@ -444,20 +448,20 @@ private:
         double direction = 0.0;
         const auto& dataRef = m_polyline->getDataConstRef();
         double lastBulge = dataRef.getBulgeAt(dataRef.getBulgesCount() - 1);
-        DmVector lastVertex = dataRef.getVertexAt(dataRef.getVertexCount() - 1);
-        DmVector lastSecVertex = dataRef.getVertexAt(dataRef.getVertexCount() - 2);
+        DmVector lastVertex = toDmVector(dataRef.getVertexAt(dataRef.getVertexCount() - 1));
+        DmVector lastSecVertex = toDmVector(dataRef.getVertexAt(dataRef.getVertexCount() - 2));
         if (lastBulge == 0.0)
         {
             direction = lastSecVertex.angleTo(lastVertex);
         }
         else
         {
-            DmVector center(true);
+            GePoint3d center;
             double radius = 0.0;
             double startAng = 0.0;
             double endAng = 0.0;
-            DmVector normal(true);
-            GeometryMethods::getArcInfo(lastSecVertex, lastVertex, lastBulge, center, radius, startAng, endAng,
+            GeVector3d normal;
+            GeometryMethods::getArcInfo(toGePoint3d(lastSecVertex), toGePoint3d(lastVertex), lastBulge, center, radius, startAng, endAng,
                                         normal);
             DmArc lastArc(nullptr, ArcData(center, normal, radius, startAng, endAng));
             direction = Math2d::correctAngle(lastArc.getDirection2() + M_PI);
@@ -527,21 +531,23 @@ void DrawPolylineCommand::previewLineSegment(const DmVector& from, const DmVecto
 {
     preview().clear();
     Preview& entities = preview().entities();
+    const GePoint3d from3d = toGePoint3d(from);
+    const GePoint3d to3d = toGePoint3d(to);
     if ((m_startWeight == 0.0) && (m_endWeight == 0.0))
     {
-        DmLine* line = new DmLine(nullptr, from, to);
+        DmLine* line = new DmLine(nullptr, from3d, to3d);
         line->setDocument(document());
         entities.addEntity(line);
     }
     else
     {
         constexpr double HALF = 0.5;
-        auto normalize = GeometryMethods::getPerpendicularNormalizeVector(from, to);
-        auto pt1 = from + normalize * m_startWeight * HALF;
-        auto pt2 = from - normalize * m_startWeight * HALF;
-        auto pt3 = to + normalize * m_endWeight * HALF;
-        auto pt4 = to - normalize * m_endWeight * HALF;
-        std::vector<DmVector> vertexs = {pt1, pt2, pt3, pt4};
+        const GeVector3d normalize = GeometryMethods::getPerpendicularNormalizeVector(from3d, to3d).value_or(GeVector3d::kZero);
+        const GePoint3d pt1 = from3d + normalize * m_startWeight * HALF;
+        const GePoint3d pt2 = from3d - normalize * m_startWeight * HALF;
+        const GePoint3d pt3 = to3d + normalize * m_endWeight * HALF;
+        const GePoint3d pt4 = to3d - normalize * m_endWeight * HALF;
+        std::vector<GePoint3d> vertexs = {pt1, pt2, pt3, pt4};
         DmSolid* entity = new DmSolid(nullptr, SolidData(vertexs));
         entity->setDocument(document());
         entities.addEntity(entity);
@@ -554,7 +560,7 @@ void DrawPolylineCommand::previewArcSegment(const ArcData& arcData)
     preview().clear();
     DmArc arc(nullptr, arcData);
     std::vector<DmEntity*> ents;
-    DmPolyline::getEntitiesByInfo(arc.getStartpoint(), arc.getEndpoint(), arc.getBulge(), m_startWeight,
+    DmPolyline::getEntitiesByInfo(arc.getStartpoint().value_or(GePoint3d::kOrigin), arc.getEndpoint().value_or(GePoint3d::kOrigin), arc.getBulge(), m_startWeight,
                                   m_endWeight, ents);
     for (auto ent : ents)
     {

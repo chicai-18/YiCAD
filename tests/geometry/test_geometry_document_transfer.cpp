@@ -55,7 +55,7 @@ void copySampleToClipboard()
     {
         all.push_back(e);
     }
-    DMCLIPBOARD->copyFrom(&source, all, DmVector(0.0, 0.0));
+    DMCLIPBOARD->copyFrom(&source, all, GePoint3d(0.0, 0.0, 0.0));
 }
 
 /// @brief 把剪贴板里的实体逐个克隆、改归目标文档，按 add 放进目标文档的实体表
@@ -322,12 +322,12 @@ TEST_F(DocumentTransfer, DmClipboardCopyFrom同步单位并按参考点平移且
 {
     DmDocument source;
     source.setUnit(DM::Millimeter);
-    auto* line = new DmLine(DmVector(15.0, 25.0), DmVector(35.0, 45.0));
+    auto* line = new DmLine(GePoint3d(15.0, 25.0, 0.0), GePoint3d(35.0, 45.0, 0.0));
     line->setDocument(&source);
     ASSERT_TRUE(source.modelSpace()->add_direct(line));
 
     std::vector<DmEntity*> ents{ nullptr, line };
-    DMCLIPBOARD->copyFrom(&source, ents, DmVector(10.0, 20.0));
+    DMCLIPBOARD->copyFrom(&source, ents, GePoint3d(10.0, 20.0, 0.0));
 
     DmDocument* clip = DMCLIPBOARD->getDocument();
     ASSERT_NE(clip, nullptr);
@@ -336,20 +336,20 @@ TEST_F(DocumentTransfer, DmClipboardCopyFrom同步单位并按参考点平移且
 
     auto* copiedLine = first<DmLine>(*clip->modelSpace(), DM::EntityLine);
     ASSERT_NE(copiedLine, nullptr);
-    EXPECT_NEAR(copiedLine->getStartpoint().x, 5.0, 1e-6);
-    EXPECT_NEAR(copiedLine->getStartpoint().y, 5.0, 1e-6);
-    EXPECT_NEAR(copiedLine->getEndpoint().x, 25.0, 1e-6);
-    EXPECT_NEAR(copiedLine->getEndpoint().y, 25.0, 1e-6);
+    EXPECT_NEAR(copiedLine->getStartpoint()->x, 5.0, 1e-6);
+    EXPECT_NEAR(copiedLine->getStartpoint()->y, 5.0, 1e-6);
+    EXPECT_NEAR(copiedLine->getEndpoint()->x, 25.0, 1e-6);
+    EXPECT_NEAR(copiedLine->getEndpoint()->y, 25.0, 1e-6);
 
     // 来源文档与原实体保持不变
     EXPECT_EQ(source.modelSpace()->count(), 1u);
-    EXPECT_NEAR(line->getStartpoint().x, 15.0, 1e-6);
-    EXPECT_NEAR(line->getStartpoint().y, 25.0, 1e-6);
-    EXPECT_NEAR(line->getEndpoint().x, 35.0, 1e-6);
-    EXPECT_NEAR(line->getEndpoint().y, 45.0, 1e-6);
+    EXPECT_NEAR(line->getStartpoint()->x, 15.0, 1e-6);
+    EXPECT_NEAR(line->getStartpoint()->y, 25.0, 1e-6);
+    EXPECT_NEAR(line->getEndpoint()->x, 35.0, 1e-6);
+    EXPECT_NEAR(line->getEndpoint()->y, 45.0, 1e-6);
 
     // 空来源文档时清空剪贴板并将单位设为 DM::None
-    DMCLIPBOARD->copyFrom(nullptr, {}, DmVector(0.0, 0.0));
+    DMCLIPBOARD->copyFrom(nullptr, {}, GePoint3d(0.0, 0.0, 0.0));
     EXPECT_EQ(DMCLIPBOARD->count(), 0u);
     EXPECT_EQ(DMCLIPBOARD->getDocument()->getUnit(), DM::None);
 }

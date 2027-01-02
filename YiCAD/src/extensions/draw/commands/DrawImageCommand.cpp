@@ -48,6 +48,7 @@
 #include "ISnapService.h"
 #include "Math2d.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 #include "UIDialogRunner.h"
 
 namespace
@@ -169,7 +170,7 @@ protected:
     {
         if (status() == SetTargetPoint)
         {
-            m_command.previewFrame(snapper()->snapPoint(e));
+            m_command.previewFrame(toDmVector(snapper()->snapPoint(e)));
         }
     }
 
@@ -177,7 +178,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -314,14 +315,14 @@ std::unique_ptr<BasePlaceTool> DrawImageCommand::createTool()
 
 double DrawImageCommand::getAngle() const
 {
-    return m_image->data.getUVector().angle();
+    return toDmVector(m_image->data.getUVector()).angle();
 }
 
 void DrawImageCommand::setAngle(double a)
 {
-    double l = m_image->data.getUVector().magnitude();
-    m_image->data.getUVector().setPolar(l, a);
-    m_image->data.getVVector().setPolar(l, a + M_PI_2);
+    const double l = m_image->data.getUVector().length();
+    m_image->data.setUVector(GeVector3d(l * std::cos(a), l * std::sin(a), 0.0));
+    m_image->data.setVVector(GeVector3d(l * std::cos(a + M_PI_2), l * std::sin(a + M_PI_2), 0.0));
 }
 
 double DrawImageCommand::getFactor() const
@@ -331,7 +332,7 @@ double DrawImageCommand::getFactor() const
 
 void DrawImageCommand::setFactor(double f)
 {
-    m_image->data.setScale(DmVector(f, f));
+    m_image->data.setScale(GeVector3d(f, f, 1.0));
 }
 
 double DrawImageCommand::dpiToScale(double dpi) const
@@ -347,24 +348,24 @@ double DrawImageCommand::scaleToDpi(double scale) const
 void DrawImageCommand::previewFrame(const DmVector& insertionPoint)
 {
     ImageData& data = m_image->data;
-    data.setInsertionPoint(insertionPoint);
+    data.setInsertionPoint(toGePoint3d(insertionPoint));
     preview().clear();
     Preview& entities = preview().entities();
     const double w = m_image->img.width();
     const double h = m_image->img.height();
-    entities.addEntity(new DmLine(nullptr, {IMAGE_ZERO_COORD, IMAGE_ZERO_COORD}, {w, IMAGE_ZERO_COORD}));
-    entities.addEntity(new DmLine(nullptr, {w, IMAGE_ZERO_COORD}, {w, h}));
-    entities.addEntity(new DmLine(nullptr, {w, h}, {IMAGE_ZERO_COORD, h}));
-    entities.addEntity(new DmLine(nullptr, {IMAGE_ZERO_COORD, h}, {IMAGE_ZERO_COORD, IMAGE_ZERO_COORD}));
-    entities.getEntityContainer()->scale({IMAGE_ZERO_COORD, IMAGE_ZERO_COORD}, {data.getScale().x, data.getScale().y});
-    entities.getEntityContainer()->rotate({IMAGE_ZERO_COORD, IMAGE_ZERO_COORD}, data.getUVector());
-    entities.move(data.getInsertionPoint());
+    entities.addEntity(new DmLine(nullptr, {IMAGE_ZERO_COORD, IMAGE_ZERO_COORD, 0.0}, {w, IMAGE_ZERO_COORD, 0.0}));
+    entities.addEntity(new DmLine(nullptr, {w, IMAGE_ZERO_COORD, 0.0}, {w, h, 0.0}));
+    entities.addEntity(new DmLine(nullptr, {w, h, 0.0}, {IMAGE_ZERO_COORD, h, 0.0}));
+    entities.addEntity(new DmLine(nullptr, {IMAGE_ZERO_COORD, h, 0.0}, {IMAGE_ZERO_COORD, IMAGE_ZERO_COORD, 0.0}));
+    entities.getEntityContainer()->scale({IMAGE_ZERO_COORD, IMAGE_ZERO_COORD, 0.0}, {data.getScale().x, data.getScale().y, 1.0});
+    entities.getEntityContainer()->rotate({IMAGE_ZERO_COORD, IMAGE_ZERO_COORD, 0.0}, data.getUVector());
+    entities.move(toDmVector(data.getInsertionPoint()));
     preview().draw();
 }
 
 void DrawImageCommand::commitImage(const DmVector& insertionPoint)
 {
-    m_image->data.setInsertionPoint(insertionPoint);
+    m_image->data.setInsertionPoint(toGePoint3d(insertionPoint));
     preview().clear();
     if (!QString::fromStdString(m_image->data.getPath()).isEmpty())
     {

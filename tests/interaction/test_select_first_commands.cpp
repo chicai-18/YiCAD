@@ -159,7 +159,7 @@ struct SelectFirstFixture : ::testing::Test
 
     DmLine* addLine(const DmVector& a, const DmVector& b)
     {
-        auto* line = new DmLine(a, b);
+        auto* line = new DmLine(GePoint3d(a.x, a.y, a.z), GePoint3d(b.x, b.y, b.z));
         line->calculateBorders();
         EXPECT_TRUE(doc.activeSpace()->add_direct(line));
         return line;
@@ -167,7 +167,7 @@ struct SelectFirstFixture : ::testing::Test
 
     DmCircle* addCircle(const DmVector& center, double radius)
     {
-        auto* circle = new DmCircle(nullptr, CircleData(center, radius));
+        auto* circle = new DmCircle(nullptr, CircleData(GePoint3d(center.x, center.y, center.z), radius));
         circle->calculateBorders();
         EXPECT_TRUE(doc.activeSpace()->add_direct(circle));
         return circle;

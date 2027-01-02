@@ -43,7 +43,6 @@
 #include "DmAttribute.h"
 #include "DmDimLinear.h"
 #include "DmMemento.h"
-#include "GeInterop.h"
 #include "IDmFiler.h"
 #include "IGiGeometry.h"
 #include <cassert>
@@ -74,7 +73,7 @@ void DmBlock::swapMemento(IDmMemento& memento)
     bumpRevision();
 }
 
-DmBlockData::DmBlockData(const QString& _name, const DmVector& _basePoint, bool _frozen, const QString& path, const QString& modify)
+DmBlockData::DmBlockData(const QString& _name, const GePoint3d& _basePoint, bool _frozen, const QString& path, const QString& modify)
     : name(_name)
     , basePoint(_basePoint)
     , frozen(_frozen)
@@ -85,7 +84,7 @@ DmBlockData::DmBlockData(const QString& _name, const DmVector& _basePoint, bool 
 
 bool DmBlockData::isValid() const
 {
-    return (!name.isEmpty() && basePoint.valid);
+    return !name.isEmpty();
 }
 
 DmBlock::DmBlock()
@@ -181,12 +180,12 @@ void DmBlock::setModifyDate(const QString& date)
     data.modifyDate = date;
 }
 
-DmVector DmBlock::getBasePoint() const
+GePoint3d DmBlock::getBasePoint() const
 {
     return data.basePoint;
 }
 
-void DmBlock::setBasePoint(const DmVector& pt)
+void DmBlock::setBasePoint(const GePoint3d& pt)
 {
     data.basePoint = pt;
 }
@@ -371,7 +370,7 @@ std::list<DmAttributeDefinition*> DmBlock::getAttributeDefinitions() const
 void DmBlock::filerOut(IDmFiler& filer) const
 {
     DmSymbolTableRecord::filerOut(filer);
-    filer.writePoint3d(toGePoint3d(data.basePoint));
+    filer.writePoint3d(data.basePoint);
     filer.writeQString(data.pathName);
     filer.writeQString(data.modifyDate);
     filer.writeBool(data.isMidify);
@@ -399,7 +398,7 @@ void DmBlock::filerOut(IDmFiler& filer) const
 void DmBlock::filerIn(IDmFiler& filer)
 {
     DmSymbolTableRecord::filerIn(filer);
-    data.basePoint = toDmVector(filer.readPoint3d());
+    data.basePoint = filer.readPoint3d();
     data.pathName = filer.readQString();
     data.modifyDate = filer.readQString();
     data.isMidify = filer.readBool();

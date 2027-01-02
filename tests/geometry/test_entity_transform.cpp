@@ -112,12 +112,17 @@ void expectVecNear(const GeVector3d& a, const GeVector3d& b, double tol = kTol)
     EXPECT_NEAR(a.z, b.z, tol);
 }
 
-void expectDmVecNear(const DmVector& a, const DmVector& b, double tol = kTol)
+void expectGePtNear(const GePoint3d& a, const GePoint3d& b, double tol = kTol)
 {
-    EXPECT_TRUE(a.valid);
     EXPECT_NEAR(a.x, b.x, tol);
     EXPECT_NEAR(a.y, b.y, tol);
     EXPECT_NEAR(a.z, b.z, tol);
+}
+
+void expectGePtNear(const std::optional<GePoint3d>& a, const GePoint3d& b, double tol = kTol)
+{
+    ASSERT_TRUE(a.has_value());
+    expectGePtNear(*a, b, tol);
 }
 
 GeMatrix3d makeSingularMatrix()
@@ -167,17 +172,17 @@ TEST(EntityTransform, 奇异矩阵被全部代表实体拒绝且保持状态不�
     expectVecNear(ellipse.getData().majorVector(), GeVector3d(4.0, 0.0, 0.0));
 
     std::vector<double> w{0.0, 0.0};
-    DmPolyline poly(nullptr, PolylineData({DmVector(0.0, 0.0), DmVector(5.0, 0.0)}, {0.0}, w, false));
+    DmPolyline poly(nullptr, PolylineData({GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 0.0, 0.0)}, {0.0}, w, false));
     EXPECT_FALSE(poly.transformBy(singular));
-    expectDmVecNear(poly.getVertexAt(1), DmVector(5.0, 0.0));
+    expectGePtNear(poly.getVertexAt(1), GePoint3d(5.0, 0.0, 0.0));
 
-    DmSolid solid(nullptr, SolidData({DmVector(0, 0), DmVector(2, 0), DmVector(2, 2)}));
+    DmSolid solid(nullptr, SolidData({GePoint3d(0.0, 0.0, 0.0), GePoint3d(2.0, 0.0, 0.0), GePoint3d(2.0, 2.0, 0.0)}));
     EXPECT_FALSE(solid.transformBy(singular));
-    expectDmVecNear(solid.getCorner(1), DmVector(2, 0));
+    expectGePtNear(solid.getCorner(1), GePoint3d(2.0, 0.0, 0.0));
 
-    DmImage img(nullptr, ImageData(1, DmVector(1, 2), DmVector(1, 0), DmVector(0, 1), DmVector(10, 20), "", 50, 50, 0));
+    DmImage img(nullptr, ImageData(1, GePoint3d(1.0, 2.0, 0.0), GeVector3d(1.0, 0.0, 0.0), GeVector3d(0.0, 1.0, 0.0), GeVector3d(10.0, 20.0, 0.0), "", 50, 50, 0));
     EXPECT_FALSE(img.transformBy(singular));
-    expectDmVecNear(img.getInsertionPoint(), DmVector(1, 2));
+    expectGePtNear(img.getInsertionPoint(), GePoint3d(1.0, 2.0, 0.0));
 
     DmProxyEntity proxy(QStringLiteral("ext.missing.Foo"), DmProxyFlags::Transform);
     EXPECT_FALSE(proxy.transformBy(singular));
@@ -187,16 +192,16 @@ TEST(EntityTransform, 奇异矩阵被全部代表实体拒绝且保持状态不�
 TEST(EntityTransform, 基础WCS实体与射线move修复验证)
 {
     DmRay ray(nullptr, RayData(GePoint3d(1.0, 2.0, 0.0), GeVector3d(1.0, 0.0, 0.0)));
-    ray.move(DmVector(10.0, -5.0));
+    ray.move(GeVector3d(10.0, -5.0, 0.0));
     expectPointNear(ray.getData().basePoint(), GePoint3d(11.0, -3.0, 0.0));
     expectVecNear(ray.getData().direction(), GeVector3d(1.0, 0.0, 0.0));
 
-    ray.rotate(DmVector(11.0, -3.0), DmVector(0.0, 1.0));
+    ray.rotate(GePoint3d(11.0, -3.0, 0.0), GeVector3d(0.0, 1.0, 0.0));
     expectVecNear(ray.getData().direction(), GeVector3d(0.0, 1.0, 0.0));
 
     DmLine line(nullptr, LineData(GePoint3d(1.0, 0.0, 0.0), GePoint3d(3.0, 0.0, 0.0)));
     // 使用 2D scale(center, factor) 验证 z=0 防奇异保护
-    line.scale(DmVector(1.0, 0.0), DmVector(2.0, 2.0));
+    line.scale(GePoint3d(1.0, 0.0, 0.0), GeVector3d(2.0, 2.0, 1.0));
     expectPointNear(line.getData().startPoint(), GePoint3d(1.0, 0.0, 0.0));
     expectPointNear(line.getData().endPoint(), GePoint3d(5.0, 0.0, 0.0));
     expectPointNear(line.boundingBox().minPoint(), GePoint3d(1.0, 0.0, 0.0));
@@ -239,16 +244,16 @@ TEST(EntityTransform, 圆与圆弧支持相似变换拒绝平面非均匀缩放�
 
     // 圆弧
     DmArc arc(nullptr, ArcData(GePoint3d(0.0, 0.0, 0.0), GeVector3d::kZAxis, 5.0, 0.0, kGeHalfPi));
-    const DmVector origStart = arc.getStartpoint();
-    const DmVector origEnd = arc.getEndpoint();
+    const GePoint3d origStart = *arc.getStartpoint();
+    const GePoint3d origEnd = *arc.getEndpoint();
     EXPECT_FALSE(arc.transformBy(GeMatrix3d::scaling(2.0, 1.5, 1.0)));
-    expectDmVecNear(arc.getStartpoint(), origStart);
+    expectGePtNear(arc.getStartpoint(), origStart);
 
     // 2D 关于 Y 轴镜像后 normal 保持 +Z，起终点互换为镜像点
     EXPECT_TRUE(arc.transformBy(GeMatrix3d::mirroring(GePoint3d(0.0, 0.0, 0.0), GePoint3d(0.0, 1.0, 0.0))));
     expectVecNear(arc.getDataConstRef().normal(), GeVector3d::kZAxis);
-    expectDmVecNear(arc.getStartpoint(), DmVector(origEnd.x * -1.0, origEnd.y));
-    expectDmVecNear(arc.getEndpoint(), DmVector(origStart.x * -1.0, origStart.y));
+    expectGePtNear(arc.getStartpoint(), GePoint3d(origEnd.x * -1.0, origEnd.y, 0.0));
+    expectGePtNear(arc.getEndpoint(), GePoint3d(origStart.x * -1.0, origStart.y, 0.0));
 
     // 3D 绕 X 轴旋转 90°
     DmArc arc3d(nullptr, ArcData(GePoint3d(0.0, 0.0, 1.0), GeVector3d::kZAxis, 3.0, 0.0, kGeHalfPi, 1.0));
@@ -259,7 +264,7 @@ TEST(EntityTransform, 圆与圆弧支持相似变换拒绝平面非均匀缩放�
 
 TEST(EntityTransform, 椭圆构造函数透传法向并精确支持非均匀缩放错切与镜像)
 {
-    EllipseData customNormal(DmVector(0.0, 0.0), DmVector(5.0, 0.0), DmVector(0.0, 1.0, 0.0), 0.5, true, 0.0, kGeTwoPi);
+    EllipseData customNormal(GePoint3d(0.0, 0.0, 0.0), GeVector3d(5.0, 0.0, 0.0), GeVector3d(0.0, 1.0, 0.0), 0.5, true, 0.0, kGeTwoPi);
     expectVecNear(customNormal.normal(), GeVector3d::kYAxis);
 
     DmEllipse ellipse(nullptr, EllipseData(GePoint3d(0.0, 0.0, 0.0), GeVector3d(4.0, 0.0, 0.0),
@@ -276,32 +281,32 @@ TEST(EntityTransform, 椭圆构造函数透传法向并精确支持非均匀缩�
     // 椭圆弧镜像后起终点精确匹配原起终点的镜像点
     DmEllipse eArc(nullptr, EllipseData(GePoint3d(0.0, 0.0, 0.0), GeVector3d(4.0, 0.0, 0.0),
                                         GeVector3d::kZAxis, 0.5, false, 0.2, 1.1));
-    const DmVector s0 = eArc.getStartpoint();
-    const DmVector e0 = eArc.getEndpoint();
+    const GePoint3d s0 = *eArc.getStartpoint();
+    const GePoint3d e0 = *eArc.getEndpoint();
     EXPECT_TRUE(eArc.transformBy(GeMatrix3d::mirroring(GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 0.0, 0.0))));
     expectVecNear(eArc.getData().normal(), GeVector3d::kZAxis);
     // 镜像后参数反转，起终点对应原终点/起点的镜像点
-    expectDmVecNear(eArc.getStartpoint(), DmVector(e0.x, -e0.y));
-    expectDmVecNear(eArc.getEndpoint(), DmVector(s0.x, -s0.y));
+    expectGePtNear(eArc.getStartpoint(), GePoint3d(e0.x, -e0.y, 0.0));
+    expectGePtNear(eArc.getEndpoint(), GePoint3d(s0.x, -s0.y, 0.0));
 }
 
 TEST(EntityTransform, 多段线区分纯直线与带弧段并维护凸度与OCS)
 {
     std::vector<double> wStraight{0.0, 0.0, 0.0, 0.0};
     DmPolyline straight(nullptr, PolylineData(
-        {DmVector(0.0, 0.0), DmVector(2.0, 0.0), DmVector(2.0, 2.0)}, {0.0, 0.0}, wStraight, false));
+        {GePoint3d(0.0, 0.0, 0.0), GePoint3d(2.0, 0.0, 0.0), GePoint3d(2.0, 2.0, 0.0)}, {0.0, 0.0}, wStraight, false));
     // 纯直线多段线支持非均匀缩放与错切
     EXPECT_TRUE(straight.transformBy(GeMatrix3d::scaling(3.0, 1.0, 1.0)));
-    expectDmVecNear(straight.getVertexAt(1), DmVector(6.0, 0.0));
+    expectGePtNear(straight.getVertexAt(1), GePoint3d(6.0, 0.0, 0.0));
     EXPECT_TRUE(straight.transformBy(makeShearXY(1.0)));
-    expectDmVecNear(straight.getVertexAt(2), DmVector(8.0, 2.0));
+    expectGePtNear(straight.getVertexAt(2), GePoint3d(8.0, 2.0, 0.0));
 
     std::vector<double> wCurved{0.0, 0.0};
     DmPolyline curved(nullptr, PolylineData(
-        {DmVector(0.0, 0.0), DmVector(4.0, 0.0)}, {0.5}, wCurved, false));
+        {GePoint3d(0.0, 0.0, 0.0), GePoint3d(4.0, 0.0, 0.0)}, {0.5}, wCurved, false));
     // 带凸度多段线拒绝非相似缩放且保持原状
     EXPECT_FALSE(curved.transformBy(GeMatrix3d::scaling(2.0, 1.0, 1.0)));
-    expectDmVecNear(curved.getVertexAt(1), DmVector(4.0, 0.0));
+    expectGePtNear(curved.getVertexAt(1), GePoint3d(4.0, 0.0, 0.0));
     EXPECT_NEAR(curved.getBulgeAt(0), 0.5, kTol);
 
     // 镜像时凸度取反且 normal 保持 +Z
@@ -320,13 +325,13 @@ TEST(EntityTransform, 块参照支持阵列镜像错切拒绝与非均匀缩放�
 {
     DmDocument doc;
     doc.initDoc();
-    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("B_TEST"), DmVector(0.0, 0.0), false));
+    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("B_TEST"), GePoint3d(0.0, 0.0, 0.0), false));
     blk->getEntityTable().add_direct(new DmCircle(nullptr, CircleData(GePoint3d(0.0, 0.0, 0.0), 2.0)));
     doc.getBlockTable()->add_direct(blk);
 
     // sx < sy（如 2, 3）也应把块内圆转换为椭圆
-    DmBlockReferenceData refData(QStringLiteral("B_TEST"), DmVector(0.0, 0.0), DmVector(2.0, 3.0),
-                                 0.0, 2, 2, DmVector(10.0, 20.0), doc.getBlockTable());
+    DmBlockReferenceData refData(QStringLiteral("B_TEST"), GePoint3d(0.0, 0.0, 0.0), GeVector3d(2.0, 3.0, 1.0),
+                                 0.0, 2, 2, GeVector3d(10.0, 20.0, 0.0), doc.getBlockTable());
     DmBlockReference blkRef(nullptr, refData);
     blkRef.setDocument(&doc);
     blkRef.update();
@@ -337,19 +342,19 @@ TEST(EntityTransform, 块参照支持阵列镜像错切拒绝与非均匀缩放�
     EXPECT_FALSE(blkRef.transformBy(makeShearXY(0.3)));
 
     // 等比缩放与镜像
-    DmBlockReferenceData refData2(QStringLiteral("B_TEST"), DmVector(1.0, 2.0), DmVector(1.0, 1.0),
-                                  0.0, 2, 1, DmVector(10.0, 0.0), doc.getBlockTable());
+    DmBlockReferenceData refData2(QStringLiteral("B_TEST"), GePoint3d(1.0, 2.0, 0.0), GeVector3d(1.0, 1.0, 1.0),
+                                  0.0, 2, 1, GeVector3d(10.0, 0.0, 0.0), doc.getBlockTable());
     DmBlockReference blkRef2(nullptr, refData2);
     blkRef2.setDocument(&doc);
     blkRef2.update();
     EXPECT_TRUE(blkRef2.transformBy(GeMatrix3d::mirroring(GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 0.0, 0.0))));
-    expectDmVecNear(blkRef2.getInsertionPoint(), DmVector(1.0, -2.0));
+    expectGePtNear(blkRef2.getInsertionPoint(), GePoint3d(1.0, -2.0, 0.0));
     EXPECT_NEAR(blkRef2.getScale().x, -1.0, kTol);
     EXPECT_NEAR(blkRef2.getScale().y, 1.0, kTol);
     expectVecNear(blkRef2.normal(), GeVector3d::kZAxis);
     // 二次镜像恢复
     EXPECT_TRUE(blkRef2.transformBy(GeMatrix3d::mirroring(GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 0.0, 0.0))));
-    expectDmVecNear(blkRef2.getInsertionPoint(), DmVector(1.0, 2.0));
+    expectGePtNear(blkRef2.getInsertionPoint(), GePoint3d(1.0, 2.0, 0.0));
     EXPECT_NEAR(blkRef2.getScale().x, 1.0, kTol);
     EXPECT_NEAR(blkRef2.getScale().y, 1.0, kTol);
     EXPECT_NEAR(blkRef2.getAngle(), 0.0, kTol);
@@ -357,34 +362,34 @@ TEST(EntityTransform, 块参照支持阵列镜像错切拒绝与非均匀缩放�
 
 TEST(EntityTransform, 线性标注单次旋转无双倍累加且无文档安全变换)
 {
-    DmDimensionData dd(DmVector(0.0, 5.0), DmVector(5.0, 5.0),
+    DmDimensionData dd(GePoint3d(0.0, 5.0, 0.0), GePoint3d(5.0, 5.0, 0.0),
                        EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter,
                        1.0, QStringLiteral("<>"), 0.0, DmTypedId<DmDimensionStyle>{});
-    DmDimLinear linear(nullptr, dd, DmDimLinearData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));
+    DmDimLinear linear(nullptr, dd, DmDimLinearData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0)));
     EXPECT_TRUE(linear.transformBy(GeMatrix3d::rotationZ(kGeHalfPi)));
     EXPECT_NEAR(linear.getAngle(), kGeHalfPi, kTol);
-    expectDmVecNear(linear.getExtensionPoint2(), DmVector(0.0, 10.0));
+    expectGePtNear(linear.getExtensionPoint2(), GePoint3d(0.0, 10.0, 0.0));
 
-    DmDimAligned aligned(nullptr, dd, DmDimAlignedData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));
+    DmDimAligned aligned(nullptr, dd, DmDimAlignedData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0)));
     EXPECT_TRUE(aligned.transformBy(GeMatrix3d::translation(GeVector3d(3.0, 4.0, 0.0))));
-    expectDmVecNear(aligned.getExtensionPoint1(), DmVector(3.0, 4.0));
+    expectGePtNear(aligned.getExtensionPoint1(), GePoint3d(3.0, 4.0, 0.0));
 
     DmDimAngular angular(nullptr, dd, DmDimAngularData(
-        DmVector(0, 0), DmVector(10, 0), DmVector(0, 0), DmVector(0, 10), DmVector(5, 5)));
+        GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0), GePoint3d(0.0, 0.0, 0.0), GePoint3d(0.0, 10.0, 0.0), GePoint3d(5.0, 5.0, 0.0)));
     EXPECT_TRUE(angular.transformBy(GeMatrix3d::translation(GeVector3d(1.0, 2.0, 0.0))));
-    expectDmVecNear(angular.getEData().ptOnArc, DmVector(6.0, 7.0));
+    expectGePtNear(angular.getEData().ptOnArc, GePoint3d(6.0, 7.0, 0.0));
 
-    DmDimRadial radial(nullptr, dd, DmDimRadialData(DmVector(5.0, 0.0), 2.0));
+    DmDimRadial radial(nullptr, dd, DmDimRadialData(GePoint3d(5.0, 0.0, 0.0), 2.0));
     EXPECT_TRUE(radial.transformBy(GeMatrix3d::scaling(3.0)));
     EXPECT_NEAR(radial.getLeader(), 6.0, kTol);
 
-    DmDimDiametric diametric(nullptr, dd, DmDimDiametricData(DmVector(8.0, 0.0), -2.0));
+    DmDimDiametric diametric(nullptr, dd, DmDimDiametricData(GePoint3d(8.0, 0.0, 0.0), -2.0));
     EXPECT_TRUE(diametric.transformBy(GeMatrix3d::scaling(2.5)));
     EXPECT_NEAR(diametric.getLeader(), -5.0, kTol);
 
-    DmLeader leader(nullptr, DmLeaderData(DmTypedId<DmDimensionStyle>{}, {DmVector(0, 0), DmVector(5, 5)}));
+    DmLeader leader(nullptr, DmLeaderData(DmTypedId<DmDimensionStyle>{}, {GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 5.0, 0.0)}));
     EXPECT_TRUE(leader.transformBy(GeMatrix3d::translation(GeVector3d(2.0, 3.0, 0.0))));
-    expectDmVecNear(leader.getData().vertextes[1], DmVector(7.0, 8.0));
+    expectGePtNear(leader.getData().vertextes[1], GePoint3d(7.0, 8.0, 0.0));
 }
 
 TEST(EntityTransform, 文字与多行文字变换与缺陷修复验证)
@@ -394,27 +399,27 @@ TEST(EntityTransform, 文字与多行文字变换与缺陷修复验证)
     DmTextStyle* style = doc.getTextStyleTable()->getActive();
     ASSERT_NE(style, nullptr);
 
-    TextData td(DmVector(2.0, 3.0), 5.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+    TextData td(GePoint3d(2.0, 3.0, 0.0), 5.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
                 QStringLiteral("AB"), style, 0.0);
     DmText text(nullptr, td);
     text.setDocument(&doc);
     text.update();
     EXPECT_TRUE(text.transformBy(GeMatrix3d::translation(GeVector3d(10.0, -3.0, 0.0))));
-    expectDmVecNear(text.getPosition(), DmVector(12.0, 0.0));
+    expectGePtNear(text.getPosition(), GePoint3d(12.0, 0.0, 0.0));
     expectVecNear(text.getDataConstPtr()->normal(), GeVector3d::kZAxis);
 
     EXPECT_TRUE(text.transformBy(GeMatrix3d::mirroring(GePoint3d(0.0, 0.0, 0.0), GePoint3d(0.0, 1.0, 0.0))));
     EXPECT_TRUE(Math2d::isAngleReadable(text.getAngle()));
 
     // MText 旋转与缩放不再受旧 Bug 影响
-    MTextData mtd(DmVector(10.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+    MTextData mtd(GePoint3d(10.0, 0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                   3.5, 20.0, QStringLiteral("Hello"), style, 0.0);
     DmMText mtext(nullptr, mtd);
     mtext.setDocument(&doc);
     mtext.update();
     EXPECT_TRUE(mtext.transformBy(GeMatrix3d::rotationZ(kGeHalfPi)));
     EXPECT_NEAR(mtext.getAngle(), kGeHalfPi, kTol);
-    expectDmVecNear(mtext.getPosition(), DmVector(0.0, 10.0));
+    expectGePtNear(mtext.getPosition(), GePoint3d(0.0, 10.0, 0.0));
 
     EXPECT_TRUE(mtext.transformBy(GeMatrix3d::scaling(2.0)));
     EXPECT_NEAR(mtext.getAngle(), kGeHalfPi, kTol);
@@ -425,10 +430,10 @@ TEST(EntityTransform, 文字与多行文字变换与缺陷修复验证)
 TEST(EntityTransform, 填充面域与代理实体变换)
 {
     auto boundary = std::make_shared<DmEntityGroup>(true);
-    boundary->addEntity(new DmLine(nullptr, DmVector(0, 0), DmVector(10, 0)));
-    boundary->addEntity(new DmLine(nullptr, DmVector(10, 0), DmVector(10, 10)));
-    boundary->addEntity(new DmLine(nullptr, DmVector(10, 10), DmVector(0, 10)));
-    boundary->addEntity(new DmLine(nullptr, DmVector(0, 10), DmVector(0, 0)));
+    boundary->addEntity(new DmLine(nullptr, GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0)));
+    boundary->addEntity(new DmLine(nullptr, GePoint3d(10.0, 0.0, 0.0), GePoint3d(10.0, 10.0, 0.0)));
+    boundary->addEntity(new DmLine(nullptr, GePoint3d(10.0, 10.0, 0.0), GePoint3d(0.0, 10.0, 0.0)));
+    boundary->addEntity(new DmLine(nullptr, GePoint3d(0.0, 10.0, 0.0), GePoint3d(0.0, 0.0, 0.0)));
     auto region = std::make_shared<DmRegion>(nullptr, RegionData(boundary, {}));
     region->update();
 
@@ -491,7 +496,7 @@ TEST(EntityTransform, 空间搜索树GeBox3d与GePoint3d新重载)
     double dist = 0.0;
     DmEntity* nearest = tree.nearest(
         GePoint3d(22.0, 22.0, 0.0),
-        [](DmEntity* e) { return e->getDistanceToPoint(DmVector(22.0, 22.0)); },
+        [](DmEntity* e) { return e->getDistanceToPoint(GePoint3d(22.0, 22.0, 0.0)); },
         &dist);
     EXPECT_EQ(nearest, l2);
     EXPECT_NEAR(dist, 0.0, kTol);

@@ -146,7 +146,7 @@ protected:
     /// @brief 有命令时取命令的捕捉器，空闲态取选择层的
     SnapResultType currentSnapResult() override;
     /// @brief 与 currentSnapResult() 取自同一个捕捉器
-    DmVector currentSnapSpot() override;
+    std::optional<GePoint3d> currentSnapSpot() override;
 
 private:
     // ---- ICommandHost：命令与总线经接口调用 ----

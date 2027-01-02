@@ -1135,7 +1135,7 @@ void MTextEdit_ModifyCharCmd::execute()
         case SubCmdType::Scale:
         {
             double scale = std::get<double>(m_newData);
-            m_char->scale(DmVector(0.0, 0.0), DmVector(scale, scale));
+            m_char->scale(GePoint3d::kOrigin, GeVector3d(scale, scale, 1.0));
         }
             break;
         case SubCmdType::ChangeColor:
@@ -1186,7 +1186,7 @@ void MTextEdit_ModifyCharCmd::undo()
         case SubCmdType::Scale:
         {
             double scale = 1.0 / std::get<double>(m_newData);
-            m_char->scale(DmVector(0.0, 0.0), DmVector(scale, scale));
+            m_char->scale(GePoint3d::kOrigin, GeVector3d(scale, scale, 1.0));
         }
             break;
         case SubCmdType::ChangeColor:

@@ -76,7 +76,7 @@ struct EmptyScene
                 document.activeSpace()->remove(e);
             }
         });
-        scene.view().setView(DmVector(60.0, 20.0), 0.25);
+        scene.view().setView(GePoint3d(60.0, 20.0, 0.0), 0.25);
     }
 
     void add(DmEntity* entity)
@@ -182,8 +182,8 @@ TEST(RenderCustomTest, 允许变换的代理移动后与同样移动的原实体
     s.add(pipe);
     inTransaction(s.scene.document(), [&]() {
         s.scene.document().activeSpace()->startModify(pipe);
-        pipe->rotate(DmVector(50, 0), DmVector(0.5));
-        pipe->move(DmVector(0, 20));
+        pipe->rotate(GePoint3d(50.0, 0.0, 0.0), GeVector3d::polar(1.0, 0.5));
+        pipe->move(GeVector3d(0.0, 20.0, 0.0));
     });
     const QImage moved = s.scene.grab();
 
@@ -191,8 +191,8 @@ TEST(RenderCustomTest, 允许变换的代理移动后与同样移动的原实体
     s.add(proxy);
     inTransaction(s.scene.document(), [&]() {
         s.scene.document().activeSpace()->startModify(proxy);
-        proxy->rotate(DmVector(50, 0), DmVector(0.5));
-        proxy->move(DmVector(0, 20));
+        proxy->rotate(GePoint3d(50.0, 0.0, 0.0), GeVector3d::polar(1.0, 0.5));
+        proxy->move(GeVector3d(0.0, 20.0, 0.0));
     });
     yicad_test::expectIdenticalImage(QStringLiteral("custom_proxy_moved"), moved, s.scene.grab());
 }

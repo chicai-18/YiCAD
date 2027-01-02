@@ -67,7 +67,7 @@ public:
         : DimensionTool(command, doc, view)
         , m_command(command)
     {
-        edata = std::make_unique<DmDimLinearData>(DmVector(false), DmVector(false));
+        edata = std::make_unique<DmDimLinearData>(GePoint3d::kOrigin, GePoint3d::kOrigin);
     }
 
     double getAngle() const;
@@ -89,6 +89,8 @@ private:
     DimLinearCommand& m_command;
     std::unique_ptr<DmDimLinearData> edata; ///< 线性标注数据
     Status lastStatus = SetExtPoint1;      ///< 进入文字或角度输入前的状态
+    bool m_hasExt1 = false;                 ///< 是否已拾取第一条延伸线起点
+    bool m_hasExt2 = false;                 ///< 是否已拾取第二条延伸线起点
 };
 }  // namespace
 
@@ -96,7 +98,9 @@ void DimLinearTool::reset()
 {
     resetDimension();
 
-    edata.reset(new DmDimLinearData(DmVector(false), DmVector(false)));
+    edata.reset(new DmDimLinearData(GePoint3d::kOrigin, GePoint3d::kOrigin));
+    m_hasExt1 = false;
+    m_hasExt2 = false;
 
     // 放下一个标注后复位了标注数据，重新按配置加载选项条并回写角度
     m_command.showOptions();
@@ -117,25 +121,25 @@ void DimLinearTool::trigger()
     document()->activeSpace()->add(dim);
     t.commit();
 
-    DmVector rz = view()->getRelativeZero();
-    view()->moveRelativeZero(rz);
+    DmVector rz = toDmVector(view()->getRelativeZero());
+    view()->moveRelativeZero(toGePoint3d(rz));
 }
 
 void DimLinearTool::preparePreview()
 {
     DmVector dirV = DmVector::polar(100., data->angle - M_PI_2);
     const auto cl = GeLine3d::fromTwoPoints(
-        toGePoint3d(edata->extensionPoint2),
-        toGePoint3d(edata->extensionPoint2 + dirV));
+        edata->extensionPoint2,
+        edata->extensionPoint2 + toGeVector3d(dirV));
     if (cl)
     {
-        data->definitionPoint = toDmVector(cl->closestPointTo(toGePoint3d(data->definitionPoint)));
+        data->definitionPoint = cl->closestPointTo(data->definitionPoint);
     }
 }
 
 void DimLinearTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = snapper()->snapPoint(e);
+    DmVector mouse = toDmVector(snapper()->snapPoint(e));
 
     switch (status())
     {
@@ -143,25 +147,25 @@ void DimLinearTool::onMouseMove(QMouseEvent* e)
             break;
 
         case SetExtPoint2:
-            if (edata->extensionPoint1.valid)
+            if (m_hasExt1)
             {
                 m_command.preview().clear();
-                m_command.preview().entities().addEntity(new DmLine(nullptr, edata->extensionPoint1, mouse));
+                m_command.preview().entities().addEntity(new DmLine(nullptr, edata->extensionPoint1, toGePoint3d(mouse)));
                 m_command.preview().draw();
             }
             break;
 
         case SetDefPoint:
-            if (edata->extensionPoint1.valid && edata->extensionPoint2.valid)
+            if (m_hasExt1 && m_hasExt2)
             {
                 m_command.preview().clear();
-                data->definitionPoint = mouse;
+                data->definitionPoint = toGePoint3d(mouse);
 
                 // 判断鼠标位置情况，确定标注方向（有2个相互垂直的方向）
                 double angle = Math2d::correctAngle(data->angle);
                 double angle90 = Math2d::correctAngle(data->angle + M_PI_2);
-                DmVector angleDir(angle);
-                DmVector angle90Dir(angle90);
+                const GeVector3d angleDir(std::cos(angle), std::sin(angle), 0.0);
+                const GeVector3d angle90Dir(std::cos(angle90), std::sin(angle90), 0.0);
                 int angleSide1 = GeometryMethods::toLeftTest(
                             edata->extensionPoint1,
                             edata->extensionPoint1 + angleDir,
@@ -215,7 +219,7 @@ void DimLinearTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        onCoordinate(snapper()->snapPoint(e));
+        onCoordinate(toDmVector(snapper()->snapPoint(e)));
     }
     else if (e->button() == Qt::RightButton)
     {
@@ -231,19 +235,21 @@ void DimLinearTool::onCoordinate(const DmVector& coord)
     switch (status())
     {
         case SetExtPoint1:
-            edata->extensionPoint1 = pos;
-            view()->moveRelativeZero(pos);
+            edata->extensionPoint1 = toGePoint3d(pos);
+            m_hasExt1 = true;
+            view()->moveRelativeZero(toGePoint3d(pos));
             setStatus(SetExtPoint2);
             break;
 
         case SetExtPoint2:
-            edata->extensionPoint2 = pos;
-            view()->moveRelativeZero(pos);
+            edata->extensionPoint2 = toGePoint3d(pos);
+            m_hasExt2 = true;
+            view()->moveRelativeZero(toGePoint3d(pos));
             setStatus(SetDefPoint);
             break;
 
         case SetDefPoint:
-            data->definitionPoint = pos;
+            data->definitionPoint = toGePoint3d(pos);
             trigger();
             finishIfOrthogonal();
             reset();

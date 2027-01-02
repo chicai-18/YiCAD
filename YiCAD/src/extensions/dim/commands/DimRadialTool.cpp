@@ -29,6 +29,7 @@
 #include "DmArc.h"
 #include "DmCircle.h"
 #include "DmDimRadial.h"
+#include "GeInterop.h"
 #include "Math2d.h"
 
 #include "CommandPreview.h"
@@ -61,7 +62,7 @@ public:
         : DimensionTool(command, doc, view)
         , m_command(command)
     {
-        edata = std::make_unique<DmDimRadialData>(DmVector{}, 0.0);
+        edata = std::make_unique<DmDimRadialData>(GePoint3d::kOrigin, 0.0);
     }
 
 protected:
@@ -112,8 +113,8 @@ void DimRadialTool::trigger()
         document()->activeSpace()->add(newEntity);
         t.commit();
 
-        DmVector rz = view()->getRelativeZero();
-        view()->moveRelativeZero(rz);
+        DmVector rz = toDmVector(view()->getRelativeZero());
+        view()->moveRelativeZero(toGePoint3d(rz));
         snapper()->finish();
     }
 }
@@ -122,8 +123,9 @@ void DimRadialTool::preparePreview()
 {
     if (entity)
     {
-        double dist = data->definitionPoint.distanceTo(*pos);   //圆心到鼠标距离
-        double angle  = data->definitionPoint.angleTo(*pos);
+        const DmVector center = toDmVector(data->definitionPoint);
+        double dist = center.distanceTo(*pos);   //圆心到鼠标距离
+        double angle = center.angleTo(*pos);
         double radius = 0.0;
         if (entity->getEntityType() == DM::EntityArc)
         {
@@ -134,9 +136,8 @@ void DimRadialTool::preparePreview()
             radius = ((DmCircle*)entity)->getRadius();
         }
 
-        edata->endPoint.setPolar(radius, angle);
-        edata->endPoint += data->definitionPoint;
-        edata->leader =  dist - radius;
+        edata->endPoint = toGePoint3d(center + DmVector::polar(radius, angle));
+        edata->leader = dist - radius;
         //edata->isInside = dist < radius;
     }
 }
@@ -148,7 +149,7 @@ void DimRadialTool::onMouseMove(QMouseEvent* e)
         case SetPos:
             if (entity)
             {
-                *pos = snapper()->snapPoint(e);
+                *pos = toDmVector(snapper()->snapPoint(e));
 
                 preparePreview();
 
@@ -184,11 +185,11 @@ void DimRadialTool::onMouseRelease(QMouseEvent* e)
                         entity = en;
                         if (entity->getEntityType() == DM::EntityArc)
                         {
-                            data->definitionPoint = static_cast<DmArc*>(entity)->getCenter();
+                            data->definitionPoint = static_cast<DmArc*>(entity)->getCenter().value_or(GePoint3d::kOrigin);
                         }
                         else if (entity->getEntityType() == DM::EntityCircle)
                         {
-                            data->definitionPoint = static_cast<DmCircle*>(entity)->getCenter();
+                            data->definitionPoint = static_cast<DmCircle*>(entity)->getCenter().value_or(GePoint3d::kOrigin);
                         }
                         view()->moveRelativeZero(data->definitionPoint);
                         setStatus(SetPos);
@@ -203,7 +204,7 @@ void DimRadialTool::onMouseRelease(QMouseEvent* e)
             break;
 
             case SetPos: {
-                onCoordinate(snapper()->snapPoint(e));
+                onCoordinate(toDmVector(snapper()->snapPoint(e)));
             }
             break;
 
@@ -270,7 +271,7 @@ void DimRadialTool::onCommand(GuiCommandEvent* e)
         if (ok)
         {
             pos->setPolar(1.0, Math2d::deg2rad(a));
-            *pos += data->definitionPoint;
+            *pos += toDmVector(data->definitionPoint);
             trigger();
             reset();
             setStatus(SetEntity);

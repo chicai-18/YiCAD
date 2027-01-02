@@ -35,6 +35,7 @@
 #include "DmDocument.h"
 #include "DmPen.h"
 #include "Debug.h"
+#include "GeInterop.h"
 #include "Information.h"
 
 // 禁用所有捕捉模式
@@ -138,8 +139,8 @@ SnapMode SnapMode::fromInt(unsigned int ret)
 
 struct Snapper::ImpData
 {
-    DmVector snapCoord;
-    DmVector snapSpot;
+    std::optional<GePoint3d> snapCoord;
+    std::optional<GePoint3d> snapSpot;
     SnapResultType snapResult = SnapResultType::SnapNone;
 };
 
@@ -158,8 +159,8 @@ void Snapper::init()
 {
     this->snapMode = docView->getDefaultSnapMode();
     keyEntity = nullptr;
-    m_pImpData->snapSpot = DmVector{ false };
-    m_pImpData->snapCoord = DmVector{ false };
+    m_pImpData->snapSpot.reset();
+    m_pImpData->snapCoord.reset();
     m_pImpData->snapResult = SnapResultType::SnapNone;
     snapDistance = 1.0;
 
@@ -174,8 +175,8 @@ void Snapper::finish()
 
 void Snapper::resetOrthogonal()
 {
-    m_orthogonalPoint = DmVector{ false };
-    docView->setOrthogonalZero(DmVector{ false });
+    m_orthogonalPoint = GePoint3d::kOrigin;
+    docView->setOrthogonalZero(GePoint3d::kOrigin);
 }
 
 DmEntity* Snapper::getKeyEntity() const
@@ -204,12 +205,12 @@ SnapResultType Snapper::getSnapResult() const
     return m_pImpData->snapResult;
 }
 
-DmVector Snapper::getSnapSpot() const
+std::optional<GePoint3d> Snapper::getSnapSpot() const
 {
     return m_pImpData->snapSpot;
 }
 
-DmVector Snapper::getSnapCoord() const
+std::optional<GePoint3d> Snapper::getSnapCoord() const
 {
     return m_pImpData->snapCoord;
 }
@@ -219,46 +220,47 @@ void Snapper::setSnapRestriction(DM::SnapRestriction)
 }
 
 // get current mouse coordinates
-DmVector Snapper::snapFree(QMouseEvent* e)
+GePoint3d Snapper::snapFree(QMouseEvent* e)
 {
     if (!e)
     {
-        return DmVector(false);
+        return GePoint3d::kOrigin;
     }
-    m_pImpData->snapSpot = docView->toGraph(e->pos().x(), e->pos().y());
-    m_pImpData->snapCoord = m_pImpData->snapSpot;
-    return m_pImpData->snapCoord;
+    const GePoint3d pt = docView->toGraph(e->pos().x(), e->pos().y());
+    m_pImpData->snapSpot = pt;
+    m_pImpData->snapCoord = pt;
+    return pt;
 }
 
 /// @brief 使用当前捕捉模式捕捉到图形中的坐标
 /// @param e 鼠标事件
-/// @return 鼠标事件点的坐标或无效向量
-DmVector Snapper::snapPoint(QMouseEvent* e)
+/// @return 鼠标事件点的坐标
+GePoint3d Snapper::snapPoint(QMouseEvent* e)
 {
-    m_pImpData->snapSpot = DmVector(false);
+    m_pImpData->snapSpot.reset();
     m_pImpData->snapResult = SnapResultType::SnapNone;
-    DmVector t(false);
+    std::optional<GePoint3d> t;
 
     if (!e)
     {
-        return m_pImpData->snapSpot;
+        return GePoint3d::kOrigin;
     }
 
     snapFree(e);
 
-    DmVector mouseCoord = docView->toGraph(e->pos().x(), e->pos().y());
+    const GePoint3d mouseCoord = docView->toGraph(e->pos().x(), e->pos().y());
     double ds2Min = DM_MAXDOUBLE * DM_MAXDOUBLE;
 
     if (this->snapMode.snapEndpoint)
     {
         t = snapEndpoint(mouseCoord);
-        if (t.valid)
+        if (t.has_value())
         {
-            double ds2 = mouseCoord.squaredTo(t);
+            const double ds2 = mouseCoord.distance2dSqTo(*t);
             if (ds2 < ds2Min)
             {
                 ds2Min = ds2;
-                m_pImpData->snapSpot = t;
+                m_pImpData->snapSpot = *t;
                 m_pImpData->snapResult = SnapResultType::SnapEndpoint;
             }
         }
@@ -266,13 +268,13 @@ DmVector Snapper::snapPoint(QMouseEvent* e)
     if (this->snapMode.snapCenter)
     {
         t = snapCenter(mouseCoord);
-        if (t.valid)
+        if (t.has_value())
         {
-            double ds2 = mouseCoord.squaredTo(t);
+            const double ds2 = mouseCoord.distance2dSqTo(*t);
             if (ds2 < ds2Min)
             {
                 ds2Min = ds2;
-                m_pImpData->snapSpot = t;
+                m_pImpData->snapSpot = *t;
                 m_pImpData->snapResult = SnapResultType::SnapCenter;
             }
         }
@@ -280,13 +282,13 @@ DmVector Snapper::snapPoint(QMouseEvent* e)
     if (this->snapMode.snapMiddle)
     {
         t = snapMiddle(mouseCoord);
-        if (t.valid)
+        if (t.has_value())
         {
-            double ds2 = mouseCoord.squaredTo(t);
+            const double ds2 = mouseCoord.distance2dSqTo(*t);
             if (ds2 < ds2Min)
             {
                 ds2Min = ds2;
-                m_pImpData->snapSpot = t;
+                m_pImpData->snapSpot = *t;
                 m_pImpData->snapResult = SnapResultType::SnapMiddle;
             }
         }
@@ -297,13 +299,13 @@ DmVector Snapper::snapPoint(QMouseEvent* e)
         // todo: accept value from widget UISnapMiddleOptions
         HOSTUISERVICE->requestSnapMiddleOptions(snapSubsectionPts, this->snapMode.snapSubsection);
         t = snapSubsection(mouseCoord);
-        if (t.valid)
+        if (t.has_value())
         {
-            double ds2 = mouseCoord.squaredTo(t);
+            const double ds2 = mouseCoord.distance2dSqTo(*t);
             if (ds2 < ds2Min)
             {
                 ds2Min = ds2;
-                m_pImpData->snapSpot = t;
+                m_pImpData->snapSpot = *t;
                 m_pImpData->snapResult = SnapResultType::SnapSubsection;
             }
         }
@@ -311,13 +313,13 @@ DmVector Snapper::snapPoint(QMouseEvent* e)
     if (this->snapMode.snapIntersection)
     {
         t = snapIntersection(mouseCoord);
-        if (t.valid)
+        if (t.has_value())
         {
-            double ds2 = mouseCoord.squaredTo(t);
+            const double ds2 = mouseCoord.distance2dSqTo(*t);
             if (ds2 < ds2Min)
             {
                 ds2Min = ds2;
-                m_pImpData->snapSpot = t;
+                m_pImpData->snapSpot = *t;
                 m_pImpData->snapResult = SnapResultType::SnapIntersection;
             }
         }
@@ -326,13 +328,13 @@ DmVector Snapper::snapPoint(QMouseEvent* e)
     if (this->snapMode.snapOnEntity)
     {
         t = snapOnEntity(mouseCoord);
-        if (t.valid)
+        if (t.has_value())
         {
-            double ds2 = mouseCoord.squaredTo(t);
+            const double ds2 = mouseCoord.distance2dSqTo(*t);
             if (ds2 < ds2Min)
             {
                 ds2Min = ds2;
-                m_pImpData->snapSpot = t;
+                m_pImpData->snapSpot = *t;
                 m_pImpData->snapResult = SnapResultType::SnapOnEntity;
             }
         }
@@ -341,30 +343,32 @@ DmVector Snapper::snapPoint(QMouseEvent* e)
     if (this->snapMode.snapGrid)
     {
         t = snapGrid(mouseCoord);
-        if (t.valid)
+        if (t.has_value())
         {
-            double ds2 = mouseCoord.squaredTo(t);
+            const double ds2 = mouseCoord.distance2dSqTo(*t);
             if (ds2 < ds2Min)
             {
-                m_pImpData->snapSpot = t;
+                m_pImpData->snapSpot = *t;
                 m_pImpData->snapResult = SnapResultType::SnapGrid;
             }
         }
     }
 
     // 根据距离判断是否设置鼠标捕捉点到指定目标点
-    DmVector const& ds = mouseCoord - m_pImpData->snapSpot;
-    double snapDis = docView->toGraphDX(ADSORPTIONDISTANCE);
+    GePoint3d currentSpot = m_pImpData->snapSpot.value_or(mouseCoord);
+    const GeVector3d ds = mouseCoord - currentSpot;
+    const double snapDis = docView->toGraphDX(ADSORPTIONDISTANCE);
     if (fabs(ds.x) > fabs(snapDis) || fabs(ds.y) > fabs(snapDis))
     {
-        m_pImpData->snapSpot = mouseCoord;
+        currentSpot = mouseCoord;
+        m_pImpData->snapSpot = currentSpot;
         m_pImpData->snapResult = SnapResultType::SnapNone;
     }
 
     // 极轴 0度90度180度270度捕捉模式
-    DmVector zeroPoint = docView->getOrthogonalZero();
-    DmVector vpv(zeroPoint.x, m_pImpData->snapSpot.y);
-    DmVector vph(m_pImpData->snapSpot.x, zeroPoint.y);
+    const GePoint3d zeroPoint = docView->getOrthogonalZero();
+    const GePoint3d vpv(zeroPoint.x, currentSpot.y);
+    const GePoint3d vph(currentSpot.x, zeroPoint.y);
     switch (this->snapMode.restriction)
     {
     case DM::RestrictOrthogonal:
@@ -376,7 +380,7 @@ DmVector Snapper::snapPoint(QMouseEvent* e)
             }
             else
             {
-                m_pImpData->snapCoord = m_pImpData->snapSpot;
+                m_pImpData->snapCoord = currentSpot;
             }
         }
         else
@@ -392,31 +396,30 @@ DmVector Snapper::snapPoint(QMouseEvent* e)
         m_pImpData->snapCoord = vpv;
         break;
     default:
-        m_pImpData->snapCoord = m_pImpData->snapSpot;
+        m_pImpData->snapCoord = currentSpot;
         break;
     }
 
-    snapPoint(m_pImpData->snapSpot, false);
+    snapPoint(currentSpot, false);
 
-    return m_pImpData->snapCoord;
+    return m_pImpData->snapCoord.value_or(mouseCoord);
 }
 
 /// @brief 手动设置捕捉点
 /// @param coord 坐标
 /// @param setSpot 是否设置捕捉点
 /// @return 坐标
-DmVector Snapper::snapPoint(const DmVector& coord, bool setSpot)
+GePoint3d Snapper::snapPoint(const GePoint3d& coord, bool setSpot)
 {
-    if (coord.valid)
+    m_pImpData->snapSpot = coord;
+    if (setSpot)
     {
-        m_pImpData->snapSpot = coord;
-        if (setSpot)
-        {
-            m_pImpData->snapCoord = coord;
-        }
-        drawSnapper();
-        HOSTUISERVICE->updateCoordinateWidget(m_pImpData->snapCoord, m_pImpData->snapCoord - docView->getRelativeZero());
+        m_pImpData->snapCoord = coord;
     }
+    drawSnapper();
+    const GePoint3d snapCoord = m_pImpData->snapCoord.value_or(coord);
+    const GeVector3d rel = snapCoord - docView->getRelativeZero();
+    HOSTUISERVICE->updateCoordinateWidget(toDmVector(snapCoord), toDmVector(rel));
     return coord;
 }
 
@@ -424,29 +427,29 @@ double Snapper::getSnapRange() const
 {
     if (docView)
     {
-        return (docView->getGrid()->getCellVector() * 0.5).magnitude();
+        return (docView->getGrid()->getCellVector() * 0.5).length2d();
     }
 
     constexpr double DEFAULT_SNAP_RANGE = 20.;
     return DEFAULT_SNAP_RANGE;
 }
 
-void Snapper::getAdsorptionExtentOfPoint(const DmVector& pt, DmVector& min, DmVector& max)
+void Snapper::getAdsorptionExtentOfPoint(const GePoint3d& pt, GePoint3d& min, GePoint3d& max)
 {
-    DmVector factor = docView->getFactor();
-    double xTol = ADSORPTIONDISTANCE * factor.x;
-    double yTol = ADSORPTIONDISTANCE * factor.y;
+    const GeVector3d factor = docView->getFactor();
+    const double xTol = ADSORPTIONDISTANCE * factor.x;
+    const double yTol = ADSORPTIONDISTANCE * factor.y;
     min.x = pt.x - xTol;
     min.y = pt.y - yTol;
     max.x = pt.x + xTol;
     max.y = pt.y + yTol;
 }
 
-void Snapper::getCatchExtentOfPoint(const DmVector& pt, DmVector& min, DmVector& max)
+void Snapper::getCatchExtentOfPoint(const GePoint3d& pt, GePoint3d& min, GePoint3d& max)
 {
-    DmVector factor = docView->getFactor();
-    double xTol = CATCH_ENTITY_DISTANCE * factor.x;
-    double yTol = CATCH_ENTITY_DISTANCE * factor.y;
+    const GeVector3d factor = docView->getFactor();
+    const double xTol = CATCH_ENTITY_DISTANCE * factor.x;
+    const double yTol = CATCH_ENTITY_DISTANCE * factor.y;
     min.x = pt.x - xTol;
     min.y = pt.y - yTol;
     max.x = pt.x + xTol;
@@ -455,16 +458,17 @@ void Snapper::getCatchExtentOfPoint(const DmVector& pt, DmVector& min, DmVector&
 
 /// @brief 捕捉到自由坐标
 /// @param coord 鼠标坐标
-/// @return 点坐标或无效向量
-DmVector Snapper::snapFree(const DmVector& coord)
+/// @return 点坐标
+GePoint3d Snapper::snapFree(const GePoint3d& coord)
 {
     keyEntity = nullptr;
     return coord;
 }
 
-DmVector Snapper::snapEndpoint(const DmVector& coord)
+std::optional<GePoint3d> Snapper::snapEndpoint(const GePoint3d& coord)
 {
-    std::function<DmVector(DmEntity*, const DmVector&, double*)> func = [](DmEntity* e, const DmVector& pt, double* dist)
+    std::function<std::optional<GePoint3d>(DmEntity*, const GePoint3d&, double*)> func =
+        [](DmEntity* e, const GePoint3d& pt, double* dist)
     {
         return e->getNearestEndpoint(pt, dist);
     };
@@ -473,54 +477,58 @@ DmVector Snapper::snapEndpoint(const DmVector& coord)
 
 /// @brief 捕捉到栅格点
 /// @param coord 鼠标坐标
-/// @return 点坐标或无效向量
-DmVector Snapper::snapGrid(const DmVector& coord)
+/// @return 点坐标
+std::optional<GePoint3d> Snapper::snapGrid(const GePoint3d& coord)
 {
     return docView->getGrid()->snapGrid(coord);
 }
 
-DmVector Snapper::snapOnEntity(const DmVector& coord)
+std::optional<GePoint3d> Snapper::snapOnEntity(const GePoint3d& coord)
 {
-    std::function<DmVector(DmEntity*, const DmVector&, double*)> func = [=](DmEntity* e, const DmVector& pt, double* dist)
+    std::function<std::optional<GePoint3d>(DmEntity*, const GePoint3d&, double*)> func =
+        [=](DmEntity* e, const GePoint3d& pt, double* dist)
     {
         return e->getNearestPointOnEntity(pt, true, dist, &keyEntity);
     };
     return snapByFunc(coord, func);
 }
 
-DmVector Snapper::snapCenter(const DmVector& coord)
+std::optional<GePoint3d> Snapper::snapCenter(const GePoint3d& coord)
 {
-    std::function<DmVector(DmEntity*, const DmVector&, double*)> func = [](DmEntity* e, const DmVector& pt, double* dist)
+    std::function<std::optional<GePoint3d>(DmEntity*, const GePoint3d&, double*)> func =
+        [](DmEntity* e, const GePoint3d& pt, double* dist)
     {
         return e->getNearestCenter(pt, dist);
     };
     return snapByFunc(coord, func);
 }
 
-DmVector Snapper::snapMiddle(const DmVector& coord)
+std::optional<GePoint3d> Snapper::snapMiddle(const GePoint3d& coord)
 {
-    std::function<DmVector(DmEntity*, const DmVector&, double*)> func = [](DmEntity* e, const DmVector& pt, double* dist)
+    std::function<std::optional<GePoint3d>(DmEntity*, const GePoint3d&, double*)> func =
+        [](DmEntity* e, const GePoint3d& pt, double* dist)
     {
         return e->getNearestMiddle(pt, dist, 1);
     };
     return snapByFunc(coord, func);
 }
 
-DmVector Snapper::snapSubsection(const DmVector& coord)
+std::optional<GePoint3d> Snapper::snapSubsection(const GePoint3d& coord)
 {
     // 关于传递成员变量，参考：https://www.cnblogs.com/yajiu/p/15693724.html
-    std::function<DmVector(DmEntity*, const DmVector&, double*)> func = [=](DmEntity* e, const DmVector& pt, double* dist)
+    std::function<std::optional<GePoint3d>(DmEntity*, const GePoint3d&, double*)> func =
+        [=](DmEntity* e, const GePoint3d& pt, double* dist)
     {
         return e->getNearestMiddle(pt, dist, snapSubsectionPts - 1);
     };
     return snapByFunc(coord, func);
 }
 
-DmVector Snapper::snapIntersection(const DmVector& coord)
+std::optional<GePoint3d> Snapper::snapIntersection(const GePoint3d& coord)
 {
     // 获得鼠标包围框相交的实体
-    DmVector res(false);
-    DmVector min(true), max(true);
+    GePoint3d min;
+    GePoint3d max;
     std::vector<DmEntity*> ents;
     getAdsorptionExtentOfPoint(coord, min, max);
     pDocument->searchEntities(min, max, ents);
@@ -541,7 +549,7 @@ DmVector Snapper::snapIntersection(const DmVector& coord)
     }
     if (!closestEntity)
     {
-        return DmVector(false);
+        return std::nullopt;
     }
 
     //用最近的子实体与其他实体求交
@@ -551,9 +559,8 @@ DmVector Snapper::snapIntersection(const DmVector& coord)
         ec.addEntity(e);
     }
     minDist = DM_MAXDOUBLE;
-    DmVector closestPoint(false);    // closest found endpoint
-    DmVector point;                  // endpoint found
-    DmVectorSolutions sol;
+    std::optional<GePoint3d> closestPoint;
+    GeVectorSolutions sol;
     for (DmEntity* en : ec)
     {
         if (!en->isVisible())
@@ -562,8 +569,8 @@ DmVector Snapper::snapIntersection(const DmVector& coord)
         }
         sol = Information::getIntersection(closestEntity, en, true);
 
-        point = sol.getClosest(coord, &curDist, nullptr);
-        if (sol.getNumber() > 0 && curDist < minDist)
+        const std::optional<GePoint3d> point = sol.getClosest(coord, &curDist, nullptr);
+        if (point.has_value() && curDist < minDist)
         {
             closestPoint = point;
             minDist = curDist;
@@ -575,13 +582,13 @@ DmVector Snapper::snapIntersection(const DmVector& coord)
 /// @brief 将给定坐标修正到当前相对零点的0/90/180/270度方向
 /// @param coord 原始坐标
 /// @return 修正后的坐标
-DmVector Snapper::restrictOrthogonal(const DmVector& coord)
+GePoint3d Snapper::restrictOrthogonal(const GePoint3d& coord)
 {
-    DmVector rz = docView->getRelativeZero();
-    DmVector ret(coord);
+    const GePoint3d rz = docView->getRelativeZero();
+    GePoint3d ret(coord);
 
-    DmVector retx = DmVector(rz.x, ret.y);
-    DmVector rety = DmVector(ret.x, rz.y);
+    const GePoint3d retx(rz.x, ret.y);
+    const GePoint3d rety(ret.x, rz.y);
 
     if (retx.distanceTo(ret) > rety.distanceTo(ret))
     {
@@ -598,31 +605,29 @@ DmVector Snapper::restrictOrthogonal(const DmVector& coord)
 /// @brief 将给定坐标修正到当前相对零点的0/180度方向
 /// @param coord 原始坐标
 /// @return 修正后的坐标
-DmVector Snapper::restrictHorizontal(const DmVector& coord)
+GePoint3d Snapper::restrictHorizontal(const GePoint3d& coord)
 {
-    DmVector rz = docView->getRelativeZero();
-    DmVector ret = DmVector(coord.x, rz.y);
-    return ret;
+    const GePoint3d rz = docView->getRelativeZero();
+    return GePoint3d(coord.x, rz.y);
 }
 
 /// @brief 将给定坐标修正到当前相对零点的90/270度方向
 /// @param coord 原始坐标
 /// @return 修正后的坐标
-DmVector Snapper::restrictVertical(const DmVector& coord)
+GePoint3d Snapper::restrictVertical(const GePoint3d& coord)
 {
-    DmVector rz = docView->getRelativeZero();
-    DmVector ret = DmVector(rz.x, coord.y);
-    return ret;
+    const GePoint3d rz = docView->getRelativeZero();
+    return GePoint3d(rz.x, coord.y);
 }
 
-DmEntity* Snapper::catchEntity(const DmVector& pos, DM::ResolveLevel level)
+DmEntity* Snapper::catchEntity(const GePoint3d& pos, DM::ResolveLevel level)
 {
     // 拾取耗时埋点，默认关闭，见 ScopedTimer.h
     YICAD_SCOPED_TIMER(yicad::counters::catchEntity());
 
     // 获得鼠标包围框相交的实体
-    DmVector res(false);
-    DmVector min(true), max(true);
+    GePoint3d min;
+    GePoint3d max;
     std::vector<DmEntity*> ents;
     getCatchExtentOfPoint(pos, min, max);
     if (level == DM::ResolveNone)
@@ -665,14 +670,14 @@ DmEntity* Snapper::catchEntity(const DmVector& pos, DM::ResolveLevel level)
     }
 }
 
-DmEntity* Snapper::catchEntity(const DmVector& pos, DM::EntityType enType, DM::ResolveLevel level)
+DmEntity* Snapper::catchEntity(const GePoint3d& pos, DM::EntityType enType, DM::ResolveLevel level)
 {
     // 拾取耗时埋点，默认关闭，见 ScopedTimer.h
     YICAD_SCOPED_TIMER(yicad::counters::catchEntity());
 
     // 获得鼠标包围框相交的实体
-    DmVector res(false);
-    DmVector min(true), max(true);
+    GePoint3d min;
+    GePoint3d max;
     std::vector<DmEntity*> ents;
     getCatchExtentOfPoint(pos, min, max);
     if (level == DM::ResolveNone)
@@ -714,18 +719,18 @@ DmEntity* Snapper::catchEntity(const DmVector& pos, DM::EntityType enType, DM::R
 
 DmEntity* Snapper::catchEntity(QMouseEvent* e, DM::ResolveLevel level)
 {
-    return catchEntity(DmVector(docView->toGraphX(e->pos().x()), docView->toGraphY(e->pos().y())), level);
+    return catchEntity(GePoint3d(docView->toGraphX(e->pos().x()), docView->toGraphY(e->pos().y())), level);
 }
 
 DmEntity* Snapper::catchEntity(QMouseEvent* e, DM::EntityType enType, DM::ResolveLevel level)
 {
-    return catchEntity({ docView->toGraphX(e->pos().x()), docView->toGraphY(e->pos().y()) }, enType, level);
+    return catchEntity(GePoint3d(docView->toGraphX(e->pos().x()), docView->toGraphY(e->pos().y())), enType, level);
 }
 
 DmEntity* Snapper::catchEntity(QMouseEvent* e, const EntityTypeList& enTypeList, DM::ResolveLevel level)
 {
     DmEntity* pten = nullptr;
-    DmVector coord = DmVector(docView->toGraphX(e->pos().x()), docView->toGraphY(e->pos().y()));
+    const GePoint3d coord(docView->toGraphX(e->pos().x()), docView->toGraphY(e->pos().y()));
     switch (enTypeList.size())
     {
     case 0:
@@ -750,7 +755,8 @@ DmEntity* Snapper::catchEntity(QMouseEvent* e, const EntityTypeList& enTypeList,
 
 void Snapper::suspend()
 {
-    m_pImpData->snapSpot = m_pImpData->snapCoord = DmVector{ false };
+    m_pImpData->snapSpot.reset();
+    m_pImpData->snapCoord.reset();
 }
 
 void Snapper::resume()
@@ -790,7 +796,7 @@ void Snapper::drawSnapper()
 /// @param [in] referenceCoord 参考点坐标（角度捕捉的基准点）
 /// @param [in] angularResolution 角度分辨率（度数），通常为 15°
 /// @return 角度捕捉后的坐标点；若同时开启了实体捕捉，返回该角度射线与最近实体的虚拟交点
-DmVector Snapper::snapToAngle(const DmVector& currentCoord, const DmVector& referenceCoord, const double angularResolution)
+GePoint3d Snapper::snapToAngle(const GePoint3d& currentCoord, const GePoint3d& referenceCoord, const double angularResolution)
 {
     // 已有正交/水平/垂直限制或网格捕捉时，不叠加角度捕捉，直接返回当前坐标
     if (this->snapMode.restriction != DM::RestrictNothing || this->snapMode.snapGrid)
@@ -799,20 +805,23 @@ DmVector Snapper::snapToAngle(const DmVector& currentCoord, const DmVector& refe
     }
 
     // 计算参考点到当前坐标的角度，量化到最近的 angularResolution 倍数
-    double angle = referenceCoord.angleTo(currentCoord) * 180.0 / M_PI;
+    double angle = (currentCoord - referenceCoord).angle2d() * 180.0 / M_PI;
     angle -= remainder(angle, angularResolution);
     angle *= M_PI / 180.;
     // 保持原始距离不变，以量化后的角度重建坐标点
-    DmVector res = DmVector::polar(referenceCoord.distanceTo(currentCoord), angle);
-    res += referenceCoord;
+    const GePoint3d res = referenceCoord + GeVector3d::polar(referenceCoord.distanceTo(currentCoord), angle);
 
     // 若开启实体捕捉，在角度锁定方向上查找与最近实体的虚拟交点
     if (this->snapMode.snapOnEntity)
     {
-        DmVector t = pDocument->activeSpace()->getNearestVirtualIntersection(res, angle, nullptr);
-        m_pImpData->snapSpot = t;
-        snapPoint(m_pImpData->snapSpot, true);
-        return t;
+        const std::optional<GePoint3d> t = pDocument->activeSpace()->getNearestVirtualIntersection(res, angle, nullptr);
+        if (t.has_value())
+        {
+            m_pImpData->snapSpot = *t;
+            snapPoint(*t, true);
+            return *t;
+        }
+        return res;
     }
     else
     {
@@ -821,17 +830,20 @@ DmVector Snapper::snapToAngle(const DmVector& currentCoord, const DmVector& refe
     }
 }
 
-DmVector Snapper::snapByFunc(const DmVector& coord, const std::function<DmVector(DmEntity*, const DmVector&, double*)>& func)
+std::optional<GePoint3d> Snapper::snapByFunc(
+    const GePoint3d& coord,
+    const std::function<std::optional<GePoint3d>(DmEntity*, const GePoint3d&, double*)>& func)
 {
-    DmVector res(false);
-    DmVector min(true), max(true);
+    std::optional<GePoint3d> res;
+    GePoint3d min;
+    GePoint3d max;
     std::vector<DmEntity*> ents;
     getAdsorptionExtentOfPoint(coord, min, max);
     pDocument->searchEntities(min, max, ents);
     double minDist = DM_MAXDOUBLE;
     double curDist = DM_MAXDOUBLE;
-    DmVector curCatchPt(true);
-    DmVector minPt(true);
+    std::optional<GePoint3d> curCatchPt;
+    GePoint3d minPt;
     for (auto e : ents)
     {
         if (!e->isVisible())
@@ -839,14 +851,14 @@ DmVector Snapper::snapByFunc(const DmVector& coord, const std::function<DmVector
             continue;
         }
         curCatchPt = func(e, coord, &curDist);
-        if (!curCatchPt.valid)
+        if (!curCatchPt.has_value())
         {
             continue;
         }
         if (curDist < minDist)
         {
             minDist = curDist;
-            minPt = curCatchPt;
+            minPt = *curCatchPt;
         }
     }
     if (minDist < max.x - min.x)

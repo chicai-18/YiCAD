@@ -40,7 +40,6 @@
 #include "Math2d.h"
 #include "DmMTextContentCmd.h"
 #include "DmMemento.h"
-#include "GeInterop.h"
 #include <cassert>
 #include <cmath>
 
@@ -177,7 +176,7 @@ bool DmMText::transformBy(const GeMatrix3d& xform)
     return true;
 }
 
-void DmMText::moveEntities(const DmVector& offset)
+void DmMText::moveEntities(const GeVector3d& offset)
 {
     for (auto& para : m_paragraphs)
     {
@@ -188,9 +187,9 @@ void DmMText::moveEntities(const DmVector& offset)
     }
 }
 
-void DmMText::rotateEntities(const DmVector& center, const double& angle)
+void DmMText::rotateEntities(const GePoint3d& center, const double& angle)
 {
-    DmVector angleVector(angle);
+    const GeVector3d angleVector = GeVector3d::polar(1.0, angle);
     for (auto& para : m_paragraphs)
     {
         if (para)
@@ -385,7 +384,7 @@ void DmMText::locateCharIndex(const DmChar* preChar, const DmChar* postChar, int
     }
 }
 
-void DmMText::locateChar(const DmVector& pos, const bool force, DmChar*& preChar,
+void DmMText::locateChar(const GePoint3d& pos, const bool force, DmChar*& preChar,
     DmChar*& postChar, const bool containNewLine)
 {
     preChar = nullptr;
@@ -472,7 +471,7 @@ void DmMText::updateTextPosition()
         {
             const DmMTextParagraph* lastPara = m_paragraphs[i - 1].get();
             const double lastParaHeight = lastPara->getHeight();
-            const DmVector leftTop = lastPara->getLeftTop() + DmVector(0.0, -lastParaHeight);
+            const GePoint3d leftTop = lastPara->getLeftTop() + GeVector3d(0.0, -lastParaHeight, 0.0);
             para->setLeftTop(leftTop);
         }
         else
@@ -514,8 +513,8 @@ void DmMText::updateTextPositionByJustification()
     {
         if (para)
         {
-            const DmVector leftTop = para->getLeftTop();
-            para->setLeftTop(DmVector(leftTop.x, leftTop.y + vOffset));
+            const GePoint3d leftTop = para->getLeftTop();
+            para->setLeftTop(GePoint3d(leftTop.x, leftTop.y + vOffset, leftTop.z));
             para->updateTextPosition(defWidth);
         }
     }
@@ -937,9 +936,9 @@ void DmMText::getUpChar(const DmChar* preChar, const DmChar* postChar,
         newPostChar = const_cast<DmChar*>(postChar);
         return;
     }
-    DmVector leftTop = preLine->getLeftTop();
+    const GePoint3d leftTop = preLine->getLeftTop();
     double height = preLine->getHeightWithSpace();
-    DmVector pos(x, leftTop.y - height / 2.0);
+    const GePoint3d pos(x, leftTop.y - height / 2.0, leftTop.z);
     preLine->locateChar(pos, false, newPreChar, newPostChar);
 }
 
@@ -990,9 +989,9 @@ void DmMText::getDownChar(const DmChar* preChar, const DmChar* postChar,
         return;
     }
     // 用当前光标位置去定位下一行文字
-    DmVector leftTop = postLine->getLeftTop();
+    const GePoint3d leftTop = postLine->getLeftTop();
     double height = postLine->getHeightWithSpace();
-    DmVector pos(x, leftTop.y - height / 2.0);
+    const GePoint3d pos(x, leftTop.y - height / 2.0, leftTop.z);
     postLine->locateChar(pos, false, newPreChar, newPostChar);
 }
 
@@ -1120,16 +1119,16 @@ DmSolid* DmMText::getSelectedCoverOfLine(DmChar* startChar, DmChar* endChar)
         return nullptr;
     }
     DmMTextLine* line = startChar->ownerLine();
-    DmVector lineTopLeft = line->getLeftTop();
+    const GePoint3d lineTopLeft = line->getLeftTop();
     double heightWidthSpace = line->getHeightWithSpace();
     double x1 = startChar->getPosition().x - startChar->getNominalHeight() * CHARGAPFACTOR;
     double x2 = endChar->getPosition().x + endChar->getWidth() + endChar->getNominalHeight() * CHARGAPFACTOR;
     double topY = lineTopLeft.y;
-    DmVector p1(x1, topY);
-    DmVector p2(x2, topY);
-    DmVector p3(x2, topY - heightWidthSpace);
-    DmVector p4(x1, topY - heightWidthSpace);
-    std::vector<DmVector> pts{ p1, p2, p3, p4 };
+    const GePoint3d p1(x1, topY, lineTopLeft.z);
+    const GePoint3d p2(x2, topY, lineTopLeft.z);
+    const GePoint3d p3(x2, topY - heightWidthSpace, lineTopLeft.z);
+    const GePoint3d p4(x1, topY - heightWidthSpace, lineTopLeft.z);
+    std::vector<GePoint3d> pts{ p1, p2, p3, p4 };
     DmSolid* solid = new DmSolid(nullptr, SolidData(pts));
     // 无效画笔：颜色、线宽、线型都取多行文字（即随块）
     DmPen pen = DmPen::invalid();
@@ -1706,7 +1705,7 @@ std::unique_ptr<DmChar> DmMText::createCharWithFont(const QString& charStr, cons
     {
         c->addOverline();
     }
-    c->scale(DmVector(0.0, 0.0), DmVector(height, height));  // 高度
+    c->scale(GePoint3d::kOrigin, GeVector3d(height, height, 1.0));  // 高度
     return c;
 }
 
@@ -1788,7 +1787,7 @@ void DmMText::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
     }
 }
 
-void DmMText::init(const DmVector& pos, const double width, const double height,
+void DmMText::init(const GePoint3d& pos, const double width, const double height,
     const double charHeight)
 {
     setPosition(pos);
@@ -1888,12 +1887,12 @@ bool DmMText::isJustifyAlignVBottom() const
     return justifyAlignBottom;
 }
 
-DmVector DmMText::getPosition() const
+GePoint3d DmMText::getPosition() const
 {
-    return m_data->getPosition();
+    return m_data->position();
 }
 
-void DmMText::setPosition(const DmVector& pos)
+void DmMText::setPosition(const GePoint3d& pos)
 {
     m_data->setPosition(pos);
 }
@@ -2037,27 +2036,27 @@ void DmMText::update()
     const double angle = m_data->getAngle();
     if (std::abs(angle) > DM_TOLERANCE)
     {
-        const DmVector pos = m_data->getPosition();
-        const DmVector angleVector(angle);
+        const GePoint3d pos = m_data->position();
+        const GeVector3d angleVector = GeVector3d::polar(1.0, angle);
         for (auto& para : m_paragraphs)
         {
             if (para)
             {
-                para->move(-pos);
+                para->move(-pos.asVector());
             }
         }
         for (auto& para : m_paragraphs)
         {
             if (para)
             {
-                para->rotate(DmVector(0.0, 0.0), angleVector);
+                para->rotate(GePoint3d::kOrigin, angleVector);
             }
         }
         for (auto& para : m_paragraphs)
         {
             if (para)
             {
-                para->move(pos);
+                para->move(pos.asVector());
             }
         }
     }
@@ -2273,7 +2272,7 @@ void DmMText::calculateBorders()
     }
 }
 
-double DmMText::getDistanceToPoint(const DmVector& coord, DmEntity** entity,
+double DmMText::getDistanceToPoint(const GePoint3d& coord, DmEntity** entity,
     DM::ResolveLevel level) const
 {
     if (!m_bounds.isEmpty()
@@ -2297,26 +2296,42 @@ double DmMText::getDistanceToPoint(const DmVector& coord, DmEntity** entity,
     return DM_MAXDOUBLE;
 }
 
-DmVector DmMText::getNearestEndpoint(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmMText::getNearestEndpoint(const GePoint3d& coord, double* dist) const
 {
-    return DmVector(false);
+    if (dist)
+    {
+        *dist = DM_MAXDOUBLE;
+    }
+    return std::nullopt;
 }
 
-DmVector DmMText::getNearestPointOnEntity(const DmVector& /*coord*/, bool onEntity,
+std::optional<GePoint3d> DmMText::getNearestPointOnEntity(const GePoint3d& /*coord*/, bool onEntity,
     double* dist, DmEntity** entity) const
 {
-    return DmVector(false);
+    if (dist)
+    {
+        *dist = DM_MAXDOUBLE;
+    }
+    return std::nullopt;
 }
 
-DmVector DmMText::getNearestCenter(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmMText::getNearestCenter(const GePoint3d& coord, double* dist) const
 {
-    return DmVector(false);
+    if (dist)
+    {
+        *dist = DM_MAXDOUBLE;
+    }
+    return std::nullopt;
 }
 
-DmVector DmMText::getNearestMiddle(const DmVector& coord, double* dist,
+std::optional<GePoint3d> DmMText::getNearestMiddle(const GePoint3d& coord, double* dist,
     int middlePoints) const
 {
-    return DmVector(false);
+    if (dist)
+    {
+        *dist = DM_MAXDOUBLE;
+    }
+    return std::nullopt;
 }
 
 void DmMText::filerOut(IDmFiler& filer) const

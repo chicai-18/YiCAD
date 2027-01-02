@@ -27,7 +27,7 @@
 
 #include "Datamodel.h"
 
-class DmVector;
+class GeVector3d;
 class QString;
 
 /// @brief 单位转换类
@@ -42,7 +42,7 @@ public:
     static bool isMetric(DM::Unit u);
     static double getFactorToMM(DM::Unit u);
     static double convert(double val, DM::Unit src, DM::Unit dest);
-    static DmVector convert(const DmVector& val, DM::Unit src, DM::Unit dest);
+    static GeVector3d convert(const GeVector3d& val, DM::Unit src, DM::Unit dest);
 
     static QString unitToSign(DM::Unit u);
 
@@ -57,8 +57,8 @@ public:
     static QString formatAngle(double angle, DM::AngleFormat format, int prec);
     static DM::AngleFormat numberToAngleFormat(int num);
 
-    static DmVector paperFormatToSize(DM::PaperFormat p);
-    static DM::PaperFormat paperSizeToFormat(const DmVector& s);
+    static GeVector3d paperFormatToSize(DM::PaperFormat p);
+    static DM::PaperFormat paperSizeToFormat(const GeVector3d& s);
 
     static QString paperFormatToString(DM::PaperFormat p);
     static DM::PaperFormat stringToPaperFormat(const QString& p);

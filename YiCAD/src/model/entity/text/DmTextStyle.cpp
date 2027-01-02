@@ -243,7 +243,7 @@ bool DmTextStyle::isValid() const
 void DmTextStyle::getPreview(DmEntityGroup* previewContainer) const
 {
     previewContainer->clear();
-    TextData data(DmVector(0.0, 0.0), 1.0, ETextVertMode::kTextVertMid, ETextHorzMode::kTextCenter, QString::fromLocal8Bit("abc测试"), const_cast<DmTextStyle*>(this), 0.0);
+    TextData data(GePoint3d::kOrigin, 1.0, ETextVertMode::kTextVertMid, ETextHorzMode::kTextCenter, QString::fromLocal8Bit("abc测试"), const_cast<DmTextStyle*>(this), 0.0);
     data.setUpsideDown(m_data->isUpsideDown);
     data.setReverseDirection(m_data->isReverseDirection);
     data.setWidthFactor(m_data->widhFactor);

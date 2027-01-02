@@ -87,14 +87,14 @@ GuiDocumentView::GuiDocumentView(QWidget* parent, Qt::WindowFlags f, DmDocument*
     , isSmoothScrolling(false)
     , draftMode(false)
     , m_dMinScale(0.0001)
-    , relativeZero(DmVector(false))
-    , orthogonalZero(DmVector(false))
+    , relativeZero(GePoint3d::kOrigin)
+    , orthogonalZero(GePoint3d::kOrigin)
     , relativeZeroLocked(false)
     , m_gsView(std::make_unique<GsView>())
     , m_bIsCleanUp(false)
     , m_pPreviewEntityGroup(std::make_unique<DmEntityGroup>(true))
     , m_pBorrowedPreviewGroup(std::make_unique<DmEntityGroup>(false))
-    , m_currentMousePt(DmVector(false))
+    , m_currentMousePt(GePoint3d::kOrigin)
     , m_eCursorType(DM::CadCursor)
     , m_selEntityCurcorStyle(new QCursor(QPixmap(":/ribbon/cursor_style/select_entity.svg"), CURSOR_SIZE, CURSOR_SIZE))
     , m_strDevice("Mouse")
@@ -292,7 +292,7 @@ void GuiDocumentView::redraw()
 /// @brief 放大视图
 /// @param f 放大因子
 /// @param center 缩放中心
-void GuiDocumentView::zoomIn(double f, const DmVector& center)
+void GuiDocumentView::zoomIn(double f, const std::optional<GePoint3d>& center)
 {
     const double MIN_ZOOM_FACTOR = 1.0e-6;
     if (f < MIN_ZOOM_FACTOR)
@@ -308,13 +308,9 @@ void GuiDocumentView::zoomIn(double f, const DmVector& center)
 
     // 以 c 为不动点缩放：c 在屏幕上的位置不变。原先算了 c 却把 center 交给画笔，没给缩放中心时
     // （缩放命令）绕世界原点缩放；现在按 c（鼠标在画布上时取鼠标，否则取画布中心）
-    DmVector c = center;
-    if (!c.valid)
-    {
-        c = getMousePosition();
-    }
+    const GePoint3d c = center.value_or(getMousePosition());
     const double newScale = m_unitsPerPixel * f;
-    m_viewCenter = DmVector(c.x - (c.x - m_viewCenter.x) * f, c.y - (c.y - m_viewCenter.y) * f);
+    m_viewCenter = GePoint3d(c.x - (c.x - m_viewCenter.x) * f, c.y - (c.y - m_viewCenter.y) * f, 0.0);
     m_unitsPerPixel = newScale;
     cameraChanged();
 }
@@ -322,7 +318,7 @@ void GuiDocumentView::zoomIn(double f, const DmVector& center)
 /// @brief 缩小视图
 /// @param f 缩小因子
 /// @param center 缩放中心
-void GuiDocumentView::zoomOut(double f, const DmVector& center)
+void GuiDocumentView::zoomOut(double f, const std::optional<GePoint3d>& center)
 {
     const double MIN_ZOOM_FACTOR = 1.0e-6;
     if (f < MIN_ZOOM_FACTOR)
@@ -343,13 +339,13 @@ void GuiDocumentView::zoomAuto()
         }
         double sx = 0.0;
         double sy = 0.0;
-        DmVector min;
-        DmVector max;
+        GePoint3d min;
+        GePoint3d max;
         if (!pDocument->activeSpace()->getSearchBounds(min, max))
         {
             return;
         }
-        DmVector center = (max + min) / 2.0;
+        const GePoint3d center = min.midPoint(max);
         auto const dV = max - min;
         sx = std::max(dV.x, 0.);
         sy = std::max(dV.y, 0.);
@@ -372,9 +368,9 @@ void GuiDocumentView::zoomAuto()
     emit viewChanged();
 }
 
-void GuiDocumentView::setView(const DmVector& center, double unitsPerPixel)
+void GuiDocumentView::setView(const GePoint3d& center, double unitsPerPixel)
 {
-    m_viewCenter = DmVector(center.x, center.y);
+    m_viewCenter = GePoint3d(center.x, center.y, 0.0);
     m_unitsPerPixel = unitsPerPixel;
     cameraChanged();
 }
@@ -392,7 +388,7 @@ void GuiDocumentView::zoomPan(int dx, int dy)
 {
     double dx_world = toGraphDX(dx);
     double dy_world = toGraphDY(dy);
-    m_viewCenter = DmVector(m_viewCenter.x - dx_world, m_viewCenter.y - dy_world);
+    m_viewCenter = GePoint3d(m_viewCenter.x - dx_world, m_viewCenter.y - dy_world, 0.0);
     cameraChanged();
 }
 
@@ -413,8 +409,8 @@ double GuiDocumentView::updateGrid()
     }
 
     // 间距：与原先 drawGridLine 相同，屏幕上 10 到 100 像素之间取 10、20、50、100 的整数倍
-    DmVector zeroCorner = toGraph(DmVector(0., 0.));
-    DmVector gridSPacing = toGraph(DmVector(MIN_GRID_SPACING_INIT, MIN_GRID_SPACING_INIT));
+    const GePoint3d zeroCorner = toGraph(GePoint3d(0., 0.));
+    const GePoint3d gridSPacing = toGraph(GePoint3d(MIN_GRID_SPACING_INIT, MIN_GRID_SPACING_INIT));
     double minDistancePoints = gridSPacing.x - zeroCorner.x;
     double factor = 1.0;
     while (minDistancePoints < MIN_DISTANCE_LOWER && minDistancePoints > 0.0)
@@ -444,29 +440,29 @@ double GuiDocumentView::updateGrid()
     {
         gridSize = (MIN_DISTANCE_UPPER / factor);
     }
-    grid->setCellVector(DmVector(gridSize, gridSize));
+    grid->setCellVector(GeVector3d(gridSize, gridSize));
 
     // 交点（捕捉网格用）：细线与粗线的交点，同原先
-    const geo::Area updateRect = { {toGraph(DmVector(0,0))},{toGraph(DmVector(getWidth(), getHeight()))} };
-    std::vector<DmVector> points;
-    double left = updateRect.minP().x - fmod(updateRect.minP().x, gridSize);
-    double top = updateRect.maxP().y - fmod(updateRect.maxP().y, gridSize);
-    grid->setBaseGrid(DmVector(left, updateRect.minP().y - fmod(updateRect.minP().y, gridSize)));
-    for (double x = left; x < updateRect.maxP().x; x += gridSize)
+    const GeBox3d updateRect(toGraph(GePoint3d(0, 0)), toGraph(GePoint3d(getWidth(), getHeight())));
+    std::vector<GePoint3d> points;
+    double left = updateRect.minPoint().x - fmod(updateRect.minPoint().x, gridSize);
+    double top = updateRect.maxPoint().y - fmod(updateRect.maxPoint().y, gridSize);
+    grid->setBaseGrid(GePoint3d(left, updateRect.minPoint().y - fmod(updateRect.minPoint().y, gridSize)));
+    for (double x = left; x < updateRect.maxPoint().x; x += gridSize)
     {
-        for (double y = top; y > updateRect.minP().y; y -= gridSize)
+        for (double y = top; y > updateRect.minPoint().y; y -= gridSize)
         {
-            points.emplace_back(DmVector(x, y));
+            points.emplace_back(GePoint3d(x, y));
         }
     }
     const double major = gridSize * static_cast<int>(NUM_MINOR_LINES);
-    left = updateRect.minP().x - fmod(updateRect.minP().x, major);
-    top = updateRect.maxP().y - fmod(updateRect.maxP().y, major);
-    for (double x = left; x < updateRect.maxP().x; x += major)
+    left = updateRect.minPoint().x - fmod(updateRect.minPoint().x, major);
+    top = updateRect.maxPoint().y - fmod(updateRect.maxPoint().y, major);
+    for (double x = left; x < updateRect.maxPoint().x; x += major)
     {
-        for (double y = top; y > updateRect.minP().y; y -= major)
+        for (double y = top; y > updateRect.minPoint().y; y -= major)
         {
-            points.emplace_back(DmVector(x, y));
+            points.emplace_back(GePoint3d(x, y));
         }
     }
     grid->setPoints(points);
@@ -479,7 +475,7 @@ void GuiDocumentView::hideSnapTooltip()
         m_snapTooltip->hide();
 }
 
-void GuiDocumentView::setOverlayCorners(const DmVector& corner1, const DmVector& corner2)
+void GuiDocumentView::setOverlayCorners(const GePoint3d& corner1, const GePoint3d& corner2)
 {
     m_overlayCorner1 = corner1;
     m_overlayCorner2 = corner2;
@@ -530,9 +526,9 @@ void GuiDocumentView::setSnapRestriction(DM::SnapRestriction sr)
 }
 
 /// @brief 将实际坐标转为屏幕坐标
-DmVector GuiDocumentView::toGui(DmVector v) const
+GePoint3d GuiDocumentView::toGui(GePoint3d v) const
 {
-    return DmVector(toGuiX(v.x), toGuiY(v.y));
+    return GePoint3d(toGuiX(v.x), toGuiY(v.y));
 }
 
 /// @brief 将实际 X 坐标转为屏幕 X 坐标
@@ -560,15 +556,15 @@ double GuiDocumentView::toGuiDY(double d) const
 }
 
 /// @brief 将屏幕坐标转换为实际坐标
-DmVector GuiDocumentView::toGraph(DmVector v) const
+GePoint3d GuiDocumentView::toGraph(GePoint3d v) const
 {
     return toGraph(Math2d::round(v.x), Math2d::round(v.y));
 }
 
 /// @brief 将屏幕坐标转换为实际坐标
-DmVector GuiDocumentView::toGraph(int x, int y) const
+GePoint3d GuiDocumentView::toGraph(int x, int y) const
 {
-    return DmVector(toGraphX(x), toGraphY(y));
+    return GePoint3d(toGraphX(x), toGraphY(y));
 }
 
 /// @brief 将屏幕坐标 X 转换为实际坐标 X
@@ -596,28 +592,29 @@ double GuiDocumentView::toGraphDY(int d) const
 }
 
 /// @brief 设置相对零点坐标（如果未锁定），不删除/重绘点
-void GuiDocumentView::setRelativeZero(const DmVector& pos)
+void GuiDocumentView::setRelativeZero(const GePoint3d& pos)
 {
     if (relativeZeroLocked == false)
     {
         relativeZero = pos;
         orthogonalZero = pos;
+        m_relativeZeroVisible = true;
         emit relative_zero_changed(pos);
     }
 }
 
-void GuiDocumentView::setOrthogonalZero(const DmVector& pos)
+void GuiDocumentView::setOrthogonalZero(const GePoint3d& pos)
 {
     orthogonalZero = pos;
 }
 
-DmVector const& GuiDocumentView::getOrthogonalZero() const
+GePoint3d const& GuiDocumentView::getOrthogonalZero() const
 {
     return orthogonalZero;
 }
 
 /// @brief 设置相对零点坐标，删除旧位置并在屏幕上绘制新位置
-void GuiDocumentView::moveRelativeZero(const DmVector& pos)
+void GuiDocumentView::moveRelativeZero(const GePoint3d& pos)
 {
     setRelativeZero(pos);
     redraw();
@@ -625,7 +622,7 @@ void GuiDocumentView::moveRelativeZero(const DmVector& pos)
 
 void GuiDocumentView::hideRelativeZero(const bool isHide)
 {
-    relativeZero.valid = isHide;
+    m_relativeZeroVisible = isHide;
 }
 
 DmEntityGroup* GuiDocumentView::getPreviewContainer()
@@ -783,9 +780,9 @@ void GuiDocumentView::activeSpaceChanged(DmBlock*)
     redraw();
 }
 
-DmRect GuiDocumentView::getViewRect()
+GeBox3d GuiDocumentView::getViewRect()
 {
-    return DmRect(toGraph(0, 0), toGraph(getWidth(), getHeight()));
+    return GeBox3d(toGraph(0, 0), toGraph(getWidth(), getHeight()));
 }
 
 void GuiDocumentView::setNextFrameCounter(yicad::TimerCounter& counter)
@@ -803,9 +800,9 @@ SnapResultType GuiDocumentView::currentSnapResult()
     return SnapResultType::SnapNone;
 }
 
-DmVector GuiDocumentView::currentSnapSpot()
+std::optional<GePoint3d> GuiDocumentView::currentSnapSpot()
 {
-    return DmVector(false);
+    return std::nullopt;
 }
 
 void GuiDocumentView::setBackground(const QColor& bg)
@@ -926,7 +923,7 @@ QObject* GuiDocumentView::asQObject()
 }
 
 /// @brief 获取鼠标在文档中的位置
-DmVector GuiDocumentView::getMousePosition() const
+GePoint3d GuiDocumentView::getMousePosition() const
 {
     // 获取鼠标位置
     QPoint vp = mapFromGlobal(QCursor::pos());
@@ -981,9 +978,9 @@ DmDocument* GuiDocumentView::getDocument() const
     return pDocument;
 }
 
-DmVector GuiDocumentView::getFactor() const
+GeVector3d GuiDocumentView::getFactor() const
 {
-    return DmVector(m_unitsPerPixel, m_unitsPerPixel);
+    return GeVector3d(m_unitsPerPixel, m_unitsPerPixel, 0.0);
 }
 
 void GuiDocumentView::lockRelativeZero(bool lock)
@@ -996,7 +993,7 @@ bool GuiDocumentView::isRelativeZeroLocked() const
     return relativeZeroLocked;
 }
 
-DmVector const& GuiDocumentView::getRelativeZero() const
+GePoint3d const& GuiDocumentView::getRelativeZero() const
 {
     return relativeZero;
 }
@@ -1117,7 +1114,7 @@ double GuiDocumentView::lastFrameGpuMs()
 
 void GuiDocumentView::mouseMoveEvent(QMouseEvent* e)
 {
-    m_currentMousePt = toGraph(DmVector(e->pos().x(), e->pos().y()));
+    m_currentMousePt = toGraph(GePoint3d(e->pos().x(), e->pos().y()));
     e->accept();
 }
 
@@ -1188,11 +1185,11 @@ void GuiDocumentView::setIsDrawCursor(const bool& isDrawCursor)
 // 叠加层与夹点
 // ---------------------------------------------------------------------------
 
-std::vector<DmVector> GuiDocumentView::collectGrips() const
+std::vector<GePoint3d> GuiDocumentView::collectGrips() const
 {
     // 与原先旧渲染器的 DmCachePainter::cacheSelectedPoints 相同：参考点超过 100 个就一个也不画
     constexpr std::size_t kMaxSelectedPoints = 100;
-    std::vector<DmVector> grips;
+    std::vector<GePoint3d> grips;
     // 每个实体至少一个参考点：选中的实体多于上限时不必取出它们（全选几十万个实体时这一步原先要上百毫秒）
     if (!m_pDocumentSelection || m_pDocumentSelection->hasMoreThan(kMaxSelectedPoints))
     {
@@ -1200,7 +1197,7 @@ std::vector<DmVector> GuiDocumentView::collectGrips() const
     }
     for (DmEntity* e : m_pDocumentSelection->selectedEntities())
     {
-        for (const DmVector& pt : e->getRefPoints())
+        for (const GePoint3d& pt : e->getRefPoints())
         {
             grips.push_back(pt);
         }
@@ -1222,7 +1219,7 @@ void GuiDocumentView::fillOverlay(std::uint32_t pixelWidth, std::uint32_t pixelH
     const double effectiveDpr = dpr > 0.0 ? dpr : 1.0;
     const double logicalW = static_cast<double>(std::max(pixelWidth, 1u)) / effectiveDpr;
     const double logicalH = static_cast<double>(std::max(pixelHeight, 1u)) / effectiveDpr;
-    const auto toLogicalPx = [&](const DmVector& p) -> QPointF
+    const auto toLogicalPx = [&](const GePoint3d& p) -> QPointF
     {
         return QPointF((p.x - m_viewCenter.x) / m_unitsPerPixel + logicalW * 0.5,
                        logicalH * 0.5 - (p.y - m_viewCenter.y) / m_unitsPerPixel);
@@ -1263,7 +1260,7 @@ void GuiDocumentView::fillOverlay(std::uint32_t pixelWidth, std::uint32_t pixelH
 
     // 原点标记（同 drawAbsoluteZero）：长度单位 zr 为 20 像素，世界坐标的 y 向上即像素的 y 向下
     {
-        const DmVector o = toGui(DmVector(0.0, 0.0));
+        const GePoint3d o = toGui(GePoint3d::kOrigin);
         constexpr double zr = 20.0;
         auto seg = [&](double x0, double y0, double x1, double y1, const QColor& c) {
             overlay.line(o.x + x0 * zr, o.y - y0 * zr, o.x + x1 * zr, o.y - y1 * zr, 1.0, c);
@@ -1296,8 +1293,8 @@ void GuiDocumentView::fillOverlay(std::uint32_t pixelWidth, std::uint32_t pixelH
     // 选择框（同 drawOverlayBox）：从右往左为交叉选，绿色、虚线边；从左往右为窗选，蓝色、实线边
     if (m_isDrawOverlayBox)
     {
-        const DmVector a = toGui(m_overlayCorner1);
-        const DmVector b = toGui(m_overlayCorner2);
+        const GePoint3d a = toGui(m_overlayCorner1);
+        const GePoint3d b = toGui(m_overlayCorner2);
         const double x0 = std::min(a.x, b.x);
         const double x1 = std::max(a.x, b.x);
         const double y0 = std::min(a.y, b.y);
@@ -1315,7 +1312,7 @@ void GuiDocumentView::fillOverlay(std::uint32_t pixelWidth, std::uint32_t pixelH
     // 光标（同 drawCursor）：十字线 60 像素，空闲时中心加一个方块
     if (m_isDrawCursor && (m_eCursorType == DM::CadCursor || m_eCursorType == DM::ArrowCursor))
     {
-        const DmVector p = toGui(m_currentMousePt);
+        const GePoint3d p = toGui(m_currentMousePt);
         constexpr double zr = 60.0;
         constexpr double tr = zr * 0.08;
         const QColor white(255, 255, 255);
@@ -1332,10 +1329,10 @@ void GuiDocumentView::fillOverlay(std::uint32_t pixelWidth, std::uint32_t pixelH
 
     // 捕捉标记（同 drawSnapIndicator）：半边长 12 像素，金色，线宽 1.5
     const SnapResultType snapResult = currentSnapResult();
-    const DmVector snapSpot = snapResult == SnapResultType::SnapNone ? DmVector(false) : currentSnapSpot();
-    if (snapSpot.valid)
+    const std::optional<GePoint3d> snapSpot = snapResult == SnapResultType::SnapNone ? std::nullopt : currentSnapSpot();
+    if (snapSpot.has_value())
     {
-        const DmVector c = toGui(snapSpot);
+        const GePoint3d c = toGui(*snapSpot);
         constexpr double hs = 12.0;
         const QColor gold = QColor::fromRgbF(1.0f, 0.85f, 0.0f, 1.0f);
         auto seg = [&](double x0, double y0, double x1, double y1) {

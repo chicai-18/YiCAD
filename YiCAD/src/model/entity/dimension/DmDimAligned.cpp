@@ -30,12 +30,10 @@
 
 #include "DmDocument.h"
 #include "DmUnits.h"
-#include "GeInterop.h"
 #include "GeLinear3d.h"
 #include "DmDimensionStyle.h"
 #include "DmBlockReference.h"
 #include "Math2d.h"
-#include "GeInterop.h"
 #include <cassert>
 
 TYPESYSTEM_SOURCE(DmDimAligned, DmDimension, 0);
@@ -71,15 +69,15 @@ void DmDimAligned::swapMemento(IDmMemento& memento)
 	}
 }
 
-DmDimAlignedData::DmDimAlignedData() 
-	: extensionPoint1(false)
-	, extensionPoint2(false)
+DmDimAlignedData::DmDimAlignedData()
+	: extensionPoint1(GePoint3d::kOrigin)
+	, extensionPoint2(GePoint3d::kOrigin)
 {
 }
 
 /// @para extensionPoint1 Definition point. Startpoint of the first extension line.
 /// @para extensionPoint2 Definition point. Startpoint of the second extension line.
-DmDimAlignedData::DmDimAlignedData(const DmVector& _extensionPoint1, const DmVector& _extensionPoint2)
+DmDimAlignedData::DmDimAlignedData(const GePoint3d& _extensionPoint1, const GePoint3d& _extensionPoint2)
 	: extensionPoint1(_extensionPoint1)
 	, extensionPoint2(_extensionPoint2)
 {
@@ -112,9 +110,16 @@ DM::EntityType DmDimAligned::getEntityType() const
 	return DM::EntityDimAligned;
 }
 
-DmVectorSolutions DmDimAligned::getRefPoints() const
+GeVectorSolutions DmDimAligned::getRefPoints() const
 {
-	return DmVectorSolutions({ edata.extensionPoint1, edata.extensionPoint2, data.textCenter /*, data.definitionPoint, data.middleOfText */});
+	GeVectorSolutions sol;
+	sol.push_back(edata.extensionPoint1);
+	sol.push_back(edata.extensionPoint2);
+	if (data.textCenter)
+	{
+		sol.push_back(*data.textCenter);
+	}
+	return sol;
 }
 
 DmDimAlignedData const& DmDimAligned::getEData() const
@@ -122,12 +127,12 @@ DmDimAlignedData const& DmDimAligned::getEData() const
 	return edata;
 }
 
-DmVector const& DmDimAligned::getExtensionPoint1() const
+GePoint3d const& DmDimAligned::getExtensionPoint1() const
 {
 	return edata.extensionPoint1;
 }
 
-DmVector const& DmDimAligned::getExtensionPoint2() const
+GePoint3d const& DmDimAligned::getExtensionPoint2() const
 {
 	return edata.extensionPoint2;
 }
@@ -137,20 +142,22 @@ void DmDimAligned::updateDim(bool autoText /*= false*/)
 	clear();
 
 	//计算一些参数
-	DmVector offsetVec(0.0, 0.0);//标注线偏移矢量
-	if ((edata.extensionPoint1 - edata.extensionPoint2).magnitude() < DM_TOLERANCE)	//有时候这2个点完全重合
+	GeVector3d offsetVec = GeVector3d::kZero;//标注线偏移矢量
+	if ((edata.extensionPoint1 - edata.extensionPoint2).length() < DM_TOLERANCE)	//有时候这2个点完全重合
 	{
 		offsetVec = data.definitionPoint - edata.extensionPoint1;
 	}
 	else
 	{
-		const auto tmpLine = GeLine3d::fromTwoPoints(toGePoint3d(edata.extensionPoint1), toGePoint3d(edata.extensionPoint2));
-		const DmVector tmpP1 = tmpLine ? toDmVector(tmpLine->closestPointTo(toGePoint3d(data.definitionPoint))) : DmVector(false);
-		offsetVec = data.definitionPoint - tmpP1;	
+		const auto tmpLine = GeLine3d::fromTwoPoints(edata.extensionPoint1, edata.extensionPoint2);
+		if (tmpLine)
+		{
+			offsetVec = data.definitionPoint - tmpLine->closestPointTo(data.definitionPoint);
+		}
 	}
 	
-	const DmVector boundaryLineDir = offsetVec.normalize();
-	const double definitionOffset = offsetVec.magnitude();
+	const GeVector3d boundaryLineDir = offsetVec.normalized();
+	const double definitionOffset = offsetVec.length();
 	double boundaryLineStartOffset = data.startPtOffset() <= definitionOffset ? data.startPtOffset() : definitionOffset;	//标注界线起点偏移距离
 	if (data.isFixedBoundLineLength() && data.fixedBoundLineLength() < definitionOffset - data.startPtOffset())
 	{
@@ -162,14 +169,14 @@ void DmDimAligned::updateDim(bool autoText /*= false*/)
 	double dist = edata.extensionPoint1.distanceTo(edata.extensionPoint2);
 	DmEntityGroup* pText = DmDimension::getTextEntity(dist);
 	
-	const DmVector textSize = pText->getWidthHeight();
+	const GeVector3d textSize = pText->getWidthHeight();
 	double txtExt = textSize.x;
 	bool dimOut = false;	//是否为外部标注。当文字不能在2点间放下时，采用外部标注
-	double extensionDist = edata.extensionPoint1.distanceTo(edata.extensionPoint2);	//标注边界间距
+	double extensionDist = dist;	//标注边界间距
 	
 	bool extendBoundaryLine1 = false;	//是否延伸尺寸界线。当文字在尺寸界线上时，需要延伸尺寸界线
 	bool extendBoundaryLine2 = false;
-	if ( extensionDist< txtExt + data.arrowSize() * 2.5)
+	if (extensionDist < txtExt + data.arrowSize() * 2.5)
 	{
 		dimOut = true;
 	}
@@ -178,7 +185,7 @@ void DmDimAligned::updateDim(bool autoText /*= false*/)
 	if (dimOut)
 	{
 		//外部标注
-		updateOuterDim(offsetVec, boundaryLineDir, boundaryLineStartOffset, boundaryLineEndOffset, extendBoundaryLine1, extendBoundaryLine2,clipBoundLine, pText, textSize);
+		updateOuterDim(offsetVec, boundaryLineDir, boundaryLineStartOffset, boundaryLineEndOffset, extendBoundaryLine1, extendBoundaryLine2, clipBoundLine, pText, textSize);
 	}
 	else
 	{
@@ -215,31 +222,23 @@ void DmDimAligned::filerOut(IDmFiler& filer) const
 {
 	DmDimension::filerOut(filer);
 
-	auto writeOptPoint = [&filer](const DmVector& pt)
-	{
-		filer.writeBool(pt.valid);
-		if (pt.valid)
-		{
-			filer.writePoint3d(GePoint3d(pt.x, pt.y, pt.z));
-		}
-	};
-
-	writeOptPoint(edata.extensionPoint1);
-	writeOptPoint(edata.extensionPoint2);
+	filer.writeBool(true);
+	filer.writePoint3d(edata.extensionPoint1);
+	filer.writeBool(true);
+	filer.writePoint3d(edata.extensionPoint2);
 }
 
 void DmDimAligned::filerIn(IDmFiler& filer)
 {
 	DmDimension::filerIn(filer);
 
-	auto readOptPoint = [&filer]() -> DmVector
+	auto readOptPoint = [&filer]() -> GePoint3d
 	{
 		if (!filer.readBool())
 		{
-			return DmVector(false);
+			return GePoint3d::kOrigin;
 		}
-		const GePoint3d p = filer.readPoint3d();
-		return DmVector(p.x, p.y, p.z);
+		return filer.readPoint3d();
 	};
 
 	edata.extensionPoint1 = readOptPoint();
@@ -251,26 +250,25 @@ void DmDimAligned::filerIn(IDmFiler& filer)
 	}
 }
 
-bool DmDimAligned::hasEndpointsWithinWindow(const DmVector& v1, const DmVector& v2)
+bool DmDimAligned::hasEndpointsWithinWindow(const GePoint3d& v1, const GePoint3d& v2)
 {
-	return (edata.extensionPoint1.isInWindow(v1, v2) || edata.extensionPoint2.isInWindow(v1, v2));
+	const GeBox3d box(v1, v2);
+	return box.contains2d(edata.extensionPoint1) || box.contains2d(edata.extensionPoint2);
 }
 
-void DmDimAligned::updateInnerDim(const DmVector& offsetVec,  const DmVector& boundaryLineDir, const double boundaryLineStartOffset, const double boundaryLineEndOffset,
-	bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const DmVector& textSize)
+void DmDimAligned::updateInnerDim(const GeVector3d& offsetVec, const GeVector3d& boundaryLineDir, const double boundaryLineStartOffset, const double boundaryLineEndOffset,
+	bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const GeVector3d& textSize)
 {
 	//生成标注线与箭头
-	const DmVector dimLineDir = (edata.extensionPoint2 - edata.extensionPoint1).normalize();
-	DmVector dimLineStartPt = edata.extensionPoint1 + offsetVec;
-	DmVector dimLineEndPt = edata.extensionPoint2 + offsetVec;
+	const GeVector3d dimLineDir = (edata.extensionPoint2 - edata.extensionPoint1).normalized();
+	const double dimLineAngle = geNormalizeAngle(std::atan2(dimLineDir.y, dimLineDir.x));
+	GePoint3d dimLineStartPt = edata.extensionPoint1 + offsetVec;
+	GePoint3d dimLineEndPt = edata.extensionPoint2 + offsetVec;
 	DmDocument* curDoc = getDocument();
 	DmBlockTable* arrowBlocks = curDoc->getDimStyleTable()->getArrowBlocks();
 	double arrow1CutDist = DmDimensionStyle::getArrowCutDistance(data.firstArrow()) * data.arrowSize();
 	double arrow2CutDist = DmDimensionStyle::getArrowCutDistance(data.secondArrow()) * data.arrowSize();
-	bool isDefPtUp = true;	//edata.definitionPoint在标注线上方还是下方
-	double z = DmVector::crossP(dimLineDir, boundaryLineDir).z;
-	if (z < 0)
-		isDefPtUp = false;
+	bool isDefPtUp = dimLineDir.cross(boundaryLineDir).z >= 0;
 
 	DmLayer* layer = getLayer();
 	DmLine* dimLine = nullptr;
@@ -283,7 +281,7 @@ void DmDimAligned::updateInnerDim(const DmVector& offsetVec,  const DmVector& bo
 		}
 		else
 		{
-			dimLineStartPt = (dimLineStartPt + dimLineEndPt) / 2.0;
+			dimLineStartPt = GePoint3d((dimLineStartPt.x + dimLineEndPt.x) * 0.5, (dimLineStartPt.y + dimLineEndPt.y) * 0.5, (dimLineStartPt.z + dimLineEndPt.z) * 0.5);
 		}
 		if (!data.hideDimLine2())
 		{
@@ -291,24 +289,21 @@ void DmDimAligned::updateInnerDim(const DmVector& offsetVec,  const DmVector& bo
 		}
 		else
 		{
-			dimLineEndPt = (dimLineStartPt + dimLineEndPt) / 2.0;
+			dimLineEndPt = GePoint3d((dimLineStartPt.x + dimLineEndPt.x) * 0.5, (dimLineStartPt.y + dimLineEndPt.y) * 0.5, (dimLineStartPt.z + dimLineEndPt.z) * 0.5);
 		}
 		dimLine = new DmLine(this, dimLineStartPt, dimLineEndPt);
 		dimLine->setLayer(layer);
 		dimLine->setPen(DmPen(data.dimLineColor(), data.dimLineWidth(), data.dimLineType()));
 		addEntity(dimLine);
 		//箭头
-
-
-		DmVector arrowScale(data.arrowSize(), data.arrowSize());
-		DmVector space(0.0, 0.0);
+		GeVector3d arrowScale(data.arrowSize(), data.arrowSize(), 1.0);
+		GeVector3d space = GeVector3d::kZero;
 		if (!data.hideDimLine1())
 		{
-			DmBlockReferenceData arrow1Data(DmDimensionStyle::getArrowBlockName(data.firstArrow()), edata.extensionPoint1 + offsetVec, arrowScale, Math2d::correctAngle(dimLineDir.angle() + M_PI),
+			DmBlockReferenceData arrow1Data(DmDimensionStyle::getArrowBlockName(data.firstArrow()), edata.extensionPoint1 + offsetVec, arrowScale, Math2d::correctAngle(dimLineAngle + M_PI),
 				1, 1, space, arrowBlocks);
 			DmBlockReference* arrow1 = new DmBlockReference(this, arrow1Data);
 			arrow1->setPen(DmPen(data.dimLineColor(), data.dimLineWidth(), data.dimLineType()));
-			//arrow1->setPen(DmPen(styleDataRef.lineData.dimLineColor, DM::Width00, DM::SolidLine));
 			arrow1->setLayer(layer);
 			arrow1->update();
 			arrow1->forcedCalculateBorders();
@@ -316,25 +311,23 @@ void DmDimAligned::updateInnerDim(const DmVector& offsetVec,  const DmVector& bo
 		}
 		if (!data.hideDimLine2())
 		{
-			DmBlockReferenceData arrow2Data(DmDimensionStyle::getArrowBlockName(data.secondArrow()), edata.extensionPoint2 + offsetVec, arrowScale, dimLineDir.angle(),
+			DmBlockReferenceData arrow2Data(DmDimensionStyle::getArrowBlockName(data.secondArrow()), edata.extensionPoint2 + offsetVec, arrowScale, dimLineAngle,
 				1, 1, space, arrowBlocks);
 			DmBlockReference* arrow2 = new DmBlockReference(this, arrow2Data);
 			arrow2->setPen(DmPen(data.dimLineColor(), data.dimLineWidth(), data.dimLineType()));
-			//arrow2->setPen(DmPen(styleDataRef.lineData.dimLineColor, DM::Width00, DM::SolidLine));
 			arrow2->setLayer(layer);
 			arrow2->update();
 			arrow2->forcedCalculateBorders();
 			addEntity(arrow2);
 		}
-
 	}
 
 	//移动标注文字到正确位置
 	bool clipUnderLine = false;	//是否剪断标注线。如果文字垂直方向在标注线居中，则需要剪断下面的标注线
-	DmVector textBasePt(0.0, 0.0);
-	DmVector textDir(dimLineDir);
+	GePoint3d textBasePt = GePoint3d::kOrigin;
+	GeVector3d textDir = dimLineDir;
 	bool textDirNeedReverse = false;
-	if (abs(textDir.x) < DM_TOLERANCE)	//保证文字方向自左向右，竖直时自下向上
+	if (std::abs(textDir.x) < DM_TOLERANCE)	//保证文字方向自左向右，竖直时自下向上
 	{
 		if (textDir.y < 0)
 		{
@@ -349,13 +342,16 @@ void DmDimAligned::updateInnerDim(const DmVector& offsetVec,  const DmVector& bo
 	{
 		textDir = -textDir;
 	}
-	DmVector textOffsetDir = DmVector(textDir).rotate(M_PI / 2.0);
-	DmVector dimLineCenter = (edata.extensionPoint1 + edata.extensionPoint2) / 2.0 + offsetVec;
+	GeVector3d textOffsetDir = textDir.rotateBy(M_PI / 2.0);
+	GePoint3d dimLineCenter((edata.extensionPoint1.x + edata.extensionPoint2.x) * 0.5,
+	                        (edata.extensionPoint1.y + edata.extensionPoint2.y) * 0.5,
+	                        (edata.extensionPoint1.z + edata.extensionPoint2.z) * 0.5);
+	dimLineCenter += offsetVec;
 	DmDimensionStyleTextData::TextHorizontalPos hPos = data.textHorizontalPos();
 	switch (hPos)
 	{
 	case DmDimensionStyleTextData::TextHorizontalPos::Mid:
-		textBasePt = dimLineCenter - textDir * textSize.x / 2.0;
+		textBasePt = dimLineCenter - textDir * (textSize.x / 2.0);
 		break;
 	case DmDimensionStyleTextData::TextHorizontalPos::FirstBoundaryLine:
 		textBasePt = edata.extensionPoint1 + offsetVec + textDir * data.arrowSize();
@@ -364,8 +360,8 @@ void DmDimAligned::updateInnerDim(const DmVector& offsetVec,  const DmVector& bo
 		textBasePt = edata.extensionPoint2 + offsetVec - textDir * (textSize.x + data.arrowSize());
 		break;
 	case DmDimensionStyleTextData::TextHorizontalPos::AboveFirstBoundaryLine:
-		textDir = textDir.rotate(M_PI / 2.0);
-		textOffsetDir = textOffsetDir.rotate(M_PI / 2.0);
+		textDir = textDir.rotateBy(M_PI / 2.0);
+		textOffsetDir = textOffsetDir.rotateBy(M_PI / 2.0);
 		if (isDefPtUp)
 		{
 			textBasePt = edata.extensionPoint1 + boundaryLineDir * boundaryLineEndOffset;
@@ -377,8 +373,8 @@ void DmDimAligned::updateInnerDim(const DmVector& offsetVec,  const DmVector& bo
 		extendBoundaryLine1 = true;
 		break;
 	case DmDimensionStyleTextData::TextHorizontalPos::AboveSecondBoundaryLine:
-		textDir = textDir.rotate(M_PI / 2.0);
-		textOffsetDir = textOffsetDir.rotate(M_PI / 2.0);
+		textDir = textDir.rotateBy(M_PI / 2.0);
+		textOffsetDir = textOffsetDir.rotateBy(M_PI / 2.0);
 		if (isDefPtUp)
 		{
 			textBasePt = edata.extensionPoint2 + boundaryLineDir * boundaryLineEndOffset;
@@ -387,7 +383,6 @@ void DmDimAligned::updateInnerDim(const DmVector& offsetVec,  const DmVector& bo
 		{
 			textBasePt = edata.extensionPoint2 + boundaryLineDir * (boundaryLineEndOffset + textSize.x);
 		}
-		
 		extendBoundaryLine2 = true;
 		break;
 	default:
@@ -397,7 +392,7 @@ void DmDimAligned::updateInnerDim(const DmVector& offsetVec,  const DmVector& bo
 	switch (vPos)
 	{
 	case DmDimensionStyleTextData::TextVerticalPos::Mid:
-		textBasePt -= textOffsetDir * textSize.y / 2.0;
+		textBasePt -= textOffsetDir * (textSize.y / 2.0);
 		clipUnderLine = true;
 		break;
 	case DmDimensionStyleTextData::TextVerticalPos::Up:
@@ -415,7 +410,7 @@ void DmDimAligned::updateInnerDim(const DmVector& offsetVec,  const DmVector& bo
 	{
 		if (hPos == DmDimensionStyleTextData::TextHorizontalPos::Mid || hPos == DmDimensionStyleTextData::TextHorizontalPos::FirstBoundaryLine || hPos == DmDimensionStyleTextData::TextHorizontalPos::SecondBoundaryLine)
 		{
-			bool isClip = clipLine(dimLine,  textBasePt, textDir, textSize.x);
+			bool isClip = clipLine(dimLine, textBasePt, textDir, textSize.x);
 			if (isClip)
 				removeEntity(dimLine);
 		}
@@ -429,37 +424,33 @@ void DmDimAligned::updateInnerDim(const DmVector& offsetVec,  const DmVector& bo
 		}
 	}
 
+	const GePoint3d halfSizePt(textSize.x / 2.0, textSize.y / 2.0, 0.0);
 	if (data.viewDirection() == DmDimensionStyleTextData::ViewDirection::RightToLeft)
 	{
-		pText->rotateAngle(textSize / 2.0, M_PI);
+		pText->rotateAngle(halfSizePt, M_PI);
 	}
-	pText->move(textBasePt);
+	pText->move(textBasePt.asVector());
 	pText->rotate(textBasePt, textDir);
-	data.textCenter = textBasePt + textSize / 2.0;
-	data.textCenter.rotate(textBasePt, textDir.angle());
+	data.textCenter = textBasePt + (textSize / 2.0).rotateBy(std::atan2(textDir.y, textDir.x));
 }
 
-void DmDimAligned::updateOuterDim(const DmVector& offsetVec, const DmVector& boundaryLineDir, const double boundaryLineStartOffset, const double boundaryLineEndOffset, bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const DmVector& textSize)
+void DmDimAligned::updateOuterDim(const GeVector3d& offsetVec, const GeVector3d& boundaryLineDir, const double boundaryLineStartOffset, const double boundaryLineEndOffset, bool& extendBoundaryLine1, bool& extendBoundaryLine2, bool& clipBoundLine, DmEntityGroup* pText, const GeVector3d& textSize)
 {
 	//生成标注线与箭头
-	const DmVector dimLineDir = (edata.extensionPoint2 - edata.extensionPoint1).normalize();
-	DmVector dimLineStartPt = edata.extensionPoint1 + offsetVec;
-	DmVector dimLineEndPt = edata.extensionPoint2 + offsetVec;
+	const GeVector3d dimLineDir = (edata.extensionPoint2 - edata.extensionPoint1).normalized();
+	const double dimLineAngle = geNormalizeAngle(std::atan2(dimLineDir.y, dimLineDir.x));
+	GePoint3d dimLineStartPt = edata.extensionPoint1 + offsetVec;
+	GePoint3d dimLineEndPt = edata.extensionPoint2 + offsetVec;
 	DmDocument* curDoc = getDocument();
 	DmBlockTable* arrowBlocks = curDoc->getDimStyleTable()->getArrowBlocks();
-	double arrow1CutDist = DmDimensionStyle::getArrowCutDistance(data.firstArrow()) * data.arrowSize();
-	double arrow2CutDist = DmDimensionStyle::getArrowCutDistance(data.secondArrow()) * data.arrowSize();
-	bool isDefPtUp = true;	//edata.definitionPoint在标注线上方还是下方
-	double z = DmVector::crossP(dimLineDir, boundaryLineDir).z;
-	if (z < 0)
-		isDefPtUp = false;
+	bool isDefPtUp = dimLineDir.cross(boundaryLineDir).z >= 0;
 
 	DmLayer* layer = getLayer();
 	DmLine* extendLine1 = nullptr;	//箭头延伸出来的线
 	DmLine* extendLine2 = nullptr;
 	double extendLen = data.textHeight() * 2.5;
-	DmVector extendLine1End = dimLineStartPt - dimLineDir * extendLen;
-	DmVector extendLine2End = dimLineEndPt + dimLineDir * extendLen;
+	GePoint3d extendLine1End = dimLineStartPt - dimLineDir * extendLen;
+	GePoint3d extendLine2End = dimLineEndPt + dimLineDir * extendLen;
 	if (!data.hideDimLine1() || !data.hideDimLine2())
 	{
 		//中间标注线
@@ -472,17 +463,14 @@ void DmDimAligned::updateOuterDim(const DmVector& offsetVec, const DmVector& bou
 		}
 		
 		//箭头
-
-
-		DmVector arrowScale(data.arrowSize(), data.arrowSize());
-		DmVector space(0.0, 0.0);
+		GeVector3d arrowScale(data.arrowSize(), data.arrowSize(), 1.0);
+		GeVector3d space = GeVector3d::kZero;
 		if (!data.hideDimLine1())
 		{
-			DmBlockReferenceData arrow1Data(DmDimensionStyle::getArrowBlockName(data.firstArrow()), edata.extensionPoint1 + offsetVec, arrowScale, dimLineDir.angle(),
+			DmBlockReferenceData arrow1Data(DmDimensionStyle::getArrowBlockName(data.firstArrow()), edata.extensionPoint1 + offsetVec, arrowScale, dimLineAngle,
 				1, 1, space, arrowBlocks);
 			DmBlockReference* arrow1 = new DmBlockReference(this, arrow1Data);
 			arrow1->setPen(DmPen(data.dimLineColor(), data.dimLineWidth(), data.dimLineType()));
-			//arrow1->setPen(DmPen(styleDataRef.lineData.dimLineColor, DM::Width00, DM::SolidLine));
 			arrow1->setLayer(layer);
 			arrow1->update();
 			arrow1->forcedCalculateBorders();
@@ -495,11 +483,10 @@ void DmDimAligned::updateOuterDim(const DmVector& offsetVec, const DmVector& bou
 		}
 		if (!data.hideDimLine2())
 		{
-			DmBlockReferenceData arrow2Data(DmDimensionStyle::getArrowBlockName(data.secondArrow()), edata.extensionPoint2 + offsetVec, arrowScale, Math2d::correctAngle(dimLineDir.angle() + M_PI),
+			DmBlockReferenceData arrow2Data(DmDimensionStyle::getArrowBlockName(data.secondArrow()), edata.extensionPoint2 + offsetVec, arrowScale, Math2d::correctAngle(dimLineAngle + M_PI),
 				1, 1, space, arrowBlocks);
 			DmBlockReference* arrow2 = new DmBlockReference(this, arrow2Data);
 			arrow2->setPen(DmPen(data.dimLineColor(), data.dimLineWidth(), data.dimLineType()));
-			//arrow2->setPen(DmPen(styleDataRef.lineData.dimLineColor, DM::Width00, DM::SolidLine));
 			arrow2->setLayer(layer);
 			arrow2->update();
 			arrow2->forcedCalculateBorders();
@@ -510,15 +497,14 @@ void DmDimAligned::updateOuterDim(const DmVector& offsetVec, const DmVector& bou
 			extendLine2->setLayer(layer);
 			addEntity(extendLine2);
 		}
-
 	}
 
 	//移动标注文字到正确位置
 	bool clipUnderLine = false;	//是否剪断标注线。如果文字垂直方向在标注线居中，则需要剪断下面的标注线
-	DmVector textBasePt(0.0, 0.0);
-	DmVector textDir(dimLineDir);
+	GePoint3d textBasePt = GePoint3d::kOrigin;
+	GeVector3d textDir = dimLineDir;
 	bool textDirNeedReverse = false;
-	if (abs(textDir.x) < DM_TOLERANCE)	//保证文字方向自左向右，竖直时自下向上
+	if (std::abs(textDir.x) < DM_TOLERANCE)	//保证文字方向自左向右，竖直时自下向上
 	{
 		if (textDir.y < 0)
 		{
@@ -533,14 +519,13 @@ void DmDimAligned::updateOuterDim(const DmVector& offsetVec, const DmVector& bou
 	{
 		textDir = -textDir;
 	}
-	DmVector textOffsetDir = DmVector(textDir).rotate(M_PI / 2.0);
-	//DmVector dimLineCenter = (edata.extensionPoint1 + edata.extensionPoint2) / 2.0 + offsetVec;
+	GeVector3d textOffsetDir = textDir.rotateBy(M_PI / 2.0);
 	DmDimensionStyleTextData::TextHorizontalPos hPos = data.textHorizontalPos();
 	switch (hPos)
 	{
 	case DmDimensionStyleTextData::TextHorizontalPos::Mid:
 	case DmDimensionStyleTextData::TextHorizontalPos::SecondBoundaryLine:
-		textBasePt = extendLine2End + dimLineDir * textSize.y * 0.2;
+		textBasePt = extendLine2End + dimLineDir * (textSize.y * 0.2);
 		if (extendLine2)
 		{
 			extendLine2->moveEndpoint(extendLine2End + dimLineDir * textSize.x);
@@ -554,8 +539,8 @@ void DmDimAligned::updateOuterDim(const DmVector& offsetVec, const DmVector& bou
 		}
 		break;
 	case DmDimensionStyleTextData::TextHorizontalPos::AboveFirstBoundaryLine:
-		textDir = textDir.rotate(M_PI / 2.0);
-		textOffsetDir = textOffsetDir.rotate(M_PI / 2.0);
+		textDir = textDir.rotateBy(M_PI / 2.0);
+		textOffsetDir = textOffsetDir.rotateBy(M_PI / 2.0);
 		if (isDefPtUp)
 		{
 			textBasePt = edata.extensionPoint1 + boundaryLineDir * boundaryLineEndOffset;
@@ -567,8 +552,8 @@ void DmDimAligned::updateOuterDim(const DmVector& offsetVec, const DmVector& bou
 		extendBoundaryLine1 = true;
 		break;
 	case DmDimensionStyleTextData::TextHorizontalPos::AboveSecondBoundaryLine:
-		textDir = textDir.rotate(M_PI / 2.0);
-		textOffsetDir = textOffsetDir.rotate(M_PI / 2.0);
+		textDir = textDir.rotateBy(M_PI / 2.0);
+		textOffsetDir = textOffsetDir.rotateBy(M_PI / 2.0);
 		if (isDefPtUp)
 		{
 			textBasePt = edata.extensionPoint2 + boundaryLineDir * boundaryLineEndOffset;
@@ -586,7 +571,7 @@ void DmDimAligned::updateOuterDim(const DmVector& offsetVec, const DmVector& bou
 	switch (vPos)
 	{
 	case DmDimensionStyleTextData::TextVerticalPos::Mid:
-		textBasePt -= textOffsetDir * textSize.y / 2.0;
+		textBasePt -= textOffsetDir * (textSize.y / 2.0);
 		clipUnderLine = true;
 		break;
 	case DmDimensionStyleTextData::TextVerticalPos::Up:
@@ -603,11 +588,9 @@ void DmDimAligned::updateOuterDim(const DmVector& offsetVec, const DmVector& bou
 	if (clipUnderLine)	//剪断标注线
 	{
 		DmLine* extendLine = nullptr;
-		DmVector tempTextDir = textDir;
 		if (hPos == DmDimensionStyleTextData::TextHorizontalPos::FirstBoundaryLine)
 		{
 			extendLine = extendLine1;
-			//tempTextDir = -textDir;
 		}
 		else if (hPos == DmDimensionStyleTextData::TextHorizontalPos::Mid || hPos == DmDimensionStyleTextData::TextHorizontalPos::SecondBoundaryLine)
 		{
@@ -615,7 +598,7 @@ void DmDimAligned::updateOuterDim(const DmVector& offsetVec, const DmVector& bou
 		}
 		if (nullptr != extendLine)
 		{
-			bool isClip = clipLine(extendLine, textBasePt, tempTextDir, textSize.x);
+			bool isClip = clipLine(extendLine, textBasePt, textDir, textSize.x);
 			if (isClip)
 				removeEntity(extendLine);
 		}
@@ -628,14 +611,14 @@ void DmDimAligned::updateOuterDim(const DmVector& offsetVec, const DmVector& bou
 			clipBoundLine = true;
 		}
 	}
+	const GePoint3d halfSizePt(textSize.x / 2.0, textSize.y / 2.0, 0.0);
 	if (data.viewDirection() == DmDimensionStyleTextData::ViewDirection::RightToLeft)
 	{
-		pText->rotateAngle(textSize / 2.0, M_PI);
+		pText->rotateAngle(halfSizePt, M_PI);
 	}
-	pText->move(textBasePt);
+	pText->move(textBasePt.asVector());
 	pText->rotate(textBasePt, textDir);
-	data.textCenter = textBasePt + textSize / 2.0;
-	data.textCenter.rotate(textBasePt, textDir.angle());
+	data.textCenter = textBasePt + (textSize / 2.0).rotateBy(std::atan2(textDir.y, textDir.x));
 }
 
 bool DmDimAligned::transformBy(const GeMatrix3d& xform)
@@ -644,14 +627,8 @@ bool DmDimAligned::transformBy(const GeMatrix3d& xform)
 	{
 		return false;
 	}
-	if (edata.extensionPoint1.valid)
-	{
-		edata.extensionPoint1 = toDmVector(xform.transformPoint(toGePoint3d(edata.extensionPoint1)));
-	}
-	if (edata.extensionPoint2.valid)
-	{
-		edata.extensionPoint2 = toDmVector(xform.transformPoint(toGePoint3d(edata.extensionPoint2)));
-	}
+	edata.extensionPoint1 = xform.transformPoint(edata.extensionPoint1);
+	edata.extensionPoint2 = xform.transformPoint(edata.extensionPoint2);
 	if (getDocument())
 	{
 		update();
@@ -663,46 +640,7 @@ bool DmDimAligned::transformBy(const GeMatrix3d& xform)
 	return true;
 }
 
-//void DmDimAligned::stretch(const DmVector& firstCorner, const DmVector& secondCorner, const DmVector& offset)
-//{
-//	if (getMin().isInWindow(firstCorner, secondCorner) && getMax().isInWindow(firstCorner, secondCorner))
-//	{
-//		move(offset);
-//	}
-//	else
-//	{
-//		double len = edata.extensionPoint2.distanceTo(data.definitionPoint);
-//		double ang1 = edata.extensionPoint1.angleTo(edata.extensionPoint2) + M_PI_2;
-//
-//		if (edata.extensionPoint1.isInWindow(firstCorner, secondCorner))
-//		{
-//			edata.extensionPoint1.move(offset);
-//		}
-//		if (edata.extensionPoint2.isInWindow(firstCorner, secondCorner))
-//		{
-//			edata.extensionPoint2.move(offset);
-//		}
-//
-//		double ang2 = edata.extensionPoint1.angleTo(edata.extensionPoint2) + M_PI_2;
-//
-//		double diff = Math2d::getAngleDifference(ang1, ang2);
-//		if (diff > M_PI)
-//		{
-//			diff -= 2 * M_PI;
-//		}
-//
-//		if (fabs(diff) > M_PI_2)
-//		{
-//			ang2 = Math2d::correctAngle(ang2 + M_PI);
-//		}
-//
-//		DmVector v = DmVector::polar(len, ang2);
-//		data.definitionPoint = edata.extensionPoint2 + v;
-//	}
-//	updateDim(true);
-//}
-
-void DmDimAligned::moveRef(const DmVector& ref, const DmVector& offset)
+void DmDimAligned::moveRef(const GePoint3d& ref, const GeVector3d& offset)
 {
 	constexpr double kRefThreshold = 1.0e-4;
 
@@ -711,21 +649,23 @@ void DmDimAligned::moveRef(const DmVector& ref, const DmVector& offset)
 		data.definitionPoint += offset;
 		updateDim(true);
 	}
-	else if (ref.distanceTo(data.textCenter) < kRefThreshold)
+	else if (data.textCenter && ref.distanceTo(*data.textCenter) < kRefThreshold)
 	{
 		// 通过textCenter的偏移反算definitionPoint的新位置
-		const auto line = GeLine3d::fromTwoPoints(toGePoint3d(edata.extensionPoint1), toGePoint3d(edata.extensionPoint2));
-		DmVector lineDir = (edata.extensionPoint2 - edata.extensionPoint1).normalize();
-		DmVector normal(lineDir.y, -lineDir.x);
+		const auto line = GeLine3d::fromTwoPoints(edata.extensionPoint1, edata.extensionPoint2);
+		GeVector3d lineDir = (edata.extensionPoint2 - edata.extensionPoint1).normalized();
+		GeVector3d normal(lineDir.y, -lineDir.x, 0.0);
+		if (line)
+		{
+			const GePoint3d projOrigin = line->closestPointTo(*data.textCenter);
+			const double d1 = (*data.textCenter - projOrigin).dot(normal);
 
-		const DmVector projOrigin = line ? toDmVector(line->closestPointTo(toGePoint3d(data.textCenter))) : DmVector(false);
-		double d1 = DmVector::dotP(data.textCenter - projOrigin, normal);
+			const GePoint3d newTextCenter = *data.textCenter + offset;
+			const GePoint3d projNew = line->closestPointTo(newTextCenter);
+			const double d2 = (newTextCenter - projNew).dot(normal);
 
-		DmVector newTextCenter = data.textCenter + offset;
-		const DmVector projNew = line ? toDmVector(line->closestPointTo(toGePoint3d(newTextCenter))) : DmVector(false);
-		double d2 = DmVector::dotP(newTextCenter - projNew, normal);
-
-		data.definitionPoint += normal * (d2 - d1);
+			data.definitionPoint += normal * (d2 - d1);
+		}
 		updateDim(true);
 	}
 	else if (ref.distanceTo(edata.extensionPoint1) < kRefThreshold)

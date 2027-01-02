@@ -39,9 +39,9 @@ DmFont* arial()
 }
 
 /// @brief 实体里的 3 顶点实心三角形笔画，按顺序
-std::vector<std::array<DmVector, 3>> trianglesOf(const std::vector<std::unique_ptr<DmEntity>>& strokes)
+std::vector<std::array<GePoint3d, 3>> trianglesOf(const std::vector<std::unique_ptr<DmEntity>>& strokes)
 {
-    std::vector<std::array<DmVector, 3>> out;
+    std::vector<std::array<GePoint3d, 3>> out;
     for (const auto& e : strokes)
     {
         if (e && e->getEntityType() == DM::EntitySolid)
@@ -57,8 +57,8 @@ std::vector<std::array<DmVector, 3>> trianglesOf(const std::vector<std::unique_p
 }
 
 /// @brief 两组三角形逐点相同（相对容差）
-void expectSameTriangles(const std::vector<std::array<DmVector, 3>>& actual,
-                         const std::vector<std::array<DmVector, 3>>& expected)
+void expectSameTriangles(const std::vector<std::array<GePoint3d, 3>>& actual,
+                         const std::vector<std::array<GePoint3d, 3>>& expected)
 {
     ASSERT_EQ(actual.size(), expected.size());
     for (std::size_t i = 0; i < actual.size(); ++i)
@@ -77,7 +77,7 @@ class GlyphCollector final : public IGiWorldDraw, public IGiGeometry, public IGi
 {
 public:
     std::vector<GiGlyphRun> runs;
-    std::vector<std::array<DmVector, 3>> tris;  ///< 三角形图元（字形模板的笔画）
+    std::vector<std::array<GePoint3d, 3>> tris;  ///< 三角形图元（字形模板的笔画）
 
     IGiGeometry& geometry() override { return *this; }
     IGiSubEntityTraits& traits() override { return *this; }
@@ -94,16 +94,16 @@ public:
     void setLineWeight(DM::LineWidth) override {}
     void setTransparency(std::uint8_t) override {}
     void setSelectionMarker(std::int32_t) override {}
-    void setScreenSpace(const DmVector*) override {}
+    void setScreenSpace(const GePoint3d*) override {}
 
-    void polyline(std::span<const DmVector>, std::span<const double>, std::span<const GiSegmentWidth>,
+    void polyline(std::span<const GePoint3d>, std::span<const double>, std::span<const GiSegmentWidth>,
                   GiPolylineFlags) override {}
-    void circle(const DmVector&, double) override {}
-    void arc(const DmVector&, double, double, double) override {}
-    void ellipseArc(const DmVector&, const DmVector&, double, double, double) override {}
+    void circle(const GePoint3d&, double) override {}
+    void arc(const GePoint3d&, double, double, double) override {}
+    void ellipseArc(const GePoint3d&, const GeVector3d&, double, double, double) override {}
     void nurbs(const GiNurbs&) override {}
     void fill(std::span<const GiLoop>, GiFillRule) override {}
-    void triangles(std::span<const DmVector> vertices, std::span<const std::uint32_t> indices) override
+    void triangles(std::span<const GePoint3d> vertices, std::span<const std::uint32_t> indices) override
     {
         for (std::size_t i = 0; i + 2 < indices.size(); i += 3)
         {
@@ -112,9 +112,9 @@ public:
     }
     void glyphRun(const GiGlyphRun& run) override { runs.push_back(run); }
     void image(const GiImage&) override {}
-    void point(const DmVector&) override {}
-    void ray(const DmVector&, const DmVector&) override {}
-    void xline(const DmVector&, const DmVector&) override {}
+    void point(const GePoint3d&) override {}
+    void ray(const GePoint3d&, const GeVector3d&) override {}
+    void xline(const GePoint3d&, const GeVector3d&) override {}
     void draw(const IGiDrawable& drawable) override { drawable.worldDraw(*this); }
     void drawShared(const IGiDrawable&, const GiTransform&, const GiByBlockTraits&) override {}
     void pushTransform(const GiTransform&) override {}
@@ -122,14 +122,14 @@ public:
 };
 
 /// @brief 模板的三角形笔画（经模板自己的 worldDraw 取得）经变换
-std::vector<std::array<DmVector, 3>> transformed(const DmCharTemplate& templ, const GiTransform& xf)
+std::vector<std::array<GePoint3d, 3>> transformed(const DmCharTemplate& templ, const GiTransform& xf)
 {
     GlyphCollector collector;
     templ.worldDraw(collector);
-    std::vector<std::array<DmVector, 3>> out = collector.tris;
+    std::vector<std::array<GePoint3d, 3>> out = collector.tris;
     for (auto& tri : out)
     {
-        for (DmVector& p : tri)
+        for (GePoint3d& p : tri)
         {
             p = xf.apply(p);
         }
@@ -156,7 +156,7 @@ void expectGlyphsMatchStrokes(const DmEntity& text)
 {
     GlyphCollector collector;
     text.worldDraw(collector);
-    std::vector<std::array<DmVector, 3>> fromGlyphs;
+    std::vector<std::array<GePoint3d, 3>> fromGlyphs;
     for (const GiGlyphRun& run : collector.runs)
     {
         ASSERT_NE(run.font, nullptr);
@@ -193,10 +193,10 @@ TEST(GiTextTest, 字形变换把模板笔画映射到字符的笔画上)
     for (const auto& [widthFactor, slash] : { std::pair{ 1.0, 0.0 }, std::pair{ 0.7, 15.0 * kDeg } })
     {
         std::unique_ptr<DmChar> c(templ->generateChar(widthFactor, slash));
-        c->scale(DmVector(0.0, 0.0), DmVector(2.5, 2.5));
-        c->rotate(DmVector(1.0, 1.0), DmVector(30.0 * kDeg));
-        c->mirror(DmVector(0.0, 0.0), DmVector(1.0, 2.0));
-        c->move(DmVector(5.0, -3.0));
+        c->scale(GePoint3d::kOrigin, GeVector3d(2.5, 2.5, 1.0));
+        c->rotate(GePoint3d(1.0, 1.0, 0.0), GeVector3d::polar(1.0, 30.0 * kDeg));
+        c->mirror(GePoint3d::kOrigin, GePoint3d(1.0, 2.0, 0.0));
+        c->move(GeVector3d(5.0, -3.0, 0.0));
         std::vector<std::unique_ptr<DmEntity>> exploded;
         c->explode(exploded);
         expectSameTriangles(transformed(*templ, c->getGlyphTransform()), trianglesOf(exploded));
@@ -219,7 +219,7 @@ TEST(GiTextTest, 单行文字是一个字形串)
         GTEST_SKIP() << "系统没有 Arial 字体";
     }
     DmDocument doc;
-    DmText text(nullptr, TextData(DmVector(10.0, 5.0), 2.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+    DmText text(nullptr, TextData(GePoint3d(10.0, 5.0, 0.0), 2.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
                                   QStringLiteral("AB C"), doc.getTextStyleTable()->getActive(), 20.0 * kDeg));
     text.setDocument(&doc);
     text.update();
@@ -250,7 +250,7 @@ TEST(GiTextTest, 单行文字的宽度系数与倾斜角经字形变换表达)
         GTEST_SKIP() << "系统没有 Arial 字体";
     }
     DmDocument doc;
-    DmText text(nullptr, TextData(DmVector(0.0, 0.0), 1.5, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+    DmText text(nullptr, TextData(GePoint3d::kOrigin, 1.5, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
                                   QStringLiteral("Wx"), doc.getTextStyleTable()->getActive(), -35.0 * kDeg));
     text.setDocument(&doc);
     text.setWidthFactor(0.6);
@@ -266,7 +266,7 @@ TEST(GiTextTest, 多行文字各段的字符连成字形串)
         GTEST_SKIP() << "系统没有 Arial 字体";
     }
     DmDocument doc;
-    DmMText text(nullptr, MTextData(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+    DmMText text(nullptr, MTextData(GePoint3d::kOrigin, 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                                     2.5 * 1.6, 50.0, QStringLiteral("AB\\PCD"), doc.getTextStyleTable()->getActive(),
                                     0.0));
     text.setDocument(&doc);
@@ -289,13 +289,13 @@ TEST(GiTextTest, 字符笔画惰性物化保持包围框装饰线克隆与拾取
 
     std::unique_ptr<DmChar> ch(templ->generateChar(0.8, 10.0 * kDeg));
     ch->addUnderline();
-    ch->scale(DmVector(0.0, 0.0), DmVector(2.0, 2.0));
-    ch->rotate(DmVector(0.0, 0.0), DmVector(25.0 * kDeg));
-    ch->move(DmVector(12.0, -4.0));
+    ch->scale(GePoint3d::kOrigin, GeVector3d(2.0, 2.0, 1.0));
+    ch->rotate(GePoint3d::kOrigin, GeVector3d::polar(1.0, 25.0 * kDeg));
+    ch->move(GeVector3d(12.0, -4.0, 0.0));
 
     // 未调用 explode 前已有有效包围框
-    const DmVector minBefore = ch->getMin();
-    const DmVector maxBefore = ch->getMax();
+    const GePoint3d minBefore = ch->getMin();
+    const GePoint3d maxBefore = ch->getMax();
     EXPECT_LE(minBefore.x, maxBefore.x);
     EXPECT_LE(minBefore.y, maxBefore.y);
 
@@ -307,7 +307,7 @@ TEST(GiTextTest, 字符笔画惰性物化保持包围框装饰线克隆与拾取
     EXPECT_NE(cloned->getUnderline(), ch->getUnderline());
 
     // 拾取（包围框中心附近）会按需物化笔画并返回有限距离
-    const DmVector center = (minBefore + maxBefore) * 0.5;
+    const GePoint3d center = minBefore.midPoint(maxBefore);
     EXPECT_LT(ch->getDistanceToPoint(center), DM_MAXDOUBLE);
 
     // explode 产出的 3 顶点 DmSolid 笔画与模板经字形变换结果逐点一致，且包含装饰线
@@ -323,23 +323,21 @@ TEST(GiTextTest, 字符笔画惰性物化保持包围框装饰线克隆与拾取
 
     // 旋转字符未物化时的包围框须与 explode 后子实体精确包围框一致
     std::unique_ptr<DmChar> rotated(templ->generateChar(1.0, 0.0));
-    rotated->rotate(DmVector(0.0, 0.0), DmVector(45.0 * kDeg));
-    const DmVector rotMin = rotated->getMin();
-    const DmVector rotMax = rotated->getMax();
-    DmVector exactMin(false);
-    DmVector exactMax(false);
+    rotated->rotate(GePoint3d::kOrigin, GeVector3d::polar(1.0, 45.0 * kDeg));
+    const GePoint3d rotMin = rotated->getMin();
+    const GePoint3d rotMax = rotated->getMax();
+    GeBox3d exactBox;
     std::vector<std::unique_ptr<DmEntity>> rotParts;
     rotated->explode(rotParts);
     for (const auto& sub : rotParts)
     {
-        exactMin = exactMin.valid ? DmVector::minimum(exactMin, sub->getMin()) : sub->getMin();
-        exactMax = exactMax.valid ? DmVector::maximum(exactMax, sub->getMax()) : sub->getMax();
+        exactBox.merge(sub->boundingBox());
     }
-    ASSERT_TRUE(exactMin.valid && exactMax.valid);
-    EXPECT_NEAR(rotMin.x, exactMin.x, 1.0e-9);
-    EXPECT_NEAR(rotMin.y, exactMin.y, 1.0e-9);
-    EXPECT_NEAR(rotMax.x, exactMax.x, 1.0e-9);
-    EXPECT_NEAR(rotMax.y, exactMax.y, 1.0e-9);
+    ASSERT_FALSE(exactBox.isEmpty());
+    EXPECT_NEAR(rotMin.x, exactBox.minPoint().x, 1.0e-9);
+    EXPECT_NEAR(rotMin.y, exactBox.minPoint().y, 1.0e-9);
+    EXPECT_NEAR(rotMax.x, exactBox.maxPoint().x, 1.0e-9);
+    EXPECT_NEAR(rotMax.y, exactBox.maxPoint().y, 1.0e-9);
 }
 
 TEST(GiTextTest, 文字排版内部对象脱离DmEntity与DmObject且所有权清晰)
@@ -376,7 +374,7 @@ TEST(GiTextTest, 文字排版内部对象脱离DmEntity与DmObject且所有权�
     ASSERT_NE(style, nullptr);
 
     // 验证多行文字强类型 owner* 链与克隆隔离
-    DmMText mtext(nullptr, MTextData(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+    DmMText mtext(nullptr, MTextData(GePoint3d::kOrigin, 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                                      2.5 * 1.6, 50.0, QStringLiteral("AB\\PCD"), style, 0.0));
     mtext.setDocument(&doc);
     mtext.update();
@@ -424,7 +422,7 @@ TEST(GiTextTest, 文字排版内部对象脱离DmEntity与DmObject且所有权�
     EXPECT_NE(clonedLine, line0);
 
     // 克隆单行文字时，字符独立且 ownerText/ownerDocument 指向新实体
-    DmText text(nullptr, TextData(DmVector(1.0, 2.0), 2.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+    DmText text(nullptr, TextData(GePoint3d(1.0, 2.0, 0.0), 2.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
                                   QStringLiteral("Hi"), style, 0.0));
     text.setDocument(&doc);
     text.update();

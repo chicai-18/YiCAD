@@ -58,7 +58,7 @@ void UIBlockDialog::setBlockList(DmBlockTable* l)
 
 DmBlockData UIBlockDialog::getBlockData()
 {
-    return DmBlockData(leName->text(), DmVector(0.0, 0.0), false);
+    return DmBlockData(leName->text(), GePoint3d::kOrigin, false);
 }
 
 void UIBlockDialog::validate()

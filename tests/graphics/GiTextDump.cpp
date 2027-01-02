@@ -12,6 +12,8 @@
 #include "DmLineType.h"
 #include "DmLineTypeTable.h"
 #include "GiNurbs.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 #include "IGiGeometry.h"
 #include "IGiSubEntityTraits.h"
 
@@ -36,7 +38,12 @@ std::string deg(double radians)
     return num(radians * 180.0 / M_PI);
 }
 
-std::string pt(const DmVector& p)
+std::string pt(const GePoint3d& p)
+{
+    return "(" + num(p.x) + "," + num(p.y) + ")";
+}
+
+std::string pt(const GeVector3d& p)
 {
     return "(" + num(p.x) + "," + num(p.y) + ")";
 }
@@ -168,10 +175,10 @@ public:
     void setLineWeight(DM::LineWidth w) override { line("lineweight " + weight(w)); }
     void setTransparency(std::uint8_t alpha) override { line("transparency " + std::to_string(alpha)); }
     void setSelectionMarker(std::int32_t marker) override { line("marker " + std::to_string(marker)); }
-    void setScreenSpace(const DmVector* anchor) override { line("screenspace " + (anchor ? pt(*anchor) : "-")); }
+    void setScreenSpace(const GePoint3d* anchor) override { line("screenspace " + (anchor ? pt(*anchor) : "-")); }
 
     // IGiGeometry
-    void polyline(std::span<const DmVector> points, std::span<const double> bulges,
+    void polyline(std::span<const GePoint3d> points, std::span<const double> bulges,
                   std::span<const GiSegmentWidth> widths, GiPolylineFlags flags) override
     {
         std::string s = "polyline";
@@ -183,7 +190,7 @@ public:
         {
             s += " continuous";
         }
-        for (const DmVector& p : points)
+        for (const GePoint3d& p : points)
         {
             s += " " + pt(p);
         }
@@ -206,17 +213,17 @@ public:
         line(s);
     }
 
-    void circle(const DmVector& center, double radius) override
+    void circle(const GePoint3d& center, double radius) override
     {
         line("circle c=" + pt(center) + " r=" + num(radius));
     }
 
-    void arc(const DmVector& center, double radius, double startAngle, double sweepAngle) override
+    void arc(const GePoint3d& center, double radius, double startAngle, double sweepAngle) override
     {
         line("arc c=" + pt(center) + " r=" + num(radius) + " start=" + deg(startAngle) + " sweep=" + deg(sweepAngle));
     }
 
-    void ellipseArc(const DmVector& center, const DmVector& majorAxis, double ratio, double startParam,
+    void ellipseArc(const GePoint3d& center, const GeVector3d& majorAxis, double ratio, double startParam,
                     double endParam) override
     {
         line("ellipse c=" + pt(center) + " major=" + pt(majorAxis) + " ratio=" + num(ratio) + " params=" +
@@ -231,7 +238,7 @@ public:
             s += " " + num(k);
         }
         s += " ctrl";
-        for (const DmVector& p : curve.controlPoints)
+        for (const GePoint3d& p : curve.controlPoints)
         {
             s += " " + pt(p);
         }
@@ -261,7 +268,7 @@ public:
         line(s);
     }
 
-    void triangles(std::span<const DmVector> vertices, std::span<const std::uint32_t> indices) override
+    void triangles(std::span<const GePoint3d> vertices, std::span<const std::uint32_t> indices) override
     {
         std::string s = "triangles";
         for (std::size_t i = 0; i + 2 < indices.size(); i += 3)
@@ -289,14 +296,14 @@ public:
              image.path.toStdString() + " pixels=" + (image.pixels ? "yes" : "none"));
     }
 
-    void point(const DmVector& position) override { line("point " + pt(position)); }
+    void point(const GePoint3d& position) override { line("point " + pt(position)); }
 
-    void ray(const DmVector& base, const DmVector& direction) override
+    void ray(const GePoint3d& base, const GeVector3d& direction) override
     {
         line("ray " + pt(base) + " dir=" + pt(direction));
     }
 
-    void xline(const DmVector& base, const DmVector& direction) override
+    void xline(const GePoint3d& base, const GeVector3d& direction) override
     {
         line("xline " + pt(base) + " dir=" + pt(direction));
     }

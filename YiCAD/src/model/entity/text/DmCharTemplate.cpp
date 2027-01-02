@@ -35,7 +35,6 @@
 #include "DmEntity.h"
 #include "DmPolyline.h"
 #include "DmTextLayoutIter.h"
-#include "GeInterop.h"
 #include "GiTransform.h"
 #include "IGiGeometry.h"
 #include "IGiSubEntityTraits.h"
@@ -44,26 +43,26 @@
 namespace
 {
 /// @brief 二维叉积 (b - a) x (c - a)
-double cross2D(const DmVector& a, const DmVector& b, const DmVector& c)
+double cross2D(const GePoint3d& a, const GePoint3d& b, const GePoint3d& c)
 {
     return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 }
 
 /// @brief 使用 Andrew 单调链构建二维凸包
-std::vector<DmVector> buildConvexHull2D(std::vector<DmVector>& pts)
+std::vector<GePoint3d> buildConvexHull2D(std::vector<GePoint3d>& pts)
 {
     if (pts.size() <= 1)
     {
         return pts;
     }
-    std::sort(pts.begin(), pts.end(), [](const DmVector& a, const DmVector& b) {
+    std::sort(pts.begin(), pts.end(), [](const GePoint3d& a, const GePoint3d& b) {
         if (a.x != b.x)
         {
             return a.x < b.x;
         }
         return a.y < b.y;
     });
-    pts.erase(std::unique(pts.begin(), pts.end(), [](const DmVector& a, const DmVector& b) {
+    pts.erase(std::unique(pts.begin(), pts.end(), [](const GePoint3d& a, const GePoint3d& b) {
         return a.x == b.x && a.y == b.y;
     }), pts.end());
     if (pts.size() <= 2)
@@ -71,9 +70,9 @@ std::vector<DmVector> buildConvexHull2D(std::vector<DmVector>& pts)
         return pts;
     }
 
-    std::vector<DmVector> hull;
+    std::vector<GePoint3d> hull;
     hull.reserve(pts.size() * 2);
-    for (const DmVector& p : pts)
+    for (const GePoint3d& p : pts)
     {
         while (hull.size() >= 2 && cross2D(hull[hull.size() - 2], hull.back(), p) <= 0.0)
         {
@@ -84,7 +83,7 @@ std::vector<DmVector> buildConvexHull2D(std::vector<DmVector>& pts)
     const std::size_t lowerSize = hull.size();
     for (std::size_t i = pts.size() - 1; i-- > 0;)
     {
-        const DmVector& p = pts[i];
+        const GePoint3d& p = pts[i];
         while (hull.size() > lowerSize && cross2D(hull[hull.size() - 2], hull.back(), p) <= 0.0)
         {
             hull.pop_back();
@@ -149,16 +148,16 @@ void DmCharTemplate::worldDraw(IGiWorldDraw& wd) const
     }
     if (!m_triangles.empty())
     {
-        std::vector<DmVector> vertices;
+        std::vector<GePoint3d> vertices;
         std::vector<std::uint32_t> indices;
         vertices.reserve(m_triangles.size() * 3);
         indices.reserve(m_triangles.size() * 3);
         for (const GeTriangle3d& tri : m_triangles)
         {
             const auto base = static_cast<std::uint32_t>(vertices.size());
-            vertices.push_back(toDmVector(tri.a));
-            vertices.push_back(toDmVector(tri.b));
-            vertices.push_back(toDmVector(tri.c));
+            vertices.push_back(tri.a);
+            vertices.push_back(tri.b);
+            vertices.push_back(tri.c);
             indices.push_back(base);
             indices.push_back(base + 1);
             indices.push_back(base + 2);
@@ -249,13 +248,13 @@ void DmCharTemplate::calculateBorders()
     m_boundsCircles.clear();
     m_boundsArcs.clear();
 
-    std::vector<DmVector> hullPts;
+    std::vector<GePoint3d> hullPts;
     for (const GeTriangle3d& tri : m_triangles)
     {
         m_bounds.merge(tri.boundingBox());
-        hullPts.push_back(toDmVector(tri.a));
-        hullPts.push_back(toDmVector(tri.b));
-        hullPts.push_back(toDmVector(tri.c));
+        hullPts.push_back(tri.a);
+        hullPts.push_back(tri.b);
+        hullPts.push_back(tri.c);
     }
     for (const auto& c : m_strokes)
     {
@@ -277,64 +276,64 @@ void DmCharTemplate::calculateBorders()
                 if (sub && sub->getEntityType() == DM::EntityArc)
                 {
                     const auto* arc = static_cast<const DmArc*>(sub);
-                    const DmVector center = arc->getCenter();
+                    const GePoint3d center = arc->getData().center();
                     const double radius = arc->getRadius();
                     const double a1 = arc->getStartAngleNormal();
                     const double a2 = arc->getEndAngleNormal();
                     m_boundsArcs.push_back({ center, radius, a1, a2 });
-                    hullPts.push_back(center + DmVector::polar(radius, a1));
-                    hullPts.push_back(center + DmVector::polar(radius, a2));
+                    hullPts.push_back(center + GeVector3d(std::cos(a1) * radius, std::sin(a1) * radius, 0.0));
+                    hullPts.push_back(center + GeVector3d(std::cos(a2) * radius, std::sin(a2) * radius, 0.0));
                 }
             }
         }
         else if (type == DM::EntityCircle)
         {
             const auto* circle = static_cast<const DmCircle*>(c.get());
-            m_boundsCircles.push_back({ circle->getCenter(), circle->getRadius() });
+            m_boundsCircles.push_back({ circle->getData().center(), circle->getRadius() });
         }
         else
         {
-            const DmVector cMin = c->getMin();
-            const DmVector cMax = c->getMax();
+            const GePoint3d cMin = c->getMin();
+            const GePoint3d cMax = c->getMax();
             if (cMin.x <= cMax.x && cMin.y <= cMax.y &&
                 std::isfinite(cMin.x) && std::isfinite(cMin.y) &&
                 std::isfinite(cMax.x) && std::isfinite(cMax.y))
             {
-                hullPts.emplace_back(cMin.x, cMin.y);
-                hullPts.emplace_back(cMax.x, cMin.y);
-                hullPts.emplace_back(cMax.x, cMax.y);
-                hullPts.emplace_back(cMin.x, cMax.y);
+                hullPts.emplace_back(cMin.x, cMin.y, 0.0);
+                hullPts.emplace_back(cMax.x, cMin.y, 0.0);
+                hullPts.emplace_back(cMax.x, cMax.y, 0.0);
+                hullPts.emplace_back(cMin.x, cMax.y, 0.0);
             }
         }
     }
     m_boundsHull = buildConvexHull2D(hullPts);
 }
 
-DmVector DmCharTemplate::getMin() const
+GePoint3d DmCharTemplate::getMin() const
 {
     if (m_bounds.isEmpty())
     {
-        return DmVector(DM_MAXDOUBLE, DM_MAXDOUBLE, DM_MAXDOUBLE);
+        return GePoint3d(DM_MAXDOUBLE, DM_MAXDOUBLE, DM_MAXDOUBLE);
     }
-    return toDmVector(m_bounds.minPoint());
+    return m_bounds.minPoint();
 }
 
-DmVector DmCharTemplate::getMax() const
+GePoint3d DmCharTemplate::getMax() const
 {
     if (m_bounds.isEmpty())
     {
-        return DmVector(DM_MINDOUBLE, DM_MINDOUBLE, DM_MINDOUBLE);
+        return GePoint3d(DM_MINDOUBLE, DM_MINDOUBLE, DM_MINDOUBLE);
     }
-    return toDmVector(m_bounds.maxPoint());
+    return m_bounds.maxPoint();
 }
 
-DmVector DmCharTemplate::getWidthHeight() const
+GeVector3d DmCharTemplate::getWidthHeight() const
 {
     if (m_bounds.isEmpty())
     {
-        return DmVector(0.0, 0.0, 0.0);
+        return GeVector3d::kZero;
     }
-    return toDmVector(m_bounds.size());
+    return m_bounds.size();
 }
 
 void DmCharTemplate::expandTransformedBounds(const GiTransform& xf, GeBox3d& ioBounds) const
@@ -354,21 +353,21 @@ void DmCharTemplate::expandTransformedBounds(const GiTransform& xf, GeBox3d& ioB
             if (std::isfinite(mn.x) && std::isfinite(mn.y) &&
                 std::isfinite(mx.x) && std::isfinite(mx.y))
             {
-                ioBounds.addPoint(toGePoint3d(xf.apply(toDmVector(mn))));
-                ioBounds.addPoint(toGePoint3d(xf.apply(toDmVector(mx))));
+                ioBounds.addPoint(xf.apply(mn));
+                ioBounds.addPoint(xf.apply(mx));
             }
         }
         return;
     }
 
     // 通用仿射路径：凸包顶点 + 圆/圆弧在仿射像椭圆上的精确极值
-    for (const DmVector& p : m_boundsHull)
+    for (const GePoint3d& p : m_boundsHull)
     {
-        ioBounds.addPoint(toGePoint3d(xf.apply(p)));
+        ioBounds.addPoint(xf.apply(p));
     }
     for (const CircleBounds& circle : m_boundsCircles)
     {
-        const DmVector tc = xf.apply(circle.center);
+        const GePoint3d tc = xf.apply(circle.center);
         const double rx = circle.radius * std::hypot(xf.a(), xf.c());
         const double ry = circle.radius * std::hypot(xf.b(), xf.d());
         ioBounds.addPoint(GePoint3d(tc.x - rx, tc.y - ry, tc.z));
@@ -384,7 +383,7 @@ void DmCharTemplate::expandTransformedBounds(const GiTransform& xf, GeBox3d& ioB
             {
                 if (Math2d::isAngleBetween(ang, arc.startAngle, arc.endAngle))
                 {
-                    ioBounds.addPoint(toGePoint3d(xf.apply(arc.center + DmVector::polar(arc.radius, ang))));
+                    ioBounds.addPoint(xf.apply(arc.center + GeVector3d(std::cos(ang) * arc.radius, std::sin(ang) * arc.radius, 0.0)));
                 }
             }
         }
@@ -396,7 +395,7 @@ void DmCharTemplate::expandTransformedBounds(const GiTransform& xf, GeBox3d& ioB
             {
                 if (Math2d::isAngleBetween(ang, arc.startAngle, arc.endAngle))
                 {
-                    ioBounds.addPoint(toGePoint3d(xf.apply(arc.center + DmVector::polar(arc.radius, ang))));
+                    ioBounds.addPoint(xf.apply(arc.center + GeVector3d(std::cos(ang) * arc.radius, std::sin(ang) * arc.radius, 0.0)));
                 }
             }
         }
@@ -429,11 +428,7 @@ bool DmCharTemplate::transformBy(const GeMatrix3d& xform)
     return true;
 }
 
-void DmCharTemplate::scale(const DmVector& center, const DmVector& factor)
+void DmCharTemplate::scale(const GePoint3d& center, const GeVector3d& factor)
 {
-    if (!center.valid || !factor.valid)
-    {
-        return;
-    }
     (void)transformBy(makeTextLayoutScaleMatrix(center, factor));
 }

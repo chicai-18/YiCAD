@@ -72,6 +72,13 @@ void expectVecNear(const DmVector& a, const DmVector& b)
     EXPECT_NEAR(a.y, b.y, kTol);
 }
 
+void expectVecNear(const std::optional<GePoint3d>& a, const DmVector& b)
+{
+    ASSERT_TRUE(a.has_value());
+    EXPECT_NEAR(a->x, b.x, kTol);
+    EXPECT_NEAR(a->y, b.y, kTol);
+}
+
 /// @brief 记录块编辑选项条与命令行消息的宿主 UI 替身
 class BlockEditUiRecorder final : public HostUiServiceAdapter
 {
@@ -170,8 +177,9 @@ bool hasSubLineWithEndpoint(const DmBlockReference& ref, const DmVector& target)
         if (sub->getEntityType() == DM::EntityLine)
         {
             const auto* line = static_cast<const DmLine*>(sub);
-            if (std::abs(line->getEndpoint().x - target.x) < kTol &&
-                std::abs(line->getEndpoint().y - target.y) < kTol)
+            const auto ep = line->getEndpoint();
+            if (ep && std::abs(ep->x - target.x) < kTol &&
+                std::abs(ep->y - target.y) < kTol)
             {
                 return true;
             }
@@ -252,7 +260,7 @@ struct BlockEditUndoFixture : CommandFixture
 
     DmLine* makeLine(const DmVector& a, const DmVector& b)
     {
-        auto* line = new DmLine(nullptr, LineData(a, b));
+        auto* line = new DmLine(nullptr, LineData(GePoint3d(a.x, a.y, a.z), GePoint3d(b.x, b.y, b.z)));
         line->setDocument(&doc);
         line->setLayer(QStringLiteral("0"));
         line->update();
@@ -261,7 +269,8 @@ struct BlockEditUndoFixture : CommandFixture
 
     DmBlockReference* makeBlockRef(const QString& name, const DmVector& pos = DmVector(0.0, 0.0))
     {
-        DmBlockReferenceData data(name, pos, DmVector(1.0, 1.0), 0.0, 1, 1, DmVector(0.0, 0.0), doc.getBlockTable());
+        DmBlockReferenceData data(name, GePoint3d(pos.x, pos.y, pos.z), GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1,
+                                  GeVector3d(0.0, 0.0, 0.0), doc.getBlockTable());
         auto* ref = new DmBlockReference(nullptr, data);
         ref->setDocument(&doc);
         ref->setLayer(QStringLiteral("0"));
@@ -284,7 +293,7 @@ TEST_F(BlockEditUndoFixture, 块内Undo抵达会话边界不踢出块编辑且�
         Transaction tx("ModelMove", &doc);
         tx.start();
         tx.modify(modelLine);
-        modelLine->move(DmVector(5.0, 0.0));
+        modelLine->move(GeVector3d(5.0, 0.0, 0.0));
         modelLine->update();
         tx.commit();
     }
@@ -314,7 +323,7 @@ TEST_F(BlockEditUndoFixture, 块内Undo抵达会话边界不踢出块编辑且�
         Transaction tx("BlkMod", &doc);
         tx.start();
         tx.modify(origLine);
-        origLine->move(DmVector(3.0, 1.0));
+        origLine->move(GeVector3d(3.0, 1.0, 0.0));
         origLine->update();
         tx.commit();
     }
@@ -372,7 +381,7 @@ TEST_F(BlockEditUndoFixture, 块编辑Discard彻底回滚图元与新建图层�
         Transaction tx("ModelMoveToRedo", &doc);
         tx.start();
         tx.modify(modelLine);
-        modelLine->move(DmVector(2.0, 0.0));
+        modelLine->move(GeVector3d(2.0, 0.0, 0.0));
         modelLine->update();
         tx.commit();
     }
@@ -421,7 +430,7 @@ TEST_F(BlockEditUndoFixture, 块编辑Discard彻底回滚图元与新建图层�
         Transaction tx("EditBlkEntities", &doc);
         tx.start();
         tx.modify(origLine1);
-        origLine1->move(DmVector(4.0, 2.0));
+        origLine1->move(GeVector3d(4.0, 2.0, 0.0));
         origLine1->update();
         doc.activeSpace()->remove(origLine2);
         doc.activeSpace()->add(addedLine);
@@ -463,7 +472,7 @@ TEST_F(BlockEditUndoFixture, 块编辑无修改或编辑后撤回再Save均零�
         Transaction tx("ModelMoveToRedo", &doc);
         tx.start();
         tx.modify(modelLine);
-        modelLine->move(DmVector(3.0, 0.0));
+        modelLine->move(GeVector3d(3.0, 0.0, 0.0));
         modelLine->update();
         tx.commit();
     }
@@ -567,10 +576,10 @@ TEST_F(BlockEditUndoFixture, 块编辑十步增删改压缩为单条原子事务
         else
         {
             tx.modify(origLine);
-            origLine->setEndpoint(DmVector(10.0 + step, 0.0));
+            origLine->setEndpoint(GePoint3d(10.0 + step, 0.0, 0.0));
             origLine->update();
             tx.modify(keptLine);
-            keptLine->setEndpoint(DmVector(6.0 + step, 2.0));
+            keptLine->setEndpoint(GePoint3d(6.0 + step, 2.0, 0.0));
             keptLine->update();
         }
         tx.commit();
@@ -674,8 +683,8 @@ TEST_F(BlockEditUndoFixture, 三层嵌套块编辑AssemblyDoorHandle交叉Save�
     // 深度 3 循环编辑 Assembly 必须被拦截（临时插入 NoUpdate 引用避免构造期无限递归，测毕立即移除保持无环）
     auto* cyclicRef = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("Assembly"), DmVector(0.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1,
-                             DmVector(0.0, 0.0), nullptr, DM::NoUpdate));
+        DmBlockReferenceData(QStringLiteral("Assembly"), GePoint3d(0.0, 0.0, 0.0), GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1,
+                             GeVector3d(0.0, 0.0, 0.0), nullptr, DM::NoUpdate));
     cyclicRef->setDocument(&doc);
     cyclicRef->setLayer(QStringLiteral("0"));
     ASSERT_TRUE(handle->getEntityTable().add_direct(cyclicRef));
@@ -692,7 +701,7 @@ TEST_F(BlockEditUndoFixture, 三层嵌套块编辑AssemblyDoorHandle交叉Save�
         Transaction tx("EditHandleA", &doc);
         tx.start();
         tx.modify(handleLine);
-        handleLine->setEndpoint(DmVector(15.0, 0.0));
+        handleLine->setEndpoint(GePoint3d(15.0, 0.0, 0.0));
         handleLine->update();
         tx.commit();
     }
@@ -731,7 +740,7 @@ TEST_F(BlockEditUndoFixture, 三层嵌套块编辑AssemblyDoorHandle交叉Save�
         Transaction tx("EditHandleB", &doc);
         tx.start();
         tx.modify(handleLine);
-        handleLine->setEndpoint(DmVector(99.0, 0.0));
+        handleLine->setEndpoint(GePoint3d(99.0, 0.0, 0.0));
         handleLine->update();
         tx.commit();
     }
@@ -747,7 +756,7 @@ TEST_F(BlockEditUndoFixture, 三层嵌套块编辑AssemblyDoorHandle交叉Save�
         Transaction tx("EditHandleFinal", &doc);
         tx.start();
         tx.modify(handleLine);
-        handleLine->setEndpoint(DmVector(50.0, 25.0));
+        handleLine->setEndpoint(GePoint3d(50.0, 25.0, 0.0));
         handleLine->update();
         tx.commit();
     }
@@ -803,7 +812,7 @@ TEST_F(BlockEditUndoFixture, 块编辑期间FilterOcdIO存盘不毁模型空间�
 
     DmLine* modelLine1 = makeLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
     DmLine* modelLine2 = makeLine(DmVector(0.0, 5.0), DmVector(10.0, 5.0));
-    auto* modelCircle = new DmCircle(nullptr, CircleData(DmVector(3.0, 4.0), 2.5));
+    auto* modelCircle = new DmCircle(nullptr, CircleData(GePoint3d(3.0, 4.0, 0.0), 2.5));
     modelCircle->setDocument(&doc);
     modelCircle->setLayer(QStringLiteral("0"));
     modelCircle->update();
@@ -829,9 +838,9 @@ TEST_F(BlockEditUndoFixture, 块编辑期间FilterOcdIO存盘不毁模型空间�
         Transaction tx("E1_S1", &doc);
         tx.start();
         tx.modify(blkLine);
-        blkLine->setEndpoint(DmVector(8.0, 0.0));
+        blkLine->setEndpoint(GePoint3d(8.0, 0.0, 0.0));
         blkLine->update();
-        auto* blkCircle = new DmCircle(nullptr, CircleData(DmVector(1.0, 1.0), 1.0));
+        auto* blkCircle = new DmCircle(nullptr, CircleData(GePoint3d(1.0, 1.0, 0.0), 1.0));
         blkCircle->setDocument(&doc);
         blkCircle->setLayer(QStringLiteral("0"));
         blkCircle->update();
@@ -872,7 +881,7 @@ TEST_F(BlockEditUndoFixture, 块编辑期间FilterOcdIO存盘不毁模型空间�
         Transaction tx("E1_S2", &doc);
         tx.start();
         tx.modify(blkLine);
-        blkLine->setEndpoint(DmVector(9.0, 0.0));
+        blkLine->setEndpoint(GePoint3d(9.0, 0.0, 0.0));
         blkLine->update();
         tx.commit();
     }
@@ -888,7 +897,7 @@ TEST_F(BlockEditUndoFixture, 块编辑期间FilterOcdIO存盘不毁模型空间�
         Transaction tx("E1_S3", &doc);
         tx.start();
         tx.modify(blkLine);
-        blkLine->setEndpoint(DmVector(12.0, 0.0));
+        blkLine->setEndpoint(GePoint3d(12.0, 0.0, 0.0));
         blkLine->update();
         tx.commit();
     }
@@ -904,7 +913,7 @@ TEST_F(BlockEditUndoFixture, 块编辑期间FilterOcdIO存盘不毁模型空间�
         Transaction tx("E1_S4", &doc);
         tx.start();
         tx.modify(blkLine);
-        blkLine->setEndpoint(DmVector(14.0, 0.0));
+        blkLine->setEndpoint(GePoint3d(14.0, 0.0, 0.0));
         blkLine->update();
         tx.commit();
     }
@@ -914,7 +923,7 @@ TEST_F(BlockEditUndoFixture, 块编辑期间FilterOcdIO存盘不毁模型空间�
         Transaction tx("E2_S4", &doc);
         tx.start();
         tx.modify(blkLine);
-        blkLine->setEndpoint(DmVector(16.0, 0.0));
+        blkLine->setEndpoint(GePoint3d(16.0, 0.0, 0.0));
         blkLine->update();
         tx.commit();
     }
@@ -933,11 +942,11 @@ TEST_F(BlockEditUndoFixture, 跨空间样式依赖刷新在模型空间与块定
     propDs->setDocument(&doc);
     doc.getDimStyleTable()->add_direct(propDs);
 
-    TextData td(DmVector(0.0, 0.0), 2.5, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+    TextData td(GePoint3d(0.0, 0.0, 0.0), 2.5, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
                 QStringLiteral("ABC"), propTs, 0.0);
-    MTextData md(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+    MTextData md(GePoint3d(0.0, 0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                  1.0, 20.0, QStringLiteral("MABC"), propTs, 0.0);
-    DmDimensionData dd(DmVector(0.0, 5.0), DmVector(5.0, 5.0),
+    DmDimensionData dd(GePoint3d(0.0, 5.0, 0.0), GePoint3d(5.0, 5.0, 0.0),
                        EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter,
                        1.0, QStringLiteral("<>"), 0.0, propDs);
 
@@ -953,12 +962,12 @@ TEST_F(BlockEditUndoFixture, 跨空间样式依赖刷新在模型空间与块定
     blkAttrDef->update();
     blk->getEntityTable().add_direct(blkAttrDef);
 
-    auto* blkDim = new DmDimLinear(nullptr, dd, DmDimLinearData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));
+    auto* blkDim = new DmDimLinear(nullptr, dd, DmDimLinearData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0)));
     blkDim->setDocument(&doc);
     blkDim->update();
     blk->getEntityTable().add_direct(blkDim);
 
-    auto* blkLeader = new DmLeader(nullptr, DmLeaderData(propDs, { DmVector(0.0, 0.0), DmVector(5.0, 5.0) }));
+    auto* blkLeader = new DmLeader(nullptr, DmLeaderData(propDs, { GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 5.0, 0.0) }));
     blkLeader->setDocument(&doc);
     blkLeader->update();
     blk->getEntityTable().add_direct(blkLeader);
@@ -974,12 +983,12 @@ TEST_F(BlockEditUndoFixture, 跨空间样式依赖刷新在模型空间与块定
     modelMText->update();
     doc.modelSpace()->add_direct(modelMText);
 
-    auto* modelDim = new DmDimLinear(nullptr, dd, DmDimLinearData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));
+    auto* modelDim = new DmDimLinear(nullptr, dd, DmDimLinearData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0)));
     modelDim->setDocument(&doc);
     modelDim->update();
     doc.modelSpace()->add_direct(modelDim);
 
-    auto* modelLeader = new DmLeader(nullptr, DmLeaderData(propDs, { DmVector(0.0, 0.0), DmVector(5.0, 5.0) }));
+    auto* modelLeader = new DmLeader(nullptr, DmLeaderData(propDs, { GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 5.0, 0.0) }));
     modelLeader->setDocument(&doc);
     modelLeader->update();
     doc.modelSpace()->add_direct(modelLeader);
@@ -1084,7 +1093,7 @@ TEST_F(BlockEditUndoFixture, 多行文字就地编辑D4经HiddenSet隐藏且实�
 
     DmTextStyle* style = mdoc.getTextStyleTable()->getActive();
     ASSERT_NE(style, nullptr);
-    MTextData data(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 1.0, 20.0,
+    MTextData data(GePoint3d(0.0, 0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 1.0, 20.0,
                    QStringLiteral("Hello"), style, 0.0);
     auto* mtext = new DmMText(nullptr, data);
     mtext->setDocument(&mdoc);

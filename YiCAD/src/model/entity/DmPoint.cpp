@@ -84,9 +84,9 @@ void DmPoint::calculateBorders()
     m_bounds = GeBox3d(data.position(), data.position());
 }
 
-DmVectorSolutions DmPoint::getRefPoints() const
+GeVectorSolutions DmPoint::getRefPoints() const
 {
-    return DmVectorSolutions{ data.getPosition() };
+    return GeVectorSolutions{ data.position() };
 }
 
 PointData DmPoint::getData() const
@@ -94,14 +94,14 @@ PointData DmPoint::getData() const
     return data;
 }
 
-DmVector DmPoint::getPos() const
+GePoint3d DmPoint::getPos() const
 {
-    return data.getPosition();
+    return data.position();
 }
 
-DmVector DmPoint::getCenter() const
+std::optional<GePoint3d> DmPoint::getCenter() const
 {
-    return data.getPosition();
+    return data.position();
 }
 
 double DmPoint::getRadius() const
@@ -111,36 +111,35 @@ double DmPoint::getRadius() const
 
 bool DmPoint::isTangent(const CircleData& circleData) const
 {
-    double const dist =
-        data.getPosition().distanceTo(circleData.getCenter());
+    const double dist = data.position().distance2dTo(circleData.center());
     return fabs(dist - fabs(circleData.getRadius()))
            < 50.0 * DM_TOLERANCE;
 }
 
-void DmPoint::setPos(const DmVector& pos)
+void DmPoint::setPos(const GePoint3d& pos)
 {
     data.setPosition(pos);
 }
 
-DmVector DmPoint::getNearestEndpoint(const DmVector& coord,
-                                     double* dist) const
+std::optional<GePoint3d> DmPoint::getNearestEndpoint(const GePoint3d& coord,
+                                                     double* dist) const
 {
     if (dist)
     {
-        *dist = data.getPosition().distanceTo(coord);
+        *dist = data.position().distance2dTo(coord);
     }
 
-    return data.getPosition();
+    return data.position();
 }
 
-DmVector DmPoint::getNearestPointOnEntity(const DmVector& coord,
-                                          bool /*onEntity*/,
-                                          double* dist,
-                                          DmEntity** entity) const
+std::optional<GePoint3d> DmPoint::getNearestPointOnEntity(const GePoint3d& coord,
+                                                          bool /*onEntity*/,
+                                                          double* dist,
+                                                          DmEntity** entity) const
 {
     if (dist)
     {
-        *dist = data.getPosition().distanceTo(coord);
+        *dist = data.position().distance2dTo(coord);
     }
 
     if (entity)
@@ -148,38 +147,38 @@ DmVector DmPoint::getNearestPointOnEntity(const DmVector& coord,
         *entity = const_cast<DmPoint*>(this);
     }
 
-    return data.getPosition();
+    return data.position();
 }
 
-DmVector DmPoint::getNearestCenter(const DmVector& coord,
-                                   double* dist) const
+std::optional<GePoint3d> DmPoint::getNearestCenter(const GePoint3d& coord,
+                                                   double* dist) const
 {
     if (dist)
     {
-        *dist = data.getPosition().distanceTo(coord);
+        *dist = data.position().distance2dTo(coord);
     }
 
-    return data.getPosition();
+    return data.position();
 }
 
-DmVector DmPoint::getMiddlePoint() const
+std::optional<GePoint3d> DmPoint::getMiddlePoint() const
 {
-    return data.getPosition();
+    return data.position();
 }
 
-DmVector DmPoint::getNearestMiddle(const DmVector& coord,
-                                   double* dist,
-                                   const int /*middlePoints*/) const
+std::optional<GePoint3d> DmPoint::getNearestMiddle(const GePoint3d& coord,
+                                                   double* dist,
+                                                   const int /*middlePoints*/) const
 {
     if (dist)
     {
-        *dist = data.getPosition().distanceTo(coord);
+        *dist = data.position().distance2dTo(coord);
     }
 
-    return data.getPosition();
+    return data.position();
 }
 
-double DmPoint::getDistanceToPoint(const DmVector& coord,
+double DmPoint::getDistanceToPoint(const GePoint3d& coord,
                                    DmEntity** entity,
                                    DM::ResolveLevel /*level*/) const
 {
@@ -188,7 +187,7 @@ double DmPoint::getDistanceToPoint(const DmVector& coord,
         *entity = const_cast<DmPoint*>(this);
     }
 
-    return data.getPosition().distanceTo(coord);
+    return data.position().distance2dTo(coord);
 }
 
 bool DmPoint::transformBy(const GeMatrix3d& xform)

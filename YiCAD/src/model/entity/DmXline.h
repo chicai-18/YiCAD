@@ -66,28 +66,28 @@ public:
 		outPlane = planeForLinear(data.basePoint(), data.direction());
 		return true;
 	}
-	DmVector getTangentDirection(const DmVector& point) const override;
-	bool offset(const DmVector& coord, const double& distance) override;
+	std::optional<GeVector3d> getTangentDirection(const GePoint3d& point) const override;
+	bool offset(const GePoint3d& coord, const double& distance) override;
 
 	/// @brief 获取线段几何数据
 	XLineData getData() const;
 	double getAngle() const;
 
-	DmVector getBasePoint();
-	void setBasePoint(const DmVector& pt);
+	GePoint3d getBasePoint();
+	void setBasePoint(const GePoint3d& pt);
 
-	DmVector getDirecion();
-	void setDirection(const DmVector& vec);
+	GeVector3d getDirecion();
+	void setDirection(const GeVector3d& vec);
 
-	DmVectorSolutions getRefPoints() const override;
-	DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
-	DmVector getNearestPointOnEntity(const DmVector& coord, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
-	DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
+	GeVectorSolutions getRefPoints() const override;
+	std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const override;
+	std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& coord, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
+	std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr, int middlePoints = 1) const override;
 
 	bool transformBy(const GeMatrix3d& xform) override;
 	using DmEntity::rotate;
 	void rotate(const double& angle);
-	void moveRef(const DmVector& ref, const DmVector& offset) override;
+	void moveRef(const GePoint3d& ref, const GeVector3d& offset) override;
 
 	void calculateBorders() override;
 

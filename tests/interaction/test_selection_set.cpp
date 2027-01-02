@@ -36,7 +36,7 @@ struct SelectionSetFixture : ::testing::Test
     /// @brief 在 "0" 图层上加一条直线
     DmLine* addLine(const DmVector& a, const DmVector& b)
     {
-        auto* line = new DmLine(a, b);
+        auto* line = new DmLine(GePoint3d(a.x, a.y, a.z), GePoint3d(b.x, b.y, b.z));
         line->setDocument(&doc);
         line->setLayer(QStringLiteral("0"));
         line->calculateBorders();
@@ -112,7 +112,7 @@ TEST_F(SelectionSetFixture, 选中的实体按实体表的顺序给出)
 TEST_F(SelectionSetFixture, 只记当前实体表里的实体)
 {
     // 不在表里的实体、克隆出来的实体 id 无效，不能记录，否则它们会彼此算作选中
-    DmLine loose(DmVector(0.0, 0.0), DmVector(1.0, 0.0));
+    DmLine loose(GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 0.0, 0.0));
     selection.add(&loose);
     EXPECT_FALSE(selection.contains(&loose));
 
@@ -170,13 +170,13 @@ TEST_F(SelectionSetFixture, 被撤销修改的实体仍然选中)
     Transaction t("Move", &doc);
     t.start();
     doc.activeSpace()->startModify(line);
-    line->move(DmVector(5.0, 0.0));
+    line->move(GeVector3d(5.0, 0.0, 0.0));
     t.commit();
-    ASSERT_EQ(line->getStartpoint(), DmVector(5.0, 0.0));
+    ASSERT_EQ(line->getStartpoint(), GePoint3d(5.0, 0.0, 0.0));
     EXPECT_TRUE(selection.contains(line));
 
     doc.undo();
-    ASSERT_EQ(line->getStartpoint(), DmVector(0.0, 0.0));
+    ASSERT_EQ(line->getStartpoint(), GePoint3d(0.0, 0.0, 0.0));
     EXPECT_TRUE(selection.contains(line));
     doc.redo();
     EXPECT_TRUE(selection.contains(line));

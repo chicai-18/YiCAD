@@ -24,7 +24,6 @@
 #include <span>
 
 #include "DmMemento.h"
-#include "GeInterop.h"
 #include "IDmFiler.h"
 #include "IGiDrawable.h"
 #include <cassert>
@@ -245,33 +244,32 @@ bool DmPluginEntity::transformBy(const GeMatrix3d& xform)
     return true;
 }
 
-DmVectorSolutions DmPluginEntity::getRefPoints() const
+GeVectorSolutions DmPluginEntity::getRefPoints() const
 {
-    DmVectorSolutions points;
+    GeVectorSolutions points;
     std::vector<GePoint3d> grips;
     if (callable() && m_class->hasGrips() && m_class->grips(m_data, m_cache, grips))
     {
         for (const GePoint3d& p : grips)
         {
-            points.push_back(toDmVector(p));
+            points.push_back(p);
         }
     }
     return points;
 }
 
-void DmPluginEntity::moveRef(const DmVector& ref, const DmVector& offset)
+void DmPluginEntity::moveRef(const GePoint3d& ref, const GeVector3d& offset)
 {
     std::vector<GePoint3d> grips;
     if (!callable() || !m_class->hasGrips() || !m_class->grips(m_data, m_cache, grips))
     {
         return;
     }
-    const GePoint3d refPt = toGePoint3d(ref);
     // 重合的夹点一起拖（同 AutoCAD 拖动重合夹点）
     std::vector<std::uint32_t> indices;
     for (std::size_t i = 0; i < grips.size(); ++i)
     {
-        if (grips[i].distanceTo(refPt) < kGripTolerance)
+        if (grips[i].distanceTo(ref) < kGripTolerance)
         {
             indices.push_back(static_cast<std::uint32_t>(i));
         }
@@ -281,25 +279,23 @@ void DmPluginEntity::moveRef(const DmVector& ref, const DmVector& offset)
         return;
     }
     std::string out;
-    if (m_class->moveGrips(m_data, m_cache, indices, toGeVector3d(offset), out))
+    if (m_class->moveGrips(m_data, m_cache, indices, offset, out))
     {
         m_data = std::move(out);
     }
     update();
 }
 
-DmVector DmPluginEntity::nearestSnap(DmPluginEntityClass::SnapMode mode, const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmPluginEntity::nearestSnap(DmPluginEntityClass::SnapMode mode, const GePoint3d& coord, double* dist) const
 {
     std::vector<GePoint3d> candidates;
     double best = DM_MAXDOUBLE;
-    DmVector result(false);
-    const GePoint3d pickPt = toGePoint3d(coord);
-    if (m_class->snapPoints(m_data, m_cache, mode, pickPt, candidates))
+    std::optional<GePoint3d> result;
+    if (m_class->snapPoints(m_data, m_cache, mode, coord, candidates))
     {
-        for (const GePoint3d& p : candidates)
+        for (const GePoint3d& candidate : candidates)
         {
-            const DmVector candidate = toDmVector(p);
-            const double d = candidate.distanceTo(coord);
+            const double d = candidate.distance2dTo(coord);
             if (d < best)
             {
                 best = d;
@@ -314,7 +310,7 @@ DmVector DmPluginEntity::nearestSnap(DmPluginEntityClass::SnapMode mode, const D
     return result;
 }
 
-DmVector DmPluginEntity::getNearestEndpoint(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmPluginEntity::getNearestEndpoint(const GePoint3d& coord, double* dist) const
 {
     if (callable() && m_class->hasSnapPoints())
     {
@@ -323,8 +319,8 @@ DmVector DmPluginEntity::getNearestEndpoint(const DmVector& coord, double* dist)
     return DmCustomEntity::getNearestEndpoint(coord, dist);
 }
 
-DmVector DmPluginEntity::getNearestPointOnEntity(const DmVector& coord, bool onEntity, double* dist,
-                                                 DmEntity** entity) const
+std::optional<GePoint3d> DmPluginEntity::getNearestPointOnEntity(const GePoint3d& coord, bool onEntity, double* dist,
+                                                                 DmEntity** entity) const
 {
     if (callable() && m_class->hasSnapPoints())
     {
@@ -337,7 +333,7 @@ DmVector DmPluginEntity::getNearestPointOnEntity(const DmVector& coord, bool onE
     return DmCustomEntity::getNearestPointOnEntity(coord, onEntity, dist, entity);
 }
 
-DmVector DmPluginEntity::getNearestCenter(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmPluginEntity::getNearestCenter(const GePoint3d& coord, double* dist) const
 {
     if (callable() && m_class->hasSnapPoints())
     {
@@ -346,7 +342,7 @@ DmVector DmPluginEntity::getNearestCenter(const DmVector& coord, double* dist) c
     return DmCustomEntity::getNearestCenter(coord, dist);
 }
 
-DmVector DmPluginEntity::getNearestMiddle(const DmVector& coord, double* dist, int middlePoints) const
+std::optional<GePoint3d> DmPluginEntity::getNearestMiddle(const GePoint3d& coord, double* dist, int middlePoints) const
 {
     if (callable() && m_class->hasSnapPoints())
     {

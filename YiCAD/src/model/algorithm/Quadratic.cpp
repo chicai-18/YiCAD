@@ -110,7 +110,7 @@ Quadratic::Quadratic(std::vector<double> ce)
     m_bValid = false;
 }
 
-Quadratic::Quadratic(const DmEntity* circle, const DmVector& point)
+Quadratic::Quadratic(const DmEntity* circle, const GePoint3d& point)
     : m_mQuad(QUADRATIC_MATRIX_SIZE, QUADRATIC_MATRIX_SIZE)
     , m_vLinear(QUADRATIC_MATRIX_SIZE)
     , m_dConst(0.0)
@@ -127,16 +127,14 @@ Quadratic::Quadratic(const DmEntity* circle, const DmVector& point)
     case DM::EntityArc:
     case DM::EntityCircle:
     {
-        DmVector center;
-        double r;
-
-        center = circle->getCenter();
-        r = circle->getRadius();
-        if (center == false)
+        const auto centerOpt = circle->getCenter();
+        double r = circle->getRadius();
+        if (!centerOpt)
         {
             m_bValid = false;
             return;
         }
+        GePoint3d center = *centerOpt;
         double c = 0.5 * (center.distanceTo(point));
         double d = 0.5 * r;
         if (fabs(c) < DM_TOLERANCE || fabs(d) < DM_TOLERANCE || fabs(c - d) < DM_TOLERANCE)
@@ -151,24 +149,36 @@ Quadratic::Quadratic(const DmEntity* circle, const DmVector& point)
         m_vLinear(0) = 0.;
         m_vLinear(1) = 0.;
         m_dConst = -1.;
-        center = (center + point) * 0.5;
-        rotate(center.angleTo(point));
-        move(center);
+        center = GePoint3d((center.x + point.x) * 0.5, (center.y + point.y) * 0.5, (center.z + point.z) * 0.5);
+        rotate(std::atan2(point.y - center.y, point.x - center.x));
+        move(center.asVector());
         return;
     }
     case DM::EntityLine:
     {
         const DmLine* line = static_cast<const DmLine*>(circle);
-
-        DmVector direction = line->getEndpoint() - line->getStartpoint();
-        double l2 = direction.squared();
+        const auto sp = line->getStartpoint();
+        const auto ep = line->getEndpoint();
+        if (!sp || !ep)
+        {
+            m_bValid = false;
+            return;
+        }
+        GeVector3d direction = *ep - *sp;
+        double l2 = direction.length2dSq();
         if (l2 < DM_TOLERANCE2)
         {
             m_bValid = false;
             return;
         }
-        DmVector projection = line->getNearestPointOnEntity(point, false);
-        double p2 = (projection - point).squared();
+        const auto projOpt = line->getNearestPointOnEntity(point, false);
+        if (!projOpt)
+        {
+            m_bValid = false;
+            return;
+        }
+        const GePoint3d projection = *projOpt;
+        double p2 = projection.distance2dSqTo(point);
         if (p2 < DM_TOLERANCE2)
         {
             // point on line, return a straight line
@@ -178,7 +188,7 @@ Quadratic::Quadratic(const DmEntity* circle, const DmVector& point)
             m_dConst = direction.x * point.y - direction.y * point.x;
             return;
         }
-        DmVector center = (projection + point) * 0.5;
+        GePoint3d center((projection.x + point.x) * 0.5, (projection.y + point.y) * 0.5, (projection.z + point.z) * 0.5);
         double p = sqrt(p2);
         m_bIsQuadratic = true;
         m_bValid = true;
@@ -189,8 +199,8 @@ Quadratic::Quadratic(const DmEntity* circle, const DmVector& point)
         m_vLinear(0) = -2. * p;
         m_vLinear(1) = 0.;
         m_dConst = 0.;
-        rotate(center.angleTo(point));
-        move(center);
+        rotate(std::atan2(point.y - center.y, point.x - center.x));
+        move(center.asVector());
         return;
     }
     default:
@@ -293,52 +303,65 @@ Quadratic::Quadratic(const DmEntity* circle0, const DmEntity* circle1, bool mirr
         m_vLinear(1) = 0.;
         m_dConst = 0.;
         rotate(angle);
-        move(centers.get(0));
+        move(centers[0].asVector());
         return;
     }
     if (circle1->getEntityType() == DM::EntityLine)
     {
         const DmLine* line1 = static_cast<const DmLine*>(circle1);
-        DmVector normal = line1->getNormalVector() * circle0->getRadius();
-        DmVector disp = line1->getNearestPointOnEntity(circle0->getCenter(), false) - circle0->getCenter();
-        if (normal.dotP(disp) > 0.)
+        const auto c0 = circle0->getCenter();
+        const auto n1 = line1->getNormalVector();
+        const auto sp1 = line1->getStartpoint();
+        const auto ep1 = line1->getEndpoint();
+        if (!c0 || !n1 || !sp1 || !ep1)
         {
-            normal *= -1.;
+            return;
+        }
+        const auto nearOpt = line1->getNearestPointOnEntity(*c0, false);
+        if (!nearOpt)
+        {
+            return;
+        }
+        GeVector3d normal = *n1 * circle0->getRadius();
+        GeVector3d disp = *nearOpt - *c0;
+        if (normal.dot2d(disp) > 0.)
+        {
+            normal = -normal;
         }
         if (mirror)
         {
-            normal *= -1.;
+            normal = -normal;
         }
 
-        DmLine directrix(line1->getStartpoint() + normal, line1->getEndpoint() + normal);
-        Quadratic lc0(&directrix, circle0->getCenter());
+        DmLine directrix(*sp1 + normal, *ep1 + normal);
+        Quadratic lc0(&directrix, *c0);
         *this = lc0;
-        return;
-
-        m_mQuad = lc0.getQuad();
-        m_vLinear = lc0.getLinear();
-        m_bIsQuadratic = true;
-        m_bValid = true;
-        m_dConst = lc0.m_dConst;
-
         return;
     }
     // two circles
-    double const f = (circle0->getCenter() - circle1->getCenter()).magnitude() * 0.5;
+    const auto c0Opt = circle0->getCenter();
+    const auto c1Opt = circle1->getCenter();
+    if (!c0Opt || !c1Opt)
+    {
+        return;
+    }
+    const GePoint3d c0Pt = *c0Opt;
+    const GePoint3d c1Pt = *c1Opt;
+    double const f = (c0Pt - c1Pt).length2d() * 0.5;
     double const a = fabs(circle0->getRadius() + circle1->getRadius()) * 0.5;
     double const c = fabs(circle0->getRadius() - circle1->getRadius()) * 0.5;
     if (a < DM_TOLERANCE)
     {
         return;
     }
-    DmVector center = (circle0->getCenter() + circle1->getCenter()) * 0.5;
-    double angle = center.angleTo(circle0->getCenter());
+    GePoint3d center((c0Pt.x + c1Pt.x) * 0.5, (c0Pt.y + c1Pt.y) * 0.5, (c0Pt.z + c1Pt.z) * 0.5);
+    double angle = std::atan2(c0Pt.y - center.y, c0Pt.x - center.x);
     if (f < a)
     {
         // ellipse
         double const ratio = sqrt(a * a - f * f) / a;
-        DmVector const& majorP = DmVector{ angle } * a;
-        DmEllipse const ellipse(nullptr, {center, majorP, DmVector(0.0, 0.0, 1.0), ratio, true, 0., 0.});
+        GeVector3d const majorP(std::cos(angle) * a, std::sin(angle) * a, 0.0);
+        DmEllipse const ellipse(nullptr, { center, majorP, GeVector3d(0.0, 0.0, 1.0), ratio, true, 0., 0. });
         auto const& lc0 = ellipse.getQuadratic();
 
         m_mQuad = lc0.getQuad();
@@ -361,7 +384,7 @@ Quadratic::Quadratic(const DmEntity* circle0, const DmEntity* circle1, bool mirr
         m_vLinear(1) = 0.;
         m_dConst = 0.;
         rotate(angle);
-        move(center);
+        move(center.asVector());
         return;
     }
     double b2 = f * f - c * c;
@@ -375,19 +398,19 @@ Quadratic::Quadratic(const DmEntity* circle0, const DmEntity* circle1, bool mirr
     m_vLinear(1) = 0.;
     m_dConst = -1.;
     rotate(angle);
-    move(center);
+    move(center.asVector());
     return;
 }
 
-Quadratic::Quadratic(const DmVector& point0, const DmVector& point1)
+Quadratic::Quadratic(const GePoint3d& point0, const GePoint3d& point1)
     : m_mQuad(QUADRATIC_MATRIX_SIZE, QUADRATIC_MATRIX_SIZE)
     , m_vLinear(QUADRATIC_MATRIX_SIZE)
     , m_dConst(0.0)
     , m_bIsQuadratic(false)
     , m_bValid(false)
 {
-    DmVector vStart = (point0 + point1) * 0.5;
-    DmVector vEnd = vStart + (point0 - vStart).rotate(0.5 * M_PI);
+    GePoint3d vStart((point0.x + point1.x) * 0.5, (point0.y + point1.y) * 0.5, (point0.z + point1.z) * 0.5);
+    GePoint3d vEnd = vStart + (point0 - vStart).rotateBy(0.5 * M_PI);
     *this = DmLine(vStart, vEnd).getQuadratic();
 }
 
@@ -410,10 +433,10 @@ std::vector<double> Quadratic::getCoefficients() const
     return ret;
 }
 
-Quadratic Quadratic::move(const DmVector& v)
+Quadratic Quadratic::move(const GeVector3d& v)
 {
     // 关于移动旋转的变换，参考：https://chat.deepseek.com/share/hh1utdlwjoke5pz3bp
-    if (m_bValid == false || v.valid == false)
+    if (m_bValid == false)
     {
         return *this;
     }
@@ -444,11 +467,11 @@ Quadratic Quadratic::rotate(const double& angle)
     return *this;
 }
 
-Quadratic Quadratic::rotate(const DmVector& center, const double& angle)
+Quadratic Quadratic::rotate(const GePoint3d& center, const double& angle)
 {
-    move(-center);
+    move(-center.asVector());
     rotate(angle);
-    move(center);
+    move(center.asVector());
     return *this;
 }
 
@@ -464,9 +487,9 @@ Quadratic Quadratic::flipXY(void) const
     return qf;
 }
 
-DmVectorSolutions Quadratic::getIntersection(const Quadratic& l1, const Quadratic& l2)
+GeVectorSolutions Quadratic::getIntersection(const Quadratic& l1, const Quadratic& l2)
 {
-    DmVectorSolutions ret;
+    GeVectorSolutions ret;
     if (l1 == false || l2 == false)
     {
         return ret;
@@ -491,7 +514,7 @@ DmVectorSolutions Quadratic::getIntersection(const Quadratic& l1, const Quadrati
         std::vector<double> sn(2, 0.);
         if (Math2d::linearSolver(ce, sn))
         {
-            ret.push_back(DmVector(sn[0], sn[1]));
+            ret.push_back(GePoint3d(sn[0], sn[1], 0.0));
         }
         return ret;
     }
@@ -513,7 +536,7 @@ DmVectorSolutions Quadratic::getIntersection(const Quadratic& l1, const Quadrati
             ce.push_back(p11.rotate(angle).getCoefficients());
             ce.push_back(p22.rotate(angle).getCoefficients());
             ret = Math2d::simultaneousQuadraticSolverMixed(ce);
-            ret.rotate(-angle);
+            ret.rotate(GePoint3d::kOrigin, -angle);
             return ret;
         }
         ce.push_back(p1->getCoefficients());
@@ -556,7 +579,7 @@ DmVectorSolutions Quadratic::getIntersection(const Quadratic& l1, const Quadrati
     bool valid = sol.size() > 0;
     for (auto& v : sol)
     {
-        if (v.magnitude() >= DM_MAXDOUBLE)
+        if (v.asVector().length() >= DM_MAXDOUBLE)
         {
             valid = false;
             break;
@@ -573,14 +596,9 @@ DmVectorSolutions Quadratic::getIntersection(const Quadratic& l1, const Quadrati
     ret.clear();
     for (auto const& v : sol)
     {
-        if (v.magnitude() <= DM_MAXDOUBLE)
+        if (v.asVector().length() <= DM_MAXDOUBLE)
         {
             ret.push_back(v);
-            if (DEBUG->getLevel() >= Debug::D_INFORMATIONAL)
-            {
-                DEBUG_HEADER
-                    std::cout << v << std::endl;
-            }
         }
     }
     return ret;

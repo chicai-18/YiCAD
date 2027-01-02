@@ -22,7 +22,7 @@
 
 #include <cmath>
 
-#include "GeInterop.h"
+#include "Datamodel.h"
 #include "Math2d.h"
 
 namespace
@@ -51,20 +51,6 @@ ArcData::ArcData(const GePoint3d& center,
 {
 }
 
-ArcData::ArcData(const DmVector& center,
-                 const DmVector& normal,
-                 const double& radius,
-                 const double& startAngle,
-                 const double& endAngle) noexcept
-    : m_center(center.valid ? toGePoint3d(center) : GePoint3d::origin())
-    , m_radius(center.valid ? radius : 0.0)
-    , m_startAngle(startAngle)
-    , m_endAngle(endAngle)
-    , m_normal(normal.valid ? normalizeOrZ(toGeVector3d(normal)) : GeVector3d::kZAxis)
-    , m_elevation(center.valid ? center.z : 0.0)
-{
-}
-
 void ArcData::setNormal(const GeVector3d& n) noexcept
 {
     m_normal = normalizeOrZ(n);
@@ -85,26 +71,6 @@ GeCircArc3d ArcData::toGeCircArc3d() const noexcept
         end += kGeTwoPi;
     }
     return GeCircArc3d(m_center, m_radius, start, end, m_normal);
-}
-
-DmVector ArcData::getCenter() const noexcept
-{
-    return toDmVector(m_center);
-}
-
-void ArcData::setCenter(const DmVector& center) noexcept
-{
-    m_center = toGePoint3d(center);
-}
-
-DmVector ArcData::getNormal() const noexcept
-{
-    return toDmVector(m_normal);
-}
-
-void ArcData::setNormal(const DmVector& normal) noexcept
-{
-    m_normal = normal.valid ? normalizeOrZ(toGeVector3d(normal)) : GeVector3d::kZAxis;
 }
 
 bool ArcData::isValid() const noexcept

@@ -27,14 +27,17 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "DmObject.h"
 #include "DmPen.h"
-#include "DmVector.h"
 #include "DmObjectId.h"
 #include "GeBox3d.h"
 #include "GeMatrix3d.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
+#include "GeVectorSolutions.h"
 #include "IGiDrawable.h"
 
 class DmArc;
@@ -49,8 +52,6 @@ class DmPoint;
 class DmPolyline;
 class DmText;
 class DmLayer;
-class DmVector;
-class DmVectorSolutions;
 class QString;
 class Writer;
 class Reader;
@@ -85,14 +86,14 @@ public:
     void worldDraw(IGiWorldDraw& wd) const override = 0;
 
     void resetBorders();
-    void moveBorders(const DmVector& offset);
-    void scaleBorders(const DmVector& center, const DmVector& factor);
+    void moveBorders(const GeVector3d& offset);
+    void scaleBorders(const GePoint3d& center, const GeVector3d& factor);
 
     /// @brief 获取实体类型
     /// @return 实体类型枚举值
     virtual DM::EntityType getEntityType() const;
 
-    virtual DmVector getCenter() const;
+    virtual std::optional<GePoint3d> getCenter() const;
     virtual double getRadius() const;
 
     /// @brief 实体创建要添加到画布必须设置此属性
@@ -131,8 +132,8 @@ public:
 
     virtual bool isProcessed() const;
     virtual void setProcessed(bool on);
-    bool isInWindow(DmVector v1, DmVector v2) const;
-    virtual bool hasEndpointsWithinWindow(const DmVector& /*v1*/, const DmVector& /*v2*/);
+    bool isInWindow(const GePoint3d& v1, const GePoint3d& v2) const;
+    virtual bool hasEndpointsWithinWindow(const GePoint3d& /*v1*/, const GePoint3d& /*v2*/);
 
     /// @brief 是否可见（结合自身可见性、图层冻结及派生类的块冻结状态）
     virtual bool isVisible() const;
@@ -155,36 +156,36 @@ public:
     /// @brief 获取实体 3D 轴对齐包围盒（空盒时 isEmpty() 为 true）
     const GeBox3d& boundingBox() const noexcept { return m_bounds; }
 
-    DmVector getMin() const;
-    DmVector getMax() const;
-    DmVector getWidthHeight() const;
+    GePoint3d getMin() const;
+    GePoint3d getMax() const;
+    GeVector3d getWidthHeight() const;
 
     /// @brief 获取实体参考点
-    virtual DmVectorSolutions getRefPoints() const;
+    virtual GeVectorSolutions getRefPoints() const;
 
     /// @brief 获取最近端点
-    virtual DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const;
+    virtual std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const;
 
     /// @brief 获取实体上的最近点
     /// @param onEntity 点是否在实体上。对于圆弧，为false时可获得对应圆上最近点，为true时仅获得该圆弧上的点
-    virtual DmVector getNearestPointOnEntity(const DmVector& /*coord*/, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const = 0;
+    virtual std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& /*coord*/, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const = 0;
 
     /// @brief 获取最近的中心点
-    virtual DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const = 0;
+    virtual std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = nullptr) const = 0;
 
     /// @brief 获取中点
-    virtual DmVector getMiddlePoint(void) const;
-    virtual DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const = 0;
+    virtual std::optional<GePoint3d> getMiddlePoint(void) const;
+    virtual std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr, int middlePoints = 1) const = 0;
 
     /// @brief 获取最近捕捉点(参考点)
-    virtual DmVector getNearestRef(const DmVector& coord, double* dist = nullptr) const;
+    virtual std::optional<GePoint3d> getNearestRef(const GePoint3d& coord, double* dist = nullptr) const;
 
     /// @brief 获取点到实体的距离
-    virtual DmVector getNearestOrthTan(const DmVector& /*coord*/, const DmLine& /*normal*/, bool onEntity = false) const;
-    virtual double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const;
+    virtual std::optional<GePoint3d> getNearestOrthTan(const GePoint3d& /*coord*/, const DmLine& /*normal*/, bool onEntity = false) const;
+    virtual double getDistanceToPoint(const GePoint3d& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const;
 
     /// @brief 判断点是否在实体上
-    virtual bool isPointOnEntity(const DmVector& coord, double tolerance = DM_TOLERANCE) const;
+    virtual bool isPointOnEntity(const GePoint3d& coord, double tolerance = DM_TOLERANCE) const;
 
     /// @brief 使用 4×4 仿射矩阵变换实体（唯一核心变换虚函数）
     /// @param xform 仿射变换矩阵
@@ -192,28 +193,28 @@ public:
     virtual bool transformBy(const GeMatrix3d& xform) = 0;
 
     /// @brief 平移实体（非虚便捷包装，内部转发 transformBy）
-    void move(const DmVector& offset);
+    void move(const GeVector3d& offset);
 
     /// @brief 绕指定中心逆时针旋转指定弧度角（非虚便捷包装，内部转发 transformBy）
-    void rotateAngle(const DmVector& center, const double& angle);
+    void rotateAngle(const GePoint3d& center, const double& angle);
 
     /// @brief 绕指定中心按角度向量方向旋转（非虚便捷包装，内部转发 transformBy）
-    void rotate(const DmVector& center, const DmVector& angleVector);
+    void rotate(const GePoint3d& center, const GeVector3d& angleVector);
 
     /// @brief 以指定中心按各轴因子缩放（非虚便捷包装，内部转发 transformBy）
-    void scale(const DmVector& center, const DmVector& factor);
+    void scale(const GePoint3d& center, const GeVector3d& factor);
 
     /// @brief 以指定中心等比缩放（非虚便捷包装，内部转发 transformBy）
-    void scale(const DmVector& center, const double& factor);
+    void scale(const GePoint3d& center, const double& factor);
 
     /// @brief 以原点为中心按各轴因子缩放（非虚便捷包装，内部转发 transformBy）
-    void scale(const DmVector& factor);
+    void scale(const GeVector3d& factor);
 
     /// @brief 关于过两点的直线镜像（非虚便捷包装，内部转发 transformBy）
-    void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2);
+    void mirror(const GePoint3d& axisPoint1, const GePoint3d& axisPoint2);
 
     // Implementations must drag the reference point(s) of all (sub-)entities that are very close to ref by offset.
-    virtual void moveRef(const DmVector& /*ref*/, const DmVector& /*offset*/);
+    virtual void moveRef(const GePoint3d& /*ref*/, const GeVector3d& /*offset*/);
 
     /// @brief 从同类实体拷贝几何数据并更新包围盒/缓存（用于就地替换并保留实体 ID）
     /// @param other 数据来源实体

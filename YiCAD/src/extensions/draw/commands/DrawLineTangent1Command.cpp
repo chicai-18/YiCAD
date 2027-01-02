@@ -41,6 +41,7 @@
 #include "ISnapService.h"
 #include "PlaceCommand.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 /// @brief 过点作切线命令；交互由 DrawLineTangent1Tool 驱动
 class DrawLineTangent1Command : public PlaceCommand
@@ -122,7 +123,7 @@ protected:
         switch (status())
         {
         case SetPoint:
-            m_point = snapper()->snapPoint(e);
+            m_point = toDmVector(snapper()->snapPoint(e));
             break;
 
         case SetCircle:
@@ -164,7 +165,7 @@ protected:
         switch (status())
         {
         case SetPoint:
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
             break;
         case SetCircle:
             if (m_tangent)
@@ -185,7 +186,7 @@ protected:
         if (status() == SetPoint)
         {
             m_point = pos;
-            view()->moveRelativeZero(m_point);
+            view()->moveRelativeZero(toGePoint3d(m_point));
             setStatus(SetCircle);
         }
     }
@@ -209,7 +210,8 @@ private:
             return nullptr;
         }
 
-        DmVectorSolutions sol = curve->getTangentPoint(m_point);
+        const GePoint3d pt3d = toGePoint3d(m_point);
+        DmVectorSolutions sol = toDmVectorSolutions(curve->getTangentPoint(pt3d));
         if (!sol.getNumber())
         {
             return nullptr;
@@ -218,12 +220,12 @@ private:
         LineData d;
         if ((vp2 - m_point).squared() > DM_TOLERANCE2)
         {
-            d = LineData(vp2, m_point);
+            d = LineData(toGePoint3d(vp2), pt3d);
         }
         else
         {
             // 起点在圆上：沿切线方向画
-            d = LineData(m_point + curve->getTangentDirection(m_point), m_point);
+            d = LineData(pt3d + curve->getTangentDirection(pt3d).value_or(GeVector3d::kZero), pt3d);
         }
         DmLine* ret = new DmLine(nullptr, d);
         ret->setDocument(document());

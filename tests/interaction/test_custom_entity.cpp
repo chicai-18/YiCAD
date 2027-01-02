@@ -107,7 +107,7 @@ struct CustomEntityFixture : CommandFixture
         snapper.setSnapMode(snapMode);
     }
 
-    DmVector snapAt(int x, int y)
+    GePoint3d snapAt(int x, int y)
     {
         QMouseEvent e = makeMouse(QEvent::MouseMove, x, y, Qt::NoButton);
         return snapper.snapPoint(&e);
@@ -235,18 +235,18 @@ TEST_F(CustomEntityFixture, 捕捉端点圆心与交点)
 {
     addPipe();
     snapOnly(&SnapMode::snapEndpoint);
-    EXPECT_EQ(snapAt(98, 9), DmVector(100.0, 10.0));
+    EXPECT_EQ(snapAt(98, 9), GePoint3d(100.0, 10.0, 0.0));
     snapOnly(&SnapMode::snapCenter);
-    EXPECT_EQ(snapAt(103, 2), DmVector(100.0, 0.0)) << "端头圆弧的圆心";
+    EXPECT_EQ(snapAt(103, 2), GePoint3d(100.0, 0.0, 0.0)) << "端头圆弧的圆心";
     snapOnly(&SnapMode::snapMiddle);
-    EXPECT_EQ(snapAt(51, 9), DmVector(50.0, 10.0));
+    EXPECT_EQ(snapAt(51, 9), GePoint3d(50.0, 10.0, 0.0));
 
-    auto* line = new DmLine(DmVector(60, -30), DmVector(60, 30));
+    auto* line = new DmLine(GePoint3d(60, -30, 0), GePoint3d(60, 30, 0));
     line->setDocument(&doc);
     line->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     snapOnly(&SnapMode::snapIntersection);
-    const DmVector hit = snapAt(61, 9);
+    const GePoint3d hit = snapAt(61, 9);
     EXPECT_NEAR(hit.x, 60.0, 1e-9);
     EXPECT_NEAR(hit.y, 10.0, 1e-9);
 }
@@ -258,11 +258,11 @@ TEST_F(CustomEntityFixture, 点选与交叉选)
     EXPECT_TRUE(selection.contains(pipe)) << "点在边线上选中整个管道";
 
     EntityTable* table = doc.activeSpace();
-    auto crossing = table->entitiesCrossingRect(DmVector(20, 5), DmVector(30, 15), {});
+    auto crossing = table->entitiesCrossingRect(GePoint3d(20, 5, 0), GePoint3d(30, 15, 0), {});
     EXPECT_EQ(crossing.size(), 1u) << "交叉选：矩形只与一条边线相交";
-    EXPECT_TRUE(table->entitiesInsideRect(DmVector(20, 5), DmVector(30, 15), {}).empty());
-    EXPECT_EQ(table->entitiesInsideRect(DmVector(-20, -20), DmVector(120, 20), {}).size(), 1u);
-    EXPECT_TRUE(table->entitiesCrossingRect(DmVector(20, 12), DmVector(30, 15), {}).empty());
+    EXPECT_TRUE(table->entitiesInsideRect(GePoint3d(20, 5, 0), GePoint3d(30, 15, 0), {}).empty());
+    EXPECT_EQ(table->entitiesInsideRect(GePoint3d(-20, -20, 0), GePoint3d(120, 20, 0), {}).size(), 1u);
+    EXPECT_TRUE(table->entitiesCrossingRect(GePoint3d(20, 12, 0), GePoint3d(30, 15, 0), {}).empty());
 }
 
 TEST_F(CustomEntityFixture, 夹点改折点与管径并可撤销)
@@ -360,7 +360,7 @@ TEST_F(CustomEntityFixture, 允许变换的代理移动时记下变换)
     ASSERT_TRUE(start("ext.modify.move"));
     typeCoordinate(0.0, 0.0);
     typeCoordinate(5.0, 5.0);
-    EXPECT_EQ(proxy->transform(), GiTransform::translation(DmVector(5.0, 5.0)));
+    EXPECT_EQ(proxy->transform(), GiTransform::translation(GeVector3d(5.0, 5.0, 0.0)));
     EXPECT_NEAR(proxy->getMin().x, -5.0, 1e-9);
     doc.undo();
     EXPECT_TRUE(proxy->transform().isIdentity()) << "累计的变换随实体存取，撤销回到原样";
@@ -628,7 +628,7 @@ TEST_F(CustomEntityFixture, 移动过的代理存DXF后读回原实体补上变�
     // 代理的数据取一根真的管道，扩展回来时读得出
     SamplePipeEntity source({DmVector(0, 0), DmVector(100, 0)}, 20.0);
     ASSERT_TRUE(proxy->assignDataBytes(source.dataBytes(), SamplePipeEntity::kVersion));
-    proxy->move(DmVector(5.0, 7.0));
+    proxy->move(GeVector3d(5.0, 7.0, 0.0));
     QTemporaryDir dir;
     const QString file = dir.filePath(QStringLiteral("moved.dxf"));
     ASSERT_TRUE(runtime.exportFile(doc, file));
@@ -729,7 +729,7 @@ TEST_F(CustomEntityFixture, 别的程序的自定义实体读成代理另存时�
     EXPECT_NEAR(proxy->getMax().x, 110.0, 1e-6);
 
     // 常规编辑：允许变换的代理移动后另存，子类段与扩展数据原样写回，代理图形是移动后的
-    proxy->move(DmVector(0.0, 50.0));
+    proxy->move(GeVector3d(0.0, 50.0, 0.0));
     const QString saved = dir.filePath(QStringLiteral("saved.dxf"));
     ASSERT_TRUE(runtime.exportFile(document, saved));
     const GroupPairs out = readPairs(saved);

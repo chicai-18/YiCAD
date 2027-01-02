@@ -80,7 +80,13 @@ void SamplePipeEntity::worldDraw(IGiWorldDraw& wd) const
     IGiGeometry& g = wd.geometry();
     const double r = m_diameter * 0.5;
     // 中心线
-    g.polyline(m_vertices, {}, {}, GiPolylineFlags::None);
+    std::vector<GePoint3d> centerPts;
+    centerPts.reserve(m_vertices.size());
+    for (const DmVector& v : m_vertices)
+    {
+        centerPts.push_back(toGePoint3d(v));
+    }
+    g.polyline(centerPts, {}, {}, GiPolylineFlags::None);
     // 每段两条边线
     for (std::size_t i = 0; i + 1 < m_vertices.size(); ++i)
     {
@@ -91,23 +97,23 @@ void SamplePipeEntity::worldDraw(IGiWorldDraw& wd) const
             continue;
         }
         const DmVector n = DmVector(-d.y, d.x) / len * r;
-        const DmVector left[2] = {m_vertices[i] + n, m_vertices[i + 1] + n};
-        const DmVector right[2] = {m_vertices[i] - n, m_vertices[i + 1] - n};
+        const GePoint3d left[2] = {toGePoint3d(m_vertices[i] + n), toGePoint3d(m_vertices[i + 1] + n)};
+        const GePoint3d right[2] = {toGePoint3d(m_vertices[i] - n), toGePoint3d(m_vertices[i + 1] - n)};
         g.polyline(left, {}, {}, GiPolylineFlags::None);
         g.polyline(right, {}, {}, GiPolylineFlags::None);
     }
     // 朝外的半圆端头：起点从左侧法向转到右侧（经过背向第一段的一侧），终点从右侧法向转到左侧
     const DmVector d0 = firstDirection(m_vertices);
     const double a0 = std::atan2(d0.y, d0.x);
-    g.arc(m_vertices.front(), r, a0 + M_PI_2, M_PI);
+    g.arc(toGePoint3d(m_vertices.front()), r, a0 + M_PI_2, M_PI);
     const DmVector dn = m_vertices.back() - m_vertices[m_vertices.size() - 2];
     const double an = std::atan2(dn.y, dn.x);
-    g.arc(m_vertices.back(), r, an - M_PI_2, M_PI);
+    g.arc(toGePoint3d(m_vertices.back()), r, an - M_PI_2, M_PI);
     // 第一段中点的红色实心箭头
     const DmVector mid = (m_vertices[0] + m_vertices[1]) * 0.5;
     const DmVector n0(-d0.y, d0.x);
-    const DmVector arrow[4] = {mid + d0 * r, mid - d0 * r + n0 * (r * 0.5), mid - d0 * (r * 0.5),
-                               mid - d0 * r - n0 * (r * 0.5)};
+    const GePoint3d arrow[4] = {toGePoint3d(mid + d0 * r), toGePoint3d(mid - d0 * r + n0 * (r * 0.5)),
+                                toGePoint3d(mid - d0 * (r * 0.5)), toGePoint3d(mid - d0 * r - n0 * (r * 0.5))};
     const std::uint32_t indices[6] = {0, 1, 2, 0, 2, 3};
     wd.traits().setColor(DmColor(255, 0, 0));
     g.triangles(arrow, indices);
@@ -141,35 +147,37 @@ DmVector SamplePipeEntity::diameterGrip() const
     return m_vertices.front() + DmVector(-d0.y, d0.x) * (m_diameter * 0.5);
 }
 
-DmVectorSolutions SamplePipeEntity::getRefPoints() const
+GeVectorSolutions SamplePipeEntity::getRefPoints() const
 {
-    DmVectorSolutions points;
+    GeVectorSolutions points;
     for (const DmVector& v : m_vertices)
     {
-        points.push_back(v);
+        points.push_back(toGePoint3d(v));
     }
     if (!m_vertices.empty())
     {
-        points.push_back(diameterGrip());
+        points.push_back(toGePoint3d(diameterGrip()));
     }
     return points;
 }
 
-void SamplePipeEntity::moveRef(const DmVector& ref, const DmVector& offset)
+void SamplePipeEntity::moveRef(const GePoint3d& ref, const GeVector3d& offset)
 {
+    const DmVector refDm = toDmVector(ref);
+    const DmVector offsetDm = toDmVector(offset);
     constexpr double kTolerance = 1.0e-6;
-    if (!m_vertices.empty() && ref.distanceTo(diameterGrip()) < kTolerance)
+    if (!m_vertices.empty() && refDm.distanceTo(diameterGrip()) < kTolerance)
     {
         // 管径 = 起点到拖到的位置的距离的两倍
-        m_diameter = 2.0 * (ref + offset).distanceTo(m_vertices.front());
+        m_diameter = 2.0 * (refDm + offsetDm).distanceTo(m_vertices.front());
         update();
         return;
     }
     for (DmVector& v : m_vertices)
     {
-        if (v.distanceTo(ref) < kTolerance)
+        if (v.distanceTo(refDm) < kTolerance)
         {
-            v.move(offset);
+            v.move(offsetDm);
         }
     }
     update();

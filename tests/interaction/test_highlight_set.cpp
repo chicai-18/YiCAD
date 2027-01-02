@@ -38,7 +38,7 @@ namespace
 /// @brief 在文档的实体表里加一条直线
 DmLine* addLine(DmDocument& doc, const DmVector& a, const DmVector& b)
 {
-    auto* line = new DmLine(a, b);
+    auto* line = new DmLine(GePoint3d(a.x, a.y, a.z), GePoint3d(b.x, b.y, b.z));
     line->setDocument(&doc);
     line->calculateBorders();
     EXPECT_TRUE(doc.activeSpace()->add_direct(line));
@@ -110,7 +110,7 @@ TEST_F(HighlightSetFixture, 只接受当前实体表里的实体)
 {
     highlight.add(nullptr);
     // 不在表里的实体、预览里的克隆 id 无效（"0"），不能记录，否则它们会彼此算作高亮
-    DmLine loose(DmVector(0.0, 0.0), DmVector(1.0, 0.0));
+    DmLine loose(GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 0.0, 0.0));
     highlight.add(&loose);
     DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
     std::unique_ptr<DmEntity> clone(line->clone());
@@ -121,7 +121,7 @@ TEST_F(HighlightSetFixture, 只接受当前实体表里的实体)
     EXPECT_EQ(changed, 0);
 
     // 以 DM::ResolveAll 拾取到的子实体（这里是多段线的一段）不在实体表里，画笔也只看顶层实体
-    const std::vector<DmVector> pts{DmVector(0.0, 5.0), DmVector(10.0, 5.0), DmVector(10.0, 9.0)};
+    const std::vector<GePoint3d> pts{GePoint3d(0.0, 5.0, 0.0), GePoint3d(10.0, 5.0, 0.0), GePoint3d(10.0, 9.0, 0.0)};
     std::vector<double> weights(4, 0.0);
     auto* poly = new DmPolyline(nullptr, PolylineData(pts, std::vector<double>(2, 0.0), weights, false));
     poly->update();

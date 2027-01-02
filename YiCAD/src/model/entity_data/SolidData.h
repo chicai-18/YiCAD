@@ -23,7 +23,6 @@
 
 #include <vector>
 
-#include "DmVector.h"
 #include "GePoint3d.h"
 #include "GeVector3d.h"
 
@@ -33,8 +32,8 @@ class SolidData
 public:
     SolidData() = default;
 
-    /// @brief 使用顶点列表构造（DmVector 桥接）
-    explicit SolidData(const std::vector<DmVector>& corners);
+    /// @brief 使用顶点列表构造
+    explicit SolidData(const std::vector<GePoint3d>& corners);
 
     /// @brief 获取顶点列表（GePoint3d）
     const std::vector<GePoint3d>& corners() const noexcept { return m_corners; }
@@ -51,14 +50,12 @@ public:
     /// @brief 设置平面高程
     void setElevation(double elev) noexcept { m_elevation = elev; }
 
-    /// @brief 获取顶点列表（DmVector 桥接）
-    std::vector<DmVector> getCorners() const;
-    /// @brief 设置顶点列表（DmVector 桥接）
-    void setCorners(const std::vector<DmVector>& corners);
-    /// @brief 获取指定索引位置的顶点
-    DmVector getCornerAt(const int& index) const;
+    /// @brief 获取顶点列表（兼容命名）
+    const std::vector<GePoint3d>& getCorners() const noexcept { return m_corners; }
+    /// @brief 获取指定索引位置的顶点（越界返回原点）
+    GePoint3d getCornerAt(const int& index) const;
     /// @brief 设置指定索引位置的顶点
-    void setCornerAt(const int& index, const DmVector& corner);
+    void setCornerAt(const int& index, const GePoint3d& corner);
     /// @brief 获取顶点数量
     int getCornerSize() const;
 

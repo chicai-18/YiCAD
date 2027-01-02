@@ -24,7 +24,6 @@
 #include <vector>
 
 #include "DmEntityEnums.h"
-#include "DmVector.h"
 #include "GeNurbsCurve3d.h"
 #include "GePoint3d.h"
 
@@ -68,12 +67,10 @@ public:
     /// @brief 转换为纯数学 3D NURBS 曲线
     GeNurbsCurve3d toGeNurbsCurve3d() const;
 
-    /// @brief 获取控制点集（DmVector 桥接）
-    std::vector<DmVector> getControlPoints() const;
-    /// @brief 设置控制点集（DmVector 桥接）
-    void setControlPoints(const std::vector<DmVector>& controlPoints);
+    /// @brief 获取控制点集（兼容命名）
+    const std::vector<GePoint3d>& getControlPoints() const noexcept { return m_vecControlPoints; }
     /// @brief 获取指定索引的控制点
-    DmVector getControlPointAt(int i) const;
+    GePoint3d getControlPointAt(int i) const;
     /// @brief 获取控制点数量
     int getControlPointsSize() const;
     /// @brief 移除指定索引的控制点
@@ -90,12 +87,10 @@ public:
     /// @brief 移除指定索引的节点
     void removeKnotAt(int i);
 
-    /// @brief 获取拟合点集（DmVector 桥接）
-    std::vector<DmVector> getFitPoints() const;
-    /// @brief 设置拟合点集（DmVector 桥接）
-    void setFitPoints(const std::vector<DmVector>& fitPoints);
+    /// @brief 获取拟合点集（兼容命名）
+    const std::vector<GePoint3d>& getFitPoints() const noexcept { return m_vecFitPoints; }
     /// @brief 获取指定索引的拟合点
-    DmVector getFitPointAt(int i) const;
+    GePoint3d getFitPointAt(int i) const;
     /// @brief 获取拟合点数量
     int getFitPointsSize() const;
     /// @brief 移除指定索引的拟合点

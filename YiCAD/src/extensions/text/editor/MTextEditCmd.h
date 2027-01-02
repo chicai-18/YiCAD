@@ -32,6 +32,7 @@
 #include "DmColor.h"
 #include "DmEntityEnums.h"
 #include "DmMTextParagraph.h"
+#include "DmVector.h"
 #include "MTextEditUndoBase.h"
 
 class DmMText;

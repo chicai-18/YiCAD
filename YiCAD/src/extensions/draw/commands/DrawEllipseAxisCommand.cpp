@@ -43,6 +43,7 @@
 #include "Math2d.h"
 #include "PlaceCommand.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 namespace
 {
@@ -175,8 +176,8 @@ private:
     /// @brief 提交：正交限制下结束命令，否则回到第一步（原 trigger()）
     void commit()
     {
-        EllipseData ed(m_points.center, m_points.m_vMajorP,
-                       DmVector(ELLIPSE_Z_COORD, ELLIPSE_Z_COORD, ELLIPSE_MAJOR_LENGTH), m_points.ratio,
+        EllipseData ed(toGePoint3d(m_points.center), toGeVector3d(m_points.m_vMajorP),
+                       GeVector3d(ELLIPSE_Z_COORD, ELLIPSE_Z_COORD, ELLIPSE_MAJOR_LENGTH), m_points.ratio,
                        !m_points.isArc, m_points.startAngle, m_points.endAngle);
         m_command.commitEllipse(ed, m_points.ratio > 1.0);
         snapper()->drawSnapper();
@@ -196,7 +197,7 @@ private:
 
 void DrawEllipseAxisTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = snapper()->snapPoint(e);
+    DmVector mouse = toDmVector(snapper()->snapPoint(e));
     m_points.mouse = mouse;
 
     switch (status())
@@ -205,8 +206,8 @@ void DrawEllipseAxisTool::onMouseMove(QMouseEvent* e)
         if (m_points.center.valid)
         {
             m_command.preview().clear();
-            EllipseData ed(m_points.center, mouse - m_points.center,
-                           DmVector(ELLIPSE_Z_COORD, ELLIPSE_Z_COORD, ELLIPSE_MAJOR_LENGTH),
+            EllipseData ed(toGePoint3d(m_points.center), toGeVector3d(mouse - m_points.center),
+                           GeVector3d(ELLIPSE_Z_COORD, ELLIPSE_Z_COORD, ELLIPSE_MAJOR_LENGTH),
                            ELLIPSE_DEFAULT_RATIO, !m_points.isArc,
                            ELLIPSE_DEFAULT_ANGLE,
                            m_points.isArc ? ELLIPSE_FULL_CIRCLE : ELLIPSE_DEFAULT_ANGLE);
@@ -221,11 +222,11 @@ void DrawEllipseAxisTool::onMouseMove(QMouseEvent* e)
         if (m_points.center.valid && m_points.m_vMajorP.valid)
         {
             m_command.preview().clear();
-            DmLine line{m_points.center - m_points.m_vMajorP, m_points.center + m_points.m_vMajorP};
-            double d = line.getDistanceToPoint(mouse);
+            DmLine line{toGePoint3d(m_points.center - m_points.m_vMajorP), toGePoint3d(m_points.center + m_points.m_vMajorP)};
+            double d = line.getDistanceToPoint(toGePoint3d(mouse));
             m_points.ratio = d / (line.getLength() / ELLIPSE_LINE_HALF);
-            EllipseData ed(m_points.center, m_points.m_vMajorP,
-                           DmVector(ELLIPSE_Z_COORD, ELLIPSE_Z_COORD, ELLIPSE_MAJOR_LENGTH),
+            EllipseData ed(toGePoint3d(m_points.center), toGeVector3d(m_points.m_vMajorP),
+                           GeVector3d(ELLIPSE_Z_COORD, ELLIPSE_Z_COORD, ELLIPSE_MAJOR_LENGTH),
                            m_points.ratio, !m_points.isArc,
                            ELLIPSE_DEFAULT_ANGLE,
                            m_points.isArc ? ELLIPSE_FULL_CIRCLE : ELLIPSE_DEFAULT_ANGLE);
@@ -247,9 +248,9 @@ void DrawEllipseAxisTool::onMouseMove(QMouseEvent* e)
             v.y /= m_points.ratio;
             m_points.startAngle = v.angle();
 
-            m_command.preview().entities().addEntity(new DmLine(nullptr, m_points.center, mouse));
-            EllipseData ed(m_points.center, m_points.m_vMajorP,
-                           DmVector(ELLIPSE_Z_COORD, ELLIPSE_Z_COORD, ELLIPSE_MAJOR_LENGTH),
+            m_command.preview().entities().addEntity(new DmLine(nullptr, toGePoint3d(m_points.center), toGePoint3d(mouse)));
+            EllipseData ed(toGePoint3d(m_points.center), toGeVector3d(m_points.m_vMajorP),
+                           GeVector3d(ELLIPSE_Z_COORD, ELLIPSE_Z_COORD, ELLIPSE_MAJOR_LENGTH),
                            m_points.ratio, false, m_points.startAngle,
                            m_points.startAngle + ELLIPSE_ANGLE_PREVIEW);
             auto ellipsePtr = new DmEllipse(nullptr, ed);
@@ -270,9 +271,9 @@ void DrawEllipseAxisTool::onMouseMove(QMouseEvent* e)
             v.y /= m_points.ratio;
             m_points.endAngle = v.angle();
 
-            m_command.preview().entities().addEntity(new DmLine(nullptr, m_points.center, mouse));
-            EllipseData ed(m_points.center, m_points.m_vMajorP,
-                           DmVector(ELLIPSE_Z_COORD, ELLIPSE_Z_COORD, ELLIPSE_MAJOR_LENGTH),
+            m_command.preview().entities().addEntity(new DmLine(nullptr, toGePoint3d(m_points.center), toGePoint3d(mouse)));
+            EllipseData ed(toGePoint3d(m_points.center), toGeVector3d(m_points.m_vMajorP),
+                           GeVector3d(ELLIPSE_Z_COORD, ELLIPSE_Z_COORD, ELLIPSE_MAJOR_LENGTH),
                            m_points.ratio, false, m_points.startAngle, m_points.endAngle);
             auto ellipsePtr = new DmEllipse(nullptr, ed);
             ellipsePtr->setDocument(document());
@@ -289,7 +290,7 @@ void DrawEllipseAxisTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        onCoordinate(snapper()->snapPoint(e));
+        onCoordinate(toDmVector(snapper()->snapPoint(e)));
     }
     else if (e->button() == Qt::RightButton)
     {
@@ -306,7 +307,7 @@ void DrawEllipseAxisTool::onCoordinate(const DmVector& coord){
     {
     case SetCenter:
         m_points.center = mouse;
-        view()->moveRelativeZero(mouse);
+        view()->moveRelativeZero(toGePoint3d(mouse));
         setStatus(SetMajor);
         break;
 
@@ -317,8 +318,8 @@ void DrawEllipseAxisTool::onCoordinate(const DmVector& coord){
 
     case SetMinor:
         {
-            DmLine line{m_points.center + m_points.m_vMajorP, m_points.center - m_points.m_vMajorP};
-            double d = line.getDistanceToPoint(mouse);
+            DmLine line{toGePoint3d(m_points.center + m_points.m_vMajorP), toGePoint3d(m_points.center - m_points.m_vMajorP)};
+            double d = line.getDistanceToPoint(toGePoint3d(mouse));
             m_points.ratio = d / (line.getLength() / ELLIPSE_LINE_HALF);
             if (!m_points.isArc)
             {
@@ -390,8 +391,8 @@ void DrawEllipseAxisTool::onCommand(GuiCommandEvent* e)
 
                 // 重绘预览
                 m_command.preview().clear();
-                EllipseData ed(m_points.center, m_points.m_vMajorP,
-                               DmVector(ELLIPSE_Z_COORD, ELLIPSE_Z_COORD, ELLIPSE_MAJOR_LENGTH),
+                EllipseData ed(toGePoint3d(m_points.center), toGeVector3d(m_points.m_vMajorP),
+                               GeVector3d(ELLIPSE_Z_COORD, ELLIPSE_Z_COORD, ELLIPSE_MAJOR_LENGTH),
                                ELLIPSE_DEFAULT_RATIO, !m_points.isArc,
                                ELLIPSE_DEFAULT_ANGLE,
                                m_points.isArc ? ELLIPSE_FULL_CIRCLE : ELLIPSE_DEFAULT_ANGLE);

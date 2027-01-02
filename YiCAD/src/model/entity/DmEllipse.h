@@ -74,35 +74,35 @@ public:
     /// @param d 椭圆数据
     void setData(const EllipseData& d);
 
-    DmVectorSolutions getRefPoints() const override;
+    GeVectorSolutions getRefPoints() const override;
 
-    /// @brief 获得椭圆弧的起始点。对于椭圆得到无效的点（但是坐标默认是0）
+    /// @brief 获得椭圆弧的起始点。对于椭圆得到 std::nullopt
     /// @return 起始点坐标
-    DmVector getStartpoint() const override;
+    std::optional<GePoint3d> getStartpoint() const override;
 
     /// @brief 获得椭圆的2个焦点，第一个是靠近MajorP的焦点
     /// @return 焦点坐标集合
-    DmVectorSolutions getFoci() const;
+    GeVectorSolutions getFoci() const;
 
-    /// @brief 获得椭圆弧的终止点。对于椭圆得到无效的点（但是坐标默认是0）
+    /// @brief 获得椭圆弧的终止点。对于椭圆得到 std::nullopt
     /// @return 终止点坐标
-    DmVector getEndpoint() const override;
+    std::optional<GePoint3d> getEndpoint() const override;
 
     /// @brief 获得指定参数的椭圆上的点
     /// @param param 参数值
     /// @return 椭圆上的点坐标
-    DmVector getEllipsePoint(const double& param) const;
+    GePoint3d getEllipsePoint(const double& param) const;
 
     /// @brief 获得椭圆中心到指定点的射线对应的参数，这个点不需要在椭圆上
     /// @param pos 坐标点
     /// @return 参数值
-    double getEllipseParam(const DmVector& pos) const;
+    double getEllipseParam(const GePoint3d& pos) const;
 
     /// @brief 获得椭圆法向
     /// @return 法向向量
-    DmVector getNormal() const;
+    GeVector3d getNormal() const;
 
-    void setNormal(const DmVector& normal);
+    void setNormal(const GeVector3d& normal);
 
     /// @brief 判断是否为顺时针
     /// @return 如果顺时针则返回true
@@ -182,17 +182,17 @@ public:
 
     /// @brief 获得椭圆的中心
     /// @return 中心点坐标
-    DmVector getCenter() const override;
+    std::optional<GePoint3d> getCenter() const override;
 
     // Sets new center.
-    void setCenter(const DmVector& c);
+    void setCenter(const GePoint3d& c);
 
     /// @brief 获取长轴端点（相对于中心）
-    /// @return 长轴端点坐标
-    DmVector getMajorP() const;
+    /// @return 长轴向量
+    GeVector3d getMajorP() const;
 
     // Sets new major point (relative to center).
-    void setMajorP(const DmVector& p);
+    void setMajorP(const GeVector3d& p);
 
     /// @brief 获得短轴与长轴的比率
     /// @return 比率值
@@ -216,11 +216,11 @@ public:
 
     /// @brief 获得长轴端点（世界坐标）
     /// @return 长轴端点坐标
-    DmVector getMajorPoint() const;
+    GePoint3d getMajorPoint() const;
 
     /// @brief 获得短轴端点（世界坐标）
     /// @return 短轴端点坐标
-    DmVector getMinorPoint() const;
+    GePoint3d getMinorPoint() const;
 
     /// @brief 获取短轴半径
     /// @return 短轴半径
@@ -242,8 +242,8 @@ public:
     /// m0 x + m1 y + m2 =0
     Quadratic getQuadratic() const override;
 
-    void moveStartpoint(const DmVector& pos) override;
-    void moveEndpoint(const DmVector& pos) override;
+    void moveStartpoint(const GePoint3d& pos) override;
+    void moveEndpoint(const GePoint3d& pos) override;
 
     /// @brief Ellipse must have ratio<1, and not reversed
     /// @param x1, ellipse angle
@@ -251,9 +251,9 @@ public:
     /// @return the arc length between ellipse angle x1, x2
     double getEllipseLength(double a1, double a2) const;
     double getEllipseLength(double a2) const;
-    DmVectorSolutions getTangentPoint(const DmVector& point) const override;  // find the tangential points seeing from given point
-    DmVector getTangentDirection(const DmVector& point) const override;
-    DM::Ending getTrimPoint(const DmVector& trimCoord, const DmVector& trimPoint) override;
+    GeVectorSolutions getTangentPoint(const GePoint3d& point) const override;  // find the tangential points seeing from given point
+    std::optional<GeVector3d> getTangentDirection(const GePoint3d& point) const override;
+    DM::Ending getTrimPoint(const GePoint3d& trimCoord, const GePoint3d& trimPoint) override;
 
     /// @brief from quadratic form
     /// @param dn x^2 + dn[1] xy + dn[2] y^2 =1
@@ -261,41 +261,40 @@ public:
     // generic quadratic: A x^2 + C xy + B y^2 + D x + E y + F =0
     bool createFromQuadratic(const Quadratic& q);
     bool createInscribeQuadrilateral(const std::vector<DmLine*>& lines);
-    DmVector getMiddlePoint(void) const override;
-    DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
-    DmVector getNearestPointOnEntity(const DmVector& coord, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
+    std::optional<GePoint3d> getMiddlePoint(void) const override;
+    std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& coord, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
 
     /// @brief 获得最近的焦点
-    DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = nullptr) const override;
 
-    //  TODO 这到底是个什么玩意
-    DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
-    DmVector getNearestOrthTan(const DmVector& coord, const DmLine& normal, bool onEntity = false) const override;
-    bool isPointOnEntity(const DmVector& coord, double tolerance = DM_TOLERANCE) const override;
+    std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr, int middlePoints = 1) const override;
+    std::optional<GePoint3d> getNearestOrthTan(const GePoint3d& coord, const DmLine& normal, bool onEntity = false) const override;
+    bool isPointOnEntity(const GePoint3d& coord, double tolerance = DM_TOLERANCE) const override;
 
     /// @brief 点是否在椭圆内（或椭圆上）
     /// @details 不考虑是否闭合，统一按闭合处理
     /// @param coord 坐标点
     /// @param tolerance 容差
     /// @return 如果在椭圆内则返回true
-    bool isPointInside(const DmVector& coord, double tolerance = DM_TOLERANCE) const;
+    bool isPointInside(const GePoint3d& coord, double tolerance = DM_TOLERANCE) const;
 
     /// @brief 将指定点转变到椭圆局部坐标系。椭圆局部坐标系以长轴的x轴，椭圆中心在原点
     /// @param coord 世界坐标点
     /// @return 局部坐标点
-    DmVector getLocalOfPoint(const DmVector& coord) const;
+    GePoint3d getLocalOfPoint(const GePoint3d& coord) const;
 
     bool transformBy(const GeMatrix3d& xform) override;
     using DmEntity::rotate;
     void rotate(const double& angle);
-    void rotate(const DmVector& angleVector);
-    void moveRef(const DmVector& ref, const DmVector& offset) override;
+    void rotate(const GeVector3d& angleVector);
+    void moveRef(const GePoint3d& ref, const GeVector3d& offset) override;
     bool canSplit() const override;
     bool canSplitAtPoint() const override;
-    bool splitAt(const DmVector& cutCoord,
+    bool splitAt(const GePoint3d& cutCoord,
                  std::vector<std::unique_ptr<DmEntity>>& outSegments) const override;
-    bool splitBetween(const DmVector& firstCoord,
-                      const DmVector& secondCoord,
+    bool splitBetween(const GePoint3d& firstCoord,
+                      const GePoint3d& secondCoord,
                       std::vector<std::unique_ptr<DmEntity>>& outSegments) const override;
     bool copyGeometryFrom(const DmEntity& other) override;
 
@@ -303,12 +302,12 @@ public:
     /// @param center 椭圆中心
     /// @param radius 半径
     /// @return 离散化点坐标
-    std::vector<double> calculateVertexs(const DmVector& center, const double radius);
+    std::vector<double> calculateVertexs(const GePoint3d& center, const double radius);
 
     /// @brief 获得曲线上的点
     /// @param pts 输出：点集合
     /// @param reverse 是否反向，反向是从终点到起点
-    void getPoints(std::vector<DmVector>& pts, bool reverse = false);
+    void getPoints(std::vector<GePoint3d>& pts, bool reverse = false);
 
     void calculateBorders() override;
 

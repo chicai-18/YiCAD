@@ -23,7 +23,6 @@
 
 #include <vector>
 
-#include "DmVector.h"
 #include "GePoint3d.h"
 #include "GePolyline2d.h"
 #include "GeVector3d.h"
@@ -35,8 +34,8 @@ public:
     /// @brief 默认构造函数
     PolylineData() = default;
 
-    /// @brief 带全部参数的构造函数（DmVector 桥接）
-    PolylineData(const std::vector<DmVector>& vertexs,
+    /// @brief 带全部参数的构造函数
+    PolylineData(const std::vector<GePoint3d>& vertexs,
                  const std::vector<double>& bulges,
                  std::vector<double>& lineWeights,
                  bool isClosed);
@@ -66,18 +65,18 @@ public:
     /// @brief 转换为纯数学 2D OCS 多段线（自动按 m_normal 将 WCS 顶点投影回 OCS）
     GePolyline2d toGePolyline2d() const;
 
-    /// @brief 获取所有顶点（DmVector 桥接）
-    std::vector<DmVector> getVertexs() const;
-    /// @brief 设置所有顶点（DmVector 桥接）
-    void setVertexs(const std::vector<DmVector>& vecVertexs);
-    /// @brief 获取指定索引的顶点
-    DmVector getVertexAt(int i) const;
+    /// @brief 获取所有顶点
+    const std::vector<GePoint3d>& getVertexs() const noexcept { return m_vertices; }
+    /// @brief 设置所有顶点
+    void setVertexs(const std::vector<GePoint3d>& vecVertexs);
+    /// @brief 获取指定索引的顶点（越界返回原点）
+    GePoint3d getVertexAt(int i) const;
     /// @brief 设置指定索引的顶点（不新增顶点）
-    void setVertexAt(int i, const DmVector& vertex);
+    void setVertexAt(int i, const GePoint3d& vertex);
     /// @brief 在指定位置插入顶点
-    void insertVertex(int i, const DmVector& vertex);
+    void insertVertex(int i, const GePoint3d& vertex);
     /// @brief 追加一个顶点
-    void appendVertex(const DmVector& vertex);
+    void appendVertex(const GePoint3d& vertex);
     /// @brief 删除指定索引的顶点
     void removeVertex(int i);
     /// @brief 获取顶点数量

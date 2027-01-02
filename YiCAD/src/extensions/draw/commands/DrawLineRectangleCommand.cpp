@@ -40,6 +40,7 @@
 #include "ISnapService.h"
 #include "PlaceCommand.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 namespace
 {
@@ -53,7 +54,8 @@ DmPolyline* createRectangle(DmEntityGroup* container, const DmVector& corner1, c
     DmVector p2(corner2.x, corner1.y);
     DmVector p3(corner2);
     DmVector p4(corner1.x, corner2.y);
-    std::vector<DmVector> pts{p1, p2, p3, p4};
+    std::vector<GePoint3d> pts{
+        toGePoint3d(p1), toGePoint3d(p2), toGePoint3d(p3), toGePoint3d(p4)};
     std::vector<double> bulges(RECTANGLE_VERTEX_COUNT, 0.0);
     std::vector<double> weights(RECTANGLE_WEIGHT_COUNT, 0.0);
     return new DmPolyline(nullptr, PolylineData(pts, bulges, weights, true));
@@ -88,7 +90,7 @@ public:
         t.start();
         document()->activeSpace()->add(polyline);
         t.commit();
-        view()->moveRelativeZero(corner2);
+        view()->moveRelativeZero(toGePoint3d(corner2));
     }
 
 protected:
@@ -162,7 +164,7 @@ protected:
         {
         case SetCorner1:
             m_corner1 = mouse;
-            view()->moveRelativeZero(mouse);
+            view()->moveRelativeZero(toGePoint3d(mouse));
             setStatus(SetCorner2);
             break;
         case SetCorner2:
@@ -189,10 +191,10 @@ private:
     /// @brief 鼠标位置：正交限制下取原始坐标，否则取捕捉点
     DmVector pointAt(QMouseEvent* e)
     {
-        DmVector pos = snapper()->snapPoint(e);
+        DmVector pos = toDmVector(snapper()->snapPoint(e));
         if (DM::RestrictOrthogonal == snapper()->getSnapMode()->restriction)
         {
-            pos = view()->toGraph(e->pos().x(), e->pos().y());
+            pos = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
         }
         return pos;
     }

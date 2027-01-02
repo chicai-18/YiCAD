@@ -42,7 +42,6 @@
 #include "Math2d.h"
 #include "ConvexHull.h"
 #include "DmMemento.h"
-#include "GeInterop.h"
 #include "IDmFiler.h"
 #include <cassert>
 #include <Eigen/Dense>
@@ -72,9 +71,9 @@ struct DmSplineMemento final : IDmMemento
 	std::size_t memoryBytes() const override
 	{
 		return sizeof(*this)
-			+ static_cast<std::size_t>(data.getControlPointsSize()) * sizeof(DmVector)
+			+ static_cast<std::size_t>(data.getControlPointsSize()) * sizeof(GePoint3d)
 			+ static_cast<std::size_t>(data.getKnotsSize()) * sizeof(double)
-			+ static_cast<std::size_t>(data.getFitPointsSize()) * sizeof(DmVector);
+			+ static_cast<std::size_t>(data.getFitPointsSize()) * sizeof(GePoint3d);
 	}
 };
 }  // namespace
@@ -143,9 +142,9 @@ void DmSpline::calculateBorders()
 	}
 }
 
-DmVectorSolutions DmSpline::getIntersection(const DmEntity* e1, const DmEntity* e2)
+GeVectorSolutions DmSpline::getIntersection(const DmEntity* e1, const DmEntity* e2)
 {
-	DmVectorSolutions ret;
+	GeVectorSolutions ret;
 	if (e1->getEntityType() != DM::EntitySpline && e2->getEntityType() != DM::EntitySpline)
 		return ret;
 
@@ -153,7 +152,7 @@ DmVectorSolutions DmSpline::getIntersection(const DmEntity* e1, const DmEntity* 
 	{
 		ret = getIntersectionSplineSpline(static_cast<const DmSpline*>(e1), static_cast<const DmSpline*>(e2));
 	}
-	else if(e1->getEntityType() == DM::EntitySpline)
+	else if (e1->getEntityType() == DM::EntitySpline)
 	{
 		ret = getIntersectionSplineOther(static_cast<const DmSpline*>(e1), e2);
 	}
@@ -165,91 +164,77 @@ DmVectorSolutions DmSpline::getIntersection(const DmEntity* e1, const DmEntity* 
 	return ret;
 }
 
-DmVectorSolutions DmSpline::getIntersectionSplineOther(const DmSpline* spline1, const DmEntity* e2)
+GeVectorSolutions DmSpline::getIntersectionSplineOther(const DmSpline* spline1, const DmEntity* e2)
 {
-    if(e2->getEntityType() == DM::EntityLine)
+    if (e2->getEntityType() == DM::EntityLine)
     {
-        return getIntersectionSplineLine(spline1, (const DmLine*)e2);
+        return getIntersectionSplineLine(spline1, static_cast<const DmLine*>(e2));
     }
-    else if(e2->getEntityType() == DM::EntityCircle)
+    else if (e2->getEntityType() == DM::EntityCircle)
     {
-        return getIntersectionSplineCircle(spline1, (const DmCircle*)e2);
+        return getIntersectionSplineCircle(spline1, static_cast<const DmCircle*>(e2));
     }
-    else if(e2->getEntityType() == DM::EntityArc)
+    else if (e2->getEntityType() == DM::EntityArc)
     {
-        return getIntersectionSplineArc(spline1, (const DmArc*)e2, false); //不限制在圆弧上
+        return getIntersectionSplineArc(spline1, static_cast<const DmArc*>(e2), false); //不限制在圆弧上
     }
-    else if(e2->getEntityType() == DM::EntityEllipse)
+    else if (e2->getEntityType() == DM::EntityEllipse)
     {
-        return getIntersectionSplineEllipse(spline1, (const DmEllipse*)e2, false); //不限制在椭圆弧上
+        return getIntersectionSplineEllipse(spline1, static_cast<const DmEllipse*>(e2), false); //不限制在椭圆弧上
     }
 
-    return DmVectorSolutions();
+    return GeVectorSolutions();
 }
 
-DmVectorSolutions DmSpline::getIntersectionSplineSpline(const DmSpline* spline1, const DmSpline* spline2)
+GeVectorSolutions DmSpline::getIntersectionSplineSpline(const DmSpline* spline1, const DmSpline* spline2)
 {
-    // 自交
-    if(spline1 == spline2)
+    if (spline1 == spline2)
     {
         return getIntersectionSplineSpline_selfIntersection(spline1);
     }
-    // 非自交
-    else
-    {
-        return getIntersectionSplineSpline_intersectionOther(spline1, spline2);
-    }
-
-    return DmVectorSolutions();
+    return getIntersectionSplineSpline_intersectionOther(spline1, spline2);
 }
 
-DmVectorSolutions DmSpline::getIntersectionSplineSpline_selfIntersection(const DmSpline* spline1)
+GeVectorSolutions DmSpline::getIntersectionSplineSpline_selfIntersection(const DmSpline* spline1)
 {
-    DmVectorSolutions res;
-    // 存在一次的情况特殊处理
-    if(spline1->getDegree() == 1)
+    GeVectorSolutions res;
+    if (spline1->getDegree() == 1)
     {
-        // 1阶曲线由直线构成，获得这些直线
         std::vector<DmLinePtr> lines = getLinesOfSplineDegree1(spline1);
-        int size = (int)lines.size();
-        for(int i=0;i<size-2;i++)
+        const int size = static_cast<int>(lines.size());
+        for (int i = 0; i < size - 2; i++)
         {
             auto l1 = lines.at(i);
-            for(int j=i+2;j<size;j++) //隔一条直线求交，相邻的直线不算交点
+            for (int j = i + 2; j < size; j++)
             {
                 auto l2 = lines.at(j);
-                auto tempRes = Information::getIntersectionLineLine(l1.get(),l2.get());
-                res.push_back(tempRes);
+                res.push_back(Information::getIntersectionLineLine(l1.get(), l2.get()));
             }
         }
         return res;
     }
 
-    // 2次及以上的情况
     auto sections = spline1->getSectionsByCloseControlPoints();
-    int size = (int)sections.size();
-    for(int i=0;i<size-1;i++)
+    const int size = static_cast<int>(sections.size());
+    for (int i = 0; i < size - 1; i++)
     {
-        auto& sec1 = sections.at(i);
-        DmVector t1Pt = spline1->evaluate(sec1.first);
-        DmVector t2Pt = spline1->evaluate(sec1.second);
-        for(int j=i+1;j<size;j++)
+        const auto& sec1 = sections.at(i);
+        const std::optional<GePoint3d> t1Pt = spline1->evaluate(sec1.first);
+        const std::optional<GePoint3d> t2Pt = spline1->evaluate(sec1.second);
+        for (int j = i + 1; j < size; j++)
         {
-            auto& sec2 = sections.at(j);
-            DmVectorSolutions tempRes = getIntersectionSplineSpline_bySection(spline1, sec1.first, sec1.second, spline1, sec2.first, sec2.second);
-            // 去除区间连接处的点（这不算交点）
-            DmVectorSolutions tempRes_NoT1T2;
-            for(auto v:tempRes)
+            const auto& sec2 = sections.at(j);
+            const GeVectorSolutions tempRes = getIntersectionSplineSpline_bySection(spline1, sec1.first, sec1.second, spline1, sec2.first, sec2.second);
+            GeVectorSolutions tempRes_NoT1T2;
+            for (const GePoint3d& v : tempRes)
             {
-                // 连接的两段，区间连接处的点不算
-                if(j==i+1 || (j==size-1 && i==0 && spline1->isClosed()))
+                if (j == i + 1 || (j == size - 1 && i == 0 && spline1->isClosed()))
                 {
-                    if(v.distanceTo(t1Pt) > TOL && v.distanceTo(t2Pt) > TOL)
+                    if ((!t1Pt || v.distanceTo(*t1Pt) > TOL) && (!t2Pt || v.distanceTo(*t2Pt) > TOL))
                     {
                         tempRes_NoT1T2.push_back(v);
                     }
                 }
-                // 否则交点都算
                 else
                 {
                     tempRes_NoT1T2.push_back(v);
@@ -262,133 +247,105 @@ DmVectorSolutions DmSpline::getIntersectionSplineSpline_selfIntersection(const D
     return res;
 }
 
-DmVectorSolutions DmSpline::getIntersectionSplineSpline_intersectionOther(const DmSpline* spline1, const DmSpline* spline2)
+GeVectorSolutions DmSpline::getIntersectionSplineSpline_intersectionOther(const DmSpline* spline1, const DmSpline* spline2)
 {
-    DmVectorSolutions res;
-    // 不能用于自交
-    if(spline1==spline2)
+    GeVectorSolutions res;
+    if (spline1 == spline2)
         return res;
 
-    // 存在一次的情况特殊处理
-    if(spline1->getDegree() == 1)
+    if (spline1->getDegree() == 1)
     {
-        // 1阶曲线由直线构成，获得这些直线
         std::vector<DmLinePtr> lines = getLinesOfSplineDegree1(spline1);
-        for(const auto& l:lines)
+        for (const auto& l : lines)
         {
-            auto tempRes = getIntersectionSplineLine(spline2, l.get());
-            res.push_back(tempRes);
+            res.push_back(getIntersectionSplineLine(spline2, l.get()));
         }
         res.distinct();
         return res;
-
     }
-    else if(spline2->getDegree() == 1)
+    else if (spline2->getDegree() == 1)
     {
         std::vector<DmLinePtr> lines = getLinesOfSplineDegree1(spline2);
-        for(const auto& l:lines)
+        for (const auto& l : lines)
         {
-            auto tempRes = getIntersectionSplineLine(spline1, l.get());
-            res.push_back(tempRes);
+            res.push_back(getIntersectionSplineLine(spline1, l.get()));
         }
         return res;
     }
 
-    // 2次及以上的情况
-    // 用最靠近控制点的点来分割区间，这种情况下区间与区间最多2个交点（个人推测）。
-    // DmSpline::getSections()获得均分的区间，可能包含括号形状的区间，与另外括号形状的区间产生3（或4）个交点，不利于求出所有交点
     auto sections1 = spline1->getSectionsByCloseControlPoints();
     auto sections2 = spline2->getSectionsByCloseControlPoints();
-    for(const auto& sec1: sections1)
+    for (const auto& sec1 : sections1)
     {
-        for(const auto& sec2:sections2)
+        for (const auto& sec2 : sections2)
         {
-            DmVectorSolutions tempRes = getIntersectionSplineSpline_bySection(spline1, sec1.first, sec1.second, spline2, sec2.first, sec2.second);
-            res.push_back(tempRes);
+            res.push_back(getIntersectionSplineSpline_bySection(spline1, sec1.first, sec1.second, spline2, sec2.first, sec2.second));
         }
     }
     res.distinct();
     return res;
 }
 
-DmVectorSolutions DmSpline::getIntersectionSplineSpline_bySection(const DmSpline* spline1, double t11, double t12, const DmSpline* spline2, double t21, double t22)
+GeVectorSolutions DmSpline::getIntersectionSplineSpline_bySection(const DmSpline* spline1, double t11, double t12, const DmSpline* spline2, double t21, double t22)
 {
-    // 先用关联控制点围成的凸包判断是否相交
-    double midT1 = (t11+t12)/2.0;
-    std::vector<DmVector> relativeControlPts1 = spline1->getControlPoints(midT1);
+    const double midT1 = (t11 + t12) / 2.0;
+    const std::vector<GePoint3d> relativeControlPts1 = spline1->getControlPoints(midT1);
     ConvexHull controlPtsHull1(relativeControlPts1);
-    double midT2 = (t21+t22)/2.0;
-    std::vector<DmVector> relativeControlPts2 = spline2->getControlPoints(midT2);
+    const double midT2 = (t21 + t22) / 2.0;
+    const std::vector<GePoint3d> relativeControlPts2 = spline2->getControlPoints(midT2);
     ConvexHull controlPtsHull2(relativeControlPts2);
-    bool intersect = controlPtsHull1.intersects(controlPtsHull2);
-    if(!intersect)
-        return DmVectorSolutions();
+    if (!controlPtsHull1.intersects(controlPtsHull2))
+        return GeVectorSolutions();
 
-    // 用区间端点为初始值进行牛顿迭代（不同的初始值可能得到不同的交点，最多2个（个人推测）。多个初始值可能获得相同的交点，或者获得不到）
-    double maxStep1 = std::abs((t12-t11))/3.0;
-    double maxStep2 = std::abs((t22-t21))/3.0;
-    //auto v0 = newtonRaphsonBSplineSpline(spline1, midT1, spline2, midT2);
+    const double maxStep1 = std::abs(t12 - t11) / 3.0;
+    const double maxStep2 = std::abs(t22 - t21) / 3.0;
     auto v1 = newtonRaphsonBSplineSpline(spline1, t11, maxStep1, spline2, t21, maxStep2);
     auto v2 = newtonRaphsonBSplineSpline(spline1, t12, maxStep1, spline2, t21, maxStep2);
     auto v3 = newtonRaphsonBSplineSpline(spline1, t11, maxStep1, spline2, t22, maxStep2);
     auto v4 = newtonRaphsonBSplineSpline(spline1, t12, maxStep1, spline2, t22, maxStep2);
-    auto list = {/*v0,*/v1,v2,v3,v4};
-    DmVectorSolutions res;
-    for(const auto& v:list)
+    GeVectorSolutions res;
+    for (const auto& v : {v1, v2, v3, v4})
     {
-        DmVector pt = std::get<0>(v);
-        double t1 = std::get<1>(v);
-        double t2 = std::get<2>(v);
-        if(pt.valid)    //有效并t在范围内
+        const std::optional<GePoint3d> pt = std::get<0>(v);
+        const double t1 = std::get<1>(v);
+        const double t2 = std::get<2>(v);
+        if (pt && (t1 >= t11 && t1 <= t12) && (t2 >= t21 && t2 <= t22))
         {
-            if((t1 >= t11 && t1 <= t12) &&
-               (t2 >= t21 && t2 <= t22))
-            {
-                res.push_back(pt);
-            }
+            res.push_back(*pt);
         }
     }
     return res;
 }
 
-DmVectorSolutions DmSpline::getIntersectionSplineLine(const DmSpline* spline1, const DmLine* line)
+GeVectorSolutions DmSpline::getIntersectionSplineLine(const DmSpline* spline1, const DmLine* line)
 {
-    DmVectorSolutions res;
-    // 先判断包围框与样条线凸包是否相交
-    bool isCross = isCrossBoundingBox(spline1, line->getMin(), line->getMax());
-    if(!isCross)
+    GeVectorSolutions res;
+    if (!isCrossBoundingBox(spline1, line->getMin(), line->getMax()))
         return res;
 
-    // 一阶样条特殊处理
-    if(spline1->getDegree() == 1)
+    if (spline1->getDegree() == 1)
     {
         return getIntersectionSplineEntity_ForDegree1(spline1, line);
     }
 
-    // 获得候选点
-    std::vector<double> approxTs; //候选点
-    std::vector<std::pair<double, double>> sections_less180 = spline1->getSections();
-    DmVector lineDir = DmVector(line->getDirection1());
-    DmVector startPt = line->getStartpoint();
-    ConvexHull boxHull(line->getMin(), line->getMax()); //直线包围框构成的凸包
-    // 处理区间
-    for(auto s:sections_less180)
+    std::vector<double> approxTs;
+    const auto sections_less180 = spline1->getSections();
+    const GeVector3d lineDir = GeVector3d::polar(1.0, line->getDirection1());
+    const GePoint3d startPt = line->getStartpoint().value_or(GePoint3d::kOrigin);
+    ConvexHull boxHull(line->getMin(), line->getMax());
+    for (const auto& s : sections_less180)
     {
-        double t_1=s.first;
-        double t_2=s.second;
-        double tempT = (t_1+t_2)/2.0;
-        // 区间所在凸包与直线包围框不相交，则不继续计算
-        std::vector<DmVector> relativeControlPts = spline1->getControlPoints(tempT);
+        const double t_1 = s.first;
+        const double t_2 = s.second;
+        const double tempT = (t_1 + t_2) / 2.0;
+        const std::vector<GePoint3d> relativeControlPts = spline1->getControlPoints(tempT);
         ConvexHull controlPtsHull(relativeControlPts);
-        bool intersect = controlPtsHull.intersects(boxHull);
-        if(!intersect)
+        if (!controlPtsHull.intersects(boxHull))
             continue;
 
-        // 直线可能与样条一个段区间有2个交点，找到切线与直线平行的点（对应的t），需要用这个t做分割
-        double splitT;
-        bool ret = getSplineTForLine(spline1, lineDir, t_1, t_2, splitT);
-        std::vector<std::pair<double,double>> sections; //区间
-        if(ret)
+        double splitT = 0.0;
+        std::vector<std::pair<double, double>> sections;
+        if (getSplineTForLine(spline1, lineDir, t_1, t_2, splitT))
         {
             sections.emplace_back(t_1, splitT);
             sections.emplace_back(splitT, t_2);
@@ -397,188 +354,150 @@ DmVectorSolutions DmSpline::getIntersectionSplineLine(const DmSpline* spline1, c
         {
             sections.emplace_back(t_1, t_2);
         }
-        //判断每个区间是否穿过直线两端，穿过则将中间点作为候选点
-        for(auto sec:sections)
+        for (const auto& sec : sections)
         {
-            DmVector p1 = spline1->evaluate(sec.first);
-            DmVector p2 = spline1->evaluate(sec.second);
-            DmVector dir1 = (p1-startPt).normalize();
-            DmVector dir2 = (p2-startPt).normalize();
-            DmVector crossP1 = DmVector::crossP(dir1,lineDir);
-            DmVector crossP2 = DmVector::crossP(lineDir,dir2);
-            double val = crossP1.z * crossP2.z;
-            if(val >= 0.0)
+            const std::optional<GePoint3d> p1 = spline1->evaluate(sec.first);
+            const std::optional<GePoint3d> p2 = spline1->evaluate(sec.second);
+            if (!p1 || !p2)
+                continue;
+            const GeVector3d dir1 = (*p1 - startPt).normalized();
+            const GeVector3d dir2 = (*p2 - startPt).normalized();
+            const GeVector3d crossP1 = dir1.cross(lineDir);
+            const GeVector3d crossP2 = lineDir.cross(dir2);
+            if (crossP1.z * crossP2.z >= 0.0)
             {
-                double t = (sec.first+sec.second)/2.0;
-                approxTs.emplace_back(t);
+                approxTs.emplace_back((sec.first + sec.second) / 2.0);
             }
         }
     }
 
-    //牛顿迭代法用候选点计算精确点
-    for(auto t:approxTs)
+    for (double t : approxTs)
     {
-        DmVector pt = newtonRaphsonBSplineLine(spline1, startPt, lineDir, t);
-        if(pt.valid)
+        if (const std::optional<GePoint3d> pt = newtonRaphsonBSplineLine(spline1, startPt, lineDir, t))
         {
-            res.push_back(pt);
+            res.push_back(*pt);
         }
     }
     res.distinct();
     return res;
 }
 
-DmVectorSolutions DmSpline::getIntersectionSplineEntity_ForDegree1(const DmSpline* spline1, const DmEntity* e)
+GeVectorSolutions DmSpline::getIntersectionSplineEntity_ForDegree1(const DmSpline* spline1, const DmEntity* e)
 {
-    DmVectorSolutions res;
-    if(spline1->getDegree()!=1)
+    GeVectorSolutions res;
+    if (spline1->getDegree() != 1)
         return res;
 
-    // 1阶曲线由直线构成，获得这些直线
     std::vector<DmLinePtr> lines = getLinesOfSplineDegree1(spline1);
-
-    // 用这些直线与指定直线求交
-    for(auto l:lines)
+    const auto* curve = yicad_dynamic_cast<const DmCurve>(e);
+    if (!curve)
+        return res;
+    const auto qf2 = curve->getQuadratic();
+    for (const auto& l : lines)
     {
-        // 参考Information::getIntersection，延长线的交点也算
-        const auto* curve = yicad_dynamic_cast<const DmCurve>(e);
-        if (!curve)
-        {
-            continue;
-        }
         const auto qf1 = l->getQuadratic();
-        const auto qf2 = curve->getQuadratic();
-        auto tempRes = Quadratic::getIntersection(qf1, qf2);
-        //auto tempRes = Information::getIntersectionLineLine(l.get(), const_cast<DmLine*>(e));
-        if(tempRes.size()>0)
-        {
-            res.push_back(tempRes);
-        }
+        res.push_back(Quadratic::getIntersection(qf1, qf2));
     }
     res.distinct();
     return res;
 }
 
-DmVectorSolutions DmSpline::getIntersectionSplineCircle(const DmSpline* spline1, const DmCircle* circle)
+GeVectorSolutions DmSpline::getIntersectionSplineCircle(const DmSpline* spline1, const DmCircle* circle)
 {
-    DmVectorSolutions res;
-    // 先判断包围框与样条线凸包是否相交
-    bool isCross = isCrossBoundingBox(spline1, circle->getMin(), circle->getMax());
-    if(!isCross)
+    GeVectorSolutions res;
+    if (!isCrossBoundingBox(spline1, circle->getMin(), circle->getMax()))
         return res;
 
-    // 一阶样条特殊处理
-    if(spline1->getDegree() == 1)
+    if (spline1->getDegree() == 1)
     {
         return getIntersectionSplineEntity_ForDegree1(spline1, circle);
     }
 
-    // 获得候选点
-    std::vector<double> approxTs; //候选点
-    std::vector<std::pair<double, double>> sections_less180 = spline1->getSections();
-    ConvexHull boxHull(circle->getMin(), circle->getMax()); //圆包围框构成的凸包
-    // 处理区间
-    for(auto s:sections_less180)
+    std::vector<double> approxTs;
+    const auto sections_less180 = spline1->getSections();
+    ConvexHull boxHull(circle->getMin(), circle->getMax());
+    const GePoint3d center = circle->getCenter().value_or(GePoint3d::kOrigin);
+    const double radius = circle->getRadius();
+    for (const auto& s : sections_less180)
     {
-        double t_1=s.first;
-        double t_2=s.second;
-        double tempT = (t_1+t_2)/2.0;
-        // 区间所在凸包与圆包围框不相交，则不继续计算
-        std::vector<DmVector> relativeControlPts = spline1->getControlPoints(tempT);
+        const double t_1 = s.first;
+        const double t_2 = s.second;
+        const double tempT = (t_1 + t_2) / 2.0;
+        const std::vector<GePoint3d> relativeControlPts = spline1->getControlPoints(tempT);
         ConvexHull controlPtsHull(relativeControlPts);
-        bool intersect = controlPtsHull.intersects(boxHull);
-        if(!intersect)
+        if (!controlPtsHull.intersects(boxHull))
             continue;
 
-        DmVector t1Pt = spline1->evaluate(t_1);
-        DmVector t2Pt = spline1->evaluate(t_2);
-        DmVector center = circle->getCenter();
-        double radius = circle->getRadius();
-        double distT1Center = t1Pt.distanceTo(center);
-        double distT2Center = t2Pt.distanceTo(center);
-        bool isT1Inside = distT1Center<=circle->getRadius();
-        bool isT2Inside = distT2Center<=circle->getRadius();
-        bool isT1T2SameSide = (isT1Inside && isT2Inside) || (!isT1Inside && !isT2Inside); //t1,t2同在圆的内侧或外侧
-        std::vector<std::pair<double, double>> splitSections;   //分割后的区间
-        if(isT1T2SameSide)// 同侧可能有2交点（需要分割）或无交点
+        const std::optional<GePoint3d> t1Pt = spline1->evaluate(t_1);
+        const std::optional<GePoint3d> t2Pt = spline1->evaluate(t_2);
+        if (!t1Pt || !t2Pt)
+            continue;
+        const bool isT1Inside = t1Pt->distanceTo(center) <= radius;
+        const bool isT2Inside = t2Pt->distanceTo(center) <= radius;
+        const bool isT1T2SameSide = (isT1Inside == isT2Inside);
+        std::vector<std::pair<double, double>> splitSections;
+        if (isT1T2SameSide)
         {
-            double tanT;
-            // 在样条一个区间(t1,t2)之间获得一个点(tanT)，这个点与圆心的连线与样条在t处切线垂直（或者该区间曲线经过圆心）
-            bool getTan = getTangentTOfPoint(spline1, center, t_1, t_2, tanT);
-            if(getTan) //[点与圆心连线]和切线垂直，或曲线经过圆心
+            double tanT = 0.0;
+            if (getTangentTOfPoint(spline1, center, t_1, t_2, tanT))
             {
-                DmVector tanPt = spline1->evaluate(tanT);
-                double distToCenter = tanPt.distanceTo(center);
-                if(distToCenter<TOL)    //曲线经过圆心
+                const std::optional<GePoint3d> tanPt = spline1->evaluate(tanT);
+                if (!tanPt)
+                    continue;
+                const double distToCenter = tanPt->distanceTo(center);
+                if (distToCenter < TOL)
                 {
-                    // t1,t2均在圆内，且经过圆心，不会有交点
-                    if(isT1Inside)
-                    {
+                    if (isT1Inside)
                         continue;
-                    }
-                    //t1,t2均在圆外，且经过圆心，有2个交点，分割区间
-                    else
-                    {
-                        splitSections.emplace_back(t_1, tanT);
-                        splitSections.emplace_back(tanT, t_2);
-                    }
+                    splitSections.emplace_back(t_1, tanT);
+                    splitSections.emplace_back(tanT, t_2);
                 }
-                // [点与圆心连线]和切线垂直
                 else
                 {
-                    bool isTanPtInside = distToCenter<radius;
-                    bool isDiffSide = (isTanPtInside && !isT1Inside) || (!isTanPtInside && isT1Inside); //t1,t2与tanT分别在圆内外
-                    if(isDiffSide) //有2个交点，分割区间
+                    const bool isTanPtInside = distToCenter < radius;
+                    if (isTanPtInside != isT1Inside)
                     {
                         splitSections.emplace_back(t_1, tanT);
                         splitSections.emplace_back(tanT, t_2);
                     }
-                    // 否则没有交点
                 }
             }
-            // 取不到tanT，且t1,t2均在圆内（或圆外），没有交点
         }
-        //异侧则有且仅有1个交点
         else
         {
             splitSections.emplace_back(t_1, t_2);
         }
 
-        // 分割后子区间中点作为候选点
-        for(auto splitSec:splitSections)
+        for (const auto& splitSec : splitSections)
         {
-            double t = (splitSec.first+splitSec.second)/2.0;
-            approxTs.emplace_back(t);
+            approxTs.emplace_back((splitSec.first + splitSec.second) / 2.0);
         }
     }
 
-    //牛顿迭代法用候选点计算精确点
-    for(auto t:approxTs)
+    for (double t : approxTs)
     {
-        DmVector pt = newtonRaphsonBSplineCircle(spline1, circle->getCenter(), circle->getRadius(), t);
-        if(pt.valid)
+        if (const std::optional<GePoint3d> pt = newtonRaphsonBSplineCircle(spline1, center, radius, t))
         {
-            res.push_back(pt);
+            res.push_back(*pt);
         }
     }
     res.distinct();
     return res;
 }
 
-DmVectorSolutions DmSpline::getIntersectionSplineArc(const DmSpline* spline1, const DmArc* arc, bool onArc /*= true*/)
+GeVectorSolutions DmSpline::getIntersectionSplineArc(const DmSpline* spline1, const DmArc* arc, bool onArc /*= true*/)
 {
-    // 求对应圆与样条的交点
-    DmVector center = arc->getCenter();
-    double r = arc->getRadius();
+    const GePoint3d center = arc->getCenter().value_or(GePoint3d::kOrigin);
+    const double r = arc->getRadius();
     DmCircle circle(nullptr, CircleData(center, r));
-    DmVectorSolutions res = getIntersectionSplineCircle(spline1, &circle);
+    GeVectorSolutions res = getIntersectionSplineCircle(spline1, &circle);
 
-    // 如果需要限制在圆弧上，再做筛选
-    if(onArc)
+    if (onArc)
     {
-        DmVectorSolutions arcRes;
-        for (const auto& pt: res) {
-            if(arc->isPointOnEntity(pt))
+        GeVectorSolutions arcRes;
+        for (const GePoint3d& pt : res)
+        {
+            if (arc->isPointOnEntity(pt))
             {
                 arcRes.push_back(pt);
             }
@@ -588,26 +507,24 @@ DmVectorSolutions DmSpline::getIntersectionSplineArc(const DmSpline* spline1, co
     return res;
 }
 
-DmVectorSolutions DmSpline::getIntersectionSplineEllipse(const DmSpline* spline1, const DmEllipse* ellipse, bool onEllipse /*= true*/)
+GeVectorSolutions DmSpline::getIntersectionSplineEllipse(const DmSpline* spline1, const DmEllipse* ellipse, bool onEllipse /*= true*/)
 {
-    // 求对应椭圆(闭合)与样条的交点
-    if(ellipse->isClosed())
+    if (ellipse->isClosed())
     {
-        DmVectorSolutions res = getIntersectionSplineEllipse_Closed(spline1, ellipse);
-        return res;
+        return getIntersectionSplineEllipse_Closed(spline1, ellipse);
     }
     DmEllipse ellipse_closed(nullptr, ellipse->getData());
     ellipse_closed.setStartAngle(0);
-    ellipse_closed.setEndAngle(M_PI*2);
+    ellipse_closed.setEndAngle(M_PI * 2);
     ellipse_closed.setClosed(true);
-    DmVectorSolutions res = getIntersectionSplineEllipse_Closed(spline1, &ellipse_closed);
+    GeVectorSolutions res = getIntersectionSplineEllipse_Closed(spline1, &ellipse_closed);
 
-    // 如果需要限制在椭圆弧上，再做筛选
-    if(onEllipse)
+    if (onEllipse)
     {
-        DmVectorSolutions ellipseRes;
-        for (const auto& pt: res) {
-            if(ellipse->isPointOnEntity(pt))
+        GeVectorSolutions ellipseRes;
+        for (const GePoint3d& pt : res)
+        {
+            if (ellipse->isPointOnEntity(pt))
             {
                 ellipseRes.push_back(pt);
             }
@@ -617,160 +534,141 @@ DmVectorSolutions DmSpline::getIntersectionSplineEllipse(const DmSpline* spline1
     return res;
 }
 
-DmVectorSolutions DmSpline::getIntersectionSplineEllipse_Closed(const DmSpline* spline1, const DmEllipse* ellipse)
+GeVectorSolutions DmSpline::getIntersectionSplineEllipse_Closed(const DmSpline* spline1, const DmEllipse* ellipse)
 {
-    DmVectorSolutions res;
-    // 先判断包围框与样条线凸包是否相交
-    bool isCross = isCrossBoundingBox(spline1, ellipse->getMin(), ellipse->getMax());
-    if(!isCross)
+    GeVectorSolutions res;
+    if (!isCrossBoundingBox(spline1, ellipse->getMin(), ellipse->getMax()))
         return res;
 
-    // 一阶样条特殊处理
-    if(spline1->getDegree() == 1)
+    if (spline1->getDegree() == 1)
     {
         return getIntersectionSplineEntity_ForDegree1(spline1, ellipse);
     }
 
-    // 获得候选点
-    std::vector<double> approxTs; //候选点
-    std::vector<std::pair<double, double>> sections_less180 = spline1->getSections();
-    ConvexHull boxHull(ellipse->getMin(), ellipse->getMax()); //圆包围框构成的凸包
-    // 处理区间
-    for(auto s:sections_less180)
+    std::vector<double> approxTs;
+    const auto sections_less180 = spline1->getSections();
+    ConvexHull boxHull(ellipse->getMin(), ellipse->getMax());
+    const GePoint3d center = ellipse->getCenter().value_or(GePoint3d::kOrigin);
+    for (const auto& s : sections_less180)
     {
-        double t_1=s.first;
-        double t_2=s.second;
-        double tempT = (t_1+t_2)/2.0;
-        // 区间所在凸包与圆包围框不相交，则不继续计算
-        std::vector<DmVector> relativeControlPts = spline1->getControlPoints(tempT);
+        const double t_1 = s.first;
+        const double t_2 = s.second;
+        const double tempT = (t_1 + t_2) / 2.0;
+        const std::vector<GePoint3d> relativeControlPts = spline1->getControlPoints(tempT);
         ConvexHull controlPtsHull(relativeControlPts);
-        bool intersect = controlPtsHull.intersects(boxHull);
-        if(!intersect)
+        if (!controlPtsHull.intersects(boxHull))
             continue;
 
-        DmVector t1Pt = spline1->evaluate(t_1);
-        DmVector t2Pt = spline1->evaluate(t_2);
-        DmVector center = ellipse->getCenter();
-        bool isT1Inside = ellipse->isPointInside(t1Pt);
-        bool isT2Inside = ellipse->isPointInside(t2Pt);
-        bool isT1T2SameSide = (isT1Inside && isT2Inside) || (!isT1Inside && !isT2Inside); //t1,t2同在椭圆的内侧或外侧
-        std::vector<std::pair<double, double>> splitSections;   //分割后的区间
-        if(isT1T2SameSide)// 同侧可能有2交点（需要分割）或无交点
+        const std::optional<GePoint3d> t1Pt = spline1->evaluate(t_1);
+        const std::optional<GePoint3d> t2Pt = spline1->evaluate(t_2);
+        if (!t1Pt || !t2Pt)
+            continue;
+        const bool isT1Inside = ellipse->isPointInside(*t1Pt);
+        const bool isT2Inside = ellipse->isPointInside(*t2Pt);
+        const bool isT1T2SameSide = (isT1Inside == isT2Inside);
+        std::vector<std::pair<double, double>> splitSections;
+        if (isT1T2SameSide)
         {
-            double tanT;
-            // 在样条一个区间(t1,t2)之间获得一个点(tanT)，这个点与椭圆中心的连线与样条在t处切线垂直（或者该区间曲线经过椭圆中心）
-            bool getTan = getTangentTOfPoint(spline1, center, t_1, t_2, tanT);
-            if(getTan) //[点与椭圆中心连线]和切线垂直，或曲线经过椭圆心
+            double tanT = 0.0;
+            if (getTangentTOfPoint(spline1, center, t_1, t_2, tanT))
             {
-                DmVector tanPt = spline1->evaluate(tanT);
-                double distToCenter = tanPt.distanceTo(center);
-                if(distToCenter<TOL)    //曲线经过椭圆中心
+                const std::optional<GePoint3d> tanPt = spline1->evaluate(tanT);
+                if (!tanPt)
+                    continue;
+                if (tanPt->distanceTo(center) < TOL)
                 {
-                    // t1,t2均在椭圆内，且经过椭圆中心，不会有交点
-                    if(isT1Inside)
-                    {
+                    if (isT1Inside)
                         continue;
-                    }
-                        //t1,t2均在圆外，且经过圆心，有2个交点，分割区间
-                    else
-                    {
-                        splitSections.emplace_back(t_1, tanT);
-                        splitSections.emplace_back(tanT, t_2);
-                    }
+                    splitSections.emplace_back(t_1, tanT);
+                    splitSections.emplace_back(tanT, t_2);
                 }
-                    // [点与椭圆中心连线]和切线垂直
                 else
                 {
-                    bool isTanPtInside = ellipse->isPointInside(tanPt);
-                    bool isDiffSide = (isTanPtInside && !isT1Inside) || (!isTanPtInside && isT1Inside); //t1,t2与tanT分别在椭圆内外
-                    if(isDiffSide) //有2个交点，分割区间
+                    const bool isTanPtInside = ellipse->isPointInside(*tanPt);
+                    if (isTanPtInside != isT1Inside)
                     {
                         splitSections.emplace_back(t_1, tanT);
                         splitSections.emplace_back(tanT, t_2);
                     }
-                    // 否则没有交点
                 }
             }
-            // 取不到tanT，且t1,t2均在圆内（或圆外），没有交点
         }
-            //异侧则有且仅有1个交点
         else
         {
             splitSections.emplace_back(t_1, t_2);
         }
 
-        // 分割后子区间中点作为候选点
-        for(auto splitSec:splitSections)
+        for (const auto& splitSec : splitSections)
         {
-            double t = (splitSec.first+splitSec.second)/2.0;
-            approxTs.emplace_back(t);
+            approxTs.emplace_back((splitSec.first + splitSec.second) / 2.0);
         }
     }
 
-    //牛顿迭代法用候选点计算精确点
-    for(auto t:approxTs)
+    for (double t : approxTs)
     {
-        DmVector pt = newtonRaphsonBSplineEllipse(spline1, ellipse, t);
-        if(pt.valid)
+        if (const std::optional<GePoint3d> pt = newtonRaphsonBSplineEllipse(spline1, ellipse, t))
         {
-            res.push_back(pt);
+            res.push_back(*pt);
         }
     }
     res.distinct();
     return res;
 }
 
-bool DmSpline::getSplineTForLine(const DmSpline* spline1, const DmVector& lineDir, double t1, double t2, double& foundT)
+bool DmSpline::getSplineTForLine(const DmSpline* spline1, const GeVector3d& lineDir, double t1, double t2, double& foundT)
 {
-    DmVector dir1 = spline1->derivative(t1).normalize();
-    DmVector dir2 = spline1->derivative(t2).normalize();
-    DmVector crossP1 = DmVector::crossP(dir1,lineDir);
-    DmVector crossP2 = DmVector::crossP(lineDir,dir2);
-    double res = crossP1.z * crossP2.z; //如果dir1转到dir2大于180度，绝对能找到切线与直线平行，但是res不一定大于0，所以dir1转到dir2不能大于180度
-    // 找到与直线平行的切点
-    if(std::abs(res) < TOL)
+    const std::optional<GeVector3d> d1 = spline1->derivative(t1);
+    const std::optional<GeVector3d> d2 = spline1->derivative(t2);
+    if (!d1 || !d2)
+        return false;
+    const GeVector3d dir1 = d1->normalized();
+    const GeVector3d dir2 = d2->normalized();
+    const GeVector3d crossP1 = dir1.cross(lineDir);
+    const GeVector3d crossP2 = lineDir.cross(dir2);
+    const double res = crossP1.z * crossP2.z;
+    if (std::abs(res) < TOL)
     {
-        foundT = (t1+t2)/2.0;
+        foundT = (t1 + t2) / 2.0;
         return true;
     }
-    // 首尾切向穿过直线方向，有可能有2个交点，继续细分
-    else if(res > 0)
+    else if (res > 0)
     {
-        double midT = (t1+t2)/2.0;
-        bool found = getSplineTForLine(spline1, lineDir, t1, midT, foundT);
-        if(found)
+        const double midT = (t1 + t2) / 2.0;
+        if (getSplineTForLine(spline1, lineDir, t1, midT, foundT))
             return true;
-        found = getSplineTForLine(spline1, lineDir, midT, t2, foundT);
-        return found;
+        return getSplineTForLine(spline1, lineDir, midT, t2, foundT);
     }
     return false;
 }
 
-bool DmSpline::getSplineTForLimitAngles(const DmSpline* spline, bool isClockwise, const DmVector& boundryDir1, const DmVector& boundryDir2, double t1, double t2, double& midT)
+bool DmSpline::getSplineTForLimitAngles(const DmSpline* spline, bool isClockwise, const GeVector3d& boundryDir1, const GeVector3d& boundryDir2, double t1, double t2, double& midT)
 {
-    double t=(t1+t2)/2.0;
-    DmVector dir = spline->derivative(t).normalize();
-    double angleToBoundary1 = boundryDir1.angleTo(dir);
-    if(isClockwise)
+    const double t = (t1 + t2) / 2.0;
+    const std::optional<GeVector3d> d = spline->derivative(t);
+    if (!d)
+        return false;
+    const GeVector3d dir = d->normalized();
+    double angleToBoundary1 = Math2d::correctAngle(dir.angle2d() - boundryDir1.angle2d());
+    if (isClockwise)
     {
-        angleToBoundary1 = M_PI*2 - angleToBoundary1;
+        angleToBoundary1 = M_PI * 2 - angleToBoundary1;
     }
-    double angleToBoundary2=dir.angleTo(boundryDir2);
-    if(isClockwise)
+    double angleToBoundary2 = Math2d::correctAngle(boundryDir2.angle2d() - dir.angle2d());
+    if (isClockwise)
     {
-        angleToBoundary2 = M_PI*2 - angleToBoundary2;
+        angleToBoundary2 = M_PI * 2 - angleToBoundary2;
     }
 
-    if(angleToBoundary1<M_PI && angleToBoundary2<M_PI)
+    if (angleToBoundary1 < M_PI && angleToBoundary2 < M_PI)
     {
         midT = t;
         return true;
     }
-    else if(std::abs(t2-t1)<TOL) //找不到
+    else if (std::abs(t2 - t1) < TOL)
     {
         return false;
     }
-    else if(angleToBoundary1>=M_PI)
+    else if (angleToBoundary1 >= M_PI)
     {
         return getSplineTForLimitAngles(spline, isClockwise, boundryDir1, boundryDir2, t1, t, midT);
     }
@@ -780,212 +678,179 @@ bool DmSpline::getSplineTForLimitAngles(const DmSpline* spline, bool isClockwise
     }
 }
 
-DmVector DmSpline::newtonRaphsonBSplineLine(const DmSpline* bspline, const DmVector& linePoint, const DmVector& lineDirection, double initialT)
+std::optional<GePoint3d> DmSpline::newtonRaphsonBSplineLine(const DmSpline* bspline, const GePoint3d& linePoint, const GeVector3d& lineDirection, double initialT)
 {
-    // 注意牛顿迭代法有时候不收敛，跟初始值选择有关，也跟函数方程有关，这里忽略不收敛的情况
-    // TODO:如果出现问题(没求出来)，结合考虑用二分法（二分法需要边界函数值异号）
-    DmVector normal(lineDirection.y, -lineDirection.x);
-    normal = normal.normalize();
+    const GeVector3d normal = GeVector3d(lineDirection.y, -lineDirection.x, 0.0).normalized();
     double t = initialT;
-    for (int iter = 0; iter < MAX_ITERATIONS; iter++) {
-        DmVector point = bspline->evaluate(t);
-        DmVector deriv = bspline->derivative(t);
-
-        double f = (point - linePoint).dotP(normal);
-        double df = deriv.dotP(normal);
-        if (std::abs(df) < TOL) {
-            break; // 导数为零，无法继续迭代
-        }
-        double delta = -f / df;
-        t += delta;
-
-        // 保证t在定义域内
-        t=bspline->getValidT(t);
-        if (std::abs(delta) < TOL) {
-            return { bspline->evaluate(t)};
-        }
-    }
-    return DmVector(false);
-}
-
-DmVector DmSpline::newtonRaphsonBSplineCircle(const DmSpline* bspline, const DmVector& circleCenter, double radius, double initialT)
-{
-    double t = initialT;
-    for (int iter = 0; iter < MAX_ITERATIONS; iter++) {
-        DmVector point = bspline->evaluate(t);
-        DmVector deriv = bspline->derivative(t);
-        DmVector vec = point - circleCenter;
-        double dist = vec.magnitude();
-
-        double f = dist - radius;
-        double df = vec.dotP(deriv) / dist;
-        if(std::abs(f) < TOL)   //在圆上
-        {
-            return point;
-        }
-        if (std::abs(df) < TOL) {
-            break; // 导数为零，无法继续迭代
-        }
-        double delta = -f / df;
-        t += delta;
-
-        // 保证t在定义域内
-        t=bspline->getValidT(t);
-        if (std::abs(delta) < TOL) {
-            return { bspline->evaluate(t)};
-        }
-    }
-    return DmVector(false);
-}
-
-DmVector DmSpline::newtonRaphsonBSplineEllipse(const DmSpline* bspline, const DmEllipse* ellipse, double initialT)
-{
-    DmVector center = ellipse->getCenter();
-    double a = ellipse->getMajorRadius();
-    double b = ellipse->getMinorRadius();
-    double t = initialT;
-    for (int iter = 0; iter < MAX_ITERATIONS; iter++) {
-        DmVector point = bspline->evaluate(t);
-        DmVector deriv = bspline->derivative(t);
-
-        // 变换到椭圆局部坐标系
-        DmVector localPt = ellipse->getLocalOfPoint(point);
-        DmVector localDeriv = DmVector(deriv).rotate(-ellipse->getAngle());
-        // 椭圆方程：F(x,y) = x²/a² + y²/b² - 1 = 0
-        double x = localPt.x, y = localPt.y;
-        double dx = localDeriv.x, dy = localDeriv.y;
-        double f = (x * x) / (a * a) + (y * y) / (b * b) - 1.0;
-        double df = (2 * x * dx) / (a * a) + (2 * y * dy) / (b * b);
-        if (std::abs(df) < TOL) {
+    for (int iter = 0; iter < MAX_ITERATIONS; iter++)
+    {
+        const std::optional<GePoint3d> point = bspline->evaluate(t);
+        const std::optional<GeVector3d> deriv = bspline->derivative(t);
+        if (!point || !deriv)
             break;
-        }
 
-        double delta = -f / df;
-        t += delta;
-        // 保证t在定义域内
-        t=bspline->getValidT(t);
-        if (std::abs(delta) < TOL && std::abs(f) < TOL) {
-            return { bspline->evaluate(t)};
-        }
+        const double f = (*point - linePoint).dot(normal);
+        const double df = deriv->dot(normal);
+        if (std::abs(df) < TOL)
+            break;
+        const double delta = -f / df;
+        t = bspline->getValidT(t + delta);
+        if (std::abs(delta) < TOL)
+            return bspline->evaluate(t);
     }
-    return DmVector(false);
+    return std::nullopt;
 }
 
-std::tuple<DmVector, double, double> DmSpline::newtonRaphsonBSplineSpline(const DmSpline* spline1, double initialT1, double maxStep1, const DmSpline* spline2, double initialT2, double maxStep2)
+std::optional<GePoint3d> DmSpline::newtonRaphsonBSplineCircle(const DmSpline* bspline, const GePoint3d& circleCenter, double radius, double initialT)
+{
+    double t = initialT;
+    for (int iter = 0; iter < MAX_ITERATIONS; iter++)
+    {
+        const std::optional<GePoint3d> point = bspline->evaluate(t);
+        const std::optional<GeVector3d> deriv = bspline->derivative(t);
+        if (!point || !deriv)
+            break;
+        const GeVector3d vec = *point - circleCenter;
+        const double dist = vec.length();
+        const double f = dist - radius;
+        if (std::abs(f) < TOL)
+            return point;
+        if (dist <= 0.0)
+            break;
+        const double df = vec.dot(*deriv) / dist;
+        if (std::abs(df) < TOL)
+            break;
+        const double delta = -f / df;
+        t = bspline->getValidT(t + delta);
+        if (std::abs(delta) < TOL)
+            return bspline->evaluate(t);
+    }
+    return std::nullopt;
+}
+
+std::optional<GePoint3d> DmSpline::newtonRaphsonBSplineEllipse(const DmSpline* bspline, const DmEllipse* ellipse, double initialT)
+{
+    const double a = ellipse->getMajorRadius();
+    const double b = ellipse->getMinorRadius();
+    const double ang = ellipse->getAngle();
+    double t = initialT;
+    for (int iter = 0; iter < MAX_ITERATIONS; iter++)
+    {
+        const std::optional<GePoint3d> point = bspline->evaluate(t);
+        const std::optional<GeVector3d> deriv = bspline->derivative(t);
+        if (!point || !deriv)
+            break;
+
+        const GePoint3d localPt = ellipse->getLocalOfPoint(*point);
+        const GeVector3d localDeriv = deriv->rotateBy(-ang, GeVector3d::kZAxis);
+        const double x = localPt.x, y = localPt.y;
+        const double dx = localDeriv.x, dy = localDeriv.y;
+        const double f = (x * x) / (a * a) + (y * y) / (b * b) - 1.0;
+        const double df = (2 * x * dx) / (a * a) + (2 * y * dy) / (b * b);
+        if (std::abs(df) < TOL)
+            break;
+
+        const double delta = -f / df;
+        t = bspline->getValidT(t + delta);
+        if (std::abs(delta) < TOL && std::abs(f) < TOL)
+            return bspline->evaluate(t);
+    }
+    return std::nullopt;
+}
+
+std::tuple<std::optional<GePoint3d>, double, double> DmSpline::newtonRaphsonBSplineSpline(const DmSpline* spline1, double initialT1, double maxStep1, const DmSpline* spline2, double initialT2, double maxStep2)
 {
     double t1 = initialT1;
     double t2 = initialT2;
-    for (int iter = 0; iter < MAX_ITERATIONS; iter++) {
-        DmVector point1 = spline1->evaluate(t1);
-        DmVector point2 = spline2->evaluate(t2);
+    for (int iter = 0; iter < MAX_ITERATIONS; iter++)
+    {
+        const std::optional<GePoint3d> point1 = spline1->evaluate(t1);
+        const std::optional<GePoint3d> point2 = spline2->evaluate(t2);
+        const std::optional<GeVector3d> deriv1 = spline1->derivative(t1);
+        const std::optional<GeVector3d> deriv2 = spline2->derivative(t2);
+        if (!point1 || !point2 || !deriv1 || !deriv2)
+            return {std::nullopt, t1, t2};
 
-        DmVector deriv1 = spline1->derivative(t1);
-        DmVector deriv2 = spline2->derivative(t2);
-        // F(t1, t2) = curve1(t1) - curve2(t2) = 0
-        DmVector F = point1 - point2;
-
-        // 雅可比矩阵
-        double J[2][2] = {
-                {deriv1.x, -deriv2.x},
-                {deriv1.y, -deriv2.y}
+        const GeVector3d F = *point1 - *point2;
+        const double J[2][2] = {
+            {deriv1->x, -deriv2->x},
+            {deriv1->y, -deriv2->y}
         };
-        // 行列式
-        double det = J[0][0] * J[1][1] - J[0][1] * J[1][0];
-        if (std::abs(det) < TOL) {
-            return {DmVector(false), t1, t2}; // 奇异矩阵
-        }
-        // 解线性系统
-        double inv_det = 1.0 / det;
+        const double det = J[0][0] * J[1][1] - J[0][1] * J[1][0];
+        if (std::abs(det) < TOL)
+            return {std::nullopt, t1, t2};
+        const double inv_det = 1.0 / det;
         double delta_t1 = -inv_det * (J[1][1] * F.x - J[0][1] * F.y);
         double delta_t2 = -inv_det * (-J[1][0] * F.x + J[0][0] * F.y);
-        if(std::abs(delta_t1)>maxStep1)
-        {
-            delta_t1 = std::signbit(delta_t1) ? -maxStep1:maxStep1; //如果delta_t1为负，std::signbit(delta_t1)返回非0
-        }
-        if(std::abs(delta_t2)>maxStep2)
-        {
-            delta_t2 = std::signbit(delta_t2) ? -maxStep2:maxStep2; //如果delta_t1为负，std::signbit(delta_t1)返回非0
-        }
+        if (std::abs(delta_t1) > maxStep1)
+            delta_t1 = std::signbit(delta_t1) ? -maxStep1 : maxStep1;
+        if (std::abs(delta_t2) > maxStep2)
+            delta_t2 = std::signbit(delta_t2) ? -maxStep2 : maxStep2;
 
         t1 += delta_t1;
         t2 += delta_t2;
 
-        // 检查收敛
-        if (std::abs(delta_t1) < TOL && std::abs(delta_t2) < TOL) {
-            DmVector intersection = spline1->evaluate(t1);
-            return {intersection, t1, t2};
-        }
+        if (std::abs(delta_t1) < TOL && std::abs(delta_t2) < TOL)
+            return {spline1->evaluate(t1), t1, t2};
     }
-    return {DmVector(false), t1, t2};
+    return {std::nullopt, t1, t2};
 }
 
-std::pair<DmVector, double> DmSpline::newtonRaphsonBSplinePoint(const DmSpline* bspline, const DmVector& pt, double t0, double maxStep)
+std::pair<std::optional<GePoint3d>, double> DmSpline::newtonRaphsonBSplinePoint(const DmSpline* bspline, const GePoint3d& pt, double t0, double maxStep)
 {
     double t = t0;
-    auto invalidRes = std::make_pair(DmVector(false), t);
-    if(bspline->getDegree() <= 1) //样条变直线的情况，无法求(二次导数sec_deriv为0)
-        return invalidRes;
+    if (bspline->getDegree() <= 1)
+        return {std::nullopt, t};
 
-    for (int iter = 0; iter < MAX_ITERATIONS; iter++) {
-        DmVector point = bspline->evaluate(t);
-        DmVector deriv = bspline->derivative(t);
-        DmVector sec_deriv = bspline->secondDerivative(t);
+    for (int iter = 0; iter < MAX_ITERATIONS; iter++)
+    {
+        const std::optional<GePoint3d> point = bspline->evaluate(t);
+        const std::optional<GeVector3d> deriv = bspline->derivative(t);
+        const std::optional<GeVector3d> sec_deriv = bspline->secondDerivative(t);
+        if (!point || !deriv || !sec_deriv)
+            break;
 
-        // 条件1：点是否重合
-        double dist = point.distanceTo(pt);
-        bool con1 = dist<TOL;
+        const double dist = point->distanceTo(pt);
+        const bool con1 = dist < TOL;
+        bool con2 = false;
+        const GeVector3d C_minus_P = *point - pt;
+        const double fac1 = deriv->dot(C_minus_P);
+        const double fac2 = deriv->length() * dist;
+        if (fac2 != 0.0)
+            con2 = std::abs(fac1 / fac2) < TOL;
+        if (con1 || con2)
+            return {bspline->evaluate(t), t};
 
-        // 条件2：余弦值是否为0
-        bool con2=false;
-        DmVector C_minus_P = point - pt;
-        double fac1 = deriv.dotP(C_minus_P);
-        double fac2 = deriv.magnitude() * dist;
-        if(fac2!=0.0)
-        {
-            con2 = std::abs(fac1/fac2) < TOL;
-        }
-        if(con1 || con2)
-        {
-            return { std::make_pair(bspline->evaluate(t), t) };
-        }
-
-        double f=deriv.dotP(C_minus_P);
-        double deriv_f = sec_deriv.dotP(C_minus_P) + deriv.dotP(deriv);
-        double delta = -f/deriv_f;
-        if(std::abs(delta) > maxStep)
-        {
-            delta = std::signbit(delta)? -maxStep:maxStep;
-        }
-        t += delta;
-
-        // 保证t在定义域内
-        t=bspline->getValidT(t);
-        // 条件4：参数变化不明显
-        if (std::abs(delta) < TOL) {
-            return { std::make_pair(bspline->evaluate(t), t)};
-        }
+        const double f = deriv->dot(C_minus_P);
+        const double deriv_f = sec_deriv->dot(C_minus_P) + deriv->dot(*deriv);
+        double delta = -f / deriv_f;
+        if (std::abs(delta) > maxStep)
+            delta = std::signbit(delta) ? -maxStep : maxStep;
+        t = bspline->getValidT(t + delta);
+        if (std::abs(delta) < TOL)
+            return {bspline->evaluate(t), t};
     }
-    return invalidRes; //无效值
+    return {std::nullopt, t};
 }
 
-bool DmSpline::isCrossBoundingBox(const DmSpline* bspline, const DmVector& min, const DmVector& max)
+bool DmSpline::isCrossBoundingBox(const DmSpline* bspline, const GePoint3d& min, const GePoint3d& max)
 {
     ConvexHull splineHull(bspline->getControlPoints());
     ConvexHull boxHull(min, max);
     return splineHull.intersects(boxHull);
 }
 
-bool DmSpline::getTangentTOfPoint(const DmSpline* bspline, const DmVector& pt, double t1, double t2, double& t)
+bool DmSpline::getTangentTOfPoint(const DmSpline* bspline, const GePoint3d& pt, double t1, double t2, double& t)
 {
-    if(bspline->getDegree() <= 1) //样条变直线的情况，无法求
+    if (bspline->getDegree() <= 1)
         return false;
-    double midT = (t1+t2)/2.0;
-    double maxStep = std::abs(t2-t1)/3.0;
-    auto findTanItem = newtonRaphsonBSplinePoint(bspline, pt, midT, maxStep);
-    if(findTanItem.first.valid)
+    const double midT = (t1 + t2) / 2.0;
+    const double maxStep = std::abs(t2 - t1) / 3.0;
+    const auto findTanItem = newtonRaphsonBSplinePoint(bspline, pt, midT, maxStep);
+    if (findTanItem.first)
     {
-        double resultT = findTanItem.second;
-        if(t1<=resultT && resultT<=t2)
+        const double resultT = findTanItem.second;
+        if (t1 <= resultT && resultT <= t2)
         {
             t = resultT;
             return true;
@@ -996,106 +861,82 @@ bool DmSpline::getTangentTOfPoint(const DmSpline* bspline, const DmVector& pt, d
 
 std::vector<std::shared_ptr<DmLine>> DmSpline::getLinesOfSplineDegree1(const DmSpline* spline1)
 {
-    // 1阶曲线由直线构成，获得这些直线
     std::vector<std::shared_ptr<DmLine>> lines;
-    int k = spline1->getDegree();
-    if(k!=1)
+    const int k = spline1->getDegree();
+    if (k != 1)
         return lines;
 
-    if(spline1->isClosed())
+    if (spline1->isClosed())
     {
-        // 闭合的情况控制点补了k个
-        int ctrlPtsCount = spline1->getNumberOfControlPoints() - k;
-        for(int i=0;i<ctrlPtsCount;i++)
+        const int ctrlPtsCount = static_cast<int>(spline1->getNumberOfControlPoints()) - k;
+        for (int i = 0; i < ctrlPtsCount; i++)
         {
-            DmVector pt1(true), pt2(true);
-            pt1 = spline1->getControlPointAt(i);
-            if(i==ctrlPtsCount-1)
-            {
-                pt2 = spline1->getControlPointAt(0);
-            }
-            else
-            {
-                pt2 = spline1->getControlPointAt(i+1);
-            }
+            const GePoint3d pt1 = spline1->getControlPointAt(i);
+            const GePoint3d pt2 = (i == ctrlPtsCount - 1)
+                ? spline1->getControlPointAt(0)
+                : spline1->getControlPointAt(i + 1);
             lines.emplace_back(std::make_shared<DmLine>(pt1, pt2));
         }
     }
     else
     {
-        int ctrlPtsCount = spline1->getNumberOfControlPoints();
-        for(int i=0;i<ctrlPtsCount-1;i++)
+        const int ctrlPtsCount = static_cast<int>(spline1->getNumberOfControlPoints());
+        for (int i = 0; i < ctrlPtsCount - 1; i++)
         {
-            DmVector pt1(true), pt2(true);
-            pt1 = spline1->getControlPointAt(i);
-            pt2 = spline1->getControlPointAt(i+1);
-            lines.emplace_back(std::make_shared<DmLine>(pt1, pt2));
+            lines.emplace_back(std::make_shared<DmLine>(spline1->getControlPointAt(i), spline1->getControlPointAt(i + 1)));
         }
     }
     return lines;
 }
 
-bool DmSpline::cutForSpline(const DmVector& cutCoord, const DmSpline* spline, DmEntity*& cut1, DmEntity*& cut2)
+bool DmSpline::cutForSpline(const GePoint3d& cutCoord, const DmSpline* spline, DmEntity*& cut1, DmEntity*& cut2)
 {
-    // 闭合样条不支持单点分割
     if (!spline || spline->isClosed())
         return false;
 
-    // 求出离分割点最近的点，并得到相应的t
     DmSplinePtr tempSpline(static_cast<DmSpline*>(spline->clone()));
-    auto closetItem = tempSpline->getClosetPt(cutCoord);
-    DmVector closetPt = std::get<0>(closetItem);
-    if(!closetPt.valid)
-    {
+    const auto closetItem = tempSpline->getClosetPt(cutCoord);
+    if (!std::get<0>(closetItem))
         return false;
-    }
-    double t =std::get<1>(closetItem);
-    return cutForSpline(tempSpline.get(), t, cut1, cut2);
+    return cutForSpline(tempSpline.get(), std::get<1>(closetItem), cut1, cut2);
 }
 
 bool DmSpline::cutForSpline(DmSpline* spline, double t, DmEntity*& cut1, DmEntity*& cut2)
 {
-    // 闭合不支持打断
-    if(spline->isClosed())
+    if (spline->isClosed())
         return false;
 
-    // deepseek提示词：如何分割b样条曲线？分割后的曲线与原b样条曲线形状一样，但是变成两条，给出c++代码。
-    int k = spline->getDegree();
-    // 插入节点直到达到最大重数
-    for (int i = 0; i <= k; i++) {
+    const int k = spline->getDegree();
+    for (int i = 0; i <= k; i++)
+    {
         spline->insertKnot(t);
     }
 
-    // 找到分割位置
-    std::vector<double> knots = spline->getKnots();
-    auto controlPoints = spline->getControlPoints();
-    int splitIndex = -1;    //插入节点中最后那个索引
-    for (int i = 0; i < knots.size() - 1; i++) {
-        if (knots[i] == t && knots[i + 1] > t) {
+    const std::vector<double> knots = spline->getKnots();
+    const auto controlPoints = spline->getControlPoints();
+    int splitIndex = -1;
+    for (int i = 0; i < static_cast<int>(knots.size()) - 1; i++)
+    {
+        if (knots[i] == t && knots[i + 1] > t)
+        {
             splitIndex = i;
             break;
         }
     }
 
-    // 创建第一条曲线的控制点和节点向量
-    std::vector<DmVector> leftControlPoints;
+    std::vector<GePoint3d> leftControlPoints;
     std::vector<double> leftKnots;
-    for (int i = 0; i < splitIndex - k; i++) {
+    for (int i = 0; i < splitIndex - k; i++)
         leftControlPoints.push_back(controlPoints[i]);
-    }
-    for (int i = 0; i <= splitIndex; i++) {
+    for (int i = 0; i <= splitIndex; i++)
         leftKnots.push_back(knots[i]);
-    }
 
-    // 创建第二条曲线的控制点和节点向量
-    std::vector<DmVector> rightControlPoints;
+    std::vector<GePoint3d> rightControlPoints;
     std::vector<double> rightKnots;
-    for (int i = splitIndex - k; i < controlPoints.size(); i++) {
+    for (int i = splitIndex - k; i < static_cast<int>(controlPoints.size()); i++)
         rightControlPoints.push_back(controlPoints[i]);
-    }
-    for (int i = splitIndex - k; i < knots.size(); i++) {
+    for (int i = splitIndex - k; i < static_cast<int>(knots.size()); i++)
         rightKnots.push_back(knots[i]);
-    }
 
     SplineData data1(k, false);
     DmSpline* spline1 = new DmSpline(nullptr, data1);
@@ -1112,84 +953,68 @@ bool DmSpline::cutForSpline(DmSpline* spline, double t, DmEntity*& cut1, DmEntit
     return true;
 }
 
-bool DmSpline::cutForSpline2P_Closed(const DmSpline* spline, const DmVector& firstCoord, const DmVector& secondCoord, DmEntity*& cut1, DmEntity*& cut2)
+bool DmSpline::cutForSpline2P_Closed(const DmSpline* spline, const GePoint3d& firstCoord, const GePoint3d& secondCoord, DmEntity*& cut1, DmEntity*& cut2)
 {
-    if(!spline->isClosed())
+    if (!spline->isClosed())
         return false;
 
-    // 求出离分割点最近的点，并得到相应的t
     std::shared_ptr<DmSpline> tempSpline(static_cast<DmSpline*>(spline->clone()));
-    tempSpline->changeCloseToNormal();// 转为非闭合
-    auto closetItem1 = tempSpline->getClosetPt(firstCoord);
-    if(!std::get<0>(closetItem1).valid)
-    {
+    tempSpline->changeCloseToNormal();
+    const auto closetItem1 = tempSpline->getClosetPt(firstCoord);
+    const auto closetItem2 = tempSpline->getClosetPt(secondCoord);
+    if (!std::get<0>(closetItem1) || !std::get<0>(closetItem2))
         return false;
-    }
-    auto closetItem2 = tempSpline->getClosetPt(secondCoord);
-    if(!std::get<0>(closetItem2).valid)
-    {
-        return false;
-    }
-    // 将两最近点的t排序
-    DmVector closePt1 = std::get<0>(closetItem1);
-    DmVector closePt2 = std::get<0>(closetItem2);
+    GePoint3d closePt1 = *std::get<0>(closetItem1);
+    GePoint3d closePt2 = *std::get<0>(closetItem2);
     double t1 = std::get<1>(closetItem1);
     double t2 = std::get<1>(closetItem2);
-    if(std::abs(t1-t2)<DM_TOLERANCE)
+    if (std::abs(t1 - t2) < DM_TOLERANCE)
         return false;
-    if(t1>t2) //保证t1<t2
+    if (t1 > t2)
     {
         std::swap(t1, t2);
         std::swap(closePt1, closePt2);
     }
-    double defT1, defT2;    //定义域
+    double defT1 = 0.0, defT2 = 0.0;
     tempSpline->getDomainOfDefinition(defT1, defT2);
 
-    // t1与定义域起点/终点重合，t2与【定义域起点/终点】将样条分成2份
-    if(std::abs(t1-defT1)<DM_TOLERANCE || std::abs(t1-defT2)<DM_TOLERANCE)
+    if (std::abs(t1 - defT1) < DM_TOLERANCE || std::abs(t1 - defT2) < DM_TOLERANCE)
     {
         DmEntity* ent1 = nullptr;
         DmEntity* ent2 = nullptr;
-        bool res1 = cutForSpline(closePt2, tempSpline.get(), ent1, ent2);
-        if(!res1)
+        if (!cutForSpline(closePt2, tempSpline.get(), ent1, ent2))
             return false;
-        cut1=ent1;
-        cut2=ent2;
+        cut1 = ent1;
+        cut2 = ent2;
         return true;
     }
-    // t2与定义域起点/终点重合，t1与【定义域起点/终点】将样条分成2份
-    else if(std::abs(t2-defT1)<DM_TOLERANCE || std::abs(t2-defT2)<DM_TOLERANCE)
+    else if (std::abs(t2 - defT1) < DM_TOLERANCE || std::abs(t2 - defT2) < DM_TOLERANCE)
     {
         DmEntity* ent1 = nullptr;
         DmEntity* ent2 = nullptr;
-        bool res1 = cutForSpline(closePt1, tempSpline.get(), ent1, ent2);
-        if(!res1)
+        if (!cutForSpline(closePt1, tempSpline.get(), ent1, ent2))
             return false;
-        cut1=ent1;
-        cut2=ent2;
+        cut1 = ent1;
+        cut2 = ent2;
         return true;
     }
-    // 一般情况
     else
     {
-        DmEntity* ent1 = nullptr; //第一次分割产生的2个子样条
-        DmEntity* ent2 = nullptr; //ent2第二次分割后须释放
-        DmEntity* ent3 = nullptr; //第二次分割产生的2个子样条
+        DmEntity* ent1 = nullptr;
+        DmEntity* ent2 = nullptr;
+        DmEntity* ent3 = nullptr;
         DmEntity* ent4 = nullptr;
-        bool res1 = cutForSpline(closePt1, tempSpline.get(), ent1, ent2);
-        if(!res1)
+        if (!cutForSpline(closePt1, tempSpline.get(), ent1, ent2))
             return false;
-        bool res2 = cutForSpline(closePt2, (DmSpline*)ent2, ent3, ent4);
-        if(!res2)
+        if (!cutForSpline(closePt2, static_cast<DmSpline*>(ent2), ent3, ent4))
         {
             delete ent1;
             delete ent2;
             return false;
         }
-        // 剩下ent3，将ent1，ent4合并
-        cut1 = ent3;    //cut1为准备删除的实体
+        cut1 = ent3;
         DmSpline* combineSpline = nullptr;
-        DmSpline::combineTwoSplines((DmSpline*)ent4, (DmSpline*)ent1, combineSpline);
+        DmSpline::combineTwoSplines(static_cast<DmSpline*>(ent4), static_cast<DmSpline*>(ent1), combineSpline);
         cut2 = combineSpline;
         delete ent1;
         delete ent4;
@@ -1200,37 +1025,34 @@ bool DmSpline::cutForSpline2P_Closed(const DmSpline* spline, const DmVector& fir
 
 bool DmSpline::combineTwoSplines(const DmSpline* spline1, const DmSpline* spline2, DmSpline*& resSpline)
 {
-    // 保证spline1在前面，与spline2连接于spline2起点
-    // 拷贝
-    int k1 = spline1->getDegree();
-    int k2 = spline2->getDegree();
-    if(k1!=k2)  //仅同阶进行合并
+    const int k1 = spline1->getDegree();
+    const int k2 = spline2->getDegree();
+    if (k1 != k2)
         return false;
-    auto data1 = spline1->getData();
-    auto data2 = spline2->getData();
-    DmSpline newSpline1(nullptr, data1);
-    DmSpline newSpline2(nullptr, data2);
-    double t11,t12,t21,t22;
-    newSpline1.getDomainOfDefinition(t11,t12);
-    newSpline2.getDomainOfDefinition(t21,t22);
-    DmVector beginPt1 = newSpline1.evaluate(t11);
-    DmVector endPt1 = newSpline1.evaluate(t12);
-    DmVector beginPt2 = newSpline2.evaluate(t21);
-    DmVector endPt2 = newSpline2.evaluate(t22);
-    if(beginPt1.distanceTo(beginPt2)<TOL)
+    DmSpline newSpline1(nullptr, spline1->getData());
+    DmSpline newSpline2(nullptr, spline2->getData());
+    double t11 = 0.0, t12 = 0.0, t21 = 0.0, t22 = 0.0;
+    newSpline1.getDomainOfDefinition(t11, t12);
+    newSpline2.getDomainOfDefinition(t21, t22);
+    const std::optional<GePoint3d> beginPt1 = newSpline1.evaluate(t11);
+    const std::optional<GePoint3d> endPt1 = newSpline1.evaluate(t12);
+    const std::optional<GePoint3d> beginPt2 = newSpline2.evaluate(t21);
+    const std::optional<GePoint3d> endPt2 = newSpline2.evaluate(t22);
+    if (!beginPt1 || !endPt1 || !beginPt2 || !endPt2)
+        return false;
+    if (beginPt1->distanceTo(*beginPt2) < TOL)
     {
         newSpline1.reverse();
     }
-    else if(beginPt1.distanceTo(endPt2)<TOL)
+    else if (beginPt1->distanceTo(*endPt2) < TOL)
     {
         newSpline1.reverse();
         newSpline2.reverse();
     }
-    else if(endPt1.distanceTo(beginPt2)<TOL)
+    else if (endPt1->distanceTo(*beginPt2) < TOL)
     {
-        //正确的连接方式
     }
-    else if(endPt1.distanceTo(endPt2)<TOL)
+    else if (endPt1->distanceTo(*endPt2) < TOL)
     {
         newSpline2.reverse();
     }
@@ -1239,76 +1061,58 @@ bool DmSpline::combineTwoSplines(const DmSpline* spline1, const DmSpline* spline
         return false;
     }
 
-    // 移动样条线2的节点向量
-    double lastKnot1 = newSpline1.getKnotAt(newSpline1.getNumberOfKnots() - 1);
-    double firstKnot2 = newSpline2.getKnotAt(0);
+    const double lastKnot1 = newSpline1.getKnotAt(newSpline1.getNumberOfKnots() - 1);
+    const double firstKnot2 = newSpline2.getKnotAt(0);
     auto newKnots1 = newSpline1.getKnots();
     auto newKnots2 = newSpline2.getKnots();
-    auto newCtrlPoints1 = newSpline1.getControlPoints();
-    auto newCtrlPoints2 = newSpline2.getControlPoints();
-    if(lastKnot1 != firstKnot2)
+    const auto newCtrlPoints1 = newSpline1.getControlPoints();
+    const auto newCtrlPoints2 = newSpline2.getControlPoints();
+    if (lastKnot1 != firstKnot2)
     {
-        double delta = firstKnot2 - lastKnot1;
-        for(auto it = newKnots2.begin();it!=newKnots2.end();++it)
-        {
-            *it = *it - delta;
-        }
+        const double delta = firstKnot2 - lastKnot1;
+        for (double& kt : newKnots2)
+            kt -= delta;
         newSpline2.setKnots(newKnots2);
     }
 
-    // 合并
-    std::vector<DmVector> newCtrlPoints;
-    newCtrlPoints.reserve(newSpline1.getNumberOfControlPoints() + newSpline2.getNumberOfControlPoints());
+    std::vector<GePoint3d> newCtrlPoints;
+    newCtrlPoints.reserve(newCtrlPoints1.size() + newCtrlPoints2.size());
     newCtrlPoints.insert(newCtrlPoints.end(), newCtrlPoints1.begin(), newCtrlPoints1.end());
     newCtrlPoints.insert(newCtrlPoints.end(), newCtrlPoints2.begin(), newCtrlPoints2.end());
     std::vector<double> newKnots;
-    double midKnot = newKnots1.back();
     newKnots.reserve(newKnots1.size() + newKnots2.size());
     newKnots.insert(newKnots.end(), newKnots1.begin(), newKnots1.end());
     newKnots.insert(newKnots.end(), newKnots2.begin() + k1 + 1, newKnots2.end());
     DmSpline conbineSpline(nullptr, SplineData(k1, false));
     conbineSpline.setKnots(newKnots);
     conbineSpline.setControlPts(newCtrlPoints);
-    //
-    //for(int i=0;i<k1;i++)
-    //{
-        //conbineSpline.removeKnot(midKnot);
-    //}
     resSpline = new DmSpline(nullptr, conbineSpline.getData());
     resSpline->update();
     return true;
 }
 
-DmSpline* DmSpline::createSplineWithTwoPoints(const DmVector& p1, const DmVector& p2, int k)
+DmSpline* DmSpline::createSplineWithTwoPoints(const GePoint3d& p1, const GePoint3d& p2, int k)
 {
-    // 样条曲线控制点最少个数为k+1
-    int n = k+1;
-    int m=n+k+1;
-    // 设置控制点
-    std::vector<DmVector> controlPts;
-    controlPts.resize(n+1);
-    std::vector<double> knots;
-    knots.resize(m+1, -1);
-    int midPtsCount = n-1;
-    controlPts.at(0)=p1;
-    controlPts.at(n)=p2;
-    DmVector deltaVec = p2-p1;
-    DmVector stepVec = deltaVec/n;
-    for(int i=1;i<n;i++)
+    const int n = k + 1;
+    const int m = n + k + 1;
+    std::vector<GePoint3d> controlPts(static_cast<std::size_t>(n + 1));
+    std::vector<double> knots(static_cast<std::size_t>(m + 1), -1.0);
+    controlPts.at(0) = p1;
+    controlPts.at(n) = p2;
+    const GeVector3d stepVec = (p2 - p1) / static_cast<double>(n);
+    for (int i = 1; i < n; i++)
     {
-        DmVector p = p1+stepVec*i;
-        controlPts.at(i)=p;
+        controlPts.at(i) = p1 + stepVec * static_cast<double>(i);
     }
 
-    // 设置节点向量
-    std::fill(knots.begin(),knots.begin()+k,0); //填充前k个
-    int i=0;
-    for(i=0;i<m+1-k*2;i++) //中间m+1-2k个值
+    std::fill(knots.begin(), knots.begin() + k, 0.0);
+    int i = 0;
+    for (i = 0; i < m + 1 - k * 2; i++)
     {
-        knots.at(k+i)=i;
+        knots.at(k + i) = i;
     }
     i--;
-    std::fill(knots.begin()+n+1,knots.end(),i);
+    std::fill(knots.begin() + n + 1, knots.end(), i);
 
     SplineData d(k, false);
     DmSpline* spline = new DmSpline(nullptr, std::move(d));
@@ -1317,57 +1121,41 @@ DmSpline* DmSpline::createSplineWithTwoPoints(const DmVector& p1, const DmVector
     return spline;
 }
 
-bool DmSpline::getFitKnots(bool close, const std::vector<DmVector>& fitPoints, std::vector<double>& knots, std::vector<double>& u_waves)
+bool DmSpline::getFitKnots(bool close, const std::vector<GePoint3d>& fitPoints, std::vector<double>& knots, std::vector<double>& u_waves)
 {
-    // 若数据点数<=4，则采用一般的三次B样条插值曲线(参考：《计算机辅助几何设计与非均匀有理B样条  修订版》P304)，这里暂不处理
-    int fitPointsCount = (int)fitPoints.size();
-    if(fitPointsCount<4)
+    const int fitPointsCount = static_cast<int>(fitPoints.size());
+    if (fitPointsCount < 4)
         return false;
 
-    int n = fitPointsCount - 1;
+    const int n = fitPointsCount - 1;
     knots.clear();
     u_waves.clear();
     constexpr int k = 3;
-    // 闭曲线
-    if(close)
+    if (close)
     {
-        // 闭合情况，第0个数据点与第n个数据点相同。这里仅获得前n个数据点对应的节点（用于后续矩阵计算）
-        // 数据点对应的节点取定义域各段端点
-        // 据此，设拟合点个数为m+1(此处m与节点矢量“m+1”的m不一样)，对应有n+1个控制点（n=m+2），节点矢量为[u(0),...u(n+k+1)]，曲线定义域为[u(k),u(n+1)]。
-        // 参考《计算机辅助几何设计与非均匀有理B样条 -- 施法中2001》P256，关于闭合情况，定义域之外的节点向量取值。
-        // 参考《计算机辅助几何设计与非均匀有理B样条 CAGD & NURBS -- 施法中编著1994》P275，关于闭合情况，求解控制点的矩阵，注意这里n+1个数据点，控制点个数为n+3，节点矢量为[u(0),...u(n+6)]，定义域为[u(3),u(n+3)]
-
-        // 求数据点对应的节点（即u波浪线），参考《非均匀有理B样条  第2版》P256,弦长参数化
-        u_waves.reserve(n+1);
+        u_waves.reserve(n + 1);
         u_waves.emplace_back(0.0);
-        DmVector lastPt = fitPoints.front();
+        GePoint3d lastPt = fitPoints.front();
         double totalDist = 0.0;
-        for(auto it=fitPoints.begin()+1;it!=fitPoints.end();++it) //迭代n次，总共n+1个节点
+        for (auto it = fitPoints.begin() + 1; it != fitPoints.end(); ++it)
         {
-            DmVector pt = *it;
-            double dist = pt.distanceTo(lastPt);
-            totalDist+=dist;
+            totalDist += it->distanceTo(lastPt);
             u_waves.emplace_back(totalDist);
-            lastPt = pt;
+            lastPt = *it;
         }
-        // 获得节点向量
-        // 定义域内的一些节点
-        double u_3 = u_waves.at(0);//0.0
-        double u_4 = u_waves.at(1);
-        double u_5 = u_waves.at(2);
-        double u_6 = u_waves.at(3);
-        double u_n_3 = u_waves.at(n); //u(n+3)
-        double u_n_2 = u_waves.at(n-1);
-        double u_n_1 = u_waves.at(n-2);
-        double u_n = u_waves.at(n-3);
-        // 计算定义域之外的点
-        double u_0 = u_n - totalDist;
-        double u_1 = u_n_1 - totalDist;
-        double u_2 = u_n_2 - totalDist;
-        double u_n_4 = totalDist + u_4; //u(n+4)
-        double u_n_5 = totalDist + u_5;
-        double u_n_6 = totalDist + u_6;
-        knots.reserve(n+7); // n+7个
+        const double u_4 = u_waves.at(1);
+        const double u_5 = u_waves.at(2);
+        const double u_6 = u_waves.at(3);
+        const double u_n_2 = u_waves.at(n - 1);
+        const double u_n_1 = u_waves.at(n - 2);
+        const double u_n = u_waves.at(n - 3);
+        const double u_0 = u_n - totalDist;
+        const double u_1 = u_n_1 - totalDist;
+        const double u_2 = u_n_2 - totalDist;
+        const double u_n_4 = totalDist + u_4;
+        const double u_n_5 = totalDist + u_5;
+        const double u_n_6 = totalDist + u_6;
+        knots.reserve(n + 7);
         knots.emplace_back(u_0);
         knots.emplace_back(u_1);
         knots.emplace_back(u_2);
@@ -1375,80 +1163,55 @@ bool DmSpline::getFitKnots(bool close, const std::vector<DmVector>& fitPoints, s
         knots.emplace_back(u_n_4);
         knots.emplace_back(u_n_5);
         knots.emplace_back(u_n_6);
-        // 偏移
-        double offset = -u_0;
-        for(auto i = 0;i<knots.size();i++)
-        {
-            knots.at(i) = knots.at(i) + offset;
-        }
+        const double offset = -u_0;
+        for (double& kt : knots)
+            kt += offset;
     }
-    // 开曲线
     else
     {
-        // 由弦长参数化计算数据点节点，采用平均法计算节点向量
-        // 据此，控制点及数据点个数均为n+1（由定义域[t(k),t(n+1)]知道中间有n+1-k段，n+2-k节点，数据点对应的节点(u(0)...u(n))分布在这个区间（有n+1个数据点），所以至少有1个段是分布有2个数据点），
-
-        // 求数据点对应的节点（即u波浪线），参考《非均匀有理B样条  第2版》P256,弦长参数化
-        u_waves.reserve(n+1);
+        u_waves.reserve(n + 1);
         u_waves.emplace_back(0.0);
-        DmVector lastPt = fitPoints.front();
+        GePoint3d lastPt = fitPoints.front();
         double totalDist = 0.0;
-        for(auto it=fitPoints.begin()+1;it!=fitPoints.end();++it) //迭代n次，总共n+1个节点
+        for (auto it = fitPoints.begin() + 1; it != fitPoints.end(); ++it)
         {
-            DmVector pt = *it;
-            double dist = pt.distanceTo(lastPt);
-            totalDist+=dist;
+            totalDist += it->distanceTo(lastPt);
             u_waves.emplace_back(totalDist);
-            lastPt = pt;
+            lastPt = *it;
         }
-        // 计算节点向量，按平均法，参考《非均匀有理B样条  第2版》P257
-        knots.reserve(n+7); // n+7个
-        knots.insert(knots.begin(), k+1, 0.0);
-        for(int j=1;j<=n-3;j++)
+        knots.reserve(n + 7);
+        knots.insert(knots.begin(), k + 1, 0.0);
+        for (int j = 1; j <= n - 3; j++)
         {
-            int idx = j+k;
             double sum = 0.0;
-            for(int i=j;i<=j+k-1;i++)
-            {
-                sum +=u_waves.at(i);
-            }
-            double ave = sum / k;
-            knots.emplace_back(ave);
+            for (int i = j; i <= j + k - 1; i++)
+                sum += u_waves.at(i);
+            knots.emplace_back(sum / k);
         }
-        double lastUWave = u_waves.back();
-        knots.insert(knots.end(),k+1 ,lastUWave);
+        knots.insert(knots.end(), k + 1, u_waves.back());
     }
     return true;
 }
 
-void DmSpline::setControlPointsKnotsByClose(DmSpline* spline, bool isClosed, const std::vector<DmVector>& ctrlPts)
+void DmSpline::setControlPointsKnotsByClose(DmSpline* spline, bool isClosed, const std::vector<GePoint3d>& ctrlPts)
 {
-    std::vector<DmVector> controlPts = ctrlPts;
-    int k = spline->getDegree();
-    int n = (int)controlPts.size();
-    // 闭合，采用均匀节点。参考《计算机辅助几何设计与非均匀有理B样条  修订版》P251，其中r=1，注意书中最后节点dm=d0，补上控制点直到n+k-1个(补k-1个)。
-    // 此处不同dm!=d0，所以书中是补k-1个点，这里k个
-    if(isClosed)
+    std::vector<GePoint3d> controlPts = ctrlPts;
+    const int k = spline->getDegree();
+    int n = static_cast<int>(controlPts.size());
+    if (isClosed)
     {
-        for(int i=0;i<k;i++)
-        {
-            controlPts.emplace_back(controlPts.at(i%n));
-        }
+        for (int i = 0; i < k; i++)
+            controlPts.emplace_back(controlPts.at(i % n));
     }
     spline->setControlPts(controlPts);
     spline->setClosed(isClosed);
 
-    // 设置节点矢量
-    n = spline->getNumberOfControlPoints() - 1;
+    n = static_cast<int>(spline->getNumberOfControlPoints()) - 1;
     std::vector<double> knots;
-    if(spline->isClosed())
-    {
+    if (spline->isClosed())
         getKnotsOfUniform(n, k, knots);
-    }
     else
-    {
         getKnotsOfQuasiUniform(n, k, knots);
-    }
     spline->setKnots(knots);
     spline->update();
 }
@@ -1500,21 +1263,11 @@ std::vector<DmLine*> DmSpline::test(DmSpline* spline)
             for(int j=0;j<c;j++)
             {
                 double tempT = t+ j*step/c;
-                DmVector pt = spline->evaluate(tempT);
-//                        dpt->setPen(p);
-//                        preview->addEntity(dpt);
-
-                DmVector dir = spline->derivative(tempT);
-                dir = dir.normalize();
-//                        DmVector p1 = pt+dir*len;
-//                        DmVector p2 = pt-dir*len;
-//                        l->setPen(p);
-//                        preview->addEntity(l);
-
-                dir.rotate(Math2d::deg2rad(90.0));
-                DmVector p3 = pt+dir*len;
-                DmVector p4 = pt-dir*len;
-                auto l2 = new DmLine(nullptr, p3,p4);
+                const GePoint3d pt = spline->evaluate(tempT).value_or(GePoint3d::kOrigin);
+                const GeVector3d dir = spline->derivative(tempT).value_or(GeVector3d::kXAxis).normalized().rotateBy(Math2d::deg2rad(90.0), GeVector3d::kZAxis);
+                const GePoint3d p3 = pt + dir * len;
+                const GePoint3d p4 = pt - dir * len;
+                auto l2 = new DmLine(nullptr, p3, p4);
                 l2->setDocument(spline->getDocument());
                 l2->setPen(p);
                 lines.emplace_back(l2);
@@ -1524,20 +1277,16 @@ std::vector<DmLine*> DmSpline::test(DmSpline* spline)
 
         double len2 = 5;
         DmPen pen2(DmColor(255,255,0), DM::Width00, continuousId);
-        //auto sections=spline->getSections();
-        auto sections=spline->getSectionsByCloseControlPoints();
-        for(auto sec:sections)
+        auto sections = spline->getSectionsByCloseControlPoints();
+        for (const auto& sec : sections)
         {
-            std::vector<double> ts{sec.first, sec.second};
-            for(auto tempT:ts)
+            for (double tempT : {sec.first, sec.second})
             {
-                DmVector pt = spline->evaluate(tempT);
-                DmVector dir = spline->derivative(tempT);
-                dir = dir.normalize();
-                dir.rotate(Math2d::deg2rad(90.0));
-                DmVector p3 = pt+dir*len2;
-                DmVector p4 = pt-dir*len2;
-                auto l2 = new DmLine(nullptr, p3,p4);
+                const GePoint3d pt = spline->evaluate(tempT).value_or(GePoint3d::kOrigin);
+                const GeVector3d dir = spline->derivative(tempT).value_or(GeVector3d::kXAxis).normalized().rotateBy(Math2d::deg2rad(90.0), GeVector3d::kZAxis);
+                const GePoint3d p3 = pt + dir * len2;
+                const GePoint3d p4 = pt - dir * len2;
+                auto l2 = new DmLine(nullptr, p3, p4);
                 l2->setDocument(spline->getDocument());
                 l2->setPen(pen2);
                 lines.emplace_back(l2);
@@ -1595,75 +1344,54 @@ void DmSpline::setKnots(const std::vector<double>& knots)
     data.setKnots(knots);
 }
 
-DmVectorSolutions DmSpline::getRefPoints() const
+GeVectorSolutions DmSpline::getRefPoints() const
 {
-    if(data.getSplineType() == ESplineType::eControlPoints)
+    if (data.getSplineType() == ESplineType::eControlPoints)
     {
-        return DmVectorSolutions(data.getControlPoints());
+        return GeVectorSolutions(data.controlPoints());
     }
-    else
-    {
-        return DmVectorSolutions(data.getFitPoints());
-    }
+    return GeVectorSolutions(data.fitPoints());
 }
 
-DmVector DmSpline::getNearestRef(const DmVector& coord, double* dist /*= nullptr*/) const
+std::optional<GePoint3d> DmSpline::getNearestRef(const GePoint3d& coord, double* dist /*= nullptr*/) const
 {
 	return DmEntity::getNearestRef(coord, dist);
 }
 
-DmVector DmSpline::getNearestPointOnEntity(const DmVector& coord, bool onEntity, double* dist, DmEntity** entity) const
+std::optional<GePoint3d> DmSpline::getNearestPointOnEntity(const GePoint3d& coord, bool /*onEntity*/, double* dist, DmEntity** entity) const
 {
     double minDist = DM_MAXDOUBLE;
-    auto closetPtItem = getClosetPt(coord);
-    DmVector closetPt = std::get<0>(closetPtItem);
-    if(closetPt.valid)
+    const auto closetPtItem = getClosetPt(coord);
+    const std::optional<GePoint3d> closetPt = std::get<0>(closetPtItem);
+    if (closetPt)
     {
-        minDist = closetPt.distanceTo(coord);
+        minDist = closetPt->distanceTo(coord);
     }
     if (entity)
     {
         *entity = const_cast<DmSpline*>(this);
     }
-    if(dist)
+    if (dist)
     {
         *dist = minDist;
     }
     return closetPt;
 }
 
-//void DmSpline::setVisible(bool v)
-//{
-//	DmEntity::setVisible(v);
-//	pLineStrip->setVisible(v);
-//}
-//
-//bool DmSpline::setSelected(bool select)
-//{
-//	if (DmEntity::setSelected(select))
-//	{
-//		pLineStrip->setSelected(select);
-//		return true;
-//	}
-//	else
-//	{
-//		return false;
-//	}
-//}
-
-
 double DmSpline::getDirection1() const
 {
-    double t1,t2;
-    getDomainOfDefinition(t1,t2);
-    return derivative(t1).angle();
+    double t1 = 0.0, t2 = 0.0;
+    getDomainOfDefinition(t1, t2);
+    const std::optional<GeVector3d> d = derivative(t1);
+    return d ? Math2d::correctAngle(d->angle2d()) : 0.0;
 }
 
 double DmSpline::getDirection2() const
 {
-    double t1,t2;
-    getDomainOfDefinition(t1,t2);
-    return Math2d::correctAngle2(derivative(t2).angle() + M_PI);
+    double t1 = 0.0, t2 = 0.0;
+    getDomainOfDefinition(t1, t2);
+    const std::optional<GeVector3d> d = derivative(t2);
+    return d ? Math2d::correctAngle2(Math2d::correctAngle(d->angle2d()) + M_PI) : 0.0;
 }
 
 void DmSpline::update()
@@ -1677,13 +1405,7 @@ void DmSpline::update()
 		return;
 	}
 
-	std::vector<DmVector> pts;
-	getPoints(pts);
-	m_sampledPoints.reserve(pts.size());
-	for (const DmVector& p : pts)
-	{
-		m_sampledPoints.push_back(toGePoint3d(p));
-	}
+	getPoints(m_sampledPoints);
 	calculateBorders();
 }
 
@@ -1692,19 +1414,18 @@ GiNurbs DmSpline::toNurbs() const
     GiNurbs curve;
     curve.degree = data.getDegree();
     curve.knots = data.getKnots();
-    curve.controlPoints = data.getControlPoints();
+    curve.controlPoints = data.controlPoints();
     curve.closed = data.getIsClosed();
     return curve;
 }
 
-void DmSpline::getPoints(std::vector<DmVector>& pts, bool reverse /*= false*/)
+void DmSpline::getPoints(std::vector<GePoint3d>& pts, bool reverse /*= false*/)
 {
-    // 离散算法在 GiNurbs 里，与旧渲染器的适配器共用一份
-    int startIdx = (int)pts.size();
+    const int startIdx = static_cast<int>(pts.size());
     toNurbs().sample(pts);
-    if(reverse)
+    if (reverse)
     {
-        std::reverse(pts.begin()+startIdx, pts.end());
+        std::reverse(pts.begin() + startIdx, pts.end());
     }
 }
 
@@ -1818,62 +1539,57 @@ double DmSpline::basisDerivativeQ(double t, int i, int k, int q) const
     }
 }
 
-DmVector DmSpline::derivativeQth(double t, int q) const
+std::optional<GeVector3d> DmSpline::derivativeQth(double t, int q) const
 {
-    // 参考《非均匀有理B样条  第2版》P66，式3.3
-    double t1, t2;
+    double t1 = 0.0, t2 = 0.0;
     getDomainOfDefinition(t1, t2);
-    if(t<(t1-TOL) || t> (t2+TOL))
-        return DmVector(false);
-    if(t >= t2 - TOL) //靠近上边界
+    if (t < (t1 - TOL) || t > (t2 + TOL))
+        return std::nullopt;
+    if (t >= t2 - TOL)
     {
-        t-=TOL; //上边界避免求出为0
+        t -= TOL;
     }
 
-    int n = data.getControlPointsSize() - 1;
-    int k = data.getDegree();
-    DmVector res(true);
-    for(int i=0;i<=n;i++)
+    const int n = static_cast<int>(data.getControlPointsSize()) - 1;
+    const int k = data.getDegree();
+    GeVector3d res = GeVector3d::zero();
+    for (int i = 0; i <= n; i++)
     {
-        DmVector pt = data.getControlPointAt(i);
-        double N = basisDerivativeQ(t, i, k, q);
-        res+=(pt*N);
+        const GePoint3d pt = data.getControlPointAt(i);
+        const double N = basisDerivativeQ(t, i, k, q);
+        res += pt.asVector() * N;
     }
     return res;
 }
 
-DmVector DmSpline::evaluate(double t) const
+std::optional<GePoint3d> DmSpline::evaluate(double t) const
 {
-    double tStart, tEnd;
+    double tStart = 0.0, tEnd = 0.0;
     getDomainOfDefinition(tStart, tEnd);
-    if(t == tEnd && !isClosed())// 上界特殊处理
+    if (t == tEnd && !isClosed())
     {
-        return data.getControlPointAt(data.getControlPointsSize()-1);
+        return data.getControlPointAt(static_cast<int>(data.getControlPointsSize()) - 1);
     }
-    // 计算有作用的样条基范围found_i
-    int n = data.getControlPointsSize() - 1; // n+1个控制点
-    int k = data.getDegree();   //k次B样条曲线
-    DmVector res;   //无效值
-    int found_i = findSpan(t);   //t所在节点区间的索引
-    if(found_i == -1)
-        return res;
+    const int k = data.getDegree();
+    const int found_i = findSpan(t);
+    if (found_i == -1)
+        return std::nullopt;
 
-    // 根据有作用的样条基，累加各项值（至多与[P(i-k),P(i-k+1)...,P(i)]控制点有关，参考《计算机辅助几何设计与非均匀有理B样条  修订版》P222）
-    DmVector pt(0.0, 0.0);
-    for(int i=found_i-k; i<=found_i;i++)
+    GeVector3d pt = GeVector3d::zero();
+    for (int i = found_i - k; i <= found_i; i++)
     {
-        double v = basisFunctionValue(t, i, k);
-        pt+=data.getControlPointAt(i) * v;
+        const double v = basisFunctionValue(t, i, k);
+        pt += data.getControlPointAt(i).asVector() * v;
     }
-    return pt;
+    return GePoint3d::fromVector(pt);
 }
 
-DmVector DmSpline::derivative(double t) const
+std::optional<GeVector3d> DmSpline::derivative(double t) const
 {
     return derivativeQth(t, 1);
 }
 
-DmVector DmSpline::secondDerivative(double t) const
+std::optional<GeVector3d> DmSpline::secondDerivative(double t) const
 {
     return derivativeQth(t, 2);
 }
@@ -1968,14 +1684,17 @@ std::vector<std::pair<double, double>> DmSpline::getSections() const
             double t11 = t1 + j * step;
             double t12 = t1 + (j + 1) * step;
             double midT = (t11 + t12) / 2.0;
-            DmVector a = derivative(t11).normalize();
-            DmVector c = derivative(t12).normalize();
-            DmVector b = derivative(midT).normalize();
-            //判断向量a围绕原点经过b转向c是顺时针还是逆时针，判断依据：(a × b) + (b × c) + (c × a)>0逆时针，<0顺时针，=0共线。此公式a,b,c可以不是单位向量。
-            // 它计算的是由原点 O 和点 A, B, C 所形成的闭环（O->A->B->C->O）的有向面积的两倍。该面积的符号直接决定了这三个点围绕原点的环绕顺序是逆时针还是顺时针
-            DmVector result = DmVector::crossP(a, b) + DmVector::crossP(b, c) + DmVector::crossP(c, a);
-            bool isClockwise = result.z < 0.0;//是否为顺时针
-            double angle = a.angleTo(c);
+            const std::optional<GeVector3d> da = derivative(t11);
+            const std::optional<GeVector3d> dc = derivative(t12);
+            const std::optional<GeVector3d> db = derivative(midT);
+            if (!da || !dc || !db)
+                continue;
+            const GeVector3d a = da->normalized();
+            const GeVector3d c = dc->normalized();
+            const GeVector3d b = db->normalized();
+            const GeVector3d result = a.cross(b) + b.cross(c) + c.cross(a);
+            const bool isClockwise = result.z < 0.0;
+            double angle = Math2d::correctAngle(c.angle2d() - a.angle2d());
             if (isClockwise) {
                 angle = M_PI * 2 - angle;
             }
@@ -2037,7 +1756,7 @@ std::vector<std::pair<double, double>> DmSpline::getSectionsByCloseControlPoints
             {
                 double t0 = t1+j*step;  //迭代初始值
                 auto secRes = newtonRaphsonBSplinePoint(this, ctrlPts.at(j), t0, maxStep);
-                if(secRes.first.valid ) //迭代结果有效，且在这个区间内
+                if (secRes.first)
                 {
                     double t = secRes.second;
                     if(t >=t1 && t <=t2)
@@ -2127,31 +1846,27 @@ bool DmSpline::insertKnot(double t)
 //    }
 
     // 计算插入节点后的控制点
-    int n = data.getControlPointsSize() - 1;
-    int k = data.getDegree();
-    std::vector<DmVector> newCtrlPts;
-    newCtrlPts.reserve(n+2);
-    for(int j=0;j<=idx-k;j++)
+    const int n = static_cast<int>(data.getControlPointsSize()) - 1;
+    const int k = data.getDegree();
+    std::vector<GePoint3d> newCtrlPts;
+    newCtrlPts.reserve(static_cast<std::size_t>(n + 2));
+    for (int j = 0; j <= idx - k; j++)
     {
         newCtrlPts.emplace_back(data.getControlPointAt(j));
     }
-    for(int j=idx-k+1;j<=idx-r;j++)
+    for (int j = idx - k + 1; j <= idx - r; j++)
     {
-        double t_j = data.getKnotAt(j);
-        double t_jk = data.getKnotAt(j+k);
-        double alpha_j;
-        double fac1 = t - t_j;
-        double fac2 = t_jk - t_j;
-        if(fac2 == 0.0)
-            alpha_j = 0.0;
-        else
-            alpha_j = fac1/fac2;
-        DmVector pt = data.getControlPointAt(j)*alpha_j + data.getControlPointAt(j-1)*(1.0-alpha_j);
-        newCtrlPts.emplace_back(pt);
+        const double t_j = data.getKnotAt(j);
+        const double t_jk = data.getKnotAt(j + k);
+        const double fac2 = t_jk - t_j;
+        const double alpha_j = (fac2 == 0.0) ? 0.0 : ((t - t_j) / fac2);
+        const GePoint3d pCurr = data.getControlPointAt(j);
+        const GePoint3d pPrev = data.getControlPointAt(j - 1);
+        newCtrlPts.emplace_back(GePoint3d::fromVector(pCurr.asVector() * alpha_j + pPrev.asVector() * (1.0 - alpha_j)));
     }
-    for(int j=idx-r+1;j<=n+1;j++)
+    for (int j = idx - r + 1; j <= n + 1; j++)
     {
-        newCtrlPts.emplace_back(data.getControlPointAt(j-1));
+        newCtrlPts.emplace_back(data.getControlPointAt(j - 1));
     }
     data.setControlPoints(newCtrlPts);
 
@@ -2210,10 +1925,10 @@ bool DmSpline::insertKnot(double t)
 //    int fout = (2*r-s-p)/2;
 //    int last = r - s;
 //    int first = r - p;
-//    std::vector<DmVector> Pw = data.getControlPoints();
+//    std::vector<GePoint3d> Pw = data.getControlPoints();
 //    Pw.resize(2*k+1);
 //    std::vector<double> U = data.getKnots();
-//    std::vector<DmVector> temp;
+//    std::vector<GePoint3d> temp;
 //    temp.resize(2*k+1);
 //    int i, j, ii, jj;
 //    double alfi, alfj;
@@ -2247,7 +1962,7 @@ bool DmSpline::insertKnot(double t)
 //        else
 //        {
 //            alfi = (t-U[i])/(U[i+ord+T]-U[i]);
-//            DmVector pt =temp[ii+T+1]*alfi + temp[ii-1]*(1.0-alfi);
+//            GePoint3d pt =temp[ii+T+1]*alfi + temp[ii-1]*(1.0-alfi);
 //            if(Pw[i].distanceTo(pt) <= TOL)
 //                remflag = true;
 //        }
@@ -2285,7 +2000,7 @@ bool DmSpline::insertKnot(double t)
 //
 //
 //    // 创建新的控制顶点和节点向量
-//    //std::vector<DmVector> newControlPoints;
+//    //std::vector<GePoint3d> newControlPoints;
 //    std::vector<double> newKnots;
 //    // 复制节点向量，跳过要消去的那个节点
 //    for (int i = 0; i < kCount; i++) {
@@ -2304,7 +2019,7 @@ void DmSpline::reverse()
 {
     // deepseek提示词：b样条曲线反向，给出c++代码和详细解释
     // 1. 反转控制点顺序
-    std::vector<DmVector> reversedControlPoints = data.getControlPoints();
+    std::vector<GePoint3d> reversedControlPoints = data.controlPoints();
     std::reverse(reversedControlPoints.begin(), reversedControlPoints.end());
 
     // 2. 计算反转后的节点向量
@@ -2338,283 +2053,226 @@ void DmSpline::fit()
     if(!res)
         return;
     // 闭曲线
-    if(data.getIsClosed())
+    if (data.getIsClosed())
     {
         data.setKnots(knots);
-        std::vector<DmVector> tmpCtrlPts;
-        tmpCtrlPts.resize(knots.size()-1-k); //m-1-k
+        std::vector<GePoint3d> tmpCtrlPts(knots.size() - 1 - k);
         data.setControlPoints(tmpCtrlPts);
 
-        // 计算矩阵
-        int s = data.getFitPointsSize() - 1; //数据点数为n+1,矩阵为n*n，参考《计算机辅助几何设计与非均匀有理B样条 CAGD & NURBS -- 施法中编著1994》P275
-        int n = s;
-        MatrixXd m = MatrixXd ::Zero(s, s);
-        double u_3 = knots.at(3);
-        double u_n_2 = knots.at(n+2);
-        m(0,0) = basisFunctionValue(u_3, 1, k); //第一行
-        m(0,1) = basisFunctionValue(u_3, 2, k);
-        m(0,s-1) = basisFunctionValue(u_3, 0, k);
-        m(s-1,0) = basisFunctionValue(u_n_2, n+1, k); //最后一行
-        m(s-1,s-2) = basisFunctionValue(u_n_2, n-1, k);
-        m(s-1,s-1) = basisFunctionValue(u_n_2, n, k);
-        for(int i=1;i<s-1;i++) // 每一行
+        const int s = static_cast<int>(data.getFitPointsSize()) - 1;
+        const int n = s;
+        MatrixXd m = MatrixXd::Zero(s, s);
+        const double u_3 = knots.at(3);
+        const double u_n_2 = knots.at(n + 2);
+        m(0, 0) = basisFunctionValue(u_3, 1, k);
+        m(0, 1) = basisFunctionValue(u_3, 2, k);
+        m(0, s - 1) = basisFunctionValue(u_3, 0, k);
+        m(s - 1, 0) = basisFunctionValue(u_n_2, n + 1, k);
+        m(s - 1, s - 2) = basisFunctionValue(u_n_2, n - 1, k);
+        m(s - 1, s - 1) = basisFunctionValue(u_n_2, n, k);
+        for (int i = 1; i < s - 1; i++)
         {
-            double u = knots.at(3+i);
-            m(i, i-1) = basisFunctionValue(u,i,k);
-            m(i, i) = basisFunctionValue(u,i+1,k);
-            m(i, i+1) = basisFunctionValue(u,i+2,k);
+            const double u = knots.at(3 + i);
+            m(i, i - 1) = basisFunctionValue(u, i, k);
+            m(i, i) = basisFunctionValue(u, i + 1, k);
+            m(i, i + 1) = basisFunctionValue(u, i + 2, k);
         }
 
-        // 分别计算控制点的x,y坐标
-        // 求解x
-        std::vector<DmVector> fitPoints = data.getFitPoints();
-        VectorXd Qx(s);
-        for(int i=0;i<n;i++)
+        VectorXd Qx(s), Qy(s);
+        for (int i = 0; i < n; i++)
         {
-            Qx[i] = data.getFitPointAt(i).x;
+            const GePoint3d fp = data.getFitPointAt(i);
+            Qx[i] = fp.x;
+            Qy[i] = fp.y;
         }
         Eigen::PartialPivLU<Eigen::MatrixXd> lu(m);
-        Eigen::VectorXd x = lu.solve(Qx);
-        // 求解y
-        VectorXd Qy(s);
-        for(int i=0;i<n;i++)
+        const Eigen::VectorXd x = lu.solve(Qx);
+        const Eigen::VectorXd y = lu.solve(Qy);
+        std::vector<GePoint3d> ctrlPts(static_cast<std::size_t>(n + 3));
+        for (int i = 0; i < n; i++)
         {
-            Qy[i] = data.getFitPointAt(i).y;
+            ctrlPts.at(i + 1) = GePoint3d(x(i), y(i), 0.0);
         }
-        Eigen::VectorXd y = lu.solve(Qy);
-        // 设置控制点
-        std::vector<DmVector> ctrlPts; // d0~dn
-        ctrlPts.resize(n+3);
-        for(int i=0;i<n;i++) //求解出来的是d1~dn
-        {
-            double ptx = x(i);
-            double pty = y(i);
-            ctrlPts.at(i+1) = DmVector(ptx, pty); //d1~dn
-        }
-        ctrlPts.at(0) = ctrlPts.at(n); //d(0)=d(n)
-        ctrlPts.at(n+1) = ctrlPts.at(1); //d(n+1)=d(1)
-        ctrlPts.at(n+2) = ctrlPts.at(2); //d(n+2)=d(2)
+        ctrlPts.at(0) = ctrlPts.at(n);
+        ctrlPts.at(n + 1) = ctrlPts.at(1);
+        ctrlPts.at(n + 2) = ctrlPts.at(2);
         data.setControlPoints(ctrlPts);
     }
-    // 开曲线
     else
     {
-        // 参考《非均匀有理B样条  第2版》P259例9.1
         data.setKnots(knots);
-        std::vector<DmVector> tmpCtrlPts;
-        tmpCtrlPts.resize(data.getFitPointsSize()); // 设置控制点数，方便后面计算（findSpan）
+        std::vector<GePoint3d> tmpCtrlPts(data.getFitPointsSize());
         data.setControlPoints(tmpCtrlPts);
 
-        // 计算矩阵
-        int s = data.getFitPointsSize();
-        MatrixXd m = MatrixXd ::Zero(s, s);
-        m(0,0) = 1.0;
-        m(s-1,s-1) = 1.0;
-        for(int i=1;i<s-1;i++) // 每一行
+        const int s = static_cast<int>(data.getFitPointsSize());
+        MatrixXd m = MatrixXd::Zero(s, s);
+        m(0, 0) = 1.0;
+        m(s - 1, s - 1) = 1.0;
+        for (int i = 1; i < s - 1; i++)
         {
-            double u_wave = u_waves.at(i);
-            int idx = findSpan(u_wave);
-            for(int j=idx-k; j<=idx;j++)
+            const double u_wave = u_waves.at(i);
+            const int idx = findSpan(u_wave);
+            for (int j = idx - k; j <= idx; j++)
             {
-                double val = basisFunctionValue(u_wave, j, k);
-                m(i,j) = val;
+                m(i, j) = basisFunctionValue(u_wave, j, k);
             }
         }
 
-        // 分别计算控制点的x,y坐标
-        // 求解x
-        std::vector<DmVector> fitPoints = data.getFitPoints();
-        VectorXd Qx(s);
-        for(int i=0;i<data.getFitPointsSize();i++)
+        VectorXd Qx(s), Qy(s);
+        for (int i = 0; i < s; i++)
         {
-            Qx[i] = data.getFitPointAt(i).x;
+            const GePoint3d fp = data.getFitPointAt(i);
+            Qx[i] = fp.x;
+            Qy[i] = fp.y;
         }
         Eigen::PartialPivLU<Eigen::MatrixXd> lu(m);
-        Eigen::VectorXd x = lu.solve(Qx);
-        // 求解y
-        VectorXd Qy(s);
-        for(int i=0;i<data.getFitPointsSize();i++)
+        const Eigen::VectorXd x = lu.solve(Qx);
+        const Eigen::VectorXd y = lu.solve(Qy);
+        std::vector<GePoint3d> ctrlPts;
+        ctrlPts.reserve(static_cast<std::size_t>(s));
+        for (int i = 0; i < s; i++)
         {
-            Qy[i] = data.getFitPointAt(i).y;
-        }
-        Eigen::VectorXd y = lu.solve(Qy);
-        // 设置控制点
-        std::vector<DmVector> ctrlPts;
-        ctrlPts.reserve(s);
-        for(int i=0;i<s;i++)
-        {
-            double ptx = x(i);
-            double pty = y(i);
-            ctrlPts.emplace_back(ptx, pty);
+            ctrlPts.emplace_back(x(i), y(i), 0.0);
         }
         data.setControlPoints(ctrlPts);
     }
 }
 
-std::tuple<DmVector, double, double> DmSpline::getClosetPt(const DmVector& coord) const
+std::tuple<std::optional<GePoint3d>, double, double> DmSpline::getClosetPt(const GePoint3d& coord) const
 {
-    int k =data.getDegree();
-    // 一阶样条特殊处理
-    if(k == 1)
+    const int k = data.getDegree();
+    if (k == 1)
     {
         double distance = DM_MAXDOUBLE;
         double minDist = DM_MAXDOUBLE;
         double t = 0.0;
-        DmVector nearestPt(false);
-        std::vector<DmLinePtr> lines = getLinesOfSplineDegree1(this);
-        for(int j=0;j<lines.size();j++)
+        std::optional<GePoint3d> nearestPt;
+        const std::vector<DmLinePtr> lines = getLinesOfSplineDegree1(this);
+        for (int j = 0; j < static_cast<int>(lines.size()); j++)
         {
-            // 这段直线对应[t(k+j), t(k+j+1)]，i=k+j,关联的控制点为[P(i-k),P(i)]，其中k=1
-            int i=k+j;
-            auto l = lines.at(j);
-            DmVector tempPt = l->getNearestPointOnEntity(coord, true, &distance, nullptr);
-            if(distance<minDist)
+            const int i = k + j;
+            const std::optional<GePoint3d> tempPt = lines.at(j)->getNearestPointOnEntity(coord, true, &distance, nullptr);
+            if (tempPt && distance < minDist)
             {
                 minDist = distance;
                 nearestPt = tempPt;
-                // 计算t
-                t = getTForLine(i, tempPt);
+                t = getTForLine(i, *tempPt);
             }
         }
         return {nearestPt, t, minDist};
     }
 
-    // 参考《非均匀有理B样条  第2版》 P164
-    // 从每个区间中获得迭代初始值t0
-    //std::vector<std::pair<double, double>> sections = getSections();
-    std::vector<std::pair<double, double>> sections = getSectionsByCloseControlPoints();
-    //获得最近点
+    const auto sections = getSectionsByCloseControlPoints();
     double minDist = DM_MAXDOUBLE;
-    DmVector theClosetPt(false);
+    std::optional<GePoint3d> theClosetPt;
     double t = 0.0;
-    for(auto sec: sections)
+    for (const auto& sec : sections)
     {
-        double t0 = (sec.first+sec.second)/2.0;
-        double maxStep =std::abs(sec.second - sec.first) / 3.0;
-        auto closePtItem = newtonRaphsonBSplinePoint(this, coord, t0, maxStep);
-        DmVector closetPt = closePtItem.first;
-        if(closetPt.valid)
+        const double t0 = (sec.first + sec.second) / 2.0;
+        const double maxStep = std::abs(sec.second - sec.first) / 3.0;
+        const auto closePtItem = newtonRaphsonBSplinePoint(this, coord, t0, maxStep);
+        if (closePtItem.first)
         {
-            double d = closetPt.distanceTo(coord);
-            if(d<minDist)
+            const double d = closePtItem.first->distanceTo(coord);
+            if (d < minDist)
             {
                 minDist = d;
-                theClosetPt = closetPt;
+                theClosetPt = closePtItem.first;
                 t = closePtItem.second;
             }
         }
     }
-    // 如果没算出来，采用端点
-    if(!isClosed() && !theClosetPt.valid)
+    if (!isClosed() && !theClosetPt)
     {
-        double t1, t2;
+        double t1 = 0.0, t2 = 0.0;
         getDomainOfDefinition(t1, t2);
-        auto startPt =getStartpoint();
-        auto endPt =getEndpoint();
-        double dist1 = startPt.distanceTo(coord);
-        double dist2 = endPt.distanceTo(coord);
-        if(dist1<=dist2)
+        const std::optional<GePoint3d> startPt = getStartpoint();
+        const std::optional<GePoint3d> endPt = getEndpoint();
+        if (startPt && endPt)
         {
-            theClosetPt = startPt;
-            t = t1;
-            minDist = dist1;
-        }
-        else
-        {
-            theClosetPt = endPt;
-            t = t2;
-            minDist = dist2;
+            const double dist1 = startPt->distanceTo(coord);
+            const double dist2 = endPt->distanceTo(coord);
+            if (dist1 <= dist2)
+            {
+                theClosetPt = startPt;
+                t = t1;
+                minDist = dist1;
+            }
+            else
+            {
+                theClosetPt = endPt;
+                t = t2;
+                minDist = dist2;
+            }
         }
     }
 
     return {theClosetPt, t, minDist};
 }
 
-std::vector<std::tuple<DmVector, double, double>> DmSpline::getClosetPts(const DmVector& coord) const
+std::vector<std::tuple<std::optional<GePoint3d>, double, double>> DmSpline::getClosetPts(const GePoint3d& coord) const
 {
-    // 计算出最近点
-    std::vector<std::tuple<DmVector, double, double>> res;
-    auto nearestItem = getClosetPt(coord);
-    DmVector closetPt = std::get<0>(nearestItem);
-    if(!closetPt.valid)
+    std::vector<std::tuple<std::optional<GePoint3d>, double, double>> res;
+    const auto nearestItem = getClosetPt(coord);
+    if (!std::get<0>(nearestItem))
         return res;
 
-    double closetT = std::get<1>(nearestItem);
-    double minDist = std::get<2>(nearestItem);
-    int k =data.getDegree();
-    // 一阶样条特殊处理
-    if(k == 1)
+    const double minDist = std::get<2>(nearestItem);
+    const int k = data.getDegree();
+    if (k == 1)
     {
-        std::vector<DmLinePtr> lines = getLinesOfSplineDegree1(this);
+        const std::vector<DmLinePtr> lines = getLinesOfSplineDegree1(this);
         double distance = DM_MAXDOUBLE;
-        // 取接近最近点的所有点
-        for(int j=0;j<lines.size();j++)
+        for (int j = 0; j < static_cast<int>(lines.size()); j++)
         {
-            int i=k+j;
-            auto l = lines.at(j);
-            DmVector tempPt = l->getNearestPointOnEntity(coord, true, &distance, nullptr);
-            if(std::abs(distance-minDist)<TOL)
+            const int i = k + j;
+            const std::optional<GePoint3d> tempPt = lines.at(j)->getNearestPointOnEntity(coord, true, &distance, nullptr);
+            if (tempPt && std::abs(distance - minDist) < TOL)
             {
-                double t = getTForLine(i, tempPt);
-                res.emplace_back(tempPt, t, distance);
+                res.emplace_back(tempPt, getTForLine(i, *tempPt), distance);
             }
         }
         return res;
     }
 
-    // 非一阶情况
-    std::vector<std::pair<double, double>> sections = getSectionsByCloseControlPoints();
-    for(auto sec: sections)
+    const auto sections = getSectionsByCloseControlPoints();
+    for (const auto& sec : sections)
     {
-        double t0 = (sec.first+sec.second)/2.0;
-        double maxStep =std::abs(sec.second - sec.first) / 3.0;
-        auto closePtItem = newtonRaphsonBSplinePoint(this, coord, t0, maxStep);
-        DmVector closetPt = closePtItem.first;
-        if(closetPt.valid)
+        const double t0 = (sec.first + sec.second) / 2.0;
+        const double maxStep = std::abs(sec.second - sec.first) / 3.0;
+        const auto closePtItem = newtonRaphsonBSplinePoint(this, coord, t0, maxStep);
+        if (closePtItem.first)
         {
-            double d = closetPt.distanceTo(coord);
-            if(std::abs(d-minDist)<TOL)
+            const double d = closePtItem.first->distanceTo(coord);
+            if (std::abs(d - minDist) < TOL)
             {
-                res.emplace_back(closetPt, closePtItem.second, d);
+                res.emplace_back(closePtItem.first, closePtItem.second, d);
             }
         }
     }
 
-    // 没算出来，取getClosetPt()得到的值
-    if(res.empty())
+    if (res.empty())
     {
         res.emplace_back(nearestItem);
     }
     return res;
 }
 
-double DmSpline::getTForLine(int i, const DmVector& nearestPt) const
+double DmSpline::getTForLine(int i, const GePoint3d& nearestPt) const
 {
-    int k =data.getDegree();
-    if(k!=1) //非一阶无效
+    if (data.getDegree() != 1)
         return 0.0;
 
-    // deepseek提示词：一次的b样条曲线，经过控制点，是多段连接的直线，求直线上的点跟参数t的关系
-    // 也可通过一次样条基的定义，及B样条的定义式得到：
-    // 在[t(i),t(i+1)]上，曲线段为C(t) = (t(i+1)-t)/(t(i+1)-t(i))*P(i-1) + (t-t(i))/(t(i+1)-t(i))*P(i)，
-    // 通过推导得到：t = [(t(i+1)-t(i))*C(t) + t(i)P(i) - t(i+1)P(i-1)] / (P(i) - P(i-1))，取x或y计算，保证分母不为0
-    double t_i = data.getKnotAt(i);
-    double t_i_1 = data.getKnotAt(i+1);
-    DmVector P_i=data.getControlPointAt(i);
-    DmVector P_i_minus_1=data.getControlPointAt(i-1);
-    DmVector delta = P_i - P_i_minus_1;
-    double t;
-    //使用x计算
-    if(std::abs(delta.x)>std::abs(delta.y))
+    const double t_i = data.getKnotAt(i);
+    const double t_i_1 = data.getKnotAt(i + 1);
+    const GePoint3d P_i = data.getControlPointAt(i);
+    const GePoint3d P_i_minus_1 = data.getControlPointAt(i - 1);
+    const GeVector3d delta = P_i - P_i_minus_1;
+    if (std::abs(delta.x) > std::abs(delta.y))
     {
-        t = ((t_i_1-t_i)*nearestPt.x + t_i*P_i.x - t_i_1*P_i_minus_1.x) / delta.x;
+        return ((t_i_1 - t_i) * nearestPt.x + t_i * P_i.x - t_i_1 * P_i_minus_1.x) / delta.x;
     }
-        //使用y计算
-    else
-    {
-        t = ((t_i_1-t_i)*nearestPt.y + t_i*P_i.y - t_i_1*P_i_minus_1.y) / delta.y;
-    }
-    return t;
+    return ((t_i_1 - t_i) * nearestPt.y + t_i * P_i.y - t_i_1 * P_i_minus_1.y) / delta.y;
 }
 
 bool DmSpline::changeCloseToNormal()
@@ -2723,47 +2381,50 @@ bool DmSpline::isPlanar(GePlane& outPlane) const
     return true;
 }
 
-DmVector DmSpline::getStartpoint() const
+std::optional<GePoint3d> DmSpline::getStartpoint() const
 {
 	if (data.getIsClosed())
 	{
-		return DmVector(false);
+		return std::nullopt;
 	}
-    double t1, t2;
+    double t1 = 0.0, t2 = 0.0;
     getDomainOfDefinition(t1, t2);
 	return evaluate(t1);
 }
 
-DmVector DmSpline::getEndpoint() const
+std::optional<GePoint3d> DmSpline::getEndpoint() const
 {
 	if (data.getIsClosed())
 	{
-		return DmVector(false);
+		return std::nullopt;
 	}
-    double t1, t2;
+    double t1 = 0.0, t2 = 0.0;
     getDomainOfDefinition(t1, t2);
     return evaluate(t2);
 }
 
-DmVector DmSpline::getNearestEndpoint(const DmVector& coord, double* dist)const
+std::optional<GePoint3d> DmSpline::getNearestEndpoint(const GePoint3d& coord, double* dist) const
 {
 	double minDist = DM_MAXDOUBLE;
-	DmVector ret(false);
+	std::optional<GePoint3d> ret;
 	if (!data.getIsClosed())
-	{ // no endpoint for closed spline
-		DmVector vp1(getStartpoint());
-		DmVector vp2(getEndpoint());
-		double d1((coord - vp1).squared());
-		double d2((coord - vp2).squared());
-		if (d1 < d2)
+	{
+		const std::optional<GePoint3d> vp1 = getStartpoint();
+		const std::optional<GePoint3d> vp2 = getEndpoint();
+		if (vp1 && vp2)
 		{
-			ret = vp1;
-			minDist = sqrt(d1);
-		}
-		else 
-		{
-			ret = vp2;
-			minDist = sqrt(d2);
+			const double d1 = (coord - *vp1).lengthSq();
+			const double d2 = (coord - *vp2).lengthSq();
+			if (d1 < d2)
+			{
+				ret = vp1;
+				minDist = std::sqrt(d1);
+			}
+			else
+			{
+				ret = vp2;
+				minDist = std::sqrt(d2);
+			}
 		}
 	}
 	if (dist)
@@ -2773,24 +2434,22 @@ DmVector DmSpline::getNearestEndpoint(const DmVector& coord, double* dist)const
 	return ret;
 }
 
-DmVector DmSpline::getNearestCenter(const DmVector& /*coord*/, double* dist) const
+std::optional<GePoint3d> DmSpline::getNearestCenter(const GePoint3d& /*coord*/, double* dist) const
 {
 	if (dist)
 	{
 		*dist = DM_MAXDOUBLE;
 	}
-
-	return DmVector(false);
+	return std::nullopt;
 }
 
-DmVector DmSpline::getNearestMiddle(const DmVector& /*coord*/, double* dist, int /*middlePoints*/)const
+std::optional<GePoint3d> DmSpline::getNearestMiddle(const GePoint3d& /*coord*/, double* dist, int /*middlePoints*/) const
 {
 	if (dist)
 	{
 		*dist = DM_MAXDOUBLE;
 	}
-
-	return DmVector(false);
+	return std::nullopt;
 }
 
 bool DmSpline::transformBy(const GeMatrix3d& xform)
@@ -2818,20 +2477,16 @@ bool DmSpline::transformBy(const GeMatrix3d& xform)
 	return true;
 }
 
-void DmSpline::moveRef(const DmVector& ref, const DmVector& offset)
+void DmSpline::moveRef(const GePoint3d& ref, const GeVector3d& offset)
 {
-	std::vector<DmVector> tempVps = std::vector<DmVector>();
-    if(isByFit())
+    if (isByFit())
     {
-        for (DmVector& vp : data.getFitPoints())
+        std::vector<GePoint3d> tempVps = data.fitPoints();
+        for (GePoint3d& vp : tempVps)
         {
             if (ref.distanceTo(vp) < 1.0e-4)
             {
-                tempVps.emplace_back(vp.move(offset));
-            }
-            else
-            {
-                tempVps.emplace_back(vp);
+                vp += offset;
             }
         }
         data.setFitPoints(tempVps);
@@ -2839,15 +2494,12 @@ void DmSpline::moveRef(const DmVector& ref, const DmVector& offset)
     }
     else
     {
-        for (DmVector& vp : data.getControlPoints())
+        std::vector<GePoint3d> tempVps = data.controlPoints();
+        for (GePoint3d& vp : tempVps)
         {
             if (ref.distanceTo(vp) < 1.0e-4)
             {
-                tempVps.emplace_back(vp.move(offset));
-            }
-            else
-            {
-                tempVps.emplace_back(vp);
+                vp += offset;
             }
         }
         data.setControlPoints(tempVps);
@@ -2856,38 +2508,37 @@ void DmSpline::moveRef(const DmVector& ref, const DmVector& offset)
 	update();
 }
 
-std::vector<DmVector> DmSpline::getControlPoints() const
+std::vector<GePoint3d> DmSpline::getControlPoints() const
 {
-	return data.getControlPoints();
+	return data.controlPoints();
 }
 
-std::vector<DmVector> DmSpline::getControlPoints(double t) const
+std::vector<GePoint3d> DmSpline::getControlPoints(double t) const
 {
-    int k=getDegree();
-    int i = findSpan(t);
-    if(i==-1)
-        return std::vector<DmVector>();
-    // 根据有作用的样条基，至多与[P(i-k),P(i-k+1)...,P(i)]控制点有关
-    std::vector<DmVector> pts;
-    pts.reserve(k+1);
-    for(int j=i-k;j<=i;j++)
+    const int k = getDegree();
+    const int i = findSpan(t);
+    if (i == -1)
+        return {};
+    std::vector<GePoint3d> pts;
+    pts.reserve(static_cast<std::size_t>(k + 1));
+    for (int j = i - k; j <= i; j++)
     {
         pts.emplace_back(data.getControlPointAt(j));
     }
     return pts;
 }
 
-DmVector DmSpline::getControlPointAt(int i) const
+GePoint3d DmSpline::getControlPointAt(int i) const
 {
     return data.getControlPointAt(i);
 }
 
-std::vector<DmVector> DmSpline::getFitPoints() const
+std::vector<GePoint3d> DmSpline::getFitPoints() const
 {
-    return data.getFitPoints();
+    return data.fitPoints();
 }
 
-void DmSpline::setFitPts(const std::vector<DmVector>& pts)
+void DmSpline::setFitPts(const std::vector<GePoint3d>& pts)
 {
     setByFit(true);
     data.setFitPoints(pts);
@@ -2900,20 +2551,17 @@ bool DmSpline::isByFit() const
 
 void DmSpline::setByFit(bool fit)
 {
-    if(fit)
-        data.setSplineType(ESplineType::eFitPoints);
-    else
-        data.setSplineType(ESplineType::eControlPoints);
+    data.setSplineType(fit ? ESplineType::eFitPoints : ESplineType::eControlPoints);
 }
 
-void DmSpline::addControlPoint(const DmVector& v)
+void DmSpline::addControlPoint(const GePoint3d& v)
 {
-	std::vector<DmVector> pts = data.getControlPoints();
+	std::vector<GePoint3d> pts = data.controlPoints();
 	pts.emplace_back(v);
 	data.setControlPoints(pts);
 }
 
-void DmSpline::setControlPts(const std::vector<DmVector>& pts)
+void DmSpline::setControlPts(const std::vector<GePoint3d>& pts)
 {
     data.setControlPoints(pts);
 }
@@ -3005,7 +2653,7 @@ bool DmSpline::canSplitAtPoint() const
     return !isClosed();
 }
 
-bool DmSpline::splitAt(const DmVector& cutCoord,
+bool DmSpline::splitAt(const GePoint3d& cutCoord,
                        std::vector<std::unique_ptr<DmEntity>>& outSegments) const
 {
     outSegments.clear();
@@ -3036,8 +2684,8 @@ bool DmSpline::splitAt(const DmVector& cutCoord,
     return !outSegments.empty();
 }
 
-bool DmSpline::splitBetween(const DmVector& firstCoord,
-                            const DmVector& secondCoord,
+bool DmSpline::splitBetween(const GePoint3d& firstCoord,
+                            const GePoint3d& secondCoord,
                             std::vector<std::unique_ptr<DmEntity>>& outSegments) const
 {
     if (!isClosed())

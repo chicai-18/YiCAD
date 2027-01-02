@@ -62,7 +62,7 @@ void DmClipboard::addEntity(DmEntity* e)
 
 void DmClipboard::copyFrom(const DmDocument* source,
                            const std::vector<DmEntity*>& ents,
-                           const DmVector& ref)
+                           const GePoint3d& ref)
 {
     clear();
     m_pDocument->setUnit(source ? source->getUnit() : DM::None);
@@ -74,7 +74,7 @@ void DmClipboard::copyFrom(const DmDocument* source,
         }
         if (DmEntity* c = e->clone())
         {
-            c->move(-ref);
+            c->move(-ref.asVector());
             addEntity(c);
         }
     }

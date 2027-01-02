@@ -54,7 +54,7 @@ void DmBlockTable::ensureSpaceBlocks()
         DmBlock* blk = find(spaceName);
         if (!blk)
         {
-            DmBlockData data(spaceName, DmVector(0.0, 0.0), false);
+            DmBlockData data(spaceName, GePoint3d::kOrigin, false);
             data.kind = kind;
             data.visibleInBlockList = false;
             blk = new DmBlock(m_pDoc, data);

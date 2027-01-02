@@ -68,7 +68,7 @@ std::unique_ptr<DmMTextParagraph> DmMTextParagraph::clone() const
     return clonedPara;
 }
 
-void DmMTextParagraph::setLeftTop(const DmVector& leftTop)
+void DmMTextParagraph::setLeftTop(const GePoint3d& leftTop)
 {
     m_leftTop = leftTop;
 
@@ -77,7 +77,7 @@ void DmMTextParagraph::setLeftTop(const DmVector& leftTop)
     {
         if (line)
         {
-            line->setLeftTop(m_leftTop - DmVector(0.0, curPos));
+            line->setLeftTop(m_leftTop - GeVector3d(0.0, curPos, 0.0));
             curPos += line->getHeightWithSpace();
         }
     }
@@ -134,7 +134,7 @@ double DmMTextParagraph::getWidth() const
     return m_lines.front()->getWidth();
 }
 
-DmVector DmMTextParagraph::getStartPosition() const
+GePoint3d DmMTextParagraph::getStartPosition() const
 {
     if (!m_ownerMText)
     {
@@ -148,11 +148,11 @@ DmVector DmMTextParagraph::getStartPosition() const
     }
     if (m_eAlign == Alignment::Distribute || m_eAlign == Alignment::Mid)
     {
-        return DmVector(m_leftTop.x + defWidth / 2.0, m_leftTop.y);
+        return GePoint3d(m_leftTop.x + defWidth / 2.0, m_leftTop.y, m_leftTop.z);
     }
     if (m_eAlign == Alignment::Right)
     {
-        return DmVector(m_leftTop.x + defWidth, m_leftTop.y);
+        return GePoint3d(m_leftTop.x + defWidth, m_leftTop.y, m_leftTop.z);
     }
     if (m_eAlign == Alignment::Default)
     {
@@ -160,19 +160,19 @@ DmVector DmMTextParagraph::getStartPosition() const
             || justification == EMTextMode::kTextMiddleCenter
             || justification == EMTextMode::kTextBottomCenter)
         {
-            return DmVector(m_leftTop.x + defWidth / 2.0, m_leftTop.y);
+            return GePoint3d(m_leftTop.x + defWidth / 2.0, m_leftTop.y, m_leftTop.z);
         }
         if (justification == EMTextMode::kTextTopRight
             || justification == EMTextMode::kTextMiddleRight
             || justification == EMTextMode::kTextBottomRight)
         {
-            return DmVector(m_leftTop.x + defWidth, m_leftTop.y);
+            return GePoint3d(m_leftTop.x + defWidth, m_leftTop.y, m_leftTop.z);
         }
     }
     return m_leftTop;
 }
 
-void DmMTextParagraph::locateChar(const DmVector& pos, bool force, DmChar*& preChar, DmChar*& postChar, bool containNewLine)
+void DmMTextParagraph::locateChar(const GePoint3d& pos, bool force, DmChar*& preChar, DmChar*& postChar, bool containNewLine)
 {
     preChar = nullptr;
     postChar = nullptr;
@@ -477,13 +477,13 @@ void DmMTextParagraph::updateTextPosition(const double& defineWidth)
             {
                 auto created = std::make_unique<DmMTextLine>(this);
                 newLine = created.get();
-                c->moveTo(m_leftTop + DmVector(gap, 0.0));
+                c->moveTo(m_leftTop + GeVector3d(gap, 0.0, 0.0));
                 newLine->addChar(std::move(cPtr));
                 newLines.emplace_back(std::move(created));
             }
             else
             {
-                c->moveTo(m_leftTop + DmVector(lineWidth + gap, 0.0));
+                c->moveTo(m_leftTop + GeVector3d(lineWidth + gap, 0.0, 0.0));
                 newLine->addChar(std::move(cPtr));
             }
         }
@@ -506,9 +506,9 @@ void DmMTextParagraph::updateTextPosition(const double& defineWidth)
         for (int i = 0; i < cCount; ++i)
         {
             DmChar* c = line->charAt(i);
-            c->moveTo(DmVector(c->getPosition().x, y));
+            c->moveTo(GePoint3d(c->getPosition().x, y, m_leftTop.z));
         }
-        line->setLeftTop(m_leftTop + DmVector(0.0, -total));
+        line->setLeftTop(m_leftTop + GeVector3d(0.0, -total, 0.0));
         total += lineHeightWithSpace;
     }
 
@@ -712,7 +712,7 @@ bool DmMTextParagraph::appendLineFeed(std::unique_ptr<DmChar> newLineChar)
     {
         return false;
     }
-    newLineChar->setPosition(lastLine->getLeftTop() + DmVector(lastLine->getWidth(), -lastLine->getHeight()));
+    newLineChar->setPosition(lastLine->getLeftTop() + GeVector3d(lastLine->getWidth(), -lastLine->getHeight(), 0.0));
     lastLine->addChar(std::move(newLineChar));
     return true;
 }
@@ -829,7 +829,7 @@ void DmMTextParagraph::calculateBorders()
     }
 }
 
-double DmMTextParagraph::getDistanceToPoint(const DmVector& coord) const
+double DmMTextParagraph::getDistanceToPoint(const GePoint3d& coord) const
 {
     if (!m_bounds.isEmpty()
         && coord.x < m_bounds.maxPoint().x && coord.y < m_bounds.maxPoint().y
@@ -869,22 +869,18 @@ bool DmMTextParagraph::transformBy(const GeMatrix3d& xform)
     return true;
 }
 
-void DmMTextParagraph::move(const DmVector& offset)
+void DmMTextParagraph::move(const GeVector3d& offset)
 {
-    if (!offset.valid)
-    {
-        return;
-    }
-    (void)transformBy(GeMatrix3d::translation(toGeVector3d(offset)));
+    (void)transformBy(GeMatrix3d::translation(offset));
 }
 
-void DmMTextParagraph::rotate(const DmVector& center, const DmVector& angleVector)
+void DmMTextParagraph::rotate(const GePoint3d& center, const GeVector3d& angleVector)
 {
-    if (!center.valid || !angleVector.valid || angleVector.squared() <= 1.0e-24)
+    if (angleVector.length2dSq() <= 1.0e-24)
     {
         return;
     }
-    (void)transformBy(GeMatrix3d::rotationZ(std::atan2(angleVector.y, angleVector.x), toGePoint3d(center)));
+    (void)transformBy(GeMatrix3d::rotationZ(std::atan2(angleVector.y, angleVector.x), center));
 }
 
 DmMTextLine* DmMTextParagraph::getPrePostLine(DmMTextLine* line, bool getPre)
@@ -936,7 +932,7 @@ void DmMTextParagraph::updateLineXPosition_Mid(std::vector<std::unique_ptr<DmMTe
             continue;
         }
         const double originMidX = m_leftTop.x + line->getWidth() / 2.0;
-        const DmVector offsetVec(newMidX - originMidX, 0.0);
+        const GeVector3d offsetVec(newMidX - originMidX, 0.0, 0.0);
         for (DmChar* c : *line)
         {
             c->move(offsetVec);
@@ -955,7 +951,7 @@ void DmMTextParagraph::updateLineXPosition_Right(std::vector<std::unique_ptr<DmM
         const double width = line->getWidth();
         const double newMidX = m_leftTop.x + defineWidth - width / 2.0;
         const double originMidX = m_leftTop.x + width / 2.0;
-        const DmVector offsetVec(newMidX - originMidX, 0.0);
+        const GeVector3d offsetVec(newMidX - originMidX, 0.0, 0.0);
         for (DmChar* c : *line)
         {
             c->move(offsetVec);
@@ -985,7 +981,7 @@ void DmMTextParagraph::updateLineXPosition_Distribute(std::vector<std::unique_pt
             {
                 continue;
             }
-            const DmVector offsetVec(paraCenterX - originMidX, 0.0);
+            const GeVector3d offsetVec(paraCenterX - originMidX, 0.0, 0.0);
             for (DmChar* c : *line)
             {
                 c->move(offsetVec);
@@ -1005,11 +1001,11 @@ void DmMTextParagraph::updateLineXPosition_Distribute(std::vector<std::unique_pt
                     continue;
                 }
                 const double cNominalHeight = c->getNominalHeight();
-                const DmVector lastPos = lastChar->getPosition();
+                const GePoint3d lastPos = lastChar->getPosition();
                 const double lastWidth = lastChar->getWidth();
                 const double lastNominalHeight = lastChar->getNominalHeight();
                 const double curX = lastPos.x + lastWidth + lastNominalHeight * CHARGAPFACTOR + charGap + cNominalHeight * CHARGAPFACTOR;
-                c->moveTo(DmVector(curX, c->getPosition().y));
+                c->moveTo(GePoint3d(curX, c->getPosition().y, c->getPosition().z));
                 lastChar = c;
             }
         }

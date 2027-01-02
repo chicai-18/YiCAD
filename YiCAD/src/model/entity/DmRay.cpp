@@ -23,7 +23,6 @@
 /// @brief 射线实体类实现：几何变换、最近点计算、包围盒、持久化
 
 #include "DmRay.h"
-#include "DmRect.h"
 #include <cmath>
 
 #include "IDmFiler.h"
@@ -80,22 +79,22 @@ DM::EntityType DmRay::getEntityType() const
     return DM::EntityRay;
 }
 
-DmVector DmRay::getBasePoint()
+GePoint3d DmRay::getBasePoint()
 {
-    return data.getBasePoint();
+    return data.basePoint();
 }
 
-void DmRay::setBasePoint(const DmVector& pt)
+void DmRay::setBasePoint(const GePoint3d& pt)
 {
     data.setBasePoint(pt);
 }
 
-DmVector DmRay::getDirecion()
+GeVector3d DmRay::getDirecion()
 {
-    return data.getDirection();
+    return data.direction();
 }
 
-void DmRay::setDirection(const DmVector& vec)
+void DmRay::setDirection(const GeVector3d& vec)
 {
     data.setDirection(vec);
 }
@@ -107,82 +106,75 @@ RayData DmRay::getData() const
 
 double DmRay::getAngle() const
 {
-    double k = data.getDirection().y / data.getDirection().x;
+    double k = data.direction().y / data.direction().x;
     return atan(k);
 }
 
-DmVectorSolutions DmRay::getRefPoints() const
+GeVectorSolutions DmRay::getRefPoints() const
 {
-    return DmVectorSolutions({ data.getBasePoint(),
-                               data.getBasePoint()
-                               + data.getDirection() });
+    return GeVectorSolutions({ data.basePoint(),
+                               data.basePoint() + data.direction() });
 }
 
-DmVector DmRay::getMiddlePoint() const
+std::optional<GePoint3d> DmRay::getMiddlePoint() const
 {
-    return DmVector(false);
+    return std::nullopt;
 }
 
-DmVector DmRay::getNearestEndpoint(const DmVector& coord,
-                                   double* dist) const
+std::optional<GePoint3d> DmRay::getNearestEndpoint(const GePoint3d& /*coord*/,
+                                                   double* /*dist*/) const
 {
-    return data.getBasePoint();
+    return data.basePoint();
 }
 
-DmVector DmRay::getNearestPointOnEntity(const DmVector& coord,
-                                        bool onEntity, double* dist,
-                                        DmEntity** entity) const
+std::optional<GePoint3d> DmRay::getNearestPointOnEntity(const GePoint3d& coord,
+                                                        bool /*onEntity*/, double* dist,
+                                                        DmEntity** entity) const
 {
     if (entity)
     {
         *entity = const_cast<DmRay*>(this);
     }
 
-    DmVector vec(coord - data.getBasePoint());
-    double distance = data.getDirection().squared();
-
-    const double t{ DmVector::dotP(vec, data.getDirection()) / distance };
-    if (t < 0)
-    {
-        vec = data.getBasePoint();
-    }
-    else
-    {
-        vec = data.getBasePoint() + data.getDirection() * t;
-    }
+    const GeVector3d vec = coord - data.basePoint();
+    const double distance = data.direction().length2dSq();
+    const double t = vec.dot2d(data.direction()) / distance;
+    const GePoint3d res = (t < 0)
+        ? data.basePoint()
+        : (data.basePoint() + data.direction() * t);
 
     if (dist)
     {
-        *dist = vec.distanceTo(coord);
+        *dist = res.distance2dTo(coord);
     }
 
-    return vec;
+    return res;
 }
 
-DmVector DmRay::getNearestMiddle(const DmVector& coord, double* dist,
-                                 int middlePoints) const
+std::optional<GePoint3d> DmRay::getNearestMiddle(const GePoint3d& /*coord*/, double* /*dist*/,
+                                                 int /*middlePoints*/) const
 {
-    return {};
+    return std::nullopt;
 }
 
-DmVector DmRay::getTangentDirection(const DmVector& /*point*/) const
+std::optional<GeVector3d> DmRay::getTangentDirection(const GePoint3d& /*point*/) const
 {
-    return data.direction().isZeroLength() ? DmVector(false) : data.getDirection();
+    return data.direction().isZeroLength() ? std::nullopt : std::optional<GeVector3d>(data.direction());
 }
 
-bool DmRay::offset(const DmVector& coord, const double& distance)
+bool DmRay::offset(const GePoint3d& coord, const double& distance)
 {
-    DmVector direction = data.getDirection();
-    double ds = direction.magnitude();
+    GeVector3d direction = data.direction();
+    const double ds = direction.length2d();
     if (ds < DM_TOLERANCE)
     {
         return false;
     }
 
     direction /= ds;
-    DmVector vp(coord - getBasePoint());
-    direction.set(-direction.y, direction.x);  // rotate pi/2
-    if (DmVector::dotP(direction, vp) < 0.0)
+    const GeVector3d vp = coord - getBasePoint();
+    direction = GeVector3d(-direction.y, direction.x, 0.0);  // rotate pi/2
+    if (direction.dot2d(vp) < 0.0)
     {
         direction *= -1.0;
     }
@@ -214,15 +206,15 @@ void DmRay::rotate(const double& angle)
     (void)transformBy(GeMatrix3d::rotationZ(angle));
 }
 
-void DmRay::moveRef(const DmVector& ref, const DmVector& offset)
+void DmRay::moveRef(const GePoint3d& /*ref*/, const GeVector3d& /*offset*/)
 {
 }
 
 void DmRay::calculateBorders()
 {
     resetBorders();
-    DmVector dir = data.getDirection();
-    DmVector basePt = data.getBasePoint();
+    const GeVector3d& dir = data.direction();
+    const GePoint3d& basePt = data.basePoint();
     double minx = 0.0, miny = 0.0, maxx = 0.0, maxy = 0.0;
 
     if (dir.x == 0.0)
@@ -258,15 +250,15 @@ void DmRay::calculateBorders()
     m_bounds = GeBox3d(GePoint3d(minx, miny, basePt.z), GePoint3d(maxx, maxy, basePt.z));
 }
 
-bool DmRay::pointInPolygon(const DmVector point,
-                           const std::vector<DmVector> vec)
+bool DmRay::pointInPolygon(const GePoint3d& point,
+                           const std::vector<GePoint3d>& vec)
 {
     int nCross = 0;
-    int nCount = vec.size();
+    const int nCount = static_cast<int>(vec.size());
     for (int i = 0; i < nCount; i++)
     {
-        DmVector p1 = vec[i];                       // 当前节点
-        DmVector p2 = vec[(i + 1) % nCount];        // 下一个节点
+        const GePoint3d& p1 = vec[i];                       // 当前节点
+        const GePoint3d& p2 = vec[(i + 1) % nCount];        // 下一个节点
 
         if (p1.y == p2.y)  // p1p2 与 y=p0.y平行
         {
@@ -299,11 +291,11 @@ bool DmRay::pointInPolygon(const DmVector point,
 Quadratic DmRay::getQuadratic() const
 {
     std::vector<double> ce(3, 0.0);
-    auto dvp = data.getDirection();
-    DmVector normal(-dvp.y, dvp.x);
+    const GeVector3d& dvp = data.direction();
+    const GeVector3d normal(-dvp.y, dvp.x, 0.0);
     ce[0] = normal.x;
     ce[1] = normal.y;
-    ce[2] = -normal.dotP(data.getBasePoint() + data.getDirection());
+    ce[2] = -normal.dot2d((data.basePoint() + data.direction()).asVector());
     return Quadratic(ce);
 }
 

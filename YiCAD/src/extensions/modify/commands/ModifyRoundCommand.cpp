@@ -22,6 +22,7 @@
 /// @brief ModifyRoundCommand 与圆角工具的实现；工具的事件处理从原 ActionModifyRound 机械改写而来
 
 #include "ModifyRoundCommand.h"
+#include "GeInterop.h"
 
 #include <memory>
 
@@ -161,14 +162,14 @@ ModifyRoundTool::FilletResult ModifyRoundTool::computeFillet(
         return result;
     }
 
-    if (!par1->offset(ref1, radius) || !par2->offset(ref2, radius))
+    if (!par1->offset(toGePoint3d(ref1), radius) || !par2->offset(toGePoint3d(ref2), radius))
     {
         delete par1;
         delete par2;
         return result;
     }
 
-    DmVectorSolutions sol = Information::getIntersection(par1, par2, false);
+    DmVectorSolutions sol = toDmVectorSolutions(Information::getIntersection(par1, par2, false));
 
     delete par1;
     delete par2;
@@ -177,8 +178,8 @@ ModifyRoundTool::FilletResult ModifyRoundTool::computeFillet(
         return result;
 
     result.center = sol.getClosest(ref1);
-    result.tangent1 = e1->getNearestPointOnEntity(result.center, false);
-    result.tangent2 = e2->getNearestPointOnEntity(result.center, false);
+    result.tangent1 = toDmVector(e1->getNearestPointOnEntity(toGePoint3d(result.center), false));
+    result.tangent2 = toDmVector(e2->getNearestPointOnEntity(toGePoint3d(result.center), false));
 
     result.startAngle = result.center.angleTo(result.tangent1);
     result.endAngle = result.center.angleTo(result.tangent2);
@@ -218,7 +219,7 @@ void ModifyRoundTool::trigger()
         return;
 
     // 查找原始实体交点，用于确定裁剪方向
-    DmVectorSolutions sol2 = Information::getIntersection(pe1, pe2, false);
+    DmVectorSolutions sol2 = toDmVectorSolutions(Information::getIntersection(pe1, pe2, false));
 
     Transaction t(ModifyRoundCommand::tr("Round").toStdString(), document());
     t.start();
@@ -232,14 +233,14 @@ void ModifyRoundTool::trigger()
 
         // 裁剪 entity1
         DmVector is2 = sol2.getClosest(m_points.coord2);
-        DM::Ending ending1 = trimmed1->getTrimPoint(m_points.coord1, is2);
+        DM::Ending ending1 = trimmed1->getTrimPoint(toGePoint3d(m_points.coord1), toGePoint3d(is2));
         switch (ending1)
         {
         case DM::EndingStart:
-            trimmed1->trimStartpoint(fr.tangent1);
+            trimmed1->trimStartpoint(toGePoint3d(fr.tangent1));
             break;
         case DM::EndingEnd:
-            trimmed1->trimEndpoint(fr.tangent1);
+            trimmed1->trimEndpoint(toGePoint3d(fr.tangent1));
             break;
         default:
             break;
@@ -247,14 +248,14 @@ void ModifyRoundTool::trigger()
 
         // 裁剪 entity2
         is2 = sol2.getClosest(m_points.coord1);
-        DM::Ending ending2 = trimmed2->getTrimPoint(m_points.coord2, is2);
+        DM::Ending ending2 = trimmed2->getTrimPoint(toGePoint3d(m_points.coord2), toGePoint3d(is2));
         switch (ending2)
         {
         case DM::EndingStart:
-            trimmed2->trimStartpoint(fr.tangent2);
+            trimmed2->trimStartpoint(toGePoint3d(fr.tangent2));
             break;
         case DM::EndingEnd:
-            trimmed2->trimEndpoint(fr.tangent2);
+            trimmed2->trimEndpoint(toGePoint3d(fr.tangent2));
             break;
         default:
             break;
@@ -266,7 +267,7 @@ void ModifyRoundTool::trigger()
         entTable->add(trimmed2);
     }
 
-    DmArc* arc = new DmArc(nullptr, ArcData(fr.center, DmVector(0.0, 0.0, 1.0), r, fr.startAngle, fr.endAngle));
+    DmArc* arc = new DmArc(nullptr, ArcData(toGePoint3d(fr.center), GeVector3d::kZAxis, r, fr.startAngle, fr.endAngle));
     arc->setPen(pe1->getPen());
     arc->setLayer(pe1->getLayer());
     entTable->add(arc);
@@ -289,9 +290,9 @@ DmVector ModifyRoundTool::setmousePoint(const DmVector& m_p, DmEntity* e)
 
     if (const auto* curve = yicad_dynamic_cast<const DmCurve>(e))
     {
-        DmVector nearestPt = curve->getNearestPointOnEntity(m_p, true, nullptr, nullptr);
-        DmVector start = curve->getStartpoint();
-        DmVector end = curve->getEndpoint();
+        DmVector nearestPt = toDmVector(curve->getNearestPointOnEntity(toGePoint3d(m_p), true, nullptr, nullptr));
+        DmVector start = toDmVector(curve->getStartpoint());
+        DmVector end = toDmVector(curve->getEndpoint());
         if ((start.valid && start.distanceTo(nearestPt) < ROUND_ENDPOINT_TOLERANCE) ||
             (end.valid && end.distanceTo(nearestPt) < ROUND_ENDPOINT_TOLERANCE))
         {
@@ -307,7 +308,7 @@ DmVector ModifyRoundTool::setmousePoint(const DmVector& m_p, DmEntity* e)
 
 void ModifyRoundTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = view()->toGraph(e->pos().x(), e->pos().y());
+    DmVector mouse = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
     DmEntity* se = snapper()->catchEntity(e, { DM::EntityLine, DM::EntityArc, DM::EntityCircle, DM::EntityEllipse,  DM::EntitySpline }, DM::ResolveAllButTextImage);
     switch (status())
     {
@@ -363,7 +364,7 @@ void ModifyRoundTool::onMouseMove(QMouseEvent* e)
                     if (fr.valid)
                     {
                         // 预览圆角弧
-                        DmArc* previewArc = new DmArc(nullptr, ArcData(fr.center, DmVector(0.0, 0.0, 1.0), m_command.radius(), fr.startAngle, fr.endAngle));
+                        DmArc* previewArc = new DmArc(nullptr, ArcData(toGePoint3d(fr.center), GeVector3d::kZAxis, m_command.radius(), fr.startAngle, fr.endAngle));
                         m_command.preview().entities().addEntity(previewArc);
 
                         if (m_command.isTrimOn())
@@ -371,21 +372,21 @@ void ModifyRoundTool::onMouseMove(QMouseEvent* e)
                             DmCurve* t1 = static_cast<DmCurve*>(pe1->clone());
                             DmCurve* t2 = static_cast<DmCurve*>(pe2->clone());
 
-                            DmVectorSolutions sol2 = Information::getIntersection(pe1, pe2, false);
+                            DmVectorSolutions sol2 = toDmVectorSolutions(Information::getIntersection(pe1, pe2, false));
 
                             DmVector is2 = sol2.getClosest(m_points.coord2);
-                            DM::Ending e1 = t1->getTrimPoint(m_points.coord1, is2);
+                            DM::Ending e1 = t1->getTrimPoint(toGePoint3d(m_points.coord1), toGePoint3d(is2));
                             if (e1 == DM::EndingStart)
-                                t1->trimStartpoint(fr.tangent1);
+                                t1->trimStartpoint(toGePoint3d(fr.tangent1));
                             else if (e1 == DM::EndingEnd)
-                                t1->trimEndpoint(fr.tangent1);
+                                t1->trimEndpoint(toGePoint3d(fr.tangent1));
 
                             is2 = sol2.getClosest(m_points.coord1);
-                            DM::Ending e2 = t2->getTrimPoint(m_points.coord2, is2);
+                            DM::Ending e2 = t2->getTrimPoint(toGePoint3d(m_points.coord2), toGePoint3d(is2));
                             if (e2 == DM::EndingStart)
-                                t2->trimStartpoint(fr.tangent2);
+                                t2->trimStartpoint(toGePoint3d(fr.tangent2));
                             else if (e2 == DM::EndingEnd)
-                                t2->trimEndpoint(fr.tangent2);
+                                t2->trimEndpoint(toGePoint3d(fr.tangent2));
 
                             m_command.preview().entities().addEntity(t1);
                             m_command.preview().entities().addEntity(t2);
@@ -404,7 +405,7 @@ void ModifyRoundTool::onMouseMove(QMouseEvent* e)
 
 void ModifyRoundTool::onMouseRelease(QMouseEvent* e)
 {
-    DmVector mouse = view()->toGraph(e->pos().x(), e->pos().y());
+    DmVector mouse = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
     DmEntity* se = snapper()->catchEntity(e, { DM::EntityLine, DM::EntityArc, DM::EntityCircle, DM::EntityEllipse,  DM::EntitySpline }, DM::ResolveAll);
     if (e->button() == Qt::LeftButton)
     {

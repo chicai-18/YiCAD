@@ -22,15 +22,15 @@
 #define SNAPPER_H
 
 #include <memory>
-#include "DmVector.h"
+#include <optional>
 #include "Datamodel.h"
 #include "DmLineTypeTable.h"
 #include "DmDocument.h"
+#include "GePoint3d.h"
 #include "ISnapService.h"
 
 class DmEntity;
 class IDocumentView;
-class DmVector;
 class QMouseEvent;
 
 /// @brief 画布中的鼠标捕捉，ISnapService 的具体实现
@@ -59,45 +59,47 @@ public:
     /// @brief 获取当前捕捉结果类型
     SnapResultType getSnapResult() const override;
     /// @brief 获取当前捕捉点坐标（世界坐标）
-    DmVector getSnapSpot() const override;
+    std::optional<GePoint3d> getSnapSpot() const override;
     /// @brief 获取当前最终捕捉坐标
-    DmVector getSnapCoord() const override;
+    std::optional<GePoint3d> getSnapCoord() const override;
 
     /// @brief 设置新的捕捉限制
     /// @param snapRes 捕捉限制
     void setSnapRestriction(DM::SnapRestriction /*snapRes*/) override;
 
-    DmVector snapPoint(const DmVector& coord, bool setSpot = false) override;
-    DmVector snapPoint(QMouseEvent* e) override;
-    DmVector snapFree(QMouseEvent* e) override;
+    GePoint3d snapPoint(const GePoint3d& coord, bool setSpot = false) override;
+    GePoint3d snapPoint(QMouseEvent* e) override;
+    GePoint3d snapFree(QMouseEvent* e) override;
 
-    DmVector snapFree(const DmVector& coord) override;
-    DmVector snapGrid(const DmVector& coord) override;
+    GePoint3d snapFree(const GePoint3d& coord) override;
+    std::optional<GePoint3d> snapGrid(const GePoint3d& coord) override;
 
     /// @brief 捕捉到最近的端点
     /// @param coord 鼠标的坐标位置
-    /// @return 返回点坐标或者无效的点
-    DmVector snapEndpoint(const DmVector& coord) override;
+    /// @return 返回点坐标或者 std::nullopt
+    std::optional<GePoint3d> snapEndpoint(const GePoint3d& coord) override;
     /// @brief 实体上的最近点
-    DmVector snapOnEntity(const DmVector& coord) override;
+    std::optional<GePoint3d> snapOnEntity(const GePoint3d& coord) override;
     /// @brief 捕捉到最近的圆心
     /// @param coord 鼠标的坐标位置
-    /// @return 返回点坐标或者无效的点
-    DmVector snapCenter(const DmVector& coord) override;
-    DmVector snapMiddle(const DmVector& coord) override;
-    DmVector snapSubsection(const DmVector& coord) override;
-    DmVector snapIntersection(const DmVector& coord) override;
-    DmVector snapToAngle(const DmVector& coord, const DmVector& ref_coord, const double ang_res) override;
+    /// @return 返回点坐标或者 std::nullopt
+    std::optional<GePoint3d> snapCenter(const GePoint3d& coord) override;
+    std::optional<GePoint3d> snapMiddle(const GePoint3d& coord) override;
+    std::optional<GePoint3d> snapSubsection(const GePoint3d& coord) override;
+    std::optional<GePoint3d> snapIntersection(const GePoint3d& coord) override;
+    GePoint3d snapToAngle(const GePoint3d& coord, const GePoint3d& ref_coord, const double ang_res) override;
 
-    DmVector snapByFunc(const DmVector& coord, const std::function<DmVector(DmEntity*, const DmVector&, double*)>& func) override;
+    std::optional<GePoint3d> snapByFunc(
+        const GePoint3d& coord,
+        const std::function<std::optional<GePoint3d>(DmEntity*, const GePoint3d&, double*)>& func) override;
 
-    DmVector restrictOrthogonal(const DmVector& coord) override;
-    DmVector restrictHorizontal(const DmVector& coord) override;
-    DmVector restrictVertical(const DmVector& coord) override;
+    GePoint3d restrictOrthogonal(const GePoint3d& coord) override;
+    GePoint3d restrictHorizontal(const GePoint3d& coord) override;
+    GePoint3d restrictVertical(const GePoint3d& coord) override;
 
-    DmEntity* catchEntity(const DmVector& pos, DM::ResolveLevel level = DM::ResolveNone) override;
+    DmEntity* catchEntity(const GePoint3d& pos, DM::ResolveLevel level = DM::ResolveNone) override;
     DmEntity* catchEntity(QMouseEvent* e, DM::ResolveLevel level = DM::ResolveNone) override;
-    DmEntity* catchEntity(const DmVector& pos, DM::EntityType enType, DM::ResolveLevel level = DM::ResolveNone) override;
+    DmEntity* catchEntity(const GePoint3d& pos, DM::EntityType enType, DM::ResolveLevel level = DM::ResolveNone) override;
     /// @brief 捕捉指定类型的实体
     /// TODO ：多段线不再能捕获子实体，需要修改所有ResolveAll的catchEntity()引用处
     DmEntity* catchEntity(QMouseEvent* e, DM::EntityType enType, DM::ResolveLevel level = DM::ResolveNone) override;
@@ -121,9 +123,9 @@ protected:
 
 private:
     /// @brief 获得指定点的吸附（点）范围
-    void getAdsorptionExtentOfPoint(const DmVector& pos, DmVector& min, DmVector& max);
+    void getAdsorptionExtentOfPoint(const GePoint3d& pos, GePoint3d& min, GePoint3d& max);
     /// @brief 获得指定点的捕捉（实体）范围
-    void getCatchExtentOfPoint(const DmVector& pos, DmVector& min, DmVector& max);
+    void getCatchExtentOfPoint(const GePoint3d& pos, GePoint3d& min, GePoint3d& max);
 
 protected:
     DmDocument*         pDocument = nullptr;                ///< 关联文档
@@ -139,7 +141,7 @@ private:
     struct ImpData;
     std::unique_ptr<ImpData>    m_pImpData;
 
-    DmVector                    m_orthogonalPoint;
+    GePoint3d                   m_orthogonalPoint;
 };
 
 #endif

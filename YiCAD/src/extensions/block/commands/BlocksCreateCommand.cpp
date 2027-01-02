@@ -30,6 +30,7 @@
 #include "DmBlockReference.h"
 #include "DmDocument.h"
 #include "EntityTable.h"
+#include "GeInterop.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -83,7 +84,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -120,7 +121,7 @@ bool BlocksCreateCommand::createBlock(const DmVector& referencePoint)
     }
 
     // 对话框只给出块数据，块由这里创建并加进块表
-    DmBlockData blockData("", DmVector(false), false);
+    DmBlockData blockData("", GePoint3d::kOrigin, false);
     {
         UIBlockDialog dlg(UIDialogRunner::parentOf(view()));
         dlg.setBlockList(blockTable);
@@ -148,7 +149,7 @@ bool BlocksCreateCommand::createBlock(const DmVector& referencePoint)
     {
         selection()->remove(entity);
         DmEntity* clonedEntity = entity->clone();
-        clonedEntity->move(-referencePoint);
+        clonedEntity->move(-toGeVector3d(referencePoint));
         block->getEntityTable().add_direct(clonedEntity);
         document()->activeSpace()->remove(entity);
     }
@@ -166,7 +167,7 @@ bool BlocksCreateCommand::createBlock(const DmVector& referencePoint)
     }
     for (auto attr : attrs)
     {
-        attr->move(referencePoint);
+        attr->move(toGeVector3d(referencePoint));
     }
 
     // 创建块参照并添加到文档
@@ -174,10 +175,10 @@ bool BlocksCreateCommand::createBlock(const DmVector& referencePoint)
     constexpr double DEFAULT_ROTATION = 0.0;
     constexpr int DEFAULT_COLUMN_COUNT = 1;
     constexpr int DEFAULT_ROW_COUNT = 1;
-    DmBlockReferenceData id(blockData.name, referencePoint,
-        DmVector(DEFAULT_SCALE, DEFAULT_SCALE), DEFAULT_ROTATION,
+    DmBlockReferenceData id(blockData.name, toGePoint3d(referencePoint),
+        GeVector3d(DEFAULT_SCALE, DEFAULT_SCALE, 1.0), DEFAULT_ROTATION,
         DEFAULT_COLUMN_COUNT, DEFAULT_ROW_COUNT,
-        DmVector(0.0, 0.0), nullptr, DM::NoUpdate);
+        GeVector3d::kZero, nullptr, DM::NoUpdate);
     DmBlockReference* ref = new DmBlockReference(nullptr, id);
     ref->setDocument(document());
     ref->addAttributes(attrs);

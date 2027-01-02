@@ -240,7 +240,7 @@ private:
 
     FontType m_fontType = FontType::Invalid; ///< 初步判断的字体类型
 
-    std::vector<DmVector> m_sysFontPts; ///< 系统字体轮廓的顶点，按笔画顺序存储
+    std::vector<GePoint3d> m_sysFontPts; ///< 系统字体轮廓的顶点，按笔画顺序存储
     std::vector<int> m_moveToIdx;       ///< 系统字体轮廓生成时，记录moveTo时顶点索引
 
     /// @brief 缺字负缓存的 UTF-16 透明哈希
@@ -383,7 +383,6 @@ private:
 };
 
 class DmPolyline;
-class DmVector;
 
 /// @brief shx字体笔画管理，可生成shx文字模板
 class ShxCmdManager
@@ -403,7 +402,7 @@ public:
 
 private:
     /// @brief 创建多段线（如果为空）
-    void createPolyIfNull(std::unique_ptr<DmPolyline>& poly, DmVector firstPt);
+    void createPolyIfNull(std::unique_ptr<DmPolyline>& poly, const GePoint3d& firstPt);
 };
 
 /// @brief 系统字体字符点

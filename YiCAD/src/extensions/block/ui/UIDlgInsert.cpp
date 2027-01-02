@@ -131,24 +131,24 @@ void UIDlgInsert::updateInsert()
     Transaction t(tr("Modify block reference").toStdString(), m_pInsert->getDocument());
     t.start();
     m_pInsert->getDocument()->activeSpace()->startModify(m_pInsert);
-    DmVector oldInsertPt = m_pInsert->getInsertionPoint();
-    DmVector oldScale = m_pInsert->getScale();
+    const GePoint3d oldInsertPt = m_pInsert->getInsertionPoint();
+    const GeVector3d oldScale = m_pInsert->getScale();
     double oldAngle = m_pInsert->getAngle();
 
     // 设置参数，update()再外部调用
-    m_pInsert->setInsertionPoint(DmVector(Math2d::eval(leInsertionPointX->text()), Math2d::eval(leInsertionPointY->text())));
-    m_pInsert->setScale(DmVector(Math2d::eval(leScaleX->text()), Math2d::eval(leScaleY->text())));
+    m_pInsert->setInsertionPoint(GePoint3d(Math2d::eval(leInsertionPointX->text()), Math2d::eval(leInsertionPointY->text())));
+    m_pInsert->setScale(GeVector3d(Math2d::eval(leScaleX->text()), Math2d::eval(leScaleY->text()), 1.0));
     m_pInsert->setAngle(Math2d::deg2rad(Math2d::eval(leAngle->text())));
     m_pInsert->setRows(Math2d::round(Math2d::eval(leRows->text())));
     m_pInsert->setCols(Math2d::round(Math2d::eval(leCols->text())));
-    m_pInsert->setSpacing(DmVector(Math2d::eval(leColSpacing->text()), Math2d::eval(leRowSpacing->text())));
+    m_pInsert->setSpacing(GeVector3d(Math2d::eval(leColSpacing->text()), Math2d::eval(leRowSpacing->text()), 0.0));
     m_pInsert->setPen(wPen->getPen());
     m_pInsert->setLineTypeScale(wPen->getLineTypeScale());
     m_pInsert->setLayer(cbLayer->currentText());
 
     // 属性文字
-    DmVector curScale = m_pInsert->getScale();
-    DmVector curInsertPt = m_pInsert->getInsertionPoint();
+    const GeVector3d curScale = m_pInsert->getScale();
+    const GePoint3d curInsertPt = m_pInsert->getInsertionPoint();
     double curAngle = m_pInsert->getAngle();
     std::list<DmAttribute*> attrs = m_pInsert->getAttributes();
     int attrSize = attrs.size();
@@ -158,7 +158,7 @@ void UIDlgInsert::updateInsert()
         auto attr = *item;
         QString val = tblAttributes->item(row, 1)->text().trimmed();
         attr->move(curInsertPt - oldInsertPt);
-        attr->scale(curInsertPt, DmVector(curScale.x / oldScale.x, curScale.y / oldScale.y));
+        attr->scale(curInsertPt, GeVector3d(curScale.x / oldScale.x, curScale.y / oldScale.y, 1.0));
         attr->rotateAngle(curInsertPt, curAngle - oldAngle);
         attr->setText(val);
         attr->update();

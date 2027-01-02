@@ -58,7 +58,7 @@ private:
     /// @brief 把箭头块放进块表；块表里已有同名的块时丢弃它
     void addArrowBlock(DmBlock* blk);
     /// @brief 创建填充圆
-    void createFillCircle(DmBlock* blk, const DmPen& pen, const DmVector& center, double r);
+    void createFillCircle(DmBlock* blk, const DmPen& pen, const GePoint3d& center, double r);
 };
 
 #endif

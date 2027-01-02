@@ -29,19 +29,19 @@
 
 bool CurveTrim::trim(std::span<DmEntity* const> boundaries,
                      const DmEntity* target,
-                     const DmVector& pickPoint,
+                     const GePoint3d& pickPoint,
                      CurveTrimResult& out)
 {
     out.remaining.clear();
     out.removed.reset();
 
     const auto* targetCurve = yicad_dynamic_cast<const DmCurve>(target);
-    if (!targetCurve || !pickPoint.valid || targetCurve->isLocked() || !targetCurve->isVisible() || !targetCurve->canSplit())
+    if (!targetCurve || targetCurve->isLocked() || !targetCurve->isVisible() || !targetCurve->canSplit())
     {
         return false;
     }
 
-    DmVectorSolutions sol;
+    GeVectorSolutions sol;
     for (DmEntity* ent : boundaries)
     {
         if (!ent || ent == target)
@@ -49,7 +49,7 @@ bool CurveTrim::trim(std::span<DmEntity* const> boundaries,
             continue;
         }
 
-        DmVectorSolutions subSol = Information::getIntersection(ent, target, true);
+        GeVectorSolutions subSol = Information::getIntersection(ent, target, true);
         if (subSol.size() > 0)
         {
             sol.push_back(subSol);
@@ -63,13 +63,13 @@ bool CurveTrim::trim(std::span<DmEntity* const> boundaries,
     }
 
     double maxDist = DM_MAXDOUBLE;
-    const DmVector mouseOnEnt = target->getNearestPointOnEntity(pickPoint, true, &maxDist, nullptr);
-    if (!mouseOnEnt.valid)
+    const auto mouseOnEnt = target->getNearestPointOnEntity(pickPoint, true, &maxDist, nullptr);
+    if (!mouseOnEnt)
     {
         return false;
     }
 
-    const std::vector<DmVector>& intersectPts = sol.getVector();
+    const std::vector<GePoint3d>& intersectPts = sol.points();
     std::vector<std::unique_ptr<DmEntity>> splitEntities;
     if (intersectPts.size() >= 2)
     {
@@ -130,7 +130,7 @@ bool CurveTrim::trim(std::span<DmEntity* const> boundaries,
     const DmCurve* deleteSeg = nullptr;
     for (const auto& seg : splitEntities)
     {
-        if (seg && seg->isPointOnEntity(mouseOnEnt))
+        if (seg && seg->isPointOnEntity(*mouseOnEnt))
         {
             deleteSeg = yicad_dynamic_cast<const DmCurve>(seg.get());
             break;
@@ -141,13 +141,17 @@ bool CurveTrim::trim(std::span<DmEntity* const> boundaries,
         return false;
     }
 
-    const DmVector delBegin = deleteSeg->getStartpoint();
-    const DmVector delEnd = deleteSeg->getEndpoint();
+    const auto delBegin = deleteSeg->getStartpoint();
+    const auto delEnd = deleteSeg->getEndpoint();
+    if (!delBegin || !delEnd)
+    {
+        return false;
+    }
     splitEntities.clear();
 
     // 仅以待删段的两端对原实体重新打断，避免未删除侧被其他交点切碎
     std::vector<std::unique_ptr<DmEntity>> finalPieces;
-    if (!targetCurve->splitBetween(delBegin, delEnd, finalPieces) || finalPieces.empty())
+    if (!targetCurve->splitBetween(*delBegin, *delEnd, finalPieces) || finalPieces.empty())
     {
         return false;
     }
@@ -158,7 +162,7 @@ bool CurveTrim::trim(std::span<DmEntity* const> boundaries,
         {
             continue;
         }
-        if (!out.removed && seg->isPointOnEntity(mouseOnEnt))
+        if (!out.removed && seg->isPointOnEntity(*mouseOnEnt))
         {
             out.removed = std::move(seg);
         }
@@ -178,8 +182,8 @@ bool CurveTrim::trim(std::span<DmEntity* const> boundaries,
 }
 
 bool CurveTrim::breakBetween(const DmEntity* target,
-                             const DmVector& firstCoord,
-                             const DmVector& secondCoord,
+                             const GePoint3d& firstCoord,
+                             const GePoint3d& secondCoord,
                              CurveTrimResult& out)
 {
     out.remaining.clear();
@@ -190,7 +194,7 @@ bool CurveTrim::breakBetween(const DmEntity* target,
     {
         return false;
     }
-    if (!firstCoord.valid || !secondCoord.valid || firstCoord.distanceTo(secondCoord) < DM_TOLERANCE)
+    if (firstCoord.distanceTo(secondCoord) < DM_TOLERANCE)
     {
         return false;
     }

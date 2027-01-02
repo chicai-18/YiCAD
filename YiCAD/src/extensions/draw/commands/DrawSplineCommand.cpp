@@ -42,6 +42,7 @@
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 namespace
 {
@@ -59,7 +60,7 @@ void SplineCommand::previewSpline(const DmSpline& spline, bool withControlPoints
     preview().entities().addEntity(copy);
     if (withControlPoints)
     {
-        for (const DmVector& vp : copy->getControlPoints())
+        for (const GePoint3d& vp : copy->getControlPoints())
         {
             preview().entities().addEntity(new DmPoint(nullptr, PointData(vp)));
         }
@@ -106,7 +107,7 @@ public:
                 m_command.previewSpline(*m_spline, false);
                 if (!m_history.isEmpty())
                 {
-                    view()->moveRelativeZero(m_history.last());
+                    view()->moveRelativeZero(toGePoint3d(m_history.last()));
                 }
             }
             m_command.preview().draw();
@@ -178,7 +179,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = snapper()->snapPoint(e);
+        DmVector mouse = toDmVector(snapper()->snapPoint(e));
         if (status() == SetNextPoint && m_spline)
         {
             std::unique_ptr<DmSpline> tmp(static_cast<DmSpline*>(m_spline->clone()));
@@ -191,7 +192,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -220,11 +221,11 @@ protected:
                 setControlPointsKnotsByClose(m_spline, m_spline->isClosed());
             }
             setStatus(SetNextPoint);
-            view()->moveRelativeZero(mouse);
+            view()->moveRelativeZero(toGePoint3d(mouse));
             updateHints();
             break;
         case SetNextPoint:
-            view()->moveRelativeZero(mouse);
+            view()->moveRelativeZero(toGePoint3d(mouse));
             m_history.append(mouse);
             if (m_spline)
             {
@@ -298,7 +299,7 @@ private:
         {
             controlPts.emplace_back(dynamicPt);
         }
-        DmSpline::setControlPointsKnotsByClose(spline, isClosed, controlPts);
+        DmSpline::setControlPointsKnotsByClose(spline, isClosed, toGePoints(controlPts));
     }
 
     DrawSplineCommand& m_command;
@@ -341,7 +342,7 @@ public:
             m_command.previewSpline(*m_spline, false);
             if (!m_undoBuffer.empty())
             {
-                view()->moveRelativeZero(m_undoBuffer.back());
+                view()->moveRelativeZero(toGePoint3d(m_undoBuffer.back()));
             }
             m_command.preview().draw();
         }
@@ -403,7 +404,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = snapper()->snapPoint(e);
+        DmVector mouse = toDmVector(snapper()->snapPoint(e));
         if (status() == SetNextPoint && m_spline)
         {
             std::unique_ptr<DmSpline> tmp(static_cast<DmSpline*>(m_spline->clone()));
@@ -416,7 +417,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -440,14 +441,14 @@ protected:
                 m_spline = std::make_unique<DmSpline>(nullptr, m_data);
                 m_spline->setDocument(document());
                 // 与原 Action 一致：只加进预览容器，不重绘
-                m_command.preview().entities().addEntity(new DmPoint(nullptr, PointData(mouse)));
+                m_command.preview().entities().addEntity(new DmPoint(nullptr, PointData(toGePoint3d(mouse))));
             }
             setStatus(SetNextPoint);
-            view()->moveRelativeZero(mouse);
+            view()->moveRelativeZero(toGePoint3d(mouse));
             updateHints();
             break;
         case SetNextPoint:
-            view()->moveRelativeZero(mouse);
+            view()->moveRelativeZero(toGePoint3d(mouse));
             m_undoBuffer.emplace_back(mouse);
             if (m_spline)
             {
@@ -533,7 +534,7 @@ private:
         {
             fitPts.emplace_back(fitPts.front());
         }
-        spline->setFitPts(fitPts);
+        spline->setFitPts(toGePoints(fitPts));
         spline->fit();
         spline->update();
     }

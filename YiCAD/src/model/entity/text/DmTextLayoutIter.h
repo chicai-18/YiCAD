@@ -27,9 +27,9 @@
 #include <memory>
 #include <vector>
 
-#include "DmVector.h"
-#include "GeInterop.h"
 #include "GeMatrix3d.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 
 /// @brief 针对 std::vector<std::unique_ptr<T>> 的非拥有指针视图只读随机访问迭代器
 template <typename T>
@@ -152,7 +152,7 @@ inline bool isValidTextLayoutTransform(const GeMatrix3d& xform) noexcept
 }
 
 /// @brief 构造文字排版节点的缩放矩阵（与 DmEntity::scale 一致，对 2D factor.z == 0 做非奇异保护）
-inline GeMatrix3d makeTextLayoutScaleMatrix(const DmVector& center, const DmVector& factor)
+inline GeMatrix3d makeTextLayoutScaleMatrix(const GePoint3d& center, const GeVector3d& factor)
 {
     double sz = factor.z;
     if (sz == 0.0)
@@ -161,7 +161,7 @@ inline GeMatrix3d makeTextLayoutScaleMatrix(const DmVector& center, const DmVect
             ? std::fabs(factor.x)
             : 1.0;
     }
-    return GeMatrix3d::scaling(factor.x, factor.y, sz, toGePoint3d(center));
+    return GeMatrix3d::scaling(factor.x, factor.y, sz, center);
 }
 
 #endif // DMTEXTLAYOUTITER_H

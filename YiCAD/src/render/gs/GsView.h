@@ -36,7 +36,7 @@
 #include <QColor>
 #include <QImage>
 
-#include "DmVector.h"
+#include "GePoint3d.h"
 #include "GiTransform.h"
 #include "GsModel.h"
 #include "GsTypes.h"
@@ -100,7 +100,7 @@ public:
     void setBlock(std::shared_ptr<GsModel> model, const DmBlock* block);
 
     /// @brief 相机：画布中心的世界坐标与每个（逻辑）像素的世界长度
-    void setCamera(const DmVector& center, double worldPerPixel);
+    void setCamera(const GePoint3d& center, double worldPerPixel);
     void setStyle(const GsViewStyle& style);
 
     /// @brief 高亮的顶层实体（视图的高亮集）；不超过阈值时在叠加通道里重画，否则走状态位图（场景作废）
@@ -108,7 +108,7 @@ public:
     /// @brief 临时隐藏的顶层实体（视图的临时隐藏集），场景作废
     void setHidden(std::vector<DmEntity*> entities);
     /// @brief 选中实体的夹点（世界坐标），叠加层里画成蓝色方块
-    void setGrips(std::vector<DmVector> grips);
+    void setGrips(std::vector<GePoint3d> grips);
 
     /// @brief 底层叠层（位于临时预览实体之下、场景底图之上）：画布每帧按逻辑像素重新填
     GsOverlay& underlay() { return m_underlay; }
@@ -180,7 +180,7 @@ private:
     void prepareViewBits();
     RhiBufferPtr ensureBuffer(RhiBufferPtr& buffer, std::size_t bytes, RhiBufferUsage usage, const char* name);
     RhiBindGroupPtr frameGroup(std::uint32_t slot, const RhiBufferPtr& cells);
-    void uploadCellOffsets(const std::vector<DmVector>& origins, RhiBufferPtr& buffer, std::vector<float>& uploaded,
+    void uploadCellOffsets(const std::vector<GePoint3d>& origins, RhiBufferPtr& buffer, std::vector<float>& uploaded,
                            double eyeX, double eyeY);
     /// @brief 小圆弧（GsDrawList::smallArcs）按 6 个顶点一条的程序画
     void drawSmallArcs(RhiCommandList& commands, const DrawRange& range, const RhiBuffer& indirect, std::size_t start,
@@ -197,13 +197,13 @@ private:
     GsModel* m_transient = nullptr;
     const DmBlock* m_block = nullptr;
 
-    DmVector m_center = DmVector(0.0, 0.0);
+    GePoint3d m_center = GePoint3d::kOrigin;
     double m_worldPerPixel = 1.0;
     GsViewStyle m_style;
 
     std::vector<DmEntity*> m_highlighted;
     std::vector<DmEntity*> m_hidden;
-    std::vector<DmVector> m_grips;
+    std::vector<GePoint3d> m_grips;
     bool m_viewBitsDirty = true;
     bool m_highlightDirty = true;
     bool m_useBitmapHighlight = false;
@@ -214,7 +214,7 @@ private:
     // 场景是否作废
     bool m_sceneValid = false;
     std::uint64_t m_sceneModelVersion = 0;
-    DmVector m_sceneCenter;
+    GePoint3d m_sceneCenter;
     double m_sceneWorldPerPixel = 0.0;
     std::uint32_t m_sceneWidth = 0;
     std::uint32_t m_sceneHeight = 0;

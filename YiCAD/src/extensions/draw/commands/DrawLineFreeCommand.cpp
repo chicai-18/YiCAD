@@ -39,6 +39,7 @@
 #include "ISnapService.h"
 #include "PlaceCommand.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 namespace
 {
@@ -57,7 +58,7 @@ public:
     /// @brief 预览里追加一段
     void appendPreviewSegment(const DmVector& from, const DmVector& to)
     {
-        DmLine* line = new DmLine(nullptr, from, to);
+        DmLine* line = new DmLine(nullptr, toGePoint3d(from), toGePoint3d(to));
         line->setDocument(document());
         preview().entities().appendEntity(line);
         preview().draw();
@@ -67,7 +68,7 @@ public:
     void commitPolyline(const DmPolyline& polyline)
     {
         preview().clear();
-        const DmVectorSolutions sol = polyline.getRefPoints();
+        const GeVectorSolutions sol = polyline.getRefPoints();
         if (sol.getNumber() > MIN_VERTICES_COUNT)
         {
             Transaction t(tr("Create LineFree").toStdString(), document());
@@ -126,15 +127,15 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector v = snapper()->snapPoint(e);
+        DmVector v = toDmVector(snapper()->snapPoint(e));
         snapper()->drawSnapper();
         if (status() == Dragging && m_polyline)
         {
-            if ((view()->toGui(v) - view()->toGui(m_vertex)).squared() < MIN_SNAP_DISTANCE_SQUARED)
+            if ((toDmVector(view()->toGui(toGePoint3d(v))) - toDmVector(view()->toGui(toGePoint3d(m_vertex)))).squared() < MIN_SNAP_DISTANCE_SQUARED)
             {
                 return;
             }
-            m_polyline->appendVertex(v);
+            m_polyline->appendVertex(toGePoint3d(v));
             m_command.appendPreviewSegment(m_vertex, v);
             m_vertex = v;
         }
@@ -152,10 +153,10 @@ protected:
             setStatus(Dragging);
             [[fallthrough]];
         case Dragging:
-            m_vertex = snapper()->snapPoint(e);
+            m_vertex = toDmVector(snapper()->snapPoint(e));
             m_polyline = std::make_unique<DmPolyline>(nullptr, PolylineData());
             m_polyline->setDocument(document());
-            m_polyline->appendVertex(m_vertex);
+            m_polyline->appendVertex(toGePoint3d(m_vertex));
             break;
         default:
             break;

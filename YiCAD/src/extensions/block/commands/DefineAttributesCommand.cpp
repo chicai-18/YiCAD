@@ -35,6 +35,7 @@
 #include "DmLine.h"
 #include "DmTextStyleTable.h"
 #include "EntityTable.h"
+#include "GeInterop.h"
 #include "GuiCommandEvent.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
@@ -86,7 +87,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        const DmVector mouse = snapper()->snapPoint(e);
+        const DmVector mouse = toDmVector(snapper()->snapPoint(e));
         if (status() == SetPos)
         {
             m_pos = mouse;
@@ -102,7 +103,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -169,7 +170,7 @@ std::unique_ptr<BasePlaceTool> DefineAttributesCommand::createTool()
 {
     // 原 reset()：当前文字样式、左对齐、字高 1
     DmTextStyle* style = document()->getTextStyleTable()->getActive();
-    m_textData = std::make_unique<TextData>(DmVector(0.0, 0.0), 1.0, ETextVertMode::kTextBase,
+    m_textData = std::make_unique<TextData>(GePoint3d::kOrigin, 1.0, ETextVertMode::kTextBase,
                                             ETextHorzMode::kTextLeft, QString(), style, 0.0, EUpdateMode::Update);
     m_attrData = std::make_unique<AttributeDefinitionData>("", "");
 
@@ -211,7 +212,7 @@ void DefineAttributesCommand::previewText(const DmVector& pos)
 void DefineAttributesCommand::previewLine(const DmVector& first, const DmVector& second)
 {
     preview().clear();
-    preview().entities().appendEntity(new DmLine(nullptr, LineData(first, second)));
+    preview().entities().appendEntity(new DmLine(nullptr, LineData(toGePoint3d(first), toGePoint3d(second))));
     preview().draw();
 }
 
@@ -223,8 +224,8 @@ void DefineAttributesCommand::commitOnePoint(const DmVector& pos)
 
 void DefineAttributesCommand::commitTwoPoints(const DmVector& first, const DmVector& second)
 {
-    m_textData->setPosition(first);
-    m_textData->setAlignment(second);
+    m_textData->setPosition(toGePoint3d(first));
+    m_textData->setAlignment(toGePoint3d(second));
     commit();
 }
 
@@ -233,12 +234,12 @@ void DefineAttributesCommand::setDataWithOnePoint(const DmVector& pos)
     if (m_textData->getTextMode() == ETextMode::kTextLeft)
     {
         // 左对齐的对齐点为 0，位置随插入点
-        m_textData->setPosition(pos);
-        m_textData->setAlignment(DmVector(0.0, 0.0));
+        m_textData->setPosition(toGePoint3d(pos));
+        m_textData->setAlignment(GePoint3d::kOrigin);
     }
     else
     {
-        m_textData->setAlignment(pos);
+        m_textData->setAlignment(toGePoint3d(pos));
     }
 }
 

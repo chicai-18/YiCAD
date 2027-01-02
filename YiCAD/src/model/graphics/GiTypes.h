@@ -29,7 +29,8 @@
 #include "Datamodel.h"
 #include "DmColor.h"
 #include "DmObjectId.h"
-#include "DmVector.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 #include "GiTransform.h"
 
 class DmLineType;
@@ -102,7 +103,7 @@ struct GiSegmentWidth
 /// @details bulges 为空表示全是直线段，否则与 points 等长，第 i 个是第 i 点到下一点那一段的凸度
 struct GiLoop
 {
-    std::vector<DmVector> points;
+    std::vector<GePoint3d> points;
     std::vector<double> bulges;
 };
 
@@ -124,9 +125,9 @@ struct GiLinePattern
 ///          base、offset 照常变换，direction 变换后取单位向量，dashes 乘方向上的伸缩
 struct GiHatchPatternLine
 {
-    DmVector base;
-    DmVector direction;
-    DmVector offset;
+    GePoint3d base;
+    GeVector3d direction;
+    GeVector3d offset;
     std::vector<double> dashes;
 
     bool operator==(const GiHatchPatternLine& other) const = default;
@@ -171,9 +172,9 @@ struct GiGlyphRun
 /// @details 像素 (0, 0) 在 origin 一侧；u 是整张图宽度方向的边，v 是高度方向的边
 struct GiImage
 {
-    DmVector origin;                ///< 左下角
-    DmVector u;                     ///< 宽度方向的整条边
-    DmVector v;                     ///< 高度方向的整条边
+    GePoint3d origin;               ///< 左下角
+    GeVector3d u;                   ///< 宽度方向的整条边
+    GeVector3d v;                   ///< 高度方向的整条边
     int width = 0;                  ///< 像素宽
     int height = 0;                 ///< 像素高
     QString path;                   ///< 图片文件路径；为空表示像素内嵌在实体里

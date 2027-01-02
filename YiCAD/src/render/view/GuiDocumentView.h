@@ -31,7 +31,9 @@
 #include <QWidget>
 
 #include "DmDocumentListener.h"
-#include "DmRect.h"
+#include "GeBox3d.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 #include "GuiCanvasSurface.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -117,7 +119,7 @@ public:
     void setDocument(DmDocument* pDoc);
     /// @brief 获取缩放因子
     /// @return 单位设备坐标对应的世界坐标
-    DmVector getFactor() const override;
+    GeVector3d getFactor() const override;
 
     /// @brief 结束全部命令（用户取消：Esc/空格未被接受、"结束全部命令"），并复位选择层
     /// @return 被否决时返回 false，什么也不改变（交互视图 UIView 按迁移计划 5.1 节
@@ -161,22 +163,22 @@ public:
     void setCursor(const QCursor& cursor) override;
     /// @brief 获取用于 Qt 信号槽连接的 QObject 视图
     QObject* asQObject() override;
-    virtual DmVector getMousePosition() const;
+    virtual GePoint3d getMousePosition() const;
 
     /// @brief 放大视图
     /// @param f 放大因子，默认 1.5
     /// @param center 缩放中心点
-    void zoomIn(double f = 1.5, const DmVector& center = DmVector(false)) override;
+    void zoomIn(double f = 1.5, const std::optional<GePoint3d>& center = std::nullopt) override;
     /// @brief 缩小视图
     /// @param f 缩小因子，默认 1.5
     /// @param center 缩放中心点
-    void zoomOut(double f = 1.5, const DmVector& center = DmVector(false)) override;
+    void zoomOut(double f = 1.5, const std::optional<GePoint3d>& center = std::nullopt) override;
     /// @brief 适屏显示
     void zoomAuto() override;
     /// @brief 直接设定视图：画布中心对应的世界坐标与比例
     /// @param center 画布中心的世界坐标
     /// @param unitsPerPixel 每像素的世界长度
-    void setView(const DmVector& center, double unitsPerPixel);
+    void setView(const GePoint3d& center, double unitsPerPixel);
     /// @brief 移动视图
     /// @param dx X 方向偏移
     /// @param dy Y 方向偏移
@@ -186,7 +188,7 @@ public:
     double updateGrid();
 
     /// @brief 设置选择框角点
-    void setOverlayCorners(const DmVector& corner1, const DmVector& corner2) override;
+    void setOverlayCorners(const GePoint3d& corner1, const GePoint3d& corner2) override;
     /// @brief 禁用选择框
     void disableOverlayBox() override;
 
@@ -209,15 +211,15 @@ public:
     bool isGridOn() const;
 
     /// @brief 实际坐标转屏幕坐标
-    DmVector toGui(DmVector v) const override;
+    GePoint3d toGui(GePoint3d v) const override;
     double toGuiX(double x) const;
     double toGuiY(double y) const;
     double toGuiDX(double d) const override;
     double toGuiDY(double d) const;
 
     /// @brief 屏幕坐标转实际坐标
-    DmVector toGraph(DmVector v) const override;
-    DmVector toGraph(int x, int y) const override;
+    GePoint3d toGraph(GePoint3d v) const override;
+    GePoint3d toGraph(int x, int y) const override;
     double toGraphX(int x) const override;
     double toGraphY(int y) const override;
     double toGraphDX(int d) const override;
@@ -229,14 +231,14 @@ public:
     /// @return true 表示相对零点已锁定
     bool isRelativeZeroLocked() const;
     /// @return 相对零点坐标
-    DmVector const& getRelativeZero() const override;
+    GePoint3d const& getRelativeZero() const override;
 
-    void setRelativeZero(const DmVector& pos);
-    void moveRelativeZero(const DmVector& pos) override;
+    void setRelativeZero(const GePoint3d& pos);
+    void moveRelativeZero(const GePoint3d& pos) override;
     void hideRelativeZero(const bool isHide);
 
-    void setOrthogonalZero(const DmVector& pos) override;
-    DmVector const& getOrthogonalZero() const override;
+    void setOrthogonalZero(const GePoint3d& pos) override;
+    GePoint3d const& getOrthogonalZero() const override;
 
     /// @return true 表示显示线宽（旧称草稿模式）
     bool isDraftMode() const;
@@ -296,7 +298,7 @@ public:
     void activeSpaceChanged(DmBlock* editingBlock) override;
 
     /// @brief 获得视图范围（世界坐标）
-    DmRect getViewRect() override;
+    GeBox3d getViewRect() override;
 
     /// @brief 下一帧的耗时另记一份到指定计数器（埋点开启时），用于统计某个变化之后的首帧
     /// @param counter 进程内的计数器（yicad::counters 里的一个）；同一帧之前多次设置时以最后一次为准
@@ -323,7 +325,7 @@ protected:
     /// @brief 当前捕捉结果，决定捕捉标记与捕捉提示；本类没有捕捉器，返回 SnapNone
     virtual SnapResultType currentSnapResult();
     /// @brief 当前捕捉点，与 currentSnapResult() 取自同一个捕捉器
-    virtual DmVector currentSnapSpot();
+    virtual std::optional<GePoint3d> currentSnapSpot();
 
     /// @brief 按 currentSnapResult() 显示或隐藏捕捉类型提示
     /// @param pos 鼠标的画布坐标，提示显示在它右下方
@@ -342,7 +344,7 @@ private:
     /// @brief 底层叠层与叠加层（原点标记、工具叠层、选择框、光标、捕捉标记）填进 GsView 的动态批次
     void fillOverlay(std::uint32_t pixelWidth, std::uint32_t pixelHeight, double dpr);
     /// @brief 选中实体的夹点：参考点超过 100 个时一个也不画（与原先相同）
-    std::vector<DmVector> collectGrips() const;
+    std::vector<GePoint3d> collectGrips() const;
 
 protected:
     DmDocument*                         pDocument;              ///< 文档实体容器
@@ -366,12 +368,13 @@ private:
     std::size_t                         m_sceneBudget = 0;       ///< 每帧场景的顶点预算；0 为按实测
     double                              m_dMinScale;            ///< 视图放大至最大时单位像素允许的世界坐标尺寸
 
-    DmVector                            relativeZero;           ///< 鼠标上一次捕捉的坐标
-    DmVector                            orthogonalZero;         ///< 正交零点
+    GePoint3d                           relativeZero;           ///< 鼠标上一次捕捉的坐标
+    GePoint3d                           orthogonalZero;         ///< 正交零点
     bool                                relativeZeroLocked;     ///< 相对零点是否锁定
+    bool                                m_relativeZeroVisible = false; ///< 相对零点是否可见
 
     // 相机
-    DmVector                            m_viewCenter = DmVector(0.0, 0.0); ///< 画布中心的世界坐标
+    GePoint3d                           m_viewCenter = GePoint3d::kOrigin; ///< 画布中心的世界坐标
     double                              m_unitsPerPixel = 1.0;  ///< 每（逻辑）像素的世界长度
 
     // 图形系统（RENDER_PLAN.md 第 4 阶段）
@@ -390,7 +393,7 @@ private:
     const ISelectionSource*             m_pDocumentSelection = nullptr; ///< 判断选中的来源
     const IHighlightSource*             m_pDocumentHighlight = nullptr; ///< 取高亮实体的来源
 
-    DmVector                            m_currentMousePt;           ///< 当前鼠标位置（世界坐标）
+    GePoint3d                           m_currentMousePt;           ///< 当前鼠标位置（世界坐标）
     DM::CursorType                      m_eCursorType;              ///< 当前鼠标类型
 
     std::unique_ptr<QCursor>            m_selEntityCurcorStyle;     ///< 自定义选择实体时的鼠标样式
@@ -402,15 +405,15 @@ private:
     bool                                m_textInputActive = false;  ///< 是否处于文本输入与 IME 捕获模式
     Qt::FocusPolicy                     m_savedFocusPolicy = Qt::NoFocus; ///< 进入文本输入模式前的焦点策略
     bool                                m_savedInputMethodEnabled = false; ///< 进入文本输入模式前的 IME 属性
-    DmVector                            m_overlayCorner1;           ///< 选择框角点1
-    DmVector                            m_overlayCorner2;           ///< 选择框角点2
+    GePoint3d                           m_overlayCorner1;           ///< 选择框角点1
+    GePoint3d                           m_overlayCorner2;           ///< 选择框角点2
 
     QLabel*                             m_snapTooltip = nullptr;    ///< 捕捉类型文字提示
     yicad::TimerCounter*                m_pNextFrameCounter = nullptr; ///< 下一帧的耗时另记一份的计数器，见 setNextFrameCounter()
     QTimer*                             m_snapTooltipTimer = nullptr; ///< 捕捉提示隐藏定时器
 
 signals:
-    void relative_zero_changed(const DmVector&);
+    void relative_zero_changed(const GePoint3d&);
     void xbutton1_released();
     void viewChanged();
 };

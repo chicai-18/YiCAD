@@ -50,13 +50,13 @@ YiCadResult guarded(YiCadGiContextHandle ctx, Body&& body) noexcept
     }
 }
 
-std::vector<DmVector> toPoints(const YiCadPoint3dArrayView& view)
+std::vector<GePoint3d> toPoints(const YiCadPoint3dArrayView& view)
 {
-    std::vector<DmVector> points;
+    std::vector<GePoint3d> points;
     points.reserve(view.count);
     for (uint32_t i = 0; i < view.count; ++i)
     {
-        points.push_back(toDmVector(view.data[i]));
+        points.push_back(toGePoint3d(view.data[i]));
     }
     return points;
 }
@@ -193,15 +193,15 @@ YiCadResult YICAD_PLUGIN_CALL setFillPattern(YiCadGiContextHandle ctx, const YiC
             {
                 return false;
             }
-            const DmVector direction = toDmVector(in.direction);
-            const DmVector offset = toDmVector(in.offset);
-            const double length = direction.magnitude();
+            const GeVector3d direction = toGeVector3d(in.direction);
+            const GeVector3d offset = toGeVector3d(in.offset);
+            const double length = direction.length2d();
             if (!(length > 0.0) || std::abs(direction.x * offset.y - direction.y * offset.x) <= 1.0e-12 * length)
             {
                 return false;
             }
             GiHatchPatternLine line;
-            line.base = toDmVector(in.basePoint);
+            line.base = toGePoint3d(in.basePoint);
             line.direction = direction / length;
             line.offset = offset;
             line.dashes.assign(in.dashes.data, in.dashes.data + in.dashes.count);
@@ -235,7 +235,7 @@ YiCadResult YICAD_PLUGIN_CALL polyline(YiCadGiContextHandle ctx, const YiCadPoin
         {
             return true;
         }
-        const std::vector<DmVector> vertices = toPoints(*points);
+        const std::vector<GePoint3d> vertices = toPoints(*points);
         std::vector<double> bulgeValues;
         if (bulgeCount != 0)
         {
@@ -273,7 +273,7 @@ YiCadResult YICAD_PLUGIN_CALL circle(YiCadGiContextHandle ctx, YiCadPoint3d cent
         }
         if (c.consume(1))
         {
-            c.wd().geometry().circle(toDmVector(center), radius);
+            c.wd().geometry().circle(toGePoint3d(center), radius);
         }
         return true;
     });
@@ -290,7 +290,7 @@ YiCadResult YICAD_PLUGIN_CALL arc(YiCadGiContextHandle ctx, YiCadPoint3d center,
         }
         if (c.consume(1))
         {
-            c.wd().geometry().arc(toDmVector(center), radius, startAngle, sweepAngle);
+            c.wd().geometry().arc(toGePoint3d(center), radius, startAngle, sweepAngle);
         }
         return true;
     });
@@ -300,7 +300,7 @@ YiCadResult YICAD_PLUGIN_CALL ellipseArc(YiCadGiContextHandle ctx, YiCadPoint3d 
                                          double ratio, double startParameter, double endParameter) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
-        if (!finitePoint(center) || !finitePoint(majorAxis) || !(toDmVector(majorAxis).magnitude() > 0.0) ||
+        if (!finitePoint(center) || !finitePoint(majorAxis) || !(toGeVector3d(majorAxis).length() > 0.0) ||
             !finiteValue(ratio) || ratio <= 0.0 || ratio > 1.0 || !finiteValue(startParameter) ||
             !finiteValue(endParameter))
         {
@@ -308,7 +308,7 @@ YiCadResult YICAD_PLUGIN_CALL ellipseArc(YiCadGiContextHandle ctx, YiCadPoint3d 
         }
         if (c.consume(1))
         {
-            c.wd().geometry().ellipseArc(toDmVector(center), toDmVector(majorAxis), ratio, startParameter,
+            c.wd().geometry().ellipseArc(toGePoint3d(center), toGeVector3d(majorAxis), ratio, startParameter,
                                          endParameter);
         }
         return true;
@@ -403,7 +403,7 @@ YiCadResult YICAD_PLUGIN_CALL triangles(YiCadGiContextHandle ctx, const YiCadPoi
         }
         if (c.consume(vertices->count + indexCount / 3))
         {
-            const std::vector<DmVector> points = toPoints(*vertices);
+            const std::vector<GePoint3d> points = toPoints(*vertices);
             c.wd().geometry().triangles(points, std::span<const std::uint32_t>(indices, indexCount));
         }
         return true;
@@ -454,11 +454,11 @@ YiCadResult YICAD_PLUGIN_CALL text(YiCadGiContextHandle ctx, YiCadStringView val
         {
             return true;
         }
-        TextData data(toDmVector(placement->insertionPoint), placement->height,
+        TextData data(toGePoint3d(placement->insertionPoint), placement->height,
                       static_cast<ETextVertMode>(placement->verticalAlignment),
                       static_cast<ETextHorzMode>(placement->horizontalAlignment), string, style, placement->rotation,
                       EUpdateMode::NoUpdate);
-        data.setAlignment(toDmVector(placement->alignmentPoint));
+        data.setAlignment(toGePoint3d(placement->alignmentPoint));
         data.setWidthFactor(placement->widthFactor);
         data.setSlashAngle(placement->obliqueAngle);
         DmText layout(nullptr, data);
@@ -483,9 +483,9 @@ YiCadResult YICAD_PLUGIN_CALL image(YiCadGiContextHandle ctx, YiCadStringView pa
         if (c.consume(1))
         {
             GiImage value;
-            value.origin = toDmVector(origin);
-            value.u = toDmVector(u);
-            value.v = toDmVector(v);
+            value.origin = toGePoint3d(origin);
+            value.u = toGeVector3d(u);
+            value.v = toGeVector3d(v);
             value.width = static_cast<int>(widthPixels);
             value.height = static_cast<int>(heightPixels);
             value.path = file;
@@ -504,7 +504,7 @@ YiCadResult YICAD_PLUGIN_CALL point(YiCadGiContextHandle ctx, YiCadPoint3d posit
         }
         if (c.consume(1))
         {
-            c.wd().geometry().point(toDmVector(position));
+            c.wd().geometry().point(toGePoint3d(position));
         }
         return true;
     });
@@ -513,13 +513,13 @@ YiCadResult YICAD_PLUGIN_CALL point(YiCadGiContextHandle ctx, YiCadPoint3d posit
 YiCadResult YICAD_PLUGIN_CALL ray(YiCadGiContextHandle ctx, YiCadPoint3d base, YiCadVector3d direction) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
-        if (!finitePoint(base) || !finitePoint(direction) || !(toDmVector(direction).magnitude() > 0.0))
+        if (!finitePoint(base) || !finitePoint(direction) || !(toGeVector3d(direction).length() > 0.0))
         {
             return false;
         }
         if (c.consume(1))
         {
-            c.wd().geometry().ray(toDmVector(base), toDmVector(direction));
+            c.wd().geometry().ray(toGePoint3d(base), toGeVector3d(direction));
         }
         return true;
     });
@@ -528,13 +528,13 @@ YiCadResult YICAD_PLUGIN_CALL ray(YiCadGiContextHandle ctx, YiCadPoint3d base, Y
 YiCadResult YICAD_PLUGIN_CALL xline(YiCadGiContextHandle ctx, YiCadPoint3d base, YiCadVector3d direction) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
-        if (!finitePoint(base) || !finitePoint(direction) || !(toDmVector(direction).magnitude() > 0.0))
+        if (!finitePoint(base) || !finitePoint(direction) || !(toGeVector3d(direction).length() > 0.0))
         {
             return false;
         }
         if (c.consume(1))
         {
-            c.wd().geometry().xline(toDmVector(base), toDmVector(direction));
+            c.wd().geometry().xline(toGePoint3d(base), toGeVector3d(direction));
         }
         return true;
     });
@@ -600,7 +600,7 @@ YiCadResult YICAD_PLUGIN_CALL setScreenSpace(YiCadGiContextHandle ctx, const YiC
             c.screenSpace = false;
             return true;
         }
-        const DmVector value = toDmVector(*anchor);
+        const GePoint3d value = toGePoint3d(*anchor);
         c.wd().traits().setScreenSpace(&value);
         c.screenSpace = true;
         return true;

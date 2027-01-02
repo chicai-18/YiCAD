@@ -36,6 +36,7 @@
 #include "ProxyPermissions.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 namespace
 {
@@ -80,7 +81,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = snapper()->snapPoint(e);
+        DmVector mouse = toDmVector(snapper()->snapPoint(e));
         switch (status())
         {
         case SetReferencePoint:
@@ -93,7 +94,7 @@ protected:
                 const bool shift = e->modifiers() & Qt::ShiftModifier;
                 if (shift)
                 {
-                    mouse = snapper()->snapToAngle(mouse, m_referencePoint, MOVE_SNAP_ANGLE);
+                    mouse = toDmVector(snapper()->snapToAngle(toGePoint3d(mouse), toGePoint3d(m_referencePoint), MOVE_SNAP_ANGLE));
                 }
                 m_targetPoint = mouse;
                 m_command.previewMove(m_referencePoint, m_targetPoint);
@@ -109,10 +110,10 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            DmVector snapped = snapper()->snapPoint(e);
+            DmVector snapped = toDmVector(snapper()->snapPoint(e));
             if ((e->modifiers() & Qt::ShiftModifier) && status() == SetTargetPoint)
             {
-                snapped = snapper()->snapToAngle(snapped, m_referencePoint, MOVE_SNAP_ANGLE);
+                snapped = toDmVector(snapper()->snapToAngle(toGePoint3d(snapped), toGePoint3d(m_referencePoint), MOVE_SNAP_ANGLE));
             }
             onCoordinate(snapped);
         }
@@ -129,13 +130,13 @@ protected:
         {
         case SetReferencePoint:
             m_referencePoint = pos;
-            view()->moveRelativeZero(m_referencePoint);
+            view()->moveRelativeZero(toGePoint3d(m_referencePoint));
             setStatus(SetTargetPoint);
             break;
 
         case SetTargetPoint:
             m_targetPoint = pos;
-            view()->moveRelativeZero(m_targetPoint);
+            view()->moveRelativeZero(toGePoint3d(m_targetPoint));
             m_command.commitMove(m_referencePoint, m_targetPoint);
             break;
 
@@ -171,7 +172,7 @@ void ModifyMoveCommand::previewMove(const DmVector& reference, const DmVector& t
     {
         m_preview->entities().addSelectionFromDocument();
     }
-    m_preview->entities().setTransform(GiTransform::translation(target - reference));
+    m_preview->entities().setTransform(GiTransform::translation(toGeVector3d(target - reference)));
     m_preview->draw();
 }
 
@@ -194,7 +195,7 @@ void ModifyMoveCommand::commitMove(const DmVector& reference, const DmVector& ta
             if (e)
             {
                 entTable->startModify(e);
-                e->move(offset);
+                e->move(toGeVector3d(offset));
             }
         }
         t.commit();

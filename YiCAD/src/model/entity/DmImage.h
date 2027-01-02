@@ -60,16 +60,16 @@ public:
     ImageData getData() const;
 
     /// @return Insertion point of the entity
-    DmVector getInsertionPoint() const;
+    GePoint3d getInsertionPoint() const;
 
     /// Sets the insertion point for the image.
-    void setInsertionPoint(DmVector ip);
+    void setInsertionPoint(const GePoint3d& ip);
 
     /// Update image data ONLY for plugins.
     /// @param [in] size 图像尺寸
     /// @param [in] Uv U方向向量
     /// @param [in] Vv V方向向量
-    void updateData(DmVector size, DmVector Uv, DmVector Vv);
+    void updateData(const GeVector3d& size, const GeVector3d& Uv, const GeVector3d& Vv);
 
     /// @return File name of the image.
     QString getFile() const;
@@ -78,10 +78,10 @@ public:
     void setFile(const QString& file);
 
     /// @return u Vector. Points along bottom, 1 pixel long.
-    DmVector getUVector() const;
+    GeVector3d getUVector() const;
 
     /// @return v Vector. Points along left, 1 pixel long.
-    DmVector getVVector() const;
+    GeVector3d getVVector() const;
 
     /// @return Width of image in pixels.
     int getWidth() const;
@@ -105,7 +105,7 @@ public:
     void setHandle(int h);
 
     /// @return The four corners.
-    DmVectorSolutions getCorners() const;
+    GeVectorSolutions getCorners() const;
 
     /// @return image width in document units.
     double getImageWidth();
@@ -125,16 +125,16 @@ public:
     /// @brief 设置图像位数据
     void setBits(unsigned char* bit);
 
-    DmVector getNearestEndpoint(const DmVector& coord,
+    std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord,
         double* dist = nullptr) const override;
-    DmVector getNearestPointOnEntity(const DmVector& coord,
+    std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& coord,
         bool onEntity = true, double* dist = nullptr,
         DmEntity** entity = nullptr) const override;
-    DmVector getNearestCenter(const DmVector& coord,
+    std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord,
         double* dist = nullptr) const override;
-    DmVector getNearestMiddle(const DmVector& coord,
+    std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord,
         double* dist = nullptr, int middlePoints = 1) const override;
-    double getDistanceToPoint(const DmVector& coord,
+    double getDistanceToPoint(const GePoint3d& coord,
         DmEntity** entity = nullptr,
         DM::ResolveLevel level = DM::ResolveNone) const override;
 
@@ -160,7 +160,7 @@ public:
 
 protected:
     /// whether the point is within image
-    bool containsPoint(const DmVector& coord) const;
+    bool containsPoint(const GePoint3d& coord) const;
 
 protected:
     ImageData data;                          ///< 图像数据

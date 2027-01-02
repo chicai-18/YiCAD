@@ -29,7 +29,6 @@
 
 #include "DmBlockReference.h"
 #include "DmEntity.h"
-#include "GeInterop.h"
 #include "RTree.h"
 
 namespace
@@ -284,28 +283,12 @@ void SpacialSearchTree::search(const GeBox3d& box, std::vector<DmEntity*>& ents)
     m_pTreePrivate->searchTree.Search(mind, maxd, callback);
 }
 
-void SpacialSearchTree::search(const DmVector& min, const DmVector& max, std::vector<DmEntity*>& ents)
-{
-    if (!min.valid || !max.valid)
-    {
-        return;
-    }
-    search(GeBox3d(toGePoint3d(min), toGePoint3d(max)), ents);
-}
-
 DmEntity* SpacialSearchTree::nearest(const GePoint3d& pt,
                                      const std::function<double(DmEntity*)>& distanceFn,
                                      double* dist) const
 {
     double ptd[2] = { pt.x, pt.y };
     return m_pTreePrivate->searchTree.nearest(ptd, distanceFn, dist);
-}
-
-DmEntity* SpacialSearchTree::nearest(const DmVector& pt,
-                                     const std::function<double(DmEntity*)>& distanceFn,
-                                     double* dist) const
-{
-    return nearest(toGePoint3d(pt), distanceFn, dist);
 }
 
 std::optional<GeBox3d> SpacialSearchTree::bounds() const
@@ -319,15 +302,15 @@ std::optional<GeBox3d> SpacialSearchTree::bounds() const
     return GeBox3d(GePoint3d(mind[0], mind[1], 0.0), GePoint3d(maxd[0], maxd[1], 0.0));
 }
 
-bool SpacialSearchTree::getBounds(DmVector& min, DmVector& max) const
+bool SpacialSearchTree::getBounds(GePoint3d& min, GePoint3d& max) const
 {
     const std::optional<GeBox3d> b = bounds();
     if (!b)
     {
         return false;
     }
-    min = toDmVector(b->minPoint());
-    max = toDmVector(b->maxPoint());
+    min = b->minPoint();
+    max = b->maxPoint();
     return true;
 }
 

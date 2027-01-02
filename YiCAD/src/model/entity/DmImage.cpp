@@ -160,7 +160,7 @@ DM::EntityType DmImage::getEntityType() const
     return DM::EntityImage;
 }
 
-void DmImage::updateData(DmVector size, DmVector Uv, DmVector Vv)
+void DmImage::updateData(const GeVector3d& size, const GeVector3d& Uv, const GeVector3d& Vv)
 {
     data.setSize(size);
     data.setUVector(Uv);
@@ -179,14 +179,14 @@ void DmImage::setFile(const QString& file)
     data.setPath(file.toStdString());
 }
 
-DmVector DmImage::getUVector() const
+GeVector3d DmImage::getUVector() const
 {
-    return data.getUVector();
+    return data.uVector();
 }
 
-DmVector DmImage::getVVector() const
+GeVector3d DmImage::getVVector() const
 {
-    return data.getVVector();
+    return data.vVector();
 }
 
 int DmImage::getWidth() const
@@ -269,7 +269,7 @@ void DmImage::update()
         }
         if (m_img && !m_img->isNull())
         {
-            data.setSize(DmVector(m_img->width(), m_img->height()));
+            data.setSize(GeVector3d(m_img->width(), m_img->height(), 0.0));
             data.setBits(const_cast<unsigned char*>(m_img->constBits()));
             data.setBytesPerLine(m_img->bytesPerLine());
         }
@@ -277,8 +277,8 @@ void DmImage::update()
     else
     {
         unsigned char* bits = data.getbits();
-        const int w = static_cast<int>(data.getSize().x);
-        const int h = static_cast<int>(data.getSize().y);
+        const int w = static_cast<int>(data.size().x);
+        const int h = static_cast<int>(data.size().y);
         const int bpl = data.getBytesPerLine();
         const bool needRebuild = !m_img || m_img->isNull() || !m_loadedPath.empty()
             || m_img->width() != w || m_img->height() != h
@@ -291,7 +291,7 @@ void DmImage::update()
         }
         if (m_img && !m_img->isNull())
         {
-            data.setSize(DmVector(m_img->width(), m_img->height()));
+            data.setSize(GeVector3d(m_img->width(), m_img->height(), 0.0));
             data.setBits(const_cast<unsigned char*>(m_img->constBits()));
             data.setBytesPerLine(m_img->bytesPerLine());
         }
@@ -304,12 +304,12 @@ ImageData DmImage::getData() const
     return data;
 }
 
-DmVector DmImage::getInsertionPoint() const
+GePoint3d DmImage::getInsertionPoint() const
 {
-    return data.getInsertionPoint();
+    return data.insertionPoint();
 }
 
-void DmImage::setInsertionPoint(DmVector ip)
+void DmImage::setInsertionPoint(const GePoint3d& ip)
 {
     data.setInsertionPoint(ip);
     calculateBorders();
@@ -317,38 +317,31 @@ void DmImage::setInsertionPoint(DmVector ip)
 
 void DmImage::calculateBorders()
 {
-    DmVectorSolutions sol = getCorners();
+    const GeVectorSolutions sol = getCorners();
     m_bounds.reset();
     for (std::size_t i = 0; i < sol.size(); ++i)
     {
-        const DmVector& pt = sol.get(i);
-        if (pt.valid)
-        {
-            m_bounds.addPoint(GePoint3d(pt.x, pt.y, pt.z));
-        }
+        m_bounds.addPoint(sol[i]);
     }
 }
 
-DmVectorSolutions DmImage::getCorners() const
+GeVectorSolutions DmImage::getCorners() const
 {
-    DmVectorSolutions sol(4);
+    GeVectorSolutions sol(4);
 
-    sol.set(0, data.getInsertionPoint());
-    sol.set(1, data.getInsertionPoint()
-        + data.getUVector() * Math2d::round(data.getSize().x));
-    sol.set(3, data.getInsertionPoint()
-        + data.getVVector() * Math2d::round(data.getSize().y));
-    sol.set(2, sol.get(3)
-        + data.getUVector() * Math2d::round(data.getSize().x));
+    sol.set(0, data.insertionPoint());
+    sol.set(1, data.insertionPoint() + data.uVector() * Math2d::round(data.size().x));
+    sol.set(3, data.insertionPoint() + data.vVector() * Math2d::round(data.size().y));
+    sol.set(2, sol[3] + data.uVector() * Math2d::round(data.size().x));
 
     return sol;
 }
 
-bool DmImage::containsPoint(const DmVector& coord) const
+bool DmImage::containsPoint(const GePoint3d& coord) const
 {
     QPolygonF paf;
-    DmVectorSolutions corners = getCorners();
-    for (const DmVector& vp : corners)
+    const GeVectorSolutions corners = getCorners();
+    for (const GePoint3d& vp : corners)
     {
         paf.push_back(QPointF(vp.x, vp.y));
     }
@@ -356,14 +349,13 @@ bool DmImage::containsPoint(const DmVector& coord) const
     return paf.containsPoint(QPointF(coord.x, coord.y), Qt::OddEvenFill);
 }
 
-DmVector DmImage::getNearestEndpoint(const DmVector& coord,
+std::optional<GePoint3d> DmImage::getNearestEndpoint(const GePoint3d& coord,
     double* dist) const
 {
-    DmVectorSolutions corners = getCorners();
-    return corners.getClosest(coord, dist);
+    return getCorners().getClosest(coord, dist);
 }
 
-DmVector DmImage::getNearestPointOnEntity(const DmVector& coord,
+std::optional<GePoint3d> DmImage::getNearestPointOnEntity(const GePoint3d& coord,
     bool onEntity, double* dist, DmEntity** entity) const
 {
     if (entity)
@@ -371,7 +363,7 @@ DmVector DmImage::getNearestPointOnEntity(const DmVector& coord,
         *entity = const_cast<DmImage*>(this);
     }
 
-    DmVectorSolutions const& corners = getCorners();
+    const GeVectorSolutions corners = getCorners();
     if (containsPoint(coord))
     {
         if (dist)
@@ -380,41 +372,43 @@ DmVector DmImage::getNearestPointOnEntity(const DmVector& coord,
         }
         return coord;
     }
-    DmVectorSolutions points;
+    GeVectorSolutions points;
     for (size_t i = 0; i < corners.size(); ++i)
     {
         size_t const j = (i + 1) % corners.size();
-        DmLine const l{corners.at(i), corners.at(j)};
-        DmVector const vp = l.getNearestPointOnEntity(coord, onEntity);
-        points.push_back(vp);
+        DmLine const l{corners[i], corners[j]};
+        if (const auto vp = l.getNearestPointOnEntity(coord, onEntity))
+        {
+            points.push_back(*vp);
+        }
     }
 
     return points.getClosest(coord, dist);
 }
 
-DmVector DmImage::getNearestCenter(const DmVector& coord,
+std::optional<GePoint3d> DmImage::getNearestCenter(const GePoint3d& coord,
     double* dist) const
 {
-    DmVectorSolutions const& corners{getCorners()};
-    DmVectorSolutions points;
+    const GeVectorSolutions corners = getCorners();
+    GeVectorSolutions points;
     for (size_t i = 0; i < corners.size(); ++i)
     {
         size_t const j = (i + 1) % corners.size();
-        points.push_back((corners.get(i) + corners.get(j)) * 0.5);
+        points.push_back(corners[i] + (corners[j] - corners[i]) * 0.5);
     }
-    points.push_back((corners.get(0) + corners.get(2)) * 0.5);
+    points.push_back(corners[0] + (corners[2] - corners[0]) * 0.5);
 
     return points.getClosest(coord, dist);
 }
 
 // TODO: implement middlePoints
-DmVector DmImage::getNearestMiddle(const DmVector& coord,
+std::optional<GePoint3d> DmImage::getNearestMiddle(const GePoint3d& coord,
     double* dist, const int /*middlePoints*/) const
 {
     return getNearestCenter(coord, dist);
 }
 
-double DmImage::getDistanceToPoint(const DmVector& coord,
+double DmImage::getDistanceToPoint(const GePoint3d& coord,
     DmEntity** entity, DM::ResolveLevel /*level*/) const
 {
     if (entity)
@@ -422,7 +416,7 @@ double DmImage::getDistanceToPoint(const DmVector& coord,
         *entity = const_cast<DmImage*>(this);
     }
 
-    DmVectorSolutions corners = getCorners();
+    const GeVectorSolutions corners = getCorners();
 
     if (containsPoint(coord))
     {
@@ -440,9 +434,9 @@ double DmImage::getDistanceToPoint(const DmVector& coord,
     for (size_t i = 0; i < corners.size(); ++i)
     {
         size_t const j = (i + 1) % corners.size();
-        DmLine const l{corners.get(i), corners.get(j)};
-        double const dist = l.getDistanceToPoint(coord, nullptr);
-        minDist = std::min(minDist, dist);
+        DmLine const l{corners[i], corners[j]};
+        double const d = l.getDistanceToPoint(coord, nullptr);
+        minDist = std::min(minDist, d);
     }
 
     return minDist;
@@ -536,11 +530,11 @@ void DmImage::worldDraw(IGiWorldDraw& wd) const
 {
     // 四个角与 getCorners() 相同：像素数取整后乘以每像素的 u、v 向量
     GiImage image;
-    image.origin = data.getInsertionPoint();
-    image.width = static_cast<int>(Math2d::round(data.getSize().x));
-    image.height = static_cast<int>(Math2d::round(data.getSize().y));
-    image.u = data.getUVector() * Math2d::round(data.getSize().x);
-    image.v = data.getVVector() * Math2d::round(data.getSize().y);
+    image.origin = data.insertionPoint();
+    image.width = static_cast<int>(Math2d::round(data.size().x));
+    image.height = static_cast<int>(Math2d::round(data.size().y));
+    image.u = data.uVector() * Math2d::round(data.size().x);
+    image.v = data.vVector() * Math2d::round(data.size().y);
     image.path = QString::fromStdString(data.getPath());
     image.pixels = m_img.get();
     wd.geometry().image(image);

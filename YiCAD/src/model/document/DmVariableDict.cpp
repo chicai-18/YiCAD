@@ -69,7 +69,7 @@ int DmVariableDict::count() const
 	return m_variables.count();
 }
 
-void DmVariableDict::add(const QString& key, const DmVector& value, int code)
+void DmVariableDict::add(const QString& key, const GeVector3d& value, int code)
 {
 	if (key.isEmpty())
 	{
@@ -83,9 +83,9 @@ void DmVariableDict::add(const QString& key, const DmVector& value, int code)
 ///	@param key Key of the variable.
 /// @param def Default value.
 /// @return The value for the given variable or the given default value if the variable couldn't be found.
-DmVector DmVariableDict::getVector(const QString& key, const DmVector& def) const
+GeVector3d DmVariableDict::getVector(const QString& key, const GeVector3d& def) const
 {
-	DmVector ret;
+	GeVector3d ret;
 
 	auto i = m_variables.find(key);
 	if (m_variables.end() != i && DM::VariableVector == i.value().getType())

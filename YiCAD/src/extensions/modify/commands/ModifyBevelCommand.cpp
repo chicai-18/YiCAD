@@ -22,6 +22,7 @@
 /// @brief ModifyBevelCommand 与倒角工具的实现；工具的事件处理从原 ActionModifyBevel 机械改写而来
 
 #include "ModifyBevelCommand.h"
+#include "GeInterop.h"
 
 #include <memory>
 
@@ -149,7 +150,7 @@ ModifyBevelTool::BevelResult ModifyBevelTool::computeBevel(
     if (!e1 || !e2 || l1 < 0.0 || l2 < 0.0)
         return result;
 
-    DmVectorSolutions sol = Information::getIntersection(e1, e2, false);
+    DmVectorSolutions sol = toDmVectorSolutions(Information::getIntersection(e1, e2, false));
     if (sol.getNumber() == 0)
         return result;
 
@@ -160,7 +161,7 @@ ModifyBevelTool::BevelResult ModifyBevelTool::computeBevel(
     DM::EntityType t1 = e1->getEntityType();
     if (t1 == DM::EntityLine)
     {
-        DmVector tangent = e1->getTangentDirection(P);
+        DmVector tangent = toDmVector(e1->getTangentDirection(toGePoint3d(P)));
         DmVector dir = tangent.normalize();
         DmVector candA = P + dir * l1;
         DmVector candB = P - dir * l1;
@@ -168,7 +169,7 @@ ModifyBevelTool::BevelResult ModifyBevelTool::computeBevel(
     }
     else if (t1 == DM::EntityArc || t1 == DM::EntityCircle)
     {
-        DmVector center = e1->getCenter();
+        DmVector center = toDmVector(e1->getCenter());
         double radius = e1->getRadius();
         double angleP = center.angleTo(P);
         double angularChange = l1 / radius;
@@ -185,7 +186,7 @@ ModifyBevelTool::BevelResult ModifyBevelTool::computeBevel(
     DM::EntityType t2 = e2->getEntityType();
     if (t2 == DM::EntityLine)
     {
-        DmVector tangent = e2->getTangentDirection(P);
+        DmVector tangent = toDmVector(e2->getTangentDirection(toGePoint3d(P)));
         DmVector dir = tangent.normalize();
         DmVector candA = P + dir * l2;
         DmVector candB = P - dir * l2;
@@ -193,7 +194,7 @@ ModifyBevelTool::BevelResult ModifyBevelTool::computeBevel(
     }
     else if (t2 == DM::EntityArc || t2 == DM::EntityCircle)
     {
-        DmVector center = e2->getCenter();
+        DmVector center = toDmVector(e2->getCenter());
         double radius = e2->getRadius();
         double angleP = center.angleTo(P);
         double angularChange = l2 / radius;
@@ -233,7 +234,7 @@ void ModifyBevelTool::trigger()
     if (!br.valid)
         return;
 
-    DmVectorSolutions sol2 = Information::getIntersection(pe1, pe2, false);
+    DmVectorSolutions sol2 = toDmVectorSolutions(Information::getIntersection(pe1, pe2, false));
 
     Transaction t(ModifyBevelCommand::tr("Bevel").toStdString(), document());
     t.start();
@@ -247,14 +248,14 @@ void ModifyBevelTool::trigger()
 
         // 裁剪 entity1
         DmVector is2 = sol2.getClosest(m_points.coord2);
-        DM::Ending ending1 = pe1->getTrimPoint(m_points.coord1, is2);
+        DM::Ending ending1 = pe1->getTrimPoint(toGePoint3d(m_points.coord1), toGePoint3d(is2));
         switch (ending1)
         {
         case DM::EndingStart:
-            trimmed1->trimStartpoint(br.point1);
+            trimmed1->trimStartpoint(toGePoint3d(br.point1));
             break;
         case DM::EndingEnd:
-            trimmed1->trimEndpoint(br.point1);
+            trimmed1->trimEndpoint(toGePoint3d(br.point1));
             break;
         default:
             break;
@@ -262,14 +263,14 @@ void ModifyBevelTool::trigger()
 
         // 裁剪 entity2
         is2 = sol2.getClosest(m_points.coord1);
-        DM::Ending ending2 = pe2->getTrimPoint(m_points.coord2, is2);
+        DM::Ending ending2 = pe2->getTrimPoint(toGePoint3d(m_points.coord2), toGePoint3d(is2));
         switch (ending2)
         {
         case DM::EndingStart:
-            trimmed2->trimStartpoint(br.point2);
+            trimmed2->trimStartpoint(toGePoint3d(br.point2));
             break;
         case DM::EndingEnd:
-            trimmed2->trimEndpoint(br.point2);
+            trimmed2->trimEndpoint(toGePoint3d(br.point2));
             break;
         default:
             break;
@@ -281,7 +282,7 @@ void ModifyBevelTool::trigger()
         entTable->add(trimmed2);
     }
 
-    DmLine* line = new DmLine(nullptr, LineData(br.point1, br.point2));
+    DmLine* line = new DmLine(nullptr, LineData(toGePoint3d(br.point1), toGePoint3d(br.point2)));
     line->setPen(pe1->getPen());
     line->setLayer(pe1->getLayer());
     entTable->add(line);
@@ -304,9 +305,9 @@ DmVector ModifyBevelTool::setmousePoint(const DmVector& m_p, DmEntity* e)
 
     if (const auto* curve = yicad_dynamic_cast<const DmCurve>(e))
     {
-        DmVector nearestPt = curve->getNearestPointOnEntity(m_p, true, nullptr, nullptr);
-        DmVector start = curve->getStartpoint();
-        DmVector end = curve->getEndpoint();
+        DmVector nearestPt = toDmVector(curve->getNearestPointOnEntity(toGePoint3d(m_p), true, nullptr, nullptr));
+        DmVector start = toDmVector(curve->getStartpoint());
+        DmVector end = toDmVector(curve->getEndpoint());
         if ((start.valid && start.distanceTo(nearestPt) < BEVEL_ENDPOINT_TOLERANCE) ||
             (end.valid && end.distanceTo(nearestPt) < BEVEL_ENDPOINT_TOLERANCE))
         {
@@ -322,7 +323,7 @@ DmVector ModifyBevelTool::setmousePoint(const DmVector& m_p, DmEntity* e)
 
 void ModifyBevelTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = view()->toGraph(e->pos().x(), e->pos().y());
+    DmVector mouse = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
     DmEntity* se = snapper()->catchEntity(e, { DM::EntityLine, DM::EntityArc, DM::EntityCircle, DM::EntityEllipse, DM::EntitySpline }, DM::ResolveAllButTextImage);
 
     switch (status())
@@ -380,7 +381,7 @@ void ModifyBevelTool::onMouseMove(QMouseEvent* e)
                 if (br.valid)
                 {
                     // 预览倒角线
-                    DmLine* previewLine = new DmLine(nullptr, LineData(br.point1, br.point2));
+                    DmLine* previewLine = new DmLine(nullptr, LineData(toGePoint3d(br.point1), toGePoint3d(br.point2)));
                     m_command.preview().entities().addEntity(previewLine);
 
                     if (m_command.isTrimOn())
@@ -388,21 +389,21 @@ void ModifyBevelTool::onMouseMove(QMouseEvent* e)
                         DmCurve* t1 = static_cast<DmCurve*>(pe1->clone());
                         DmCurve* t2 = static_cast<DmCurve*>(pe2->clone());
 
-                        DmVectorSolutions sol2 = Information::getIntersection(pe1, pe2, false);
+                        DmVectorSolutions sol2 = toDmVectorSolutions(Information::getIntersection(pe1, pe2, false));
 
                         DmVector is2 = sol2.getClosest(m_points.coord2);
-                        DM::Ending e1 = pe1->getTrimPoint(m_points.coord1, is2);
+                        DM::Ending e1 = pe1->getTrimPoint(toGePoint3d(m_points.coord1), toGePoint3d(is2));
                         if (e1 == DM::EndingStart)
-                            t1->trimStartpoint(br.point1);
+                            t1->trimStartpoint(toGePoint3d(br.point1));
                         else if (e1 == DM::EndingEnd)
-                            t1->trimEndpoint(br.point1);
+                            t1->trimEndpoint(toGePoint3d(br.point1));
 
                         is2 = sol2.getClosest(m_points.coord1);
-                        DM::Ending e2 = pe2->getTrimPoint(m_points.coord2, is2);
+                        DM::Ending e2 = pe2->getTrimPoint(toGePoint3d(m_points.coord2), toGePoint3d(is2));
                         if (e2 == DM::EndingStart)
-                            t2->trimStartpoint(br.point2);
+                            t2->trimStartpoint(toGePoint3d(br.point2));
                         else if (e2 == DM::EndingEnd)
-                            t2->trimEndpoint(br.point2);
+                            t2->trimEndpoint(toGePoint3d(br.point2));
 
                         m_command.preview().entities().addEntity(t1);
                         m_command.preview().entities().addEntity(t2);
@@ -421,7 +422,7 @@ void ModifyBevelTool::onMouseMove(QMouseEvent* e)
 
 void ModifyBevelTool::onMouseRelease(QMouseEvent* e)
 {
-    DmVector mouse = view()->toGraph(e->pos().x(), e->pos().y());
+    DmVector mouse = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
     DmEntity* se = snapper()->catchEntity(e, { DM::EntityLine, DM::EntityArc, DM::EntityCircle, DM::EntityEllipse, DM::EntitySpline }, DM::ResolveAll);
 
     if (e->button() == Qt::LeftButton)

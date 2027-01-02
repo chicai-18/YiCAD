@@ -28,7 +28,7 @@
 #include <QStringList>
 #include "DmUnits.h"
 #include "Math2d.h"
-#include "DmVector.h"
+#include "GeVector3d.h"
 #include "Debug.h"
 
 // Converts a DXF integer () to a Unit enum.
@@ -350,9 +350,9 @@ double DmUnits::convert(double val, DM::Unit src, DM::Unit dest)
 }
 
 // Converts the given vector 'val' from unit 'src' to unit 'dest'.
-DmVector DmUnits::convert(const DmVector& val, DM::Unit src, DM::Unit dest)
+GeVector3d DmUnits::convert(const GeVector3d& val, DM::Unit src, DM::Unit dest)
 {
-	return DmVector(convert(val.x, src, dest), convert(val.y, src, dest), convert(val.z, src, dest));
+	return GeVector3d(convert(val.x, src, dest), convert(val.y, src, dest), convert(val.z, src, dest));
 }
 
 ///	@brief Formats the given length in the given format.
@@ -766,68 +766,65 @@ DM::AngleFormat DmUnits::numberToAngleFormat(int num)
 }
 
 /// @return Size of the given paper format.
-DmVector DmUnits::paperFormatToSize(DM::PaperFormat p)
+GeVector3d DmUnits::paperFormatToSize(DM::PaperFormat p)
 {
 	switch (p)
 	{
 	case DM::Custom:
-		return DmVector(0.0, 0.0);
+		return GeVector3d(0.0, 0.0);
 
 	case DM::A0:
-		return DmVector(841.0, 1189.0);
+		return GeVector3d(841.0, 1189.0);
 	case DM::A1:
-		return DmVector(594.0, 841.0);
+		return GeVector3d(594.0, 841.0);
 	case DM::A2:
-		return DmVector(420.0, 594.0);
+		return GeVector3d(420.0, 594.0);
 	case DM::A3:
-		return DmVector(297.0, 420.0);
+		return GeVector3d(297.0, 420.0);
 	case DM::A4:
-		return DmVector(210.0, 297.0);
+		return GeVector3d(210.0, 297.0);
 
 	case DM::Letter:	// 8.5 x 11.0 in.  Sizes shown are used for 'hard' conversion to metric
-		return DmVector(215.9, 279.4);
+		return GeVector3d(215.9, 279.4);
 	case DM::Legal:	// 8.5 x 14.0 in
-		return DmVector(215.9, 355.6);
+		return GeVector3d(215.9, 355.6);
 	case DM::Tabloid:  // 11.0 x 17.0
-		return DmVector(279.4, 431.8);
+		return GeVector3d(279.4, 431.8);
 
 	case DM::Ansi_C:	// 17.0 x 22.0 in
-		return DmVector(431.8, 558.8);
+		return GeVector3d(431.8, 558.8);
 	case DM::Ansi_D:	// 22.0 x 34.0 in
-		return DmVector(558.8, 863.6);
+		return GeVector3d(558.8, 863.6);
 	case DM::Ansi_E:	// 34.0 x 44.0 in
-		return DmVector(863.6, 1117.6);
+		return GeVector3d(863.6, 1117.6);
 
 	case DM::Arch_A:	// 9.0 x 12.0 in
-		return DmVector(228.6, 304.8);
+		return GeVector3d(228.6, 304.8);
 	case DM::Arch_B:	// 12.0 x 18.0 in
-		return DmVector(304.8, 457.2);
+		return GeVector3d(304.8, 457.2);
 	case DM::Arch_C:	// 18.0 x 24.0 in
-		return DmVector(457.2, 609.6);
+		return GeVector3d(457.2, 609.6);
 	case DM::Arch_D:	// 24.0 x 36.0 in
-		return DmVector(609.6, 914.4);
+		return GeVector3d(609.6, 914.4);
 	case DM::Arch_E:	// 36.0 x 48.0 in
-		return DmVector(914.4, 1219.2);
+		return GeVector3d(914.4, 1219.2);
 
 	default:
 		break;
 	}
 
-	return DmVector(false);
+	return GeVector3d::zero();
 }
 
 // Gets the paper format which matches the given size. If no format matches, DM::Custom is returned.
-DM::PaperFormat DmUnits::paperSizeToFormat(const DmVector& s)
+DM::PaperFormat DmUnits::paperSizeToFormat(const GeVector3d& s)
 {
-	DmVector ts1;
-	DmVector ts2;
-
 	for (DM::PaperFormat i = DM::FirstPaperFormat; DM::NPageFormat > i; i = static_cast<DM::PaperFormat>(i + 1))
 	{
-		ts1 = DmUnits::paperFormatToSize(i);
-		ts2 = DmVector(ts1.y, ts1.x);
+		const GeVector3d ts1 = DmUnits::paperFormatToSize(i);
+		const GeVector3d ts2(ts1.y, ts1.x);
 
-		if (ts1.distanceTo(s) < 1.0e-4 || ts2.distanceTo(s) < 1.0e-4)
+		if ((ts1 - s).length() < 1.0e-4 || (ts2 - s).length() < 1.0e-4)
 		{
 			return i;
 		}

@@ -21,11 +21,12 @@
 #ifndef QUADRATIC_H
 #define QUADRATIC_H
 
-#include "DmVector.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 #include <boost/numeric/ublas/matrix.hpp>
 #include <boost/numeric/ublas/io.hpp>
 
-class DmVectorSolutions;
+class GeVectorSolutions;
 class DmEntity;
 
 /// @brief 代表一次或二次方程，支持平移及旋转。
@@ -41,7 +42,7 @@ public:
     /// @brief 构造椭圆或双曲线，作为经过该点的切圆中心的轨迹
     /// @param [in] circle 实体（圆/弧/线）
     /// @param [in] point 经过的点
-    Quadratic(const DmEntity* circle, const DmVector& point);
+    Quadratic(const DmEntity* circle, const GePoint3d& point);
 
     /// @brief 构造椭圆或双曲线，作为这两个给定实体的公切圆中心的轨迹
     /// mirror选项允许指定关于直线的镜像二次曲线
@@ -53,7 +54,7 @@ public:
     /// @brief 构造垂直平分线，即经过point0和point1的圆的圆心轨迹
     /// @param [in] point0 第一个点
     /// @param [in] point1 第二个点
-    Quadratic(const DmVector& point0, const DmVector& point1);
+    Quadratic(const GePoint3d& point0, const GePoint3d& point1);
 
     /// @brief 通过方程系数构造曲线方程
     /// @details 若系数个数为3，则代表D,E,F；若系数个数为6，则代表A,B,C,D,E,F
@@ -67,7 +68,7 @@ public:
     /// @brief 平移
     /// @param [in] v 平移向量
     /// @return 平移后的 Quadratic 引用
-    Quadratic move(const DmVector& v);
+    Quadratic move(const GeVector3d& v);
 
     /// @brief 旋转（绕原点）
     /// @param [in] a 旋转角度（弧度）
@@ -78,7 +79,7 @@ public:
     /// @param [in] center 旋转中心
     /// @param [in] a 旋转角度（弧度）
     /// @return 旋转后的 Quadratic 引用
-    Quadratic rotate(const DmVector& center, const double& a);
+    Quadratic rotate(const GePoint3d& center, const double& a);
 
     /// @brief 是否为二次曲线
     /// @return 是二次曲线返回true
@@ -138,7 +139,7 @@ public:
     /// @param [in] l1 第一个曲线方程
     /// @param [in] l2 第二个曲线方程
     /// @return 交点的向量集
-    static DmVectorSolutions getIntersection(const Quadratic& l1, const Quadratic& l2);
+    static GeVectorSolutions getIntersection(const Quadratic& l1, const Quadratic& l2);
 
     friend std::ostream& operator<<(std::ostream& os, const Quadratic& l);
 

@@ -39,6 +39,7 @@
 #include "Math2d.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 namespace
 {
@@ -82,7 +83,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = snapper()->snapPoint(e);
+        DmVector mouse = toDmVector(snapper()->snapPoint(e));
         switch (status())
         {
         case SetReferencePoint:
@@ -103,7 +104,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -174,7 +175,7 @@ bool ModifyScaleCommand::onSelectionReady()
     {
         ec.addEntity(e);
     }
-    DmVector deltaXY = ec.getMax() - ec.getMin();
+    DmVector deltaXY = toDmVector(ec.getMax() - ec.getMin());
     m_boxRange = (deltaXY.x > deltaXY.y) ? deltaXY.x : deltaXY.y;
 
     m_preview = std::make_unique<CommandPreview>(selection(), view());
@@ -196,7 +197,7 @@ void ModifyScaleCommand::previewScale(const DmVector& reference, double factor)
     {
         m_preview->entities().addSelectionFromDocument();
     }
-    m_preview->entities().setTransform(GiTransform::scaling(DmVector(factor, factor), reference));
+    m_preview->entities().setTransform(GiTransform::scaling(GeVector3d(factor, factor, 1.0), toGePoint3d(reference)));
     m_preview->draw();
 }
 
@@ -211,11 +212,11 @@ void ModifyScaleCommand::commitScale(const DmVector& reference, double factor)
     t.start();
 
     auto table = document()->activeSpace();
-    DmVector scaleVec(factor, factor);
+    const GeVector3d scaleVec(factor, factor, 1.0);
     for (auto e : allowedForProxies(selection()->entities(), DmProxyFlags::Transform))
     {
         table->startModify(e);
-        e->scale(reference, scaleVec);
+        e->scale(toGePoint3d(reference), scaleVec);
     }
 
     t.commit();

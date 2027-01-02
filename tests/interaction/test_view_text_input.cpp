@@ -42,7 +42,7 @@ struct TrackedLine : public DmLine
     bool& destroyed;
 
     TrackedLine(bool& flag)
-        : DmLine(nullptr, LineData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)))
+        : DmLine(nullptr, LineData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0)))
         , destroyed(flag)
     {
     }
@@ -159,8 +159,8 @@ protected:
         }
         if (m_config.installOverlay)
         {
-            view()->setToolOverlays({{GuiOverlayLayer::Underlay, GuiOverlayKind::FillRect, DmVector(0.0, 0.0),
-                                      DmVector(10.0, 10.0), QColor(100, 100, 100, 80)}});
+            view()->setToolOverlays({{GuiOverlayLayer::Underlay, GuiOverlayKind::FillRect, GePoint3d(0.0, 0.0, 0.0),
+                                      GePoint3d(10.0, 10.0, 0.0), QColor(100, 100, 100, 80)}});
         }
         if (m_config.borrowedEntity)
         {

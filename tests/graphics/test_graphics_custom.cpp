@@ -49,6 +49,7 @@
 #include "IGiGeometry.h"
 #include "IGiSubEntityTraits.h"
 #include "Information.h"
+#include "GeInterop.h"
 #include "support/SamplePipeEntity.h"
 
 namespace
@@ -56,10 +57,16 @@ namespace
 constexpr double kTol = 1e-9;
 constexpr double kDeg = M_PI / 180.0;
 
-void expectNear(const DmVector& got, const DmVector& expected, double tol = kTol)
+void expectNear(const GePoint3d& got, const GePoint3d& expected, double tol = kTol)
 {
     EXPECT_NEAR(got.x, expected.x, tol) << "(" << got.x << "," << got.y << ")";
     EXPECT_NEAR(got.y, expected.y, tol) << "(" << got.x << "," << got.y << ")";
+}
+
+void expectNear(const std::optional<GePoint3d>& got, const GePoint3d& expected, double tol = kTol)
+{
+    ASSERT_TRUE(got.has_value());
+    expectNear(*got, expected, tol);
 }
 
 /// @brief 用一个函数描述几何的可绘制对象
@@ -131,9 +138,9 @@ TEST(GiExplodeTest, 非等比缩放下圆变椭圆凸度段变椭圆弧)
     FunctionDrawable drawable;
     drawable.draw = [](IGiWorldDraw& wd)
     {
-        wd.geometry().pushTransform(GiTransform::scaling(DmVector(2.0, 1.0)));
-        wd.geometry().circle(DmVector(1, 0), 1.0);
-        const DmVector pts[2] = {DmVector(0, 0), DmVector(2, 0)};
+        wd.geometry().pushTransform(GiTransform::scaling(GeVector3d(2.0, 1.0, 1.0)));
+        wd.geometry().circle(GePoint3d(1, 0, 0), 1.0);
+        const GePoint3d pts[2] = {GePoint3d(0, 0, 0), GePoint3d(2, 0, 0)};
         const double bulges[1] = {1.0};
         wd.geometry().polyline(pts, bulges, {}, GiPolylineFlags::None);
         wd.geometry().popTransform();
@@ -142,40 +149,40 @@ TEST(GiExplodeTest, 非等比缩放下圆变椭圆凸度段变椭圆弧)
     ASSERT_EQ(items.size(), 2u);
     auto* ellipse = dynamic_cast<DmEllipse*>(items[0].entity.get());
     ASSERT_NE(ellipse, nullptr);
-    expectNear(ellipse->getCenter(), DmVector(2, 0));
-    EXPECT_NEAR(ellipse->getMajorP().magnitude(), 2.0, kTol);
+    expectNear(ellipse->getCenter(), GePoint3d(2, 0, 0));
+    EXPECT_NEAR(ellipse->getMajorP().length(), 2.0, kTol);
     EXPECT_NEAR(ellipse->getRatio(), 0.5, kTol);
     EXPECT_TRUE(ellipse->isClosed());
     // 凸度 1 是从 (0,0) 逆时针到 (2,0) 的下半圆；X 方向放大 2 倍后是从 (0,0) 到 (4,0) 的半个椭圆
     auto* half = dynamic_cast<DmEllipse*>(items[1].entity.get());
     ASSERT_NE(half, nullptr);
-    expectNear(half->getCenter(), DmVector(2, 0));
-    const DmVector a = half->getStartpoint();
-    const DmVector b = half->getEndpoint();
-    EXPECT_TRUE((a.distanceTo(DmVector(0, 0)) < 1e-6 && b.distanceTo(DmVector(4, 0)) < 1e-6) ||
-                (a.distanceTo(DmVector(4, 0)) < 1e-6 && b.distanceTo(DmVector(0, 0)) < 1e-6));
-    EXPECT_NEAR(half->getNearestPointOnEntity(DmVector(2, -5), true).y, -1.0, 1e-6) << "是下半个";
+    expectNear(half->getCenter(), GePoint3d(2, 0, 0));
+    const GePoint3d a = half->getStartpoint().value();
+    const GePoint3d b = half->getEndpoint().value();
+    EXPECT_TRUE((a.distanceTo(GePoint3d(0, 0, 0)) < 1e-6 && b.distanceTo(GePoint3d(4, 0, 0)) < 1e-6) ||
+                (a.distanceTo(GePoint3d(4, 0, 0)) < 1e-6 && b.distanceTo(GePoint3d(0, 0, 0)) < 1e-6));
+    EXPECT_NEAR(half->getNearestPointOnEntity(GePoint3d(2, -5, 0), true)->y, -1.0, 1e-6) << "是下半个";
 }
 
 TEST(GiExplodeTest, 含镜像的相似变换下圆弧仍是圆弧且端点对应)
 {
-    const GiTransform m = GiTransform::translation(DmVector(5, 5)) * GiTransform::rotation(30.0 * kDeg) *
-                          GiTransform::mirroring(DmVector(0, 0), DmVector(1, 0)) * GiTransform::scaling(DmVector(3, 3));
+    const GiTransform m = GiTransform::translation(GeVector3d(5, 5, 0)) * GiTransform::rotation(30.0 * kDeg) *
+                          GiTransform::mirroring(GePoint3d(0, 0, 0), GePoint3d(1, 0, 0)) * GiTransform::scaling(GeVector3d(3, 3, 1));
     FunctionDrawable drawable;
     drawable.draw = [&m](IGiWorldDraw& wd)
     {
         wd.geometry().pushTransform(m);
-        wd.geometry().arc(DmVector(0, 0), 1.0, 10.0 * kDeg, 70.0 * kDeg);
+        wd.geometry().arc(GePoint3d(0, 0, 0), 1.0, 10.0 * kDeg, 70.0 * kDeg);
         wd.geometry().popTransform();
     };
     const auto items = DmGiExplode::run(drawable, nullptr, DmGiExplode::Purpose::Query);
     ASSERT_EQ(items.size(), 1u);
     auto* arc = dynamic_cast<DmArc*>(items[0].entity.get());
     ASSERT_NE(arc, nullptr);
-    expectNear(arc->getCenter(), DmVector(5, 5));
+    expectNear(arc->getCenter(), GePoint3d(5, 5, 0));
     EXPECT_NEAR(arc->getRadius(), 3.0, kTol);
-    const DmVector s = m.apply(DmVector(std::cos(10.0 * kDeg), std::sin(10.0 * kDeg)));
-    const DmVector e = m.apply(DmVector(std::cos(80.0 * kDeg), std::sin(80.0 * kDeg)));
+    const GePoint3d s = m.apply(GePoint3d(std::cos(10.0 * kDeg), std::sin(10.0 * kDeg), 0.0));
+    const GePoint3d e = m.apply(GePoint3d(std::cos(80.0 * kDeg), std::sin(80.0 * kDeg), 0.0));
     // 镜像后方向反转：逆时针的起点是原终点的像
     expectNear(arc->getStartpoint(), e, 1e-9);
     expectNear(arc->getEndpoint(), s, 1e-9);
@@ -205,7 +212,7 @@ TEST(GiExplodeTest, 嵌套绘制的随块取外层且外层随层时按外层图
     };
     child.draw = [](IGiWorldDraw& wd)
     {
-        const DmVector pts[2] = {DmVector(0, 0), DmVector(1, 0)};
+        const GePoint3d pts[2] = {GePoint3d(0, 0, 0), GePoint3d(1, 0, 0)};
         wd.geometry().polyline(pts, {}, {}, GiPolylineFlags::None);
     };
     FunctionDrawable parent;
@@ -219,7 +226,7 @@ TEST(GiExplodeTest, 嵌套绘制的随块取外层且外层随层时按外层图
     {
         wd.traits().setLineTypeScale(1.0);
         wd.geometry().draw(child);
-        const DmVector pts[2] = {DmVector(0, 1), DmVector(1, 1)};
+        const GePoint3d pts[2] = {GePoint3d(0, 1, 0), GePoint3d(1, 1, 0)};
         wd.geometry().polyline(pts, {}, {}, GiPolylineFlags::None);
     };
     const auto items = DmGiExplode::run(parent, &doc, DmGiExplode::Purpose::Explode);
@@ -238,13 +245,13 @@ TEST(GiExplodeTest, 嵌套绘制的随块取外层且外层随层时按外层图
 TEST(GiExplodeTest, 炸开时块能表示成块参照就做成块参照否则展开)
 {
     DmDocument doc;
-    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("B"), DmVector(1.0, 1.0), false));
+    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("B"), GePoint3d(1.0, 1.0, 0.0), false));
     doc.getBlockTable()->add_direct(block);
-    block->getEntityTable().add_direct(new DmLine(DmVector(1.0, 1.0), DmVector(2.0, 1.0)));
+    block->getEntityTable().add_direct(new DmLine(GePoint3d(1.0, 1.0, 0.0), GePoint3d(2.0, 1.0, 0.0)));
 
     // 插入点 (10,0)、比例 (2,-3)、旋转 30°
-    const GiTransform insert = GiTransform::translation(DmVector(10, 0)) * GiTransform::rotation(30.0 * kDeg) *
-                               GiTransform::scaling(DmVector(2, -3)) * GiTransform::translation(DmVector(-1, -1));
+    const GiTransform insert = GiTransform::translation(GeVector3d(10, 0, 0)) * GiTransform::rotation(30.0 * kDeg) *
+                               GiTransform::scaling(GeVector3d(2, -3, 1)) * GiTransform::translation(GeVector3d(-1, -1, 0));
     FunctionDrawable drawable;
     GiTransform placement = insert;
     drawable.draw = [&](IGiWorldDraw& wd) { wd.geometry().drawShared(*block, placement, GiByBlockTraits()); };
@@ -255,7 +262,7 @@ TEST(GiExplodeTest, 炸开时块能表示成块参照就做成块参照否则展
     ASSERT_NE(reference, nullptr);
     const DmBlockReferenceData data = reference->getData();
     EXPECT_EQ(data.name, QStringLiteral("B"));
-    expectNear(data.insertionPoint, DmVector(10, 0));
+    expectNear(data.insertionPoint, GePoint3d(10, 0, 0));
     EXPECT_NEAR(data.scaleFactor.x, 2.0, kTol);
     EXPECT_NEAR(data.scaleFactor.y, -3.0, kTol);
     EXPECT_NEAR(data.angle, 30.0 * kDeg, kTol);
@@ -264,7 +271,7 @@ TEST(GiExplodeTest, 炸开时块能表示成块参照就做成块参照否则展
     items = DmGiExplode::run(drawable, &doc, DmGiExplode::Purpose::Query);
     ASSERT_EQ(items.size(), 1u);
     ASSERT_EQ(items[0].entity->getEntityType(), DM::EntityLine);
-    expectNear(static_cast<const DmLine*>(items[0].entity.get())->getStartpoint(), insert.apply(DmVector(1, 1)));
+    expectNear(static_cast<const DmLine*>(items[0].entity.get())->getStartpoint(), insert.apply(GePoint3d(1, 1, 0)));
 
     // 有错切的块参照表示不出来：炸开也展开
     placement = GiTransform(1.0, 0.0, 0.5, 1.0, 0.0, 0.0);
@@ -280,9 +287,9 @@ TEST(GiExplodeTest, 实心填充炸开成带孔的实心填充拾取只取边界
     drawable.draw = [](IGiWorldDraw& wd)
     {
         GiLoop outer;
-        outer.points = {DmVector(0, 0), DmVector(10, 0), DmVector(10, 10), DmVector(0, 10)};
+        outer.points = {GePoint3d(0, 0, 0), GePoint3d(10, 0, 0), GePoint3d(10, 10, 0), GePoint3d(0, 10, 0)};
         GiLoop hole;
-        hole.points = {DmVector(4, 4), DmVector(6, 4), DmVector(6, 6), DmVector(4, 6)};
+        hole.points = {GePoint3d(4, 4, 0), GePoint3d(6, 4, 0), GePoint3d(6, 6, 0), GePoint3d(4, 6, 0)};
         const GiLoop loops[2] = {outer, hole};
         wd.geometry().fill(loops, GiFillRule::EvenOdd);
     };
@@ -311,13 +318,13 @@ TEST(GiExplodeTest, 图案填充炸开成切好的划线)
     {
         GiHatchPattern pattern;
         GiHatchPatternLine line;
-        line.base = DmVector(0, 0.5);
-        line.direction = DmVector(1, 0);
-        line.offset = DmVector(0, 1);
+        line.base = GePoint3d(0, 0.5, 0);
+        line.direction = GeVector3d(1, 0, 0);
+        line.offset = GeVector3d(0, 1, 0);
         pattern.lines.push_back(line);
         wd.traits().setFill(&pattern);
         GiLoop square;
-        square.points = {DmVector(0, 0), DmVector(10, 0), DmVector(10, 3), DmVector(0, 3)};
+        square.points = {GePoint3d(0, 0, 0), GePoint3d(10, 0, 0), GePoint3d(10, 3, 0), GePoint3d(0, 3, 0)};
         wd.geometry().fill(std::span<const GiLoop>(&square, 1), GiFillRule::EvenOdd);
     };
     const auto items = DmGiExplode::run(drawable, nullptr, DmGiExplode::Purpose::Explode);
@@ -327,15 +334,15 @@ TEST(GiExplodeTest, 图案填充炸开成切好的划线)
     {
         ASSERT_EQ(item.entity->getEntityType(), DM::EntityLine);
         const auto* line = static_cast<const DmLine*>(item.entity.get());
-        EXPECT_NEAR(line->getStartpoint().distanceTo(line->getEndpoint()), 10.0, 1e-9);
+        EXPECT_NEAR(line->getStartpoint()->distanceTo(*line->getEndpoint()), 10.0, 1e-9);
     }
 }
 
 TEST(CustomEntityDefaultTest, 包围框含端头)
 {
     const SamplePipeEntity pipe = makePipe();
-    expectNear(pipe.getMin(), DmVector(-1, -1));
-    expectNear(pipe.getMax(), DmVector(11, 1));
+    expectNear(pipe.getMin(), GePoint3d(-1, -1, 0));
+    expectNear(pipe.getMax(), GePoint3d(11, 1, 0));
     EXPECT_EQ(pipe.getEntityType(), DM::EntityCustom);
     EXPECT_EQ(pipe.className(), QStringLiteral("ext.sample.Pipe"));
 }
@@ -344,18 +351,18 @@ TEST(CustomEntityDefaultTest, 捕捉与拾取按基本实体)
 {
     const SamplePipeEntity pipe = makePipe();
     double dist = 0.0;
-    expectNear(pipe.getNearestEndpoint(DmVector(10.2, 0.9), &dist), DmVector(10, 1));
+    expectNear(pipe.getNearestEndpoint(GePoint3d(10.2, 0.9, 0), &dist), GePoint3d(10, 1, 0));
     EXPECT_NEAR(dist, std::hypot(0.2, 0.1), 1e-9);
-    expectNear(pipe.getNearestCenter(DmVector(10.5, 0.2)), DmVector(10, 0));
-    expectNear(pipe.getNearestMiddle(DmVector(5.2, 1.1)), DmVector(5, 1));
-    expectNear(pipe.getNearestPointOnEntity(DmVector(3, 0.7)), DmVector(3, 1));
-    EXPECT_NEAR(pipe.getDistanceToPoint(DmVector(3, 0.7)), 0.3, 1e-9);
-    EXPECT_TRUE(pipe.isPointOnEntity(DmVector(3, 1)));
+    expectNear(pipe.getNearestCenter(GePoint3d(10.5, 0.2, 0)), GePoint3d(10, 0, 0));
+    expectNear(pipe.getNearestMiddle(GePoint3d(5.2, 1.1, 0)), GePoint3d(5, 1, 0));
+    expectNear(pipe.getNearestPointOnEntity(GePoint3d(3, 0.7, 0)), GePoint3d(3, 1, 0));
+    EXPECT_NEAR(pipe.getDistanceToPoint(GePoint3d(3, 0.7, 0)), 0.3, 1e-9);
+    EXPECT_TRUE(pipe.isPointOnEntity(GePoint3d(3, 1, 0)));
     // y 取 0.6 而不是 0.5：0.5 正好是箭头最上面的顶点的高度，碰上 isPtInside 的缺陷（见下面的 DISABLED_ 用例）
-    EXPECT_FALSE(pipe.isPointOnEntity(DmVector(3, 0.6)));
+    EXPECT_FALSE(pipe.isPointOnEntity(GePoint3d(3, 0.6, 0)));
     // 拾取总是交出本实体（与块参照相同）
     DmEntity* picked = nullptr;
-    pipe.getDistanceToPoint(DmVector(3, 0.7), &picked, DM::ResolveAll);
+    pipe.getDistanceToPoint(GePoint3d(3, 0.7, 0), &picked, DM::ResolveAll);
     EXPECT_EQ(picked, &pipe);
     // 夹点由示例实体自己实现：两个折点与管径夹点
     EXPECT_EQ(pipe.getRefPoints().size(), 3u);
@@ -368,18 +375,18 @@ TEST(CustomEntityDefaultTest, 捕捉与拾取按基本实体)
 // 修好后本例应当通过
 TEST(CustomEntityDefaultTest, DISABLED_SOLID的射线擦过顶点时不算在里面)
 {
-    DmSolid solid(nullptr, SolidData({DmVector(6, 0), DmVector(4, 0.5), DmVector(4.5, 0)}));
-    EXPECT_GT(solid.getDistanceToPoint(DmVector(3, 0.5)), 0.9);
+    DmSolid solid(nullptr, SolidData({GePoint3d(6, 0, 0), GePoint3d(4, 0.5, 0), GePoint3d(4.5, 0, 0)}));
+    EXPECT_GT(solid.getDistanceToPoint(GePoint3d(3, 0.5, 0)), 0.9);
 }
 
 TEST(CustomEntityDefaultTest, 与直线求交按基本实体)
 {
     const SamplePipeEntity pipe = makePipe();
-    DmLine line(DmVector(8, -3), DmVector(8, 3));
-    const DmVectorSolutions sol = Information::getIntersection(&line, &pipe, true);
+    DmLine line(GePoint3d(8, -3, 0), GePoint3d(8, 3, 0));
+    const GeVectorSolutions sol = Information::getIntersection(&line, &pipe, true);
     ASSERT_EQ(sol.size(), 3u);
     std::vector<double> ys;
-    for (const DmVector& p : sol)
+    for (const GePoint3d& p : sol)
     {
         EXPECT_NEAR(p.x, 8.0, 1e-9);
         ys.push_back(p.y);
@@ -409,9 +416,9 @@ TEST(CustomEntityDefaultTest, 炸开按图元做成基本实体)
 TEST(CustomEntityDefaultTest, 按仿射变换改动实体)
 {
     // 旋转、非等比缩放、镜像与平移的组合：拆成实体自己的旋转、镜像、缩放、平移后，折点落在仿射变换的像上
-    const GiTransform m = GiTransform::translation(DmVector(5, -2)) * GiTransform::rotation(0.7) *
-                          GiTransform::scaling(DmVector(2.0, 0.5)) * GiTransform::rotation(0.3) *
-                          GiTransform::mirroring(DmVector(0, 0), DmVector(1, 1));
+    const GiTransform m = GiTransform::translation(GeVector3d(5, -2, 0)) * GiTransform::rotation(0.7) *
+                          GiTransform::scaling(GeVector3d(2.0, 0.5, 1.0)) * GiTransform::rotation(0.3) *
+                          GiTransform::mirroring(GePoint3d(0, 0, 0), GePoint3d(1, 1, 0));
     ensureSampleType();
     SamplePipeEntity pipe({DmVector(1, 2), DmVector(4, -1), DmVector(-3, 5)}, 1.0);
     const std::vector<DmVector> before = pipe.vertices();
@@ -419,7 +426,7 @@ TEST(CustomEntityDefaultTest, 按仿射变换改动实体)
     ASSERT_EQ(pipe.vertices().size(), before.size());
     for (std::size_t i = 0; i < before.size(); ++i)
     {
-        expectNear(pipe.vertices()[i], m.apply(before[i]), 1e-9);
+        expectNear(toGePoint3d(pipe.vertices()[i]), m.apply(toGePoint3d(before[i])), 1e-9);
     }
 }
 
@@ -435,7 +442,7 @@ TEST(CustomEntityDefaultTest, 代理按代理图形画与原实体相同)
     expectNear(proxy.getMax(), pipe.getMax());
 
     // 允许变换时记下累计变换：图形与包围框跟着动
-    proxy.move(DmVector(100, 0));
-    expectNear(proxy.getMin(), pipe.getMin() + DmVector(100, 0));
-    expectNear(proxy.getNearestEndpoint(DmVector(110.1, 1.1)), DmVector(110, 1));
+    proxy.move(GeVector3d(100, 0, 0));
+    expectNear(proxy.getMin(), pipe.getMin() + GeVector3d(100, 0, 0));
+    expectNear(proxy.getNearestEndpoint(GePoint3d(110.1, 1.1, 0)), GePoint3d(110, 1, 0));
 }

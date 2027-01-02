@@ -32,7 +32,10 @@
 #include <QDebug>
 
 #include "Math2d.h"
-#include "DmVector.h"
+#include "Datamodel.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
+#include "GeVectorSolutions.h"
 #include "Debug.h"
 
 namespace
@@ -79,9 +82,9 @@ double Math2d::pow(double x, double y)
 }
 
 // pow of vector components
-DmVector Math2d::pow(DmVector vp, double y)
+GeVector3d Math2d::pow(const GeVector3d& vp, double y)
 {
-    return DmVector(pow(vp.x, y), pow(vp.y, y));
+    return GeVector3d(pow(vp.x, y), pow(vp.y, y), pow(vp.z, y));
 }
 
 // Save equal function for real types
@@ -628,9 +631,9 @@ double Math2d::ellipticIntegral_2(const double& k, const double& phi)
     }
 }
 
-DmVectorSolutions Math2d::simultaneousQuadraticSolver(const std::vector<double>& m)
+GeVectorSolutions Math2d::simultaneousQuadraticSolver(const std::vector<double>& m)
 {
-    DmVectorSolutions ret(0);
+    GeVectorSolutions ret(0);
     if (m.size() != 8)
     {
         return ret;
@@ -656,11 +659,11 @@ DmVectorSolutions Math2d::simultaneousQuadraticSolver(const std::vector<double>&
     return simultaneousQuadraticSolverFull(m1);
 }
 
-DmVectorSolutions Math2d::simultaneousQuadraticSolverFull(const std::vector<std::vector<double>>& m)
+GeVectorSolutions Math2d::simultaneousQuadraticSolverFull(const std::vector<std::vector<double>>& m)
 {
     using boost::math::tools::polynomial;
     using namespace boost::math::tools;
-    DmVectorSolutions ret;
+    GeVectorSolutions ret;
     if (m.size() != 2)
     {
         return ret;
@@ -775,7 +778,7 @@ DmVectorSolutions Math2d::simultaneousQuadraticSolverFull(const std::vector<std:
             auto xRoots = quadraticSolver(ce2);
             for (size_t j0 = 0; j0 < xRoots.size(); j0++)
             {
-                DmVector vp(xRoots[j0], roots[i0]);
+                GePoint3d vp(xRoots[j0], roots[i0]);
                 if (simultaneousQuadraticVerify(m, vp))
                 {
                     ret.push_back(vp);
@@ -783,7 +786,7 @@ DmVectorSolutions Math2d::simultaneousQuadraticSolverFull(const std::vector<std:
             }
             continue;
         }
-        DmVector vp(-ce[2] / ce[1], roots[i0]);
+        GePoint3d vp(-ce[2] / ce[1], roots[i0]);
         if (simultaneousQuadraticVerify(m, vp))
         {
             ret.push_back(vp);
@@ -797,9 +800,9 @@ DmVectorSolutions Math2d::simultaneousQuadraticSolverFull(const std::vector<std:
     return ret;
 }
 
-DmVectorSolutions Math2d::simultaneousQuadraticSolverMixed(const std::vector<std::vector<double>>& m)
+GeVectorSolutions Math2d::simultaneousQuadraticSolverMixed(const std::vector<std::vector<double>>& m)
 {
-    DmVectorSolutions ret;
+    GeVectorSolutions ret;
     auto p0 = &(m[0]);
     auto p1 = &(m[1]);
     if (p1->size() == 3)
@@ -816,7 +819,7 @@ DmVectorSolutions Math2d::simultaneousQuadraticSolverMixed(const std::vector<std
         ce[1][2] = -ce[1][2];
         if (Math2d::linearSolver(ce, sn))
         {
-            ret.push_back(DmVector(sn[0], sn[1]));
+            ret.push_back(GePoint3d(sn[0], sn[1]));
         }
         return ret;
     }
@@ -851,19 +854,19 @@ DmVectorSolutions Math2d::simultaneousQuadraticSolverMixed(const std::vector<std
 
     if (roots.size() == 0)
     {
-        return DmVectorSolutions();
+        return GeVectorSolutions();
     }
     for (size_t i0 = 0; i0 < roots.size(); i0++)
     {
-        ret.push_back(DmVector(-(b * roots.at(i0) + c) / a, roots.at(i0)));
+        ret.push_back(GePoint3d(-(b * roots.at(i0) + c) / a, roots.at(i0)));
     }
 
     return ret;
 }
 
-bool Math2d::simultaneousQuadraticVerify(const std::vector<std::vector<double>>& m, DmVector& v)
+bool Math2d::simultaneousQuadraticVerify(const std::vector<std::vector<double>>& m, GePoint3d& v)
 {
-    DmVector v0 = v;
+    GePoint3d v0 = v;
     auto& a = m[0][0];
     auto& b = m[0][1];
     auto& c = m[0][2];
@@ -927,7 +930,7 @@ bool Math2d::simultaneousQuadraticVerify(const std::vector<std::vector<double>>&
         {
             break;
         }
-        v -= DmVector(dn[0], dn[1]);
+        v -= GeVector3d(dn[0], dn[1]);
     }
     if (fabs(sum0) > fabs(f00) && fabs(sum1) > fabs(f01))
     {

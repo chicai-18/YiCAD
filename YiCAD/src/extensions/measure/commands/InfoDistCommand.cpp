@@ -33,6 +33,7 @@
 #include "DmDocument.h"
 #include "DmLine.h"
 #include "DmUnits.h"
+#include "GeInterop.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -107,13 +108,13 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = snapper()->snapPoint(e);
+        DmVector mouse = toDmVector(snapper()->snapPoint(e));
         if (status() == SetPoint2 && m_point1.valid)
         {
             m_point2 = mouse;
             CommandPreview& preview = m_command.preview();
             preview.clear();
-            preview.entities().addEntity(new DmLine(nullptr, m_point1, m_point2));
+            preview.entities().addEntity(new DmLine(nullptr, toGePoint3d(m_point1), toGePoint3d(m_point2)));
             preview.draw();
         }
     }
@@ -122,7 +123,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -137,7 +138,7 @@ protected:
         {
         case SetPoint1:
             m_point1 = mouse;
-            view()->moveRelativeZero(m_point1);
+            view()->moveRelativeZero(toGePoint3d(m_point1));
             setStatus(SetPoint2);
             break;
         case SetPoint2:
@@ -145,7 +146,7 @@ protected:
             {
                 m_point2 = mouse;
                 m_command.preview().clear();
-                view()->moveRelativeZero(m_point2);
+                view()->moveRelativeZero(toGePoint3d(m_point2));
                 if (m_point1.valid && m_point2.valid)
                 {
                     m_command.report(m_point1, m_point2);

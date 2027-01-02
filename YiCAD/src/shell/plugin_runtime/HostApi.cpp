@@ -947,7 +947,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::documentAddLine(
         }
 
         auto entity = std::make_unique<DmLine>(
-            nullptr, DmVector(x1, y1), DmVector(x2, y2));
+            nullptr, GePoint3d(x1, y1, 0.0), GePoint3d(x2, y2, 0.0));
         entity->setDocument(document);
         entity->update();
 
@@ -1006,7 +1006,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::documentAddCircle(
         }
 
         auto entity = std::make_unique<DmCircle>(
-            nullptr, CircleData(DmVector(centerX, centerY), radius));
+            nullptr, CircleData(GePoint3d(centerX, centerY), radius));
         entity->setDocument(document);
         entity->update();
 
@@ -1938,8 +1938,8 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
             data->attributes = &iterator->attributes;
-            data->startPoint = readPoint(value->getStartpoint());
-            data->endPoint = readPoint(value->getEndpoint());
+            data->startPoint = readPoint(value->getStartpoint().value_or(GePoint3d::kOrigin));
+            data->endPoint = readPoint(value->getEndpoint().value_or(GePoint3d::kOrigin));
             return YICAD_SUCCESS;
         }
         if (auto* value = dynamic_cast<DmRay*>(entity))
@@ -1949,7 +1949,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
             data->structSize = static_cast<uint32_t>(sizeof(*data));
             data->attributes = &iterator->attributes;
             data->basePoint = readPoint(value->getBasePoint());
-            data->direction = readPoint(value->getDirecion());
+            data->direction = {value->getDirecion().x, value->getDirecion().y, value->getDirecion().z};
             return YICAD_SUCCESS;
         }
         if (auto* value = dynamic_cast<DmXline*>(entity))
@@ -1959,7 +1959,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
             data->structSize = static_cast<uint32_t>(sizeof(*data));
             data->attributes = &iterator->attributes;
             data->basePoint = readPoint(value->getBasePoint());
-            data->direction = readPoint(value->getDirecion());
+            data->direction = {value->getDirecion().x, value->getDirecion().y, value->getDirecion().z};
             return YICAD_SUCCESS;
         }
         if (auto* value = dynamic_cast<DmArc*>(entity))
@@ -1968,7 +1968,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
             data->attributes = &iterator->attributes;
-            data->center = readPoint(value->getCenter());
+            data->center = readPoint(value->getCenter().value_or(GePoint3d::kOrigin));
             data->radius = value->getRadius();
             data->startAngle = value->getStartAngle();
             data->endAngle = value->getEndAngle();
@@ -1980,7 +1980,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
             data->attributes = &iterator->attributes;
-            data->center = readPoint(value->getCenter());
+            data->center = readPoint(value->getCenter().value_or(GePoint3d::kOrigin));
             data->radius = value->getRadius();
             return YICAD_SUCCESS;
         }
@@ -1990,8 +1990,8 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
             data->attributes = &iterator->attributes;
-            data->center = readPoint(value->getCenter());
-            data->majorAxis = readPoint(value->getMajorP());
+            data->center = readPoint(value->getCenter().value_or(GePoint3d::kOrigin));
+            data->majorAxis = {value->getMajorP().x, value->getMajorP().y, value->getMajorP().z};
             data->minorToMajorRatio = value->getRatio();
             data->startParameter = value->getStartParam();
             data->endParameter = value->getEndParam();
@@ -2126,7 +2126,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
             data->dimensionStyle = readHandle(value->getStyle());
             data->textOverride = readString(value->getLabel(), iterator->strings[0]);
             data->definitionPoint = readPoint(value->getDefinitionPoint());
-            data->textPosition = readPoint(value->getMiddleOfText());
+            data->textPosition = readPoint(value->getMiddleOfText().value_or(GePoint3d::kOrigin));
             data->textRotation = value->getData().angle;
             data->lineSpacingFactor = value->getLineSpacingFactor();
             if (auto* linear = dynamic_cast<DmDimLinear*>(value))
@@ -2208,13 +2208,13 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
                     if (auto* line = dynamic_cast<DmLine*>(edgeEntity))
                     {
                         edge.type = YICAD_HATCH_EDGE_LINE;
-                        edge.startPoint = readPoint2d(line->getStartpoint());
-                        edge.endPoint = readPoint2d(line->getEndpoint());
+                        edge.startPoint = readPoint2d(line->getStartpoint().value_or(GePoint3d::kOrigin));
+                        edge.endPoint = readPoint2d(line->getEndpoint().value_or(GePoint3d::kOrigin));
                     }
                     else if (auto* arc = dynamic_cast<DmArc*>(edgeEntity))
                     {
                         edge.type = YICAD_HATCH_EDGE_CIRCULAR_ARC;
-                        edge.center = readPoint2d(arc->getCenter());
+                        edge.center = readPoint2d(arc->getCenter().value_or(GePoint3d::kOrigin));
                         edge.radius = arc->getRadius();
                         edge.startParameter = arc->getStartAngle();
                         edge.endParameter = arc->getEndAngle();
@@ -2223,7 +2223,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
                     else if (auto* ellipse = dynamic_cast<DmEllipse*>(edgeEntity))
                     {
                         edge.type = YICAD_HATCH_EDGE_ELLIPTIC_ARC;
-                        edge.center = readPoint2d(ellipse->getCenter());
+                        edge.center = readPoint2d(ellipse->getCenter().value_or(GePoint3d::kOrigin));
                         edge.majorAxis = readPoint2d(ellipse->getMajorP());
                         edge.minorToMajorRatio = ellipse->getRatio();
                         edge.startParameter = ellipse->getStartParam();
@@ -2283,8 +2283,8 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
             data->attributes = &iterator->attributes;
             data->path = readString(value->getFile(), iterator->strings[0]);
             data->insertionPoint = readPoint(value->getInsertionPoint());
-            data->uVector = readPoint(value->getUVector());
-            data->vVector = readPoint(value->getVVector());
+            data->uVector = {value->getUVector().x, value->getUVector().y, value->getUVector().z};
+            data->vVector = {value->getVVector().x, value->getVVector().y, value->getVVector().z};
             data->size = {static_cast<double>(value->getWidth()),
                 static_cast<double>(value->getHeight())};
             data->brightness = value->getBrightness();
@@ -3728,7 +3728,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::getOrCreateLayoutSpace(
                 }
             }
 
-            DmBlockData blockData(blockTable->newPaperSpaceName(), DmVector(0.0, 0.0), false);
+            DmBlockData blockData(blockTable->newPaperSpaceName(), GePoint3d::kOrigin, false);
             blockData.kind = DmBlockKind::PaperSpace;
             blockData.visibleInBlockList = false;
             auto spaceBlock = std::make_unique<DmBlock>(document, blockData);
@@ -3834,7 +3834,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createPoint(
     try
     {
         return instance->addImportEntity(session, container, input->attributes,
-            new DmPoint(nullptr, PointData(toDmVector(input->position))));
+            new DmPoint(nullptr, PointData(toGePoint3d(input->position))));
     }
     catch (const std::bad_alloc&)
     {
@@ -3881,8 +3881,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLine(
     try
     {
         return instance->addImportEntity(session, container, input->attributes,
-            new DmLine(nullptr, LineData(toDmVector(input->startPoint),
-                toDmVector(input->endPoint))));
+            new DmLine(nullptr, LineData(toGePoint3d(input->startPoint),
+                toGePoint3d(input->endPoint))));
     }
     catch (const std::bad_alloc&)
     {
@@ -3924,8 +3924,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createRay(
     try
     {
         return instance->addImportEntity(session, container, input->attributes,
-            new DmRay(nullptr, RayData(toDmVector(input->basePoint),
-                toDmVector(input->direction).normalize())));
+            new DmRay(nullptr, RayData(toGePoint3d(input->basePoint),
+                toGeVector3d(input->direction).normalized())));
     }
     catch (const std::bad_alloc&)
     {
@@ -3967,8 +3967,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createXLine(
     try
     {
         return instance->addImportEntity(session, container, input->attributes,
-            new DmXline(nullptr, XLineData(toDmVector(input->basePoint),
-                toDmVector(input->direction).normalize())));
+            new DmXline(nullptr, XLineData(toGePoint3d(input->basePoint),
+                toGeVector3d(input->direction).normalized())));
     }
     catch (const std::bad_alloc&)
     {
@@ -4022,8 +4022,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createArc(
     }
     try
     {
-        ArcData arcData(toDmVector(input->center),
-            toDmVector(normal), input->radius,
+        ArcData arcData(toGePoint3d(input->center),
+            normal, input->radius,
             input->startAngle, input->endAngle);
         arcData.setElevation(attributes.elevation);
         return instance->addImportEntity(session, container, &attributes,
@@ -4079,7 +4079,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createCircle(
     }
     try
     {
-        CircleData circleData(toDmVector(input->center), input->radius);
+        CircleData circleData(toGePoint3d(input->center), input->radius);
         circleData.setNormal(normal);
         circleData.setElevation(attributes.elevation);
         return instance->addImportEntity(session, container, &attributes,
@@ -4118,13 +4118,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createEllipse(
         return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_ARGUMENT,
             "椭圆结构为空或被截短");
     }
-    const auto majorAxis = toDmVector(input->majorAxis);
+    const auto majorAxis = toGeVector3d(input->majorAxis);
     if (!finitePoint(input->center) || !finitePoint(input->majorAxis) ||
         !std::isfinite(input->minorToMajorRatio) ||
         !std::isfinite(input->startParameter) ||
         !std::isfinite(input->endParameter) || input->closed > 1 ||
-        !std::isfinite(majorAxis.magnitude()) ||
-        majorAxis.magnitude() <= DM_TOLERANCE ||
+        !std::isfinite(majorAxis.length()) ||
+        majorAxis.length() <= DM_TOLERANCE ||
         input->minorToMajorRatio <= 0.0 || input->minorToMajorRatio > 1.0 ||
         (input->closed == 0 &&
          std::abs(input->endParameter - input->startParameter) <= DM_TOLERANCE))
@@ -4147,8 +4147,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createEllipse(
     }
     try
     {
-        EllipseData ellipseData(toDmVector(input->center),
-            majorAxis, toDmVector(normal), input->minorToMajorRatio,
+        EllipseData ellipseData(toGePoint3d(input->center),
+            majorAxis, normal, input->minorToMajorRatio,
             input->closed != 0, input->startParameter,
             input->endParameter);
         ellipseData.setElevation(attributes.elevation);
@@ -4206,7 +4206,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createPolyline(
     }
     try
     {
-        std::vector<DmVector> vertices;
+        std::vector<GePoint3d> vertices;
         std::vector<double> bulges;
         std::vector<double> widths;
         vertices.reserve(input->vertices.count);
@@ -4229,7 +4229,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createPolyline(
                 return instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
                     "多段线顶点包含无效坐标、宽度或凸度");
             }
-            vertices.push_back(toDmVector(vertex.position));
+            vertices.push_back(toGePoint3d(vertex.position));
             if (index < segmentCount)
             {
                 bulges.push_back(vertex.bulge);
@@ -4310,11 +4310,11 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createSpline(
     try
     {
         auto toPoints = [](const YiCadPoint3dArrayView& source) {
-            std::vector<DmVector> result;
+            std::vector<GePoint3d> result;
             result.reserve(source.count);
             for (uint32_t index = 0; index < source.count; ++index)
             {
-                result.push_back(toDmVector(source.data[index]));
+                result.push_back(toGePoint3d(source.data[index]));
             }
             return result;
         };
@@ -4424,7 +4424,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createSolid(
     }
     try
     {
-        std::vector<DmVector> corners;
+        std::vector<GePoint3d> corners;
         corners.reserve(input->cornerCount);
         for (uint32_t index = 0; index < input->cornerCount; ++index)
         {
@@ -4434,7 +4434,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createSolid(
                     YICAD_IMPORT_ERROR_OUT_OF_RANGE,
                     "实体填充顶点坐标无效");
             }
-            corners.push_back(toDmVector(input->corners[index]));
+            corners.push_back(toGePoint3d(input->corners[index]));
         }
         SolidData solidData(corners);
         solidData.setNormal(normal);
@@ -4490,11 +4490,11 @@ YiCadImportResult HostApi::buildImportTextData(
             "文字引用的文字样式句柄无效");
     }
 
-    output = TextData(toDmVector(input.insertionPoint), input.height,
+    output = TextData(toGePoint3d(input.insertionPoint), input.height,
         static_cast<ETextVertMode>(input.verticalAlignment),
         static_cast<ETextHorzMode>(input.horizontalAlignment), value, style,
         input.rotation, EUpdateMode::NoUpdate);
-    output.setAlignment(toDmVector(input.alignmentPoint));
+    output.setAlignment(toGePoint3d(input.alignmentPoint));
     output.setWidthFactor(input.widthFactor);
     output.setSlashAngle(input.obliqueAngle);
 
@@ -4656,7 +4656,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createMText(
         const auto vertical = attachment / 3;
         const auto lineSpace = input->lineSpacingFactor *
             input->characterHeight * LINE_HEIGHT_PER_CHAR_HEIGHT;
-        MTextData textData(toDmVector(input->insertionPoint),
+        MTextData textData(toGePoint3d(input->insertionPoint),
             input->characterHeight,
             static_cast<EMTextVertMode>(vertical == 0 ? 3 :
                 (vertical == 1 ? 2 : 1)),
@@ -4754,7 +4754,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginBlock(
     try
     {
         auto block = std::make_unique<DmBlock>(session->document,
-            DmBlockData(name, toDmVector(input->basePoint), false));
+            DmBlockData(name, toGePoint3d(input->basePoint), false));
         auto container = std::make_unique<ImportSessionRecord::ContainerRecord>();
         auto resource = std::make_unique<ImportSessionRecord::ResourceRecord>();
         container->document = session->document;
@@ -4908,11 +4908,11 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createInsert(
     {
         auto entity = std::make_unique<DmBlockReference>(nullptr,
             DmBlockReferenceData(block->getName(),
-                toDmVector(input->insertionPoint),
-                toDmVector(input->scale), input->rotation,
+                toGePoint3d(input->insertionPoint),
+                GeVector3d(input->scale.x, input->scale.y, input->scale.z), input->rotation,
                 static_cast<int>(input->columnCount),
                 static_cast<int>(input->rowCount),
-                DmVector(input->columnSpacing, input->rowSpacing),
+                GeVector3d(input->columnSpacing, input->rowSpacing, 0.0),
                 session->document->getBlockTable(), DM::NoUpdate));
         entity->setBlock(block);
         entity->setNormal(normal);
@@ -5248,8 +5248,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimension(
     };
     try
     {
-        DmDimensionData common(toDmVector(input->definitionPoint),
-            toDmVector(input->textPosition), EMTextVertMode::kTextVertMid,
+        DmDimensionData common(toGePoint3d(input->definitionPoint),
+            std::optional<GePoint3d>(toGePoint3d(input->textPosition)), EMTextVertMode::kTextVertMid,
             EMTextHorzMode::kTextCenter, input->lineSpacingFactor,
             textOverride, input->textRotation, style);
         std::unique_ptr<DmDimension> entity;
@@ -5264,8 +5264,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimension(
                     "线性标注的两个尺寸界线起点不能重合");
             }
             entity = std::make_unique<DmDimLinear>(nullptr, common,
-                DmDimLinearData(toDmVector(input->extensionPoint1),
-                    toDmVector(input->extensionPoint2)));
+                DmDimLinearData(toGePoint3d(input->extensionPoint1),
+                    toGePoint3d(input->extensionPoint2)));
             break;
         case YICAD_DIMENSION_ALIGNED:
             if (!nonZeroSegment(input->extensionPoint1,
@@ -5276,8 +5276,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimension(
                     "对齐标注的两个尺寸界线起点不能重合");
             }
             entity = std::make_unique<DmDimAligned>(nullptr, common,
-                DmDimAlignedData(toDmVector(input->extensionPoint1),
-                    toDmVector(input->extensionPoint2)));
+                DmDimAlignedData(toGePoint3d(input->extensionPoint1),
+                    toGePoint3d(input->extensionPoint2)));
             break;
         case YICAD_DIMENSION_ANGULAR:
             if (!nonZeroSegment(input->line1Start, input->line1End) ||
@@ -5288,11 +5288,11 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimension(
                     "角度标注的定义直线不能为零长度");
             }
             entity = std::make_unique<DmDimAngular>(nullptr, common,
-                DmDimAngularData(toDmVector(input->line1Start),
-                    toDmVector(input->line1End),
-                    toDmVector(input->line2Start),
-                    toDmVector(input->line2End),
-                    toDmVector(input->arcPoint)));
+                DmDimAngularData(toGePoint3d(input->line1Start),
+                    toGePoint3d(input->line1End),
+                    toGePoint3d(input->line2Start),
+                    toGePoint3d(input->line2End),
+                    toGePoint3d(input->arcPoint)));
             break;
         case YICAD_DIMENSION_RADIAL:
             if (!nonZeroSegment(input->definitionPoint, input->featurePoint))
@@ -5302,7 +5302,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimension(
                     "半径标注的圆心与箭头点不能重合");
             }
             entity = std::make_unique<DmDimRadial>(nullptr, common,
-                DmDimRadialData(toDmVector(input->featurePoint),
+                DmDimRadialData(toGePoint3d(input->featurePoint),
                     input->leaderLength));
             break;
         case YICAD_DIMENSION_DIAMETRIC:
@@ -5313,7 +5313,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimension(
                     "直径标注的两个箭头点不能重合");
             }
             entity = std::make_unique<DmDimDiametric>(nullptr, common,
-                DmDimDiametricData(toDmVector(input->featurePoint),
+                DmDimDiametricData(toGePoint3d(input->featurePoint),
                     input->leaderLength));
             break;
         default:
@@ -5399,11 +5399,11 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLeader(
 
     try
     {
-        std::vector<DmVector> vertices;
+        std::vector<GePoint3d> vertices;
         vertices.reserve(input->vertices.count);
         for (uint32_t index = 0; index < input->vertices.count; ++index)
         {
-            vertices.push_back(toDmVector(input->vertices.data[index]));
+            vertices.push_back(toGePoint3d(input->vertices.data[index]));
         }
         DmLeaderData leaderData(style, vertices);
         if (input->hasArrow == 0)
@@ -5603,7 +5603,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                         YICAD_IMPORT_ERROR_OUT_OF_RANGE,
                         "填充折线环的顶点或边数组无效");
                 }
-                std::vector<DmVector> vertices;
+                std::vector<GePoint3d> vertices;
                 std::vector<double> bulges;
                 std::vector<double> widths;
                 vertices.reserve(loop.polylineVertices.count);
@@ -5635,7 +5635,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                             YICAD_IMPORT_ERROR_OUT_OF_RANGE,
                             "填充折线环包含零长度边");
                     }
-                    vertices.push_back(toDmVector(vertex.position));
+                    vertices.push_back(GePoint3d(vertex.position.x, vertex.position.y, 0.0));
                     bulges.push_back(vertex.bulge);
                     widths.push_back(vertex.startWidth);
                     widths.push_back(vertex.endWidth);
@@ -5662,7 +5662,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                         YICAD_IMPORT_ERROR_OUT_OF_RANGE,
                         "填充边环的边或折线数组无效");
                 }
-                std::vector<std::pair<DmVector, DmVector>> endpoints;
+                std::vector<std::pair<GePoint3d, GePoint3d>> endpoints;
                 endpoints.reserve(loop.edges.count);
                 for (uint32_t edgeIndex = 0;
                      edgeIndex < loop.edges.count; ++edgeIndex)
@@ -5706,8 +5706,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                             source.weights.count == 0;
                     };
                     std::unique_ptr<DmEntity> edge;
-                    DmVector start(false);
-                    DmVector end(false);
+                    GePoint3d start;
+                    GePoint3d end;
                     switch (source.type)
                     {
                     case YICAD_HATCH_EDGE_LINE:
@@ -5727,8 +5727,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                                 YICAD_IMPORT_ERROR_OUT_OF_RANGE,
                                 "填充直线边坐标无效");
                         }
-                        start = toDmVector(source.startPoint);
-                        end = toDmVector(source.endPoint);
+                        start = GePoint3d(source.startPoint.x, source.startPoint.y, 0.0);
+                        end = GePoint3d(source.endPoint.x, source.endPoint.y, 0.0);
                         edge = std::make_unique<DmLine>(nullptr,
                             LineData(start, end));
                         break;
@@ -5750,28 +5750,28 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                                 YICAD_IMPORT_ERROR_OUT_OF_RANGE,
                                 "填充圆弧边参数无效");
                         }
-                        start = toDmVector(source.center) + DmVector(
+                        start = GePoint3d(source.center.x, source.center.y, 0.0) + GeVector3d(
                             std::cos(source.startParameter),
-                            std::sin(source.startParameter)) * source.radius;
-                        end = toDmVector(source.center) + DmVector(
+                            std::sin(source.startParameter), 0.0) * source.radius;
+                        end = GePoint3d(source.center.x, source.center.y, 0.0) + GeVector3d(
                             std::cos(source.endParameter),
-                            std::sin(source.endParameter)) * source.radius;
+                            std::sin(source.endParameter), 0.0) * source.radius;
                         edge = std::make_unique<DmArc>(nullptr,
-                            ArcData(toDmVector(source.center),
-                                DmVector(0.0, 0.0,
+                            ArcData(GePoint3d(source.center.x, source.center.y, 0.0),
+                                GeVector3d(0.0, 0.0,
                                     source.counterClockwise != 0 ? 1.0 : -1.0),
                                 source.radius, source.startParameter,
                                 source.endParameter));
                         break;
                     case YICAD_HATCH_EDGE_ELLIPTIC_ARC:
                     {
-                        const auto major = toDmVector(source.majorAxis);
+                        const GeVector3d major(source.majorAxis.x, source.majorAxis.y, 0.0);
                         if (!zeroPoint(source.startPoint) ||
                             !zeroPoint(source.endPoint) ||
                             source.radius != 0.0 || !noSplineData() ||
                             !finitePoint(source.center) ||
                             !finitePoint(source.majorAxis) ||
-                            major.magnitude() <= DM_TOLERANCE ||
+                            major.length() <= DM_TOLERANCE ||
                             !std::isfinite(source.minorToMajorRatio) ||
                             source.minorToMajorRatio <= 0.0 ||
                             source.minorToMajorRatio > 1.0 ||
@@ -5785,18 +5785,18 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                                 YICAD_IMPORT_ERROR_OUT_OF_RANGE,
                                 "填充椭圆弧边参数无效");
                         }
-                        const DmVector minor(-major.y *
+                        const GeVector3d minor(-major.y *
                             source.minorToMajorRatio,
-                            major.x * source.minorToMajorRatio);
-                        start = toDmVector(source.center) +
+                            major.x * source.minorToMajorRatio, 0.0);
+                        start = GePoint3d(source.center.x, source.center.y, 0.0) +
                             major * std::cos(source.startParameter) +
                             minor * std::sin(source.startParameter);
-                        end = toDmVector(source.center) +
+                        end = GePoint3d(source.center.x, source.center.y, 0.0) +
                             major * std::cos(source.endParameter) +
                             minor * std::sin(source.endParameter);
                         edge = std::make_unique<DmEllipse>(nullptr,
-                            EllipseData(toDmVector(source.center), major,
-                                DmVector(0.0, 0.0,
+                            EllipseData(GePoint3d(source.center.x, source.center.y, 0.0), major,
+                                GeVector3d(0.0, 0.0,
                                     source.counterClockwise != 0 ? 1.0 : -1.0),
                                 source.minorToMajorRatio, false,
                                 source.startParameter, source.endParameter));
@@ -5836,13 +5836,14 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                                 YICAD_IMPORT_ERROR_OUT_OF_RANGE,
                                 "填充样条边的次数、控制点或节点无效");
                         }
-                        std::vector<DmVector> controlPoints;
+                        std::vector<GePoint3d> controlPoints;
                         controlPoints.reserve(source.controlPoints.count);
                         for (uint32_t index = 0;
                              index < source.controlPoints.count; ++index)
                         {
-                            controlPoints.push_back(toDmVector(
-                                source.controlPoints.data[index]));
+                            controlPoints.emplace_back(
+                                source.controlPoints.data[index].x,
+                                source.controlPoints.data[index].y, 0.0);
                         }
                         start = controlPoints.front();
                         end = controlPoints.back();
@@ -6002,9 +6003,9 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createImage(
     {
         const bool missing = !QFileInfo(path).isFile();
         ImageData imageData(0,
-            toDmVector(input->insertionPoint),
-            toDmVector(input->uVector), toDmVector(input->vVector),
-            toDmVector(input->size), path.toStdString(),
+            toGePoint3d(input->insertionPoint),
+            toGeVector3d(input->uVector), toGeVector3d(input->vVector),
+            GeVector3d(input->size.x, input->size.y, 0.0), path.toStdString(),
             input->brightness, input->contrast, input->fade);
         imageData.setNormal(normal);
         imageData.setElevation(attributes.elevation);

@@ -36,6 +36,7 @@
 #include "DmDocument.h"
 #include "DmLine.h"
 #include "DmUnits.h"
+#include "GeInterop.h"
 #include "HostUiService.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
@@ -187,11 +188,11 @@ void InfoAngleTool::trigger()
 {
     if (entity1 && entity2)
     {
-        const DmVectorSolutions& sol = Information::getIntersection(entity1, entity2, false);
+        const GeVectorSolutions sol = Information::getIntersection(entity1, entity2, false);
 
         if (sol.hasValid())
         {
-            m_points.intersection = sol.get(0);
+            m_points.intersection = toDmVector(sol.get(0));
 
             if (m_points.intersection.valid && m_points.point1.valid && m_points.point2.valid)
             {
@@ -283,7 +284,7 @@ void InfoAngleTool::onMouseRelease(QMouseEvent* e)
                 entity1 = snapper()->catchEntity(e, DM::ResolveAll);
                 if (entity1 && (entity1->getEntityType() == DM::EntityLine || entity1->getEntityType() == DM::EntityPolyline))
                 {
-                    m_points.point1 = entity1->getNearestPointOnEntity(mouse);
+                    m_points.point1 = toDmVector(entity1->getNearestPointOnEntity(toGePoint3d(mouse)));
                     // 没有先移动光标就点的（量完接着点），悬停时没有高亮它
                     command().highlight()->add(entity1);
                     setStatus(SetEntity2);
@@ -294,7 +295,7 @@ void InfoAngleTool::onMouseRelease(QMouseEvent* e)
                 entity2 = snapper()->catchEntity(e, DM::ResolveAll);
                 if (entity2 && (entity2->getEntityType() == DM::EntityLine || entity2->getEntityType() == DM::EntityPolyline))
                 {
-                    m_points.point2 = entity2->getNearestPointOnEntity(mouse);
+                    m_points.point2 = toDmVector(entity2->getNearestPointOnEntity(toGePoint3d(mouse)));
                     setStatus(SetEntity1);
                     trigger();
                     // 量完回到第一步：两条线都不再高亮，光标下的线等下次移动时重新高亮
@@ -360,7 +361,7 @@ void InfoAreaTool::display()
 /// @param e 鼠标事件
 void InfoAreaTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = snapper()->snapPoint(e);
+    const GePoint3d mouse = snapper()->snapPoint(e);
     if (status() == SetNextPoint)
     {
         ia->push_back(mouse);
@@ -375,7 +376,7 @@ void InfoAreaTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        onCoordinate(snapper()->snapPoint(e));
+        onCoordinate(toDmVector(snapper()->snapPoint(e)));
     }
     else if (e->button() == Qt::RightButton)
     {
@@ -387,7 +388,7 @@ void InfoAreaTool::onMouseRelease(QMouseEvent* e)
 /// @param coord 坐标
 void InfoAreaTool::onCoordinate(const DmVector& coord)
 {
-    DmVector mouse = coord;
+    const GePoint3d mouse = toGePoint3d(coord);
     if (ia->duplicated(mouse))
     {
         ia->push_back(mouse);

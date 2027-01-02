@@ -36,7 +36,6 @@
 #include "DmDocumentTransfer.h"
 #include "Math2d.h"
 #include "DmMemento.h"
-#include "GeInterop.h"
 #include "DmTextStyle.h"
 #include "IGiGeometry.h"
 #include <cassert>
@@ -63,7 +62,7 @@ struct DmLeaderMemento final : IDmMemento
 
 	std::size_t memoryBytes() const override
 	{
-		return sizeof(*this) + data.vertextes.capacity() * sizeof(DmVector);
+		return sizeof(*this) + data.vertextes.capacity() * sizeof(GePoint3d);
 	}
 };
 }  // namespace
@@ -160,20 +159,20 @@ void DmLeader::update()
 		return;
 	}
 	DmPen pen(data.dimLineColor(), data.dimLineWidth(), data.dimLineType());
-	DmVector firstPt = data.vertextes.front();
-	DmVector secondPt = data.vertextes.at(1);
-	DmVector firstDir = (secondPt - firstPt).normalize();
-	double firstDist = firstPt.distanceTo(secondPt);
+	GePoint3d firstPt = data.vertextes.front();
+	GePoint3d secondPt = data.vertextes.at(1);
+	GeVector3d firstVec = secondPt - firstPt;
+	double firstDist = firstVec.length();
+	GeVector3d firstDir = (firstDist > 0.0) ? (firstVec / firstDist) : GeVector3d::kXAxis;
 	//箭头
 	if (firstDist > data.arrowSize())
 	{
 		DmDocument* curDoc = getDocument();
 		DmBlockTable* arrowBlocks = curDoc->getDimStyleTable()->getArrowBlocks();
 		double arrowCutDist = DmDimensionStyle::getArrowCutDistance(data.leaderArrow()) * data.arrowSize();
-		DmVector arrowScale(data.arrowSize(), data.arrowSize());
-		DmVector space(0.0, 0.0);
-		double arrowAngle = Math2d::correctAngle(firstPt.angleTo(secondPt) + M_PI);
-
+		GeVector3d arrowScale(data.arrowSize(), data.arrowSize(), 1.0);
+		GeVector3d space = GeVector3d::kZero;
+		double arrowAngle = Math2d::correctAngle(std::atan2(firstVec.y, firstVec.x) + M_PI);
 
 		DmBlockReferenceData arrowData(DmDimensionStyle::getArrowBlockName(data.leaderArrow()), firstPt, arrowScale, arrowAngle,
 			1, 1, space, arrowBlocks);
@@ -187,7 +186,7 @@ void DmLeader::update()
 		//箭头延伸的线
 		if (firstDist > arrowCutDist)
 		{
-			DmVector arrowEndPt = firstPt + firstDir * arrowCutDist;
+			GePoint3d arrowEndPt = firstPt + firstDir * arrowCutDist;
 			DmLine* arrowLine = new DmLine(this, arrowEndPt, secondPt);
 			addEntity(arrowLine);
 			arrowLine->setPen(pen);
@@ -208,12 +207,9 @@ void DmLeader::update()
 	//后面的线
 	if (data.vertextes.size() > 2)
 	{
-		DmVector pt1, pt2;
 		for (auto it = data.vertextes.begin() + 1; it != data.vertextes.end() - 1; ++it)
 		{
-			pt1 = *it;
-			pt2 = *(it + 1);
-			DmLine* line = new DmLine(this, pt1, pt2);
+			DmLine* line = new DmLine(this, *it, *(it + 1));
 			addEntity(line);
 			line->setPen(pen);
 			line->setLayer(getLayer());
@@ -241,9 +237,9 @@ void DmLeader::transferReferences(DmDocumentTransfer& transfer)
 	data.setBoundLineTypeId(transfer.lineTypeId(data.boundLineTypeId()));
 }
 
-DmVectorSolutions DmLeader::getRefPoints() const
+GeVectorSolutions DmLeader::getRefPoints() const
 {
-	return DmVectorSolutions({data.vertextes[0]});
+	return GeVectorSolutions({ data.vertextes[0] });
 }
 
 void DmLeader::addEntity(DmEntity* e)
@@ -268,10 +264,10 @@ void DmLeader::clear()
 ///	The very first vertex added is the starting point.
 /// @param v vertex coordinate
 /// @return Pointer to the entity that was added or nullptr if this was the first vertex added.
-DmEntity* DmLeader::addVertex(const DmVector& v)
+DmEntity* DmLeader::addVertex(const GePoint3d& v)
 {
 	DmEntity* entity = nullptr;
-	static DmVector last = DmVector(false);
+	static GePoint3d last = GePoint3d::kOrigin;
 
 	if (empty)
 	{
@@ -281,7 +277,7 @@ DmEntity* DmLeader::addVertex(const DmVector& v)
 	else
 	{
 		// add line to the leader:
-		entity = new DmLine(this, {last, v});
+		entity = new DmLine(this, last, v);
 		entity->setPen(DmPen::invalid());
 		entity->setLayer(nullptr);
 		addEntity(entity);
@@ -303,7 +299,7 @@ void DmLeader::calculateBorders()
 	m_bounds = m_entities.boundingBox();
 }
 
-double DmLeader::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::ResolveLevel level) const
+double DmLeader::getDistanceToPoint(const GePoint3d& coord, DmEntity** entity, DM::ResolveLevel level) const
 {
 	double minDist = DM_MAXDOUBLE;
 	for (auto e : m_entities)
@@ -317,20 +313,20 @@ double DmLeader::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM
 	return minDist;
 }
 
-DmVector DmLeader::getNearestEndpoint(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmLeader::getNearestEndpoint(const GePoint3d& coord, double* dist) const
 {
 	return m_entities.getNearestEndpoint(coord, dist);
 }
 
-DmVector DmLeader::getNearestPointOnEntity(const DmVector& coord, bool onEntity, double* dist, DmEntity** entity) const
+std::optional<GePoint3d> DmLeader::getNearestPointOnEntity(const GePoint3d& coord, bool onEntity, double* dist, DmEntity** entity) const
 {
 	double minDist = DM_MAXDOUBLE;
 	double curDist = DM_MAXDOUBLE;
-	DmVector res(false);
+	std::optional<GePoint3d> res;
 	for (auto e : m_entities)
 	{
-		DmVector temp = e->getNearestPointOnEntity(coord, true, &curDist);
-		if (temp.valid && curDist < minDist)
+		const auto temp = e->getNearestPointOnEntity(coord, true, &curDist);
+		if (temp && curDist < minDist)
 		{
 			minDist = curDist;
 			res = temp;
@@ -343,12 +339,12 @@ DmVector DmLeader::getNearestPointOnEntity(const DmVector& coord, bool onEntity,
 	return res;
 }
 
-DmVector DmLeader::getNearestCenter(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmLeader::getNearestCenter(const GePoint3d& coord, double* dist) const
 {
 	return m_entities.getNearestCenter(coord, dist);
 }
 
-DmVector DmLeader::getNearestMiddle(const DmVector& coord, double* dist, int middlePoints) const
+std::optional<GePoint3d> DmLeader::getNearestMiddle(const GePoint3d& coord, double* dist, int middlePoints) const
 {
 	return m_entities.getNearestMiddle(coord, dist, middlePoints);
 }
@@ -373,15 +369,12 @@ bool DmLeader::transformBy(const GeMatrix3d& xform)
 	{
 		return false;
 	}
-	const GePoint3d refPt = (!data.vertextes.empty() && data.vertextes.front().valid)
-		? toGePoint3d(data.vertextes.front())
+	const GePoint3d refPt = !data.vertextes.empty()
+		? data.vertextes.front()
 		: (GePoint3d::kOrigin + data.normal * data.elevation);
 	for (auto& v : data.vertextes)
 	{
-		if (v.valid)
-		{
-			v = toDmVector(xform.transformPoint(toGePoint3d(v)));
-		}
+		v = xform.transformPoint(v);
 	}
 	transformOcsPlane(xform, data.normal, data.elevation, &refPt);
 	if (getDocument())
@@ -395,9 +388,9 @@ bool DmLeader::transformBy(const GeMatrix3d& xform)
 	return true;
 }
 
-void DmLeader::moveRef(const DmVector& ref, const DmVector& offset)
+void DmLeader::moveRef(const GePoint3d& ref, const GeVector3d& offset)
 {
-	if (ref.distanceTo(data.vertextes[0]) < 1.0e-4)
+	if (!data.vertextes.empty() && ref.distanceTo(data.vertextes[0]) < 1.0e-4)
 	{
 		data.vertextes[0] = data.vertextes[0] + offset;
 		update();
@@ -509,11 +502,8 @@ void DmLeader::filerOut(IDmFiler& filer) const
 	filer.writeUInt32(static_cast<std::uint32_t>(data.vertextes.size()));
 	for (const auto& pt : data.vertextes)
 	{
-		filer.writeBool(pt.valid);
-		if (pt.valid)
-		{
-			filer.writePoint3d(GePoint3d(pt.x, pt.y, pt.z));
-		}
+		filer.writeBool(true);
+		filer.writePoint3d(pt);
 	}
 }
 
@@ -538,12 +528,11 @@ void DmLeader::filerIn(IDmFiler& filer)
 	{
 		if (filer.readBool())
 		{
-			const GePoint3d p = filer.readPoint3d();
-			data.vertextes.emplace_back(p.x, p.y, p.z);
+			data.vertextes.emplace_back(filer.readPoint3d());
 		}
 		else
 		{
-			data.vertextes.emplace_back(false);
+			data.vertextes.emplace_back(GePoint3d::kOrigin);
 		}
 	}
 	empty = data.vertextes.empty();
@@ -582,13 +571,13 @@ void DmLeader::postLoadFinalize()
 //	arrowHead = arrowHeadFlag;
 //}
 
-DmLeaderData::DmLeaderData(DmTypedId<DmDimensionStyle> styleId, const std::vector<DmVector>& _vertexes)
+DmLeaderData::DmLeaderData(DmTypedId<DmDimensionStyle> styleId, const std::vector<GePoint3d>& _vertexes)
 	: dimStyleId(styleId)
 	, vertextes(_vertexes)
 {
 }
 
-DmLeaderData::DmLeaderData(DmDimensionStyle* style, const std::vector<DmVector>& _vertexes)
+DmLeaderData::DmLeaderData(DmDimensionStyle* style, const std::vector<GePoint3d>& _vertexes)
 	: dimStyleId(style ? DmTypedId<DmDimensionStyle>(style->getId()) : DmTypedId<DmDimensionStyle>{})
 	, vertextes(_vertexes)
 {

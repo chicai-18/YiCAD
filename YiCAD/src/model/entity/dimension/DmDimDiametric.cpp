@@ -33,7 +33,6 @@
 #include "DmBlockReference.h"
 #include "Math2d.h"
 #include "DmUnits.h"
-#include "GeInterop.h"
 #include "Debug.h"
 #include <cassert>
 
@@ -71,14 +70,14 @@ void DmDimDiametric::swapMemento(IDmMemento& memento)
 }
 
 DmDimDiametricData::DmDimDiametricData()
-	: endPoint(false)
+	: endPoint(GePoint3d::kOrigin)
 	, leader(0.0)
 {
 }
 
 /// @param endPoint Definition point of the diametric dimension.
 /// @param leader Leader length.
-DmDimDiametricData::DmDimDiametricData(const DmVector& _definitionPoint, double _leader)
+DmDimDiametricData::DmDimDiametricData(const GePoint3d& _definitionPoint, double _leader)
 	: endPoint(_definitionPoint)
 	, leader(_leader)
 {
@@ -111,9 +110,9 @@ DmDimDiametricData DmDimDiametric::getEData() const
 	return edata;
 }
 
-DmVectorSolutions DmDimDiametric::getRefPoints() const
+GeVectorSolutions DmDimDiametric::getRefPoints() const
 {
-	return DmVectorSolutions({ edata.endPoint, data.definitionPoint});
+	return GeVectorSolutions({ edata.endPoint, data.definitionPoint });
 }
 
 /// @brief Updates the sub entities of this dimension. Called when the dimension or the position, alignment, changes.
@@ -125,7 +124,7 @@ void DmDimDiametric::updateDim(bool autoText)
 	//绘制文字，获得文字范围
 	double diameter = edata.endPoint.distanceTo(data.definitionPoint);
 	DmEntityGroup* pText = DmDimension::getTextEntity(diameter);
-	const DmVector textSize = pText->getWidthHeight();
+	const GeVector3d textSize = pText->getWidthHeight();
 	double txtExt = textSize.x;
 	bool dimOut = false;	//是否为外部标注。当文字不能在2点间放下时，采用外部标注
 	if (edata.leader > 0 || (edata.leader < 0 && data.arrowSize() * 1.5 + txtExt > diameter / 2.0))
@@ -145,14 +144,9 @@ void DmDimDiametric::updateDim(bool autoText)
 	}
 
 	calculateBorders();
-
-	// dimension line:
-	//todo
-	//updateCreateDimensionLine(data.endPoint, edata.endPoint, true, true, autoText);
-
 }
 
-DmVector DmDimDiametric::getDefinitionPoint()
+GePoint3d DmDimDiametric::getDefinitionPoint()
 {
 	return edata.endPoint;
 }
@@ -164,20 +158,17 @@ double DmDimDiametric::getLeader()
 
 bool DmDimDiametric::transformBy(const GeMatrix3d& xform)
 {
-	const GePoint3d oldP1 = toGePoint3d(data.definitionPoint);
-	const GePoint3d oldEnd = toGePoint3d(edata.endPoint);
-	const double oldLen = (data.definitionPoint.valid && edata.endPoint.valid) ? oldP1.distanceTo(oldEnd) : 0.0;
+	const GePoint3d oldP1 = data.definitionPoint;
+	const GePoint3d oldEnd = edata.endPoint;
+	const double oldLen = oldP1.distanceTo(oldEnd);
 	if (!transformDimensionBase(xform))
 	{
 		return false;
 	}
-	if (edata.endPoint.valid)
+	edata.endPoint = xform.transformPoint(oldEnd);
+	if (oldLen > GeTol::defaultTol().equalPoint)
 	{
-		edata.endPoint = toDmVector(xform.transformPoint(oldEnd));
-	}
-	if (oldLen > GeTol::defaultTol().equalPoint && data.definitionPoint.valid && edata.endPoint.valid)
-	{
-		const double newLen = toGePoint3d(data.definitionPoint).distanceTo(toGePoint3d(edata.endPoint));
+		const double newLen = data.definitionPoint.distanceTo(edata.endPoint);
 		edata.leader *= (newLen / oldLen);
 	}
 	else
@@ -199,33 +190,39 @@ bool DmDimDiametric::transformBy(const GeMatrix3d& xform)
 	return true;
 }
 
-void DmDimDiametric::moveRef(const DmVector& ref, const DmVector& offset)
+void DmDimDiametric::moveRef(const GePoint3d& ref, const GeVector3d& offset)
 {
 	if (ref.distanceTo(edata.endPoint) < 1.0e-4)
 	{
-		DmVector c = (edata.endPoint + data.definitionPoint) / 2.0;
+		const GePoint3d c((edata.endPoint.x + data.definitionPoint.x) * 0.5,
+		                  (edata.endPoint.y + data.definitionPoint.y) * 0.5,
+		                  (edata.endPoint.z + data.definitionPoint.z) * 0.5);
 		double d = c.distanceTo(edata.endPoint);
-		double a = c.angleTo(edata.endPoint + offset);
+		const GePoint3d target = edata.endPoint + offset;
+		double a = std::atan2(target.y - c.y, target.x - c.x);
 
-		DmVector v = DmVector::polar(d, a);
+		const GeVector3d v(std::cos(a) * d, std::sin(a) * d, 0.0);
 		edata.endPoint = c + v;
 		data.definitionPoint = c - v;
 		updateDim(true);
 	}
 	else if (ref.distanceTo(data.definitionPoint) < 1.0e-4)
 	{
-		DmVector c = (edata.endPoint + data.definitionPoint) / 2.0;
+		const GePoint3d c((edata.endPoint.x + data.definitionPoint.x) * 0.5,
+		                  (edata.endPoint.y + data.definitionPoint.y) * 0.5,
+		                  (edata.endPoint.z + data.definitionPoint.z) * 0.5);
 		double d = c.distanceTo(data.definitionPoint);
-		double a = c.angleTo(data.definitionPoint + offset);
+		const GePoint3d target = data.definitionPoint + offset;
+		double a = std::atan2(target.y - c.y, target.x - c.x);
 
-		DmVector v = DmVector::polar(d, a);
+		const GeVector3d v(std::cos(a) * d, std::sin(a) * d, 0.0);
 		data.definitionPoint = c + v;
 		edata.endPoint = c - v;
 		updateDim(true);
 	}
-	else if (ref.distanceTo(data.textCenter) < 1.0e-4)
+	else if (data.textCenter && ref.distanceTo(*data.textCenter) < 1.0e-4)
 	{
-		data.textCenter.move(offset);
+		*data.textCenter += offset;
 		updateDim(false);
 	}
 }
@@ -234,11 +231,8 @@ void DmDimDiametric::filerOut(IDmFiler& filer) const
 {
 	DmDimension::filerOut(filer);
 
-	filer.writeBool(edata.endPoint.valid);
-	if (edata.endPoint.valid)
-	{
-		filer.writePoint3d(GePoint3d(edata.endPoint.x, edata.endPoint.y, edata.endPoint.z));
-	}
+	filer.writeBool(true);
+	filer.writePoint3d(edata.endPoint);
 	filer.writeDouble(edata.leader);
 }
 
@@ -248,12 +242,11 @@ void DmDimDiametric::filerIn(IDmFiler& filer)
 
 	if (filer.readBool())
 	{
-		const GePoint3d p = filer.readPoint3d();
-		edata.endPoint = DmVector(p.x, p.y, p.z);
+		edata.endPoint = filer.readPoint3d();
 	}
 	else
 	{
-		edata.endPoint = DmVector(false);
+		edata.endPoint = GePoint3d::kOrigin;
 	}
 	edata.leader = filer.readDouble();
 
@@ -263,14 +256,15 @@ void DmDimDiametric::filerIn(IDmFiler& filer)
 	}
 }
 
-void DmDimDiametric::updateInnerDim(DmEntityGroup* pText, const DmVector& textSize)
+void DmDimDiametric::updateInnerDim(DmEntityGroup* pText, const GeVector3d& textSize)
 {
 	//与DmDimRadial一样
 	//生成标注线与箭头
 	const double leaderLen = abs(edata.leader);
-	const DmVector dimLineDir = (edata.endPoint - data.definitionPoint).normalize();
-	DmVector dimLineStartPt = edata.endPoint - dimLineDir * leaderLen;
-	DmVector dimLineEndPt = edata.endPoint;
+	const GeVector3d dimLineDir = (edata.endPoint - data.definitionPoint).normalized();
+	const double dimLineAngle = geNormalizeAngle(std::atan2(dimLineDir.y, dimLineDir.x));
+	GePoint3d dimLineStartPt = edata.endPoint - dimLineDir * leaderLen;
+	GePoint3d dimLineEndPt = edata.endPoint;
 	DmDocument* curDoc = getDocument();
 	DmBlockTable* arrowBlocks = curDoc->getDimStyleTable()->getArrowBlocks();
 	double arrowCutDist = DmDimensionStyle::getArrowCutDistance(data.secondArrow()) * data.arrowSize();
@@ -286,33 +280,28 @@ void DmDimDiametric::updateInnerDim(DmEntityGroup* pText, const DmVector& textSi
 		dimLine->setLayer(layer);
 		addEntity(dimLine);
 		//箭头
-
-
-		DmVector arrowScale(data.arrowSize(), data.arrowSize());
-		DmVector space(0.0, 0.0);
-		DmBlockReferenceData arrow2Data(DmDimensionStyle::getArrowBlockName(data.secondArrow()), edata.endPoint, arrowScale, dimLineDir.angle(),
+		GeVector3d arrowScale(data.arrowSize(), data.arrowSize(), 1.0);
+		GeVector3d space = GeVector3d::kZero;
+		DmBlockReferenceData arrow2Data(DmDimensionStyle::getArrowBlockName(data.secondArrow()), edata.endPoint, arrowScale, dimLineAngle,
 			1, 1, space, arrowBlocks);
 		DmBlockReference* arrow2 = new DmBlockReference(this, arrow2Data);
 		arrow2->setPen(DmPen(data.dimLineColor(), data.dimLineWidth(), data.dimLineType()));
-		//arrow2->setPen(DmPen(data.lineData.dimLineColor, DM::Width00, DM::SolidLine));
 		arrow2->setLayer(layer);
 		arrow2->update();
 		arrow2->forcedCalculateBorders();
 		addEntity(arrow2);
-
 	}
 
 	//移动标注文字到正确位置
 	bool clipUnderLine = false;	//是否剪断标注线。如果文字垂直方向在标注线居中，则需要剪断下面的标注线
-	DmVector textBasePt(0.0, 0.0);
-	DmVector textDir(dimLineDir);
-	DmVector textOffsetDir = DmVector(dimLineDir).rotate(M_PI / 2.0);
-	textBasePt = dimLineStartPt;
+	GePoint3d textBasePt = dimLineStartPt;
+	GeVector3d textDir = dimLineDir;
+	GeVector3d textOffsetDir = dimLineDir.rotateBy(M_PI / 2.0);
 	DmDimensionStyleTextData::TextVerticalPos vPos = data.textVerticalPos();
 	switch (vPos)
 	{
 	case DmDimensionStyleTextData::TextVerticalPos::Mid:
-		textBasePt -= textOffsetDir * textSize.y / 2.0;
+		textBasePt -= textOffsetDir * (textSize.y / 2.0);
 		clipUnderLine = true;
 		break;
 	case DmDimensionStyleTextData::TextVerticalPos::Up:
@@ -333,35 +322,35 @@ void DmDimDiametric::updateInnerDim(DmEntityGroup* pText, const DmVector& textSi
 			removeEntity(dimLine);
 	}
 
+	const GePoint3d halfSizePt(textSize.x / 2.0, textSize.y / 2.0, 0.0);
 	if (data.viewDirection() == DmDimensionStyleTextData::ViewDirection::RightToLeft)
 	{
-		pText->rotateAngle(textSize / 2.0, M_PI);
+		pText->rotateAngle(halfSizePt, M_PI);
 	}
-	pText->move(textBasePt);
+	pText->move(textBasePt.asVector());
 	pText->rotate(textBasePt, textDir);
-	data.textCenter = textBasePt + textSize / 2.0;
-	data.textCenter.rotate(textBasePt, textDir.angle());
+	data.textCenter = textBasePt + (textSize / 2.0).rotateBy(dimLineAngle);
 }
 
-void DmDimDiametric::updateOuterDim(DmEntityGroup* pText, const DmVector& textSize)
+void DmDimDiametric::updateOuterDim(DmEntityGroup* pText, const GeVector3d& textSize)
 {
 	//生成标注线与箭头
 	const double leaderLen = abs(edata.leader);
-	const DmVector dimLineDir = (edata.endPoint - data.definitionPoint).normalize();
-	DmVector dimLineStartPt = data.definitionPoint;
-	DmVector dimLineEndPt = edata.endPoint;
+	const GeVector3d dimLineDir = (edata.endPoint - data.definitionPoint).normalized();
+	const double dimLineAngle = geNormalizeAngle(std::atan2(dimLineDir.y, dimLineDir.x));
+	GePoint3d dimLineStartPt = data.definitionPoint;
+	GePoint3d dimLineEndPt = edata.endPoint;
 	DmDocument* curDoc = getDocument();
 	DmBlockTable* arrowBlocks = curDoc->getDimStyleTable()->getArrowBlocks();
 	double arrowCutDist = DmDimensionStyle::getArrowCutDistance(data.secondArrow()) * data.arrowSize();
 
 	DmLayer* layer = getLayer();
 	DmLine* extendLine2 = nullptr;	//箭头延伸出来的线（文字端）
-	DmLine* extendLine1 = nullptr;//箭头延伸出来的线（无文字端）
-	double extendLen = textSize.x;
-	DmVector extendLine2Start = dimLineEndPt + dimLineDir * data.arrowSize();
-	DmVector extendLine2End = extendLine2Start + dimLineDir * leaderLen;
-	DmVector extendLine1Start = dimLineStartPt - dimLineDir * arrowCutDist;
-	DmVector extendLine1End = extendLine1Start - dimLineDir * data.arrowSize() * 3.0;
+	DmLine* extendLine1 = nullptr;  //箭头延伸出来的线（无文字端）
+	GePoint3d extendLine2Start = dimLineEndPt + dimLineDir * data.arrowSize();
+	GePoint3d extendLine2End = extendLine2Start + dimLineDir * leaderLen;
+	GePoint3d extendLine1Start = dimLineStartPt - dimLineDir * arrowCutDist;
+	GePoint3d extendLine1End = extendLine1Start - dimLineDir * (data.arrowSize() * 3.0);
 	if (!data.hideDimLine1() || !data.hideDimLine2())
 	{
 		//中间标注线
@@ -371,15 +360,12 @@ void DmDimDiametric::updateOuterDim(DmEntityGroup* pText, const DmVector& textSi
 		addEntity(dimLine);
 
 		//箭头（文字端）
-
-
-		DmVector arrowScale(data.arrowSize(), data.arrowSize());
-		DmVector space(0.0, 0.0);
-		DmBlockReferenceData arrow2Data(DmDimensionStyle::getArrowBlockName(data.secondArrow()), edata.endPoint, arrowScale, Math2d::correctAngle(dimLineDir.angle() + M_PI),
+		GeVector3d arrowScale(data.arrowSize(), data.arrowSize(), 1.0);
+		GeVector3d space = GeVector3d::kZero;
+		DmBlockReferenceData arrow2Data(DmDimensionStyle::getArrowBlockName(data.secondArrow()), edata.endPoint, arrowScale, Math2d::correctAngle(dimLineAngle + M_PI),
 			1, 1, space, arrowBlocks);
 		DmBlockReference* arrow2 = new DmBlockReference(this, arrow2Data);
 		arrow2->setPen(DmPen(data.dimLineColor(), data.dimLineWidth(), data.dimLineType()));
-		//arrow2->setPen(DmPen(data.lineData.dimLineColor, DM::Width00, DM::SolidLine));
 		arrow2->setLayer(layer);
 		arrow2->update();
 		arrow2->forcedCalculateBorders();
@@ -391,11 +377,10 @@ void DmDimDiametric::updateOuterDim(DmEntityGroup* pText, const DmVector& textSi
 		addEntity(extendLine2);
 
 		//箭头（无文字端）
-		DmBlockReferenceData arrow1Data(DmDimensionStyle::getArrowBlockName(data.firstArrow()), data.definitionPoint, arrowScale, dimLineDir.angle(),
+		DmBlockReferenceData arrow1Data(DmDimensionStyle::getArrowBlockName(data.firstArrow()), data.definitionPoint, arrowScale, dimLineAngle,
 			1, 1, space, arrowBlocks);
 		DmBlockReference* arrow1 = new DmBlockReference(this, arrow1Data);
 		arrow1->setPen(DmPen(data.dimLineColor(), data.dimLineWidth(), data.dimLineType()));
-		//arrow1->setPen(DmPen(data.lineData.dimLineColor, DM::Width00, DM::SolidLine));
 		arrow1->setLayer(layer);
 		arrow1->update();
 		arrow1->forcedCalculateBorders();
@@ -405,20 +390,18 @@ void DmDimDiametric::updateOuterDim(DmEntityGroup* pText, const DmVector& textSi
 		extendLine1->setPen(DmPen(data.dimLineColor(), data.dimLineWidth(), data.dimLineType()));
 		extendLine1->setLayer(layer);
 		addEntity(extendLine1);
-
 	}
 
 	//移动标注文字到正确位置
 	bool clipUnderLine = false;	//是否剪断标注线。如果文字垂直方向在标注线居中，则需要剪断下面的标注线
-	DmVector textBasePt(0.0, 0.0);
-	DmVector textDir(dimLineDir);
-	DmVector textOffsetDir = DmVector(dimLineDir).rotate(M_PI / 2.0);
-	textBasePt = extendLine2End - textDir * textSize.x;
+	GeVector3d textDir = dimLineDir;
+	GeVector3d textOffsetDir = dimLineDir.rotateBy(M_PI / 2.0);
+	GePoint3d textBasePt = extendLine2End - textDir * textSize.x;
 	DmDimensionStyleTextData::TextVerticalPos vPos = data.textVerticalPos();
 	switch (vPos)
 	{
 	case DmDimensionStyleTextData::TextVerticalPos::Mid:
-		textBasePt -= textOffsetDir * textSize.y / 2.0;
+		textBasePt -= textOffsetDir * (textSize.y / 2.0);
 		clipUnderLine = true;
 		break;
 	case DmDimensionStyleTextData::TextVerticalPos::Up:
@@ -439,12 +422,12 @@ void DmDimDiametric::updateOuterDim(DmEntityGroup* pText, const DmVector& textSi
 			removeEntity(extendLine2);
 	}
 
+	const GePoint3d halfSizePt(textSize.x / 2.0, textSize.y / 2.0, 0.0);
 	if (data.viewDirection() == DmDimensionStyleTextData::ViewDirection::RightToLeft)
 	{
-		pText->rotateAngle(textSize / 2.0, M_PI);
+		pText->rotateAngle(halfSizePt, M_PI);
 	}
-	pText->move(textBasePt);
+	pText->move(textBasePt.asVector());
 	pText->rotate(textBasePt, textDir);
-	data.textCenter = textBasePt + textSize / 2.0;
-	data.textCenter.rotate(textBasePt, textDir.angle());
+	data.textCenter = textBasePt + (textSize / 2.0).rotateBy(dimLineAngle);
 }

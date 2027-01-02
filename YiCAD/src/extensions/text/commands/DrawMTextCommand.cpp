@@ -22,6 +22,7 @@
 /// @brief DrawMTextCommand 与多行文字工具的实现（提交、放弃与界面的收放从原 ActionDrawMText 搬来）
 
 #include "DrawMTextCommand.h"
+#include "GeInterop.h"
 
 #include <algorithm>
 
@@ -152,7 +153,7 @@ protected:
             {
                 if (MTextEditor* editor = m_command.editor())
                 {
-                    const DmVector worldPos = view()->toGraph(e->pos().x(), e->pos().y());
+                    const DmVector worldPos = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
                     editor->handleMouseMove(worldPos);
                 }
             }
@@ -162,7 +163,7 @@ protected:
         {
             return;
         }
-        const DmVector mouse = snapper()->snapPoint(e);
+        const DmVector mouse = toDmVector(snapper()->snapPoint(e));
         if (m_first.valid)
         {
             m_command.previewBox(m_first, mouse);
@@ -177,7 +178,7 @@ protected:
             {
                 if (MTextEditor* editor = m_command.editor())
                 {
-                    const DmVector worldPos = view()->toGraph(e->pos().x(), e->pos().y());
+                    const DmVector worldPos = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
                     editor->handleMouseRelease(worldPos, e->button());
                 }
             }
@@ -189,7 +190,7 @@ protected:
         }
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -205,7 +206,7 @@ protected:
         {
             return;
         }
-        const DmVector worldPos = view()->toGraph(e->pos().x(), e->pos().y());
+        const DmVector worldPos = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
         if (MTextEditor* editor = m_command.editor(); editor && editor->handleMousePress(worldPos, e->button()))
         {
             return;
@@ -316,13 +317,13 @@ DrawMTextCommand::DrawMTextCommand(DmMText* originText, const DmVector& clickPt)
     const double angle = m_pEditingText->getDataConstPtr()->getAngle();
     if (angle != 0.0)
     {
-        const DmVector pos = m_pEditingText->getDataConstPtr()->getPosition();
-        m_pEditingText->moveEntities(-pos);
-        m_pEditingText->rotateEntities(DmVector(0.0, 0.0), -angle);
-        m_pEditingText->moveEntities(pos);
+        const GePoint3d pos = m_pEditingText->getDataConstPtr()->getPosition();
+        m_pEditingText->moveEntities(GePoint3d::kOrigin - pos);
+        m_pEditingText->rotateEntities(GePoint3d::kOrigin, -angle);
+        m_pEditingText->moveEntities(pos - GePoint3d::kOrigin);
         if (m_clickPt.valid)
         {
-            m_clickPt.rotate(pos, -angle);
+            m_clickPt.rotate(toDmVector(pos), -angle);
         }
     }
 }
@@ -376,10 +377,10 @@ void DrawMTextCommand::previewBox(const DmVector& corner1, const DmVector& corne
         ? document()->getLineTypeTable()->continuousId()
         : DmTypedId<DmLineType>{};
     poly->setPen(DmPen(color, DM::Width00, continuousId));
-    poly->appendVertex(corner1);
-    poly->appendVertex(DmVector(corner2.x, corner1.y));
-    poly->appendVertex(corner2);
-    poly->appendVertex(DmVector(corner1.x, corner2.y));
+    poly->appendVertex(toGePoint3d(corner1));
+    poly->appendVertex(GePoint3d(corner2.x, corner1.y, 0.0));
+    poly->appendVertex(toGePoint3d(corner2));
+    poly->appendVertex(GePoint3d(corner1.x, corner2.y, 0.0));
     poly->setClosed(true);
     poly->update();
     preview().entities().addEntity(poly);
@@ -432,7 +433,7 @@ void DrawMTextCommand::initDisplayDialogs()
     // 准备编辑文字实体（新建态或修改态）
     if (m_isModify)
     {
-        const DmVector pos = m_pEditingText->getPosition();
+        const DmVector pos = toDmVector(m_pEditingText->getPosition());
         m_pos = pos;
         auto* mtextData = const_cast<MTextData*>(m_pEditingText->getDataConstPtr());
         double defineHeight = mtextData->getDefineHeight();
@@ -456,7 +457,7 @@ void DrawMTextCommand::initDisplayDialogs()
         DmTextStyle* activeStyle = document()->getTextStyleTable()->getActive();
         const double defaultHeight = activeStyle->getValidDefaultHeight();
         const double defineWidth = m_secPos.x - m_pos.x;
-        MTextData data(m_pos, defaultHeight, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+        MTextData data(toGePoint3d(m_pos), defaultHeight, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                        LINE_HEIGHT_PER_CHAR_HEIGHT * defaultHeight, defineWidth, "", activeStyle, 0.0);
         m_pEditingText = new DmMText(nullptr, data);
         m_pEditingText->setDocument(document());
@@ -500,10 +501,10 @@ void DrawMTextCommand::commit()
     const double angle = m_pEditingText->getDataConstPtr()->getAngle();
     if (angle != 0.0)
     {
-        const DmVector pos = m_pEditingText->getDataConstPtr()->getPosition();
-        m_pEditingText->moveEntities(-pos);
-        m_pEditingText->rotateEntities(DmVector(0.0, 0.0), angle);
-        m_pEditingText->moveEntities(pos);
+        const GePoint3d pos = m_pEditingText->getDataConstPtr()->getPosition();
+        m_pEditingText->moveEntities(GePoint3d::kOrigin - pos);
+        m_pEditingText->rotateEntities(GePoint3d::kOrigin, angle);
+        m_pEditingText->moveEntities(pos - GePoint3d::kOrigin);
     }
 
     if (!m_pEditingText->isEmptyText())

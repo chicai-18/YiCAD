@@ -69,26 +69,26 @@ public:
     /// @brief 获得实体数（不含已删除）
     int count() const;
     /// @brief 查找从指定坐标沿指定角度方向延伸的虚拟构造线与最近实体的交点
-    DmVector getNearestVirtualIntersection(const DmVector& coord, const double& angle, double* dist);
+    std::optional<GePoint3d> getNearestVirtualIntersection(const GePoint3d& coord, const double& angle, double* dist);
 
     /// @brief 搜索包围框与指定区域有重叠的实体
-    void searchEntities(const DmVector& min, const DmVector& max, std::vector<DmEntity*>& ents, bool onlyVisible = true, bool searchSubEnts = true);
+    void searchEntities(const GePoint3d& min, const GePoint3d& max, std::vector<DmEntity*>& ents, bool onlyVisible = true, bool searchSubEnts = true);
     /// @brief 完全落在矩形内的顶层实体（窗选），不改任何状态
     /// @param corner1 矩形的一个角点（世界坐标）
     /// @param corner2 矩形的对角点（世界坐标）
     /// @param types 限定的实体类型，为空时不限
     /// @return 命中的实体，不含不可见与已删除的实体
-    std::vector<DmEntity*> entitiesInsideRect(const DmVector& corner1, const DmVector& corner2,
+    std::vector<DmEntity*> entitiesInsideRect(const GePoint3d& corner1, const GePoint3d& corner2,
         const std::list<DM::EntityType>& types = {});
     /// @brief 落在矩形内或与矩形边界相交的顶层实体（交叉选），不改任何状态
     /// @param corner1 矩形的一个角点（世界坐标）
     /// @param corner2 矩形的对角点（世界坐标）
     /// @param types 限定的实体类型，为空时不限
     /// @return 命中的实体，不含不可见与已删除的实体
-    std::vector<DmEntity*> entitiesCrossingRect(const DmVector& corner1, const DmVector& corner2,
+    std::vector<DmEntity*> entitiesCrossingRect(const GePoint3d& corner1, const GePoint3d& corner2,
         const std::list<DM::EntityType>& types = {});
     /// @brief 空间搜索树中全部实体包围框的并集；表中没有可索引的实体时返回 false
-    bool getSearchBounds(DmVector& min, DmVector& max) const { return m_searchTree.getBounds(min, max); }
+    bool getSearchBounds(GePoint3d& min, GePoint3d& max) const { return m_searchTree.getBounds(min, max); }
     /// @brief 通知实体已修改：更新空间搜索树中的包围盒，并向文档登记变更
     void notifyEntityModified(DmEntity* e);
 
@@ -105,7 +105,7 @@ private:
     int getFirstValidIndex() const;
     /// @brief 两个矩形查询的共同实现
     /// @param crossing true 时与矩形边界相交也算命中
-    std::vector<DmEntity*> entitiesInRect(const DmVector& corner1, const DmVector& corner2,
+    std::vector<DmEntity*> entitiesInRect(const GePoint3d& corner1, const GePoint3d& corner2,
         bool crossing, const std::list<DM::EntityType>& types);
 protected:
     std::unordered_map<DmObjectId, DmEntity*> m_entMap; ///< 所有实体字典（含已删除）

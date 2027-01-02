@@ -29,9 +29,9 @@
 #include <vector>
 
 #include "DmTextLayoutIter.h"
-#include "DmVector.h"
 #include "GeBox3d.h"
 #include "GeMatrix3d.h"
+#include "GePoint3d.h"
 
 class DmChar;
 class DmDocument;
@@ -83,12 +83,12 @@ public:
     double getWidth() const noexcept { return m_dWidth; }
 
     /// @brief 获得左上角坐标
-    DmVector getLeftTop() const { return m_leftTop; }
+    GePoint3d getLeftTop() const { return m_leftTop; }
     /// @brief 设置左上角坐标
-    void setLeftTop(const DmVector& leftTop) { m_leftTop = leftTop; }
+    void setLeftTop(const GePoint3d& leftTop) { m_leftTop = leftTop; }
 
     /// @brief 通过坐标定位字符
-    void locateChar(const DmVector& pos, bool force, DmChar*& preChar, DmChar*& postChar, bool containNewLine = false);
+    void locateChar(const GePoint3d& pos, bool force, DmChar*& preChar, DmChar*& postChar, bool containNewLine = false);
 
     /// @brief 转移本行全部字符的所有权到 outChars（解绑 ownerLine）
     void takeAllChars(std::vector<std::unique_ptr<DmChar>>& outChars);
@@ -145,7 +145,7 @@ public:
     /// @brief 获取行 3D 轴对齐包围盒
     const GeBox3d& boundingBox() const noexcept { return m_bounds; }
     /// @brief 计算点到行内字符的最近距离
-    double getDistanceToPoint(const DmVector& coord) const;
+    double getDistanceToPoint(const GePoint3d& coord) const;
     /// @brief 按 4×4 仿射矩阵变换行内字符
     bool transformBy(const GeMatrix3d& xform);
 
@@ -153,7 +153,7 @@ private:
     double m_dHeight = 0.0;                     ///< 行高（最大的文字基线以上高度，最小取名义高度，不包括间隔）
     double m_dDescender = 0.0;                  ///< 最大的文字基线以下高度（大于等于 0）
     double m_dWidth = 0.0;                      ///< 行宽
-    DmVector m_leftTop;                         ///< 左上角坐标
+    GePoint3d m_leftTop = GePoint3d::kOrigin;   ///< 左上角坐标
     GeBox3d m_bounds;                           ///< 行 3D 轴对齐包围盒
     std::vector<std::unique_ptr<DmChar>> m_chars; ///< 独占持有的字符列表
     DmMTextParagraph* m_ownerPara = nullptr;    ///< 所属段落（非拥有）

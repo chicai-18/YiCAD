@@ -94,7 +94,7 @@ struct EditToolFixture : ::testing::Test
 
     DmLine* addLine(const DmVector& a, const DmVector& b, bool selected)
     {
-        auto* line = new DmLine(a, b);
+        auto* line = new DmLine(GePoint3d(a.x, a.y, a.z), GePoint3d(b.x, b.y, b.z));
         line->calculateBorders();
         EXPECT_TRUE(doc.activeSpace()->add_direct(line));
         if (selected)
@@ -110,7 +110,7 @@ struct EditToolFixture : ::testing::Test
     /// @brief 添加带有效代理图形的代理实体
     DmProxyEntity* addProxy(DmProxyFlags flags, bool selected)
     {
-        DmLine source(DmVector(10.0, 20.0), DmVector(50.0, 20.0));
+        DmLine source(GePoint3d(10.0, 20.0, 0.0), GePoint3d(50.0, 20.0, 0.0));
         auto* proxy = new DmProxyEntity(QStringLiteral("ext.sample.Pipe"), flags);
         proxy->setDocument(&doc);
         proxy->setProxyGraphics(GiStreamRecorder::record(source, GiRegenType::ProxyGraphics));
@@ -178,7 +178,7 @@ TEST_F(EditToolFixture, 单击夹点激活且不取消选中)
     // 拆分前这次单击会切换选中，取消直线的选中
     EXPECT_TRUE(selection.contains(line));
     // 相对零点移到参考点，与拆分前一致
-    EXPECT_EQ(view.getRelativeZero(), DmVector(10.0, 10.0));
+    EXPECT_EQ(view.getRelativeZero(), GePoint3d(10.0, 10.0, 0.0));
     ASSERT_TRUE(view.lastCursor().has_value());
     EXPECT_EQ(*view.lastCursor(), DM::SelectCursor);
 }
@@ -189,7 +189,7 @@ TEST_F(EditToolFixture, 激活后移动画出预览且不改动文档)
 
     EXPECT_EQ(move(60, 60), ViewToolResult::Handled);
     EXPECT_EQ(previewCount(), 1);
-    EXPECT_EQ(line->getStartpoint(), DmVector(10.0, 10.0));
+    EXPECT_EQ(line->getStartpoint(), GePoint3d(10.0, 10.0, 0.0));
 }
 
 TEST_F(EditToolFixture, 单击落位移动夹点并保持选中)
@@ -200,8 +200,8 @@ TEST_F(EditToolFixture, 单击落位移动夹点并保持选中)
 
     EXPECT_EQ(press(70, 60), ViewToolResult::Handled);
     EXPECT_EQ(editTool.getStatus(), EditTool::Neutral);
-    EXPECT_EQ(line->getStartpoint(), DmVector(70.0, 60.0));
-    EXPECT_EQ(line->getEndpoint(), DmVector(50.0, 10.0));
+    EXPECT_EQ(line->getStartpoint(), GePoint3d(70.0, 60.0, 0.0));
+    EXPECT_EQ(line->getEndpoint(), GePoint3d(50.0, 10.0, 0.0));
     EXPECT_TRUE(selection.contains(line));
 
     bool hasUndo = false;
@@ -213,7 +213,7 @@ TEST_F(EditToolFixture, 单击落位移动夹点并保持选中)
     EXPECT_EQ(undoName, "move ref");
 
     doc.undo();
-    EXPECT_EQ(line->getStartpoint(), DmVector(10.0, 10.0));
+    EXPECT_EQ(line->getStartpoint(), GePoint3d(10.0, 10.0, 0.0));
 }
 
 TEST_F(EditToolFixture, 仅含不可变换代理时落位不提交空事务)
@@ -238,7 +238,7 @@ TEST_F(EditToolFixture, 仅含不可变换代理时落位不提交空事务)
     EXPECT_GT(view.redrawCount, redrawsBefore);
     EXPECT_EQ(doc.undoManager().undoCount(), 0u);
     EXPECT_TRUE(proxy->transform().isIdentity());
-    EXPECT_EQ(line->getStartpoint(), DmVector(10.0, 10.0));
+    EXPECT_EQ(line->getStartpoint(), GePoint3d(10.0, 10.0, 0.0));
     EXPECT_TRUE(selection.contains(proxy));
     EXPECT_TRUE(recorder.hasProxyMessage());
 }
@@ -256,14 +256,14 @@ TEST_F(EditToolFixture, 混选不可变换代理时落位仅修改普通实体�
     EXPECT_EQ(press(70, 60), ViewToolResult::Handled);
     EXPECT_EQ(editTool.getStatus(), EditTool::Neutral);
     EXPECT_EQ(doc.undoManager().undoCount(), 1u);
-    EXPECT_EQ(line->getStartpoint(), DmVector(70.0, 60.0));
+    EXPECT_EQ(line->getStartpoint(), GePoint3d(70.0, 60.0, 0.0));
     EXPECT_TRUE(proxy->transform().isIdentity());
     EXPECT_TRUE(selection.contains(line));
     EXPECT_TRUE(selection.contains(proxy));
     EXPECT_TRUE(recorder.hasProxyMessage());
 
     doc.undo();
-    EXPECT_EQ(line->getStartpoint(), DmVector(10.0, 10.0));
+    EXPECT_EQ(line->getStartpoint(), GePoint3d(10.0, 10.0, 0.0));
 }
 
 TEST_F(EditToolFixture, 按住夹点拖过阈值即激活)
@@ -424,7 +424,7 @@ TEST_F(EditToolFixture, 离开画布清除预览但夹点保留)
 TEST_F(EditToolFixture, 没有夹点时移出业务栈或取消都不清除别人的预览)
 {
     // 启动命令时总线把 EditTool 移出业务栈，结束全部命令时视图取消它，那时预览容器里可能是别的内容
-    preview.addEntity(new DmLine(DmVector(0.0, 0.0), DmVector(1.0, 1.0)));
+    preview.addEntity(new DmLine(GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 1.0, 0.0)));
     control.deactivate(&editTool);
     editTool.cancel();
     EXPECT_EQ(previewCount(), 1);

@@ -29,7 +29,7 @@
 #include <vector>
 
 #include "DmDocument.h"
-#include "DmVector.h"
+#include "GePoint3d.h"
 
 #define DMCLIPBOARD DmClipboard::instance()
 
@@ -65,7 +65,7 @@ public:
     /// @details 纯数据操作：不涉及事务，也不修改或删除来源文档中的实体
     void copyFrom(const DmDocument* source,
                   const std::vector<DmEntity*>& ents,
-                  const DmVector& ref);
+                  const GePoint3d& ref);
 
     /// @brief 获取剪贴板中实体数量
     /// @return 实体数量

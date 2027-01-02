@@ -29,9 +29,10 @@
 #include <vector>
 
 #include "DmTextLayoutIter.h"
-#include "DmVector.h"
 #include "GeBox3d.h"
 #include "GeMatrix3d.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 
 class DmChar;
 class DmDocument;
@@ -78,9 +79,9 @@ public:
     std::unique_ptr<DmMTextParagraph> clone() const;
 
     /// @brief 获得左上角坐标
-    DmVector getLeftTop() const { return m_leftTop; }
+    GePoint3d getLeftTop() const { return m_leftTop; }
     /// @brief 设置左上角坐标并同步更新各行左上角
-    void setLeftTop(const DmVector& leftTop);
+    void setLeftTop(const GePoint3d& leftTop);
 
     /// @brief 段落高度（含行间隔）
     double getHeight() const;
@@ -95,10 +96,10 @@ public:
     void setAlignent(const Alignment& align) noexcept { m_eAlign = align; }
 
     /// @brief 根据当前对齐方式获得初始定位
-    DmVector getStartPosition() const;
+    GePoint3d getStartPosition() const;
 
     /// @brief 通过坐标定位字符
-    void locateChar(const DmVector& pos, bool force, DmChar*& preChar, DmChar*& postChar, bool containNewLine = false);
+    void locateChar(const GePoint3d& pos, bool force, DmChar*& preChar, DmChar*& postChar, bool containNewLine = false);
     /// @brief 通过前后字符定位索引
     void locateCharIndex(const DmChar* preChar, const DmChar* postChar, int& index);
     /// @brief 获得字符索引
@@ -171,13 +172,13 @@ public:
     /// @brief 获取段落 3D 轴对齐包围盒
     const GeBox3d& boundingBox() const noexcept { return m_bounds; }
     /// @brief 计算点到段内字符的最近距离
-    double getDistanceToPoint(const DmVector& coord) const;
+    double getDistanceToPoint(const GePoint3d& coord) const;
     /// @brief 按 4×4 仿射矩阵变换段内各行
     bool transformBy(const GeMatrix3d& xform);
     /// @brief 平移段落
-    void move(const DmVector& offset);
+    void move(const GeVector3d& offset);
     /// @brief 绕指定中心按方向向量旋转段落
-    void rotate(const DmVector& center, const DmVector& angleVector);
+    void rotate(const GePoint3d& center, const GeVector3d& angleVector);
 
 private:
     DmMTextLine* getPrePostLine(DmMTextLine* line, bool getPre);
@@ -193,7 +194,7 @@ private:
     void updateLineXPosition_Distribute(std::vector<std::unique_ptr<DmMTextLine>>& targetLines, const double& defineWidth);
 
     Alignment m_eAlign = Alignment::Default;            ///< 对齐方式
-    DmVector m_leftTop{0.0, 0.0};                       ///< 左上角坐标
+    GePoint3d m_leftTop = GePoint3d::kOrigin;           ///< 左上角坐标
     GeBox3d m_bounds;                                   ///< 段落 3D 轴对齐包围盒
     std::vector<std::unique_ptr<DmMTextLine>> m_lines;  ///< 独占持有的行列表
     DmMText* m_ownerMText = nullptr;                    ///< 所属多行文字（非拥有）

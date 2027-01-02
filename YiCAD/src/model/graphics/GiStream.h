@@ -83,7 +83,7 @@ public:
 class GiStream
 {
 public:
-    static constexpr std::uint32_t kVersion = 3;    ///< 序列化格式的版本号（3：颜色改按 DmColorMethod 与 RGBA 字节写出）
+    static constexpr std::uint32_t kVersion = 4;    ///< 序列化格式的版本号（4：点/向量改按 3D double、变换改按 4×4 矩阵写出）
 
     /// @brief 是否没有任何记录
     bool isEmpty() const { return m_bytes.empty(); }

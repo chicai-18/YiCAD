@@ -187,13 +187,13 @@ inline void buildSample(DmDocument& doc)
     doc.getDimStyleTable()->activate_direct(dimStyle);
 
     // 块定义：圆、直线、属性定义
-    auto* block = new DmBlock(&doc, DmBlockData(kBlockName, DmVector(0.0, 0.0), false));
+    auto* block = new DmBlock(&doc, DmBlockData(kBlockName, GePoint3d::kOrigin, false));
     doc.handleTable().bindNew(&doc, block);
     doc.getBlockTable()->add_direct(block);
     EntityTable& blockTable = block->getEntityTable();
-    addTo(blockTable, doc, new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 5.0)), layer0);
-    addTo(blockTable, doc, new DmLine(DmVector(-5.0, 0.0), DmVector(5.0, 0.0)), layer0);
-    TextData attDefText(DmVector(0.0, -8.0), 2.5, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+    addTo(blockTable, doc, new DmCircle(nullptr, CircleData(GePoint3d::kOrigin, 5.0)), layer0);
+    addTo(blockTable, doc, new DmLine(GePoint3d(-5.0, 0.0, 0.0), GePoint3d(5.0, 0.0, 0.0)), layer0);
+    TextData attDefText(GePoint3d(0.0, -8.0, 0.0), 2.5, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
                         QStringLiteral("M10"), textStyle, 0.0, EUpdateMode::NoUpdate);
     addTo(blockTable, doc,
           new DmAttributeDefinition(nullptr, attDefText,
@@ -203,90 +203,90 @@ inline void buildSample(DmDocument& doc)
     EntityTable& model = *doc.modelSpace();
 
     // 基本曲线
-    addTo(model, doc, new DmLine(DmVector(1.5, -2.25), DmVector(30.75, 41.125)), outline,
+    addTo(model, doc, new DmLine(GePoint3d(1.5, -2.25, 0.0), GePoint3d(30.75, 41.125, 0.0)), outline,
           DmPen(DmColor(0, 255, 0), DM::Width07, lineType));
-    addTo(model, doc, new DmCircle(nullptr, CircleData(DmVector(12.0, -34.5), 6.125)), outline);
+    addTo(model, doc, new DmCircle(nullptr, CircleData(GePoint3d(12.0, -34.5, 0.0), 6.125)), outline);
     addTo(model, doc,
-          new DmArc(nullptr, ArcData(DmVector(3.0, 4.0), DmVector(0.0, 0.0, 1.0), 7.5, 0.25, 2.75)), outline);
+          new DmArc(nullptr, ArcData(GePoint3d(3.0, 4.0, 0.0), GeVector3d::kZAxis, 7.5, 0.25, 2.75)), outline);
     addTo(model, doc,
           new DmEllipse(nullptr,
-                        EllipseData(DmVector(1.0, 2.0), DmVector(8.0, 0.0), DmVector(0.0, 0.0, 1.0), 0.5, true,
+                        EllipseData(GePoint3d(1.0, 2.0, 0.0), GeVector3d(8.0, 0.0, 0.0), GeVector3d::kZAxis, 0.5, true,
                                     0.0, 2.0 * kPi)),
           layer0);
-    addTo(model, doc, new DmPoint(nullptr, PointData(DmVector(-7.0, 9.0))), layer0);
-    addTo(model, doc, new DmRay(nullptr, RayData(DmVector(0.0, 100.0), DmVector(1.0, 0.0))), hidden);
-    addTo(model, doc, new DmXline(nullptr, XLineData(DmVector(0.0, -100.0), DmVector(0.0, 1.0))), hidden);
+    addTo(model, doc, new DmPoint(nullptr, PointData(GePoint3d(-7.0, 9.0, 0.0))), layer0);
+    addTo(model, doc, new DmRay(nullptr, RayData(GePoint3d(0.0, 100.0, 0.0), GeVector3d(1.0, 0.0, 0.0))), hidden);
+    addTo(model, doc, new DmXline(nullptr, XLineData(GePoint3d(0.0, -100.0, 0.0), GeVector3d(0.0, 1.0, 0.0))), hidden);
     addTo(model, doc,
-          new DmSolid(nullptr, SolidData({DmVector(50.0, 0.0), DmVector(60.0, 0.0), DmVector(55.0, 8.0)})),
+          new DmSolid(nullptr, SolidData({GePoint3d(50.0, 0.0, 0.0), GePoint3d(60.0, 0.0, 0.0), GePoint3d(55.0, 8.0, 0.0)})),
           layer0);
 
     // 多段线：四个顶点，第二段带凸度，闭合
     std::vector<double> widths(8, 0.0);
     addTo(model, doc,
           new DmPolyline(nullptr,
-                         PolylineData({DmVector(0.0, 0.0), DmVector(20.0, 0.0), DmVector(20.0, 10.0),
-                                       DmVector(0.0, 10.0)},
+                         PolylineData({GePoint3d(0.0, 0.0, 0.0), GePoint3d(20.0, 0.0, 0.0), GePoint3d(20.0, 10.0, 0.0),
+                                       GePoint3d(0.0, 10.0, 0.0)},
                                       {0.0, 0.5, 0.0, 0.0}, widths, true)),
           outline);
 
     // 三次样条：四个控制点，钳位节点向量
     SplineData splineData(3, false, ESplineType::eControlPoints);
-    splineData.setControlPoints({DmVector(0.0, 50.0), DmVector(10.0, 60.0), DmVector(20.0, 40.0),
-                                 DmVector(30.0, 50.0)});
+    splineData.setControlPoints({GePoint3d(0.0, 50.0, 0.0), GePoint3d(10.0, 60.0, 0.0), GePoint3d(20.0, 40.0, 0.0),
+                                 GePoint3d(30.0, 50.0, 0.0)});
     splineData.setKnots({0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0});
     addTo(model, doc, new DmSpline(nullptr, splineData), layer0);
 
     // 文字
     addTo(model, doc,
-          new DmText(nullptr, TextData(DmVector(40.0, 40.0), 3.5, ETextVertMode::kTextBase,
+          new DmText(nullptr, TextData(GePoint3d(40.0, 40.0, 0.0), 3.5, ETextVertMode::kTextBase,
                                        ETextHorzMode::kTextLeft, kTextValue, textStyle, 0.0,
                                        EUpdateMode::NoUpdate)),
           layer0);
     addTo(model, doc,
-          new DmMText(nullptr, MTextData(DmVector(40.0, 60.0), 2.5, EMTextVertMode::kTextTop,
+          new DmMText(nullptr, MTextData(GePoint3d(40.0, 60.0, 0.0), 2.5, EMTextVertMode::kTextTop,
                                          EMTextHorzMode::kTextLeft, 2.5 * 1.6, 50.0, kMTextValue, textStyle, 0.0,
                                          EUpdateMode::NoUpdate)),
           layer0);
 
     // 五种标注
-    auto dimCommon = [dimStyle](const DmVector& definitionPoint, const DmVector& textPos) {
-        return DmDimensionData(definitionPoint, textPos, EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter,
-                               1.0, QString(), 0.0, dimStyle);
+    auto dimCommon = [dimStyle](const GePoint3d& definitionPoint, const GePoint3d& textPos) {
+        return DmDimensionData(definitionPoint, std::optional<GePoint3d>(textPos), EMTextVertMode::kTextVertMid,
+                               EMTextHorzMode::kTextCenter, 1.0, QString(), 0.0, dimStyle);
     };
     addTo(model, doc,
-          new DmDimLinear(nullptr, dimCommon(DmVector(20.0, -10.0), DmVector(10.0, -10.0)),
-                          DmDimLinearData(DmVector(0.0, 0.0), DmVector(20.0, 0.0))),
+          new DmDimLinear(nullptr, dimCommon(GePoint3d(20.0, -10.0, 0.0), GePoint3d(10.0, -10.0, 0.0)),
+                          DmDimLinearData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(20.0, 0.0, 0.0))),
           layer0);
     addTo(model, doc,
-          new DmDimAligned(nullptr, dimCommon(DmVector(24.0, 13.0), DmVector(17.0, 16.0)),
-                           DmDimAlignedData(DmVector(0.0, 10.0), DmVector(20.0, 10.0))),
+          new DmDimAligned(nullptr, dimCommon(GePoint3d(24.0, 13.0, 0.0), GePoint3d(17.0, 16.0, 0.0)),
+                           DmDimAlignedData(GePoint3d(0.0, 10.0, 0.0), GePoint3d(20.0, 10.0, 0.0))),
           layer0);
     addTo(model, doc,
-          new DmDimAngular(nullptr, dimCommon(DmVector(0.0, 0.0), DmVector(6.0, 3.0)),
-                           DmDimAngularData(DmVector(0.0, 0.0), DmVector(10.0, 0.0), DmVector(0.0, 0.0),
-                                            DmVector(0.0, 10.0), DmVector(5.0, 5.0))),
+          new DmDimAngular(nullptr, dimCommon(GePoint3d(0.0, 0.0, 0.0), GePoint3d(6.0, 3.0, 0.0)),
+                           DmDimAngularData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0), GePoint3d(0.0, 0.0, 0.0),
+                                            GePoint3d(0.0, 10.0, 0.0), GePoint3d(5.0, 5.0, 0.0))),
           layer0);
     addTo(model, doc,
-          new DmDimRadial(nullptr, dimCommon(DmVector(12.0, -34.5), DmVector(15.0, -30.0)),
-                          DmDimRadialData(DmVector(18.125, -34.5), 5.0)),
+          new DmDimRadial(nullptr, dimCommon(GePoint3d(12.0, -34.5, 0.0), GePoint3d(15.0, -30.0, 0.0)),
+                          DmDimRadialData(GePoint3d(18.125, -34.5, 0.0), 5.0)),
           layer0);
     addTo(model, doc,
-          new DmDimDiametric(nullptr, dimCommon(DmVector(5.875, -34.5), DmVector(12.0, -34.5)),
-                             DmDimDiametricData(DmVector(18.125, -34.5), 5.0)),
+          new DmDimDiametric(nullptr, dimCommon(GePoint3d(5.875, -34.5, 0.0), GePoint3d(12.0, -34.5, 0.0)),
+                             DmDimDiametricData(GePoint3d(18.125, -34.5, 0.0), 5.0)),
           layer0);
 
     // 引线
     addTo(model, doc,
-          new DmLeader(nullptr, DmLeaderData(dimStyle, {DmVector(70.0, 0.0), DmVector(80.0, 10.0),
-                                                        DmVector(90.0, 10.0)})),
+          new DmLeader(nullptr, DmLeaderData(dimStyle, {GePoint3d(70.0, 0.0, 0.0), GePoint3d(80.0, 10.0, 0.0),
+                                                        GePoint3d(90.0, 10.0, 0.0)})),
           layer0);
 
     // 实心填充：一个矩形外环
     auto boundary = std::make_shared<DmEntityGroup>(true);
     std::vector<double> hatchWidths(8, 0.0);
     auto* edge = new DmPolyline(nullptr,
-                                PolylineData({DmVector(100.0, 0.0), DmVector(120.0, 0.0), DmVector(120.0, 15.0),
-                                              DmVector(100.0, 15.0)},
+                                PolylineData({GePoint3d(100.0, 0.0, 0.0), GePoint3d(120.0, 0.0, 0.0), GePoint3d(120.0, 15.0, 0.0),
+                                              GePoint3d(100.0, 15.0, 0.0)},
                                              {0.0, 0.0, 0.0, 0.0}, hatchWidths, true));
     boundary->addEntity(edge);
     HatchData hatchData(true, 1.0, 0.0, std::wstring(L"SOLID"));
@@ -295,12 +295,12 @@ inline void buildSample(DmDocument& doc)
 
     // 块引用与属性值
     auto* insert = new DmBlockReference(nullptr,
-                                        DmBlockReferenceData(kBlockName, DmVector(100.0, 50.0), DmVector(2.0, 2.0),
-                                                             0.5, 1, 1, DmVector(0.0, 0.0), doc.getBlockTable(),
+                                        DmBlockReferenceData(kBlockName, GePoint3d(100.0, 50.0, 0.0), GeVector3d(2.0, 2.0, 1.0),
+                                                             0.5, 1, 1, GeVector3d::kZero, doc.getBlockTable(),
                                                              DM::NoUpdate));
     insert->setBlock(block);
     auto* attribute = new DmAttribute(nullptr,
-                                      TextData(DmVector(100.0, 34.0), 2.5, ETextVertMode::kTextBase,
+                                      TextData(GePoint3d(100.0, 34.0, 0.0), 2.5, ETextVertMode::kTextBase,
                                                ETextHorzMode::kTextLeft, kAttributeValue, textStyle, 0.0,
                                                EUpdateMode::NoUpdate),
                                       AttributeData(kAttributeTag));

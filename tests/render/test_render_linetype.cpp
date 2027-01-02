@@ -116,7 +116,7 @@ void setLtscale(DmDocument& document, double scale)
 }
 
 /// @brief 加一条线型为 lineType 的直线（经事务，变更集交给图形模型）
-DmLine* addLine(DmDocument& document, const DmVector& a, const DmVector& b, DmLineType* lineType)
+DmLine* addLine(DmDocument& document, const GePoint3d& a, const GePoint3d& b, DmLineType* lineType)
 {
     auto* line = new DmLine(nullptr, a, b);
     line->setDocument(&document);
@@ -179,7 +179,7 @@ void expectSameDashes(const char* name, const QImage& image, int expectedRow, in
 }
 
 /// @brief 加一个线型为 lineType 的圆（经事务，变更集交给图形模型）
-void addCircle(DmDocument& document, const DmVector& center, double radius, DmLineType* lineType)
+void addCircle(DmDocument& document, const GePoint3d& center, double radius, DmLineType* lineType)
 {
     auto* circle = new DmCircle(nullptr, CircleData(center, radius));
     circle->setDocument(&document);
@@ -274,14 +274,14 @@ TEST(RenderLinetypeTest, 超长虚线分段后与不分段的同样画法一致)
     ASSERT_NE(dashed, nullptr);
     const double x0 = 1000.0;
     const double length = 15000.3;
-    addLine(document, DmVector(x0, 0.0), DmVector(x0 + length, 0.0), dashed);
-    addLine(document, DmVector(x0, 1.0), DmVector(x0 + length - 5000 * 0.75, 1.0), dashed);
-    addLine(document, DmVector(x0 + length - 750.3, 2.0), DmVector(x0 + length, 2.0), dashed);
+    addLine(document, GePoint3d(x0, 0.0, 0.0), GePoint3d(x0 + length, 0.0, 0.0), dashed);
+    addLine(document, GePoint3d(x0, 1.0, 0.0), GePoint3d(x0 + length - 5000 * 0.75, 1.0, 0.0), dashed);
+    addLine(document, GePoint3d(x0 + length - 750.3, 2.0, 0.0), GePoint3d(x0 + length, 2.0, 0.0), dashed);
 
     // 每像素 0.02（划线 25 像素）；画面 640 × 480 的中心行对应 y = 1，三条线在 290、240、190 行
     const double wpp = 0.02;
     auto compareAt = [&](double x, int otherRow, const char* name) {
-        scene.view().setView(DmVector(x, 1.0), wpp);
+        scene.view().setView(GePoint3d(x, 1.0, 0.0), wpp);
         expectSameDashes(name, scene.grab(), otherRow, 290);
     };
     compareAt(x0 + 2.0, 240, "头部划线");
@@ -292,7 +292,7 @@ TEST(RenderLinetypeTest, 超长虚线分段后与不分段的同样画法一致)
     // LTSCALE 改了：分了段的线所在的分块重新编译（段的相位按 LTSCALE 算），结果与整图重建一致
     const Counts start = Counts::now();
     setLtscale(document, 0.5);
-    scene.view().setView(DmVector(x0 + 6144.0, 1.0), wpp);
+    scene.view().setView(GePoint3d(x0 + 6144.0, 1.0, 0.0), wpp);
     const QImage changed = scene.grab();
     const Counts done = Counts::now().since(start);
     EXPECT_EQ(done.regen, 0);
@@ -322,7 +322,7 @@ TEST(RenderLinetypeTest, 闭合曲线短于一个周期画实线否则至少两�
     {
         // 放在参考图纸的内容之外，每个圆单独占满画面
         const double radius = cases[i].periods * 0.75 / (2.0 * std::numbers::pi);
-        const DmVector center(1000.0 + 10.0 * static_cast<double>(i), 0.0);
+        const GePoint3d center(1000.0 + 10.0 * static_cast<double>(i), 0.0, 0.0);
         addCircle(document, center, radius, dashed);
         scene.view().setView(center, radius / kRadiusPixels);
         EXPECT_EQ(circleGaps(scene.grab(), kRadiusPixels), cases[i].gaps) << "周长 " << cases[i].periods << " 个周期";
@@ -337,9 +337,9 @@ class LinetypeContext final : public GsCompileContext
 public:
     std::uint16_t layerIndex(DmTypedId<DmLayer>) override { return kGsLayerNone; }
     std::uint16_t lineTypeIndex(DmTypedId<DmLineType>) override { return 1; }
-    std::shared_ptr<const std::vector<DmVector>> sampleNurbs(const GiNurbs&, double) override
+    std::shared_ptr<const std::vector<GePoint3d>> sampleNurbs(const GiNurbs&, double) override
     {
-        return std::make_shared<std::vector<DmVector>>();
+        return std::make_shared<std::vector<GePoint3d>>();
     }
     bool needsFlatten(const IGiDrawable&, const GiTransform&, const GsAttributes&, bool*) override { return false; }
     std::uint16_t patternIndex(const std::vector<double>&) override { return 2; }
@@ -366,12 +366,12 @@ TEST(RenderLinetypeTest, 编译器按double分段并给出各段的参数)
     DmDocument doc;
     auto* dashed = new DmLineType(DmLineTypeData(QStringLiteral("DASHED"), QString(), QString(), {0.5, -0.25}));
     ASSERT_TRUE(doc.getLineTypeTable()->add_direct(dashed));
-    DmLine line(DmVector(0.0, 0.0), DmVector(15000.3, 0.0));
+    DmLine line(GePoint3d(0.0, 0.0, 0.0), GePoint3d(15000.3, 0.0, 0.0));
     line.setPen(DmPen(DmColor(255, 0, 0), DM::Width00, dashed));
     LinetypeContext context;
     GsCompiler compiler(context);
     GsCompiled out;
-    compiler.compileNode(line, 0, DmVector(0.0, 0.0), out);
+    compiler.compileNode(line, 0, GePoint3d(0.0, 0.0, 0.0), out);
 
     // 20000.4 个周期：两段，分界在 8192 个周期（6144）处；余量 0.4 个周期，头部划线到 0.15
     ASSERT_EQ(out.prims.size(), 2u);
@@ -403,7 +403,7 @@ TEST(RenderLinetypeTest, 编译器按double分段并给出各段的参数)
     // LTSCALE 为 2 时周期 1.5，10000.2 个周期，不分段
     context.ltscale = 2.0;
     out.clear();
-    compiler.compileNode(line, 0, DmVector(0.0, 0.0), out);
+    compiler.compileNode(line, 0, GePoint3d(0.0, 0.0, 0.0), out);
     EXPECT_EQ(out.prims.size(), 1u);
     EXPECT_FALSE(out.hasPieces);
     EXPECT_EQ(out.prims[0].kinds & kGsKindsPiece, 0u);
@@ -520,7 +520,7 @@ DmHatch* addPatternHatchWithCutDashes(DmDocument& document, DmPattern& pattern, 
         {
             DmEntity* copy = dash.release();
             copy->setDocument(&document);
-            copy->move(DmVector(0.0, 10.0));
+            copy->move(GeVector3d(0.0, 10.0, 0.0));
             document.activeSpace()->add(copy);
         }
     });
@@ -537,15 +537,15 @@ TEST(RenderLinetypeTest, 填充图案线按图案与相位画且与逐段切好�
     DmPattern pattern;
     pattern.setPatternData({{0.0, 100.3, 0.0, 0.0, 1.0, 0.5, -0.25}});
     auto boundary = std::make_shared<DmEntityGroup>(true);
-    boundary->addEntity(new DmLine(DmVector(100.0, 0.0), DmVector(104.0, 0.0)));
-    boundary->addEntity(new DmLine(DmVector(104.0, 0.0), DmVector(104.0, 4.0)));
-    boundary->addEntity(new DmLine(DmVector(104.0, 4.0), DmVector(100.0, 4.0)));
-    boundary->addEntity(new DmLine(DmVector(100.0, 4.0), DmVector(100.0, 0.0)));
+    boundary->addEntity(new DmLine(GePoint3d(100.0, 0.0, 0.0), GePoint3d(104.0, 0.0, 0.0)));
+    boundary->addEntity(new DmLine(GePoint3d(104.0, 0.0, 0.0), GePoint3d(104.0, 4.0, 0.0)));
+    boundary->addEntity(new DmLine(GePoint3d(104.0, 4.0, 0.0), GePoint3d(100.0, 4.0, 0.0)));
+    boundary->addEntity(new DmLine(GePoint3d(100.0, 4.0, 0.0), GePoint3d(100.0, 0.0, 0.0)));
     DmHatch* hatch = addPatternHatchWithCutDashes(document, pattern, boundary, {});
     ASSERT_FALSE(hatch->getPatternRuns().empty());
 
     // 每像素 0.025：画面中心行对应 y = 7，y = 2 的图案线在 440 行，它的对照在 40 行
-    scene.view().setView(DmVector(102.0, 7.0), 0.025);
+    scene.view().setView(GePoint3d(102.0, 7.0, 0.0), 0.025);
     expectSameDashes("填充图案线", scene.grab(), 40, 440);
 }
 
@@ -561,9 +561,9 @@ TEST(RenderLinetypeTest, 圆环图案填充穿过孔洞的图案线分两段画)
     DmPattern pattern;
     pattern.setPatternData({{0.0, 102.3, 0.0, 0.0, 1.0, 0.5, -0.25}});
     auto outer = std::make_shared<DmEntityGroup>(true);
-    outer->addEntity(new DmCircle(nullptr, CircleData(DmVector(102.0, 2.0), 4.0)));
+    outer->addEntity(new DmCircle(nullptr, CircleData(GePoint3d(102.0, 2.0, 0.0), 4.0)));
     auto hole = std::make_shared<DmEntityGroup>(true);
-    hole->addEntity(new DmCircle(nullptr, CircleData(DmVector(102.0, 2.0), 2.0)));
+    hole->addEntity(new DmCircle(nullptr, CircleData(GePoint3d(102.0, 2.0, 0.0), 2.0)));
     DmHatch* hatch = addPatternHatchWithCutDashes(document, pattern, outer, {hole});
     // y = 2 的图案线穿过孔洞，分成两段
     int throughHole = 0;
@@ -578,7 +578,7 @@ TEST(RenderLinetypeTest, 圆环图案填充穿过孔洞的图案线分两段画)
 
     // 每像素 0.025、画面高 800：中心行 400 对应 y = 7；y = 2（穿过孔洞）在 600 行、对照在 200 行，
     // y = 5（只穿过外圆）在 480 行、对照在 80 行
-    scene.view().setView(DmVector(102.0, 7.0), 0.025);
+    scene.view().setView(GePoint3d(102.0, 7.0, 0.0), 0.025);
     const QImage image = scene.grab();
     const std::vector<std::pair<int, int>> throughHoleDashes = dashRuns(image, 600);
     EXPECT_GE(throughHoleDashes.size(), 4u);

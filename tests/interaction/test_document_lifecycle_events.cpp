@@ -254,7 +254,7 @@ DmLine* addLineInTransaction(DmDocument& doc, double x2 = 20.0)
 {
     Transaction tx("Add line", &doc);
     tx.start();
-    auto* line = new DmLine(nullptr, LineData(DmVector(0.0, 0.0), DmVector(x2, 0.0)));
+    auto* line = new DmLine(nullptr, LineData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(x2, 0.0, 0.0)));
     line->calculateBorders();
     doc.activeSpace()->add(line);
     tx.commit();

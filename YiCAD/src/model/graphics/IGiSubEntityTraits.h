@@ -29,7 +29,7 @@
 class DmColor;
 class DmLayer;
 class DmLineType;
-class DmVector;
+class GePoint3d;
 struct GiHatchPattern;
 struct GiLinePattern;
 
@@ -73,7 +73,7 @@ public:
     virtual void setSelectionMarker(std::int32_t marker) = 0;
 
     /// @brief 非空：之后的图元以像素为单位、锚定在该世界点；为空：恢复世界单位
-    virtual void setScreenSpace(const DmVector* anchor) = 0;
+    virtual void setScreenSpace(const GePoint3d* anchor) = 0;
 };
 
 #endif // IGISUBENTITYTRAITS_H

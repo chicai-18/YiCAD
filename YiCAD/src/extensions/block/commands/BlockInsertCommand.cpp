@@ -42,6 +42,7 @@
 #include "DmLineTypeTable.h"
 #include "DmPen.h"
 #include "EntityTable.h"
+#include "GeInterop.h"
 #include "GuiCommandEvent.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
@@ -66,9 +67,9 @@ constexpr double DIALOG_CENTER_RATIO = 0.5; ///< 块列表垂直居中的位置�
 /// @brief 默认的块参照数据（原 ActionBlocksInsert::reset）
 std::unique_ptr<DmBlockReferenceData> defaultData()
 {
-    return std::make_unique<DmBlockReferenceData>("", DmVector(0.0, 0.0), DmVector(DEFAULT_SCALE, DEFAULT_SCALE),
+    return std::make_unique<DmBlockReferenceData>("", GePoint3d::kOrigin, GeVector3d(DEFAULT_SCALE, DEFAULT_SCALE, 1.0),
                                                   DEFAULT_ANGLE, DEFAULT_COUNT, DEFAULT_COUNT,
-                                                  DmVector(DEFAULT_SCALE, DEFAULT_SCALE), nullptr, DM::Update);
+                                                  GeVector3d(DEFAULT_SCALE, DEFAULT_SCALE, 0.0), nullptr, DM::Update);
 }
 
 /// @brief 插入块工具：选块阶段等待块列表，放置阶段指定插入点，命令行可改选项
@@ -117,7 +118,7 @@ protected:
         }
         if (status() == SetTargetPoint)
         {
-            m_command.previewInsert(snapper()->snapPoint(e));
+            m_command.previewInsert(toDmVector(snapper()->snapPoint(e)));
         }
     }
 
@@ -131,7 +132,7 @@ protected:
         }
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -398,7 +399,7 @@ double BlockInsertCommand::factor() const
 
 void BlockInsertCommand::setFactor(double f)
 {
-    m_data->scaleFactor = DmVector(f, f);
+    m_data->scaleFactor = GeVector3d(f, f, 1.0);
 }
 
 int BlockInsertCommand::columns() const
@@ -523,7 +524,7 @@ void BlockInsertCommand::previewInsert(const DmVector& pos)
     {
         return;
     }
-    m_data->insertionPoint = pos;
+    m_data->insertionPoint = toGePoint3d(pos);
     m_data->updateMode = DM::PreviewUpdate;
     auto* ref = new DmBlockReference(nullptr, *m_data);
     ref->setDocument(document());
@@ -538,7 +539,7 @@ void BlockInsertCommand::previewInsert(const DmVector& pos)
             attr->setLayer(nullptr);
             attr->setText(def->getText());
             attr->update();
-            attr->move(m_data->insertionPoint);
+            attr->move(m_data->insertionPoint.asVector());
             attr->scale(m_data->insertionPoint, m_data->scaleFactor);
             attr->rotateAngle(m_data->insertionPoint, m_data->angle);
             previewAttrs.emplace_back(attr);
@@ -558,7 +559,7 @@ void BlockInsertCommand::commitInsert(const DmVector& pos)
     {
         return;
     }
-    m_data->insertionPoint = pos;
+    m_data->insertionPoint = toGePoint3d(pos);
 
     std::list<DmAttribute*> attrs;
     if (m_block->hasAttributeDefinitions())
@@ -568,7 +569,7 @@ void BlockInsertCommand::commitInsert(const DmVector& pos)
     }
     for (DmAttribute* attr : attrs)
     {
-        attr->move(m_data->insertionPoint);
+        attr->move(m_data->insertionPoint.asVector());
         attr->scale(m_data->insertionPoint, m_data->scaleFactor);
         attr->rotateAngle(m_data->insertionPoint, m_data->angle);
     }

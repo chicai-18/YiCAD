@@ -105,6 +105,12 @@ void expectNear(const DmVector& got, const DmVector& expected)
     EXPECT_NEAR(got.x, expected.x, kTol);
     EXPECT_NEAR(got.y, expected.y, kTol);
 }
+
+void expectNear(const GePoint3d& got, const GePoint3d& expected)
+{
+    EXPECT_NEAR(got.x, expected.x, kTol);
+    EXPECT_NEAR(got.y, expected.y, kTol);
+}
 }  // namespace
 
 TEST_F(CustomEntityPersistence, 类注册时读回原实体)
@@ -142,7 +148,7 @@ TEST_F(CustomEntityPersistence, 类没注册时读成代理再存盘不丢扩展
     const QString first = path(QStringLiteral("first.ycd"));
     const QString second = path(QStringLiteral("second.ycd"));
     GiStream originalGraphics;
-    DmVector originalMin, originalMax;
+    GePoint3d originalMin, originalMax;
     {
         SamplePipeRegistration registration;
         DmDocument original;
@@ -201,11 +207,11 @@ TEST_F(CustomEntityPersistence, 代理被变换过扩展回来后原实体补上
         ASSERT_NO_FATAL_FAILURE(importFrom(proxies, first));
         auto* proxy = onlyCustom<DmProxyEntity>(*proxies.modelSpace());
         ASSERT_NE(proxy, nullptr);
-        const DmVector minBefore = proxy->getMin();
+        const GePoint3d minBefore = proxy->getMin();
         // 允许变换：记下累计变换，图形跟着动（包围框随之移动），数据不动
         const std::string data = proxy->dataBytes();
-        proxy->rotate(DmVector(0, 0), DmVector(M_PI / 2.0));
-        proxy->move(DmVector(100, 0));
+        proxy->rotate(GePoint3d(0.0, 0.0, 0.0), GeVector3d::polar(1.0, M_PI / 2.0));
+        proxy->move(GeVector3d(100.0, 0.0, 0.0));
         EXPECT_EQ(proxy->dataBytes(), data);
         EXPECT_FALSE(proxy->transform().isIdentity());
         EXPECT_GT(proxy->getMin().x, minBefore.x + 90.0);
@@ -235,8 +241,8 @@ TEST_F(CustomEntityPersistence, 代理不允许变换时移动不起作用)
     ASSERT_NO_FATAL_FAILURE(importFrom(proxies, file));
     auto* proxy = onlyCustom<DmProxyEntity>(*proxies.modelSpace());
     ASSERT_NE(proxy, nullptr);
-    const DmVector minBefore = proxy->getMin();
-    proxy->move(DmVector(100, 0));
+    const GePoint3d minBefore = proxy->getMin();
+    proxy->move(GeVector3d(100.0, 0.0, 0.0));
     EXPECT_TRUE(proxy->transform().isIdentity());
     expectNear(proxy->getMin(), minBefore);
     EXPECT_TRUE(DmProxyEntity::allows(proxy, DmProxyFlags::Erase));
@@ -273,11 +279,11 @@ TEST_F(CustomEntityPersistence, 块定义里的自定义实体读回与读成代
     {
         SamplePipeRegistration registration;
         DmDocument original;
-        auto* block = new DmBlock(&original, DmBlockData(QStringLiteral("管道块"), DmVector(0, 0), false));
+        auto* block = new DmBlock(&original, DmBlockData(QStringLiteral("管道块"), GePoint3d(0.0, 0.0, 0.0), false));
         original.getBlockTable()->add_direct(block);
         auto* pipe = new SamplePipeEntity({DmVector(0, 0), DmVector(4, 0)}, 1.0);
         addTo(block->getEntityTable(), original, pipe, original.getLayerTable()->find(QStringLiteral("0")));
-        addTo(block->getEntityTable(), original, new DmLine(DmVector(0, 1), DmVector(4, 1)),
+        addTo(block->getEntityTable(), original, new DmLine(GePoint3d(0.0, 1.0, 0.0), GePoint3d(4.0, 1.0, 0.0)),
               original.getLayerTable()->find(QStringLiteral("0")));
         ASSERT_NO_FATAL_FAILURE(exportTo(original, file));
     }

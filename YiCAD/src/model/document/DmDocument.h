@@ -207,7 +207,7 @@ public:
     /// @param ents 输出：搜索结果
     /// @param onlyVisible 是否仅搜索可见实体
     /// @param searchSubEnts 是否搜索子实体
-    void searchEntities(const DmVector& min, const DmVector& max, std::vector<DmEntity*>& ents, bool onlyVisible = true, bool searchSubEnts = true);
+    void searchEntities(const GePoint3d& min, const GePoint3d& max, std::vector<DmEntity*>& ents, bool onlyVisible = true, bool searchSubEnts = true);
 
     /// @brief 指示已修改某个实体，需要更新视图及空间树
     /// @param modifiedEnt 已修改的实体
@@ -378,12 +378,12 @@ public:
     void clearVariables();
     int countVariables();
 
-    void addVariable(const QString& key, const DmVector& value, int code);
+    void addVariable(const QString& key, const GeVector3d& value, int code);
     void addVariable(const QString& key, const QString& value, int code);
     void addVariable(const QString& key, int value, int code);
     void addVariable(const QString& key, double value, int code);
 
-    DmVector getVariableVector(const QString& key, const DmVector& def);
+    GeVector3d getVariableVector(const QString& key, const GeVector3d& def);
     QString getVariableString(const QString& key, const QString& def);
     int getVariableInt(const QString& key, int def) const;
     double getVariableDouble(const QString& key, double def);

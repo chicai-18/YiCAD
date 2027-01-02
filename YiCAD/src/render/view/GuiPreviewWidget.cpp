@@ -40,7 +40,7 @@ namespace
 constexpr int kPreviewSamples = 4;
 
 /// @brief 计算块定义在定义坐标系下的有效包围盒
-bool computeBlockBounds(const DmBlock* block, DmVector& minCorner, DmVector& maxCorner)
+bool computeBlockBounds(const DmBlock* block, GePoint3d& minCorner, GePoint3d& maxCorner)
 {
     if (!block)
     {
@@ -53,12 +53,13 @@ bool computeBlockBounds(const DmBlock* block, DmVector& minCorner, DmVector& max
         {
             continue;
         }
-        const DmVector lo = e->getMin();
-        const DmVector hi = e->getMax();
-        if (!lo.valid || !hi.valid || hi.x < lo.x || hi.y < lo.y)
+        const GeBox3d& box = e->boundingBox();
+        if (box.isEmpty())
         {
             continue;
         }
+        const GePoint3d lo = box.minPoint();
+        const GePoint3d hi = box.maxPoint();
         if (!hasBounds)
         {
             minCorner = lo;
@@ -67,16 +68,16 @@ bool computeBlockBounds(const DmBlock* block, DmVector& minCorner, DmVector& max
         }
         else
         {
-            minCorner = DmVector(std::min(minCorner.x, lo.x), std::min(minCorner.y, lo.y));
-            maxCorner = DmVector(std::max(maxCorner.x, hi.x), std::max(maxCorner.y, hi.y));
+            minCorner = GePoint3d(std::min(minCorner.x, lo.x), std::min(minCorner.y, lo.y), std::min(minCorner.z, lo.z));
+            maxCorner = GePoint3d(std::max(maxCorner.x, hi.x), std::max(maxCorner.y, hi.y), std::max(maxCorner.z, hi.z));
         }
     }
     return hasBounds;
 }
 
 /// @brief 根据包围盒与控件逻辑像素尺寸计算适屏相机参数
-bool computeFitCamera(const DmVector& lo, const DmVector& hi, int width, int height,
-                      DmVector& center, double& worldPerPixel)
+bool computeFitCamera(const GePoint3d& lo, const GePoint3d& hi, int width, int height,
+                      GePoint3d& center, double& worldPerPixel)
 {
     if (width <= 0 || height <= 0)
     {
@@ -89,7 +90,7 @@ bool computeFitCamera(const DmVector& lo, const DmVector& hi, int width, int hei
         return false;
     }
     // 与原先相同：内容恰好铺满控件，不留边
-    center = (lo + hi) / 2.0;
+    center = lo.midPoint(hi);
     worldPerPixel = std::max(sx / width, sy / height);
     return true;
 }
@@ -187,10 +188,10 @@ std::vector<QImage> GuiPreviewWidget::renderBlockPreviews(std::shared_ptr<GsMode
     for (std::size_t i = 0; i < blocks.size(); ++i)
     {
         const DmBlock* block = blocks[i];
-        DmVector center(0.0, 0.0);
+        GePoint3d center = GePoint3d::kOrigin;
         double worldPerPixel = 1.0;
-        DmVector lo;
-        DmVector hi;
+        GePoint3d lo;
+        GePoint3d hi;
         if (computeBlockBounds(block, lo, hi))
         {
             computeFitCamera(lo, hi, size.width(), size.height(), center, worldPerPixel);
@@ -246,7 +247,7 @@ void GuiPreviewWidget::specifyModified()
     redraw();
 }
 
-bool GuiPreviewWidget::contentBounds(DmVector& minCorner, DmVector& maxCorner) const
+bool GuiPreviewWidget::contentBounds(GePoint3d& minCorner, GePoint3d& maxCorner) const
 {
     if (m_block)
     {
@@ -258,15 +259,20 @@ bool GuiPreviewWidget::contentBounds(DmVector& minCorner, DmVector& maxCorner) c
     {
         return false;
     }
-    minCorner = m_container->getMin();
-    maxCorner = m_container->getMax();
-    return minCorner.valid && maxCorner.valid && maxCorner.x >= minCorner.x && maxCorner.y >= minCorner.y;
+    const GeBox3d& box = m_container->boundingBox();
+    if (box.isEmpty())
+    {
+        return false;
+    }
+    minCorner = box.minPoint();
+    maxCorner = box.maxPoint();
+    return true;
 }
 
 void GuiPreviewWidget::fitCamera()
 {
-    DmVector lo;
-    DmVector hi;
+    GePoint3d lo;
+    GePoint3d hi;
     if (!contentBounds(lo, hi))
     {
         return;

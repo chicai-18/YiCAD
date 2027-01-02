@@ -1,7 +1,9 @@
 /*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
- * This file is free software: you can redistribute it and/or modify
+ * This file is part of the YiCAD project.
+ *
+ * YiCAD is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
@@ -16,159 +18,104 @@
  */
 
 /// @file GiTransform.cpp
-/// @brief GiTransform 实现
+/// @brief GiTransform 实现（基于 4×4 GeMatrix3d）
 
 #include "GiTransform.h"
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
-GiTransform::GiTransform(double a, double b, double c, double d, double tx, double ty)
-    : m_a(a)
-    , m_b(b)
-    , m_c(c)
-    , m_d(d)
-    , m_tx(tx)
-    , m_ty(ty)
+GiTransform::GiTransform(double a, double b, double c, double d, double tx, double ty) noexcept
 {
+    m_matrix.entry[0][0] = a;
+    m_matrix.entry[1][0] = b;
+    m_matrix.entry[0][1] = c;
+    m_matrix.entry[1][1] = d;
+    m_matrix.entry[0][3] = tx;
+    m_matrix.entry[1][3] = ty;
+    m_matrix.entry[2][2] = 1.0;
+    m_matrix.entry[3][3] = 1.0;
 }
 
-GiTransform GiTransform::translation(const DmVector& offset)
+GiTransform GiTransform::translation(const GeVector3d& offset) noexcept
 {
-    return GiTransform(1.0, 0.0, 0.0, 1.0, offset.x, offset.y);
+    return GiTransform(GeMatrix3d::translation(offset));
 }
 
-GiTransform GiTransform::rotation(double angle, const DmVector& center)
+GiTransform GiTransform::rotation(double angle, const GePoint3d& center) noexcept
 {
-    const double cosA = std::cos(angle);
-    const double sinA = std::sin(angle);
-    // p' = c + R(p - c)
-    return GiTransform(cosA, sinA, -sinA, cosA,
-                       center.x - (cosA * center.x - sinA * center.y),
-                       center.y - (sinA * center.x + cosA * center.y));
+    return GiTransform(GeMatrix3d::rotationZ(angle, center));
 }
 
-GiTransform GiTransform::scaling(const DmVector& factor, const DmVector& center)
+GiTransform GiTransform::scaling(const GeVector3d& factor, const GePoint3d& center) noexcept
 {
-    return GiTransform(factor.x, 0.0, 0.0, factor.y,
-                       center.x - factor.x * center.x,
-                       center.y - factor.y * center.y);
+    const double sz = std::abs(factor.z) > 0.0 ? factor.z : 1.0;
+    return GiTransform(GeMatrix3d::scaling(factor.x, factor.y, sz, center));
 }
 
-GiTransform GiTransform::mirroring(const DmVector& axisPoint1, const DmVector& axisPoint2)
+GiTransform GiTransform::mirroring(const GePoint3d& axisPoint1, const GePoint3d& axisPoint2) noexcept
 {
-    const double dx = axisPoint2.x - axisPoint1.x;
-    const double dy = axisPoint2.y - axisPoint1.y;
-    const double len2 = dx * dx + dy * dy;
-    if (len2 <= 0.0)
+    return GiTransform(GeMatrix3d::mirroring(axisPoint1, axisPoint2, GeVector3d::kZAxis));
+}
+
+GePoint3d GiTransform::apply(const GePoint3d& point) const noexcept
+{
+    return m_matrix.transformPoint(point);
+}
+
+GeVector3d GiTransform::applyVector(const GeVector3d& vector) const noexcept
+{
+    return m_matrix.transformVector(vector);
+}
+
+GiTransform GiTransform::operator*(const GiTransform& rhs) const noexcept
+{
+    return GiTransform(m_matrix * rhs.m_matrix);
+}
+
+GiTransform GiTransform::inverse() const noexcept
+{
+    const std::optional<GeMatrix3d> inv = m_matrix.tryInverse();
+    return inv ? GiTransform(*inv) : GiTransform();
+}
+
+double GiTransform::determinant() const noexcept
+{
+    return a() * d() - b() * c();
+}
+
+bool GiTransform::isIdentity(double tolerance) const noexcept
+{
+    const GeMatrix3d id = GeMatrix3d::identity();
+    for (int r = 0; r < 4; ++r)
     {
-        return GiTransform();
+        for (int c = 0; c < 4; ++c)
+        {
+            if (std::abs(m_matrix.entry[r][c] - id.entry[r][c]) > tolerance)
+            {
+                return false;
+            }
+        }
     }
-    // 反射矩阵 [[cos2θ, sin2θ], [sin2θ, -cos2θ]]，θ 为轴的方向角
-    const double cos2 = (dx * dx - dy * dy) / len2;
-    const double sin2 = 2.0 * dx * dy / len2;
-    const DmVector& p = axisPoint1;
-    return GiTransform(cos2, sin2, sin2, -cos2,
-                       p.x - (cos2 * p.x + sin2 * p.y),
-                       p.y - (sin2 * p.x - cos2 * p.y));
+    return true;
 }
 
-DmVector GiTransform::apply(const DmVector& point) const
+bool GiTransform::isSimilarity(double* scale, double tolerance) const noexcept
 {
-    return DmVector(m_a * point.x + m_c * point.y + m_tx,
-                    m_b * point.x + m_d * point.y + m_ty);
-}
-
-DmVector GiTransform::applyVector(const DmVector& vector) const
-{
-    return DmVector(m_a * vector.x + m_c * vector.y,
-                    m_b * vector.x + m_d * vector.y);
-}
-
-GiTransform GiTransform::operator*(const GiTransform& rhs) const
-{
-    return GiTransform(m_a * rhs.m_a + m_c * rhs.m_b,
-                       m_b * rhs.m_a + m_d * rhs.m_b,
-                       m_a * rhs.m_c + m_c * rhs.m_d,
-                       m_b * rhs.m_c + m_d * rhs.m_d,
-                       m_a * rhs.m_tx + m_c * rhs.m_ty + m_tx,
-                       m_b * rhs.m_tx + m_d * rhs.m_ty + m_ty);
-}
-
-GiTransform GiTransform::inverse() const
-{
-    const double det = determinant();
-    if (det == 0.0)
-    {
-        return GiTransform();
-    }
-    const double ia = m_d / det;
-    const double ib = -m_b / det;
-    const double ic = -m_c / det;
-    const double id = m_a / det;
-    return GiTransform(ia, ib, ic, id,
-                       -(ia * m_tx + ic * m_ty),
-                       -(ib * m_tx + id * m_ty));
-}
-
-double GiTransform::determinant() const
-{
-    return m_a * m_d - m_b * m_c;
-}
-
-bool GiTransform::isIdentity(double tolerance) const
-{
-    return std::abs(m_a - 1.0) <= tolerance && std::abs(m_b) <= tolerance
-        && std::abs(m_c) <= tolerance && std::abs(m_d - 1.0) <= tolerance
-        && std::abs(m_tx) <= tolerance && std::abs(m_ty) <= tolerance;
-}
-
-bool GiTransform::isSimilarity(double* scale, double tolerance) const
-{
-    // 两列正交且等长
-    const double lenX = std::hypot(m_a, m_b);
-    const double lenY = std::hypot(m_c, m_d);
+    const double lenX = std::hypot(a(), b());
+    const double lenY = std::hypot(c(), d());
     const double ref = std::max(lenX, lenY);
     if (ref <= 0.0)
     {
         return false;
     }
-    const double dot = m_a * m_c + m_b * m_d;
+    const double dot = a() * c() + b() * d();
     const bool similar = std::abs(lenX - lenY) <= tolerance * ref
         && std::abs(dot) <= tolerance * ref * ref;
-    if (similar && scale)
+    if (similar && scale != nullptr)
     {
         *scale = lenX;
     }
     return similar;
-}
-
-bool GiTransform::operator==(const GiTransform& other) const
-{
-    return m_a == other.m_a && m_b == other.m_b && m_c == other.m_c && m_d == other.m_d
-        && m_tx == other.m_tx && m_ty == other.m_ty;
-}
-
-GeMatrix3d GiTransform::toGeMatrix3d() const noexcept
-{
-    GeMatrix3d m;
-    m.entry[0][0] = m_a;
-    m.entry[1][0] = m_b;
-    m.entry[0][1] = m_c;
-    m.entry[1][1] = m_d;
-    m.entry[0][3] = m_tx;
-    m.entry[1][3] = m_ty;
-    m.entry[2][2] = 1.0;
-    m.entry[3][3] = 1.0;
-    return m;
-}
-
-GiTransform GiTransform::fromGeMatrix3d(const GeMatrix3d& m) noexcept
-{
-    return GiTransform(m.entry[0][0],
-                       m.entry[1][0],
-                       m.entry[0][1],
-                       m.entry[1][1],
-                       m.entry[0][3],
-                       m.entry[1][3]);
 }

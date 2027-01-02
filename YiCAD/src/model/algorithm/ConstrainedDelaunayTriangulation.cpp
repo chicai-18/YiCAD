@@ -21,7 +21,7 @@
 #include "ConstrainedDelaunayTriangulation.h"
 #include <cmath>
 
-void ConstrainedDelaunayTriangulation::removeClosingDuplicate(std::vector<DmVector>& pts)
+void ConstrainedDelaunayTriangulation::removeClosingDuplicate(std::vector<GePoint3d>& pts)
 {
     if (pts.size() >= 2)
     {
@@ -44,7 +44,7 @@ bool ConstrainedDelaunayTriangulation::isDegenerateEdge(const CDT::Edge& edge)
 void ConstrainedDelaunayTriangulation::appendContourAsEdges(
     CDT::Triangulation<double>::V2dVec& vertices,
     CDT::EdgeVec& edges,
-    const std::vector<DmVector>& pts)
+    const std::vector<GePoint3d>& pts)
 {
     if (pts.size() < 3)
     {
@@ -67,8 +67,8 @@ void ConstrainedDelaunayTriangulation::appendContourAsEdges(
     }
 }
 
-void ConstrainedDelaunayTriangulation::triangulatePoints(const std::vector<DmVector>& outBoundary,
-    const std::vector<std::vector<DmVector>>& holes, std::vector<std::array<DmVector, 3>>& triangles)
+void ConstrainedDelaunayTriangulation::triangulatePoints(const std::vector<GePoint3d>& outBoundary,
+    const std::vector<std::vector<GePoint3d>>& holes, std::vector<std::array<GePoint3d, 3>>& triangles)
 {
     // 用CDT的Constrained Delaunay Triangulation做三角剖分
     CdtVertices vertices;
@@ -77,7 +77,7 @@ void ConstrainedDelaunayTriangulation::triangulatePoints(const std::vector<DmVec
     if (!outBoundary.empty())
     {
         // 有外边界：插入外边界和孔洞，由CDT自动检测嵌套层级
-        std::vector<DmVector> boundary = outBoundary;
+        std::vector<GePoint3d> boundary = outBoundary;
         removeClosingDuplicate(boundary);
         appendContourAsEdges(vertices, edges, boundary);
 
@@ -138,6 +138,6 @@ void ConstrainedDelaunayTriangulation::triangulatePoints(const std::vector<DmVec
         const auto& p0 = cdt.vertices[tri.vertices[0]];
         const auto& p1 = cdt.vertices[tri.vertices[1]];
         const auto& p2 = cdt.vertices[tri.vertices[2]];
-        triangles.push_back({ DmVector(p0.x, p0.y), DmVector(p1.x, p1.y), DmVector(p2.x, p2.y) });
+        triangles.push_back({ GePoint3d(p0.x, p0.y, 0.0), GePoint3d(p1.x, p1.y, 0.0), GePoint3d(p2.x, p2.y, 0.0) });
     }
 }

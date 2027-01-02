@@ -62,7 +62,7 @@ TEST(GiEntityTest, 属性按实体自身的画笔与图层给出)
     DmDocument doc;
     DmLayer* layer0 = doc.getLayerTable()->find(QStringLiteral("0"));
     ASSERT_NE(layer0, nullptr);
-    DmPoint p(nullptr, PointData(DmVector(0.0, 0.0)));
+    DmPoint p(nullptr, PointData(GePoint3d::kOrigin));
     p.setLayer(layer0);
     p.setPen(DmPen(DmColor::byLayer(), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer()));
     EXPECT_EQ(giDump(p), "color ByLayer\n"
@@ -86,7 +86,7 @@ TEST(GiEntityTest, 实体线型比例不为1时给出)
 {
     // GI 里线型比例的初值为 1，为 1 时不给出（其余用例的输出因此不变）
     DmDocument doc;
-    DmPoint p(nullptr, PointData(DmVector(0.0, 0.0)));
+    DmPoint p(nullptr, PointData(GePoint3d::kOrigin));
     p.setPen(DmPen(DmColor(10, 20, 30), DM::Width07, doc.getLineTypeTable()->getLineTypeContinuous()));
     p.setLineTypeScale(0.5);
     EXPECT_EQ(giDump(p), "color rgb(10,20,30)\n"
@@ -101,7 +101,7 @@ TEST(GiEntityTest, 实体线型比例不为1时给出)
 TEST(GiEntityTest, 无效画笔的三项都取外层)
 {
     // 多段线原先生成的子实体用无效画笔表示"全部随父实体"，与 ByBlock 等价
-    DmPoint p(nullptr, PointData(DmVector(0.0, 0.0)));
+    DmPoint p(nullptr, PointData(GePoint3d::kOrigin));
     p.setPen(DmPen::invalid());
     p.setLayer(static_cast<DmLayer*>(nullptr));
     EXPECT_EQ(giDump(p), "color ByBlock\n"
@@ -118,89 +118,89 @@ TEST(GiEntityTest, 无效画笔的三项都取外层)
 
 TEST(GiEntityTest, 点直线射线构造线)
 {
-    EXPECT_EQ(giDumpGeometry(DmPoint(nullptr, PointData(DmVector(1.0, 2.0)))), "point (1,2)\n");
-    EXPECT_EQ(giDumpGeometry(DmLine(DmVector(0.0, 0.0), DmVector(3.0, 4.0))), "polyline (0,0) (3,4)\n");
-    EXPECT_EQ(giDumpGeometry(DmRay(nullptr, RayData(DmVector(1.0, 1.0), DmVector(0.6, 0.8)))),
+    EXPECT_EQ(giDumpGeometry(DmPoint(nullptr, PointData(GePoint3d(1.0, 2.0, 0.0)))), "point (1,2)\n");
+    EXPECT_EQ(giDumpGeometry(DmLine(GePoint3d(0.0, 0.0, 0.0), GePoint3d(3.0, 4.0, 0.0))), "polyline (0,0) (3,4)\n");
+    EXPECT_EQ(giDumpGeometry(DmRay(nullptr, RayData(GePoint3d(1.0, 1.0, 0.0), GeVector3d(0.6, 0.8, 0.0)))),
               "ray (1,1) dir=(0.6,0.8)\n");
-    EXPECT_EQ(giDumpGeometry(DmXline(nullptr, XLineData(DmVector(0.0, 5.0), DmVector(1.0, 0.0)))),
+    EXPECT_EQ(giDumpGeometry(DmXline(nullptr, XLineData(GePoint3d(0.0, 5.0, 0.0), GeVector3d(1.0, 0.0, 0.0)))),
               "xline (0,5) dir=(1,0)\n");
 }
 
 TEST(GiEntityTest, 圆弧按翻正后的角度逆时针给出)
 {
-    EXPECT_EQ(giDumpGeometry(DmArc(nullptr, ArcData(DmVector(1.0, 1.0), DmVector(0.0, 0.0, 1.0), 2.0, 30.0 * kDeg,
+    EXPECT_EQ(giDumpGeometry(DmArc(nullptr, ArcData(GePoint3d(1.0, 1.0, 0.0), GeVector3d::kZAxis, 2.0, 30.0 * kDeg,
                                                     120.0 * kDeg))),
               "arc c=(1,1) r=2 start=30 sweep=90\n");
     // 跨过 0°
-    EXPECT_EQ(giDumpGeometry(DmArc(nullptr, ArcData(DmVector(0.0, 0.0), DmVector(0.0, 0.0, 1.0), 1.0, 300.0 * kDeg,
+    EXPECT_EQ(giDumpGeometry(DmArc(nullptr, ArcData(GePoint3d::kOrigin, GeVector3d::kZAxis, 1.0, 300.0 * kDeg,
                                                     30.0 * kDeg))),
               "arc c=(0,0) r=1 start=300 sweep=90\n");
     // 法向朝 -Z 的圆弧：角度在镜像的坐标系里，翻正后逆时针从 60° 到 150°
-    EXPECT_EQ(giDumpGeometry(DmArc(nullptr, ArcData(DmVector(0.0, 0.0), DmVector(0.0, 0.0, -1.0), 1.0, 30.0 * kDeg,
+    EXPECT_EQ(giDumpGeometry(DmArc(nullptr, ArcData(GePoint3d::kOrigin, GeVector3d(0.0, 0.0, -1.0), 1.0, 30.0 * kDeg,
                                                     120.0 * kDeg))),
               "arc c=(0,0) r=1 start=60 sweep=90\n");
 }
 
 TEST(GiEntityTest, 圆与椭圆)
 {
-    EXPECT_EQ(giDumpGeometry(DmCircle(nullptr, CircleData(DmVector(2.0, 3.0), 5.0))), "circle c=(2,3) r=5\n");
+    EXPECT_EQ(giDumpGeometry(DmCircle(nullptr, CircleData(GePoint3d(2.0, 3.0, 0.0), 5.0))), "circle c=(2,3) r=5\n");
     // 整椭圆：参数 0 到 360°
-    EXPECT_EQ(giDumpGeometry(DmEllipse(nullptr, EllipseData(DmVector(0.0, 0.0), DmVector(2.0, 0.0),
-                                                            DmVector(0.0, 0.0, 1.0), 0.5, true, 0.0, 0.0))),
+    EXPECT_EQ(giDumpGeometry(DmEllipse(nullptr, EllipseData(GePoint3d::kOrigin, GeVector3d(2.0, 0.0, 0.0),
+                                                            GeVector3d::kZAxis, 0.5, true, 0.0, 0.0))),
               "ellipse c=(0,0) major=(2,0) ratio=0.5 params=0..360\n");
-    EXPECT_EQ(giDumpGeometry(DmEllipse(nullptr, EllipseData(DmVector(0.0, 0.0), DmVector(0.0, 3.0),
-                                                            DmVector(0.0, 0.0, 1.0), 0.5, false, 90.0 * kDeg,
+    EXPECT_EQ(giDumpGeometry(DmEllipse(nullptr, EllipseData(GePoint3d::kOrigin, GeVector3d(0.0, 3.0, 0.0),
+                                                            GeVector3d::kZAxis, 0.5, false, 90.0 * kDeg,
                                                             180.0 * kDeg))),
               "ellipse c=(0,0) major=(0,3) ratio=0.5 params=90..180\n");
     // 终点参数小于起点：逆时针转过 0°
-    EXPECT_EQ(giDumpGeometry(DmEllipse(nullptr, EllipseData(DmVector(0.0, 0.0), DmVector(2.0, 0.0),
-                                                            DmVector(0.0, 0.0, 1.0), 0.5, false, 270.0 * kDeg,
+    EXPECT_EQ(giDumpGeometry(DmEllipse(nullptr, EllipseData(GePoint3d::kOrigin, GeVector3d(2.0, 0.0, 0.0),
+                                                            GeVector3d::kZAxis, 0.5, false, 270.0 * kDeg,
                                                             45.0 * kDeg))),
               "ellipse c=(0,0) major=(2,0) ratio=0.5 params=270..405\n");
 }
 
 TEST(GiEntityTest, SOLID按扇形剖分)
 {
-    EXPECT_EQ(giDumpGeometry(DmSolid(nullptr, SolidData({ DmVector(0.0, 0.0), DmVector(2.0, 0.0), DmVector(2.0, 1.0),
-                                                          DmVector(0.0, 1.0) }))),
+    EXPECT_EQ(giDumpGeometry(DmSolid(nullptr, SolidData({ GePoint3d(0.0, 0.0, 0.0), GePoint3d(2.0, 0.0, 0.0), GePoint3d(2.0, 1.0, 0.0),
+                                                          GePoint3d(0.0, 1.0, 0.0) }))),
               "triangles [(0,0) (2,0) (2,1)] [(0,0) (2,1) (0,1)]\n");
-    EXPECT_EQ(giDumpGeometry(DmSolid(nullptr, SolidData({ DmVector(0.0, 0.0), DmVector(2.0, 0.0), DmVector(1.0, 1.0) }))),
+    EXPECT_EQ(giDumpGeometry(DmSolid(nullptr, SolidData({ GePoint3d(0.0, 0.0, 0.0), GePoint3d(2.0, 0.0, 0.0), GePoint3d(1.0, 1.0, 0.0) }))),
               "triangles [(0,0) (2,0) (1,1)]\n");
 }
 
 TEST(GiEntityTest, 多段线带凸度与线宽)
 {
     std::vector<double> noWidths(4, 0.0);
-    DmPolyline open(nullptr, PolylineData({ DmVector(0.0, 0.0), DmVector(1.0, 0.0), DmVector(1.0, 1.0) },
+    DmPolyline open(nullptr, PolylineData({ GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 0.0, 0.0), GePoint3d(1.0, 1.0, 0.0) },
                                           { 0.0, 0.5 }, noWidths, false));
     open.update();
     EXPECT_EQ(giDumpGeometry(open), "polyline (0,0) (1,0) (1,1) bulges 0 0.5\n");
 
     std::vector<double> widths{ 0.1, 0.2, 0.0, 0.0, 0.3, 0.3 };
-    DmPolyline closed(nullptr, PolylineData({ DmVector(0.0, 0.0), DmVector(2.0, 0.0), DmVector(1.0, 1.0) },
+    DmPolyline closed(nullptr, PolylineData({ GePoint3d(0.0, 0.0, 0.0), GePoint3d(2.0, 0.0, 0.0), GePoint3d(1.0, 1.0, 0.0) },
                                             { 0.0, 0.0, -0.25 }, widths, true));
     closed.update();
     EXPECT_EQ(giDumpGeometry(closed), "polyline closed (0,0) (2,0) (1,1) bulges 0 0 -0.25 widths 0.1:0.2 0:0 0.3:0.3\n");
 
     // 顶点与凸度个数对不上的无效多段线不画
     std::vector<double> w2(2, 0.0);
-    DmPolyline invalid(nullptr, PolylineData({ DmVector(0.0, 0.0) }, { 0.0 }, w2, false));
+    DmPolyline invalid(nullptr, PolylineData({ GePoint3d::kOrigin }, { 0.0 }, w2, false));
     EXPECT_EQ(giDumpGeometry(invalid), "");
 }
 
 TEST(GiEntityTest, 样条以NURBS给出)
 {
     SplineData data(2, false, ESplineType::eControlPoints);
-    data.setControlPoints({ DmVector(0.0, 0.0), DmVector(1.0, 2.0), DmVector(2.0, 0.0) });
+    data.setControlPoints({ GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 2.0, 0.0), GePoint3d(2.0, 0.0, 0.0) });
     data.setKnots({ 0.0, 0.0, 0.0, 1.0, 1.0, 1.0 });
     DmSpline spline(nullptr, data);
     spline.update();
     EXPECT_EQ(giDumpGeometry(spline), "nurbs degree=2 knots 0 0 0 1 1 1 ctrl (0,0) (1,2) (2,0)\n");
 
     // 样条自己的离散与 GI 的离散是同一份
-    std::vector<DmVector> fromSpline;
+    std::vector<GePoint3d> fromSpline;
     spline.getPoints(fromSpline);
-    std::vector<DmVector> fromNurbs;
+    std::vector<GePoint3d> fromNurbs;
     spline.toNurbs().sample(fromNurbs);
     ASSERT_EQ(fromSpline.size(), fromNurbs.size());
     for (std::size_t i = 0; i < fromSpline.size(); ++i)
@@ -211,14 +211,14 @@ TEST(GiEntityTest, 样条以NURBS给出)
 
     // 控制点不够的样条不画
     SplineData tooFew(3, false, ESplineType::eControlPoints);
-    tooFew.setControlPoints({ DmVector(0.0, 0.0), DmVector(1.0, 1.0) });
+    tooFew.setControlPoints({ GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 1.0, 0.0) });
     EXPECT_EQ(giDumpGeometry(DmSpline(nullptr, tooFew)), "");
 }
 
 TEST(GiEntityTest, 图片给出四角与来源)
 {
-    DmImage image(nullptr, ImageData(0, DmVector(1.0, 2.0), DmVector(0.5, 0.0), DmVector(0.0, 0.5), DmVector(4.0, 2.0),
-                                     "missing.png", 50, 50, 0));
+    DmImage image(nullptr, ImageData(0, GePoint3d(1.0, 2.0, 0.0), GeVector3d(0.5, 0.0, 0.0), GeVector3d(0.0, 0.5, 0.0),
+                                     GeVector3d(4.0, 2.0, 0.0), "missing.png", 50, 50, 0));
     EXPECT_EQ(giDumpGeometry(image), "image origin=(1,2) u=(2,0) v=(0,1) size=4x2 path=missing.png pixels=yes\n");
 }
 
@@ -233,16 +233,16 @@ namespace
 DmEntityGroupPtr rectangle(double x0, double y0, double x1, double y1)
 {
     auto boundary = std::make_shared<DmEntityGroup>(true);
-    boundary->addEntity(new DmLine(DmVector(x0, y0), DmVector(x1, y0)));
-    boundary->addEntity(new DmLine(DmVector(x1, y0), DmVector(x1, y1)));
-    boundary->addEntity(new DmLine(DmVector(x1, y1), DmVector(x0, y1)));
-    boundary->addEntity(new DmLine(DmVector(x0, y1), DmVector(x0, y0)));
+    boundary->addEntity(new DmLine(GePoint3d(x0, y0, 0.0), GePoint3d(x1, y0, 0.0)));
+    boundary->addEntity(new DmLine(GePoint3d(x1, y0, 0.0), GePoint3d(x1, y1, 0.0)));
+    boundary->addEntity(new DmLine(GePoint3d(x1, y1, 0.0), GePoint3d(x0, y1, 0.0)));
+    boundary->addEntity(new DmLine(GePoint3d(x0, y1, 0.0), GePoint3d(x0, y0, 0.0)));
     return boundary;
 }
 
 std::string loopText(const DmEntityGroupPtr& contour)
 {
-    std::vector<DmVector> pts;
+    std::vector<GePoint3d> pts;
     DmRegion::getPointsOfOneBoundary(contour, pts);
     std::string s = "[";
     for (std::size_t i = 0; i < pts.size(); ++i)
@@ -276,8 +276,8 @@ TEST(GiEntityTest, 多段线边界的实心填充交出环)
     auto boundary = std::make_shared<DmEntityGroup>(true);
     std::vector<double> widths(8, 0.0);
     boundary->addEntity(new DmPolyline(nullptr,
-                                       PolylineData({ DmVector(0.0, 0.0), DmVector(4.0, 0.0), DmVector(4.0, 4.0),
-                                                      DmVector(0.0, 4.0) },
+                                       PolylineData({ GePoint3d(0.0, 0.0, 0.0), GePoint3d(4.0, 0.0, 0.0), GePoint3d(4.0, 4.0, 0.0),
+                                                      GePoint3d(0.0, 4.0, 0.0) },
                                                     { 0.0, 0.5, 0.0, 0.0 }, widths, true)));
     HatchData data(true, 1.0, 0.0, std::wstring(L"SOLID"));
     data.setBoundary(std::make_shared<DmRegion>(nullptr, RegionData(boundary, {})));
@@ -290,12 +290,12 @@ TEST(GiEntityTest, 实心填充的圆与圆弧边界按凸度交出)
 {
     // 圆：两段凸度为 1 的半圆；直线与圆弧首尾相接的轮廓连成一个环，圆弧按凸度（逆时针 90° 为 tan(22.5°)）
     auto circle = std::make_shared<DmEntityGroup>(true);
-    circle->addEntity(new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 2.0)));
+    circle->addEntity(new DmCircle(nullptr, CircleData(GePoint3d::kOrigin, 2.0)));
     auto mixed = std::make_shared<DmEntityGroup>(true);
-    mixed->addEntity(new DmLine(DmVector(10.0, 0.0), DmVector(12.0, 0.0)));
-    mixed->addEntity(new DmArc(nullptr, ArcData(DmVector(10.0, 0.0), DmVector(0.0, 0.0, 1.0), 2.0, 0.0, M_PI_2)));
+    mixed->addEntity(new DmLine(GePoint3d(10.0, 0.0, 0.0), GePoint3d(12.0, 0.0, 0.0)));
+    mixed->addEntity(new DmArc(nullptr, ArcData(GePoint3d(10.0, 0.0, 0.0), GeVector3d::kZAxis, 2.0, 0.0, M_PI_2)));
     // 第三条边方向反着：(10,0) -> (10,2)，接的时候掉头
-    mixed->addEntity(new DmLine(DmVector(10.0, 0.0), DmVector(10.0, 2.0)));
+    mixed->addEntity(new DmLine(GePoint3d(10.0, 0.0, 0.0), GePoint3d(10.0, 2.0, 0.0)));
     std::vector<GiLoop> loops;
     DmRegion::getLoopsOfOneBoundary(circle, loops);
     DmRegion::getLoopsOfOneBoundary(mixed, loops);
@@ -370,11 +370,11 @@ TEST(GiEntityTest, 图案填充的虚线图案线带图案与起点的相位)
     EXPECT_NE(runsText(hatch).find("0,2 4,2 phase=0.45\n"), std::string::npos) << runsText(hatch);
 
     // 移动、缩放时图案线的定义与切好的段一起变：移动不改相位；按 2 倍缩放（基点 (0,0)）时划线与相位一起放大
-    hatch.move(DmVector(10.0, 0.0));
+    hatch.move(GeVector3d(10.0, 0.0, 0.0));
     text = giDumpGeometry(hatch);
     EXPECT_EQ(text.rfind("fillstyle pattern {base=(10.3,0) dir=(1,0) offset=(0,1) 0.5 -0.25}\n", 0), 0u) << text;
     EXPECT_NE(runsText(hatch).find("10,2 14,2 phase=0.45\n"), std::string::npos) << runsText(hatch);
-    hatch.scale(DmVector(0.0, 0.0), DmVector(2.0, 2.0));
+    hatch.scale(GePoint3d::kOrigin, GeVector3d(2.0, 2.0, 1.0));
     text = giDumpGeometry(hatch);
     EXPECT_EQ(text.rfind("fillstyle pattern {base=(20.6,0) dir=(1,0) offset=(0,2) 1 -0.5}\n", 0), 0u) << text;
     EXPECT_NE(runsText(hatch).find("20,4 28,4 phase=0.9\n"), std::string::npos) << runsText(hatch);
@@ -402,17 +402,17 @@ TEST(GiEntityTest, 圆环图案填充穿过孔洞的图案线分成两段各按�
     pattern.setPatternData({ { 0.0, 0.0, 0.0, 0.0, 1.0, 0.5, -0.25 } });
     HatchData data(false, 1.0, 0.0, &pattern);
     auto outer = std::make_shared<DmEntityGroup>(true);
-    outer->addEntity(new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 4.0)));
+    outer->addEntity(new DmCircle(nullptr, CircleData(GePoint3d::kOrigin, 4.0)));
     auto hole = std::make_shared<DmEntityGroup>(true);
-    hole->addEntity(new DmCircle(nullptr, CircleData(DmVector(0.0, 0.0), 2.0)));
+    hole->addEntity(new DmCircle(nullptr, CircleData(GePoint3d::kOrigin, 2.0)));
     data.setBoundary(std::make_shared<DmRegion>(nullptr, RegionData(outer, { hole })));
     DmHatch hatch(nullptr, data);
     hatch.setDocument(&doc);
     hatch.update();
     // 圆环内的点在区域里，孔洞里的不在（原先区域的射线法不计整圆边界的交点，圆环里一条图案线也生成不了）
-    EXPECT_TRUE(hatch.getBoundary()->isPointInside(DmVector(3.0, 0.0)));
-    EXPECT_TRUE(hatch.getBoundary()->isPointInside(DmVector(0.0, 3.0)));
-    EXPECT_FALSE(hatch.getBoundary()->isPointInside(DmVector(0.0, 0.0)));
+    EXPECT_TRUE(hatch.getBoundary()->isPointInside(GePoint3d(3.0, 0.0, 0.0)));
+    EXPECT_TRUE(hatch.getBoundary()->isPointInside(GePoint3d(0.0, 3.0, 0.0)));
+    EXPECT_FALSE(hatch.getBoundary()->isPointInside(GePoint3d::kOrigin));
     const std::string runs = runsText(hatch);
     EXPECT_NE(runs.find("-4,0 -2,0 phase=0.5\n"), std::string::npos) << runs;
     EXPECT_NE(runs.find("2,0 4,0 phase=0.5\n"), std::string::npos) << runs;
@@ -444,7 +444,7 @@ TEST(GiEntityTest, 实体组独立于DmEntity且逐个嵌套绘制)
     static_assert(!std::is_base_of_v<DmObject, DmEntityGroup>);
     DmDocument doc;
     DmEntityGroup group(true);
-    auto* line = new DmLine(DmVector(0.0, 0.0), DmVector(1.0, 0.0));
+    auto* line = new DmLine(GePoint3d::kOrigin, GePoint3d(1.0, 0.0, 0.0));
     line->setPen(DmPen(DmColor::byBlock(), DM::Width00, doc.getLineTypeTable()->continuousId()));
     group.addEntity(line);
     EXPECT_EQ(giDumpGeometry(group), "draw {\n"
@@ -463,21 +463,21 @@ TEST(GiEntityTest, 实体组独立于DmEntity且逐个嵌套绘制)
 TEST(GiEntityTest, 块参照按阵列逐格引用块定义)
 {
     DmDocument doc;
-    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("B"), DmVector(1.0, 1.0), false));
+    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("B"), GePoint3d(1.0, 1.0, 0.0), false));
     doc.getBlockTable()->add_direct(block);
-    auto* line = new DmLine(DmVector(1.0, 1.0), DmVector(2.0, 1.0));
+    auto* line = new DmLine(GePoint3d(1.0, 1.0, 0.0), GePoint3d(2.0, 1.0, 0.0));
     line->setPen(DmPen(DmColor::byBlock(), DM::WidthByBlock, doc.getLineTypeTable()->getLineTypeByBlock()));
     line->setLayer(static_cast<DmLayer*>(nullptr));
     block->getEntityTable().add_direct(line);
-    TextData attText(DmVector(0.0, 0.0), 1.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, QStringLiteral("T"),
+    TextData attText(GePoint3d::kOrigin, 1.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, QStringLiteral("T"),
                      doc.getTextStyleTable()->getActive(), 0.0, EUpdateMode::NoUpdate);
     block->getEntityTable().add_direct(new DmAttributeDefinition(nullptr, attText, AttributeDefinitionData(
                                                                                          QStringLiteral("TAG"),
                                                                                          QStringLiteral("提示"))));
 
     // 插入点 (10,0)、比例 (2,3)、旋转 90°，两列、列距 5
-    DmBlockReference insert(nullptr, DmBlockReferenceData(QStringLiteral("B"), DmVector(10.0, 0.0), DmVector(2.0, 3.0),
-                                                          90.0 * kDeg, 2, 1, DmVector(5.0, 0.0), doc.getBlockTable(),
+    DmBlockReference insert(nullptr, DmBlockReferenceData(QStringLiteral("B"), GePoint3d(10.0, 0.0, 0.0), GeVector3d(2.0, 3.0, 1.0),
+                                                          90.0 * kDeg, 2, 1, GeVector3d(5.0, 0.0, 0.0), doc.getBlockTable(),
                                                           DM::NoUpdate));
     insert.setBlock(block);
     insert.setPen(DmPen(DmColor(255, 0, 0), DM::Width11, doc.getLineTypeTable()->continuousId()));
@@ -507,11 +507,11 @@ TEST(GiEntityTest, 块参照自身的线型比例不交给块的内容)
     // AutoCAD 里块参照的线型比例对块里的实体不起作用，显式线型、随块线型的都一样（用 AutoCAD 2026 打印核对过，
     // RENDER_PLAN.md 第 4.5.1 节）。块参照先按实体通用的规则给出自己的比例，再恢复为 1，后设置的生效
     DmDocument doc;
-    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("B"), DmVector(0.0, 0.0), false));
+    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("B"), GePoint3d::kOrigin, false));
     doc.getBlockTable()->add_direct(block);
-    block->getEntityTable().add_direct(new DmLine(DmVector(0.0, 0.0), DmVector(1.0, 0.0)));
-    DmBlockReference insert(nullptr, DmBlockReferenceData(QStringLiteral("B"), DmVector(0.0, 0.0), DmVector(1.0, 1.0),
-                                                          0.0, 1, 1, DmVector(0.0, 0.0), doc.getBlockTable(),
+    block->getEntityTable().add_direct(new DmLine(GePoint3d::kOrigin, GePoint3d(1.0, 0.0, 0.0)));
+    DmBlockReference insert(nullptr, DmBlockReferenceData(QStringLiteral("B"), GePoint3d::kOrigin, GeVector3d(1.0, 1.0, 1.0),
+                                                          0.0, 1, 1, GeVector3d::kZero, doc.getBlockTable(),
                                                           DM::NoUpdate));
     insert.setBlock(block);
     insert.setPen(DmPen(DmColor(255, 0, 0), DM::Width11, doc.getLineTypeTable()->getLineTypeContinuous()));
@@ -587,7 +587,7 @@ TEST(GiEntityTest, 复合实体explode输出独占所有权且无文档ID)
 
     // 1. DmPolyline（含直线与圆弧段）
     std::vector<double> polyWidths(4, 0.0);
-    DmPolyline poly(nullptr, PolylineData({ DmVector(0.0, 0.0), DmVector(10.0, 0.0), DmVector(20.0, 0.0) },
+    DmPolyline poly(nullptr, PolylineData({ GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0), GePoint3d(20.0, 0.0, 0.0) },
                                           { 0.0, 1.0 }, polyWidths, false));
     poly.setDocument(&doc);
     poly.update();
@@ -602,13 +602,13 @@ TEST(GiEntityTest, 复合实体explode输出独占所有权且无文档ID)
     }
 
     // 2. DmBlockReference
-    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("ExplodeBlk"), DmVector(0.0, 0.0), false));
-    auto* line = new DmLine(DmVector(0.0, 0.0), DmVector(5.0, 0.0));
+    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("ExplodeBlk"), GePoint3d::kOrigin, false));
+    auto* line = new DmLine(GePoint3d::kOrigin, GePoint3d(5.0, 0.0, 0.0));
     line->setDocument(&doc);
     blk->getEntityTable().add_direct(line);
     ASSERT_TRUE(doc.getBlockTable()->add_direct(blk));
-    DmBlockReference ref(nullptr, DmBlockReferenceData(QStringLiteral("ExplodeBlk"), DmVector(10.0, 0.0),
-                                                       DmVector(1.0, 1.0), 0.0, 1, 1, DmVector(0.0, 0.0),
+    DmBlockReference ref(nullptr, DmBlockReferenceData(QStringLiteral("ExplodeBlk"), GePoint3d(10.0, 0.0, 0.0),
+                                                       GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1, GeVector3d::kZero,
                                                        doc.getBlockTable(), DM::Update));
     ref.setDocument(&doc);
     ref.setBlock(blk);

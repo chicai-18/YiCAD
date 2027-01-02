@@ -21,7 +21,6 @@
 #ifndef ELLIPSEDATA_H
 #define ELLIPSEDATA_H
 
-#include "DmVector.h"
 #include "GeEllipse3d.h"
 #include "GePoint3d.h"
 #include "GeVector3d.h"
@@ -42,15 +41,6 @@ public:
                 double startParam,
                 double endParam,
                 double elevation = 0.0) noexcept;
-
-    /// @brief 由 DmVector 构造（临时桥接，供 S12A/S12B 清理）
-    EllipseData(const DmVector& center,
-                const DmVector& major,
-                const DmVector& normal,
-                const double& ratio,
-                const bool& isClosed,
-                const double& startParam,
-                const double& endParam) noexcept;
 
     /// @brief 获取中心（GePoint3d）
     const GePoint3d& center() const noexcept { return m_center; }
@@ -101,15 +91,13 @@ public:
     /// @brief 获取终止参数（兼容命名）
     double getEndParam() const noexcept { return m_endParam; }
 
-    /// @brief 获取椭圆中心（DmVector 桥接）
-    DmVector getCenter() const noexcept;
-    /// @brief 设置椭圆中心（DmVector 桥接）
-    void setCenter(const DmVector& pt) noexcept;
+    /// @brief 获取椭圆中心（兼容命名）
+    const GePoint3d& getCenter() const noexcept { return m_center; }
 
-    /// @brief 获取长轴向量（DmVector 桥接）
-    DmVector getMajorP() const noexcept;
-    /// @brief 设置长轴向量（DmVector 桥接）
-    void setMajorP(const DmVector& vec) noexcept;
+    /// @brief 获取长轴向量（兼容命名）
+    const GeVector3d& getMajorP() const noexcept { return m_majorVec; }
+    /// @brief 设置长轴向量（兼容命名）
+    void setMajorP(const GeVector3d& vec) noexcept { m_majorVec = vec; }
 
     /// @brief 获取短长轴比（兼容命名）
     double getRatio() const noexcept { return m_ratio; }
@@ -119,10 +107,8 @@ public:
     /// @brief 设置是否闭合（兼容命名）
     void setIsClosed(const bool& isClosed) noexcept { m_isClosed = isClosed; }
 
-    /// @brief 获取法向量（DmVector 桥接）
-    DmVector getNormal() const noexcept;
-    /// @brief 设置法向量（DmVector 桥接）
-    void setNormal(const DmVector& normal) noexcept;
+    /// @brief 获取法向量（兼容命名）
+    const GeVector3d& getNormal() const noexcept { return m_normal; }
 
 private:
     double     m_startParam = 0.0;              ///< 椭圆弧起始参数

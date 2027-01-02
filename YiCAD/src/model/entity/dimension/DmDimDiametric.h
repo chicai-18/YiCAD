@@ -33,12 +33,12 @@ struct DmDimDiametricData
 	DmDimDiametricData();
 
 	/// @param leader 阴险长度
-	DmDimDiametricData(const DmVector& definitionPoint, double leader);
+	DmDimDiametricData(const GePoint3d& definitionPoint, double leader);
 
 	// （箭头端点，DmDimensionData的definitionPoint是另一端箭头端点）
-	DmVector endPoint;
+	GePoint3d endPoint = GePoint3d::kOrigin;
 	// 引线长度。负值内部标注，正值外部标注. 
-	double leader;
+	double leader = 0.0;
 };
 
 /// @brief 直径标注
@@ -52,14 +52,14 @@ public:
 	DmEntity* clone() const override;
 	DM::EntityType getEntityType() const override;
 	DmDimDiametricData getEData() const;
-	DmVectorSolutions getRefPoints() const override;
+	GeVectorSolutions getRefPoints() const override;
 	void updateDim(bool autoText = false) override;
-	DmVector getDefinitionPoint();
+	GePoint3d getDefinitionPoint();
 	double getLeader();
 
 	bool transformBy(const GeMatrix3d& xform) override;
 
-	void moveRef(const DmVector& ref, const DmVector& offset) override;
+	void moveRef(const GePoint3d& ref, const GeVector3d& offset) override;
 
 	/// @brief 捕获直径标注纯内存备忘录
 	std::unique_ptr<IDmMemento> captureMemento() const override;
@@ -75,8 +75,8 @@ private:
 	/// @param extendBoundaryLine1 [out] 延伸标注界线1（水平方向在"尺寸界线上方"才可能延伸标注界线）
 	/// @param extendBoundaryLine2 [out] 延伸标注界线2
 	/// @param clipUnderLine [out] 是否裁剪标注界线（只有垂直方向居中才可能裁剪）
-	void updateInnerDim(DmEntityGroup* pText, const DmVector& textSize);
-	void updateOuterDim(DmEntityGroup* pText, const DmVector& textSize);
+	void updateInnerDim(DmEntityGroup* pText, const GeVector3d& textSize);
+	void updateOuterDim(DmEntityGroup* pText, const GeVector3d& textSize);
 
 protected:
 	DmDimDiametricData edata;

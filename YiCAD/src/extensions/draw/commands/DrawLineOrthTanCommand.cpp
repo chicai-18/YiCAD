@@ -40,6 +40,7 @@
 #include "ISnapService.h"
 #include "PlaceCommand.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 /// @brief 正交切线命令；交互由 DrawLineOrthTanTool 驱动
 class DrawLineOrthTanCommand : public PlaceCommand
@@ -213,13 +214,13 @@ private:
         {
             return nullptr;
         }
-        DmVector const& t0 = m_circle->getNearestOrthTan(coord, *m_normal, false);
-        if (!t0.valid)
+        const std::optional<GePoint3d> t0 = m_circle->getNearestOrthTan(toGePoint3d(coord), *m_normal, false);
+        if (!t0.has_value())
         {
             return nullptr;
         }
-        DmVector const& vp = m_normal->getNearestPointOnEntity(t0, false);
-        DmLine* ret = new DmLine(nullptr, vp, t0);
+        const GePoint3d vp = m_normal->getNearestPointOnEntity(*t0, false).value_or(GePoint3d::kOrigin);
+        DmLine* ret = new DmLine(nullptr, vp, *t0);
         ret->setDocument(document());
         return ret;
     }

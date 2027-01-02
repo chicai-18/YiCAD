@@ -46,7 +46,9 @@
 #include "DmDocument.h"
 #include "DmEntityGroup.h"
 #include "DmLine.h"
-#include "DmVector.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
+#include "GeVectorSolutions.h"
 #include "EntityTable.h"
 #include "Information.h"
 #include "SpacialSearchTree.h"
@@ -55,7 +57,7 @@ namespace
 {
 constexpr double kPi = 3.14159265358979323846;
 
-DmLine* addLine(DmDocument& doc, const DmVector& a, const DmVector& b)
+DmLine* addLine(DmDocument& doc, const GePoint3d& a, const GePoint3d& b)
 {
     auto* line = new DmLine(a, b);
     line->calculateBorders();
@@ -63,7 +65,7 @@ DmLine* addLine(DmDocument& doc, const DmVector& a, const DmVector& b)
     return line;
 }
 
-DmCircle* addCircle(DmDocument& doc, const DmVector& center, double radius)
+DmCircle* addCircle(DmDocument& doc, const GePoint3d& center, double radius)
 {
     auto* circle = new DmCircle(nullptr, CircleData(center, radius));
     circle->calculateBorders();
@@ -71,9 +73,9 @@ DmCircle* addCircle(DmDocument& doc, const DmVector& center, double radius)
     return circle;
 }
 
-DmArc* addArc(DmDocument& doc, const DmVector& center, double radius, double startAngle, double endAngle)
+DmArc* addArc(DmDocument& doc, const GePoint3d& center, double radius, double startAngle, double endAngle)
 {
-    auto* arc = new DmArc(nullptr, ArcData(center, DmVector(0.0, 0.0, 1.0), radius, startAngle, endAngle));
+    auto* arc = new DmArc(nullptr, ArcData(center, GeVector3d(0.0, 0.0, 1.0), radius, startAngle, endAngle));
     arc->calculateBorders();
     EXPECT_TRUE(doc.activeSpace()->add_direct(arc));
     return arc;
@@ -88,7 +90,7 @@ std::set<DmEntity*> hitSet(const std::vector<DmEntity*>& hits)
 }
 
 /// @brief 原全量扫描下交叉框选对无子实体、非三角形/Solid 实体的判定
-bool crossWindowHit(DmEntity* e, const DmVector& v1, const DmVector& v2)
+bool crossWindowHit(DmEntity* e, const GePoint3d& v1, const GePoint3d& v2)
 {
     if (e->isInWindow(v1, v2))
     {
@@ -121,89 +123,94 @@ void fillContainer(EntityTable* table, DmEntityGroup& out)
 }
 
 /// @brief 原实现：对临时容器全量求最近实体，再与构造线求交
-DmVector bruteForceVirtualIntersection(const DmEntityGroup& container, const DmVector& coord, double angle)
+GePoint3d bruteForceVirtualIntersection(const DmEntityGroup& container, const GePoint3d& coord, double angle)
 {
     DmEntity* nearest = container.getNearestEntity(coord, nullptr, DM::ResolveAllButTextImage);
     if (!nearest)
     {
         return coord;
     }
-    DmVector direction;
-    direction.set(angle);
+    const GeVector3d direction = GeVector3d::polar(1.0, angle);
     DmXline line(nullptr, XLineData(coord, direction));
-    DmVectorSolutions sol = Information::getIntersection(nearest, &line, true);
+    GeVectorSolutions sol = Information::getIntersection(nearest, &line, true);
     if (sol.getVector().empty())
     {
         return coord;
     }
-    return sol.getClosest(coord, nullptr, nullptr);
+    return sol.getClosest(coord, nullptr, nullptr).value_or(coord);
 }
 
-void expectPoint(const DmVector& actual, double x, double y)
+void expectPoint(const GePoint3d& actual, double x, double y)
 {
     EXPECT_NEAR(actual.x, x, 1e-9);
     EXPECT_NEAR(actual.y, y, 1e-9);
+}
+
+void expectPoint(const std::optional<GePoint3d>& actual, double x, double y)
+{
+    ASSERT_TRUE(actual.has_value());
+    expectPoint(*actual, x, y);
 }
 }  // namespace
 
 TEST(SpatialQueryTest, 窗选只取完全落在矩形内的实体)
 {
     DmDocument doc;
-    DmLine* inside = addLine(doc, DmVector(1.0, 1.0), DmVector(2.0, 2.0));
-    addLine(doc, DmVector(1.0, 1.0), DmVector(10.0, 1.0));      // 跨出矩形
-    addLine(doc, DmVector(100.0, 100.0), DmVector(101.0, 101.0));  // 远离矩形
+    DmLine* inside = addLine(doc, GePoint3d(1.0, 1.0, 0.0), GePoint3d(2.0, 2.0, 0.0));
+    addLine(doc, GePoint3d(1.0, 1.0, 0.0), GePoint3d(10.0, 1.0, 0.0));      // 跨出矩形
+    addLine(doc, GePoint3d(100.0, 100.0, 0.0), GePoint3d(101.0, 101.0, 0.0));  // 远离矩形
 
-    EXPECT_EQ(hitSet(doc.activeSpace()->entitiesInsideRect(DmVector(0.0, 0.0), DmVector(5.0, 5.0))),
+    EXPECT_EQ(hitSet(doc.activeSpace()->entitiesInsideRect(GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 5.0, 0.0))),
         std::set<DmEntity*>{inside});
 }
 
 TEST(SpatialQueryTest, 交叉选按几何相交而非包围盒重叠判定)
 {
     DmDocument doc;
-    DmLine* inside = addLine(doc, DmVector(1.0, 1.0), DmVector(2.0, 2.0));
-    DmLine* crossing = addLine(doc, DmVector(1.0, 1.0), DmVector(10.0, 1.0));
+    DmLine* inside = addLine(doc, GePoint3d(1.0, 1.0, 0.0), GePoint3d(2.0, 2.0, 0.0));
+    DmLine* crossing = addLine(doc, GePoint3d(1.0, 1.0, 0.0), GePoint3d(10.0, 1.0, 0.0));
     // 包围盒 (4,4)-(10,10) 与矩形的右上角重叠，但线段 x+y=14 不经过矩形。
-    addLine(doc, DmVector(4.0, 10.0), DmVector(10.0, 4.0));
-    addLine(doc, DmVector(100.0, 100.0), DmVector(101.0, 101.0));
+    addLine(doc, GePoint3d(4.0, 10.0, 0.0), GePoint3d(10.0, 4.0, 0.0));
+    addLine(doc, GePoint3d(100.0, 100.0, 0.0), GePoint3d(101.0, 101.0, 0.0));
 
-    EXPECT_EQ(hitSet(doc.activeSpace()->entitiesCrossingRect(DmVector(5.0, 5.0), DmVector(0.0, 0.0))),
+    EXPECT_EQ(hitSet(doc.activeSpace()->entitiesCrossingRect(GePoint3d(5.0, 5.0, 0.0), GePoint3d(0.0, 0.0, 0.0))),
         (std::set<DmEntity*>{inside, crossing}));
 }
 
 TEST(SpatialQueryTest, 矩形查询跳过不可见实体)
 {
     DmDocument doc;
-    DmLine* visible = addLine(doc, DmVector(1.0, 1.0), DmVector(2.0, 2.0));
-    DmLine* hidden = addLine(doc, DmVector(2.0, 2.0), DmVector(3.0, 3.0));
+    DmLine* visible = addLine(doc, GePoint3d(1.0, 1.0, 0.0), GePoint3d(2.0, 2.0, 0.0));
+    DmLine* hidden = addLine(doc, GePoint3d(2.0, 2.0, 0.0), GePoint3d(3.0, 3.0, 0.0));
     hidden->setVisible(false);
 
     EntityTable* table = doc.activeSpace();
-    EXPECT_EQ(hitSet(table->entitiesInsideRect(DmVector(0.0, 0.0), DmVector(5.0, 5.0))),
+    EXPECT_EQ(hitSet(table->entitiesInsideRect(GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 5.0, 0.0))),
         std::set<DmEntity*>{visible});
-    EXPECT_EQ(hitSet(table->entitiesCrossingRect(DmVector(0.0, 0.0), DmVector(5.0, 5.0))),
+    EXPECT_EQ(hitSet(table->entitiesCrossingRect(GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 5.0, 0.0))),
         std::set<DmEntity*>{visible});
 }
 
 TEST(SpatialQueryTest, 矩形查询按类型过滤并跳过已删除实体)
 {
     DmDocument doc;
-    DmLine* line = addLine(doc, DmVector(1.0, 1.0), DmVector(2.0, 2.0));
-    DmCircle* circle = addCircle(doc, DmVector(3.0, 3.0), 1.0);
+    DmLine* line = addLine(doc, GePoint3d(1.0, 1.0, 0.0), GePoint3d(2.0, 2.0, 0.0));
+    DmCircle* circle = addCircle(doc, GePoint3d(3.0, 3.0, 0.0), 1.0);
     // 只打删除标记、不移出空间搜索树：走树的路径要靠查询自己过滤。
-    DmLine* erased = addLine(doc, DmVector(2.0, 1.0), DmVector(3.0, 2.0));
+    DmLine* erased = addLine(doc, GePoint3d(2.0, 1.0, 0.0), GePoint3d(3.0, 2.0, 0.0));
     erased->setErased(true);
 
     EntityTable* table = doc.activeSpace();
-    const DmVector origin(0.0, 0.0);
+    const GePoint3d origin(0.0, 0.0, 0.0);
     const std::list<DM::EntityType> linesOnly{DM::EntityLine};
 
     // 盖住全部实体：顺序遍历实体表。
-    const DmVector coverAll(100.0, 100.0);
+    const GePoint3d coverAll(100.0, 100.0, 0.0);
     EXPECT_EQ(hitSet(table->entitiesInsideRect(origin, coverAll)), (std::set<DmEntity*>{line, circle}));
     EXPECT_EQ(hitSet(table->entitiesInsideRect(origin, coverAll, linesOnly)), std::set<DmEntity*>{line});
 
     // 没盖住全部实体：走空间搜索树。圆的包围盒 (2,2)-(4,4) 跨出矩形，只有交叉选取得到。
-    const DmVector partial(3.5, 3.5);
+    const GePoint3d partial(3.5, 3.5, 0.0);
     EXPECT_EQ(hitSet(table->entitiesInsideRect(origin, partial)), std::set<DmEntity*>{line});
     EXPECT_EQ(hitSet(table->entitiesCrossingRect(origin, partial)), (std::set<DmEntity*>{line, circle}));
     EXPECT_EQ(hitSet(table->entitiesCrossingRect(origin, partial, linesOnly)), std::set<DmEntity*>{line});
@@ -215,13 +222,13 @@ TEST(SpatialQueryTest, 盖住全部实体的框选与局部框选结果一致)
     // 两条路径对每个实体的判断相同。
     DmDocument doc;
     EntityTable* table = doc.activeSpace();
-    DmVector allMin, allMax;
+    GePoint3d allMin, allMax;
     EXPECT_FALSE(table->getSearchBounds(allMin, allMax));
 
-    DmLine* a = addLine(doc, DmVector(1.0, 1.0), DmVector(2.0, 2.0));
-    DmLine* b = addLine(doc, DmVector(-5.0, 3.0), DmVector(8.0, 3.0));
-    DmCircle* c = addCircle(doc, DmVector(20.0, -4.0), 2.0);
-    DmLine* hidden = addLine(doc, DmVector(0.0, 0.0), DmVector(1.0, 0.0));
+    DmLine* a = addLine(doc, GePoint3d(1.0, 1.0, 0.0), GePoint3d(2.0, 2.0, 0.0));
+    DmLine* b = addLine(doc, GePoint3d(-5.0, 3.0, 0.0), GePoint3d(8.0, 3.0, 0.0));
+    DmCircle* c = addCircle(doc, GePoint3d(20.0, -4.0, 0.0), 2.0);
+    DmLine* hidden = addLine(doc, GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 0.0, 0.0));
     hidden->setVisible(false);
 
     ASSERT_TRUE(table->getSearchBounds(allMin, allMax));
@@ -230,10 +237,10 @@ TEST(SpatialQueryTest, 盖住全部实体的框选与局部框选结果一致)
 
     // 恰好等于全部包围框的矩形（盖住全部）与只差一点的矩形（走树），窗选结果一致。
     EXPECT_EQ(hitSet(table->entitiesInsideRect(allMin, allMax)), (std::set<DmEntity*>{a, b, c}));
-    EXPECT_EQ(hitSet(table->entitiesInsideRect(allMin, allMax - DmVector(0.5, 0.0))), (std::set<DmEntity*>{a, b}));
+    EXPECT_EQ(hitSet(table->entitiesInsideRect(allMin, allMax - GeVector3d(0.5, 0.0, 0.0))), (std::set<DmEntity*>{a, b}));
 
     // 交叉选：盖住全部时同样跳过不可见实体。
-    EXPECT_EQ(hitSet(table->entitiesCrossingRect(DmVector(100.0, 100.0), DmVector(-100.0, -100.0))),
+    EXPECT_EQ(hitSet(table->entitiesCrossingRect(GePoint3d(100.0, 100.0, 0.0), GePoint3d(-100.0, -100.0, 0.0))),
         (std::set<DmEntity*>{a, b, c}));
 }
 
@@ -241,26 +248,26 @@ TEST(SpatialQueryTest, 重复插入同一实体只更新不重复)
 {
     // EntityTable::searchEntities 依赖"树中每个实体只有一份"跳过去重。
     DmDocument doc;
-    DmLine* line = addLine(doc, DmVector(0.0, 0.0), DmVector(1.0, 1.0));
+    DmLine* line = addLine(doc, GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 1.0, 0.0));
 
     SpacialSearchTree tree;
     tree.insert(line);
-    line->move(DmVector(10.0, 0.0));
+    line->move(GeVector3d(10.0, 0.0, 0.0));
     tree.insert(line);
 
     std::vector<DmEntity*> found;
-    tree.search(DmVector(-100.0, -100.0), DmVector(100.0, 100.0), found);
+    tree.search(GeBox3d(GePoint3d(-100.0, -100.0, 0.0), GePoint3d(100.0, 100.0, 0.0)), found);
     EXPECT_EQ(found, std::vector<DmEntity*>{line});
 
     // 第二次插入更新了包围框：旧位置查不到，新位置查得到。
     found.clear();
-    tree.search(DmVector(0.0, 0.0), DmVector(1.0, 1.0), found);
+    tree.search(GeBox3d(GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 1.0, 0.0)), found);
     EXPECT_TRUE(found.empty());
 
     // 一次 remove 就移除干净，不留残余条目。
     tree.remove(line);
     found.clear();
-    tree.search(DmVector(-100.0, -100.0), DmVector(100.0, 100.0), found);
+    tree.search(GeBox3d(GePoint3d(-100.0, -100.0, 0.0), GePoint3d(100.0, 100.0, 0.0)), found);
     EXPECT_TRUE(found.empty());
 }
 
@@ -270,17 +277,17 @@ TEST(SpatialQueryTest, 虚拟交点的最近实体不限搜索半径)
     EntityTable* table = doc.activeSpace();
 
     // 空表：原样返回查询点。
-    expectPoint(table->getNearestVirtualIntersection(DmVector(0.0, 0.0), kPi / 2.0, nullptr), 0.0, 0.0);
+    expectPoint(table->getNearestVirtualIntersection(GePoint3d(0.0, 0.0, 0.0), kPi / 2.0, nullptr), 0.0, 0.0);
 
     // 唯一的实体离查询点约 141，照样被找到：竖直构造线 x=0 交 y=x+200 于 (0,200)。
-    addLine(doc, DmVector(-300.0, -100.0), DmVector(100.0, 300.0));
+    addLine(doc, GePoint3d(-300.0, -100.0, 0.0), GePoint3d(100.0, 300.0, 0.0));
     double dist = -1.0;
-    expectPoint(table->getNearestVirtualIntersection(DmVector(0.0, 0.0), kPi / 2.0, &dist), 0.0, 200.0);
+    expectPoint(table->getNearestVirtualIntersection(GePoint3d(0.0, 0.0, 0.0), kPi / 2.0, &dist), 0.0, 200.0);
     EXPECT_NEAR(dist, 200.0, 1e-9);
 
     // 更近的 y=x+20（距离约 14）胜出。
-    addLine(doc, DmVector(-50.0, -30.0), DmVector(50.0, 70.0));
-    expectPoint(table->getNearestVirtualIntersection(DmVector(0.0, 0.0), kPi / 2.0, nullptr), 0.0, 20.0);
+    addLine(doc, GePoint3d(-50.0, -30.0, 0.0), GePoint3d(50.0, 70.0, 0.0));
+    expectPoint(table->getNearestVirtualIntersection(GePoint3d(0.0, 0.0, 0.0), kPi / 2.0, nullptr), 0.0, 20.0);
 }
 
 TEST(SpatialQueryTest, 虚拟交点按精确距离而非包围盒距离取最近)
@@ -291,10 +298,10 @@ TEST(SpatialQueryTest, 虚拟交点按精确距离而非包围盒距离取最近
     // 对角线 y=x 的包围盒包含查询点 (50,-40)（包围盒距离为 0），精确距离约 63.6；
     // 短线 (45,-50)-(55,-20) 精确距离约 1.6。水平构造线与两者的交点分别是
     // (-40,-40) 与 (48.33,-40)。
-    addLine(doc, DmVector(-100.0, -100.0), DmVector(100.0, 100.0));
-    addLine(doc, DmVector(45.0, -50.0), DmVector(55.0, -20.0));
+    addLine(doc, GePoint3d(-100.0, -100.0, 0.0), GePoint3d(100.0, 100.0, 0.0));
+    addLine(doc, GePoint3d(45.0, -50.0, 0.0), GePoint3d(55.0, -20.0, 0.0));
 
-    expectPoint(table->getNearestVirtualIntersection(DmVector(50.0, -40.0), 0.0, nullptr), 45.0 + 10.0 / 3.0, -40.0);
+    expectPoint(table->getNearestVirtualIntersection(GePoint3d(50.0, -40.0, 0.0), 0.0, nullptr), 45.0 + 10.0 / 3.0, -40.0);
 }
 
 TEST(SpatialQueryTest, 虚拟交点跳过不可见实体)
@@ -303,11 +310,11 @@ TEST(SpatialQueryTest, 虚拟交点跳过不可见实体)
     EntityTable* table = doc.activeSpace();
 
     // 最近的 y=x+5 不可见，取次近的 y=x+20。
-    DmLine* hidden = addLine(doc, DmVector(-10.0, -5.0), DmVector(10.0, 15.0));
+    DmLine* hidden = addLine(doc, GePoint3d(-10.0, -5.0, 0.0), GePoint3d(10.0, 15.0, 0.0));
     hidden->setVisible(false);
-    addLine(doc, DmVector(-50.0, -30.0), DmVector(50.0, 70.0));
+    addLine(doc, GePoint3d(-50.0, -30.0, 0.0), GePoint3d(50.0, 70.0, 0.0));
 
-    expectPoint(table->getNearestVirtualIntersection(DmVector(0.0, 0.0), kPi / 2.0, nullptr), 0.0, 20.0);
+    expectPoint(table->getNearestVirtualIntersection(GePoint3d(0.0, 0.0, 0.0), kPi / 2.0, nullptr), 0.0, 20.0);
 }
 
 TEST(SpatialQueryTest, 圆心在包围盒外的圆弧不再凭圆心成为最近实体)
@@ -320,16 +327,16 @@ TEST(SpatialQueryTest, 圆心在包围盒外的圆弧不再凭圆心成为最近
     EntityTable* table = doc.activeSpace();
 
     // 圆心在原点、半径 100、80°~100° 的圆弧，包围盒在 y≈98.5~100。
-    addArc(doc, DmVector(0.0, 0.0), 100.0, 80.0 * kPi / 180.0, 100.0 * kPi / 180.0);
-    addLine(doc, DmVector(-50.0, -30.0), DmVector(50.0, 70.0));
+    addArc(doc, GePoint3d(0.0, 0.0, 0.0), 100.0, 80.0 * kPi / 180.0, 100.0 * kPi / 180.0);
+    addLine(doc, GePoint3d(-50.0, -30.0, 0.0), GePoint3d(50.0, 70.0, 0.0));
     DmEntityGroup container;
     fillContainer(table, container);
 
     // 原实现（全量扫描）：圆弧凭圆心（距离 0）成为最近实体；改用无限构造线 DmXline 后，
     // 无限构造线包围盒覆盖整条直线（而非仅两个定义点），竖直构造线真正求得与圆弧的交点 (0,100)。
-    expectPoint(bruteForceVirtualIntersection(container, DmVector(0.0, 0.0), kPi / 2.0), 0.0, 100.0);
+    expectPoint(bruteForceVirtualIntersection(container, GePoint3d(0.0, 0.0, 0.0), kPi / 2.0), 0.0, 100.0);
     // 现实现：取精确距离约 14 的 y=x+20，交于 (0,20)。
-    expectPoint(table->getNearestVirtualIntersection(DmVector(0.0, 0.0), kPi / 2.0, nullptr), 0.0, 20.0);
+    expectPoint(table->getNearestVirtualIntersection(GePoint3d(0.0, 0.0, 0.0), kPi / 2.0, nullptr), 0.0, 20.0);
 }
 
 TEST(SpatialQueryTest, 随机图纸上与原全量扫描结果一致)
@@ -349,20 +356,20 @@ TEST(SpatialQueryTest, 随机图纸上与原全量扫描结果一致)
     {
         double x = coord(rng);
         double y = coord(rng);
-        return DmVector(x, y);
+        return GePoint3d(x, y, 0.0);
     };
     auto randomOffset = [&](double shiftY)
     {
         double dx = extent(rng);
         double dy = extent(rng) + shiftY;
-        return DmVector(dx, dy);
+        return GeVector3d(dx, dy, 0.0);
     };
 
     // 只用直线与整圆：它们的圆心（若有）都在包围盒内，树上的剪枝是精确的。
     std::vector<DmLine*> lines;
     for (int i = 0; i < 400; ++i)
     {
-        DmVector base = randomPoint();
+        GePoint3d base = randomPoint();
         if (i % 4 == 0)
         {
             all.push_back(addCircle(doc, base, extent(rng)));
@@ -386,7 +393,7 @@ TEST(SpatialQueryTest, 随机图纸上与原全量扫描结果一致)
     }
     for (int i = 0; i < 300; ++i)
     {
-        DmVector q = randomPoint();
+        GePoint3d q = randomPoint();
         DmEntity* expected = container.getNearestEntity(q, nullptr, DM::ResolveAllButTextImage);
         const DmEntity* actual = tree.nearest(q, [&q](DmEntity* e)
         {
@@ -404,10 +411,12 @@ TEST(SpatialQueryTest, 随机图纸上与原全量扫描结果一致)
         double t = unit(rng);
         double jx = jitter(rng);
         double jy = jitter(rng);
-        DmVector q = line->getStartpoint() + (line->getEndpoint() - line->getStartpoint()) * t + DmVector(jx, jy);
+        GePoint3d q = *line->getStartpoint() + (*line->getEndpoint() - *line->getStartpoint()) * t + GeVector3d(jx, jy, 0.0);
         double a = angle(rng);
-        DmVector expected = bruteForceVirtualIntersection(container, q, a);
-        DmVector actual = table->getNearestVirtualIntersection(q, a, nullptr);
+        GePoint3d expected = bruteForceVirtualIntersection(container, q, a);
+        const auto actualOpt = table->getNearestVirtualIntersection(q, a, nullptr);
+        ASSERT_TRUE(actualOpt.has_value()) << "query " << i;
+        const GePoint3d actual = *actualOpt;
         EXPECT_NEAR(actual.x, expected.x, 1e-9) << "query " << i;
         EXPECT_NEAR(actual.y, expected.y, 1e-9) << "query " << i;
         if (expected.distanceTo(q) > 1e-9)
@@ -420,13 +429,13 @@ TEST(SpatialQueryTest, 随机图纸上与原全量扫描结果一致)
 
     for (int i = 0; i < 100; ++i)
     {
-        DmVector v1 = randomPoint();
-        DmVector v2 = v1 + randomOffset(0.0) * 5.0;
+        GePoint3d v1 = randomPoint();
+        GePoint3d v2 = v1 + randomOffset(0.0) * 5.0;
         if (i % 5 == 0)
         {
             // 盖住全部实体：矩形查询走顺序遍历实体表的路径（窗选、交叉选各半）。
-            v1 = DmVector(-2000.0, -2000.0);
-            v2 = DmVector(2000.0, 2000.0);
+            v1 = GePoint3d(-2000.0, -2000.0, 0.0);
+            v2 = GePoint3d(2000.0, 2000.0, 0.0);
         }
         bool cross = (i % 2 == 0);
 
@@ -448,17 +457,17 @@ TEST(SpatialQueryTest, 空间搜索树在移动或无效包围盒恢复后同步
 {
     DmDocument doc;
     EntityTable* table = doc.activeSpace();
-    DmVector allMin;
-    DmVector allMax;
+    GePoint3d allMin;
+    GePoint3d allMax;
     EXPECT_FALSE(table->getSearchBounds(allMin, allMax));
 
     // 加入时包围盒有效，随后移动并经 notifyEntityModified 更新
-    DmLine* line = addLine(doc, DmVector(0.0, 0.0), DmVector(10.0, 5.0));
+    DmLine* line = addLine(doc, GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 5.0, 0.0));
     ASSERT_TRUE(table->getSearchBounds(allMin, allMax));
     expectPoint(allMin, 0.0, 0.0);
     expectPoint(allMax, 10.0, 5.0);
 
-    line->move(DmVector(20.0, -3.0));
+    line->move(GeVector3d(20.0, -3.0, 0.0));
     line->update();
     table->notifyEntityModified(line);
     ASSERT_TRUE(table->getSearchBounds(allMin, allMax));
@@ -466,7 +475,7 @@ TEST(SpatialQueryTest, 空间搜索树在移动或无效包围盒恢复后同步
     expectPoint(allMax, 30.0, 2.0);
 
     // 初始包围盒无效的实体加入时不进树，后续变为有效后经 notifyEntityModified 自动补入
-    auto* deferred = new DmLine(DmVector(100.0, 200.0), DmVector(110.0, 210.0));
+    auto* deferred = new DmLine(GePoint3d(100.0, 200.0, 0.0), GePoint3d(110.0, 210.0, 0.0));
     deferred->setDocument(&doc);
     deferred->resetBorders();
     ASSERT_TRUE(table->add_direct(deferred));
@@ -495,7 +504,7 @@ TEST(SpatialQueryTest, 交叉框选正确命中实心填充图案填充块参照
 
     // 1. 实心填充 [0, 20] x [0, 20]
     auto solidBoundary = std::make_shared<DmEntityGroup>(true);
-    solidBoundary->addRectangle(DmVector(0.0, 0.0), DmVector(20.0, 20.0));
+    solidBoundary->addRectangle(GePoint3d(0.0, 0.0, 0.0), GePoint3d(20.0, 20.0, 0.0));
     HatchData solidData(true, 1.0, 0.0, std::wstring(L"SOLID"));
     solidData.setBoundary(std::make_shared<DmRegion>(nullptr, RegionData(solidBoundary, {})));
     auto* solidHatch = new DmHatch(nullptr, solidData);
@@ -508,7 +517,7 @@ TEST(SpatialQueryTest, 交叉框选正确命中实心填充图案填充块参照
     DmPattern pattern;
     pattern.setPatternData({{0.0, 100.0, 0.0, 0.0, 2.0, 4.0, -1.0}});
     auto patBoundary = std::make_shared<DmEntityGroup>(true);
-    patBoundary->addRectangle(DmVector(100.0, 0.0), DmVector(120.0, 20.0));
+    patBoundary->addRectangle(GePoint3d(100.0, 0.0, 0.0), GePoint3d(120.0, 20.0, 0.0));
     HatchData patData(false, 1.0, 0.0, &pattern);
     patData.setBoundary(std::make_shared<DmRegion>(nullptr, RegionData(patBoundary, {})));
     auto* patHatch = new DmHatch(nullptr, patData);
@@ -517,13 +526,13 @@ TEST(SpatialQueryTest, 交叉框选正确命中实心填充图案填充块参照
     ASSERT_TRUE(table->add_direct(patHatch));
 
     // 3. 块参照，定义含一条 [0, 0] -> [10, 0] 线段，插在 (200, 0)
-    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("CrossBlk"), DmVector(0.0, 0.0), false));
-    auto* blkLine = new DmLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("CrossBlk"), GePoint3d(0.0, 0.0, 0.0), false));
+    auto* blkLine = new DmLine(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0));
     blkLine->setDocument(&doc);
     blk->getEntityTable().add_direct(blkLine);
     ASSERT_TRUE(doc.getBlockTable()->add_direct(blk));
-    DmBlockReferenceData refData(QStringLiteral("CrossBlk"), DmVector(200.0, 0.0),
-                                 DmVector(1.0, 1.0), 0.0, 1, 1, DmVector(0.0, 0.0),
+    DmBlockReferenceData refData(QStringLiteral("CrossBlk"), GePoint3d(200.0, 0.0, 0.0),
+                                 GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1, GeVector3d(0.0, 0.0, 0.0),
                                  doc.getBlockTable(), DM::Update);
     auto* ref = new DmBlockReference(nullptr, refData);
     ref->setDocument(&doc);
@@ -536,50 +545,50 @@ TEST(SpatialQueryTest, 交叉框选正确命中实心填充图案填充块参照
     };
 
     // 实心填充：窗口全落在三角形内部
-    EXPECT_TRUE(hasHit(table->entitiesCrossingRect(DmVector(5.0, 5.0), DmVector(7.0, 7.0)), solidHatch));
+    EXPECT_TRUE(hasHit(table->entitiesCrossingRect(GePoint3d(5.0, 5.0, 0.0), GePoint3d(7.0, 7.0, 0.0)), solidHatch));
     // 实心填充：窗口穿过边界
-    EXPECT_TRUE(hasHit(table->entitiesCrossingRect(DmVector(-2.0, 8.0), DmVector(2.0, 12.0)), solidHatch));
+    EXPECT_TRUE(hasHit(table->entitiesCrossingRect(GePoint3d(-2.0, 8.0, 0.0), GePoint3d(2.0, 12.0, 0.0)), solidHatch));
     // 实心填充：窗口在外部
-    EXPECT_FALSE(hasHit(table->entitiesCrossingRect(DmVector(30.0, 30.0), DmVector(40.0, 40.0)), solidHatch));
+    EXPECT_FALSE(hasHit(table->entitiesCrossingRect(GePoint3d(30.0, 30.0, 0.0), GePoint3d(40.0, 40.0, 0.0)), solidHatch));
 
     // 图案填充：穿过填充线命中，空白处未相交不命中
-    EXPECT_TRUE(hasHit(table->entitiesCrossingRect(DmVector(101.0, 1.5), DmVector(103.0, 2.5)), patHatch));
-    EXPECT_FALSE(hasHit(table->entitiesCrossingRect(DmVector(101.0, 0.5), DmVector(103.0, 1.5)), patHatch));
+    EXPECT_TRUE(hasHit(table->entitiesCrossingRect(GePoint3d(101.0, 1.5, 0.0), GePoint3d(103.0, 2.5, 0.0)), patHatch));
+    EXPECT_FALSE(hasHit(table->entitiesCrossingRect(GePoint3d(101.0, 0.5, 0.0), GePoint3d(103.0, 1.5, 0.0)), patHatch));
 
     // 块参照：穿过子线段命中，远离未命中
-    EXPECT_TRUE(hasHit(table->entitiesCrossingRect(DmVector(204.0, -2.0), DmVector(206.0, 2.0)), ref));
-    EXPECT_FALSE(hasHit(table->entitiesCrossingRect(DmVector(204.0, 5.0), DmVector(206.0, 8.0)), ref));
+    EXPECT_TRUE(hasHit(table->entitiesCrossingRect(GePoint3d(204.0, -2.0, 0.0), GePoint3d(206.0, 2.0, 0.0)), ref));
+    EXPECT_FALSE(hasHit(table->entitiesCrossingRect(GePoint3d(204.0, 5.0, 0.0), GePoint3d(206.0, 8.0, 0.0)), ref));
 
     // 4. 文字与多行文字（若系统有 Arial 字体）
     if (DMFONTLIST->requestFont(QStringLiteral("arial.ttf"), false))
     {
         auto* style = doc.getTextStyleTable()->getActive();
-        auto* text = new DmText(nullptr, TextData(DmVector(300.0, 0.0), 10.0,
+        auto* text = new DmText(nullptr, TextData(GePoint3d(300.0, 0.0, 0.0), 10.0,
                                                   ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
                                                   QStringLiteral("AB"), style, 0.0));
         text->setDocument(&doc);
         text->update();
         ASSERT_TRUE(table->add_direct(text));
-        const DmVector tMin = text->getMin();
-        const DmVector tMax = text->getMax();
+        const GePoint3d tMin = text->getMin();
+        const GePoint3d tMax = text->getMax();
         const double tMidY = (tMin.y + tMax.y) * 0.5;
         // 跨越单行文字左半笔画的窄水平交叉窗应命中
-        EXPECT_TRUE(hasHit(table->entitiesCrossingRect(DmVector(tMin.x - 1.0, tMidY - 1.0),
-                                                       DmVector(tMin.x + (tMax.x - tMin.x) * 0.4, tMidY + 1.0)), text));
-        EXPECT_FALSE(hasHit(table->entitiesCrossingRect(DmVector(300.0, 50.0), DmVector(320.0, 70.0)), text));
+        EXPECT_TRUE(hasHit(table->entitiesCrossingRect(GePoint3d(tMin.x - 1.0, tMidY - 1.0, 0.0),
+                                                       GePoint3d(tMin.x + (tMax.x - tMin.x) * 0.4, tMidY + 1.0, 0.0)), text));
+        EXPECT_FALSE(hasHit(table->entitiesCrossingRect(GePoint3d(300.0, 50.0, 0.0), GePoint3d(320.0, 70.0, 0.0)), text));
 
-        auto* mtext = new DmMText(nullptr, MTextData(DmVector(400.0, 20.0), 10.0,
+        auto* mtext = new DmMText(nullptr, MTextData(GePoint3d(400.0, 20.0, 0.0), 10.0,
                                                      EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                                                      16.0, 100.0, QStringLiteral("XY"), style, 0.0));
         mtext->setDocument(&doc);
         mtext->update();
         ASSERT_TRUE(table->add_direct(mtext));
-        const DmVector mtMin = mtext->getMin();
-        const DmVector mtMax = mtext->getMax();
+        const GePoint3d mtMin = mtext->getMin();
+        const GePoint3d mtMax = mtext->getMax();
         const double mtMidY = (mtMin.y + mtMax.y) * 0.5;
         // 跨越首字符笔画的窄交叉窗应命中
-        EXPECT_TRUE(hasHit(table->entitiesCrossingRect(DmVector(mtMin.x - 1.0, mtMidY - 1.0),
-                                                       DmVector(mtMin.x + (mtMax.x - mtMin.x) * 0.4, mtMidY + 1.0)), mtext));
-        EXPECT_FALSE(hasHit(table->entitiesCrossingRect(DmVector(400.0, 80.0), DmVector(420.0, 100.0)), mtext));
+        EXPECT_TRUE(hasHit(table->entitiesCrossingRect(GePoint3d(mtMin.x - 1.0, mtMidY - 1.0, 0.0),
+                                                       GePoint3d(mtMin.x + (mtMax.x - mtMin.x) * 0.4, mtMidY + 1.0, 0.0)), mtext));
+        EXPECT_FALSE(hasHit(table->entitiesCrossingRect(GePoint3d(400.0, 80.0, 0.0), GePoint3d(420.0, 100.0, 0.0)), mtext));
     }
 }

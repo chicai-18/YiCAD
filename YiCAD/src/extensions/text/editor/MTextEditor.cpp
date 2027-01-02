@@ -19,6 +19,7 @@
 /// @brief 无控件多行文字主画布就地编辑器核心实现
 
 #include "MTextEditor.h"
+#include "GeInterop.h"
 
 #include <algorithm>
 #include <cmath>
@@ -183,7 +184,7 @@ void MTextEditor::setCornersForNew(const DmVector& leftTop, const DmVector& righ
         return;
     }
     normalizeCorners(leftTop, rightBottom);
-    m_pMText->init(m_leftTop, m_rightBottom.x - m_leftTop.x, m_leftTop.y - m_rightBottom.y,
+    m_pMText->init(toGePoint3d(m_leftTop), m_rightBottom.x - m_leftTop.x, m_leftTop.y - m_rightBottom.y,
                    m_pContext->getCurCharHeight());
     notifyTextModified();
     setEditCursorPos(m_leftTop, true);
@@ -580,8 +581,8 @@ QVariant MTextEditor::handleInputMethodQuery(Qt::InputMethodQuery query) const
             return QVariant();
         }
         const auto [cursorBottom, cursorTop] = computeCursorSegment();
-        const DmVector guiBottom = m_pView->toGui(cursorBottom);
-        const DmVector guiTop = m_pView->toGui(cursorTop);
+        const DmVector guiBottom = toDmVector(m_pView->toGui(toGePoint3d(cursorBottom)));
+        const DmVector guiTop = toDmVector(m_pView->toGui(toGePoint3d(cursorTop)));
         const double topY = std::min(guiTop.y, guiBottom.y);
         const double bottomY = std::max(guiTop.y, guiBottom.y);
         const int x = static_cast<int>(std::lround(guiTop.x));
@@ -641,7 +642,7 @@ void MTextEditor::insertTextAtCursor(const QString& str)
     if (lastC)
     {
         const double nominalHeight = lastC->getNominalHeight();
-        m_currentCursorPos = lastC->getPosition() + DmVector(lastC->getWidth() + nominalHeight * CHARGAPFACTOR, 0.0);
+        m_currentCursorPos = toDmVector(lastC->getPosition()) + DmVector(lastC->getWidth() + nominalHeight * CHARGAPFACTOR, 0.0);
         locateChar(true);
         updateCursorGeometryAndContext(false);
     }
@@ -704,8 +705,8 @@ void MTextEditor::rebuildOverlays()
     items.push_back(GuiOverlayItem{
         GuiOverlayLayer::Underlay,
         GuiOverlayKind::FillRect,
-        DmVector(m_leftTop.x, m_rightBottom.y),
-        DmVector(m_rightBottom.x, m_leftTop.y),
+        toGePoint3d(DmVector(m_leftTop.x, m_rightBottom.y)),
+        toGePoint3d(DmVector(m_rightBottom.x, m_leftTop.y)),
         kBackgroundColor,
         1.0,
         false
@@ -714,10 +715,10 @@ void MTextEditor::rebuildOverlays()
     // 1px 细边框（上、右、下、左）
     const DmVector topRight(m_rightBottom.x, m_leftTop.y);
     const DmVector bottomLeft(m_leftTop.x, m_rightBottom.y);
-    items.push_back(GuiOverlayItem{GuiOverlayLayer::Overlay, GuiOverlayKind::Line, m_leftTop, topRight, kBorderColor, 1.0, false});
-    items.push_back(GuiOverlayItem{GuiOverlayLayer::Overlay, GuiOverlayKind::Line, topRight, m_rightBottom, kBorderColor, 1.0, false});
-    items.push_back(GuiOverlayItem{GuiOverlayLayer::Overlay, GuiOverlayKind::Line, m_rightBottom, bottomLeft, kBorderColor, 1.0, false});
-    items.push_back(GuiOverlayItem{GuiOverlayLayer::Overlay, GuiOverlayKind::Line, bottomLeft, m_leftTop, kBorderColor, 1.0, false});
+    items.push_back(GuiOverlayItem{GuiOverlayLayer::Overlay, GuiOverlayKind::Line, toGePoint3d(m_leftTop), toGePoint3d(topRight), kBorderColor, 1.0, false});
+    items.push_back(GuiOverlayItem{GuiOverlayLayer::Overlay, GuiOverlayKind::Line, toGePoint3d(topRight), toGePoint3d(m_rightBottom), kBorderColor, 1.0, false});
+    items.push_back(GuiOverlayItem{GuiOverlayLayer::Overlay, GuiOverlayKind::Line, toGePoint3d(m_rightBottom), toGePoint3d(bottomLeft), kBorderColor, 1.0, false});
+    items.push_back(GuiOverlayItem{GuiOverlayLayer::Overlay, GuiOverlayKind::Line, toGePoint3d(bottomLeft), toGePoint3d(m_leftTop), kBorderColor, 1.0, false});
 
     // 半透明选区遮罩（位于文字上方）
     for (const auto& rect : m_selectRects)
@@ -725,8 +726,8 @@ void MTextEditor::rebuildOverlays()
         items.push_back(GuiOverlayItem{
             GuiOverlayLayer::Overlay,
             GuiOverlayKind::FillRect,
-            rect.first,
-            rect.second,
+            toGePoint3d(rect.first),
+            toGePoint3d(rect.second),
             kSelectionColor,
             1.0,
             false
@@ -740,8 +741,8 @@ void MTextEditor::rebuildOverlays()
         items.push_back(GuiOverlayItem{
             GuiOverlayLayer::Overlay,
             GuiOverlayKind::Line,
-            cursorBottom,
-            cursorTop,
+            toGePoint3d(cursorBottom),
+            toGePoint3d(cursorTop),
             kCursorColor,
             1.0,
             false
@@ -783,7 +784,7 @@ void MTextEditor::updateSelectRects()
             continue;
         }
         // getSelectedCoverOfLine 顺序：0 左上、1 右上、2 右下、3 左下
-        m_selectRects.emplace_back(solid->getCorner(3), solid->getCorner(1));
+        m_selectRects.emplace_back(toDmVector(solid->getCorner(3)), toDmVector(solid->getCorner(1)));
     }
 }
 
@@ -798,7 +799,7 @@ void MTextEditor::updateCursorGeometryAndContext(bool updateToOption)
         DmMTextParagraph* lastPara = m_pMText->paraAt(m_pMText->size() - 1);
         if (lastPara)
         {
-            const DmVector startPos = lastPara->getStartPosition();
+            const DmVector startPos = toDmVector(lastPara->getStartPosition());
             const double height = m_pContext->getCurCharHeight();
             m_currentCursorPos = startPos + DmVector(0.0, -height);
         }
@@ -810,14 +811,14 @@ void MTextEditor::updateCursorGeometryAndContext(bool updateToOption)
         {
             theChar = m_cursorPreChar;
             const double nominalHeight = theChar->getNominalHeight();
-            m_currentCursorPos = theChar->getPosition()
+            m_currentCursorPos = toDmVector(theChar->getPosition())
                                  + DmVector(theChar->getWidth() + nominalHeight * CHARGAPFACTOR, 0.0);
         }
         else
         {
             theChar = m_cursorPostChar;
             const double nominalHeight = theChar->getNominalHeight();
-            m_currentCursorPos = theChar->getPosition() - DmVector(nominalHeight * CHARGAPFACTOR, 0.0);
+            m_currentCursorPos = toDmVector(theChar->getPosition()) - DmVector(nominalHeight * CHARGAPFACTOR, 0.0);
         }
         if (updateToOption)
         {
@@ -944,7 +945,7 @@ void MTextEditor::locateChar(bool needUndo)
     {
         DmChar* tempPreChar = nullptr;
         DmChar* tempPostChar = nullptr;
-        m_pMText->locateChar(cursorCenter, true, tempPreChar, tempPostChar);
+        m_pMText->locateChar(toGePoint3d(cursorCenter), true, tempPreChar, tempPostChar);
         m_cmdManager.addAndExecuteCmd(
             new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPreChar>(this, tempPreChar, m_cursorPreChar));
         m_cmdManager.addAndExecuteCmd(
@@ -952,7 +953,7 @@ void MTextEditor::locateChar(bool needUndo)
     }
     else
     {
-        m_pMText->locateChar(cursorCenter, true, m_cursorPreChar, m_cursorPostChar);
+        m_pMText->locateChar(toGePoint3d(cursorCenter), true, m_cursorPreChar, m_cursorPostChar);
     }
 }
 
@@ -964,7 +965,7 @@ void MTextEditor::setEditCursorPos(const DmVector& worldPos, bool init)
     }
     DmChar* tempPreChar = nullptr;
     DmChar* tempPostChar = nullptr;
-    m_pMText->locateChar(worldPos, true, tempPreChar, tempPostChar);
+    m_pMText->locateChar(toGePoint3d(worldPos), true, tempPreChar, tempPostChar);
     if (init)
     {
         m_cursorPreChar = tempPreChar;
@@ -1136,7 +1137,7 @@ void MTextEditor::selecting(const DmVector& worldPos)
     }
     DmChar* preChar = nullptr;
     DmChar* postChar = nullptr;
-    m_pMText->locateChar(worldPos, true, preChar, postChar, true);
+    m_pMText->locateChar(toGePoint3d(worldPos), true, preChar, postChar, true);
     m_selectEndPreChar = preChar;
     m_selectEndPostChar = postChar;
 

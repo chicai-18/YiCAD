@@ -15,7 +15,8 @@
 #include "DmArc.h"
 #include "DmCircle.h"
 #include "DmLine.h"
-#include "DmVector.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 #include "Math2d.h"
 
 namespace
@@ -26,18 +27,18 @@ constexpr double kEps = 1e-9;
 void expectBounds(const DmEntity& e, double minX, double minY, double maxX, double maxY,
                   double tol = kEps)
 {
-    const DmVector mn = e.getMin();
-    const DmVector mx = e.getMax();
+    const GePoint3d mn = e.getMin();
+    const GePoint3d mx = e.getMax();
     EXPECT_NEAR(mn.x, minX, tol) << "min.x";
     EXPECT_NEAR(mn.y, minY, tol) << "min.y";
     EXPECT_NEAR(mx.x, maxX, tol) << "max.x";
     EXPECT_NEAR(mx.y, maxY, tol) << "max.y";
 }
 
-std::unique_ptr<DmArc> makeArc(const DmVector& center, double radius,
+std::unique_ptr<DmArc> makeArc(const GePoint3d& center, double radius,
                                double startAngle, double endAngle)
 {
-    ArcData data(center, DmVector(0.0, 0.0, 1.0), radius, startAngle, endAngle);
+    ArcData data(center, GeVector3d(0.0, 0.0, 1.0), radius, startAngle, endAngle);
     auto arc = std::make_unique<DmArc>(nullptr, data);
     arc->calculateBorders();
     return arc;
@@ -46,7 +47,7 @@ std::unique_ptr<DmArc> makeArc(const DmVector& center, double radius,
 
 TEST(GeometryBounds, 直线包围盒是两端点的外接矩形)
 {
-    DmLine line(DmVector(1.0, 5.0), DmVector(7.0, 2.0));
+    DmLine line(GePoint3d(1.0, 5.0, 0.0), GePoint3d(7.0, 2.0, 0.0));
     line.calculateBorders();
 
     expectBounds(line, 1.0, 2.0, 7.0, 5.0);
@@ -54,8 +55,8 @@ TEST(GeometryBounds, 直线包围盒是两端点的外接矩形)
 
 TEST(GeometryBounds, 直线端点顺序不影响包围盒)
 {
-    DmLine a(DmVector(1.0, 5.0), DmVector(7.0, 2.0));
-    DmLine b(DmVector(7.0, 2.0), DmVector(1.0, 5.0));
+    DmLine a(GePoint3d(1.0, 5.0, 0.0), GePoint3d(7.0, 2.0, 0.0));
+    DmLine b(GePoint3d(7.0, 2.0, 0.0), GePoint3d(1.0, 5.0, 0.0));
     a.calculateBorders();
     b.calculateBorders();
 
@@ -67,7 +68,7 @@ TEST(GeometryBounds, 直线端点顺序不影响包围盒)
 
 TEST(GeometryBounds, 圆包围盒是外接正方形)
 {
-    CircleData data(DmVector(3.0, -2.0), 5.0);
+    CircleData data(GePoint3d(3.0, -2.0, 0.0), 5.0);
     DmCircle circle(nullptr, data);
     circle.calculateBorders();
 
@@ -78,7 +79,7 @@ TEST(GeometryBounds, 第一象限圆弧的包围盒不含未跨越的极值点)
 {
     // 圆心原点、半径 10，从 0 度到 90 度。
     // 正确答案是 [0,10] x [0,10]，而不是整个圆的 [-10,10]^2。
-    auto arc = makeArc(DmVector(0.0, 0.0), 10.0, 0.0, kPi / 2.0);
+    auto arc = makeArc(GePoint3d(0.0, 0.0, 0.0), 10.0, 0.0, kPi / 2.0);
 
     expectBounds(*arc, 0.0, 0.0, 10.0, 10.0, 1e-6);
 }
@@ -87,7 +88,7 @@ TEST(GeometryBounds, 跨越九十度极值点的圆弧包围盒包含该极值)
 {
     // 从 45 度到 135 度：跨过了 y 最大的点 (0, 10)。
     // x 范围由两端点决定，y 上界必须是 10。
-    auto arc = makeArc(DmVector(0.0, 0.0), 10.0, kPi / 4.0, 3.0 * kPi / 4.0);
+    auto arc = makeArc(GePoint3d(0.0, 0.0, 0.0), 10.0, kPi / 4.0, 3.0 * kPi / 4.0);
 
     const double diag = 10.0 * std::sqrt(0.5);  // 约 7.0711
     expectBounds(*arc, -diag, diag, diag, 10.0, 1e-6);
@@ -96,10 +97,10 @@ TEST(GeometryBounds, 跨越九十度极值点的圆弧包围盒包含该极值)
 TEST(GeometryBounds, 接近整圆的圆弧包围盒接近外接正方形)
 {
     // 从 0 度到 350 度，跨过了 90、180、270 三个极值点
-    auto arc = makeArc(DmVector(0.0, 0.0), 10.0, 0.0, Math2d::deg2rad(350.0));
+    auto arc = makeArc(GePoint3d(0.0, 0.0, 0.0), 10.0, 0.0, Math2d::deg2rad(350.0));
 
-    const DmVector mn = arc->getMin();
-    const DmVector mx = arc->getMax();
+    const GePoint3d mn = arc->getMin();
+    const GePoint3d mx = arc->getMax();
     EXPECT_NEAR(mn.x, -10.0, 1e-6);
     EXPECT_NEAR(mn.y, -10.0, 1e-6);
     EXPECT_NEAR(mx.x, 10.0, 1e-6);
@@ -108,8 +109,8 @@ TEST(GeometryBounds, 接近整圆的圆弧包围盒接近外接正方形)
 
 TEST(GeometryBounds, 圆弧包围盒随圆心平移)
 {
-    auto atOrigin = makeArc(DmVector(0.0, 0.0), 4.0, 0.0, kPi / 2.0);
-    auto moved = makeArc(DmVector(100.0, -50.0), 4.0, 0.0, kPi / 2.0);
+    auto atOrigin = makeArc(GePoint3d(0.0, 0.0, 0.0), 4.0, 0.0, kPi / 2.0);
+    auto moved = makeArc(GePoint3d(100.0, -50.0, 0.0), 4.0, 0.0, kPi / 2.0);
 
     EXPECT_NEAR(moved->getMin().x - atOrigin->getMin().x, 100.0, 1e-6);
     EXPECT_NEAR(moved->getMin().y - atOrigin->getMin().y, -50.0, 1e-6);

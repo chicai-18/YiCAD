@@ -70,10 +70,13 @@ namespace FindClosedRegion
                 case DM::EntityLine:
                 {
                     DmLine* l = static_cast<DmLine*>(entity.get());
-                    DmVector s = l->getStartpoint();
-                    DmVector e = l->getEndpoint();
-                    l->setStartpoint(e);
-                    l->setEndpoint(s);
+                    const auto s = l->getStartpoint();
+                    const auto e = l->getEndpoint();
+                    if (s && e)
+                    {
+                        l->setStartpoint(*e);
+                        l->setEndpoint(*s);
+                    }
                 }
                 break;
                 case DM::EntityArc:
@@ -102,7 +105,7 @@ namespace FindClosedRegion
         }
     }
 
-    void Edge::getPoints(DmEntity* e, bool reverse, std::vector<DmVector>& pts)
+    void Edge::getPoints(DmEntity* e, bool reverse, std::vector<GePoint3d>& pts)
     {
         switch (e->getEntityType())
         {
@@ -111,11 +114,17 @@ namespace FindClosedRegion
                 DmLine* l = static_cast<DmLine*>(e);
                 if (reverse)
                 {
-                    pts.emplace_back(l->getEndpoint());
+                    if (const auto ep = l->getEndpoint())
+                    {
+                        pts.emplace_back(*ep);
+                    }
                 }
                 else
                 {
-                    pts.emplace_back(l->getStartpoint());
+                    if (const auto sp = l->getStartpoint())
+                    {
+                        pts.emplace_back(*sp);
+                    }
                 }
             }
             break;
@@ -221,8 +230,8 @@ namespace FindClosedRegion
         double endParaNormal = ell->getEndParamNormal();
         // 旋转不影响计算曲率，取摆正之后的椭圆弧进行曲率计算
         // x=acost,y=bsint
-        DmVector majorP = ell->getMajorP();
-        double a = majorP.magnitude();
+        GeVector3d majorP = ell->getMajorP();
+        double a = majorP.length2d();
         double b = ell->getRatio() * a;
         auto getK = [&](double t)
         {
@@ -267,10 +276,14 @@ namespace FindClosedRegion
         spline->getDomainOfDefinition(t1, t2);
         auto getK = [&](double t)
         {
-            DmVector derivT = spline->derivative(t);
-            DmVector secDerivT = spline->secondDerivative(t);
-            double fac1 = derivT.x * secDerivT.y - derivT.y * secDerivT.x;
-            double fac2 = std::pow(derivT.x * derivT.x + derivT.y * derivT.y, 3.0 / 2.0);
+            const auto derivT = spline->derivative(t);
+            const auto secDerivT = spline->secondDerivative(t);
+            if (!derivT || !secDerivT)
+            {
+                return 0.0;
+            }
+            double fac1 = derivT->x * secDerivT->y - derivT->y * secDerivT->x;
+            double fac2 = std::pow(derivT->x * derivT->x + derivT->y * derivT->y, 3.0 / 2.0);
             double k = fac1 / fac2;
             return k;
         };
@@ -293,15 +306,12 @@ namespace FindClosedRegion
     void Region::add(EdgePtr edge)
     {
         edges.emplace_back(edge);
-        DmVector min = edge->entity->getMin();
-        DmVector max = edge->entity->getMax();
-        box.add(min);
-        box.add(max);
+        box.merge(edge->entity->boundingBox());
     }
 
     bool Region::contains(const RegionPtr region)
     {
-        if (!box.contains(region->box))
+        if (!box.contains2d(region->box))
         {
             return false;
         }
@@ -309,9 +319,9 @@ namespace FindClosedRegion
         // 判断区域的边界点是否在当前区域三角形中
         for (auto edge : region->edges)
         {
-            std::vector<DmVector> pts;
+            std::vector<GePoint3d> pts;
             Edge::getPoints(edge->entity.get(), edge->needReverse, pts);
-            for (auto pt : pts)
+            for (const auto& pt : pts)
             {
                 if (!isPointInside(pt, false))
                 {
@@ -325,7 +335,7 @@ namespace FindClosedRegion
     namespace
     {
         /// @brief 二维叉积判断点是否落在三角形内部或边界上
-        bool isPointInsideTriangle(const GeTriangle3d& tri, const DmVector& pt)
+        bool isPointInsideTriangle(const GeTriangle3d& tri, const GePoint3d& pt)
         {
             const double ax = tri.a.x;
             const double ay = tri.a.y;
@@ -363,7 +373,7 @@ namespace FindClosedRegion
             triangles_without_holes.clear();
             calculatePoints();
             // CDT三角化
-            std::vector<std::vector<DmVector>> holePts;
+            std::vector<std::vector<GePoint3d>> holePts;
             for (auto hole : holes)
             {
                 hole->calculatePoints();
@@ -384,9 +394,9 @@ namespace FindClosedRegion
                 Edge::getPoints(edge->entity.get(), edge->needReverse, points);
             }
             // 去重，否则三角化判断内外三角形时可能有问题
-            DmVectorSolutions sol(points);
+            GeVectorSolutions sol(points);
             sol.distinct(TOL);
-            points = sol.getVector();
+            points = sol.points();
         }
     }
 
@@ -400,25 +410,25 @@ namespace FindClosedRegion
         int size = static_cast<int>(points.size());
         for (int i = 0; i < size - 1; i++)
         {
-            DmVector p1 = points.at(i);
-            DmVector p2 = points.at(i + 1);
+            const GePoint3d& p1 = points.at(i);
+            const GePoint3d& p2 = points.at(i + 1);
             A2 += (p1.x * p2.y - p2.x * p1.y);
         }
         // 最后一个
-        DmVector lastPt = points.back();
-        DmVector firstPt = points.front();
+        const GePoint3d& lastPt = points.back();
+        const GePoint3d& firstPt = points.front();
         A2 += (lastPt.x * firstPt.y - firstPt.x * lastPt.y);
         isAnticlockwise_ = (A2 >= 0.0);
     }
 
-    std::vector<DmVector> Region::getPoints() const
+    std::vector<GePoint3d> Region::getPoints() const
     {
         return points;
     }
 
-    bool Region::isPointInside(const DmVector& pt, bool considerNotInHole)
+    bool Region::isPointInside(const GePoint3d& pt, bool considerNotInHole)
     {
-        if (!box.isPointInside(pt))
+        if (!box.contains2d(pt))
         {
             return false;
         }
@@ -463,7 +473,7 @@ namespace FindClosedRegion
         return false;
     }
 
-    RegionPtr Region::findSubRegionContainPoint(const DmVector& pt)
+    RegionPtr Region::findSubRegionContainPoint(const GePoint3d& pt)
     {
         for (auto hole : holes)
         {
@@ -475,7 +485,7 @@ namespace FindClosedRegion
         return RegionPtr();
     }
 
-    RegionPtr Region::findRegionContainPointRecursive(const DmVector& pt) const
+    RegionPtr Region::findRegionContainPointRecursive(const GePoint3d& pt) const
     {
         for (auto& subRegion : subBoundaries)
         {
@@ -751,7 +761,7 @@ namespace FindClosedRegion
         return found;
     }
 
-    void EdgeSearchTree::setPoints(const std::vector<DmVector>& pts, const std::vector<EdgePtr>& edges)
+    void EdgeSearchTree::setPoints(const std::vector<GePoint3d>& pts, const std::vector<EdgePtr>& edges)
     {
         buildTree(pts);
         m_edges = edges;
@@ -808,7 +818,7 @@ namespace FindClosedRegion
         m_regions.clear();
         m_edges.clear();
         m_searchTree.reset(new EdgeSearchTree());
-        std::vector<DmVector> pts;
+        std::vector<GePoint3d> pts;
         pts.reserve(m_splitEnts.size() * 2);
         m_edges.reserve(m_splitEnts.size() * 2);
         for (auto& e : m_splitEnts)
@@ -818,8 +828,14 @@ namespace FindClosedRegion
             {
                 continue;
             }
-            DmVector start = curve->getStartpoint();
-            DmVector end = curve->getEndpoint();
+            const auto startOpt = curve->getStartpoint();
+            const auto endOpt = curve->getEndpoint();
+            if (!startOpt || !endOpt)
+            {
+                continue;
+            }
+            const GePoint3d& start = *startOpt;
+            const GePoint3d& end = *endOpt;
             auto type = e->getEntityType();
             if (type == DM::EntityLine || type == DM::EntityArc || type == DM::EntityEllipse || type == DM::EntitySpline)
             {
@@ -853,7 +869,7 @@ namespace FindClosedRegion
         m_modified = false;
     }
 
-    RegionPtr FindClosedRegion::findRegionContainPoint(const DmVector& pt) const
+    RegionPtr FindClosedRegion::findRegionContainPoint(const GePoint3d& pt) const
     {
         for (auto r : m_regions)
         {
@@ -1047,10 +1063,10 @@ namespace FindClosedRegion
                 edge->isSuspend = true;
                 edge->reverseEdge.lock()->isSuspend = true;
                 foundSuspend = true;
-                DmVector nextPos = edge->endPos;
-                while (nextPos.valid)
+                std::optional<GePoint3d> nextPos = edge->endPos;
+                while (nextPos)
                 {
-                    auto indices_chain_point = m_searchTree->getPointsWithinCube(nextPos, TOL);
+                    auto indices_chain_point = m_searchTree->getPointsWithinCube(*nextPos, TOL);
                     std::vector<size_t> validIndices_chain_point; // 未判断为孤悬的边索引
                     validIndices_chain_point.reserve(indices_chain_point.size());
                     std::copy_if(indices_chain_point.begin(), indices_chain_point.end(),
@@ -1066,7 +1082,7 @@ namespace FindClosedRegion
                     }
                     else
                     {
-                        nextPos.valid = false;
+                        nextPos.reset();
                     }
                 }
                 // 这条边链查找完成
@@ -1101,10 +1117,10 @@ namespace FindClosedRegion
         else if (e->getEntityType() == DM::EntityCircle)
         {
             DmCircle* c = static_cast<DmCircle*>(e);
-            DmVector center = c->getCenter();
+            GePoint3d center = c->getData().center();
             double r = c->getRadius();
-            DmArcPtr arc1 = std::make_shared<DmArc>(nullptr, ArcData(center, DmVector(0.0, 0.0, 1.0), r, 0, M_PI));
-            DmArcPtr arc2 = std::make_shared<DmArc>(nullptr, ArcData(center, DmVector(0.0, 0.0, 1.0), r, M_PI, 2 * M_PI));
+            DmArcPtr arc1 = std::make_shared<DmArc>(nullptr, ArcData(center, GeVector3d(0.0, 0.0, 1.0), r, 0, M_PI));
+            DmArcPtr arc2 = std::make_shared<DmArc>(nullptr, ArcData(center, GeVector3d(0.0, 0.0, 1.0), r, M_PI, 2 * M_PI));
             addAndSplitEntity_singleEnt(arc1);
             addAndSplitEntity_singleEnt(arc2);
         }
@@ -1112,9 +1128,9 @@ namespace FindClosedRegion
         else if (e->getEntityType() == DM::EntityArc && (M_PI * 2.0 - static_cast<DmArc*>(e)->getAngleLength()) < TOL)
         {
             DmArc* a = static_cast<DmArc*>(e);
-            DmVector center = a->getCenter();
+            GePoint3d center = a->getData().center();
             double r = a->getRadius();
-            DmVector normal = a->getNormal();
+            GeVector3d normal = a->getNormal();
             DmArcPtr arc1 = std::make_shared<DmArc>(nullptr, ArcData(center, normal, r, 0, M_PI));
             DmArcPtr arc2 = std::make_shared<DmArc>(nullptr, ArcData(center, normal, r, M_PI, 2 * M_PI));
             addAndSplitEntity_singleEnt(arc1);
@@ -1125,9 +1141,9 @@ namespace FindClosedRegion
             && ((static_cast<DmEllipse*>(e)->isClosed() || (M_PI * 2.0 - static_cast<DmEllipse*>(e)->getAngleLength()) < TOL)))
         {
             DmEllipse* ellpise = static_cast<DmEllipse*>(e);
-            DmVector center = ellpise->getCenter();
-            DmVector major = ellpise->getMajorP();
-            DmVector normal = ellpise->getNormal();
+            GePoint3d center = ellpise->getData().center();
+            GeVector3d major = ellpise->getMajorP();
+            GeVector3d normal = ellpise->getNormal();
             double ratio = ellpise->getRatio();
             DmEllipsePtr e1 = std::make_shared<DmEllipse>(nullptr, EllipseData(center, major, normal, ratio, false, 0, M_PI));
             DmEllipsePtr e2 = std::make_shared<DmEllipse>(nullptr, EllipseData(center, major, normal, ratio, false, M_PI, 2 * M_PI));
@@ -1218,11 +1234,17 @@ namespace FindClosedRegion
         {
             return;
         }
-        auto start1 = curve1->getStartpoint();
-        auto end1 = curve1->getEndpoint();
+        const auto start1Opt = curve1->getStartpoint();
+        const auto end1Opt = curve1->getEndpoint();
+        if (!start1Opt || !end1Opt)
+        {
+            return;
+        }
+        const GePoint3d& start1 = *start1Opt;
+        const GePoint3d& end1 = *end1Opt;
         auto it = m_splitEnts.begin();
         std::vector<DmEntityPtr> allSplitEnts; // 存储新分解后的的实体
-        DmVectorSolutions intersectionsForE; // 用来打断e的交点
+        GeVectorSolutions intersectionsForE; // 用来打断e的交点
         while (it != m_splitEnts.end())
         {
             auto ent = *it; // 在列表中的实体
@@ -1232,17 +1254,23 @@ namespace FindClosedRegion
                 ++it;
                 continue;
             }
-            auto start2 = curve2->getStartpoint();
-            auto end2 = curve2->getEndpoint();
-            bool noNeedE = false;
-            DmVectorSolutions res = Information::getIntersection(e.get(), ent.get(), true);
+            const auto start2Opt = curve2->getStartpoint();
+            const auto end2Opt = curve2->getEndpoint();
+            if (!start2Opt || !end2Opt)
+            {
+                ++it;
+                continue;
+            }
+            const GePoint3d& start2 = *start2Opt;
+            const GePoint3d& end2 = *end2Opt;
+            GeVectorSolutions res = Information::getIntersection(e.get(), ent.get(), true);
             res.distinct(TOL);
             bool success = false;
             if (res.size() > 0)
             {
                 // 只取除端点外的交点
-                std::vector<DmVector> validIntersectionsForEnt;
-                for (auto p : res)
+                std::vector<GePoint3d> validIntersectionsForEnt;
+                for (const auto& p : res)
                 {
                     double dist_b1 = p.distanceTo(start1);
                     double dist_e1 = p.distanceTo(end1);
@@ -1261,7 +1289,7 @@ namespace FindClosedRegion
                 }
                 if (validIntersectionsForEnt.size() > 0)
                 {
-                    std::vector<DmEntityPtr> splitEnts = getSplitOfEntity(ent, validIntersectionsForEnt);
+                    std::vector<DmEntityPtr> splitEnts = getSplitOfEntity(ent, GeVectorSolutions(validIntersectionsForEnt));
                     // 分解成功
                     if (splitEnts.size() > 0)
                     {
@@ -1326,12 +1354,8 @@ namespace FindClosedRegion
         std::vector<DmEntityPtr> splitEnts;
         int segmentCount = poly->getSegmentCount();
         double bulge = 0.0;
-        DmVector pt1(false);
-        DmVector pt2(false);
-        DmVector res(false);
-        DmVector temp(false);
-        DmVector center(false);
-        DmVector normal(false);
+        GePoint3d pt1, pt2, center;
+        GeVector3d normal;
         double r = 0.0;
         double startAng = 0.0;
         double endAng = 0.0;
@@ -1353,7 +1377,7 @@ namespace FindClosedRegion
         return splitEnts;
     }
 
-    std::vector<DmEntityPtr> FindClosedRegion::getSplitOfEntity(DmEntityPtr ent, const DmVectorSolutions& splitPts)
+    std::vector<DmEntityPtr> FindClosedRegion::getSplitOfEntity(DmEntityPtr ent, const GeVectorSolutions& splitPts)
     {
         std::vector<DmEntityPtr> splitEnts;
         switch (ent->getEntityType())
@@ -1376,15 +1400,20 @@ namespace FindClosedRegion
         return splitEnts;
     }
 
-    std::vector<DmEntityPtr> FindClosedRegion::getSplitOfLine(DmLinePtr line, const DmVectorSolutions& splitPts)
+    std::vector<DmEntityPtr> FindClosedRegion::getSplitOfLine(DmLinePtr line, const GeVectorSolutions& splitPts)
     {
         // 按到起点距离排序
         std::vector<DmEntityPtr> res;
+        const auto bOpt = line->getStartpoint();
+        if (!bOpt)
+        {
+            return res;
+        }
+        const GePoint3d& b = *bOpt;
         res.reserve(splitPts.size() + 1);
-        DmVector b = line->getStartpoint();
         std::vector<double> dists;
         dists.reserve(splitPts.size() + 1);
-        for (auto p : splitPts)
+        for (const auto& p : splitPts)
         {
             double dist = p.distanceTo(b);
             dists.emplace_back(dist);
@@ -1393,12 +1422,13 @@ namespace FindClosedRegion
         std::sort(dists.begin(), dists.end());
 
         // 生成分割的直线
-        DmVector dir(line->getDirection1());
+        const double ang = line->getDirection1();
+        const GeVector3d dir(std::cos(ang), std::sin(ang), 0.0);
         bool isFirst = true;
-        DmVector lastPt;
+        GePoint3d lastPt;
         for (auto dist : dists)
         {
-            DmVector p = b + dir * dist;
+            GePoint3d p = b + dir * dist;
             if (isFirst)
             {
                 res.emplace_back(new DmLine(b, p));
@@ -1413,19 +1443,19 @@ namespace FindClosedRegion
         return res;
     }
 
-    std::vector<DmEntityPtr> FindClosedRegion::getSplitOfArc(DmArcPtr arc, const DmVectorSolutions& splitPts)
+    std::vector<DmEntityPtr> FindClosedRegion::getSplitOfArc(DmArcPtr arc, const GeVectorSolutions& splitPts)
     {
         // 按到圆点的向量的方向角排序
         std::vector<DmEntityPtr> res;
         res.reserve(splitPts.size() + 1);
-        DmVector center = arc->getCenter();
-        DmVector normal = arc->getNormal();
+        GePoint3d center = arc->getData().center();
+        GeVector3d normal = arc->getNormal();
         double r = arc->getRadius();
         std::vector<double> angles;
         angles.reserve(splitPts.size() + 1);
-        for (auto p : splitPts)
+        for (const auto& p : splitPts)
         {
-            double angle = (p - center).angle();
+            double angle = geNormalizeAngle(std::atan2(p.y - center.y, p.x - center.x));
             angles.emplace_back(angle);
         }
         angles.emplace_back(arc->getEndAngle());
@@ -1452,23 +1482,22 @@ namespace FindClosedRegion
         return res;
     }
 
-    std::vector<DmEntityPtr> FindClosedRegion::getSplitOfEllipse(DmEllipsePtr ellipse, const DmVectorSolutions& splitPts)
+    std::vector<DmEntityPtr> FindClosedRegion::getSplitOfEllipse(DmEllipsePtr ellipse, const GeVectorSolutions& splitPts)
     {
         // 按到中点的向量的方向角排序
         std::vector<DmEntityPtr> res;
         res.reserve(splitPts.size() + 1);
-        DmVector center = ellipse->getCenter();
-        DmVector normal = ellipse->getNormal();
-        DmVector major = ellipse->getMajorP();
-        DmVector majorVec = DmVector(major).normalize();
-        double majorAngle = majorVec.angle();
+        GePoint3d center = ellipse->getData().center();
+        GeVector3d normal = ellipse->getNormal();
+        GeVector3d major = ellipse->getMajorP();
+        double majorAngle = ellipse->getAngle();
         double ratio = ellipse->getRatio();
         std::vector<double> angles; // 相对于主轴的角度
         angles.reserve(splitPts.size() + 1);
-        for (auto p : splitPts)
+        for (const auto& p : splitPts)
         {
-            auto vec = (p - center).rotate(-majorAngle); // 转到以主轴为X轴的坐标系
-            angles.emplace_back(vec.angle());
+            GeVector3d vec = (p - center).rotateBy(-majorAngle); // 转到以主轴为X轴的坐标系
+            angles.emplace_back(geNormalizeAngle(std::atan2(vec.y, vec.x)));
         }
         // 有时候endAngle为0，取比startAngle大的值
         double endAngle = ellipse->getEndAngle();
@@ -1505,19 +1534,18 @@ namespace FindClosedRegion
         return res;
     }
 
-    std::vector<DmEntityPtr> FindClosedRegion::getSplitOfSpline(DmSplinePtr spline, const DmVectorSolutions& splitPts)
+    std::vector<DmEntityPtr> FindClosedRegion::getSplitOfSpline(DmSplinePtr spline, const GeVectorSolutions& splitPts)
     {
         // 按点对应的参数排序
         std::vector<double> ts;
         ts.reserve(splitPts.size());
-        for (auto p : splitPts)
+        for (const auto& p : splitPts)
         {
             // 求出离分割点最近的点，并得到相应的t
             auto closetItems = spline->getClosetPts(p);
-            for (auto closetItem : closetItems)
+            for (const auto& closetItem : closetItems)
             {
-                DmVector closetPt = std::get<0>(closetItem);
-                if (!closetPt.valid)
+                if (!std::get<0>(closetItem))
                 {
                     continue;
                 }
@@ -1592,7 +1620,7 @@ namespace FindClosedRegion
         {
             auto startPt = spline->getStartpoint();
             auto endPt = spline->getEndpoint();
-            if (startPt.distanceTo(endPt) < TOL)
+            if (startPt && endPt && startPt->distanceTo(*endPt) < TOL)
             {
                 isClosed = true;
             }
@@ -1692,17 +1720,25 @@ namespace FindClosedRegion
         {
             return;
         }
-        DmVector a1 = l2->getStartpoint() - l->getStartpoint();
-        DmVector dirVec(dir);
-        double dist = DmVector::crossP(a1, dirVec).z; // e2到e的距离，有符号
+        const auto ls = l->getStartpoint();
+        const auto le = l->getEndpoint();
+        const auto l2s = l2->getStartpoint();
+        const auto l2e = l2->getEndpoint();
+        if (!ls || !le || !l2s || !l2e)
+        {
+            return;
+        }
+        GeVector3d a1 = *l2s - *ls;
+        GeVector3d dirVec(std::cos(dir), std::sin(dir), 0.0);
+        double dist = a1.cross(dirVec).z; // e2到e的距离，有符号
         if (std::abs(dist) > TOL) // 距离不为0
         {
             return;
         }
 
-        DmVector a2 = l2->getEndpoint() - l->getStartpoint();
-        double d1 = dirVec.dotP(a1); // 有向距离
-        double d2 = dirVec.dotP(a2);
+        GeVector3d a2 = *l2e - *ls;
+        double d1 = dirVec.dot2d(a1); // 有向距离
+        double d2 = dirVec.dot2d(a2);
         double len = l->getLength();
         bool isBetween1 = isBetween(0.0, len, d1);
         bool isBetween2 = isBetween(0.0, len, d2);
@@ -1720,7 +1756,7 @@ namespace FindClosedRegion
                 bool overlapByPoint = std::abs(d1 - len) < TOL; // 仅重叠于一个端点，不处理
                 if (!overlapByPoint)
                 {
-                    leftEnts.emplace_back(std::make_shared<DmLine>(l->getEndpoint(), l2->getEndpoint()));
+                    leftEnts.emplace_back(std::make_shared<DmLine>(*le, *l2e));
                     noNeedE2 = true;
                 }
             }
@@ -1730,7 +1766,7 @@ namespace FindClosedRegion
                 bool overlapByPoint = std::abs(d1) < TOL; // 仅重叠于一个端点，不处理
                 if (!overlapByPoint)
                 {
-                    leftEnts.emplace_back(std::make_shared<DmLine>(l->getStartpoint(), l2->getEndpoint()));
+                    leftEnts.emplace_back(std::make_shared<DmLine>(*ls, *l2e));
                     noNeedE2 = true;
                 }
             }
@@ -1743,7 +1779,7 @@ namespace FindClosedRegion
                 bool overlapByPoint = std::abs(d2 - len) < TOL; // 仅重叠于一个端点，不处理
                 if (!overlapByPoint)
                 {
-                    leftEnts.emplace_back(std::make_shared<DmLine>(l2->getStartpoint(), l->getEndpoint()));
+                    leftEnts.emplace_back(std::make_shared<DmLine>(*l2s, *le));
                     noNeedE2 = true;
                 }
             }
@@ -1753,7 +1789,7 @@ namespace FindClosedRegion
                 bool overlapByPoint = std::abs(d2) < TOL; // 仅重叠于一个端点，不处理
                 if (!overlapByPoint)
                 {
-                    leftEnts.emplace_back(std::make_shared<DmLine>(l2->getStartpoint(), l->getStartpoint()));
+                    leftEnts.emplace_back(std::make_shared<DmLine>(*l2s, *ls));
                     noNeedE2 = true;
                 }
             }
@@ -1763,14 +1799,14 @@ namespace FindClosedRegion
             // l2包含l，分割l2为两份
             if (d1 > len && d2 < 0.0)
             {
-                leftEnts.emplace_back(std::make_shared<DmLine>(l2->getStartpoint(), l->getEndpoint()));
-                leftEnts.emplace_back(std::make_shared<DmLine>(l->getStartpoint(), l2->getEndpoint()));
+                leftEnts.emplace_back(std::make_shared<DmLine>(*l2s, *le));
+                leftEnts.emplace_back(std::make_shared<DmLine>(*ls, *l2e));
                 noNeedE2 = true;
             }
             else if (d2 > len && d1 < 0.0)
             {
-                leftEnts.emplace_back(std::make_shared<DmLine>(l2->getStartpoint(), l->getStartpoint()));
-                leftEnts.emplace_back(std::make_shared<DmLine>(l->getEndpoint(), l2->getEndpoint()));
+                leftEnts.emplace_back(std::make_shared<DmLine>(*l2s, *ls));
+                leftEnts.emplace_back(std::make_shared<DmLine>(*le, *l2e));
                 noNeedE2 = true;
             }
             // 其他情况为l,l2分离，不处理
@@ -1779,7 +1815,8 @@ namespace FindClosedRegion
 
     void FindClosedRegion::getSplitOfArcForOverlap(DmArcPtr e, DmArcPtr e2, bool& noNeedE2, std::vector<DmEntityPtr>& leftEnts)
     {
-        if (e->getCenter().distanceTo(e2->getCenter()) > TOL)
+        GePoint3d center = e->getData().center();
+        if (center.distanceTo(e2->getData().center()) > TOL)
         {
             return;
         }
@@ -1803,9 +1840,8 @@ namespace FindClosedRegion
             }
         };
 
-        DmVector center = e->getCenter();
         double r = e->getRadius();
-        DmVector normal = e->getNormal();
+        GeVector3d normal = e->getNormal();
         double start = e->getStartAngle();
         double end = e->getEndAngle();
         double start2 = e2->getStartAngle();
@@ -1890,7 +1926,8 @@ namespace FindClosedRegion
 
     void FindClosedRegion::getSplitOfEllipseForOverlap(DmEllipsePtr e, DmEllipsePtr e2, bool& noNeedE2, std::vector<DmEntityPtr>& leftEnts)
     {
-        if (e->getCenter().distanceTo(e2->getCenter()) > TOL)
+        GePoint3d center = e->getData().center();
+        if (center.distanceTo(e2->getData().center()) > TOL)
         {
             return;
         }
@@ -1898,8 +1935,10 @@ namespace FindClosedRegion
         {
             return;
         }
-        bool isMajorEqual = e->getMajorP().distanceTo(e2->getMajorP()) < TOL;
-        bool isMajorReverse = (e->getMajorP() + e2->getMajorP()).magnitude() < TOL;
+        GeVector3d majorP = e->getMajorP();
+        GeVector3d majorP2 = e2->getMajorP();
+        bool isMajorEqual = (majorP - majorP2).length() < TOL;
+        bool isMajorReverse = (majorP + majorP2).length() < TOL;
         if (!isMajorEqual && !isMajorReverse)
         {
             return;
@@ -1930,14 +1969,12 @@ namespace FindClosedRegion
             ePara = Math2d::correctAngle(ePara + M_PI);
             e2->setStartParam(sPara);
             e2->setEndParam(ePara);
-            e2->setMajorP(e->getMajorP());
+            e2->setMajorP(majorP);
         }
 
         // 分割
-        DmVector center = e->getCenter();
-        DmVector majorP = e->getMajorP();
         double r = e->getRatio();
-        DmVector normal = e->getNormal();
+        GeVector3d normal = e->getNormal();
         double start = e->getStartParam();
         double end = e->getEndParam();
         double start2 = e2->getStartParam();

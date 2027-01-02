@@ -211,7 +211,7 @@ TEST_F(SelectToolFixture, 单点拾取在空文档上未命中返回空)
 
 TEST_F(SelectToolFixture, 不同选择入口发射正确SelectionChangeReason)
 {
-    auto* line = new DmLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    auto* line = new DmLine(GePoint3d(10.0, 10.0, 0.0), GePoint3d(50.0, 10.0, 0.0));
     line->setDocument(&doc);
     line->setLayer(QStringLiteral("0"));
     line->calculateBorders();

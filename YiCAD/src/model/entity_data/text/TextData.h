@@ -26,7 +26,6 @@
 #include "DmColor.h"
 #include "DmEntityEnums.h"
 #include "DmObjectId.h"
-#include "DmVector.h"
 #include "GePoint3d.h"
 #include "GeVector3d.h"
 
@@ -39,7 +38,7 @@ public:
     TextData();
 
     /// @brief 带参数的单行文字构造函数
-    TextData(const DmVector& insertionPoint,
+    TextData(const GePoint3d& insertionPoint,
              double height,
              ETextVertMode valign,
              ETextHorzMode halign,
@@ -47,7 +46,7 @@ public:
              DmTypedId<DmTextStyle> styleId,
              double angle,
              EUpdateMode updateMode = EUpdateMode::Update);
-    TextData(const DmVector& insertionPoint,
+    TextData(const GePoint3d& insertionPoint,
              double height,
              ETextVertMode valign,
              ETextHorzMode halign,
@@ -96,15 +95,10 @@ public:
     /// @brief 设置旋转角度（弧度）
     void setAngle(const double& dAngle);
 
-    /// @brief 获取定位点（DmVector 桥接）
-    DmVector getPosition() const;
-    /// @brief 设置定位点（DmVector 桥接）
-    void setPosition(const DmVector& pt);
-
-    /// @brief 获取对正点（DmVector 桥接）
-    DmVector getAlignment() const;
-    /// @brief 设置对正点（DmVector 桥接）
-    void setAlignment(const DmVector& pt);
+    /// @brief 获取定位点（兼容命名）
+    const GePoint3d& getPosition() const noexcept { return m_position; }
+    /// @brief 获取对正点（兼容命名）
+    const GePoint3d& getAlignment() const noexcept { return m_alignment; }
 
     /// @brief 获取横向对齐模式
     ETextHorzMode getTextHorzMode() const;

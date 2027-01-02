@@ -57,7 +57,7 @@ constexpr double kFullSweep = 2.0 * M_PI - 1.0e-12;    ///< 扫角不小于它�
 /// @brief 嵌套绘制、块的层数上限：插件实体可以画块，块里又有这个插件实体时不至于无限递归
 constexpr std::size_t kMaxNesting = 64;
 
-double dot(const DmVector& a, const DmVector& b)
+double dot(const GeVector3d& a, const GeVector3d& b)
 {
     return a.x * b.x + a.y * b.y;
 }
@@ -65,18 +65,18 @@ double dot(const DmVector& a, const DmVector& b)
 /// @brief 带凸度的一段：圆心、半径，与从 startAngle 逆时针转过 sweep 的圆弧
 /// @details 凸度为正时圆弧从起点逆时针到终点，为负时顺时针（即从终点逆时针到起点）；
 ///          圆心在弦的左侧距中点 (r - s) 处（s = |凸度|·弦长/2），凸度为负时左右对调
-void bulgeArc(const DmVector& p1, const DmVector& p2, double bulge, DmVector& center, double& radius,
+void bulgeArc(const GePoint3d& p1, const GePoint3d& p2, double bulge, GePoint3d& center, double& radius,
               double& startAngle, double& sweep)
 {
-    const DmVector chord = p2 - p1;
+    const GeVector3d chord = p2 - p1;
     const double d = std::hypot(chord.x, chord.y);
     const double s = std::fabs(bulge) * d * 0.5;
     radius = (d * d * 0.25 + s * s) / (2.0 * s);
-    const DmVector left = DmVector(-chord.y, chord.x) / d;
-    const DmVector mid = (p1 + p2) * 0.5;
+    const GeVector3d left = GeVector3d(-chord.y, chord.x, 0.0) / d;
+    const GePoint3d mid = p1 + chord * 0.5;
     center = bulge > 0.0 ? mid + left * (radius - s) : mid - left * (radius - s);
     sweep = 4.0 * std::atan(std::fabs(bulge));
-    const DmVector from = bulge > 0.0 ? p1 : p2;
+    const GePoint3d from = bulge > 0.0 ? p1 : p2;
     startAngle = std::atan2(from.y - center.y, from.x - center.x);
 }
 
@@ -91,14 +91,14 @@ bool isByLayerLineType(DmTypedId<DmLineType> lineTypeId)
 }
 
 /// @brief 点是否在多边形里（射线法，按弦近似带凸度的边）
-bool insidePolygon(const DmVector& p, const std::vector<DmVector>& polygon)
+bool insidePolygon(const GePoint3d& p, const std::vector<GePoint3d>& polygon)
 {
     bool inside = false;
     const std::size_t n = polygon.size();
     for (std::size_t i = 0, j = n - 1; i < n; j = i++)
     {
-        const DmVector& a = polygon[i];
-        const DmVector& b = polygon[j];
+        const GePoint3d& a = polygon[i];
+        const GePoint3d& b = polygon[j];
         if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x)
         {
             inside = !inside;
@@ -156,23 +156,23 @@ public:
     void setLineWeight(DM::LineWidth weight) override { frame().set.width = weight; }
     void setTransparency(std::uint8_t) override {}
     void setSelectionMarker(std::int32_t) override {}
-    void setScreenSpace(const DmVector* anchor) override { frame().screenSpace = anchor != nullptr; }
+    void setScreenSpace(const GePoint3d* anchor) override { frame().screenSpace = anchor != nullptr; }
 
     // IGiGeometry
-    void polyline(std::span<const DmVector> points, std::span<const double> bulges,
+    void polyline(std::span<const GePoint3d> points, std::span<const double> bulges,
                   std::span<const GiSegmentWidth> widths, GiPolylineFlags flags) override;
-    void circle(const DmVector& center, double radius) override;
-    void arc(const DmVector& center, double radius, double startAngle, double sweepAngle) override;
-    void ellipseArc(const DmVector& center, const DmVector& majorAxis, double ratio, double startParam,
+    void circle(const GePoint3d& center, double radius) override;
+    void arc(const GePoint3d& center, double radius, double startAngle, double sweepAngle) override;
+    void ellipseArc(const GePoint3d& center, const GeVector3d& majorAxis, double ratio, double startParam,
                     double endParam) override;
     void nurbs(const GiNurbs& curve) override;
     void fill(std::span<const GiLoop> loops, GiFillRule rule) override;
-    void triangles(std::span<const DmVector> vertices, std::span<const std::uint32_t> indices) override;
+    void triangles(std::span<const GePoint3d> vertices, std::span<const std::uint32_t> indices) override;
     void glyphRun(const GiGlyphRun& run) override;
     void image(const GiImage& image) override;
-    void point(const DmVector& position) override;
-    void ray(const DmVector& base, const DmVector& direction) override;
-    void xline(const DmVector& base, const DmVector& direction) override;
+    void point(const GePoint3d& position) override;
+    void ray(const GePoint3d& base, const GeVector3d& direction) override;
+    void xline(const GePoint3d& base, const GeVector3d& direction) override;
     void draw(const IGiDrawable& drawable) override;
     void drawShared(const IGiDrawable& drawable, const GiTransform& transform,
                     const GiByBlockTraits& byBlock) override;
@@ -203,9 +203,9 @@ private:
     void addEntity(DmEntity* entity) { addEntityWith(entity, resolve(frame())); }
     void addEntityWith(DmEntity* entity, const Attributes& attributes);
 
-    void addLine(const DmVector& a, const DmVector& b) { addEntity(new DmLine(a, b)); }
-    void addTransformedArc(const DmVector& center, double radius, double startAngle, double sweep, bool full);
-    void addTransformedEllipse(const DmVector& center, const DmVector& majorAxis, double ratio, double startParam,
+    void addLine(const GePoint3d& a, const GePoint3d& b) { addEntity(new DmLine(a, b)); }
+    void addTransformedArc(const GePoint3d& center, double radius, double startAngle, double sweep, bool full);
+    void addTransformedEllipse(const GePoint3d& center, const GeVector3d& majorAxis, double ratio, double startParam,
                                double endParam, bool closed);
     /// @brief 变换一个环：相似变换下保留凸度（镜像时反号），否则把圆弧段离散成点
     GiLoop transformLoop(const GiLoop& loop) const;
@@ -315,7 +315,7 @@ void ExplodeDraw::addEntityWith(DmEntity* entity, const Attributes& a)
     m_out.push_back(DmGiExplode::Item{std::unique_ptr<DmEntity>(entity), frame().glyph});
 }
 
-void ExplodeDraw::polyline(std::span<const DmVector> points, std::span<const double> bulges,
+void ExplodeDraw::polyline(std::span<const GePoint3d> points, std::span<const double> bulges,
                            std::span<const GiSegmentWidth> widths, GiPolylineFlags flags)
 {
     const std::size_t n = points.size();
@@ -346,9 +346,9 @@ void ExplodeDraw::polyline(std::span<const DmVector> points, std::span<const dou
         // 仍是一条多段线：顶点变换，凸度在镜像时反号，宽度乘缩放比例（非等比时按面积比例近似）
         const double widthScale = similar ? scale : std::sqrt(std::fabs(m.determinant()));
         const double bulgeSign = m.determinant() >= 0.0 ? 1.0 : -1.0;
-        std::vector<DmVector> vertices;
+        std::vector<GePoint3d> vertices;
         vertices.reserve(n);
-        for (const DmVector& p : points)
+        for (const GePoint3d& p : points)
         {
             vertices.push_back(m.apply(p));
         }
@@ -369,22 +369,22 @@ void ExplodeDraw::polyline(std::span<const DmVector> points, std::span<const dou
     // 非等比缩放或错切下圆弧段变成椭圆弧，拆成直线与椭圆弧（宽度做不成实体）
     for (std::size_t i = 0; i < segments; ++i)
     {
-        const DmVector& s = points[i];
-        const DmVector& e = points[(i + 1) % n];
+        const GePoint3d& s = points[i];
+        const GePoint3d& e = points[(i + 1) % n];
         const double b = bulgeAt(i);
         if (std::fabs(b) < kBulgeTolerance)
         {
             addLine(m.apply(s), m.apply(e));
             continue;
         }
-        DmVector center;
+        GePoint3d center;
         double radius = 0.0, start = 0.0, sweep = 0.0;
         bulgeArc(s, e, b, center, radius, start, sweep);
-        addTransformedEllipse(center, DmVector(radius, 0.0), 1.0, start, start + sweep, false);
+        addTransformedEllipse(center, GeVector3d(radius, 0.0, 0.0), 1.0, start, start + sweep, false);
     }
 }
 
-void ExplodeDraw::circle(const DmVector& center, double radius)
+void ExplodeDraw::circle(const GePoint3d& center, double radius)
 {
     if (!frame().screenSpace)
     {
@@ -392,7 +392,7 @@ void ExplodeDraw::circle(const DmVector& center, double radius)
     }
 }
 
-void ExplodeDraw::arc(const DmVector& center, double radius, double startAngle, double sweepAngle)
+void ExplodeDraw::arc(const GePoint3d& center, double radius, double startAngle, double sweepAngle)
 {
     if (frame().screenSpace)
     {
@@ -407,7 +407,7 @@ void ExplodeDraw::arc(const DmVector& center, double radius, double startAngle, 
     addTransformedArc(center, radius, startAngle, sweepAngle, sweepAngle >= kFullSweep);
 }
 
-void ExplodeDraw::ellipseArc(const DmVector& center, const DmVector& majorAxis, double ratio, double startParam,
+void ExplodeDraw::ellipseArc(const GePoint3d& center, const GeVector3d& majorAxis, double ratio, double startParam,
                              double endParam)
 {
     if (!frame().screenSpace)
@@ -427,17 +427,17 @@ void ExplodeDraw::nurbs(const GiNurbs& curve)
     if (m_purpose == DmGiExplode::Purpose::Graphics)
     {
         // 代理图形（AutoCAD 的代理图形没有样条）：按控制点包围框的 2×10⁻⁴ 离散，与图形系统的默认容差相同
-        DmVector lo(DM_MAXDOUBLE, DM_MAXDOUBLE);
-        DmVector hi(-DM_MAXDOUBLE, -DM_MAXDOUBLE);
-        for (const DmVector& p : curve.controlPoints)
+        GePoint3d lo(DM_MAXDOUBLE, DM_MAXDOUBLE, DM_MAXDOUBLE);
+        GePoint3d hi(-DM_MAXDOUBLE, -DM_MAXDOUBLE, -DM_MAXDOUBLE);
+        for (const GePoint3d& p : curve.controlPoints)
         {
-            lo = DmVector::minimum(lo, p);
-            hi = DmVector::maximum(hi, p);
+            lo = GePoint3d(std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z));
+            hi = GePoint3d(std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z));
         }
         const double size = std::max(hi.x - lo.x, hi.y - lo.y);
-        std::vector<DmVector> points;
+        std::vector<GePoint3d> points;
         curve.sample(points, size > 0.0 ? size * 2.0e-4 : 1.0e-6);
-        for (DmVector& p : points)
+        for (GePoint3d& p : points)
         {
             p = m.apply(p);
         }
@@ -450,9 +450,9 @@ void ExplodeDraw::nurbs(const GiNurbs& curve)
         }
         return;
     }
-    std::vector<DmVector> controlPoints;
+    std::vector<GePoint3d> controlPoints;
     controlPoints.reserve(curve.controlPoints.size());
-    for (const DmVector& p : curve.controlPoints)
+    for (const GePoint3d& p : curve.controlPoints)
     {
         controlPoints.push_back(m.apply(p));
     }
@@ -486,8 +486,8 @@ void ExplodeDraw::fill(std::span<const GiLoop> loops, GiFillRule)
         // 在当前坐标里切，再把结果变换出去：仿射变换保持直线
         const GiTransform& m = frame().transform;
         std::vector<HatchPatternRun> runs;
-        std::vector<std::pair<DmVector, DmVector>> segments;
-        std::vector<DmVector> dots;
+        std::vector<std::pair<GePoint3d, GePoint3d>> segments;
+        std::vector<GePoint3d> dots;
         for (const GiHatchPatternLine& line : frame().fill->lines)
         {
             runs.clear();
@@ -501,7 +501,7 @@ void ExplodeDraw::fill(std::span<const GiLoop> loops, GiFillRule)
                 {
                     addLine(m.apply(a), m.apply(b));
                 }
-                for (const DmVector& p : dots)
+                for (const GePoint3d& p : dots)
                 {
                     addEntity(new DmPoint(nullptr, PointData(m.apply(p))));
                 }
@@ -518,7 +518,7 @@ void ExplodeDraw::fill(std::span<const GiLoop> loops, GiFillRule)
     addSolidFill(transformed);
 }
 
-void ExplodeDraw::triangles(std::span<const DmVector> vertices, std::span<const std::uint32_t> indices)
+void ExplodeDraw::triangles(std::span<const GePoint3d> vertices, std::span<const std::uint32_t> indices)
 {
     if (frame().screenSpace)
     {
@@ -531,8 +531,8 @@ void ExplodeDraw::triangles(std::span<const DmVector> vertices, std::span<const 
         {
             continue;
         }
-        const std::vector<DmVector> corners = {m.apply(vertices[indices[i]]), m.apply(vertices[indices[i + 1]]),
-                                               m.apply(vertices[indices[i + 2]])};
+        const std::vector<GePoint3d> corners = {m.apply(vertices[indices[i]]), m.apply(vertices[indices[i + 1]]),
+                                                m.apply(vertices[indices[i + 2]])};
         addEntity(new DmSolid(nullptr, SolidData(corners)));
     }
 }
@@ -566,13 +566,13 @@ void ExplodeDraw::image(const GiImage& image)
         return;
     }
     const GiTransform& m = frame().transform;
-    const DmVector u = m.applyVector(image.u) / image.width;
-    const DmVector v = m.applyVector(image.v) / image.height;
-    addEntity(new DmImage(nullptr, ImageData(0, m.apply(image.origin), u, v, DmVector(image.width, image.height),
+    const GeVector3d u = m.applyVector(image.u) / image.width;
+    const GeVector3d v = m.applyVector(image.v) / image.height;
+    addEntity(new DmImage(nullptr, ImageData(0, m.apply(image.origin), u, v, GeVector3d(image.width, image.height, 0.0),
                                         image.path.toStdString(), 50, 50, 0)));
 }
 
-void ExplodeDraw::point(const DmVector& position)
+void ExplodeDraw::point(const GePoint3d& position)
 {
     if (!frame().screenSpace)
     {
@@ -580,21 +580,21 @@ void ExplodeDraw::point(const DmVector& position)
     }
 }
 
-void ExplodeDraw::ray(const DmVector& base, const DmVector& direction)
+void ExplodeDraw::ray(const GePoint3d& base, const GeVector3d& direction)
 {
     if (!frame().screenSpace)
     {
         const GiTransform& m = frame().transform;
-        addEntity(new DmRay(nullptr, RayData(m.apply(base), m.applyVector(direction).normalize())));
+        addEntity(new DmRay(nullptr, RayData(m.apply(base), m.applyVector(direction).normalized())));
     }
 }
 
-void ExplodeDraw::xline(const DmVector& base, const DmVector& direction)
+void ExplodeDraw::xline(const GePoint3d& base, const GeVector3d& direction)
 {
     if (!frame().screenSpace)
     {
         const GiTransform& m = frame().transform;
-        addEntity(new DmXline(nullptr, XLineData(m.apply(base), m.applyVector(direction).normalize())));
+        addEntity(new DmXline(nullptr, XLineData(m.apply(base), m.applyVector(direction).normalized())));
     }
 }
 
@@ -654,13 +654,13 @@ void ExplodeDraw::popTransform()
     }
 }
 
-void ExplodeDraw::addTransformedArc(const DmVector& center, double radius, double startAngle, double sweep, bool full)
+void ExplodeDraw::addTransformedArc(const GePoint3d& center, double radius, double startAngle, double sweep, bool full)
 {
     const GiTransform& m = frame().transform;
     double scale = 1.0;
     if (m.isSimilarity(&scale))
     {
-        const DmVector c = m.apply(center);
+        const GePoint3d c = m.apply(center);
         const double r = radius * scale;
         if (full)
         {
@@ -671,28 +671,28 @@ void ExplodeDraw::addTransformedArc(const DmVector& center, double radius, doubl
         const double theta = std::atan2(m.b(), m.a());
         const double start = Math2d::correctAngle(m.determinant() >= 0.0 ? startAngle + theta
                                                                          : theta - startAngle - sweep);
-        addEntity(new DmArc(nullptr, ArcData(c, DmVector(0.0, 0.0, 1.0), r, start, Math2d::correctAngle(start + sweep))));
+        addEntity(new DmArc(nullptr, ArcData(c, GeVector3d::kZAxis, r, start, Math2d::correctAngle(start + sweep))));
         return;
     }
     // 非等比缩放或错切：圆的像是椭圆
-    addTransformedEllipse(center, DmVector(radius, 0.0), 1.0, startAngle, startAngle + sweep, full);
+    addTransformedEllipse(center, GeVector3d(radius, 0.0, 0.0), 1.0, startAngle, startAngle + sweep, full);
 }
 
-void ExplodeDraw::addTransformedEllipse(const DmVector& center, const DmVector& majorAxis, double ratio,
+void ExplodeDraw::addTransformedEllipse(const GePoint3d& center, const GeVector3d& majorAxis, double ratio,
                                         double startParam, double endParam, bool closed)
 {
     const GiTransform& m = frame().transform;
     // p(t) = c + cos t·u + sin t·v，u、v 是一对共轭半径；换成主轴 a、b：p = c + cos(t - t0)·a + sin(t - t0)·b
-    const DmVector u = m.applyVector(majorAxis);
-    const DmVector v = m.applyVector(DmVector(-majorAxis.y, majorAxis.x) * ratio);
+    const GeVector3d u = m.applyVector(majorAxis);
+    const GeVector3d v = m.applyVector(GeVector3d(-majorAxis.y, majorAxis.x, 0.0) * ratio);
     double t0 = 0.5 * std::atan2(2.0 * dot(u, v), dot(u, u) - dot(v, v));
-    DmVector a = u * std::cos(t0) + v * std::sin(t0);
-    DmVector b = u * -std::sin(t0) + v * std::cos(t0);
+    GeVector3d a = u * std::cos(t0) + v * std::sin(t0);
+    GeVector3d b = u * -std::sin(t0) + v * std::cos(t0);
     if (dot(a, a) < dot(b, b))
     {
         // 换成另一根轴作长轴：t0 加 90°
         t0 += M_PI_2;
-        const DmVector major = b;
+        const GeVector3d major = b;
         b = a * -1.0;
         a = major;
     }
@@ -702,17 +702,17 @@ void ExplodeDraw::addTransformedEllipse(const DmVector& center, const DmVector& 
         return;
     }
     const double newRatio = std::sqrt(dot(b, b)) / lenA;
-    const DmVector c = m.apply(center);
+    const GePoint3d c = m.apply(center);
     if (closed)
     {
-        addEntity(new DmEllipse(nullptr, EllipseData(c, a, DmVector(0.0, 0.0, 1.0), newRatio, true, 0.0, 2.0 * M_PI)));
+        addEntity(new DmEllipse(nullptr, EllipseData(c, a, GeVector3d::kZAxis, newRatio, true, 0.0, 2.0 * M_PI)));
         return;
     }
     // b 在 a 的逆时针一侧时参数同向；否则（含镜像）参数反向，逆时针的起点是原终点
     const bool sameOrientation = a.x * b.y - a.y * b.x >= 0.0;
     const double s = sameOrientation ? startParam - t0 : t0 - endParam;
     const double e = sameOrientation ? endParam - t0 : t0 - startParam;
-    addEntity(new DmEllipse(nullptr, EllipseData(c, a, DmVector(0.0, 0.0, 1.0), newRatio, false, Math2d::correctAngle(s),
+    addEntity(new DmEllipse(nullptr, EllipseData(c, a, GeVector3d::kZAxis, newRatio, false, Math2d::correctAngle(s),
                                             Math2d::correctAngle(e))));
 }
 
@@ -745,15 +745,15 @@ GiLoop ExplodeDraw::transformLoop(const GiLoop& loop) const
     // 非等比时圆弧段的像是椭圆弧，离散成点（每段至少 8 份，每份不超过 10°）
     for (std::size_t i = 0; i < n; ++i)
     {
-        const DmVector& s = loop.points[i];
-        const DmVector& e = loop.points[(i + 1) % n];
+        const GePoint3d& s = loop.points[i];
+        const GePoint3d& e = loop.points[(i + 1) % n];
         out.points.push_back(m.apply(s));
         const double b = bulgeAt(i);
         if (std::fabs(b) < kBulgeTolerance)
         {
             continue;
         }
-        DmVector center;
+        GePoint3d center;
         double radius = 0.0, start = 0.0, sweep = 0.0;
         bulgeArc(s, e, b, center, radius, start, sweep);
         const int count = std::max(8, static_cast<int>(std::ceil(sweep / (M_PI / 18.0))));
@@ -763,7 +763,7 @@ GiLoop ExplodeDraw::transformLoop(const GiLoop& loop) const
         for (int k = 1; k < count; ++k)
         {
             const double t = from + step * k;
-            out.points.push_back(m.apply(center + DmVector(std::cos(t), std::sin(t)) * radius));
+            out.points.push_back(m.apply(center + GeVector3d(std::cos(t), std::sin(t), 0.0) * radius));
         }
     }
     return out;
@@ -790,21 +790,21 @@ void ExplodeDraw::addLoopEdges(DmEntityGroup& boundary, const GiLoop& loop)
     const std::size_t n = loop.points.size();
     for (std::size_t i = 0; i < n; ++i)
     {
-        const DmVector& s = loop.points[i];
-        const DmVector& e = loop.points[(i + 1) % n];
+        const GePoint3d& s = loop.points[i];
+        const GePoint3d& e = loop.points[(i + 1) % n];
         const double b = i < loop.bulges.size() ? loop.bulges[i] : 0.0;
         if (std::fabs(b) < kBulgeTolerance)
         {
-            if (s.distanceTo(e) > 0.0)
+            if (s.distance2dTo(e) > 0.0)
             {
                 boundary.addEntity(new DmLine(s, e));
             }
             continue;
         }
-        DmVector center;
+        GePoint3d center;
         double radius = 0.0, start = 0.0, sweep = 0.0;
         bulgeArc(s, e, b, center, radius, start, sweep);
-        boundary.addEntity(new DmArc(nullptr, ArcData(center, DmVector(0.0, 0.0, 1.0), radius,
+        boundary.addEntity(new DmArc(nullptr, ArcData(center, GeVector3d::kZAxis, radius,
                                                       Math2d::correctAngle(start), Math2d::correctAngle(start + sweep))));
     }
 }
@@ -862,8 +862,8 @@ bool ExplodeDraw::addBlockReference(const IGiDrawable& drawable, const GiTransfo
     {
         return false;
     }
-    const DmVector c0(placement.a(), placement.b());
-    const DmVector c1(placement.c(), placement.d());
+    const GeVector3d c0(placement.a(), placement.b(), 0.0);
+    const GeVector3d c1(placement.c(), placement.d(), 0.0);
     const double l0 = std::hypot(c0.x, c0.y);
     const double l1 = std::hypot(c1.x, c1.y);
     if (!(l0 > 0.0) || !(l1 > 0.0) || std::fabs(dot(c0, c1)) > 1.0e-9 * l0 * l1)
@@ -873,9 +873,9 @@ bool ExplodeDraw::addBlockReference(const IGiDrawable& drawable, const GiTransfo
     const double angle = std::atan2(c0.y, c0.x);
     // 第二列应为 l1·(−sin, cos)；反向即 Y 比例为负（镜像）
     const double sy = (-c1.x * std::sin(angle) + c1.y * std::cos(angle)) >= 0.0 ? l1 : -l1;
-    const DmVector insertion = placement.apply(block->getBasePoint());
-    DmBlockReferenceData data(block->getName(), insertion, DmVector(l0, sy), Math2d::correctAngle(angle), 1, 1,
-                              DmVector(0.0, 0.0), m_document->getBlockTable());
+    const GePoint3d insertion = placement.apply(block->getBasePoint());
+    DmBlockReferenceData data(block->getName(), insertion, GeVector3d(l0, sy, 1.0), Math2d::correctAngle(angle), 1, 1,
+                              GeVector3d::zero(), m_document->getBlockTable());
     addEntityWith(new DmBlockReference(nullptr, data), attributes);
     return true;
 }

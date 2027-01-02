@@ -35,6 +35,7 @@
 #include "CurveTrim.h"
 #include "DmCurve.h"
 #include "ModifyCommands.h"
+#include "GeInterop.h"
 #include "ModifySplitHelpers.h"
 #include "DmDocument.h"
 #include "EntityTable.h"
@@ -108,13 +109,13 @@ private:
     /// @brief 打断并回到第一步（原 trigger()）
     void trigger()
     {
-        if (cutEntity && cutCoord.valid && cutEntity->isPointOnEntity(cutCoord))
+        if (cutEntity && cutCoord.valid && cutEntity->isPointOnEntity(toGePoint3d(cutCoord)))
         {
             command().highlight()->clear();
 
             std::vector<std::unique_ptr<DmEntity>> segs;
             const auto* cutCurve = yicad_dynamic_cast<const DmCurve>(cutEntity);
-            if (isEditableSplitAtPointEntity(cutEntity) && cutCurve && cutCurve->splitAt(cutCoord, segs) && !segs.empty())
+            if (isEditableSplitAtPointEntity(cutEntity) && cutCurve && cutCurve->splitAt(toGePoint3d(cutCoord), segs) && !segs.empty())
             {
                 commitSplitReplacement(document(),
                                        ModifyCutCommand::tr("cut entity").toStdString(),
@@ -182,7 +183,7 @@ private:
             view()->redraw();
 
             CurveTrimResult result;
-            if (CurveTrim::breakBetween(cutEntity, firstCoord, secondCoord, result))
+            if (CurveTrim::breakBetween(cutEntity, toGePoint3d(firstCoord), toGePoint3d(secondCoord), result))
             {
                 commitSplitReplacement(document(),
                                        ModifyCut2PCommand::tr("cut entity 2P").toStdString(),
@@ -248,7 +249,7 @@ void ModifyCutTool::onMouseRelease(QMouseEvent* e)
             break;
 
         case SetCutCoord:
-            cutCoord = snapper()->snapPoint(e);
+            cutCoord = toDmVector(snapper()->snapPoint(e));
             if (cutEntity == nullptr)
             {
                 HOSTUISERVICE->commandMessage(ModifyCutCommand::tr("No Entity found."));
@@ -257,7 +258,7 @@ void ModifyCutTool::onMouseRelease(QMouseEvent* e)
             {
                 HOSTUISERVICE->commandMessage(ModifyCutCommand::tr("Cutting point is invalid."));
             }
-            else if (!cutEntity->isPointOnEntity(cutCoord))
+            else if (!cutEntity->isPointOnEntity(toGePoint3d(cutCoord)))
             {
                 HOSTUISERVICE->commandMessage(ModifyCutCommand::tr("Cutting point is not on entity."));
             }
@@ -310,12 +311,12 @@ void ModifyCut2PTool::onMouseMove(QMouseEvent* e)
 
     case SetCutCoord:
     {
-        pt = snapper()->snapPoint(e);
+        pt = toDmVector(snapper()->snapPoint(e));
         command().hidden()->remove(cutEntity);
         m_command.preview().clear();
-        secondCoord = cutEntity->getNearestPointOnEntity(pt);
+        secondCoord = toDmVector(cutEntity->getNearestPointOnEntity(toGePoint3d(pt)));
         CurveTrimResult result;
-        if (CurveTrim::breakBetween(cutEntity, firstCoord, secondCoord, result))
+        if (CurveTrim::breakBetween(cutEntity, toGePoint3d(firstCoord), toGePoint3d(secondCoord), result))
         {
             if (result.removed)
             {
@@ -358,8 +359,8 @@ void ModifyCut2PTool::onMouseRelease(QMouseEvent* e)
             {
                 view()->redraw();
                 setStatus(SetCutCoord);
-                DmVector pt = snapper()->snapPoint(e);
-                firstCoord = cutEntity->getNearestPointOnEntity(pt);
+                DmVector pt = toDmVector(snapper()->snapPoint(e));
+                firstCoord = toDmVector(cutEntity->getNearestPointOnEntity(toGePoint3d(pt)));
             }
             else
             {
@@ -368,9 +369,9 @@ void ModifyCut2PTool::onMouseRelease(QMouseEvent* e)
             break;
         case SetCutCoord:
         {
-            DmVector pt = snapper()->snapPoint(e);
+            DmVector pt = toDmVector(snapper()->snapPoint(e));
 
-            secondCoord = cutEntity->getNearestPointOnEntity(pt);
+            secondCoord = toDmVector(cutEntity->getNearestPointOnEntity(toGePoint3d(pt)));
             if (cutEntity == nullptr)
             {
                 HOSTUISERVICE->commandMessage(ModifyCut2PCommand::tr("No Entity found."));
@@ -379,7 +380,7 @@ void ModifyCut2PTool::onMouseRelease(QMouseEvent* e)
             {
                 HOSTUISERVICE->commandMessage(ModifyCut2PCommand::tr("Cutting point is invalid."));
             }
-            else if (!cutEntity->isPointOnEntity(secondCoord))
+            else if (!cutEntity->isPointOnEntity(toGePoint3d(secondCoord)))
             {
                 HOSTUISERVICE->commandMessage(ModifyCut2PCommand::tr("Cutting point is not on entity."));
             }

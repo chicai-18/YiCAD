@@ -62,13 +62,15 @@ void UIDlgLine::setLine(DmLine& l)
         cbLayer->setLayer(*lay);
     }
     QString s;
-    s.setNum(m_pLine->getStartpoint().x);
+    const GePoint3d startPt = m_pLine->getStartpoint().value_or(GePoint3d::kOrigin);
+    const GePoint3d endPt = m_pLine->getEndpoint().value_or(GePoint3d::kOrigin);
+    s.setNum(startPt.x);
     leStartX->setText(s);
-    s.setNum(m_pLine->getStartpoint().y);
+    s.setNum(startPt.y);
     leStartY->setText(s);
-    s.setNum(m_pLine->getEndpoint().x);
+    s.setNum(endPt.x);
     leEndX->setText(s);
-    s.setNum(m_pLine->getEndpoint().y);
+    s.setNum(endPt.y);
     leEndY->setText(s);
 }
 
@@ -77,8 +79,8 @@ void UIDlgLine::updateLine()
     Transaction t(tr("Modify line").toStdString(), m_pLine->getDocument());
     t.start();
     m_pLine->getDocument()->activeSpace()->startModify(m_pLine);
-    m_pLine->setStartpoint(DmVector(Math2d::eval(leStartX->text()), Math2d::eval(leStartY->text())));
-    m_pLine->setEndpoint(DmVector(Math2d::eval(leEndX->text()), Math2d::eval(leEndY->text())));
+    m_pLine->setStartpoint(GePoint3d(Math2d::eval(leStartX->text()), Math2d::eval(leStartY->text()), 0.0));
+    m_pLine->setEndpoint(GePoint3d(Math2d::eval(leEndX->text()), Math2d::eval(leEndY->text()), 0.0));
     m_pLine->setPen(wPen->getPen());
     m_pLine->setLineTypeScale(wPen->getLineTypeScale());
     m_pLine->setLayer(cbLayer->currentText());

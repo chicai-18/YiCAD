@@ -21,7 +21,7 @@
 #ifndef GUICOORDINATEEVENT_H
 #define GUICOORDINATEEVENT_H
 
-#include "DmVector.h"
+#include "GePoint3d.h"
 
 /// @brief 坐标事件
 class GuiCoordinateEvent
@@ -29,17 +29,17 @@ class GuiCoordinateEvent
 public:
     /// @brief 构造坐标事件
     /// @param pos 坐标位置
-    GuiCoordinateEvent(const DmVector& pos) : pos(pos) {}
+    GuiCoordinateEvent(const GePoint3d& pos) : pos(pos) {}
 
     /// @brief 获取事件中的实际文档坐标
     /// @return 事件发生时的位置坐标
-    DmVector getCoordinate()
+    GePoint3d getCoordinate() const
     {
         return pos;
     }
 
 protected:
-    DmVector pos;
+    GePoint3d pos;
 };
 
 #endif

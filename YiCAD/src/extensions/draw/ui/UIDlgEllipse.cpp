@@ -62,15 +62,17 @@ void UIDlgEllipse::setEllipse(DmEllipse& e)
         cbLayer->setLayer(*lay);
     }
     QString s;
-    s.setNum(m_pEllipse->getCenter().x);
+    const GePoint3d center = m_pEllipse->getCenter().value_or(GePoint3d::kOrigin);
+    const GeVector3d major = m_pEllipse->getMajorP();
+    s.setNum(center.x);
     leCenterX->setText(s);
-    s.setNum(m_pEllipse->getCenter().y);
+    s.setNum(center.y);
     leCenterY->setText(s);
-    s.setNum(m_pEllipse->getMajorP().magnitude());
+    s.setNum(major.length());
     leMajor->setText(s);
-    s.setNum(m_pEllipse->getMajorP().magnitude() * m_pEllipse->getRatio());
+    s.setNum(major.length() * m_pEllipse->getRatio());
     leMinor->setText(s);
-    s.setNum(Math2d::rad2deg(m_pEllipse->getMajorP().angle()));
+    s.setNum(Math2d::rad2deg(std::atan2(major.y, major.x)));
     leRotation->setText(s);
     s.setNum(Math2d::rad2deg(m_pEllipse->getStartAngle()));
     leAngle1->setText(s);
@@ -92,12 +94,14 @@ void UIDlgEllipse::updateEllipse()
     Transaction t(tr("Modify ellipse").toStdString(), m_pEllipse->getDocument());
     t.start();
     m_pEllipse->getDocument()->activeSpace()->startModify(m_pEllipse);
-    m_pEllipse->setCenter(DmVector(Math2d::eval(leCenterX->text()), Math2d::eval(leCenterY->text())));
-    DmVector v = DmVector::polar(Math2d::eval(leMajor->text()), Math2d::deg2rad(Math2d::eval(leRotation->text())));
+    m_pEllipse->setCenter(GePoint3d(Math2d::eval(leCenterX->text()), Math2d::eval(leCenterY->text()), 0.0));
+    const double majorLen = Math2d::eval(leMajor->text());
+    const double rotRad = Math2d::deg2rad(Math2d::eval(leRotation->text()));
+    const GeVector3d v(majorLen * std::cos(rotRad), majorLen * std::sin(rotRad), 0.0);
     m_pEllipse->setMajorP(v);
-    if (Math2d::eval(leMajor->text()) > SMALL_TOLERANCE)
+    if (majorLen > SMALL_TOLERANCE)
     {
-        m_pEllipse->setRatio(Math2d::eval(leMinor->text()) / Math2d::eval(leMajor->text()));
+        m_pEllipse->setRatio(Math2d::eval(leMinor->text()) / majorLen);
     }
     else
     {
@@ -108,7 +112,7 @@ void UIDlgEllipse::updateEllipse()
     double normalX = Math2d::eval(leNormalX->text());
     double normalY = Math2d::eval(leNormalY->text());
     double normalZ = Math2d::eval(leNormalZ->text());
-    m_pEllipse->setNormal(DmVector(normalX, normalY, normalZ));
+    m_pEllipse->setNormal(GeVector3d(normalX, normalY, normalZ));
     m_pEllipse->setPen(wPen->getPen());
     m_pEllipse->setLineTypeScale(wPen->getLineTypeScale());
     m_pEllipse->setLayer(cbLayer->currentText());

@@ -35,8 +35,9 @@
 
 #include <functional>
 #include <list>
+#include <optional>
 
-#include "DmVector.h"
+#include "GePoint3d.h"
 #include "Datamodel.h"
 
 class DmEntity;
@@ -125,41 +126,43 @@ public:
     /// @brief 获取当前捕捉结果类型
     virtual SnapResultType getSnapResult() const = 0;
     /// @brief 获取当前捕捉点坐标（世界坐标）
-    virtual DmVector getSnapSpot() const = 0;
+    virtual std::optional<GePoint3d> getSnapSpot() const = 0;
     /// @brief 获取当前最终捕捉坐标
-    virtual DmVector getSnapCoord() const = 0;
+    virtual std::optional<GePoint3d> getSnapCoord() const = 0;
 
     /// @brief 设置新的捕捉限制
     /// @param snapRes 捕捉限制
     virtual void setSnapRestriction(DM::SnapRestriction /*snapRes*/) = 0;
 
-    virtual DmVector snapPoint(const DmVector& coord, bool setSpot = false) = 0;
-    virtual DmVector snapPoint(QMouseEvent* e) = 0;
-    virtual DmVector snapFree(QMouseEvent* e) = 0;
+    virtual GePoint3d snapPoint(const GePoint3d& coord, bool setSpot = false) = 0;
+    virtual GePoint3d snapPoint(QMouseEvent* e) = 0;
+    virtual GePoint3d snapFree(QMouseEvent* e) = 0;
 
-    virtual DmVector snapFree(const DmVector& coord) = 0;
-    virtual DmVector snapGrid(const DmVector& coord) = 0;
+    virtual GePoint3d snapFree(const GePoint3d& coord) = 0;
+    virtual std::optional<GePoint3d> snapGrid(const GePoint3d& coord) = 0;
 
     /// @brief 捕捉到最近的端点
-    virtual DmVector snapEndpoint(const DmVector& coord) = 0;
+    virtual std::optional<GePoint3d> snapEndpoint(const GePoint3d& coord) = 0;
     /// @brief 实体上的最近点
-    virtual DmVector snapOnEntity(const DmVector& coord) = 0;
+    virtual std::optional<GePoint3d> snapOnEntity(const GePoint3d& coord) = 0;
     /// @brief 捕捉到最近的圆心
-    virtual DmVector snapCenter(const DmVector& coord) = 0;
-    virtual DmVector snapMiddle(const DmVector& coord) = 0;
-    virtual DmVector snapSubsection(const DmVector& coord) = 0;
-    virtual DmVector snapIntersection(const DmVector& coord) = 0;
-    virtual DmVector snapToAngle(const DmVector& coord, const DmVector& ref_coord, const double ang_res) = 0;
+    virtual std::optional<GePoint3d> snapCenter(const GePoint3d& coord) = 0;
+    virtual std::optional<GePoint3d> snapMiddle(const GePoint3d& coord) = 0;
+    virtual std::optional<GePoint3d> snapSubsection(const GePoint3d& coord) = 0;
+    virtual std::optional<GePoint3d> snapIntersection(const GePoint3d& coord) = 0;
+    virtual GePoint3d snapToAngle(const GePoint3d& coord, const GePoint3d& ref_coord, const double ang_res) = 0;
 
-    virtual DmVector snapByFunc(const DmVector& coord, const std::function<DmVector(DmEntity*, const DmVector&, double*)>& func) = 0;
+    virtual std::optional<GePoint3d> snapByFunc(
+        const GePoint3d& coord,
+        const std::function<std::optional<GePoint3d>(DmEntity*, const GePoint3d&, double*)>& func) = 0;
 
-    virtual DmVector restrictOrthogonal(const DmVector& coord) = 0;
-    virtual DmVector restrictHorizontal(const DmVector& coord) = 0;
-    virtual DmVector restrictVertical(const DmVector& coord) = 0;
+    virtual GePoint3d restrictOrthogonal(const GePoint3d& coord) = 0;
+    virtual GePoint3d restrictHorizontal(const GePoint3d& coord) = 0;
+    virtual GePoint3d restrictVertical(const GePoint3d& coord) = 0;
 
-    virtual DmEntity* catchEntity(const DmVector& pos, DM::ResolveLevel level = DM::ResolveNone) = 0;
+    virtual DmEntity* catchEntity(const GePoint3d& pos, DM::ResolveLevel level = DM::ResolveNone) = 0;
     virtual DmEntity* catchEntity(QMouseEvent* e, DM::ResolveLevel level = DM::ResolveNone) = 0;
-    virtual DmEntity* catchEntity(const DmVector& pos, DM::EntityType enType, DM::ResolveLevel level = DM::ResolveNone) = 0;
+    virtual DmEntity* catchEntity(const GePoint3d& pos, DM::EntityType enType, DM::ResolveLevel level = DM::ResolveNone) = 0;
     virtual DmEntity* catchEntity(QMouseEvent* e, DM::EntityType enType, DM::ResolveLevel level = DM::ResolveNone) = 0;
     virtual DmEntity* catchEntity(QMouseEvent* e, const EntityTypeList& enTypeList, DM::ResolveLevel level = DM::ResolveNone) = 0;
 

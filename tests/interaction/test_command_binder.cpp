@@ -81,7 +81,7 @@ TEST(CommandBinderTest, 绑定撤销重做动作并随领域事件自动刷新)
     EXPECT_FALSE(redoAction.isEnabled());
 
     // 提交事务并发布历史变更：undo 可用、redo 禁用
-    auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
+    auto* line = new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(10, 0, 0)));
     {
         Transaction tx("AddLine", &doc);
         tx.start();

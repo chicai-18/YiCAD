@@ -1,7 +1,9 @@
 ﻿/*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
- * This file is free software: you can redistribute it and/or modify
+ * This file is part of the YiCAD project.
+ *
+ * YiCAD is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
@@ -16,13 +18,16 @@
  */
 
 /// @file GeometryMethods.h
-/// @brief 计算几何方法工具类
+/// @brief 计算几何方法工具类（基于 GePoint3d / GeVector3d）
 
 #ifndef GEOMETRYMETHODS_H
 #define GEOMETRYMETHODS_H
 
+#include <optional>
 #include <vector>
-#include "DmVector.h"
+
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 
 /// @brief 几何计算方法类
 class GeometryMethods
@@ -31,55 +36,63 @@ public:
     /// @brief 判断系列点是否为顺时针
     /// @param [in] polyPts 系列点，如果闭合不需要包含闭合点（至少3个）
     /// @return 顺时针返回true，否则返回false
-    static bool isPtsClockwise(const std::vector<DmVector>& polyPts);
+    static bool isPtsClockwise(const std::vector<GePoint3d>& polyPts);
 
     /// @brief 判断点是否在多边形内
     /// @param [in] polyPts 系列点，如果闭合不需要包含闭合点（至少3个）
     /// @param [in] pt 测试点
     /// @return 在内部返回true
-    static bool isPtInside(const std::vector<DmVector>& polyPts, const DmVector& pt);
+    static bool isPtInside(const std::vector<GePoint3d>& polyPts, const GePoint3d& pt);
 
     /// @brief 判断点是否在直线的左侧
     /// @param [in] lineStart 直线起点
     /// @param [in] lineEnd 直线终点
     /// @param [in] testPt 测试点
     /// @return 在左侧返回1，在右侧返回-1，在直线上返回0
-    static int toLeftTest(const DmVector& lineStart, const DmVector& lineEnd, const DmVector& testPt);
+    static int toLeftTest(const GePoint3d& lineStart, const GePoint3d& lineEnd, const GePoint3d& testPt);
 
-    /// @brief 求两线段的交点。平行、重叠有线段、不相交返回无效的点。
+    /// @brief 求两线段的交点。平行、重叠有线段、不相交返回 std::nullopt。
     /// @param [in] line1Start 线段1起点
     /// @param [in] line1End 线段1终点
     /// @param [in] line2Start 线段2起点
     /// @param [in] line2End 线段2终点
     /// @return 交点坐标
-    static DmVector getIntersectionOfTwoSegment(const DmVector& line1Start, const DmVector& line1End, const DmVector& line2Start, const DmVector& line2End);
+    static std::optional<GePoint3d> getIntersectionOfTwoSegment(const GePoint3d& line1Start,
+                                                                const GePoint3d& line1End,
+                                                                const GePoint3d& line2Start,
+                                                                const GePoint3d& line2End);
 
-    /// @brief 求两直线(无限长)的交点。平行返回无效的点。
+    /// @brief 求两直线(无限长)的交点。平行返回 std::nullopt。
     /// @param [in] line1Start 直线1起点
     /// @param [in] line1End 直线1终点
     /// @param [in] line2Start 直线2起点
     /// @param [in] line2End 直线2终点
     /// @return 交点坐标
-    static DmVector getIntersectionOfTwoLine(const DmVector& line1Start, const DmVector& line1End, const DmVector& line2Start, const DmVector& line2End);
+    static std::optional<GePoint3d> getIntersectionOfTwoLine(const GePoint3d& line1Start,
+                                                             const GePoint3d& line1End,
+                                                             const GePoint3d& line2Start,
+                                                             const GePoint3d& line2End);
 
     /// @brief 判断两向量是否平行
     /// @param [in] vec1 向量1
     /// @param [in] vec2 向量2
     /// @return 平行返回true
-    static bool isTwoVectorParallel(const DmVector& vec1, const DmVector& vec2);
+    static bool isTwoVectorParallel(const GeVector3d& vec1, const GeVector3d& vec2);
 
     /// @brief 求平面向量的垂直单位向量(有两个值，只取一个)
     /// @param [in] v1 点1
     /// @param [in] v2 点2
-    /// @return 垂直单位向量
-    static DmVector getPerpendicularNormalizeVector(const DmVector& v1, const DmVector& v2);
+    /// @return 垂直单位向量；两点重合返回 std::nullopt
+    static std::optional<GeVector3d> getPerpendicularNormalizeVector(const GePoint3d& v1, const GePoint3d& v2);
 
-    /// @brief 计算点到直线的垂足。如果直线起点终点重合，返回无效点
+    /// @brief 计算点到直线的垂足。如果直线起点终点重合，返回 std::nullopt
     /// @param [in] lineStart 直线起点
     /// @param [in] lineEnd 直线终点
     /// @param [in] testPt 测试点
     /// @return 垂足坐标
-    static DmVector getPerpendicularFoot(const DmVector& lineStart, const DmVector& lineEnd, const DmVector& testPt);
+    static std::optional<GePoint3d> getPerpendicularFoot(const GePoint3d& lineStart,
+                                                         const GePoint3d& lineEnd,
+                                                         const GePoint3d& testPt);
 
     /// @brief 根据2点及凸度，计算生成圆弧所需的信息
     /// @param [in] pt1 起点
@@ -90,7 +103,14 @@ public:
     /// @param [out] startAngle 起始角度
     /// @param [out] endAngle 终止角度
     /// @param [out] normal 法向量
-    static void getArcInfo(const DmVector& pt1, const DmVector& pt2, const double bulge, DmVector& center, double& radius, double& startAngle, double& endAngle, DmVector& normal);
+    static void getArcInfo(const GePoint3d& pt1,
+                           const GePoint3d& pt2,
+                           double bulge,
+                           GePoint3d& center,
+                           double& radius,
+                           double& startAngle,
+                           double& endAngle,
+                           GeVector3d& normal);
 
     /// @brief 计算切向圆弧信息。通过切点、切向、鼠标点计算圆弧信息
     /// @param [in] tangentPt 切点
@@ -102,36 +122,62 @@ public:
     /// @param [out] arcStartAngle 圆弧起始角
     /// @param [out] arcEndAngle 圆弧终止角
     /// @return 成功返回true
-    static bool createArcInfoTangentialFree(const DmVector& tangentPt, const DmVector& tangentDir, const DmVector& mousePt, DmVector& arcCenter, DmVector& arcNormal, double& arcRadius, double& arcStartAngle, double& arcEndAngle);
+    static bool createArcInfoTangentialFree(const GePoint3d& tangentPt,
+                                            const GeVector3d& tangentDir,
+                                            const GePoint3d& mousePt,
+                                            GePoint3d& arcCenter,
+                                            GeVector3d& arcNormal,
+                                            double& arcRadius,
+                                            double& arcStartAngle,
+                                            double& arcEndAngle);
 
     /// @brief 计算切向圆弧信息（锁定角度）。
     /// @param [in] lockAngle 锁定角度
-    static bool createArcInfoTangentialLockAngle(const DmVector& tangentPt, const DmVector& tangentDir, const DmVector& mousePt, const double& lockAngle, DmVector& arcCenter, DmVector& arcNormal, double& arcRadius, double& arcStartAngle, double& arcEndAngle);
+    static bool createArcInfoTangentialLockAngle(const GePoint3d& tangentPt,
+                                                 const GeVector3d& tangentDir,
+                                                 const GePoint3d& mousePt,
+                                                 double lockAngle,
+                                                 GePoint3d& arcCenter,
+                                                 GeVector3d& arcNormal,
+                                                 double& arcRadius,
+                                                 double& arcStartAngle,
+                                                 double& arcEndAngle);
 
     /// @brief 计算切向圆弧信息（锁定半径）。
     /// @param [in] lockRadius 锁定半径
-    static bool createArcInfoTangentialLockRadius(const DmVector& tangentPt, const DmVector& tangentDir, const DmVector& mousePt, const double& lockRadius, DmVector& arcCenter, DmVector& arcNormal, double& arcRadius, double& arcStartAngle, double& arcEndAngle);
+    static bool createArcInfoTangentialLockRadius(const GePoint3d& tangentPt,
+                                                  const GeVector3d& tangentDir,
+                                                  const GePoint3d& mousePt,
+                                                  double lockRadius,
+                                                  GePoint3d& arcCenter,
+                                                  GeVector3d& arcNormal,
+                                                  double& arcRadius,
+                                                  double& arcStartAngle,
+                                                  double& arcEndAngle);
 
     /// @brief 计算切向圆弧信息（锁定角度及半径）。
     /// @param [in] lockRadius 锁定半径
     /// @param [in] lockAngle 锁定角度
-    static bool createArcInfoTangentialLockRadiusAngle(const DmVector& tangentPt, const DmVector& tangentDir, const DmVector& mousePt, const double& lockRadius, const double& lockAngle, DmVector& arcCenter, DmVector& arcNormal, double& arcRadius, double& arcStartAngle, double& arcEndAngle);
+    static bool createArcInfoTangentialLockRadiusAngle(const GePoint3d& tangentPt,
+                                                       const GeVector3d& tangentDir,
+                                                       const GePoint3d& mousePt,
+                                                       double lockRadius,
+                                                       double lockAngle,
+                                                       GePoint3d& arcCenter,
+                                                       GeVector3d& arcNormal,
+                                                       double& arcRadius,
+                                                       double& arcStartAngle,
+                                                       double& arcEndAngle);
 
 private:
     /// @brief 判断X方向射线是否与直线有交点。交点在直线起点上算相交，交点在直线终点上不算相交，直线与射线重合不算相交
-    /// @param [in] lineStartPt 直线起点
-    /// @param [in] lineEndPt 直线终点
-    /// @param [in] rayStartPt 射线起点
-    /// @return 有交点返回true
-    static bool isXRayCrossLine(const DmVector& lineStartPt, const DmVector& lineEndPt, const DmVector& rayStartPt);
+    static bool isXRayCrossLine(const GePoint3d& lineStartPt, const GePoint3d& lineEndPt, const GePoint3d& rayStartPt);
 
     /// @brief 求两直线的交点。必须保证存在交点（不平行）
-    /// @param [in] line1Start 直线1起点
-    /// @param [in] line1End 直线1终点
-    /// @param [in] line2Start 直线2起点
-    /// @param [in] line2End 直线2终点
-    /// @return 交点坐标
-    static DmVector getIntersectionOfTwoLinePrivate(const DmVector& line1Start, const DmVector& line1End, const DmVector& line2Start, const DmVector& line2End);
+    static GePoint3d getIntersectionOfTwoLinePrivate(const GePoint3d& line1Start,
+                                                     const GePoint3d& line1End,
+                                                     const GePoint3d& line2Start,
+                                                     const GePoint3d& line2End);
 };
 
 #endif

@@ -37,6 +37,7 @@
 #include "DmDimensionStyleTable.h"
 #include "DmDocument.h"
 #include "DmLeader.h"
+#include "GeInterop.h"
 #include "DmLine.h"
 #include "DmMText.h"
 #include "DmTextStyle.h"
@@ -122,7 +123,7 @@ void DimLeaderTool::trigger()
                     view()->getDocument()->getDimStyleTable()->getActive();
 
         DmLeader* leader = new DmLeader(
-                    nullptr, DmLeaderData(pDimStyle, m_points.points));
+                    nullptr, DmLeaderData(pDimStyle, toGePoints(m_points.points)));
         leader->setDocument(document());
         leader->update();
 
@@ -136,7 +137,7 @@ void DimLeaderTool::trigger()
         {
             DmTextStyle* pStyle = pDimStyle->getDataRef().textStyle();
             double height = pDimStyle->getValidTextHeight();
-            MTextData textData(DmVector(0.0, 0.0), height,
+            MTextData textData(GePoint3d::kOrigin, height,
                         EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                         1.0, 10.0, text, pStyle, 0.0);
             textData.setJustification(EMTextMode::kTextMiddleLeft);
@@ -144,33 +145,32 @@ void DimLeaderTool::trigger()
             mtext = new DmMText(nullptr, textData);
             mtext->setDocument(document());
             mtext->update();
-            DmVector textSize = mtext->getWidthHeight();
+            DmVector textSize = toDmVector(mtext->getWidthHeight());
             DmVector lastPt = m_points.points.back();
             DmVector lastSecPt = m_points.points.at(
                         m_points.points.size() - 2);
             DmVector lastDir = (lastPt - lastSecPt).normalize();
             if (lastDir.x > 0)
             {
-                mtext->move(lastPt + DmVector(0.0, 0.0));
+                mtext->move(toGeVector3d(lastPt));
             }
             else
             {
-                mtext->move(lastPt
-                            + DmVector(-textSize.x - height / 2.0, 0.0));
+                mtext->move(toGeVector3d(lastPt + DmVector(-textSize.x - height / 2.0, 0.0)));
             }
             document()->activeSpace()->add(mtext);
         }
         t.commit();
 
         m_command.preview().clear();
-        DmVector rz = view()->getRelativeZero();
-        view()->moveRelativeZero(rz);
+        DmVector rz = toDmVector(view()->getRelativeZero());
+        view()->moveRelativeZero(toGePoint3d(rz));
     }
 }
 
 void DimLeaderTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = snapper()->snapPoint(e);
+    DmVector mouse = toDmVector(snapper()->snapPoint(e));
     if (status() == SetEndpoint
         && !m_points.points.empty())
     {
@@ -179,7 +179,7 @@ void DimLeaderTool::onMouseMove(QMouseEvent* e)
         pts.emplace_back(mouse);
         DmDimensionStyleTable* pTable =
                     view()->getDocument()->getDimStyleTable();
-        DmLeaderData ldata(pTable->getActive(), pts);
+        DmLeaderData ldata(pTable->getActive(), toGePoints(pts));
 
         DmLeader* leader = new DmLeader(
                     nullptr, ldata);
@@ -194,7 +194,7 @@ void DimLeaderTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        onCoordinate(snapper()->snapPoint(e));
+        onCoordinate(toDmVector(snapper()->snapPoint(e)));
     }
     else if (e->button() == Qt::RightButton)
     {
@@ -240,12 +240,12 @@ void DimLeaderTool::onCoordinate(const DmVector& coord)
             m_points.points.clear();
             m_points.points.push_back(mouse);
             setStatus(SetEndpoint);
-            view()->moveRelativeZero(mouse);
+            view()->moveRelativeZero(toGePoint3d(mouse));
             break;
 
         case SetEndpoint:
             m_points.points.push_back(mouse);
-            view()->moveRelativeZero(mouse);
+            view()->moveRelativeZero(toGePoint3d(mouse));
             break;
 
         default:

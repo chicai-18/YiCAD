@@ -25,13 +25,15 @@
 #define DMENTITYGROUP_H
 
 #include <memory>
+#include <optional>
 #include <type_traits>
 #include <vector>
 
 #include "Datamodel.h"
-#include "DmVector.h"
 #include "GeBox3d.h"
 #include "GeMatrix3d.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 #include "IGiDrawable.h"
 
 class DmDocumentTransfer;
@@ -78,7 +80,7 @@ public:
     void clear();
 
     /// @brief 添加由对角点 v0、v1 构成的 4 条矩形边线段
-    void addRectangle(const DmVector& v0, const DmVector& v1);
+    void addRectangle(const GePoint3d& v0, const GePoint3d& v1);
 
     /// @brief 是否为空
     bool isEmpty() const noexcept { return m_entities.empty(); }
@@ -116,11 +118,11 @@ public:
     void forcedCalculateBorders();
 
     /// @brief 获取最小角点（空盒返回 DM_MAXDOUBLE）
-    DmVector getMin() const;
+    GePoint3d getMin() const;
     /// @brief 获取最大角点（空盒返回 DM_MINDOUBLE）
-    DmVector getMax() const;
+    GePoint3d getMax() const;
     /// @brief 获取包围盒宽高
-    DmVector getWidthHeight() const;
+    GeVector3d getWidthHeight() const;
 
     /// @brief 更新所有子实体并重算包围盒
     void update();
@@ -130,21 +132,21 @@ public:
     /// @brief 按 4×4 仿射矩阵变换所有子实体
     bool transformBy(const GeMatrix3d& xform);
     /// @brief 平移所有子实体
-    void move(const DmVector& offset);
+    void move(const GeVector3d& offset);
     /// @brief 绕指定中心逆时针旋转指定弧度角
-    void rotateAngle(const DmVector& center, double angle);
+    void rotateAngle(const GePoint3d& center, double angle);
     /// @brief 绕指定中心按方向向量旋转
-    void rotate(const DmVector& center, const DmVector& angleVector);
+    void rotate(const GePoint3d& center, const GeVector3d& angleVector);
     /// @brief 以指定中心按各轴因子缩放
-    void scale(const DmVector& center, const DmVector& factor);
+    void scale(const GePoint3d& center, const GeVector3d& factor);
     /// @brief 以指定中心等比缩放
-    void scale(const DmVector& center, double factor);
+    void scale(const GePoint3d& center, double factor);
     /// @brief 以原点为中心按各轴因子缩放
-    void scale(const DmVector& factor);
+    void scale(const GeVector3d& factor);
     /// @brief 关于过两点的直线镜像
-    void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2);
+    void mirror(const GePoint3d& axisPoint1, const GePoint3d& axisPoint2);
     /// @brief 拖拽所有子实体靠近 ref 的夹点
-    void moveRef(const DmVector& ref, const DmVector& offset);
+    void moveRef(const GePoint3d& ref, const GeVector3d& offset);
 
     /// @brief 将组内实体逐个改归目标文档
     void transferTo(DmDocumentTransfer& transfer);
@@ -152,22 +154,22 @@ public:
     /// @brief 计算可见曲线子实体的总长度（含非曲线可见实体返回 -1.0）
     double getLength() const;
     /// @brief 获取离 coord 最近的实体及距离
-    DmEntity* getNearestEntity(const DmVector& coord, double* dist = nullptr,
+    DmEntity* getNearestEntity(const GePoint3d& coord, double* dist = nullptr,
                                DM::ResolveLevel level = DM::ResolveAll) const;
     /// @brief 获取点到组内最近可见实体的距离
-    double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr,
+    double getDistanceToPoint(const GePoint3d& coord, DmEntity** entity = nullptr,
                               DM::ResolveLevel level = DM::ResolveNone) const;
     /// @brief 获取组内实体上的最近点
-    DmVector getNearestPointOnEntity(const DmVector& coord, bool onEntity = true,
-                                     double* dist = nullptr, DmEntity** entity = nullptr) const;
+    std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& coord, bool onEntity = true,
+                                                     double* dist = nullptr, DmEntity** entity = nullptr) const;
     /// @brief 获取组内最近的端点
-    DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const;
+    std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const;
     /// @brief 获取组内最近的中心点
-    DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const;
+    std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = nullptr) const;
     /// @brief 获取组内最近的中点
-    DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const;
+    std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr, int middlePoints = 1) const;
     /// @brief 获取组内最近的参考点（夹点）
-    DmVector getNearestRef(const DmVector& coord, double* dist = nullptr) const;
+    std::optional<GePoint3d> getNearestRef(const GePoint3d& coord, double* dist = nullptr) const;
 
     // ---- IGiDrawable ----
     /// @brief 组合容器本身不携带公共图元属性

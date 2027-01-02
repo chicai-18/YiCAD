@@ -295,7 +295,7 @@ void DmDimensionStyle::getText(const QString& label, DmDimension* owner, DmEntit
 void DmDimensionStyle::getText(const DmDimensionStyleData& styleData, const QString& label, DmDimension* owner, DmEntityGroup& outGroup)
 {
 	outGroup.clear();
-	DmVector intersectionPt(0.0, 0.0);
+	GePoint3d intersectionPt = GePoint3d::kOrigin;
 	DmDocument* doc = owner ? owner->getDocument() : nullptr;
 	DmLayer* layer = owner ? owner->getLayer() : nullptr;
 	DmPen textLinePen(styleData.textColor(), DM::Width00, findContinuousLineTypeId(doc));
@@ -351,18 +351,18 @@ void DmDimensionStyle::getPreview(DmEntityGroup* previewContainer) const
 					  *    \      (r2)                                                                \
 					  *       \----_____P6......................................................................\ P5    
 					  */
-	DmVector basePt(0.0, 0.0);
+	GePoint3d basePt = GePoint3d::kOrigin;
 	double s = m_styleData.textHeight() * 1.025;
 	double r1 = 3.0 * s;
 	double r2 = 4.0 * s;
-	DmVector p0 = basePt + DmVector(r2, r2);
-	DmVector p6 = basePt + DmVector(r2, 0.0);
-	DmVector p7 = basePt + DmVector(0.0, r2);
-	DmVector p1 = p7 + DmVector(0.0, 6.0 * s);
-	DmVector p2 = p1 + DmVector(5.0 * s, 0.0);
-	DmVector p3 = p2 - DmVector(0.0, s);
-	DmVector p4 = p3 + DmVector(5.0 * s, 0.0);
-	DmVector p5 = p6 + DmVector(15.0 * s, 0.0);
+	GePoint3d p0 = basePt + GeVector3d(r2, r2, 0.0);
+	GePoint3d p6 = basePt + GeVector3d(r2, 0.0, 0.0);
+	GePoint3d p7 = basePt + GeVector3d(0.0, r2, 0.0);
+	GePoint3d p1 = p7 + GeVector3d(0.0, 6.0 * s, 0.0);
+	GePoint3d p2 = p1 + GeVector3d(5.0 * s, 0.0, 0.0);
+	GePoint3d p3 = p2 - GeVector3d(0.0, s, 0.0);
+	GePoint3d p4 = p3 + GeVector3d(5.0 * s, 0.0, 0.0);
+	GePoint3d p5 = p6 + GeVector3d(15.0 * s, 0.0, 0.0);
 
 	previewContainer->clear();
 	DmLine* line1 = new DmLine(nullptr, p1, p2);
@@ -375,7 +375,7 @@ void DmDimensionStyle::getPreview(DmEntityGroup* previewContainer) const
 	previewContainer->addEntity(line4);
 	DmLine* line5 = new DmLine(nullptr, p5, p6);
 	previewContainer->addEntity(line5);
-	DmArc* arc = new DmArc(nullptr, ArcData(p0, DmVector(0.0,0.0,1.0), r2, M_PI, 3.0 * M_PI_2));
+	DmArc* arc = new DmArc(nullptr, ArcData(p0, GeVector3d::kZAxis, r2, M_PI, 3.0 * M_PI_2));
     previewContainer->addEntity(arc);
 	DmLine* line6 = new DmLine(nullptr, p7, p1);
 	previewContainer->addEntity(line6);
@@ -385,7 +385,7 @@ void DmDimensionStyle::getPreview(DmEntityGroup* previewContainer) const
 	DmLayer* layer = getDocument()->getLayerTable()->getActive();
 	DmPen pen = getDocument()->getActivePen();
 	double offset = 2.0 * s;
-	DmDimensionData dd1(p1 + DmVector(0.0, 1.0) * offset, DmVector(0.0, 0.0), EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 0.0, "", 0.0, const_cast<DmDimensionStyle*>(this));
+	DmDimensionData dd1(p1 + GeVector3d(0.0, 1.0, 0.0) * offset, std::nullopt, EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 0.0, "", 0.0, const_cast<DmDimensionStyle*>(this));
 	DmDimAlignedData ed1(p1, p2);
 	DmDimAligned* pDimAlign1 = new DmDimAligned(nullptr, dd1, ed1);
     pDimAlign1->setDocument(m_pDocument);
@@ -394,7 +394,7 @@ void DmDimensionStyle::getPreview(DmEntityGroup* previewContainer) const
 	previewContainer->addEntity(pDimAlign1);
 	pDimAlign1->update();
 
-	DmDimensionData dd2(p4 + (p5-p4).normalize().rotate(M_PI_2) * offset, DmVector(0.0, 0.0), EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 0.0, "", 0.0, const_cast<DmDimensionStyle*>(this));
+	DmDimensionData dd2(p4 + (p5 - p4).normalized().rotateBy(M_PI_2) * offset, std::nullopt, EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 0.0, "", 0.0, const_cast<DmDimensionStyle*>(this));
 	DmDimAlignedData ed2(p4, p5);
 	DmDimAligned* pDimAlign2 = new DmDimAligned(nullptr, dd2, ed2);
     pDimAlign2->setDocument(m_pDocument);
@@ -403,8 +403,8 @@ void DmDimensionStyle::getPreview(DmEntityGroup* previewContainer) const
 	previewContainer->addEntity(pDimAlign2);
 	pDimAlign2->update();
 
-	DmDimensionData dd3(p6, DmVector(0.0, 0.0), EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 0.0, "", 0.0, const_cast<DmDimensionStyle*>(this));
-	DmDimAngularData ed3(p5, p4, p5, p6, p5 + DmVector(-8.0 * s, 1.0 * s));
+	DmDimensionData dd3(p6, std::nullopt, EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 0.0, "", 0.0, const_cast<DmDimensionStyle*>(this));
+	DmDimAngularData ed3(p5, p4, p5, p6, p5 + GeVector3d(-8.0 * s, 1.0 * s, 0.0));
 	DmDimAngular* pDimAngular = new DmDimAngular(nullptr, dd3, ed3);
     pDimAngular->setDocument(m_pDocument);
 	pDimAngular->setLayer(layer);
@@ -412,8 +412,8 @@ void DmDimensionStyle::getPreview(DmEntityGroup* previewContainer) const
 	previewContainer->addEntity(pDimAngular);
 	pDimAngular->update();
 
-	DmDimensionData dd4(p0, DmVector(0.0, 0.0), EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 0.0, "", 0.0, const_cast<DmDimensionStyle*>(this));
-	DmDimRadialData ed4(p0 - DmVector(1.0, 1.0).normalize() * r2, 2.0 * s);
+	DmDimensionData dd4(p0, std::nullopt, EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 0.0, "", 0.0, const_cast<DmDimensionStyle*>(this));
+	DmDimRadialData ed4(p0 - GeVector3d(1.0, 1.0, 0.0).normalized() * r2, 2.0 * s);
 	DmDimRadial* pDimRadial = new DmDimRadial(nullptr, dd4, ed4);
     pDimRadial->setDocument(m_pDocument);
 	pDimRadial->setLayer(layer);
@@ -421,7 +421,7 @@ void DmDimensionStyle::getPreview(DmEntityGroup* previewContainer) const
 	previewContainer->addEntity(pDimRadial);
 	pDimRadial->update();
 
-	DmDimensionData dd5(p7 + (p1 - p7).normalize().rotate(M_PI_2) * offset, DmVector(0.0, 0.0), EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 0.0, "", 0.0, const_cast<DmDimensionStyle*>(this));
+	DmDimensionData dd5(p7 + (p1 - p7).normalized().rotateBy(M_PI_2) * offset, std::nullopt, EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter, 0.0, "", 0.0, const_cast<DmDimensionStyle*>(this));
 	DmDimAlignedData ed5(p7, p1);
 	DmDimAligned* pDimAlign7 = new DmDimAligned(nullptr, dd5, ed5);
     pDimAlign7->setDocument(m_pDocument);
@@ -941,8 +941,8 @@ QString DmDimensionStyle::getDecimalSaparatorStr(const DmDimensionStyleData& sty
 
 void DmDimensionStyle::createTextForStrs(const DmDimensionStyleData& styleData, DmDimension* owner, DmEntityGroup& outGroup, const std::vector<QString>& strs)
 {
-	DmVector intersectionPt(0.0, 0.0);
-	const DmVector originIntersectionPt = intersectionPt;
+	GePoint3d intersectionPt = GePoint3d::kOrigin;
+	const GePoint3d originIntersectionPt = intersectionPt;
 	double letterSpace = styleData.textHeight() * 0.1;
 	DmDocument* doc = owner ? owner->getDocument() : nullptr;
 	DmLayer* layer = owner ? owner->getLayer() : nullptr;
@@ -961,7 +961,7 @@ void DmDimensionStyle::createTextForStrs(const DmDimensionStyleData& styleData, 
 				//对角
 				//分子
 				double textHeight = styleData.fractionHeightScale() * styleData.textHeight();
-				TextData textData1(DmVector(intersectionPt.x, textHeight), textHeight, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, num1, styleData.textStyle(), 0.0);
+				TextData textData1(GePoint3d(intersectionPt.x, textHeight, 0.0), textHeight, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, num1, styleData.textStyle(), 0.0);
 				DmText* text1 = new DmText(nullptr, textData1);
 				text1->setLayer(layer);
 				text1->setPen(textLinePen);
@@ -969,15 +969,15 @@ void DmDimensionStyle::createTextForStrs(const DmDimensionStyleData& styleData, 
 				outGroup.addEntity(text1);
 				intersectionPt.x += text1->getUsedTextWidth();
 				//斜线
-				DmVector p1(intersectionPt.x - 0.25 * textHeight, intersectionPt.y);
-				DmVector p2(intersectionPt.x + 0.25 * textHeight, textHeight * 2.0);
+				GePoint3d p1(intersectionPt.x - 0.25 * textHeight, intersectionPt.y, 0.0);
+				GePoint3d p2(intersectionPt.x + 0.25 * textHeight, textHeight * 2.0, 0.0);
 				DmLine* line = new DmLine(nullptr, p1, p2);
 				line->setLayer(layer);
 				line->setPen(textLinePen);
 				outGroup.addEntity(line);
 				intersectionPt.x += 0.25 * textHeight;
 				//分母
-				TextData textData2(DmVector(intersectionPt.x, intersectionPt.y), textHeight, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, num2, styleData.textStyle(), 0.0);
+				TextData textData2(GePoint3d(intersectionPt.x, intersectionPt.y, 0.0), textHeight, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, num2, styleData.textStyle(), 0.0);
 				DmText* text2 = new DmText(nullptr, textData2);
 				text2->setLayer(layer);
 				text2->setPen(textLinePen);
@@ -991,21 +991,21 @@ void DmDimensionStyle::createTextForStrs(const DmDimensionStyleData& styleData, 
 				//水平
 				//分母
 				double textHeight = styleData.fractionHeightScale() * styleData.textHeight();
-				TextData textData2(DmVector(intersectionPt.x, intersectionPt.y), textHeight, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, num2, styleData.textStyle(), 0.0);
+				TextData textData2(GePoint3d(intersectionPt.x, intersectionPt.y, 0.0), textHeight, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, num2, styleData.textStyle(), 0.0);
 				DmText* text2 = new DmText(nullptr, textData2);
 				text2->setLayer(layer);
 				text2->setPen(textLinePen);
 				text2->update();
 				outGroup.addEntity(text2);
 				//斜线
-				DmVector p1(intersectionPt.x, intersectionPt.y + textHeight * 1.1);
-				DmVector p2(intersectionPt.x + text2->getUsedTextWidth(), intersectionPt.y + textHeight * 1.1);
+				GePoint3d p1(intersectionPt.x, intersectionPt.y + textHeight * 1.1, 0.0);
+				GePoint3d p2(intersectionPt.x + text2->getUsedTextWidth(), intersectionPt.y + textHeight * 1.1, 0.0);
 				DmLine* line = new DmLine(nullptr, p1, p2);
 				line->setLayer(layer);
 				line->setPen(textLinePen);
 				outGroup.addEntity(line);
 				//分子
-				TextData textData1(DmVector(intersectionPt.x + text2->getUsedTextWidth()/2.0, textHeight * 1.2), textHeight, ETextVertMode::kTextBase, ETextHorzMode::kTextCenter, num1, styleData.textStyle(), 0.0);
+				TextData textData1(GePoint3d(intersectionPt.x + text2->getUsedTextWidth() / 2.0, textHeight * 1.2, 0.0), textHeight, ETextVertMode::kTextBase, ETextHorzMode::kTextCenter, num1, styleData.textStyle(), 0.0);
 				DmText* text1 = new DmText(nullptr, textData1);
 				text1->setLayer(layer);
 				text1->setPen(textLinePen);
@@ -1020,7 +1020,7 @@ void DmDimensionStyle::createTextForStrs(const DmDimensionStyleData& styleData, 
 				intersectionPt.x += letterSpace * 5.0;
 			}
 		}
-		if(normalDraw)
+		if (normalDraw)
 		{
 			TextData textData(intersectionPt, styleData.textHeight(), ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, str, styleData.textStyle(), 0.0);
 			DmText* text = new DmText(nullptr, textData);
@@ -1036,15 +1036,16 @@ void DmDimensionStyle::createTextForStrs(const DmDimensionStyleData& styleData, 
 	if (styleData.isDrawTextBoundary())
 	{
 		double offset = 0.1 * styleData.textHeight();
-		outGroup.move(DmVector(0.0, offset));
-		DmVector lb(originIntersectionPt + DmVector(-offset,-offset));
-		DmVector rb(originIntersectionPt + DmVector(outGroup.getMax().x + offset , -offset));
-		DmVector rt(originIntersectionPt + outGroup.getMax()+ DmVector(offset,offset));
-		DmVector lt(originIntersectionPt + DmVector(-offset, outGroup.getMax().y +  offset));
+		outGroup.move(GeVector3d(0.0, offset, 0.0));
+		const GePoint3d grpMax = outGroup.boundingBox().maxPoint();
+		GePoint3d lb = originIntersectionPt + GeVector3d(-offset, -offset, 0.0);
+		GePoint3d rb = originIntersectionPt + GeVector3d(grpMax.x + offset, -offset, 0.0);
+		GePoint3d rt = originIntersectionPt + GeVector3d(grpMax.x + offset, grpMax.y + offset, 0.0);
+		GePoint3d lt = originIntersectionPt + GeVector3d(-offset, grpMax.y + offset, 0.0);
 		DmPolyline* poly = new DmPolyline(nullptr, PolylineData());
 		poly->setLayer(layer);
 		poly->setPen(textLinePen);
-		auto pts = { lb,rb,rt,lt };
+		auto pts = { lb, rb, rt, lt };
 		for (auto& pt : pts)
 		{
 			poly->appendVertex(pt);
@@ -1056,8 +1057,8 @@ void DmDimensionStyle::createTextForStrs(const DmDimensionStyleData& styleData, 
 	outGroup.calculateBorders();
 
 	//将文字整体移动，保证最低位置为0
-	double offsetY = -outGroup.getMin().y;
-	outGroup.move(DmVector(0.0, offsetY));
+	double offsetY = -outGroup.boundingBox().minPoint().y;
+	outGroup.move(GeVector3d(0.0, offsetY, 0.0));
 }
 
 bool DmDimensionStyle::canArrowMirror(DM::ArrowType arrowType)

@@ -19,24 +19,8 @@
 /// @brief 点数据结构类实现
 
 #include "PointData.h"
-#include "GeInterop.h"
 
 PointData::PointData(const GePoint3d& pos) noexcept
     : m_position(pos)
 {
-}
-
-PointData::PointData(const DmVector& pos) noexcept
-    : m_position(toGePoint3d(pos))
-{
-}
-
-DmVector PointData::getPosition() const noexcept
-{
-    return toDmVector(m_position);
-}
-
-void PointData::setPosition(const DmVector& pt) noexcept
-{
-    m_position = toGePoint3d(pt);
 }

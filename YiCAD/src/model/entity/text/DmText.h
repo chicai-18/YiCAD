@@ -70,13 +70,13 @@ public:
     void updateWithStyle(DmTextStyle* style);
 
     /// @brief 获得位置
-    DmVector getPosition() const;
+    GePoint3d getPosition() const;
 
     /// @brief 获得对齐点
-    DmVector getAlignment() const;
+    GePoint3d getAlignment() const;
 
     /// @brief 设置对齐点
-    void setAlignment(const DmVector& pt);
+    void setAlignment(const GePoint3d& pt);
 
     /// @brief 获得文字高度
     double getHeight() const;
@@ -154,15 +154,15 @@ public:
     double getUsedTextHeight() const;
 
     /// @brief 通过重写为DmEntity的方法来实现关键点拖拽
-    virtual DmVector getNearestRef(const DmVector& coord, double* dist = nullptr) const override;
-    virtual DmVectorSolutions getRefPoints() const override;
+    virtual std::optional<GePoint3d> getNearestRef(const GePoint3d& coord, double* dist = nullptr) const override;
+    virtual GeVectorSolutions getRefPoints() const override;
 
     void calculateBorders() override;
-    double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const override;
-    DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
-    DmVector getNearestPointOnEntity(const DmVector& /*coord*/, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
-    DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
-    DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
+    double getDistanceToPoint(const GePoint3d& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const override;
+    std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& /*coord*/, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
+    std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr, int middlePoints = 1) const override;
 
     /// @brief 清空字符
     void clear();
@@ -171,8 +171,8 @@ public:
     void addChar(std::unique_ptr<DmChar> c);
 
     bool transformBy(const GeMatrix3d& xform) override;
-    virtual void moveRef(const DmVector& ref, const DmVector& offset) override;
-    virtual bool hasEndpointsWithinWindow(const DmVector& v1, const DmVector& v2) override;
+    virtual void moveRef(const GePoint3d& ref, const GeVector3d& offset) override;
+    virtual bool hasEndpointsWithinWindow(const GePoint3d& v1, const GePoint3d& v2) override;
 
     /// @brief 将单行文字分解为笔画实体并追加到 out（所有权归调用方）
     void explode(std::vector<std::unique_ptr<DmEntity>>& out) const override;
@@ -204,16 +204,16 @@ protected:
     void addEntitiesOfText(const QString& text, DmTextStyle* overrideStyle = nullptr);
 
     /// @brief 移动所有字符
-    void moveChars(const DmVector& offset);
+    void moveChars(const GeVector3d& offset);
 
     /// @brief 旋转所有字符
-    void rotateChars(const DmVector& center, const double& angle);
+    void rotateChars(const GePoint3d& center, const double& angle);
 
     /// @brief 镜像所有字符
-    void mirrorChars(const DmVector& axisPoint1, const DmVector& axisPoint2);
+    void mirrorChars(const GePoint3d& axisPoint1, const GePoint3d& axisPoint2);
 
     /// @brief 缩放所有字符
-    void scaleChars(const DmVector& center, const DmVector& factor);
+    void scaleChars(const GePoint3d& center, const GeVector3d& factor);
 
 private:
     /// @brief 根据对齐方式生成水平文字
@@ -235,7 +235,7 @@ private:
     double getTextHeightVertical(const QString& text, DmTextStyle* pStyle);
 
     /// @brief 在创建文字过程中，处理%%特殊字符
-    void handlePercentChar(const QChar& ch, const QString& text, const DmVector& spaceVec, QString& letterText, DmVector& letterPos, int& currentIdx);
+    void handlePercentChar(const QChar& ch, const QString& text, const GeVector3d& spaceVec, QString& letterText, GePoint3d& letterPos, int& currentIdx);
 
 protected:
     std::shared_ptr<TextData>            m_data;    ///< 文字数据

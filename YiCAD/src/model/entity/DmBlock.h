@@ -49,12 +49,12 @@ struct DmBlockData
 {
     DmBlockData() = default;
 
-    DmBlockData(const QString& name, const DmVector& basePoint, bool frozen, const QString& path = "", const QString& modify = "");
+    DmBlockData(const QString& name, const GePoint3d& basePoint, bool frozen, const QString& path = "", const QString& modify = "");
 
     bool isValid() const;
 
     QString name;
-    DmVector basePoint;
+    GePoint3d basePoint = GePoint3d::kOrigin;
 
     QString pathName;
     QString modifyDate;
@@ -101,8 +101,8 @@ public:
     QString name() const override;
 
     /// @return 该块的基点
-    DmVector getBasePoint() const;
-    void setBasePoint(const DmVector& pt);
+    GePoint3d getBasePoint() const;
+    void setBasePoint(const GePoint3d& pt);
 
     //bool save(bool isAutoSave = false);
 

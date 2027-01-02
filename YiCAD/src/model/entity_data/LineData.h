@@ -21,7 +21,6 @@
 #ifndef LINEDATA_H
 #define LINEDATA_H
 
-#include "DmVector.h"
 #include "GeLinear3d.h"
 #include "GePoint3d.h"
 
@@ -34,9 +33,6 @@ public:
 
     /// @brief 由 GePoint3d 构造
     LineData(const GePoint3d& startPt, const GePoint3d& endPt) noexcept;
-
-    /// @brief 由 DmVector 构造（临时桥接，供 S12A/S12B 清理）
-    LineData(const DmVector& startPt, const DmVector& endPt) noexcept;
 
     /// @brief 获取起点（GePoint3d）
     const GePoint3d& startPoint() const noexcept { return m_startPoint; }
@@ -51,15 +47,10 @@ public:
     /// @brief 转换为纯数学 3D 线段
     GeLineSeg3d toGeLineSeg3d() const noexcept { return GeLineSeg3d(m_startPoint, m_endPoint); }
 
-    /// @brief 获取起点（DmVector 桥接）
-    DmVector getStartPoint() const noexcept;
-    /// @brief 设置起点（DmVector 桥接）
-    void setStartPoint(const DmVector& pt) noexcept;
-
-    /// @brief 获取终点（DmVector 桥接）
-    DmVector getEndPoint() const noexcept;
-    /// @brief 设置终点（DmVector 桥接）
-    void setEndPoint(const DmVector& pt) noexcept;
+    /// @brief 获取起点
+    const GePoint3d& getStartPoint() const noexcept { return m_startPoint; }
+    /// @brief 获取终点
+    const GePoint3d& getEndPoint() const noexcept { return m_endPoint; }
 
 private:
     GePoint3d m_startPoint = GePoint3d::origin(); ///< 起点

@@ -51,7 +51,6 @@
 #include "HatchPatternClipper.h"
 #include "IGiSubEntityTraits.h"
 #include "DmMemento.h"
-#include "GeInterop.h"
 #include <cassert>
 
 namespace
@@ -368,9 +367,9 @@ void DmHatch::update()
         }
         GiHatchPatternLine line;
         const double angle = row[0];
-        line.direction = DmVector(std::cos(angle), std::sin(angle));
-        line.base = DmVector(row[1], row[2]);
-        line.offset = DmVector(row[3], row[4]).rotate(angle);
+        line.direction = GeVector3d(std::cos(angle), std::sin(angle), 0.0);
+        line.base = GePoint3d(row[1], row[2], 0.0);
+        line.offset = GeVector3d(row[3], row[4], 0.0).rotateBy(angle, GeVector3d::kZAxis);
         line.dashes.assign(row.begin() + 5, row.end());
         m_patternLines.push_back(std::move(line));
     }
@@ -415,7 +414,7 @@ void DmHatch::addDashEntities(const DmHatchPatternRun& run)
         ? getDocument()->getLineTypeTable()->continuousId()
         : DmTypedId<DmLineType>{};
     DmPen pen(DmColor::byBlock(), DM::Width00, continuousId);
-    auto addLine = [this, &pen](const DmVector& a, const DmVector& b) {
+    auto addLine = [this, &pen](const GePoint3d& a, const GePoint3d& b) {
         DmLine* line = new DmLine(nullptr, LineData(a, b));
         line->setPen(pen);
         line->setLayer(nullptr);
@@ -428,14 +427,14 @@ void DmHatch::addDashEntities(const DmHatchPatternRun& run)
     r.start = run.start;
     r.end = run.end;
     r.phase = run.phase;
-    std::vector<std::pair<DmVector, DmVector>> segments;
-    std::vector<DmVector> dots;
+    std::vector<std::pair<GePoint3d, GePoint3d>> segments;
+    std::vector<GePoint3d> dots;
     HatchPatternClipper::splitRun(r, dashes, segments, dots);
     for (const auto& [a, b] : segments)
     {
         addLine(a, b);
     }
-    for (const DmVector& p : dots)
+    for (const GePoint3d& p : dots)
     {
         DmPoint* point = new DmPoint(nullptr, PointData(p));
         point->setPen(pen);
@@ -475,13 +474,13 @@ bool DmHatch::transformBy(const GeMatrix3d& xform)
     for (std::size_t i = 0; i < m_patternLines.size(); ++i)
     {
         GiHatchPatternLine& line = m_patternLines[i];
-        line.base = toDmVector(xform.transformPoint(toGePoint3d(line.base)));
-        line.offset = toDmVector(xform.transformVector(toGeVector3d(line.offset)));
-        const GeVector3d dir = xform.transformVector(toGeVector3d(line.direction));
+        line.base = xform.transformPoint(line.base);
+        line.offset = xform.transformVector(line.offset);
+        const GeVector3d dir = xform.transformVector(line.direction);
         const double len = dir.length();
         if (len > GeTol::defaultTol().equalVector)
         {
-            line.direction = toDmVector(dir / len);
+            line.direction = dir / len;
             stretch[i] = len;
             for (double& d : line.dashes)
             {
@@ -491,8 +490,8 @@ bool DmHatch::transformBy(const GeMatrix3d& xform)
     }
     for (DmHatchPatternRun& run : m_patternRuns)
     {
-        run.start = toDmVector(xform.transformPoint(toGePoint3d(run.start)));
-        run.end = toDmVector(xform.transformPoint(toGePoint3d(run.end)));
+        run.start = xform.transformPoint(run.start);
+        run.end = xform.transformPoint(run.end);
         if (run.pattern < stretch.size())
         {
             run.phase *= stretch[run.pattern];
@@ -543,7 +542,7 @@ void DmHatch::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
         {
             auto solid = std::make_unique<DmSolid>(
                 nullptr,
-                SolidData({ toDmVector(tri.a), toDmVector(tri.b), toDmVector(tri.c) }));
+                SolidData({ tri.a, tri.b, tri.c }));
             if (doc)
             {
                 solid->setDocument(doc);
@@ -580,45 +579,45 @@ void DmHatch::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
     }
 }
 
-DmVectorSolutions DmHatch::getRefPoints() const
+GeVectorSolutions DmHatch::getRefPoints() const
 {
     if (!data.getBoundary() || !m_filledEntities)
     {
-        return DmVectorSolutions();
+        return GeVectorSolutions();
     }
 
-    DmVector min = data.getBoundary()->getMin();
-    DmVector max = data.getBoundary()->getMax();
-    DmVector mid = (min + max) / 2.0;
-    return DmVectorSolutions({mid});
+    const GePoint3d min = data.getBoundary()->getMin();
+    const GePoint3d max = data.getBoundary()->getMax();
+    const GePoint3d mid = min + (max - min) * 0.5;
+    return GeVectorSolutions({ mid });
 }
 
-void DmHatch::moveRef(const DmVector& ref, const DmVector& offset)
+void DmHatch::moveRef(const GePoint3d& /*ref*/, const GeVector3d& offset)
 {
     move(offset);
     calculateBorders();
 }
 
-DmVector DmHatch::getNearestRef(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmHatch::getNearestRef(const GePoint3d& coord, double* dist) const
 {
     return DmEntity::getNearestRef(coord, dist);
 }
 
-DmVector DmHatch::getNearestEndpoint(const DmVector& coord,
-    double* dist) const
+std::optional<GePoint3d> DmHatch::getNearestEndpoint(const GePoint3d& /*coord*/,
+    double* /*dist*/) const
 {
-    return DmVector(false);
+    return std::nullopt;
 }
 
-DmVector DmHatch::getNearestPointOnEntity(const DmVector& coord,
-    bool onEntity, double* dist, DmEntity** entity) const
+std::optional<GePoint3d> DmHatch::getNearestPointOnEntity(const GePoint3d& coord,
+    bool /*onEntity*/, double* dist, DmEntity** entity) const
 {
     if (entity)
     {
         *entity = const_cast<DmHatch*>(this);
     }
     bool onBoundary = false;
-    if (data.getBoundary()->isPointInside(coord, &onBoundary))
+    if (data.getBoundary() && data.getBoundary()->isPointInside(coord, &onBoundary))
     {
         if (dist)
         {
@@ -627,24 +626,24 @@ DmVector DmHatch::getNearestPointOnEntity(const DmVector& coord,
         }
     }
     // 区域外
-    else
+    else if (data.getBoundary())
     {
         data.getBoundary()->getNearestPointOnEntity(coord, true, dist, nullptr);
     }
 
-    return DmVector(false);
+    return std::nullopt;
 }
 
-DmVector DmHatch::getNearestCenter(const DmVector& coord,
-    double* dist) const
+std::optional<GePoint3d> DmHatch::getNearestCenter(const GePoint3d& /*coord*/,
+    double* /*dist*/) const
 {
-    return DmVector(false);
+    return std::nullopt;
 }
 
-DmVector DmHatch::getNearestMiddle(const DmVector& coord,
-    double* dist, int middlePoints) const
+std::optional<GePoint3d> DmHatch::getNearestMiddle(const GePoint3d& /*coord*/,
+    double* /*dist*/, int /*middlePoints*/) const
 {
-    return DmVector(false);
+    return std::nullopt;
 }
 
 void DmHatch::filerOut(IDmFiler& filer) const

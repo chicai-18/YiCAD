@@ -21,7 +21,6 @@
 #ifndef XLINEDATA_H
 #define XLINEDATA_H
 
-#include "DmVector.h"
 #include "GeLinear3d.h"
 #include "GePoint3d.h"
 #include "GeVector3d.h"
@@ -34,9 +33,6 @@ public:
 
     /// @brief 由 GePoint3d 与方向向量构造
     XLineData(const GePoint3d& startPt, const GeVector3d& dir) noexcept;
-
-    /// @brief 由 DmVector 构造（临时桥接，供 S12A/S12B 清理）
-    XLineData(const DmVector& startPt, const DmVector& dir) noexcept;
 
     /// @brief 获取基点（GePoint3d）
     const GePoint3d& basePoint() const noexcept { return m_basePoint; }
@@ -51,15 +47,10 @@ public:
     /// @brief 转换为纯数学 3D 直线
     GeLine3d toGeLine3d() const noexcept { return GeLine3d(m_basePoint, m_direction); }
 
-    /// @brief 获取基点（DmVector 桥接）
-    DmVector getBasePoint() const noexcept;
-    /// @brief 设置基点（DmVector 桥接）
-    void setBasePoint(const DmVector& pt) noexcept;
-
-    /// @brief 获取方向向量（DmVector 桥接）
-    DmVector getDirection() const noexcept;
-    /// @brief 设置方向向量（DmVector 桥接）
-    void setDirection(const DmVector& pt) noexcept;
+    /// @brief 获取基点（兼容命名）
+    const GePoint3d& getBasePoint() const noexcept { return m_basePoint; }
+    /// @brief 获取方向向量（兼容命名）
+    const GeVector3d& getDirection() const noexcept { return m_direction; }
 
 private:
     GePoint3d m_basePoint = GePoint3d::origin(); ///< 基点

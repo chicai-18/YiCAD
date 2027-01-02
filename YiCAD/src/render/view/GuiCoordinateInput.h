@@ -31,7 +31,7 @@
 
 #include <QString>
 
-#include "DmVector.h"
+#include "GePoint3d.h"
 
 /// @brief 命令行坐标输入的解析结果
 struct GuiCoordinateInput
@@ -45,13 +45,13 @@ struct GuiCoordinateInput
     };
 
     Status status = Status::NotCoordinate; ///< 解析状态
-    DmVector position;                     ///< status 为 Ok 时的世界坐标
+    GePoint3d position;                    ///< status 为 Ok 时的世界坐标
 
     /// @brief 解析一段命令行文本
     /// @param cmd 用户输入的文本
     /// @param relativeZero 相对零点，相对坐标以它为基准
     /// @return 解析结果
-    static GuiCoordinateInput parse(const QString& cmd, const DmVector& relativeZero);
+    static GuiCoordinateInput parse(const QString& cmd, const GePoint3d& relativeZero);
 };
 
 #endif // GUICOORDINATEINPUT_H

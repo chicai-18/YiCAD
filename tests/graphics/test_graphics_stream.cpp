@@ -38,7 +38,7 @@ private:
     public:
         void worldDraw(IGiWorldDraw& wd) const override
         {
-            const DmVector pts[2] = { DmVector(0.0, 0.0), DmVector(0.0, 1.0) };
+            const GePoint3d pts[2] = { GePoint3d(0.0, 0.0, 0.0), GePoint3d(0.0, 1.0, 0.0) };
             wd.geometry().polyline(pts, {}, {}, GiPolylineFlags::None);
         }
     };
@@ -54,7 +54,7 @@ public:
         traits.setColor(DmColor(10, 20, 30));
         traits.setLineWeight(DM::Width05);
     }
-    void worldDraw(IGiWorldDraw& wd) const override { wd.geometry().circle(DmVector(1.0, 2.0), 3.0); }
+    void worldDraw(IGiWorldDraw& wd) const override { wd.geometry().circle(GePoint3d(1.0, 2.0, 0.0), 3.0); }
 };
 
 /// @brief 用到全部图元与属性的可绘制对象
@@ -83,22 +83,22 @@ public:
     {
         IGiGeometry& g = wd.geometry();
         IGiSubEntityTraits& t = wd.traits();
-        const DmVector pts[3] = { DmVector(0.0, 0.0), DmVector(1.0, 0.0), DmVector(1.0, 1.0) };
+        const GePoint3d pts[3] = { GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 0.0, 0.0), GePoint3d(1.0, 1.0, 0.0) };
         const double bulges[3] = { 0.0, 0.5, -0.25 };
         const GiSegmentWidth widths[3] = { { 0.1, 0.2 }, { 0.0, 0.0 }, { 0.3, 0.3 } };
         g.polyline(pts, bulges, widths, GiPolylineFlags::Closed | GiPolylineFlags::ContinuousLinetype);
         t.setColor(DmColor(1, 2, 3, 4));
-        g.circle(DmVector(5.0, 5.0), 2.0);
-        g.arc(DmVector(-1.0, 0.0), 1.5, 0.25, 1.0);
-        g.ellipseArc(DmVector(0.0, -3.0), DmVector(2.0, 1.0), 0.5, 0.1, 5.0);
+        g.circle(GePoint3d(5.0, 5.0, 0.0), 2.0);
+        g.arc(GePoint3d(-1.0, 0.0, 0.0), 1.5, 0.25, 1.0);
+        g.ellipseArc(GePoint3d(0.0, -3.0, 0.0), GeVector3d(2.0, 1.0, 0.0), 0.5, 0.1, 5.0);
         GiNurbs curve;
         curve.degree = 2;
         curve.closed = false;
         curve.knots = { 0.0, 0.0, 0.0, 1.0, 1.0, 1.0 };
-        curve.controlPoints = { DmVector(0.0, 0.0), DmVector(1.0, 2.0), DmVector(2.0, 0.0) };
+        curve.controlPoints = { GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 2.0, 0.0), GePoint3d(2.0, 0.0, 0.0) };
         g.nurbs(curve);
-        const GiLoop loops[2] = { GiLoop{ { DmVector(0.0, 0.0), DmVector(4.0, 0.0), DmVector(4.0, 4.0) }, {} },
-                                  GiLoop{ { DmVector(1.0, 1.0), DmVector(2.0, 1.0), DmVector(2.0, 2.0) }, { 0.0, 0.3, 0.0 } } };
+        const GiLoop loops[2] = { GiLoop{ { GePoint3d(0.0, 0.0, 0.0), GePoint3d(4.0, 0.0, 0.0), GePoint3d(4.0, 4.0, 0.0) }, {} },
+                                  GiLoop{ { GePoint3d(1.0, 1.0, 0.0), GePoint3d(2.0, 1.0, 0.0), GePoint3d(2.0, 2.0, 0.0) }, { 0.0, 0.3, 0.0 } } };
         g.fill(loops, GiFillRule::EvenOdd);
         const std::uint32_t indices[3] = { 0, 1, 2 };
         g.triangles(pts, indices);
@@ -106,21 +106,21 @@ public:
         t.setLineTypeScale(2.0);
         t.setTransparency(128);
         t.setSelectionMarker(7);
-        const DmVector anchor(9.0, 9.0);
+        const GePoint3d anchor(9.0, 9.0, 0.0);
         t.setScreenSpace(&anchor);
-        g.point(DmVector(3.0, 4.0));
+        g.point(GePoint3d(3.0, 4.0, 0.0));
         t.setScreenSpace(nullptr);
-        g.ray(DmVector(0.0, 1.0), DmVector(1.0, 1.0));
-        g.xline(DmVector(0.0, 2.0), DmVector(-1.0, 0.5));
+        g.ray(GePoint3d(0.0, 1.0, 0.0), GeVector3d(1.0, 1.0, 0.0));
+        g.xline(GePoint3d(0.0, 2.0, 0.0), GeVector3d(-1.0, 0.5, 0.0));
         GiGlyphRun run;
         run.font = m_font;
-        run.glyphs = { GiGlyph{ U'I', GiTransform::translation(DmVector(1.0, 0.0)) },
-                       GiGlyph{ U'中', GiTransform::scaling(DmVector(2.0, 2.0)) } };
+        run.glyphs = { GiGlyph{ U'I', GiTransform::translation(GeVector3d(1.0, 0.0, 0.0)) },
+                       GiGlyph{ U'中', GiTransform::scaling(GeVector3d(2.0, 2.0, 1.0)) } };
         g.glyphRun(run);
         GiImage image;
-        image.origin = DmVector(1.0, 1.0);
-        image.u = DmVector(3.0, 0.0);
-        image.v = DmVector(0.0, 2.0);
+        image.origin = GePoint3d(1.0, 1.0, 0.0);
+        image.u = GeVector3d(3.0, 0.0, 0.0);
+        image.v = GeVector3d(0.0, 2.0, 0.0);
         image.width = 30;
         image.height = 20;
         image.path = QStringLiteral("图片/a.png");
@@ -133,7 +133,7 @@ public:
         byBlock.color = DmColor(200, 100, 0);
         byBlock.lineWeight = DM::Width13;
         byBlock.lineTypeId = m_lineTypeId;
-        g.drawShared(*m_shared, GiTransform::scaling(DmVector(2.0, 1.0), DmVector(1.0, 1.0)), byBlock);
+        g.drawShared(*m_shared, GiTransform::scaling(GeVector3d(2.0, 1.0, 1.0), GePoint3d(1.0, 1.0, 0.0)), byBlock);
     }
 
 private:
@@ -214,7 +214,7 @@ struct GiStreamFixture : ::testing::Test
     DmDocument doc;
     DmLayer* layer = nullptr;
     DmLineType* dashed = nullptr;
-    DmBlock block{ nullptr, DmBlockData(QStringLiteral("BLK"), DmVector(0.0, 0.0), false) };
+    DmBlock block{ nullptr, DmBlockData(QStringLiteral("BLK"), GePoint3d::kOrigin, false) };
     OneGlyphFont font;
     QImage pixels{ 4, 4, QImage::Format_ARGB32 };
     std::unique_ptr<Everything> drawablePtr;
@@ -333,4 +333,81 @@ TEST_F(GiStreamFixture, 版本号不认识时读回失败)
     GiStream back;
     EXPECT_FALSE(back.read(reader, codec()));
     EXPECT_TRUE(back.isEmpty());
+}
+
+TEST_F(GiStreamFixture, v4三维坐标与三维变换往返保持Z分量)
+{
+    struct Draw3D final : public IGiDrawable
+    {
+        void worldDraw(IGiWorldDraw& wd) const override
+        {
+            IGiGeometry& g = wd.geometry();
+            g.pushTransform(GiTransform::fromGeMatrix3d(
+                GeMatrix3d::translation(GeVector3d(1.0, 2.0, 3.5))
+                * GeMatrix3d::rotation(M_PI_2, GeVector3d::kXAxis, GePoint3d::kOrigin)));
+            g.point(GePoint3d(4.0, 5.0, -6.25));
+            g.ray(GePoint3d(0.0, 0.0, 7.5), GeVector3d(0.0, 1.0, -2.0));
+            g.popTransform();
+        }
+    };
+
+    const GiStream stream = GiStreamRecorder::record(Draw3D{});
+    const NameCodec names = codec();
+
+    std::ostringstream bytes(std::ios::binary);
+    OutputStream out(bytes);
+    stream.write(out, names);
+
+    std::istringstream in(bytes.str(), std::ios::binary);
+    InputStream reader(in);
+    GiStream back;
+    ASSERT_TRUE(back.read(reader, names));
+    EXPECT_EQ(back, stream);
+
+    struct Capture3D final : public IGiWorldDraw, public IGiGeometry, public IGiSubEntityTraits
+    {
+        GiTransform xf;
+        GePoint3d pointPos;
+        GePoint3d rayBase;
+        GeVector3d rayDir;
+        IGiGeometry& geometry() override { return *this; }
+        IGiSubEntityTraits& traits() override { return *this; }
+        GiRegenType regenType() const override { return GiRegenType::Display; }
+        double deviation() const override { return 1.0e-3; }
+        bool isDragging() const override { return false; }
+        void setColor(const DmColor&) override {}
+        void setLayer(DmTypedId<DmLayer>) override {}
+        void setLineType(DmTypedId<DmLineType>) override {}
+        void setLineTypeScale(double) override {}
+        void setLinePattern(const GiLinePattern&) override {}
+        void setFill(const GiHatchPattern*) override {}
+        void setLineWeight(DM::LineWidth) override {}
+        void setTransparency(std::uint8_t) override {}
+        void setSelectionMarker(std::int32_t) override {}
+        void setScreenSpace(const GePoint3d*) override {}
+        void polyline(std::span<const GePoint3d>, std::span<const double>, std::span<const GiSegmentWidth>, GiPolylineFlags) override {}
+        void circle(const GePoint3d&, double) override {}
+        void arc(const GePoint3d&, double, double, double) override {}
+        void ellipseArc(const GePoint3d&, const GeVector3d&, double, double, double) override {}
+        void nurbs(const GiNurbs&) override {}
+        void fill(std::span<const GiLoop>, GiFillRule) override {}
+        void triangles(std::span<const GePoint3d>, std::span<const std::uint32_t>) override {}
+        void glyphRun(const GiGlyphRun&) override {}
+        void image(const GiImage&) override {}
+        void point(const GePoint3d& p) override { pointPos = p; }
+        void ray(const GePoint3d& b, const GeVector3d& d) override { rayBase = b; rayDir = d; }
+        void xline(const GePoint3d&, const GeVector3d&) override {}
+        void draw(const IGiDrawable&) override {}
+        void drawShared(const IGiDrawable&, const GiTransform&, const GiByBlockTraits&) override {}
+        void pushTransform(const GiTransform& t) override { xf = t; }
+        void popTransform() override {}
+    };
+
+    Capture3D cap;
+    GiStreamDrawable(back).worldDraw(cap);
+    EXPECT_TRUE(cap.pointPos.isEqualTo(GePoint3d(4.0, 5.0, -6.25)));
+    EXPECT_TRUE(cap.rayBase.isEqualTo(GePoint3d(0.0, 0.0, 7.5)));
+    EXPECT_TRUE(cap.rayDir.isEqualTo(GeVector3d(0.0, 1.0, -2.0)));
+    EXPECT_DOUBLE_EQ(cap.xf.toGeMatrix3d().entry[2][3], 3.5);
+    EXPECT_NEAR(cap.xf.toGeMatrix3d().entry[2][1], 1.0, 1.0e-12);
 }

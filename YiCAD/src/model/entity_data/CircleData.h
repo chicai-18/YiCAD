@@ -21,7 +21,6 @@
 #ifndef CIRCLEDATA_H
 #define CIRCLEDATA_H
 
-#include "DmVector.h"
 #include "GeCircArc3d.h"
 #include "GePoint3d.h"
 #include "GeVector3d.h"
@@ -38,9 +37,6 @@ public:
                double radius,
                const GeVector3d& normal = GeVector3d::kZAxis,
                double elevation = 0.0) noexcept;
-
-    /// @brief 由 DmVector 构造（临时桥接，供 S12A/S12B 清理）
-    CircleData(const DmVector& center, double radius) noexcept;
 
     /// @brief 判断圆数据是否有效
     bool isValid() const noexcept;
@@ -71,10 +67,8 @@ public:
     /// @brief 转换为纯数学 3D 圆
     GeCircle3d toGeCircle3d() const noexcept { return GeCircle3d(m_center, m_radius, m_normal); }
 
-    /// @brief 获取圆心（DmVector 桥接）
-    DmVector getCenter() const noexcept;
-    /// @brief 设置圆心（DmVector 桥接）
-    void setCenter(const DmVector& ptCenter) noexcept;
+    /// @brief 获取圆心（兼容命名）
+    const GePoint3d& getCenter() const noexcept { return m_center; }
 
     /// @brief 获取半径（兼容命名）
     double getRadius() const noexcept { return m_radius; }

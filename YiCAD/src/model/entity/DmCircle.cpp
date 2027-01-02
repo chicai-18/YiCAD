@@ -104,13 +104,13 @@ void DmCircle::calculateBorders()
 }
 
 /// @return The center point of this circle
-DmVector DmCircle::getCenter() const
+std::optional<GePoint3d> DmCircle::getCenter() const
 {
-    return data.getCenter();
+    return data.center();
 }
 
 // Sets new center.
-void DmCircle::setCenter(const DmVector& c)
+void DmCircle::setCenter(const GePoint3d& c)
 {
     data.setCenter(c);
 }
@@ -141,7 +141,7 @@ double DmCircle::getLength() const
 
 bool DmCircle::isTangent(const CircleData& circleData) const
 {
-    const double d = circleData.getCenter().distanceTo(data.getCenter());
+    const double d = circleData.center().distance2dTo(data.center());
     const double r0 = fabs(circleData.getRadius());
     const double r1 = fabs(data.getRadius());
     if (fabs(d - fabs(r0 - r1)) < 20. * DM_TOLERANCE || fabs(d - fabs(r0 + r1)) < 20. * DM_TOLERANCE)
@@ -154,13 +154,13 @@ bool DmCircle::isTangent(const CircleData& circleData) const
 /// @brief Creates this circle from two opposite points.
 /// @param p1 1st point.
 /// @param p2 2nd point.
-bool DmCircle::createFrom2P(const DmVector& p1, const DmVector& p2)
+bool DmCircle::createFrom2P(const GePoint3d& p1, const GePoint3d& p2)
 {
-    double r = 0.5 * p1.distanceTo(p2);
+    const double r = 0.5 * p1.distance2dTo(p2);
     if (r > DM_TOLERANCE)
     {
         data.setRadius(r);
-        data.setCenter((p1 + p2) * 0.5);
+        data.setCenter(p1 + (p2 - p1) * 0.5);
         calculateBorders();
         return true;
     }
@@ -174,71 +174,75 @@ bool DmCircle::createFrom2P(const DmVector& p1, const DmVector& p2)
 /// @param p1 1st point.
 /// @param p2 2nd point.
 /// @param p3 3rd point.
-bool DmCircle::createFrom3P(const DmVector& p1, const DmVector& p2, const DmVector& p3)
+bool DmCircle::createFrom3P(const GePoint3d& p1, const GePoint3d& p2, const GePoint3d& p3)
 {
-    DmVector vra = p2 - p1;
-    DmVector vrb = p3 - p1;
-    double ra2 = vra.squared() * 0.5;
-    double rb2 = vrb.squared() * 0.5;
+    const GeVector3d vra = p2 - p1;
+    const GeVector3d vrb = p3 - p1;
+    const double ra2 = vra.length2dSq() * 0.5;
+    const double rb2 = vrb.length2dSq() * 0.5;
     double crossp = vra.x * vrb.y - vra.y * vrb.x;
     if (fabs(crossp) < DM_TOLERANCE2)
     {
         return false;
     }
     crossp = 1. / crossp;
-    data.setCenter(DmVector( (ra2 * vrb.y - rb2 * vra.y) * crossp, (rb2 * vra.x - ra2 * vrb.x) * crossp));
-    data.setRadius(data.getCenter().magnitude());
-    data.setCenter(getCenter() + p1);
+    const GeVector3d offset((ra2 * vrb.y - rb2 * vra.y) * crossp, (rb2 * vra.x - ra2 * vrb.x) * crossp, 0.0);
+    data.setRadius(offset.length2d());
+    data.setCenter(p1 + offset);
     calculateBorders();
     return true;
 }
 
 std::vector<DmEntity* > DmCircle::offsetTwoSides(const double& distance) const
 {
-    std::vector<DmEntity*> ret(0, nullptr);
-    ret.push_back(new DmCircle(nullptr, { getCenter(),getRadius() + distance }));
-    if (fabs(getRadius() - distance) > DM_TOLERANCE)
+    std::vector<DmEntity*> ret;
+    ret.push_back(new DmCircle(nullptr, CircleData(data.center(), data.getRadius() + distance)));
+    if (fabs(data.getRadius() - distance) > DM_TOLERANCE)
     {
-        ret.push_back(new DmCircle(nullptr, { getCenter(),fabs(getRadius() - distance) }));
+        ret.push_back(new DmCircle(nullptr, CircleData(data.center(), fabs(data.getRadius() - distance))));
     }
     return ret;
 }
 
 // create a circle of radius r and tangential to two given entities
-DmVectorSolutions DmCircle::createTan2(const std::vector<DmEntity*>& circles, const double& r)
+GeVectorSolutions DmCircle::createTan2(const std::vector<DmEntity*>& circles, const double& r)
 {
     if (circles.size() < 2)
     {
-        return false;
+        return {};
     }
 
     const auto* c0 = yicad_dynamic_cast<const DmCurve>(circles[0]);
     const auto* c1 = yicad_dynamic_cast<const DmCurve>(circles[1]);
     if (!c0 || !c1)
     {
-        return false;
+        return {};
     }
 
     auto e0 = c0->offsetTwoSides(r);
     auto e1 = c1->offsetTwoSides(r);
-    DmVectorSolutions centers;
-    if (e0.size() && e1.size())
+    GeVectorSolutions centers;
+    if (!e0.empty() && !e1.empty())
     {
         for (auto it0 = e0.begin(); it0 != e0.end(); it0++)
         {
             for (auto it1 = e1.begin(); it1 != e1.end(); it1++)
             {
-                centers.push_back(Information::getIntersection(*it0, *it1));
+                const GeVectorSolutions pts = Information::getIntersection(*it0, *it1);
+                for (const GePoint3d& p : pts)
+                {
+                    centers.push_back(p);
+                }
             }
         }
     }
-    for (auto it0 = e0.begin(); it0 != e0.end(); it0++)
+    for (auto* e : e0)
     {
-        delete* it0;
+        delete e;
     }
-    for (auto it0 = e1.begin(); it0 != e1.end(); it0++)
+    for (auto* e : e1)
     {
-        delete* it0;
+        delete e;
     }
     return centers;
 }
@@ -258,7 +262,12 @@ std::vector<DmCircle> DmCircle::createTan3(const std::vector<DmEntity*>& circles
         {
             return ret;
         }
-        cs.emplace_back(DmCircle(nullptr, { c->getCenter(),c->getRadius() }));
+        const std::optional<GePoint3d> center = c->getCenter();
+        if (!center)
+        {
+            return ret;
+        }
+        cs.emplace_back(DmCircle(nullptr, CircleData(*center, c->getRadius())));
     }
     unsigned short flags = 0;
     do {
@@ -281,7 +290,7 @@ std::vector<DmCircle> DmCircle::createTan3(const std::vector<DmEntity*>& circles
                 bool addNew = true;
                 for (DmCircle& c : ret)
                 {
-                    if ((c0.getCenter() - c.getCenter()).squared() < DM_TOLERANCE15 && fabs(c0.getRadius() - c.getRadius()) < DM_TOLERANCE)
+                    if ((c0.data.center() - c.data.center()).length2dSq() < DM_TOLERANCE15 && fabs(c0.getRadius() - c.getRadius()) < DM_TOLERANCE)
                     {
                         addNew = false;
                         break;
@@ -306,7 +315,7 @@ std::vector<DmCircle> DmCircle::createTan3(const std::vector<DmEntity*>& circles
             ++i;
         }
     }
-    for (auto e : ret)
+    for (auto& e : ret)
     {
         e.calculateBorders();
     }
@@ -325,10 +334,14 @@ bool DmCircle::testTan3(const std::vector<DmEntity*>& circles)
         {
             return false;
         }
+        const std::optional<GePoint3d> cc = c->getCenter();
+        if (!cc)
+        {
+            return false;
+        }
         const double r0 = fabs(data.getRadius());
         const double r1 = fabs(c->getRadius());
-
-        const double dist = fabs((data.getCenter() - c->getCenter()).magnitude());
+        const double dist = fabs((data.center() - *cc).length2d());
 
         double const rmax = std::max(r0, r1);
         if (dist < rmax)
@@ -350,16 +363,17 @@ std::vector<DmCircle> DmCircle::solveAppolloniusSingle(const std::vector<DmCircl
 {
     std::vector<DmCircle> ret;
 
-    std::vector<DmVector> centers;
+    std::vector<GePoint3d> centers;
     std::vector<double> radii;
 
-    for (auto c : circles)
+    for (const auto& c : circles)
     {
-        if (c.getCenter().valid == false)
+        const std::optional<GePoint3d> cc = c.getCenter();
+        if (!cc)
         {
             return ret;
         }
-        centers.push_back(c.getCenter());
+        centers.push_back(*cc);
         radii.push_back(c.getRadius());
     }
 
@@ -371,7 +385,7 @@ std::vector<DmCircle> DmCircle::solveAppolloniusSingle(const std::vector<DmCircl
     if (fabs(mat[0][0] * mat[1][1] - mat[0][1] * mat[1][0]) < DM_TOLERANCE2)
     {
         size_t i0 = 0;
-        if (centers[0].distanceTo(centers[1]) <= DM_TOLERANCE || centers[0].distanceTo(centers[2]) <= DM_TOLERANCE)
+        if (centers[0].distance2dTo(centers[1]) <= DM_TOLERANCE || centers[0].distance2dTo(centers[2]) <= DM_TOLERANCE)
         {
             i0 = 1;
         }
@@ -380,25 +394,26 @@ std::vector<DmCircle> DmCircle::solveAppolloniusSingle(const std::vector<DmCircl
         auto c0 = Quadratic::getIntersection(lc0, lc1);
         for (size_t i = 0; i < c0.size(); i++)
         {
-            const double dc = c0[i].distanceTo(centers[i0]);
-            ret.push_back(DmCircle(nullptr, { c0[i], fabs(dc - radii[i0]) }));
+            const double dc = c0[i].distance2dTo(centers[i0]);
+            ret.push_back(DmCircle(nullptr, CircleData(c0[i], fabs(dc - radii[i0]))));
             if (dc > radii[i0])
             {
-                ret.push_back(DmCircle(nullptr, { c0[i], dc + radii[i0] }));
+                ret.push_back(DmCircle(nullptr, CircleData(c0[i], dc + radii[i0])));
             }
         }
         return ret;
     }
     // r^0 term
-    mat[0][2] = 0.5 * (centers[2].squared() - centers[0].squared() + radii[0] * radii[0] - radii[2] * radii[2]);
-    mat[1][2] = 0.5 * (centers[2].squared() - centers[1].squared() + radii[1] * radii[1] - radii[2] * radii[2]);
+    const auto sq2 = [](const GePoint3d& p) { return p.x * p.x + p.y * p.y; };
+    mat[0][2] = 0.5 * (sq2(centers[2]) - sq2(centers[0]) + radii[0] * radii[0] - radii[2] * radii[2]);
+    mat[1][2] = 0.5 * (sq2(centers[2]) - sq2(centers[1]) + radii[1] * radii[1] - radii[2] * radii[2]);
     std::vector<double> sm(2, 0.);
     if (Math2d::linearSolver(mat, sm) == false)
     {
         return ret;
     }
 
-    DmVector vp(sm[0], sm[1]);
+    const GePoint3d vp(sm[0], sm[1], 0.0);
 
     // r term
     mat[0][2] = radii[0] - radii[2];
@@ -407,18 +422,18 @@ std::vector<DmCircle> DmCircle::solveAppolloniusSingle(const std::vector<DmCircl
     {
         return ret;
     }
-    DmVector vq(sm[0], sm[1]);
+    const GeVector3d vq(sm[0], sm[1], 0.0);
 
     // form quadratic equation for r
-    DmVector dcp = vp - centers[0];
-    double a = vq.squared() - 1.;
+    const GeVector3d dcp = vp - centers[0];
+    const double a = vq.length2dSq() - 1.;
     if (fabs(a) < DM_TOLERANCE * 1e-4)
     {
         return ret;
     }
-    std::vector<double> ce(0, 0.);
-    ce.push_back(2. * (dcp.dotP(vq) - radii[0]) / a);
-    ce.push_back((dcp.squared() - radii[0] * radii[0]) / a);
+    std::vector<double> ce;
+    ce.push_back(2. * (dcp.dot2d(vq) - radii[0]) / a);
+    ce.push_back((dcp.length2dSq() - radii[0] * radii[0]) / a);
     std::vector<double>&& vr = Math2d::quadraticSolver(ce);
     for (size_t i = 0; i < vr.size(); i++)
     {
@@ -426,79 +441,74 @@ std::vector<DmCircle> DmCircle::solveAppolloniusSingle(const std::vector<DmCircl
         {
             continue;
         }
-        ret.emplace_back(DmCircle(nullptr, { vp + vq * vr.at(i),fabs(vr.at(i)) }));
+        ret.emplace_back(DmCircle(nullptr, CircleData(vp + vq * vr.at(i), fabs(vr.at(i)))));
     }
 
     return ret;
 }
 
-DmVectorSolutions DmCircle::getRefPoints() const
+GeVectorSolutions DmCircle::getRefPoints() const
 {
-    DmVector v1(data.getRadius(), 0.0);
-    DmVector v2(0.0, data.getRadius());
+    const GeVector3d v1(data.getRadius(), 0.0, 0.0);
+    const GeVector3d v2(0.0, data.getRadius(), 0.0);
 
-    return DmVectorSolutions({data.getCenter(),data.getCenter() + v1, data.getCenter() + v2,data.getCenter() - v1, data.getCenter() - v2});
+    return GeVectorSolutions({data.center(), data.center() + v1, data.center() + v2, data.center() - v1, data.center() - v2});
 }
 
-/// @brief compute nearest endpoint, intersection with X/Y axis at 0, 90, 180 and 270 degree
-///        Use getNearestMiddle() method to compute the nearest circle quadrant endpoints
-/// @param coord coordinates to compute, e.g. mouse cursor position
-/// @param dist double pointer to return distance between mouse pointer and nearest entity point
-/// @return the nearest intersection of the circle with X/Y axis.
-DmVector DmCircle::getNearestEndpoint(const DmVector& coord, double* dist /*= nullptr*/) const
+std::optional<GePoint3d> DmCircle::getNearestEndpoint(const GePoint3d& coord, double* dist /*= nullptr*/) const
 {
     return getNearestMiddle(coord, dist, 0);
 }
 
-DmVector DmCircle::getNearestPointOnEntity(const DmVector& coord, bool /*onEntity*/, double* dist, DmEntity** entity)const
+std::optional<GePoint3d> DmCircle::getNearestPointOnEntity(const GePoint3d& coord, bool /*onEntity*/, double* dist, DmEntity** entity) const
 {
     if (entity)
     {
         *entity = const_cast<DmCircle*>(this);
     }
 
-    DmVector vp(coord - data.getCenter());
-    double d(vp.magnitude());
+    GeVector3d vp = coord - data.center();
+    const double d = vp.length2d();
     if (d < DM_TOLERANCE)
     {
-        return DmVector(false);
+        return std::nullopt;
     }
-    vp = data.getCenter() + vp * (data.getRadius() / d);
+    const GePoint3d res = data.center() + vp * (data.getRadius() / d);
 
     if (dist)
     {
-        *dist = coord.distanceTo(vp);
+        *dist = coord.distance2dTo(res);
     }
-    return vp;
+    return res;
 }
 
 // find the tangential points from a given point, i.e., the tangent lines should pass the given point and tangential points
-DmVectorSolutions DmCircle::getTangentPoint(const DmVector& point) const
+GeVectorSolutions DmCircle::getTangentPoint(const GePoint3d& point) const
 {
-    DmVectorSolutions ret;
-    double r2(getRadius() * getRadius());
+    GeVectorSolutions ret;
+    const double r = data.getRadius();
+    const double r2 = r * r;
     if (r2 < DM_TOLERANCE2)
     {
         return ret; // circle too small
     }
-    DmVector vp(point - getCenter());
-    double c2(vp.squared());
-    if (c2 < r2 - getRadius() * 2. * DM_TOLERANCE)
+    GeVector3d vp = point - data.center();
+    const double c2 = vp.length2dSq();
+    if (c2 < r2 - r * 2. * DM_TOLERANCE)
     {
         //inside point, no tangential point
         return ret;
     }
-    if (c2 > r2 + getRadius() * 2. * DM_TOLERANCE)
+    if (c2 > r2 + r * 2. * DM_TOLERANCE)
     {
         //external point
-        DmVector vp1(-vp.y, vp.x);
-        vp1 *= getRadius() * sqrt(c2 - r2) / c2;
-        vp *= r2 / c2;
-        vp += getCenter();
-        if (vp1.squared() > DM_TOLERANCE2)
+        GeVector3d vp1(-vp.y, vp.x, 0.0);
+        vp1 *= r * sqrt(c2 - r2) / c2;
+        const GePoint3d base = data.center() + vp * (r2 / c2);
+        if (vp1.length2dSq() > DM_TOLERANCE2)
         {
-            ret.push_back(vp + vp1);
-            ret.push_back(vp - vp1);
+            ret.push_back(base + vp1);
+            ret.push_back(base - vp1);
             return ret;
         }
     }
@@ -506,35 +516,27 @@ DmVectorSolutions DmCircle::getTangentPoint(const DmVector& point) const
     return ret;
 }
 
-DmVector DmCircle::getTangentDirection(const DmVector& point) const
+std::optional<GeVector3d> DmCircle::getTangentDirection(const GePoint3d& point) const
 {
-    DmVector vp(point - getCenter());
-    return DmVector(-vp.y, vp.x);
+    const GeVector3d vp = point - data.center();
+    return GeVector3d(-vp.y, vp.x, 0.0);
 }
 
-DmVector DmCircle::getNearestCenter(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmCircle::getNearestCenter(const GePoint3d& coord, double* dist) const
 {
     if (dist)
     {
-        *dist = coord.distanceTo(data.getCenter());
+        *dist = coord.distance2dTo(data.center());
     }
-    return data.getCenter();
+    return data.center();
 }
 
-DmVector DmCircle::getMiddlePoint(void)const
+std::optional<GePoint3d> DmCircle::getMiddlePoint(void) const
 {
-    return DmVector(false);
+    return std::nullopt;
 }
 
-/// @brief compute middlePoints for each quadrant of a circle
-///        0 middlePoints snaps to axis intersection at 0, 90, 180 and 270 degree (getNearestEndpoint)
-///        1 middlePoints snaps to 45, 135, 225 and 315 degree
-///        2 middlePoints snaps to 30, 60, 120, 150, 210, 240, 300 and 330 degree and so on
-/// @param coord coordinates to compute, e.g. mouse cursor position
-/// @param dist double pointer to return distance between mouse pointer and nearest entity point
-/// @param middlePoints number of middle points to compute per quadrant (0 for endpoints)
-/// @return the nearest of equidistant middle points of the circles quadrants.
-DmVector DmCircle::getNearestMiddle(const DmVector& coord, double* dist /*= nullptr*/, const int middlePoints /*= 1*/) const
+std::optional<GePoint3d> DmCircle::getNearestMiddle(const GePoint3d& coord, double* dist /*= nullptr*/, const int middlePoints /*= 1*/) const
 {
     if (data.getRadius() <= DM_TOLERANCE)
     {
@@ -543,13 +545,17 @@ DmVector DmCircle::getNearestMiddle(const DmVector& coord, double* dist /*= null
         {
             *dist = DM_MAXDOUBLE;
         }
-        return DmVector(false);
+        return std::nullopt;
     }
 
-    DmVector vPoint(getNearestPointOnEntity(coord, true, dist));
-    int iCounts = middlePoints + 1;
-    double dAngleSteps = M_PI_2 / iCounts;
-    double dAngleToPoint = data.getCenter().angleTo(vPoint);
+    const std::optional<GePoint3d> nearest = getNearestPointOnEntity(coord, true, dist);
+    if (!nearest)
+    {
+        return std::nullopt;
+    }
+    const int iCounts = middlePoints + 1;
+    const double dAngleSteps = M_PI_2 / iCounts;
+    const double dAngleToPoint = Math2d::correctAngle((*nearest - data.center()).angle2d());
     int iStepCount = static_cast<int>((dAngleToPoint + 0.5 * dAngleSteps) / dAngleSteps);
     if (0 < middlePoints)
     {
@@ -566,33 +572,30 @@ DmVector DmCircle::getNearestMiddle(const DmVector& coord, double* dist /*= null
         }
     }
 
-    vPoint.setPolar(data.getRadius(), dAngleSteps * iStepCount);
-    vPoint.move(data.getCenter());
+    const double a = dAngleSteps * iStepCount;
+    const GePoint3d vPoint = data.center() + GeVector3d(std::cos(a), std::sin(a), 0.0) * data.getRadius();
 
     if (dist)
     {
-        *dist = vPoint.distanceTo(coord);
+        *dist = vPoint.distance2dTo(coord);
     }
 
     return vPoint;
 }
 
-DmVector DmCircle::getNearestOrthTan(const DmVector& coord, const DmLine& normal, bool /*onEntity = false*/) const
+std::optional<GePoint3d> DmCircle::getNearestOrthTan(const GePoint3d& coord, const DmLine& normal, bool /*onEntity = false*/) const
 {
-    if (!coord.valid)
-    {
-        return DmVector(false);
-    }
-    DmVector vp0(coord - getCenter());
-    DmVector vp1(normal.getStartAngle());
-    double d = DmVector::dotP(vp0, vp1);
+    const GeVector3d vp0 = coord - data.center();
+    const double ang = normal.getStartAngle();
+    const GeVector3d vp1(std::cos(ang), std::sin(ang), 0.0);
+    const double d = vp0.dot2d(vp1);
     if (d >= 0.)
     {
-        return getCenter() + vp1 * getRadius();
+        return data.center() + vp1 * data.getRadius();
     }
     else
     {
-        return getCenter() - vp1 * getRadius();
+        return data.center() - vp1 * data.getRadius();
     }
 }
 
@@ -625,17 +628,17 @@ bool DmCircle::transformBy(const GeMatrix3d& xform)
 /// @param coord, position indicates the direction of offset
 /// @param distance, distance of offset
 /// @return true, if success, otherwise, false
-bool DmCircle::offset(const DmVector& coord, const double& distance)
+bool DmCircle::offset(const GePoint3d& coord, const double& distance)
 {
-    double r0(coord.distanceTo(getCenter()));
-    if (r0 > getRadius())
+    double r0 = coord.distance2dTo(data.center());
+    if (r0 > data.getRadius())
     {
         // external
-        r0 = getRadius() + fabs(distance);
+        r0 = data.getRadius() + fabs(distance);
     }
     else
     {
-        r0 = getRadius() - fabs(distance);
+        r0 = data.getRadius() - fabs(distance);
         if (r0 < DM_TOLERANCE)
         {
             return false;
@@ -661,7 +664,7 @@ double DmCircle::getDirection2() const
 /// @param center 圆心坐标
 /// @param radius 半径
 /// @return 离散化顶点坐标
-std::vector<double> DmCircle::calculateVertexs(const DmVector& center, const double radius)
+std::vector<double> DmCircle::calculateVertexs(const GePoint3d& center, const double radius)
 {
     std::vector<double> vertexs;
     auto curve_points = DM_CURVE_VERTEXS;
@@ -675,29 +678,29 @@ std::vector<double> DmCircle::calculateVertexs(const DmVector& center, const dou
     return vertexs;
 }
 
-void DmCircle::moveRef(const DmVector& ref, const DmVector& offset)
+void DmCircle::moveRef(const GePoint3d& ref, const GeVector3d& offset)
 {
     constexpr double kRefThreshold = 1.0e-4;
-    if (ref.distanceTo(data.getCenter()) < kRefThreshold)
+    if (ref.distance2dTo(data.center()) < kRefThreshold)
     {
-        data.setCenter(getCenter() + offset);
+        data.setCenter(data.center() + offset);
         moveBorders(offset);
         return;
     }
-    DmVector v1(data.getRadius(), 0.0);
-    DmVectorSolutions sol;
-    sol.push_back(data.getCenter() + v1);
-    sol.push_back(data.getCenter() - v1);
-    v1.set(0., data.getRadius());
-    sol.push_back(data.getCenter() + v1);
-    sol.push_back(data.getCenter() - v1);
+    const GeVector3d vx(data.getRadius(), 0.0, 0.0);
+    const GeVector3d vy(0.0, data.getRadius(), 0.0);
+    GeVectorSolutions sol;
+    sol.push_back(data.center() + vx);
+    sol.push_back(data.center() - vx);
+    sol.push_back(data.center() + vy);
+    sol.push_back(data.center() - vy);
     double dist = 0.0;
-    v1 = sol.getClosest(ref, &dist);
-    if (dist > kRefThreshold)
+    const std::optional<GePoint3d> closest = sol.getClosest(ref, &dist);
+    if (!closest || dist > kRefThreshold)
     {
         return;
     }
-    data.setRadius(data.getCenter().distanceTo(v1 + offset));
+    data.setRadius(data.center().distance2dTo(*closest + offset));
     calculateBorders();
 }
 
@@ -713,7 +716,7 @@ Quadratic DmCircle::getQuadratic() const
     ce[2] = 1.;
     ce[5] = -data.getRadius() * data.getRadius();
     Quadratic ret(ce);
-    ret.move(data.getCenter());
+    ret.move(data.center().asVector());
     return ret;
 }
 
@@ -746,7 +749,7 @@ void DmCircle::postLoadFinalize()
 
 void DmCircle::worldDraw(IGiWorldDraw& wd) const
 {
-    wd.geometry().circle(getCenter(), getRadius());
+    wd.geometry().circle(data.center(), data.getRadius());
 }
 
 bool DmCircle::canSplit() const
@@ -759,8 +762,8 @@ bool DmCircle::canSplitAtPoint() const
     return false;
 }
 
-bool DmCircle::splitBetween(const DmVector& firstCoord,
-                            const DmVector& secondCoord,
+bool DmCircle::splitBetween(const GePoint3d& firstCoord,
+                            const GePoint3d& secondCoord,
                             std::vector<std::unique_ptr<DmEntity>>& outSegments) const
 {
     outSegments.clear();
@@ -769,12 +772,12 @@ bool DmCircle::splitBetween(const DmVector& firstCoord,
         return false;
     }
 
-    const double a1 = getCenter().angleTo(firstCoord);
-    const double a2 = getCenter().angleTo(secondCoord);
+    const double a1 = Math2d::correctAngle((firstCoord - data.center()).angle2d());
+    const double a2 = Math2d::correctAngle((secondCoord - data.center()).angle2d());
     auto seg1 = std::make_unique<DmArc>(
-        nullptr, ArcData(getCenter(), DmVector(0.0, 0.0, 1.0), getRadius(), a1, a2));
+        nullptr, ArcData(data.center(), GeVector3d::kZAxis, data.getRadius(), a1, a2));
     auto seg2 = std::make_unique<DmArc>(
-        nullptr, ArcData(getCenter(), DmVector(0.0, 0.0, 1.0), getRadius(), a2, a1));
+        nullptr, ArcData(data.center(), GeVector3d::kZAxis, data.getRadius(), a2, a1));
     applySplitSegmentAttributes(*seg1);
     applySplitSegmentAttributes(*seg2);
     outSegments.push_back(std::move(seg1));

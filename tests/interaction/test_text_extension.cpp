@@ -146,7 +146,7 @@ TEST_F(TextFixture, 登记单行文字的属性对话框与多行文字的属性
     EXPECT_EQ(registry.propertyEditor(DM::EntityMText), QStringLiteral("ext.text.modify_mtext"));
 
     // 不是单行文字时什么也不做（属性定义也是 DmText，归块扩展）
-    auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
+    auto* line = new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(10, 0, 0)));
     ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     EXPECT_TRUE(registry.runInstant(QStringLiteral("ext.text.properties"),
                                     CommandContext{&doc, &view, &selection, line}));
@@ -211,7 +211,7 @@ TEST_F(TextFixture, 多行文字拉编辑框时右键结束)
 TEST_F(TextFixture, 编辑与属性面板命令只接受多行文字)
 {
     const CommandRegistry& registry = CommandRegistry::instance();
-    auto line = std::make_unique<DmLine>(nullptr, LineData(DmVector(0, 0), DmVector(1, 0)));
+    auto line = std::make_unique<DmLine>(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(1, 0, 0)));
     for (const char* id : {"ext.text.edit_mtext", "ext.text.modify_mtext"})
     {
         SCOPED_TRACE(id);
@@ -265,7 +265,7 @@ TEST_F(TextFixture, 没有视图时选择变化的监听者什么也不做)
 
 TEST_F(SelectEditorFixture, 选择层双击优先启动编辑命令没有时运行属性编辑命令)
 {
-    auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
+    auto* line = new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(10, 0, 0)));
     line->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(line));
 
@@ -338,7 +338,7 @@ TEST_F(TextFixture, 就地编辑多行文字使用HiddenSet隐藏原文字且取
 
     DmTextStyle* style = mdoc.getTextStyleTable()->getActive();
     ASSERT_NE(style, nullptr);
-    MTextData data(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 1.0, 20.0,
+    MTextData data(GePoint3d(0.0, 0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 1.0, 20.0,
                    QStringLiteral("Hello"), style, 0.0);
     auto* mtext = new DmMText(nullptr, data);
     mtext->setDocument(&mdoc);
@@ -559,16 +559,16 @@ TEST_F(TextFixture, 双击未选中多行文字退出属性面板并直接进入
 
     DmTextStyle* style = mdoc.getTextStyleTable()->getActive();
     ASSERT_NE(style, nullptr);
-    MTextData data(DmVector(0.0, 0.0), 5.0, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 1.0, 50.0,
+    MTextData data(GePoint3d(0.0, 0.0, 0.0), 5.0, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 1.0, 50.0,
                    QStringLiteral("Hello"), style, 0.0);
     auto* mtext = new DmMText(nullptr, data);
     mtext->setDocument(&mdoc);
     mtext->update();
     ASSERT_TRUE(mdoc.modelSpace()->add_direct(mtext));
 
-    const DmVector center = (mtext->getMin() + mtext->getMax()) * 0.5;
+    const GePoint3d center = mtext->getMin() + (mtext->getMax() - mtext->getMin()) * 0.5;
     docView.setView(center, 0.2);
-    const DmVector guiCenter = docView.toGui(center);
+    const GePoint3d guiCenter = docView.toGui(center);
     const int gx = static_cast<int>(guiCenter.x);
     const int gy = static_cast<int>(guiCenter.y);
 
@@ -648,7 +648,7 @@ TEST_F(TextFixture, 多行文字双击编辑中段落拆分合并与内部UndoRe
 
     auto makeMText = [&](const QString& content) -> DmMText*
     {
-        MTextData data(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 1.0, 100.0,
+        MTextData data(GePoint3d(0.0, 0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 1.0, 100.0,
                        content, style, 0.0);
         auto* mtext = new DmMText(nullptr, data);
         mtext->setDocument(&mdoc);
@@ -695,7 +695,7 @@ TEST_F(TextFixture, 多行文字双击编辑中段落拆分合并与内部UndoRe
     {
         DmChar* pre = nullptr;
         DmChar* post = nullptr;
-        mtext->first()->lineAt(0)->locateChar(DmVector(0.0, 100.0), true, pre, post);
+        mtext->first()->lineAt(0)->locateChar(GePoint3d(0.0, 100.0, 0.0), true, pre, post);
         EXPECT_NE(pre, nullptr);
         EXPECT_EQ(post, nullptr);
     }
@@ -814,7 +814,7 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
     SelectionSet mselection{mdoc};
     GuiDocumentView docView(nullptr, Qt::WindowFlags(), &mdoc);
     docView.resize(800, 600);
-    docView.setView(DmVector(50.0, -25.0), 0.2);
+    docView.setView(GePoint3d(50.0, -25.0, 0.0), 0.2);
     Preview mpreview{&mselection, &docView};
     Snapper msnapper{&mdoc, &docView};
     PanZoomTool mpan{&docView};
@@ -832,7 +832,7 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
 
     auto makeMText = [&](const QString& content) -> DmMText*
     {
-        MTextData data(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 1.0, 100.0,
+        MTextData data(GePoint3d(0.0, 0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft, 1.0, 100.0,
                        content, style, 0.0);
         auto* mtext = new DmMText(nullptr, data);
         mtext->setDocument(&mdoc);
@@ -891,7 +891,7 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
     auto sendCanvasMouse = [&](QEvent::Type type, const DmVector& worldPos,
                                Qt::MouseButtons buttons = Qt::NoButton)
     {
-        const DmVector guiPt = docView.toGui(worldPos);
+        const GePoint3d guiPt = docView.toGui(GePoint3d(worldPos.x, worldPos.y, worldPos.z));
         const QPointF pos(guiPt.x, guiPt.y);
         const Qt::MouseButton btn = (type == QEvent::MouseMove) ? Qt::NoButton : Qt::LeftButton;
         QMouseEvent e(type, pos, docView.mapToGlobal(pos.toPoint()), btn, buttons, Qt::NoModifier);
@@ -973,7 +973,8 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         // 定位到第二段段首：光标从末尾 ("CD|") 左移两次到达 "|CD"，并在框内模拟无拖动单击
         sendKey(Qt::Key_Left);
         sendKey(Qt::Key_Left);
-        const DmVector pInside = mt->getPosition() + DmVector(3.0, -5.0);
+        const GePoint3d pInsideGe = mt->getPosition() + GeVector3d(3.0, -5.0, 0.0);
+        const DmVector pInside(pInsideGe.x, pInsideGe.y, pInsideGe.z);
         sendCanvasMouse(QEvent::MouseButtonPress, pInside, Qt::LeftButton);
         sendCanvasMouse(QEvent::MouseButtonRelease, pInside, Qt::NoButton);
 
@@ -1147,7 +1148,7 @@ TEST_F(TextFixture, MTextEditor_无控件插入删除换行与UndoRedo及预览�
         return count;
     };
 
-    MTextData data(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+    MTextData data(GePoint3d(0.0, 0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                    LINE_HEIGHT_PER_CHAR_HEIGHT * 2.5, 100.0, QString(), style, 0.0);
     auto mtext = std::make_unique<DmMText>(nullptr, data);
     mtext->setDocument(&doc);
@@ -1224,7 +1225,7 @@ TEST_F(TextFixture, MTextEditor_跨段选区叠层零宽清除与格式修改不
     DmTextStyle* style = doc.getTextStyleTable()->getActive();
     ASSERT_NE(style, nullptr);
 
-    MTextData data(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+    MTextData data(GePoint3d(0.0, 0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                    LINE_HEIGHT_PER_CHAR_HEIGHT * 2.5, 100.0, QStringLiteral("AB\\PCD"), style, 0.0);
     auto mtext = std::make_unique<DmMText>(nullptr, data);
     mtext->setDocument(&doc);
@@ -1385,8 +1386,8 @@ TEST_F(TextFixture, MTextEditor_边缘命中拖拽缩放与UndoRedo及IME输入�
     DmTextStyle* style = doc.getTextStyleTable()->getActive();
     ASSERT_NE(style, nullptr);
 
-    view.factor = DmVector(0.5, 0.5);
-    MTextData data(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+    view.factor = GeVector3d(0.5, 0.5, 1.0);
+    MTextData data(GePoint3d(0.0, 0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                    LINE_HEIGHT_PER_CHAR_HEIGHT * 2.5, 40.0, QString(), style, 0.0);
     auto mtext = std::make_unique<DmMText>(nullptr, data);
     mtext->setDocument(&doc);
@@ -1470,7 +1471,8 @@ TEST_F(TextFixture, MTextEditor_边缘命中拖拽缩放与UndoRedo及IME输入�
     ASSERT_TRUE(cursorRectVar.isValid());
     const QRect cursorRect = cursorRectVar.toRect();
     EXPECT_GE(cursorRect.height(), 1);
-    const DmVector guiPos = view.toGui(shortEditor.getCursorPos());
+    const DmVector cursorPos = shortEditor.getCursorPos();
+    const GePoint3d guiPos = view.toGui(GePoint3d(cursorPos.x, cursorPos.y, cursorPos.z));
     EXPECT_NEAR(cursorRect.x(), guiPos.x, 1.5);
 
     shortCtx.emitUiUndo();
@@ -1591,7 +1593,7 @@ TEST_F(TextFixture, 主画布编辑中缩放与中键平移后点击命中与格
     SelectionSet mselection{mdoc};
     GuiDocumentView docView(nullptr, Qt::WindowFlags(), &mdoc);
     docView.resize(800, 600);
-    docView.setView(DmVector(20.0, -10.0), 0.25);
+    docView.setView(GePoint3d(20.0, -10.0, 0.0), 0.25);
     Preview mpreview{&mselection, &docView};
     Snapper msnapper{&mdoc, &docView};
     PanZoomTool mpan{&docView};
@@ -1606,7 +1608,7 @@ TEST_F(TextFixture, 主画布编辑中缩放与中键平移后点击命中与格
 
     DmTextStyle* style = mdoc.getTextStyleTable()->getActive();
     ASSERT_NE(style, nullptr);
-    MTextData data(DmVector(0.0, 0.0), 4.0, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+    MTextData data(GePoint3d(0.0, 0.0, 0.0), 4.0, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                    LINE_HEIGHT_PER_CHAR_HEIGHT * 4.0, 80.0, QStringLiteral("ABCD"), style, 0.0);
     auto* mtext = new DmMText(nullptr, data);
     mtext->setDocument(&mdoc);
@@ -1624,8 +1626,8 @@ TEST_F(TextFixture, 主画布编辑中缩放与中键平移后点击命中与格
     ASSERT_NE(editor, nullptr);
 
     // 1. 中键平移（超过 8px 阈值触发 PanZoomTool::zoomPan），不应退出编辑
-    const DmRect rectBeforePan = docView.getViewRect();
-    const DmVector centerBeforePan = (rectBeforePan.minP() + rectBeforePan.maxP()) * 0.5;
+    const GeBox3d rectBeforePan = docView.getViewRect();
+    const GePoint3d centerBeforePan = rectBeforePan.minPoint() + (rectBeforePan.maxPoint() - rectBeforePan.minPoint()) * 0.5;
     {
         QMouseEvent pressM = makeMouse(QEvent::MouseButtonPress, 400, 300, Qt::MiddleButton);
         QMouseEvent moveM(QEvent::MouseMove, QPointF(440, 320), QPointF(440, 320),
@@ -1638,17 +1640,17 @@ TEST_F(TextFixture, 主画布编辑中缩放与中键平移后点击命中与格
     }
     EXPECT_TRUE(mbus.hasActiveCommand());
     EXPECT_TRUE(docView.isTextInputActive());
-    const DmRect rectAfterPan = docView.getViewRect();
-    const DmVector centerAfterPan = (rectAfterPan.minP() + rectAfterPan.maxP()) * 0.5;
+    const GeBox3d rectAfterPan = docView.getViewRect();
+    const GePoint3d centerAfterPan = rectAfterPan.minPoint() + (rectAfterPan.maxPoint() - rectAfterPan.minPoint()) * 0.5;
     EXPECT_GT(centerAfterPan.distanceTo(centerBeforePan), 1.0);
 
     // 2. 缩放视图后按最新 toGui() 定位拖选第 1 个字符 'A' 并应用格式刷到 'B'
-    docView.zoomOut(1.5, DmVector(10.0, -2.0));
+    docView.zoomOut(1.5, GePoint3d(10.0, -2.0, 0.0));
     EXPECT_TRUE(mbus.hasActiveCommand());
 
     auto sendCanvasMouse = [&](QEvent::Type type, const DmVector& worldPos, Qt::MouseButtons buttons)
     {
-        const DmVector guiPt = docView.toGui(worldPos);
+        const GePoint3d guiPt = docView.toGui(GePoint3d(worldPos.x, worldPos.y, worldPos.z));
         const QPointF pos(guiPt.x, guiPt.y);
         const Qt::MouseButton btn = (type == QEvent::MouseMove) ? Qt::NoButton : Qt::LeftButton;
         QMouseEvent e(type, pos, docView.mapToGlobal(pos.toPoint()), btn, buttons, Qt::NoModifier);
@@ -1677,7 +1679,9 @@ TEST_F(TextFixture, 主画布编辑中缩放与中键平移后点击命中与格
     const DmVector pAfterC(line0->charAt(2)->getPosition().x + line0->charAt(2)->getWidth() + 0.4, lineMidY);
 
     // 选中 'B' 设红色并开启格式刷（避开贴近左边界 x=0 的像素取整误差）
-    ASSERT_EQ(editor->hitTestPosition(docView.toGraph(docView.toGui(pBeforeB).x, docView.toGui(pBeforeB).y)),
+    const GePoint3d guiBeforeB = docView.toGui(GePoint3d(pBeforeB.x, pBeforeB.y, pBeforeB.z));
+    const GePoint3d graphBeforeB = docView.toGraph(guiBeforeB.x, guiBeforeB.y);
+    ASSERT_EQ(editor->hitTestPosition(DmVector(graphBeforeB.x, graphBeforeB.y, graphBeforeB.z)),
               MTextEditor::Position::Inside);
     sendCanvasMouse(QEvent::MouseButtonPress, pBeforeB, Qt::LeftButton);
     ASSERT_TRUE(mbus.hasActiveCommand());
@@ -1719,7 +1723,7 @@ TEST_F(TextFixture, 旋转多行文字就地编辑与外部中断onEndRequested�
     ASSERT_NE(style, nullptr);
 
     constexpr double kAngle = M_PI / 4.0;
-    MTextData data(DmVector(10.0, 20.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+    MTextData data(GePoint3d(10.0, 20.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                    LINE_HEIGHT_PER_CHAR_HEIGHT * 2.5, 40.0, QStringLiteral("ROT"), style, kAngle);
     auto* mtext = new DmMText(nullptr, data);
     mtext->setDocument(&doc);

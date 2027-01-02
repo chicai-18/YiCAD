@@ -235,7 +235,7 @@ TEST(HostExtensionsTest, 图层命令经CommandArgs直接驱动且声明Document
     temp->setDocument(&doc);
     ASSERT_TRUE(doc.getLayerTable()->add_direct(temp));
 
-    auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
+    auto* line = new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(10, 0, 0)));
     line->setLayer(walls);
     ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     selection.add(line);
@@ -331,7 +331,7 @@ TEST(HostExtensionsTest, 块编辑期间删除图层仍检查模型空间引用)
     usedLayer->setDocument(&doc);
     ASSERT_TRUE(doc.getLayerTable()->add_direct(usedLayer));
 
-    auto* modelLine = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
+    auto* modelLine = new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(10, 0, 0)));
     modelLine->setDocument(&doc);
     modelLine->setLayer(usedLayer);
     ASSERT_TRUE(doc.modelSpace()->add_direct(modelLine));

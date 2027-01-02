@@ -36,6 +36,7 @@
 #include "CommandPreview.h"
 #include "CurveTrim.h"
 #include "ModifyCommands.h"
+#include "GeInterop.h"
 #include "ModifySplitHelpers.h"
 #include "HostUiService.h"
 #include "HiddenSet.h"
@@ -130,7 +131,7 @@ void ModifyTrimTool::trigger()
     if (!m_seleltedEnts.empty() && m_entToTrim != nullptr)
     {
         CurveTrimResult result;
-        if (CurveTrim::trim(m_seleltedEnts, m_entToTrim, m_trimPt, result))
+        if (CurveTrim::trim(m_seleltedEnts, m_entToTrim, toGePoint3d(m_trimPt), result))
         {
             commitSplitReplacement(document(),
                                    ModifyTrimCommand::tr("Trim").toStdString(),
@@ -150,7 +151,7 @@ void ModifyTrimTool::trigger()
 
 void ModifyTrimTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = view()->toGraph(e->pos().x(), e->pos().y());
+    DmVector mouse = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
     DmEntity* se = snapper()->catchEntity(e);
 
     switch (status())
@@ -188,9 +189,9 @@ void ModifyTrimTool::onMouseMove(QMouseEvent* e)
 
             if (nullptr != m_entUnderCursor)
             {
-                DmVector pointOnEnt = m_entUnderCursor->getNearestPointOnEntity(mouse);
+                DmVector pointOnEnt = toDmVector(m_entUnderCursor->getNearestPointOnEntity(toGePoint3d(mouse)));
                 CurveTrimResult result;
-                if (CurveTrim::trim(m_seleltedEnts, m_entUnderCursor, pointOnEnt, result))
+                if (CurveTrim::trim(m_seleltedEnts, m_entUnderCursor, toGePoint3d(pointOnEnt), result))
                 {
                     // 原实体换成修剪后的预览
                     command().hidden()->add(m_entUnderCursor);
@@ -224,7 +225,7 @@ void ModifyTrimTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        DmVector mouse = view()->toGraph(e->pos().x(), e->pos().y());
+        DmVector mouse = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
         DmEntity* se = snapper()->catchEntity(e);
 
         switch (status())
@@ -243,7 +244,7 @@ void ModifyTrimTool::onMouseRelease(QMouseEvent* e)
             {
                 if (nullptr != se)
                 {
-                    DmVector pointOnEnt = se->getNearestPointOnEntity(mouse);
+                    DmVector pointOnEnt = toDmVector(se->getNearestPointOnEntity(toGePoint3d(mouse)));
                     m_entToTrim = se;
                     command().hidden()->remove(m_entToTrim);
                     m_trimPt = pointOnEnt;

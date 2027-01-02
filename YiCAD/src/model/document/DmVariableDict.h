@@ -29,7 +29,7 @@
 
 #include "DmVariable.h"
 
-class DmVector;
+class GeVector3d;
 class QString;
 
 /// @brief Dictionary of variables. The variables are stored as key/value pairs (string/string).
@@ -43,12 +43,12 @@ public:
 	/// @return Number of variables available.
 	int count() const;
 
-	void add(const QString& key, const DmVector& value, int code);
+	void add(const QString& key, const GeVector3d& value, int code);
 	void add(const QString& key, const QString& value, int code);
 	void add(const QString& key, int value, int code);
 	void add(const QString& key, double value, int code);
 
-	DmVector getVector(const QString& key, const DmVector& def) const;
+	GeVector3d getVector(const QString& key, const GeVector3d& def) const;
 	QString getString(const QString& key, const QString& def) const;
 	int getInt(const QString& key, int def) const;
 	double getDouble(const QString& key, double def) const;

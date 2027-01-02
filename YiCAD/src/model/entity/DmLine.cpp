@@ -29,7 +29,7 @@
 #include "Information.h"
 #include "Quadratic.h"
 #include "DmCircle.h"
-#include "DmRect.h"
+#include "Math2d.h"
 
 #include "IDmFiler.h"
 #include "DmMemento.h"
@@ -69,15 +69,15 @@ DmLine::DmLine(DmEntity* parent, const LineData& d)
     calculateBorders();
 }
 
-DmLine::DmLine(DmEntity* parent, const DmVector& pStart,
-    const DmVector& pEnd)
+DmLine::DmLine(DmEntity* parent, const GePoint3d& pStart,
+    const GePoint3d& pEnd)
     : DmCurve(parent)
 {
     data = LineData(pStart, pEnd);
     calculateBorders();
 }
 
-DmLine::DmLine(const DmVector& pStart, const DmVector& pEnd)
+DmLine::DmLine(const GePoint3d& pStart, const GePoint3d& pEnd)
     : DmCurve(nullptr)
 {
     data = LineData(pStart, pEnd);
@@ -111,28 +111,28 @@ void DmLine::setData(const LineData& d)
     data = d;
 }
 
-DmVectorSolutions DmLine::getRefPoints() const
+GeVectorSolutions DmLine::getRefPoints() const
 {
-    return DmVectorSolutions({data.getStartPoint(), data.getEndPoint()});
+    return GeVectorSolutions({data.startPoint(), data.endPoint()});
 }
 
-DmVector DmLine::getStartpoint() const
+std::optional<GePoint3d> DmLine::getStartpoint() const
 {
-    return data.getStartPoint();
+    return data.startPoint();
 }
 
-DmVector DmLine::getEndpoint() const
+std::optional<GePoint3d> DmLine::getEndpoint() const
 {
-    return data.getEndPoint();
+    return data.endPoint();
 }
 
-void DmLine::setStartpoint(DmVector s)
+void DmLine::setStartpoint(const GePoint3d& s)
 {
     data.setStartPoint(s);
     calculateBorders();
 }
 
-void DmLine::setEndpoint(DmVector e)
+void DmLine::setEndpoint(const GePoint3d& e)
 {
     data.setEndPoint(e);
     calculateBorders();
@@ -143,87 +143,87 @@ double DmLine::getDirection1() const
     return getStartAngle();
 }
 
-DmVector DmLine::getNearestEndpoint(const DmVector& coord,
+std::optional<GePoint3d> DmLine::getNearestEndpoint(const GePoint3d& coord,
     double* dist) const
 {
-    double dist1((data.getStartPoint() - coord).squared());
-    double dist2((data.getEndPoint() - coord).squared());
+    const double dist1 = (data.startPoint() - coord).length2dSq();
+    const double dist2 = (data.endPoint() - coord).length2dSq();
 
     if (dist2 < dist1)
     {
         if (dist)
         {
-            *dist = sqrt(dist2);
+            *dist = std::sqrt(dist2);
         }
-        return data.getEndPoint();
+        return data.endPoint();
     }
     else
     {
         if (dist)
         {
-            *dist = sqrt(dist1);
+            *dist = std::sqrt(dist1);
         }
-        return data.getStartPoint();
+        return data.startPoint();
     }
 }
 
-DmVector DmLine::getNearestPointOnEntity(const DmVector& coord,
+std::optional<GePoint3d> DmLine::getNearestPointOnEntity(const GePoint3d& coord,
     bool onEntity, double* dist, DmEntity** entity) const
 {
     if (entity)
     {
         *entity = const_cast<DmLine*>(this);
     }
-    DmVector direction(data.getEndPoint() - data.getStartPoint());
-    DmVector vpc(coord - data.getStartPoint());
-    double a = direction.squared();
+    const GeVector3d direction = data.endPoint() - data.startPoint();
+    GeVector3d vpc = coord - data.startPoint();
+    const double a = direction.length2dSq();
+    GePoint3d result;
 
     if (a < DM_TOLERANCE2)
     {
         // 线太短，取中点
-        vpc = getMiddlePoint();
+        result = data.startPoint() + direction * 0.5;
     }
     else
     {
-        // 获得点到直线的投影随影的参数t（0=<t<=1表示范围内），
-        // t=cos*c/d，其中cos为两向量夹角，c,d为两向量长度
-        const double t = DmVector::dotP(vpc, direction) / a;
+        // 获得点到直线的投影参数t（0=<t<=1表示范围内）
+        const double t = vpc.dot2d(direction) / a;
         if (onEntity && (t <= -DM_TOLERANCE || t >= 1. + DM_TOLERANCE))
         {
-            // 投影在不在直线范围内，获得最近的端点
+            // 投影不在直线范围内，获得最近的端点
             return getNearestEndpoint(coord, dist);
         }
 
-        vpc = data.getStartPoint() + direction * t;
+        result = data.startPoint() + direction * t;
     }
 
     if (dist)
     {
-        *dist = vpc.distanceTo(coord);
+        *dist = result.distance2dTo(coord);
     }
 
-    return vpc;
+    return result;
 }
 
-DmVector DmLine::getMiddlePoint() const
+std::optional<GePoint3d> DmLine::getMiddlePoint() const
 {
-    return (getStartpoint() + getEndpoint()) * 0.5;
+    return data.startPoint() + (data.endPoint() - data.startPoint()) * 0.5;
 }
 
-DmVector DmLine::getNearestMiddle(const DmVector& coord,
+std::optional<GePoint3d> DmLine::getNearestMiddle(const GePoint3d& coord,
     double* dist, int middlePoints) const
 {
-    DmVector dvp(getEndpoint() - getStartpoint());
-    double l = dvp.magnitude();
+    const GeVector3d dvp = data.endPoint() - data.startPoint();
+    const double l = dvp.length2d();
     if (l <= DM_TOLERANCE)
     {
         // line too short
-        return const_cast<DmLine*>(this)->getNearestCenter(coord, dist);
+        return getNearestCenter(coord, dist);
     }
-    DmVector vp0(getNearestPointOnEntity(coord, true, dist));
-    int counts = middlePoints + 1;
-    int i(static_cast<int>(
-        vp0.distanceTo(getStartpoint()) / l * counts + 0.5));
+    const std::optional<GePoint3d> nearest = getNearestPointOnEntity(coord, true, dist);
+    GePoint3d vp0 = nearest.value_or(data.startPoint());
+    const int counts = middlePoints + 1;
+    int i = static_cast<int>(vp0.distance2dTo(data.startPoint()) / l * counts + 0.5);
     if (!i)
     {
         i++; // remove end points
@@ -232,11 +232,11 @@ DmVector DmLine::getNearestMiddle(const DmVector& coord,
     {
         i--;
     }
-    vp0 = getStartpoint() + dvp * (double(i) / double(counts));
+    vp0 = data.startPoint() + dvp * (double(i) / double(counts));
 
     if (dist)
     {
-        *dist = vp0.distanceTo(coord);
+        *dist = vp0.distance2dTo(coord);
     }
     return vp0;
 }
@@ -245,11 +245,11 @@ Quadratic DmLine::getQuadratic() const
 {
     // Ax+By+C=0，ce由{A,B,C}构成
     std::vector<double> ce(3, 0.);
-    auto dvp = data.getEndPoint() - data.getStartPoint();
-    DmVector normal(-dvp.y, dvp.x);
+    const GeVector3d dvp = data.endPoint() - data.startPoint();
+    const GeVector3d normal(-dvp.y, dvp.x, 0.0);
     ce[0] = normal.x;
     ce[1] = normal.y;
-    ce[2] = -normal.dotP(data.getEndPoint());
+    ce[2] = -normal.dot2d(data.endPoint().asVector());
     return Quadratic(ce);
 }
 
@@ -258,29 +258,29 @@ double DmLine::getDirection2() const
     return getEndAngle();
 }
 
-DmVector DmLine::getTangentDirection(const DmVector& /*point*/) const
+std::optional<GeVector3d> DmLine::getTangentDirection(const GePoint3d& /*point*/) const
 {
-    return getEndpoint() - getStartpoint();
+    return data.endPoint() - data.startPoint();
 }
 
-void DmLine::moveStartpoint(const DmVector& pos)
+void DmLine::moveStartpoint(const GePoint3d& pos)
 {
     data.setStartPoint(pos);
     calculateBorders();
 }
 
-void DmLine::moveEndpoint(const DmVector& pos)
+void DmLine::moveEndpoint(const GePoint3d& pos)
 {
     data.setEndPoint(pos);
     calculateBorders();
 }
 
-DM::Ending DmLine::getTrimPoint(const DmVector& trimCoord,
-    const DmVector& trimPoint)
+DM::Ending DmLine::getTrimPoint(const GePoint3d& trimCoord,
+    const GePoint3d& trimPoint)
 {
-    DmVector vp1 = getStartpoint() - trimCoord;
-    DmVector vp2 = trimPoint - trimCoord;
-    if (DmVector::dotP(vp1, vp2) < 0)
+    const GeVector3d vp1 = data.startPoint() - trimCoord;
+    const GeVector3d vp2 = trimPoint - trimCoord;
+    if (vp1.dot2d(vp2) < 0)
     {
         return DM::EndingEnd;
     }
@@ -290,41 +290,44 @@ DM::Ending DmLine::getTrimPoint(const DmVector& trimCoord,
     }
 }
 
-bool DmLine::hasEndpointsWithinWindow(const DmVector& firstCorner,
-    const DmVector& secondCorner)
+bool DmLine::hasEndpointsWithinWindow(const GePoint3d& firstCorner,
+    const GePoint3d& secondCorner)
 {
-    DmVector vLow(std::min(firstCorner.x, secondCorner.x),
-        std::min(firstCorner.y, secondCorner.y));
-    DmVector vHigh(std::max(firstCorner.x, secondCorner.x),
-        std::max(firstCorner.y, secondCorner.y));
+    const GePoint3d vLow(std::min(firstCorner.x, secondCorner.x),
+        std::min(firstCorner.y, secondCorner.y), 0.0);
+    const GePoint3d vHigh(std::max(firstCorner.x, secondCorner.x),
+        std::max(firstCorner.y, secondCorner.y), 0.0);
+    const auto inWin = [&vLow, &vHigh](const GePoint3d& p)
+    {
+        return p.x >= vLow.x && p.x <= vHigh.x && p.y >= vLow.y && p.y <= vHigh.y;
+    };
 
-    return data.getStartPoint().isInWindowOrdered(vLow, vHigh)
-        || data.getEndPoint().isInWindowOrdered(vLow, vHigh);
+    return inWin(data.startPoint()) || inWin(data.endPoint());
 }
 
 double DmLine::getLength() const
 {
-    return data.getStartPoint().distanceTo(data.getEndPoint());
+    return data.startPoint().distanceTo(data.endPoint());
 }
 
 double DmLine::getStartAngle() const
 {
-    return data.getStartPoint().angleTo(data.getEndPoint());
+    return Math2d::correctAngle((data.endPoint() - data.startPoint()).angle2d());
 }
 
-bool DmLine::offset(const DmVector& coord, const double& distance)
+bool DmLine::offset(const GePoint3d& coord, const double& distance)
 {
-    DmVector direction{getEndpoint() - getStartpoint()};
-    double ds(direction.magnitude());
+    GeVector3d direction = data.endPoint() - data.startPoint();
+    const double ds = direction.length2d();
     if (ds < DM_TOLERANCE)
     {
         return false;
     }
 
     direction /= ds;
-    DmVector vp(coord - getStartpoint());
-    direction.set(-direction.y, direction.x); // rotate pi/2
-    if (DmVector::dotP(direction, vp) < 0.)
+    const GeVector3d vp = coord - data.startPoint();
+    direction = GeVector3d(-direction.y, direction.x, 0.0); // rotate pi/2
+    if (direction.dot2d(vp) < 0.)
     {
         direction *= -1.;
     }
@@ -335,13 +338,13 @@ bool DmLine::offset(const DmVector& coord, const double& distance)
 
 double DmLine::getEndAngle() const
 {
-    return data.getEndPoint().angleTo(data.getStartPoint());
+    return Math2d::correctAngle((data.startPoint() - data.endPoint()).angle2d());
 }
 
 bool DmLine::isTangent(const CircleData& circleData) const
 {
     double d = 0.0;
-    getNearestPointOnEntity(circleData.getCenter(), false, &d);
+    getNearestPointOnEntity(circleData.center(), false, &d);
     if (fabs(d - circleData.getRadius()) < 20. * DM_TOLERANCE)
     {
         return true;
@@ -349,27 +352,32 @@ bool DmLine::isTangent(const CircleData& circleData) const
     return false;
 }
 
-DmVector DmLine::getNormalVector() const
+std::optional<GeVector3d> DmLine::getNormalVector() const
 {
     // direction vector
-    DmVector vp = data.getEndPoint() - data.getStartPoint();
-    double r = vp.magnitude();
+    const GeVector3d vp = data.endPoint() - data.startPoint();
+    const double r = vp.length2d();
     if (r < DM_TOLERANCE)
     {
-        return DmVector{false};
+        return std::nullopt;
     }
-    return DmVector(-vp.y, vp.x) / r;
+    return GeVector3d(-vp.y / r, vp.x / r, 0.0);
 }
 
 std::vector<DmEntity*> DmLine::offsetTwoSides(
     const double& distance) const
 {
-    std::vector<DmEntity*> ret(0);
-    DmVector const& vp = getNormalVector() * distance;
+    std::vector<DmEntity*> ret;
+    const std::optional<GeVector3d> normal = getNormalVector();
+    if (!normal)
+    {
+        return ret;
+    }
+    const GeVector3d vp = *normal * distance;
     ret.push_back(
-        new DmLine(data.getStartPoint() + vp, data.getEndPoint() + vp));
+        new DmLine(data.startPoint() + vp, data.endPoint() + vp));
     ret.push_back(
-        new DmLine(data.getStartPoint() - vp, data.getEndPoint() - vp));
+        new DmLine(data.startPoint() - vp, data.endPoint() - vp));
     return ret;
 }
 
@@ -390,19 +398,19 @@ void DmLine::rotate(const double& angle)
     (void)transformBy(GeMatrix3d::rotationZ(angle));
 }
 
-void DmLine::moveRef(const DmVector& ref, const DmVector& offset)
+void DmLine::moveRef(const GePoint3d& ref, const GeVector3d& offset)
 {
     constexpr double TOL = 1.0e-4;
 
-    if (fabs(data.getStartPoint().x - ref.x) < TOL
-        && fabs(data.getStartPoint().y - ref.y) < TOL)
+    if (fabs(data.startPoint().x - ref.x) < TOL
+        && fabs(data.startPoint().y - ref.y) < TOL)
     {
-        moveStartpoint(data.getStartPoint() + offset);
+        moveStartpoint(data.startPoint() + offset);
     }
-    if (fabs(data.getEndPoint().x - ref.x) < TOL
-        && fabs(data.getEndPoint().y - ref.y) < TOL)
+    if (fabs(data.endPoint().x - ref.x) < TOL
+        && fabs(data.endPoint().y - ref.y) < TOL)
     {
-        moveEndpoint(data.getEndPoint() + offset);
+        moveEndpoint(data.endPoint() + offset);
     }
 }
 
@@ -437,7 +445,7 @@ void DmLine::update()
 
 void DmLine::worldDraw(IGiWorldDraw& wd) const
 {
-    const DmVector points[2] = { data.getStartPoint(), data.getEndPoint() };
+    const GePoint3d points[2] = { data.startPoint(), data.endPoint() };
     wd.geometry().polyline(points, {}, {}, GiPolylineFlags::None);
 }
 
@@ -446,7 +454,7 @@ bool DmLine::canSplit() const
     return true;
 }
 
-bool DmLine::splitAt(const DmVector& cutCoord,
+bool DmLine::splitAt(const GePoint3d& cutCoord,
                      std::vector<std::unique_ptr<DmEntity>>& outSegments) const
 {
     outSegments.clear();
@@ -455,8 +463,8 @@ bool DmLine::splitAt(const DmVector& cutCoord,
         return false;
     }
 
-    auto seg1 = std::make_unique<DmLine>(nullptr, LineData(getStartpoint(), cutCoord));
-    auto seg2 = std::make_unique<DmLine>(nullptr, LineData(cutCoord, getEndpoint()));
+    auto seg1 = std::make_unique<DmLine>(nullptr, LineData(data.startPoint(), cutCoord));
+    auto seg2 = std::make_unique<DmLine>(nullptr, LineData(cutCoord, data.endPoint()));
     applySplitSegmentAttributes(*seg1);
     applySplitSegmentAttributes(*seg2);
     outSegments.push_back(std::move(seg1));

@@ -24,8 +24,9 @@
 #include <vector>
 #include <cmath>
 
-class DmVector;
-class DmVectorSolutions;
+class GePoint3d;
+class GeVector3d;
+class GeVectorSolutions;
 class QString;
 
 /// @brief 二维数学工具类
@@ -56,7 +57,7 @@ public:
     /// @param [in] x 向量
     /// @param [in] y 指数
     /// @return 幂结果向量
-    static DmVector pow(DmVector x, double y);
+    static GeVector3d pow(const GeVector3d& x, double y);
 
     /// @brief 判断两个double是否相等（容差内）
     /// @param [in] d1 第一个值
@@ -183,7 +184,7 @@ public:
     /// ma100 x^2 + 2 ma101 xy + ma111 y^2 + mb10 x + mb11 y + mc1 = 0
     /// @param [in] m 系数向量，大小为8，严格顺序：ma000 ma011 ma100 ma101 ma111 mb10 mb11 mc1
     /// @return 实数解(x,y)
-    static DmVectorSolutions simultaneousQuadraticSolver(const std::vector<double>& m);
+    static GeVectorSolutions simultaneousQuadraticSolver(const std::vector<double>& m);
 
     /// @brief 求解以下类型的二元二次方程组（完整形式）
     /// ma000 x^2 + ma001 xy + ma011 y^2 + mb00 x + mb01 y + mc0 = 0
@@ -192,18 +193,18 @@ public:
     ///           ma000 ma001 ma011 mb00 mb01 mc0
     ///           ma100 ma101 ma111 mb10 mb11 mc1
     /// @return 实数解(x,y)
-    static DmVectorSolutions simultaneousQuadraticSolverFull(const std::vector<std::vector<double>>& m);
+    static GeVectorSolutions simultaneousQuadraticSolverFull(const std::vector<std::vector<double>>& m);
 
     /// @brief 求解混合形式（含线性）的二元二次方程组
     /// @param [in] m 系数矩阵
     /// @return 实数解
-    static DmVectorSolutions simultaneousQuadraticSolverMixed(const std::vector<std::vector<double>>& m);
+    static GeVectorSolutions simultaneousQuadraticSolverMixed(const std::vector<std::vector<double>>& m);
 
     /// @brief 验证二元二次方程组的解
     /// @param [in] m 系数矩阵
     /// @param [in] v 待验证解
     /// @return 有效解返回true
-    static bool simultaneousQuadraticVerify(const std::vector<std::vector<double>>& m, DmVector& v);
+    static bool simultaneousQuadraticVerify(const std::vector<std::vector<double>>& m, GePoint3d& v);
 
     /// @brief 第二类椭圆积分的封装，Legendre形式
     /// @param [in] k 椭圆模数或离心率

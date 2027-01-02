@@ -44,6 +44,7 @@
 #include "Math2d.h"
 #include "PlaceCommand.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 namespace
 {
@@ -175,18 +176,15 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = snapper()->snapPoint(e);
+        DmVector mouse = toDmVector(snapper()->snapPoint(e));
         switch (status())
         {
         case SetCenter:
-            m_data.setCenter(mouse);
+            m_data.setCenter(toGePoint3d(mouse));
             break;
         case SetRadius:
-            if (m_data.getCenter().valid)
-            {
-                m_data.setRadius(m_data.getCenter().distanceTo(mouse));
-                m_command.previewCircle(m_data, false);
-            }
+            m_data.setRadius(m_data.getCenter().distanceTo(toGePoint3d(mouse)));
+            m_command.previewCircle(m_data, false);
             break;
         default:
             break;
@@ -197,7 +195,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -211,17 +209,14 @@ protected:
         switch (status())
         {
         case SetCenter:
-            m_data.setCenter(mouse);
-            view()->moveRelativeZero(mouse);
+            m_data.setCenter(toGePoint3d(mouse));
+            view()->moveRelativeZero(toGePoint3d(mouse));
             setStatus(SetRadius);
             break;
         case SetRadius:
-            if (m_data.getCenter().valid)
-            {
-                view()->moveRelativeZero(mouse);
-                m_data.setRadius(m_data.getCenter().distanceTo(mouse));
-                commit();
-            }
+            view()->moveRelativeZero(toGePoint3d(mouse));
+            m_data.setRadius(m_data.getCenter().distanceTo(toGePoint3d(mouse)));
+            commit();
             finishIfOrthogonal();
             break;
         default:
@@ -273,7 +268,7 @@ private:
     void commit()
     {
         DmCircle* circle = m_command.commitCircle(m_data, DrawCircleCommand::tr("Create Circle"));
-        view()->moveRelativeZero(circle->getCenter());
+        view()->moveRelativeZero(circle->getCenter().value_or(GePoint3d::kOrigin));
         afterCommit(*this, SetCenter);
         m_data = CircleData{};
     }
@@ -320,7 +315,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = snapper()->snapPoint(e);
+        DmVector mouse = toDmVector(snapper()->snapPoint(e));
         m_mouse = mouse;
         switch (status())
         {
@@ -344,7 +339,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -365,12 +360,12 @@ protected:
         {
         case SetPoint1:
             m_point1 = mouse;
-            view()->moveRelativeZero(mouse);
+            view()->moveRelativeZero(toGePoint3d(mouse));
             setStatus(SetPoint2);
             break;
         case SetPoint2:
             m_point2 = mouse;
-            view()->moveRelativeZero(mouse);
+            view()->moveRelativeZero(toGePoint3d(mouse));
             commit();
             finishIfOrthogonal();
             break;
@@ -401,7 +396,7 @@ protected:
                 }
                 DmVector endPt = m_point1 + vec * length;
                 m_point2 = endPt;
-                view()->moveRelativeZero(endPt);
+                view()->moveRelativeZero(toGePoint3d(endPt));
                 commit();
                 finishIfOrthogonal();
             }
@@ -426,7 +421,7 @@ private:
         if (m_point1.valid && m_point2.valid)
         {
             DmCircle circle(nullptr, m_data);
-            if (circle.createFrom2P(m_point1, m_point2))
+            if (circle.createFrom2P(toGePoint3d(m_point1), toGePoint3d(m_point2)))
             {
                 m_data = circle.getData();
             }
@@ -500,7 +495,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = snapper()->snapPoint(e);
+        DmVector mouse = toDmVector(snapper()->snapPoint(e));
         switch (status())
         {
         case SetPoint1:
@@ -526,7 +521,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -547,12 +542,12 @@ protected:
         {
         case SetPoint1:
             m_point1 = mouse;
-            view()->moveRelativeZero(mouse);
+            view()->moveRelativeZero(toGePoint3d(mouse));
             setStatus(SetPoint2);
             break;
         case SetPoint2:
             m_point2 = mouse;
-            view()->moveRelativeZero(mouse);
+            view()->moveRelativeZero(toGePoint3d(mouse));
             setStatus(SetPoint3);
             break;
         case SetPoint3:
@@ -580,7 +575,7 @@ private:
         if (m_point1.valid && m_point2.valid && m_point3.valid)
         {
             DmCircle circle{nullptr, m_data};
-            if (circle.createFrom3P(m_point1, m_point2, m_point3))
+            if (circle.createFrom3P(toGePoint3d(m_point1), toGePoint3d(m_point2), toGePoint3d(m_point3)))
             {
                 m_data = circle.getData();
             }

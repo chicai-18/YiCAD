@@ -46,6 +46,7 @@
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 namespace
 {
@@ -111,7 +112,7 @@ protected:
         // 上下文写明：lupdate 解析不了模板参数 Command::tr，会把它记在不存在的 "Command" 下
         m_command.commitCloudLine(polyline, QCoreApplication::translate("CloudLineCommand", "Add cloud line"));
         snapper()->deleteSnapper();
-        view()->moveRelativeZero(polyline->getEndpoint());
+        view()->moveRelativeZero(polyline->getEndpoint().value_or(GePoint3d::kOrigin));
         snapper()->drawSnapper();
         polyline = nullptr;
     }
@@ -367,7 +368,7 @@ DmPolyline* CloudLineRectangleTool::calculateCloudRect(DmEntityGroup* host, DmVe
     {
         std::vector<double> bulges(polyPts.size(), DEFAULT_BULGE);
         std::vector<double> weights(polyPts.size() * 2, 0.0);
-        resPoly = new DmPolyline(nullptr, PolylineData(polyPts, bulges, weights, true));
+        resPoly = new DmPolyline(nullptr, PolylineData(toGePoints(polyPts), bulges, weights, true));
         resPoly->setDocument(document());
         resPoly->update();
     }
@@ -382,7 +383,7 @@ DmPolyline* CloudLineRectangleTool::calculateCloudRect(DmEntityGroup* host, DmVe
 
 void CloudLineRectangleTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = snapper()->snapPoint(e);
+    DmVector mouse = toDmVector(snapper()->snapPoint(e));
 
     if (status() == SetEndPoint && m_points.start.valid)
     {
@@ -402,7 +403,7 @@ void CloudLineRectangleTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        DmVector snapped = snapper()->snapPoint(e);
+        DmVector snapped = toDmVector(snapper()->snapPoint(e));
         onCoordinate(snapped);
     }
     else if (e->button() == Qt::RightButton)
@@ -484,7 +485,7 @@ DmPolyline* CloudLinePolygonTool::calculateCloudPoly(DmEntityGroup* host, const 
     }
     bool needClosed = polyPts.size() >= CLOUD_CLOSED_THRESHOLD ? true : false;  // 多段线是否需要闭合（当只有2个点时，不要闭合）
     std::vector<DmVector> copyPts(polyPts);
-    bool isClockwise = GeometryMethods::isPtsClockwise(copyPts);
+    bool isClockwise = GeometryMethods::isPtsClockwise(toGePoints(copyPts));
     double bulge = isClockwise ? -CLOUD_DEFAULT_BULGE : CLOUD_DEFAULT_BULGE;
     if (needClosed)
     {
@@ -610,13 +611,13 @@ DmPolyline* CloudLinePolygonTool::calculateCloudPoly(DmEntityGroup* host, const 
         {
             std::vector<double> bulges(resPolyPts.size() - 1, CLOUD_DEFAULT_BULGE);
             std::vector<double> weights((resPolyPts.size() - 1) * 2, 0.0);
-            resPoly = new DmPolyline(nullptr, PolylineData(resPolyPts, bulges, weights, false));
+            resPoly = new DmPolyline(nullptr, PolylineData(toGePoints(resPolyPts), bulges, weights, false));
         }
         else
         {
             std::vector<double> bulges(resPolyPts.size(), CLOUD_DEFAULT_BULGE);
             std::vector<double> weights(resPolyPts.size() * 2, 0.0);
-            resPoly = new DmPolyline(nullptr, PolylineData(resPolyPts, bulges, weights, true));
+            resPoly = new DmPolyline(nullptr, PolylineData(toGePoints(resPolyPts), bulges, weights, true));
         }
         resPoly->setDocument(document());
         resPoly->update();
@@ -630,7 +631,7 @@ DmPolyline* CloudLinePolygonTool::calculateCloudPoly(DmEntityGroup* host, const 
 
 void CloudLinePolygonTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = snapper()->snapPoint(e);
+    DmVector mouse = toDmVector(snapper()->snapPoint(e));
     m_points.mousePt = mouse;
     if (status() == SetEndPoint && m_points.history.size() > 0)
     {
@@ -642,7 +643,7 @@ void CloudLinePolygonTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        DmVector snapped = snapper()->snapPoint(e);
+        DmVector snapped = toDmVector(snapper()->snapPoint(e));
         onCoordinate(snapped);
     }
     else if (e->button() == Qt::RightButton)
@@ -794,12 +795,12 @@ void CloudLinePolygonTool::drawPoly(DmEntityGroup* host)
 }
 void CloudLineFreeTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = snapper()->snapPoint(e);
+    DmVector mouse = toDmVector(snapper()->snapPoint(e));
     if (status() == SetEndPoint && !m_points.isClosed)
     {
         DmVector first = m_points.history.front();
         DmVector deltaVec = first - mouse;
-        DmVector deviceVec = view()->toGui(first) - view()->toGui(mouse);
+        DmVector deviceVec = toDmVector(view()->toGui(toGePoint3d(first))) - toDmVector(view()->toGui(toGePoint3d(mouse)));
         if (m_points.history.back().distanceTo(mouse) > CLOUD_MIN_POINT_DISTANCE)
         {
             m_points.history.push_back(mouse);
@@ -852,7 +853,7 @@ void CloudLineFreeTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        DmVector snapped = snapper()->snapPoint(e);
+        DmVector snapped = toDmVector(snapper()->snapPoint(e));
         onCoordinate(snapped);
     }
     else if (e->button() == Qt::RightButton)
@@ -959,7 +960,7 @@ DmPolyline* CloudLineFreeTool::getPoly(DmEntityGroup* host)
     {
         return nullptr;
     }
-    bool isClockwise = GeometryMethods::isPtsClockwise(m_points.history);
+    bool isClockwise = GeometryMethods::isPtsClockwise(toGePoints(m_points.history));
     double bulge = isClockwise ? -CLOUD_DEFAULT_BULGE : CLOUD_DEFAULT_BULGE;
     if (m_command.getReversed())
     {
@@ -970,13 +971,13 @@ DmPolyline* CloudLineFreeTool::getPoly(DmEntityGroup* host)
     {
         std::vector<double> bulges(m_points.history.size(), CLOUD_DEFAULT_BULGE);
         std::vector<double> weights(m_points.history.size() * 2, 0.0);
-        resPoly = new DmPolyline(nullptr, PolylineData(m_points.history, bulges, weights, true));
+        resPoly = new DmPolyline(nullptr, PolylineData(toGePoints(m_points.history), bulges, weights, true));
     }
     else
     {
         std::vector<double> bulges(m_points.history.size() - 1, CLOUD_DEFAULT_BULGE);
         std::vector<double> weights((m_points.history.size() - 1) * 2, 0.0);
-        resPoly = new DmPolyline(nullptr, PolylineData(m_points.history, bulges, weights, false));
+        resPoly = new DmPolyline(nullptr, PolylineData(toGePoints(m_points.history), bulges, weights, false));
     }
     resPoly->setDocument(document());
     if (resPoly)

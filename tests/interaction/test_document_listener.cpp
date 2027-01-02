@@ -53,7 +53,7 @@ struct DocumentListenerFixture : ::testing::Test
     /// @brief 在 "0" 图层上加一条直线
     DmLine* addLine(const DmVector& a, const DmVector& b)
     {
-        auto* line = new DmLine(a, b);
+        auto* line = new DmLine(GePoint3d(a.x, a.y, a.z), GePoint3d(b.x, b.y, b.z));
         line->setDocument(&doc);
         line->setLayer(QStringLiteral("0"));
         line->calculateBorders();
@@ -162,7 +162,7 @@ TEST_F(DocumentListenerFixture, 剪贴板复制不改选中状态也不通知)
     SelectionSet selection(doc);
     selection.add(line);
 
-    DMCLIPBOARD->copyFrom(&doc, {line}, DmVector(0.0, 0.0));
+    DMCLIPBOARD->copyFrom(&doc, {line}, GePoint3d(0.0, 0.0, 0.0));
 
     EXPECT_EQ(DMCLIPBOARD->count(), 1u);
     EXPECT_TRUE(selection.contains(line));
@@ -318,7 +318,7 @@ TEST(DocumentListenerReentrancyTest, 回调内注销自身不崩溃且其他监�
         self.doc = &doc;
         self.target = UnsubscribingListener::EventKind::EntitiesChanged;
         doc.addListener(&self);
-        auto* line = new DmLine(DmVector(0.0, 0.0), DmVector(1.0, 0.0));
+        auto* line = new DmLine(GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 0.0, 0.0));
         line->setDocument(&doc);
         line->setLayer(QStringLiteral("0"));
         ASSERT_TRUE(doc.activeSpace()->add_direct(line));

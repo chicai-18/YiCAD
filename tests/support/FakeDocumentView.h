@@ -26,7 +26,7 @@ public:
     // ---- 供测试断言的记录 ----
     std::vector<DM::CursorType> cursorHistory;
     std::optional<Qt::CursorShape> lastQtCursor;
-    DmVector factor{1.0, 1.0};
+    GeVector3d factor{1.0, 1.0, 0.0};
     int redrawCount = 0;
     int zoomPanCount = 0;
     int lastPanDx = 0;
@@ -53,8 +53,8 @@ public:
     void setCursor(const QCursor& cursor) override { lastQtCursor = cursor.shape(); }
     QObject* asQObject() override { return nullptr; }
 
-    void zoomIn(double, const DmVector&) override {}
-    void zoomOut(double, const DmVector&) override {}
+    void zoomIn(double, const std::optional<GePoint3d>&) override {}
+    void zoomOut(double, const std::optional<GePoint3d>&) override {}
     void zoomAuto() override {}
     void zoomPan(int dx, int dy) override
     {
@@ -63,7 +63,7 @@ public:
         lastPanDy = dy;
     }
 
-    void setOverlayCorners(const DmVector&, const DmVector&) override {}
+    void setOverlayCorners(const GePoint3d&, const GePoint3d&) override {}
     void disableOverlayBox() override {}
 
     void setToolOverlays(std::vector<GuiOverlayItem> items) override
@@ -92,20 +92,20 @@ public:
     SnapMode getDefaultSnapMode() const override { return SnapMode{}; }
     void setSnapRestriction(DM::SnapRestriction) override {}
 
-    DmVector toGui(DmVector v) const override { return v; }
+    GePoint3d toGui(GePoint3d v) const override { return v; }
     double toGuiDX(double d) const override { return d; }
 
-    DmVector toGraph(DmVector v) const override { return v; }
-    DmVector toGraph(int x, int y) const override { return DmVector(x, y); }
+    GePoint3d toGraph(GePoint3d v) const override { return v; }
+    GePoint3d toGraph(int x, int y) const override { return GePoint3d(x, y, 0.0); }
     double toGraphX(int x) const override { return x; }
     double toGraphY(int y) const override { return y; }
     double toGraphDX(int d) const override { return d; }
 
-    DmVector const& getRelativeZero() const override { return m_relativeZero; }
-    void moveRelativeZero(const DmVector& pos) override { m_relativeZero = pos; }
+    GePoint3d const& getRelativeZero() const override { return m_relativeZero; }
+    void moveRelativeZero(const GePoint3d& pos) override { m_relativeZero = pos; }
 
-    void setOrthogonalZero(const DmVector& pos) override { m_orthogonalZero = pos; }
-    DmVector const& getOrthogonalZero() const override { return m_orthogonalZero; }
+    void setOrthogonalZero(const GePoint3d& pos) override { m_orthogonalZero = pos; }
+    GePoint3d const& getOrthogonalZero() const override { return m_orthogonalZero; }
 
     bool isCleanUp() const override { return false; }
 
@@ -146,7 +146,7 @@ public:
     /// @brief 最近一次设置的预览变换（移动、复制等拖动时只改它）
     GiTransform previewTransform;
 
-    DmRect getViewRect() override { return DmRect(); }
+    GeBox3d getViewRect() override { return GeBox3d(); }
 
     void setIsDrawCursor(const bool&) override {}
 
@@ -157,11 +157,11 @@ public:
     void disableCoordinateInput() override {}
 
     DmDocument* getDocument() const override { return nullptr; }
-    DmVector getFactor() const override { return factor; }
+    GeVector3d getFactor() const override { return factor; }
 
 private:
-    DmVector m_relativeZero{false};
-    DmVector m_orthogonalZero{false};
+    GePoint3d m_relativeZero;
+    GePoint3d m_orthogonalZero;
     mutable GuiGrid m_grid;               ///< getGrid() 是 const，需要 mutable 才能返回非 const 指针
     DmEntityGroup m_previewContainer; ///< 预览实体组
 };

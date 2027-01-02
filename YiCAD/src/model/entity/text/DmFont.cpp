@@ -611,7 +611,7 @@ DmCharTemplate* DmFont::generateShxFont(const QString& ch)
         {
             letter->setAscenderFactor(maxY / boxy);
         }
-        letter->scale(DmVector(0.0, 0.0), DmVector(scale, scale));
+        letter->scale(GePoint3d::kOrigin, GeVector3d(scale, scale, 1.0));
         return m_letterList.add(ch, std::move(letter));
     }
     return nullptr;
@@ -907,56 +907,56 @@ int DmFont::moveTo(FT_Vector* to, void* fp)
 {
     DmFont* f = static_cast<DmFont*>(fp);
     f->m_moveToIdx.emplace_back((int)f->m_sysFontPts.size());
-    f->m_sysFontPts.emplace_back(DmVector(int26p6_to_float(to->x), int26p6_to_float(to->y)));
+    f->m_sysFontPts.emplace_back(GePoint3d(int26p6_to_float(to->x), int26p6_to_float(to->y)));
     return 0;
 }
 
 int DmFont::lineTo(const FT_Vector* to, void* user)
 {
     DmFont* f = static_cast<DmFont*>(user);
-    f->m_sysFontPts.emplace_back(DmVector(int26p6_to_float(to->x), int26p6_to_float(to->y)));
+    f->m_sysFontPts.emplace_back(GePoint3d(int26p6_to_float(to->x), int26p6_to_float(to->y)));
     return 0;
 }
 
 int DmFont::conicTo(const FT_Vector* control, const FT_Vector* to, void* user)
 {
     DmFont* f = static_cast<DmFont*>(user);
-    DmVector p0 = f->m_sysFontPts.back();
+    const GeVector3d p0 = f->m_sysFontPts.back().asVector();
     // 二阶贝塞尔：B(t) = (1-t)^2 * P0 + 2t(1-t) * P1 + t^2 * P2
-    DmVector p1(int26p6_to_float(control->x), int26p6_to_float(control->y));
-    DmVector p2(int26p6_to_float(to->x), int26p6_to_float(to->y));
+    const GeVector3d p1(int26p6_to_float(control->x), int26p6_to_float(control->y));
+    const GeVector3d p2(int26p6_to_float(to->x), int26p6_to_float(to->y));
     // 取4个点
     auto ts = {BEZIER2_SAMPLE_T1, BEZIER2_SAMPLE_T2, BEZIER2_SAMPLE_T3};
     for (auto t : ts)
     {
-        DmVector p = p0 * (1.0 - t) * (1.0 - t) + p1 * 2.0 * t * (1.0 - t) + p2 * t * t;
-        f->m_sysFontPts.emplace_back(p);
+        const GeVector3d p = p0 * (1.0 - t) * (1.0 - t) + p1 * 2.0 * t * (1.0 - t) + p2 * t * t;
+        f->m_sysFontPts.emplace_back(GePoint3d::fromVector(p));
     }
-    f->m_sysFontPts.emplace_back(DmVector(int26p6_to_float(to->x), int26p6_to_float(to->y)));
+    f->m_sysFontPts.emplace_back(GePoint3d(int26p6_to_float(to->x), int26p6_to_float(to->y)));
     return 0;
 }
 
 int DmFont::cubicTo(const FT_Vector* control1, const FT_Vector* control2, const FT_Vector* to, void* user)
 {
     DmFont* f = static_cast<DmFont*>(user);
-    DmVector p0 = f->m_sysFontPts.back();
+    const GeVector3d p0 = f->m_sysFontPts.back().asVector();
     // 三阶贝塞尔：B(t) = (1-t)^3 * P0 + 3t(1-t)^2 * P1 + 3*t^2*(1-t) + t^3 * P3
-    DmVector p1(int26p6_to_float(control1->x), int26p6_to_float(control1->y));
-    DmVector p2(int26p6_to_float(control2->x), int26p6_to_float(control2->y));
-    DmVector p3(int26p6_to_float(to->x), int26p6_to_float(to->y));
+    const GeVector3d p1(int26p6_to_float(control1->x), int26p6_to_float(control1->y));
+    const GeVector3d p2(int26p6_to_float(control2->x), int26p6_to_float(control2->y));
+    const GeVector3d p3(int26p6_to_float(to->x), int26p6_to_float(to->y));
     // 取8个点
     auto ts = {BEZIER3_SAMPLE_POINTS[0], BEZIER3_SAMPLE_POINTS[1], BEZIER3_SAMPLE_POINTS[2],
                BEZIER3_SAMPLE_POINTS[3], BEZIER3_SAMPLE_POINTS[4], BEZIER3_SAMPLE_POINTS[5],
                BEZIER3_SAMPLE_POINTS[6]};
     for (auto t : ts)
     {
-        DmVector p = p0 * (1.0 - t) * (1.0 - t) * (1.0 - t) +
+        const GeVector3d p = p0 * (1.0 - t) * (1.0 - t) * (1.0 - t) +
             p1 * 3.0 * t * (1.0 - t) * (1.0 - t) +
             p2 * 3.0 * t * t * (1.0 - t) +
             p3 * t * t * t;
-        f->m_sysFontPts.emplace_back(p);
+        f->m_sysFontPts.emplace_back(GePoint3d::fromVector(p));
     }
-    f->m_sysFontPts.emplace_back(DmVector(int26p6_to_float(to->x), int26p6_to_float(to->y)));
+    f->m_sysFontPts.emplace_back(GePoint3d(int26p6_to_float(to->x), int26p6_to_float(to->y)));
     return 0;
 }
 
@@ -1084,7 +1084,7 @@ DmCharTemplate* DmFont::generateSysFont(const QString& ch, bool setScale)
     const double scale = 1.0 / (FTFONTSIZE * m_dScaleToOne);
 
     // 用CDT的Constrained Delaunay Triangulation做三角剖分
-    std::vector<std::vector<DmVector>> boundaries;
+    std::vector<std::vector<GePoint3d>> boundaries;
     for (int i = 0; i < m_moveToIdx.size(); i++)
     {
         int startIdx = m_moveToIdx.at(i);
@@ -1097,10 +1097,10 @@ DmCharTemplate* DmFont::generateSysFont(const QString& ch, bool setScale)
         {
             endIdx = m_sysFontPts.size() - 1;
         }
-        std::vector<DmVector> pts;
+        std::vector<GePoint3d> pts;
         for (int k = startIdx; k < endIdx; k++)
         {
-            auto pt = m_sysFontPts.at(k) * scale;
+            const GePoint3d pt = GePoint3d::fromVector(m_sysFontPts.at(k).asVector() * scale);
             pts.emplace_back(pt);
         }
         boundaries.emplace_back(pts);
@@ -1527,7 +1527,7 @@ std::unique_ptr<DmCharTemplate> ShxCmdManager::generateShxFont(const QString& ch
     std::unique_ptr<DmPolyline> pCurPoly;
     bool enableDraw = false;
     float scale = 1;
-    DmVector curPt(0.0, 0.0);
+    GePoint3d curPt = GePoint3d::kOrigin;
     idx = 0;
     while (idx < m_cmds.size())
     {
@@ -1627,7 +1627,7 @@ std::unique_ptr<DmCharTemplate> ShxCmdManager::generateShxFont(const QString& ch
                         pCurPoly->update();
                         letter->addStroke(std::move(pCurPoly));
                     }
-                    CircleData circleData(DmVector(centerX, centerY, 0.0), radius);
+                    CircleData circleData(GePoint3d(centerX, centerY, 0.0), radius);
                     auto pCircle = std::make_unique<DmCircle>(nullptr, circleData);
                     pCircle->setPen(pen);
                     pCircle->setLayer(nullptr);
@@ -1724,7 +1724,7 @@ std::unique_ptr<DmCharTemplate> ShxCmdManager::generateShxFont(const QString& ch
     return letter;
 }
 
-void ShxCmdManager::createPolyIfNull(std::unique_ptr<DmPolyline>& pCurPoly, DmVector firstPt)
+void ShxCmdManager::createPolyIfNull(std::unique_ptr<DmPolyline>& pCurPoly, const GePoint3d& firstPt)
 {
     if (!pCurPoly)
     {

@@ -34,10 +34,10 @@ class DmLeaderData
 {
 public:
 	DmLeaderData() = default;
-	DmLeaderData(DmTypedId<DmDimensionStyle> styleId, const std::vector<DmVector>& _vertexes);
-	DmLeaderData(DmDimensionStyle* style, const std::vector<DmVector>& _vertexes);
+	DmLeaderData(DmTypedId<DmDimensionStyle> styleId, const std::vector<GePoint3d>& _vertexes);
+	DmLeaderData(DmDimensionStyle* style, const std::vector<GePoint3d>& _vertexes);
 	DmTypedId<DmDimensionStyle> dimStyleId{};
-	std::vector<DmVector> vertextes;
+	std::vector<GePoint3d> vertextes;
 	GeVector3d normal = GeVector3d::kZAxis; ///< 平面单位法向量（DXF 210）
 	double elevation = 0.0;                 ///< 平面高程
 
@@ -84,23 +84,23 @@ public:
 	double elevation() const noexcept { return data.elevation; }
 	/// @brief 设置平面高程
 	void setElevation(double elev) noexcept { data.elevation = elev; }
-	DmVectorSolutions getRefPoints() const override;
+	GeVectorSolutions getRefPoints() const override;
 
 	void addEntity(DmEntity* e);
 	void clear();
 
-	DmEntity* addVertex(const DmVector& v);
+	DmEntity* addVertex(const GePoint3d& v);
 
 	void calculateBorders() override;
-	double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const override;
-	DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
-	DmVector getNearestPointOnEntity(const DmVector& coord, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
-	DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
-	DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
+	double getDistanceToPoint(const GePoint3d& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const override;
+	std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const override;
+	std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& coord, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
+	std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = nullptr) const override;
+	std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr, int middlePoints = 1) const override;
 	void setVisible(bool v) override;
 
 	bool transformBy(const GeMatrix3d& xform) override;
-	void moveRef(const DmVector& ref, const DmVector& offset) override;
+	void moveRef(const GePoint3d& ref, const GeVector3d& offset) override;
 
 	/// @brief 只读访问引线子图元（箭头块参照与线段）
 	const DmEntityGroup& entities() const noexcept { return m_entities; }

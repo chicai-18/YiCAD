@@ -134,6 +134,14 @@ public:
         return std::sqrt(distanceSqTo(other));
     }
 
+    /// @brief XY 平面 2D 距离平方
+    constexpr double distance2dSqTo(const GePoint3d& other) const noexcept
+    {
+        const double dx = x - other.x;
+        const double dy = y - other.y;
+        return dx * dx + dy * dy;
+    }
+
     /// @brief XY 平面 2D 距离
     double distance2dTo(const GePoint3d& other) const noexcept
     {

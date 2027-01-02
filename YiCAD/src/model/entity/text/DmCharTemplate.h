@@ -30,10 +30,11 @@
 
 #include <QString>
 
-#include "DmVector.h"
 #include "GeBox3d.h"
 #include "GeMatrix3d.h"
+#include "GePoint3d.h"
 #include "GeTriangle3d.h"
+#include "GeVector3d.h"
 #include "IGiDrawable.h"
 
 class DmChar;
@@ -125,13 +126,13 @@ public:
     const GeBox3d& boundingBox() const noexcept { return m_bounds; }
 
     /// @brief 获取局部包围盒最小角点（空盒返回 DM_MAXDOUBLE）
-    DmVector getMin() const;
+    GePoint3d getMin() const;
 
     /// @brief 获取局部包围盒最大角点（空盒返回 DM_MINDOUBLE）
-    DmVector getMax() const;
+    GePoint3d getMax() const;
 
     /// @brief 获取局部包围盒宽高
-    DmVector getWidthHeight() const;
+    GeVector3d getWidthHeight() const;
 
     /// @brief 按给定字形变换精确合并模板几何的包围盒（轴对齐走 O(1) 快速路径，旋转/切变用缓存凸包与圆弧极值）
     /// @param xf 字形模板坐标系到当前字符坐标系的仿射变换
@@ -142,7 +143,7 @@ public:
     bool transformBy(const GeMatrix3d& xform);
 
     /// @brief 以指定中心按各轴因子缩放模板
-    void scale(const DmVector& center, const DmVector& factor);
+    void scale(const GePoint3d& center, const GeVector3d& factor);
 
     /// @brief 设置字形图元属性（ByBlock 颜色、Width00 线宽、空线型与空图层，与脱离 DmEntity 前一致）
     void setAttributes(IGiSubEntityTraits& traits) const override;
@@ -160,14 +161,14 @@ private:
     /// @brief 缓存的圆包围信息（模板局部坐标）
     struct CircleBounds
     {
-        DmVector center;
+        GePoint3d center;
         double radius = 0.0;
     };
 
     /// @brief 缓存的圆弧包围信息（模板局部坐标，逆时针标准化角度）
     struct ArcBounds
     {
-        DmVector center;
+        GePoint3d center;
         double radius = 0.0;
         double startAngle = 0.0;
         double endAngle = 0.0;
@@ -176,7 +177,7 @@ private:
     GeBox3d m_bounds;                                   ///< 模板局部 3D 包围盒
     std::vector<std::unique_ptr<DmEntity>> m_strokes;   ///< 模板笔画实体（如 SHX 多段线、圆）
     std::vector<GeTriangle3d> m_triangles;              ///< 字形填充三角形列表（TrueType 等）
-    std::vector<DmVector> m_boundsHull;                 ///< 模板笔画顶点/端点的二维凸包缓存
+    std::vector<GePoint3d> m_boundsHull;                ///< 模板笔画顶点/端点的二维凸包缓存
     std::vector<CircleBounds> m_boundsCircles;          ///< 模板圆笔画缓存
     std::vector<ArcBounds> m_boundsArcs;                ///< 模板多段线内圆弧段缓存
 };

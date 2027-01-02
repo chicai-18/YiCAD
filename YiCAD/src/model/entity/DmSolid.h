@@ -28,7 +28,6 @@
 #include <array>
 
 #include "DmEntity.h"
-#include "DmVector.h"
 #include "SolidData.h"
 
 /// @brief 用于填充实体（如尺寸箭头）的类
@@ -43,14 +42,14 @@ public:
 	DmEntity* clone() const override;
 	DM::EntityType getEntityType() const override;
 	SolidData const& getData() const;
-	DmVector getCorner(int num) const;
+	GePoint3d getCorner(int num) const;
 
-	DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
-	DmVector getNearestPointOnEntity(const DmVector& coord, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
-	DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
-	DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
+	std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const override;
+	std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& coord, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
+	std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = nullptr) const override;
+	std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr, int middlePoints = 1) const override;
 
-	double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const override;
+	double getDistanceToPoint(const GePoint3d& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const override;
 
 	bool transformBy(const GeMatrix3d& xform) override;
 
@@ -58,10 +57,10 @@ public:
 
 	/// @brief Check if is intersected by v1, v2 window.
 	/// @return true if is crossed false otherwise.
-	bool isInCrossWindow(const DmVector& v1, const DmVector& v2) const;
+	bool isInCrossWindow(const GePoint3d& v1, const GePoint3d& v2) const;
 
 	/// @brief 对于2点及凸度构成的圆弧，计算其圆弧信息（参考DmPolyline::createVertex）
-	void getArcInfo(const DmVector& pt1, const DmVector& pt2, const double bulge, DmVector& center, double& radius, double& startAngle, double& endAngle, bool& reversed) const;
+	void getArcInfo(const GePoint3d& pt1, const GePoint3d& pt2, const double bulge, GePoint3d& center, double& radius, double& startAngle, double& endAngle, bool& reversed) const;
 
 	/// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）
 	void worldDraw(IGiWorldDraw& wd) const override;
@@ -81,7 +80,7 @@ protected:
 
 private:
 	// helper method for getNearestPointOnEntity
-	bool sign(const DmVector& v1, const DmVector& v2, const DmVector& v3) const;
+	bool sign(const GePoint3d& v1, const GePoint3d& v2, const GePoint3d& v3) const;
 	void setDistPtr(double* dist, const double value) const;
 };
 

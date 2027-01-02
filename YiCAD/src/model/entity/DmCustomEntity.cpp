@@ -179,7 +179,7 @@ void DmCustomEntity::calculateBorders()
     }
 }
 
-double DmCustomEntity::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::ResolveLevel /*level*/) const
+double DmCustomEntity::getDistanceToPoint(const GePoint3d& coord, DmEntity** entity, DM::ResolveLevel /*level*/) const
 {
     // 与块参照相同，总是交出本实体：拾取、捕捉都对整个自定义实体
     if (entity)
@@ -194,7 +194,7 @@ double DmCustomEntity::getDistanceToPoint(const DmVector& coord, DmEntity** enti
     return best;
 }
 
-bool DmCustomEntity::isPointOnEntity(const DmVector& coord, double tolerance) const
+bool DmCustomEntity::isPointOnEntity(const GePoint3d& coord, double tolerance) const
 {
     for (const DmGiExplode::Item& item : queryEntities())
     {
@@ -210,10 +210,10 @@ namespace
 {
 /// @brief 在不来自字形的基本实体里取 pick 给出的最近点
 template <typename Pick>
-DmVector nearestOf(const std::vector<DmGiExplode::Item>& items, double* dist, Pick&& pick)
+std::optional<GePoint3d> nearestOf(const std::vector<DmGiExplode::Item>& items, double* dist, Pick&& pick)
 {
     double best = DM_MAXDOUBLE;
-    DmVector result(false);
+    std::optional<GePoint3d> result;
     for (const DmGiExplode::Item& item : items)
     {
         if (item.fromGlyph)
@@ -221,8 +221,8 @@ DmVector nearestOf(const std::vector<DmGiExplode::Item>& items, double* dist, Pi
             continue;
         }
         double d = DM_MAXDOUBLE;
-        const DmVector p = pick(*item.entity, &d);
-        if (p.valid && d < best)
+        const std::optional<GePoint3d> p = pick(*item.entity, &d);
+        if (p && d < best)
         {
             best = d;
             result = p;
@@ -236,14 +236,14 @@ DmVector nearestOf(const std::vector<DmGiExplode::Item>& items, double* dist, Pi
 }
 }  // namespace
 
-DmVector DmCustomEntity::getNearestEndpoint(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmCustomEntity::getNearestEndpoint(const GePoint3d& coord, double* dist) const
 {
     return nearestOf(queryEntities(), dist,
                      [&coord](const DmEntity& e, double* d) { return e.getNearestEndpoint(coord, d); });
 }
 
-DmVector DmCustomEntity::getNearestPointOnEntity(const DmVector& coord, bool onEntity, double* dist,
-                                                 DmEntity** entity) const
+std::optional<GePoint3d> DmCustomEntity::getNearestPointOnEntity(const GePoint3d& coord, bool onEntity, double* dist,
+                                                                 DmEntity** entity) const
 {
     if (entity)
     {
@@ -253,29 +253,29 @@ DmVector DmCustomEntity::getNearestPointOnEntity(const DmVector& coord, bool onE
                      { return e.getNearestPointOnEntity(coord, onEntity, d, nullptr); });
 }
 
-DmVector DmCustomEntity::getNearestCenter(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> DmCustomEntity::getNearestCenter(const GePoint3d& coord, double* dist) const
 {
     return nearestOf(queryEntities(), dist,
                      [&coord](const DmEntity& e, double* d) { return e.getNearestCenter(coord, d); });
 }
 
-DmVector DmCustomEntity::getNearestMiddle(const DmVector& coord, double* dist, int middlePoints) const
+std::optional<GePoint3d> DmCustomEntity::getNearestMiddle(const GePoint3d& coord, double* dist, int middlePoints) const
 {
     return nearestOf(queryEntities(), dist, [&coord, middlePoints](const DmEntity& e, double* d)
                      { return e.getNearestMiddle(coord, d, middlePoints); });
 }
 
-DmVectorSolutions DmCustomEntity::intersectWith(const DmEntity* other, bool onEntities) const
+GeVectorSolutions DmCustomEntity::intersectWith(const DmEntity* other, bool onEntities) const
 {
-    DmVectorSolutions result;
+    GeVectorSolutions result;
     for (const DmGiExplode::Item& item : queryEntities())
     {
         if (item.fromGlyph)
         {
             continue;
         }
-        const DmVectorSolutions part = Information::getIntersection(item.entity.get(), other, onEntities);
-        for (const DmVector& p : part)
+        const GeVectorSolutions part = Information::getIntersection(item.entity.get(), other, onEntities);
+        for (const GePoint3d& p : part)
         {
             result.push_back(p);
         }

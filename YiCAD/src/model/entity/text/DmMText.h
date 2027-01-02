@@ -71,8 +71,8 @@ public:
 
     bool transformBy(const GeMatrix3d& xform) override;
 
-    void moveEntities(const DmVector& offset);
-    void rotateEntities(const DmVector& center, const double& angle);
+    void moveEntities(const GeVector3d& offset);
+    void rotateEntities(const GePoint3d& center, const double& angle);
 
     /// @brief 获得选择字符个数
     int getSelectCharCount(const DmChar* preCharBegin, const DmChar* postCharBegin,
@@ -102,7 +102,7 @@ public:
     void locateCharIndex(const DmChar* preChar, const DmChar* postChar, int& index);
 
     /// @brief 通过坐标定位前后字符
-    void locateChar(const DmVector& pos, bool force, DmChar*& preChar, DmChar*& postChar,
+    void locateChar(const GePoint3d& pos, bool force, DmChar*& preChar, DmChar*& postChar,
         bool containNewLine = false);
 
     /// @brief 获得指定位置所在段落
@@ -234,7 +234,7 @@ public:
     void swapMemento(IDmMemento& memento) override;
 
     /// @brief 初始化文字，用于新建文字时
-    void init(const DmVector& pos, const double width, const double height, const double charHeight);
+    void init(const GePoint3d& pos, const double width, const double height, const double charHeight);
 
     /// @brief 初始化文字，用于已知文字位置宽高时
     void init(const double charHeight);
@@ -249,8 +249,8 @@ public:
     bool isJustifyAlignVMid() const;
     bool isJustifyAlignVBottom() const;
 
-    DmVector getPosition() const;
-    void setPosition(const DmVector& pos);
+    GePoint3d getPosition() const;
+    void setPosition(const GePoint3d& pos);
     double getWidth() const;
     void setWidth(const double width);
     double calculateWidth() const;
@@ -294,13 +294,13 @@ public:
     iterator end() noexcept;
 
     void calculateBorders() override;
-    double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr,
+    double getDistanceToPoint(const GePoint3d& coord, DmEntity** entity = nullptr,
         DM::ResolveLevel level = DM::ResolveNone) const override;
-    DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
-    DmVector getNearestPointOnEntity(const DmVector& /*coord*/, bool onEntity = true,
+    std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& /*coord*/, bool onEntity = true,
         double* dist = nullptr, DmEntity** entity = nullptr) const override;
-    DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
-    DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr,
+    std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr,
         int middlePoints = 1) const override;
 
     /// @brief 更新以生成文字实体

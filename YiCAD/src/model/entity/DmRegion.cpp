@@ -165,7 +165,7 @@ void DmRegion::transferReferences(DmDocumentTransfer& transfer)
     }
 }
 
-bool DmRegion::isPointInside(const DmVector& point, bool* onBoundary) const
+bool DmRegion::isPointInside(const GePoint3d& point, bool* onBoundary) const
 {
     if (!data.getBoundary())
     {
@@ -192,10 +192,9 @@ bool DmRegion::isPointInside(const DmVector& point, bool* onBoundary) const
         sure = true;
 
         // 创建射线
-        DmVector v = DmVector::polar(width * 10.0, rayAngle);
+        const GeVector3d v = GeVector3d::polar(width * 10.0, rayAngle);
         DmLine ray{ point, point + v };
         counter = 0;
-        DmVectorSolutions sol;
 
         if (onBoundary)
         {
@@ -213,81 +212,130 @@ bool DmRegion::isPointInside(const DmVector& point, bool* onBoundary) const
     return ((counter % 2) == 1);
 }
 
-void DmRegion::isPointInside_subroutineForSegment(const DmVector& point, const DmLine* ray, DmEntity* e, bool* onContour, int& counter, bool& sure) const
+void DmRegion::isPointInside_subroutineForSegment(const GePoint3d& point, const DmLine* ray, DmEntity* e, bool* onContour, int& counter, bool& sure) const
 {
     // 仅考虑一次二次曲线的交点，所以交点至多2个
-    DmVectorSolutions sol = Information::getIntersection(ray, e, true);
+    const GeVectorSolutions sol = Information::getIntersection(ray, e, true);
 
-    for (int i = 0; i < sol.size(); ++i)
+    for (size_t i = 0; i < sol.size(); ++i)
     {
-        DmVector p = sol.get(i);
+        const GePoint3d& p = sol[i];
 
-        if (p.valid)
+        if (p.distanceTo(point) < 1.0e-5)
         {
-            if (p.distanceTo(point) < 1.0e-5)
+            if (onContour)
             {
-                if (onContour)
-                {
-                    *onContour = true;
-                }
+                *onContour = true;
             }
-            else
+        }
+        else
+        {
+            if (e->getEntityType() == DM::EntityLine)
             {
-                if (e->getEntityType() == DM::EntityLine)
+                const DmLine* line = static_cast<const DmLine*>(e);
+
+                if (const auto sp = line->getStartpoint(); sp && p.distanceTo(*sp) < 1.0e-4)
                 {
-                    DmLine* line = (DmLine*)e;
-
-                    if (p.distanceTo(line->getStartpoint()) < 1.0e-4)
+                    if (Math2d::correctAngle(line->getStartAngle()) < M_PI)
                     {
-                        if (Math2d::correctAngle(line->getStartAngle()) < M_PI)
-                        {
-                            sure = false;
-                        }
+                        sure = false;
                     }
-
-                    else if (p.distanceTo(line->getEndpoint()) < 1.0e-4)
-                    {
-                        if (Math2d::correctAngle(line->getEndAngle()) < M_PI)
-                        {
-                            sure = false;
-                        }
-                    }
-                    counter++;
                 }
-                else if (e->getEntityType() == DM::EntityArc)
+                else if (const auto ep = line->getEndpoint(); ep && p.distanceTo(*ep) < 1.0e-4)
                 {
-                    DmArc* arc = (DmArc*)e;
+                    if (Math2d::correctAngle(line->getEndAngle()) < M_PI)
+                    {
+                        sure = false;
+                    }
+                }
+                counter++;
+            }
+            else if (e->getEntityType() == DM::EntityArc)
+            {
+                const DmArc* arc = static_cast<const DmArc*>(e);
+                const GePoint3d ac = arc->getCenter().value_or(GePoint3d::kOrigin);
 
-                    if (p.distanceTo(arc->getStartpoint()) < 1.0e-4)
-                    {
-                        double dir = arc->getDirection1();
-                        if ((dir < M_PI && dir >= 1.0e-5) || ((dir > 2 * M_PI - 1.0e-5 || dir < 1.0e-5) && arc->getCenter().y > p.y))
-                        {
-                            counter++;
-                            sure = false;
-                        }
-                    }
-                    else if (p.distanceTo(arc->getEndpoint()) < 1.0e-4)
-                    {
-                        double dir = arc->getDirection2();
-                        if ((dir < M_PI && dir >= 1.0e-5) || ((dir > 2 * M_PI - 1.0e-5 || dir < 1.0e-5) && arc->getCenter().y > p.y))
-                        {
-                            counter++;
-                            sure = false;
-                        }
-                    }
-                    else
+                if (const auto sp = arc->getStartpoint(); sp && p.distanceTo(*sp) < 1.0e-4)
+                {
+                    const double dir = arc->getDirection1();
+                    if ((dir < M_PI && dir >= 1.0e-5) || ((dir > 2 * M_PI - 1.0e-5 || dir < 1.0e-5) && ac.y > p.y))
                     {
                         counter++;
+                        sure = false;
                     }
                 }
-                else if (e->getEntityType() == DM::EntityCircle)
+                else if (const auto ep = arc->getEndpoint(); ep && p.distanceTo(*ep) < 1.0e-4)
                 {
-                    // 整圆没有端点，交点都计数；射线与圆相切时判不准，转一个角度再试（同上面对端点的处理）
-                    const DmVector radial = p - e->getCenter();
-                    const DmVector dir = DmVector::polar(1.0, ray->getDirection1());
-                    if (std::abs(radial.dotP(dir)) < 1.0e-6 * std::max(e->getRadius(), 1.0))
+                    const double dir = arc->getDirection2();
+                    if ((dir < M_PI && dir >= 1.0e-5) || ((dir > 2 * M_PI - 1.0e-5 || dir < 1.0e-5) && ac.y > p.y))
                     {
+                        counter++;
+                        sure = false;
+                    }
+                }
+                else
+                {
+                    counter++;
+                }
+            }
+            else if (e->getEntityType() == DM::EntityCircle)
+            {
+                // 整圆没有端点，交点都计数；射线与圆相切时判不准，转一个角度再试
+                const GePoint3d cc = e->getCenter().value_or(GePoint3d::kOrigin);
+                const GeVector3d radial = p - cc;
+                const GeVector3d dir = GeVector3d::polar(1.0, ray->getDirection1());
+                if (std::abs(radial.dot(dir)) < 1.0e-6 * std::max(e->getRadius(), 1.0))
+                {
+                    sure = false;
+                }
+                else
+                {
+                    counter++;
+                }
+            }
+            else if (e->getEntityType() == DM::EntityEllipse)
+            {
+                const DmEllipse* ellipse = static_cast<const DmEllipse*>(e);
+                const GePoint3d ec = ellipse->getCenter().value_or(GePoint3d::kOrigin);
+                if (const auto sp = ellipse->getStartpoint(); sp && p.distanceTo(*sp) < 1.0e-4)
+                {
+                    const double dir = ellipse->getDirection1();
+                    if ((dir < M_PI && dir >= 1.0e-5) || ((dir > 2 * M_PI - 1.0e-5 || dir < 1.0e-5) && ec.y > p.y))
+                    {
+                        counter++;
+                        sure = false;
+                    }
+                }
+                else if (const auto ep = ellipse->getEndpoint(); ep && p.distanceTo(*ep) < 1.0e-4)
+                {
+                    const double dir = ellipse->getDirection2();
+                    if ((dir < M_PI && dir >= 1.0e-5) || ((dir > 2 * M_PI - 1.0e-5 || dir < 1.0e-5) && ec.y > p.y))
+                    {
+                        counter++;
+                        sure = false;
+                    }
+                }
+                else
+                {
+                    counter++;
+                }
+            }
+            // 样条线仅供参考，未验证
+            else if (e->getEntityType() == DM::EntitySpline)
+            {
+                const DmSpline* spline = static_cast<const DmSpline*>(e);
+                const auto closePtItem = spline->getClosetPt(point);
+                const std::optional<GePoint3d> closetPt = std::get<0>(closePtItem);
+                const double closetT = std::get<1>(closePtItem);
+                if (closetPt)
+                {
+                    // 相切的情况
+                    const std::optional<GeVector3d> deriv = spline->derivative(closetT);
+                    const double ang = deriv ? Math2d::correctAngle(std::atan2(deriv->y, deriv->x)) : 0.0;
+                    const double angleGap = Math2d::correctAngle(ang - ray->getDirection1());
+                    if (angleGap < 1.0e-5 || Math2d::correctAngle(angleGap - M_PI) < 1.0e-5)
+                    {
+                        counter++;
                         sure = false;
                     }
                     else
@@ -295,59 +343,9 @@ void DmRegion::isPointInside_subroutineForSegment(const DmVector& point, const D
                         counter++;
                     }
                 }
-                else if (e->getEntityType() == DM::EntityEllipse)
+                else
                 {
-                    DmEllipse* ellipse = static_cast<DmEllipse*>(e);
-                    if (p.distanceTo(ellipse->getStartpoint()) < 1.0e-4)
-                    {
-                        double dir = ellipse->getDirection1();
-                        if ((dir < M_PI && dir >= 1.0e-5) || ((dir > 2 * M_PI - 1.0e-5 || dir < 1.0e-5) && ellipse->getCenter().y > p.y))
-                        {
-                            counter++;
-                            sure = false;
-                        }
-                    }
-                    else if (p.distanceTo(ellipse->getEndpoint()) < 1.0e-4)
-                    {
-                        double dir = ellipse->getDirection2();
-                        if ((dir < M_PI && dir >= 1.0e-5) || ((dir > 2 * M_PI - 1.0e-5 || dir < 1.0e-5) && ellipse->getCenter().y > p.y))
-                        {
-                            counter++;
-                            sure = false;
-                        }
-                    }
-                    else
-                    {
-                        counter++;
-                    }
-                }
-                    // 样条线仅供参考，未验证
-                else if(e->getEntityType() == DM::EntitySpline)
-                {
-                    DmSpline* spline = static_cast<DmSpline*>(e);
-                    auto closePtItem = spline->getClosetPt(point);
-                    DmVector closetPt = std::get<0>(closePtItem);
-                    double closetT = std::get<1>(closePtItem);
-                    if(closetPt.valid)
-                    {
-                        // 相切的情况
-                        DmVector deriv = spline->derivative(closetT);
-                        double ang = deriv.angle();
-                        double angleGap = Math2d::correctAngle(ang - ray->getDirection1());
-                        if(angleGap < 1.0e-5 || Math2d::correctAngle(angleGap - M_PI) < 1.0e-5)
-                        {
-                            counter++;
-                            sure = false;
-                        }
-                        else
-                        {
-                            counter++;
-                        }
-                    }
-                    else
-                    {
-                        counter++;
-                    }
+                    counter++;
                 }
             }
         }
@@ -385,16 +383,16 @@ DmEntityGroupPtr DmRegion::getCombineBoundary() const
 void DmRegion::getTriangles(std::vector<GeTriangle3d>& triangles, bool considerHoles) const
 {
     // 计算边界点
-    std::vector<DmVector> bPoints;
+    std::vector<GePoint3d> bPoints;
     getPointsOfOneBoundary(data.getBoundary(), bPoints);
 
-    std::vector<std::vector<DmVector>> allHolePoints;
+    std::vector<std::vector<GePoint3d>> allHolePoints;
     if (considerHoles)
     {
         auto holes = data.getHoles();
         for (const auto& hole : holes)
         {
-            std::vector<DmVector> hPoints;
+            std::vector<GePoint3d> hPoints;
             getPointsOfOneBoundary(hole, hPoints);
             allHolePoints.emplace_back(hPoints);
         }
@@ -403,20 +401,20 @@ void DmRegion::getTriangles(std::vector<GeTriangle3d>& triangles, bool considerH
     ConstrainedDelaunayTriangulation::triangulate(bPoints, allHolePoints, triangles);
 }
 
-void DmRegion::getPointsOfOneBoundary(const DmEntityGroupPtr& boundary, std::vector<DmVector>& points)
+void DmRegion::getPointsOfOneBoundary(const DmEntityGroupPtr& boundary, std::vector<GePoint3d>& points)
 {
     if (!boundary)
     {
         points.clear();
         return;
     }
-    std::vector<DmVector> pts;
+    std::vector<GePoint3d> pts;
     for (auto const& edge : *boundary)
     {
         Edge::getPoints(edge, false, pts);
     }
     // 去重，避免三角化内外三角形判断出问题
-    DmVectorSolutions sol(pts);
+    GeVectorSolutions sol(pts);
     sol.distinct(DM_TOLERANCE);
     points = sol.getVector();
 }
@@ -425,7 +423,7 @@ namespace
 {
 
 /// @brief 两点是否重合（边首尾相接的判断）
-bool samePoint(const DmVector& a, const DmVector& b)
+bool samePoint(const GePoint3d& a, const GePoint3d& b)
 {
     const double scale = 1.0 + std::max({std::fabs(a.x), std::fabs(a.y), std::fabs(b.x), std::fabs(b.y)});
     return std::fabs(a.x - b.x) <= 1.0e-9 * scale && std::fabs(a.y - b.y) <= 1.0e-9 * scale;
@@ -441,7 +439,7 @@ public:
     }
 
     /// @brief 自身闭合的边（圆、闭合多段线、整椭圆、闭合样条）单独成环
-    void addClosed(std::vector<DmVector> points, std::vector<double> bulges)
+    void addClosed(std::vector<GePoint3d> points, std::vector<double> bulges)
     {
         GiLoop loop;
         loop.points = std::move(points);
@@ -450,7 +448,7 @@ public:
     }
 
     /// @brief 一条开放的边：points 至少两点，bulges 与各段对应（可为空，全是直线段）
-    void addOpen(std::vector<DmVector> points, std::vector<double> bulges)
+    void addOpen(std::vector<GePoint3d> points, std::vector<double> bulges)
     {
         if (points.size() < 2)
         {
@@ -513,7 +511,7 @@ public:
     }
 
 private:
-    static void reverse(std::vector<DmVector>& points, std::vector<double>& bulges)
+    static void reverse(std::vector<GePoint3d>& points, std::vector<double>& bulges)
     {
         std::reverse(points.begin(), points.end());
         std::reverse(bulges.begin(), bulges.end());
@@ -538,7 +536,7 @@ private:
     }
 
     std::vector<GiLoop>& m_loops;
-    std::vector<DmVector> m_points;
+    std::vector<GePoint3d> m_points;
     std::vector<double> m_bulges;
     int m_edges = 0;
 };
@@ -563,7 +561,7 @@ void DmRegion::getLoopsOfOneBoundary(const DmEntityGroupPtr& contour, std::vecto
         case DM::EntityLine:
         {
             const auto* line = static_cast<const DmLine*>(edge);
-            builder.addOpen({line->getStartpoint(), line->getEndpoint()}, {});
+            builder.addOpen({*line->getStartpoint(), *line->getEndpoint()}, {});
             break;
         }
         case DM::EntityArc:
@@ -576,25 +574,25 @@ void DmRegion::getLoopsOfOneBoundary(const DmEntityGroupPtr& contour, std::vecto
             {
                 sweep += 2.0 * M_PI;
             }
-            const DmVector c = arc->getCenter();
+            const GePoint3d c = arc->getCenter().value_or(GePoint3d::kOrigin);
             const double r = arc->getRadius();
-            builder.addOpen({c + DmVector(start) * r, c + DmVector(start + sweep) * r}, {std::tan(sweep / 4.0)});
+            builder.addOpen({c + GeVector3d::polar(r, start), c + GeVector3d::polar(r, start + sweep)}, {std::tan(sweep / 4.0)});
             break;
         }
         case DM::EntityCircle:
         {
             const auto* circle = static_cast<const DmCircle*>(edge);
-            const DmVector c = circle->getCenter();
+            const GePoint3d c = circle->getCenter().value_or(GePoint3d::kOrigin);
             const double r = circle->getRadius();
-            builder.addClosed({c + DmVector(r, 0.0), c - DmVector(r, 0.0)}, {1.0, 1.0});
+            builder.addClosed({c + GeVector3d(r, 0.0, 0.0), c - GeVector3d(r, 0.0, 0.0)}, {1.0, 1.0});
             break;
         }
         case DM::EntityPolyline:
         {
             const auto* polyline = static_cast<const DmPolyline*>(edge);
             const PolylineData& data = polyline->getDataConstRef();
-            std::vector<DmVector> points = data.getVertexs();
-            std::vector<double> bulges = data.getBulges();
+            std::vector<GePoint3d> points = data.vertices();
+            std::vector<double> bulges = data.bulges();
             if (polyline->isClosed())
             {
                 bulges.resize(points.size(), 0.0);
@@ -609,7 +607,7 @@ void DmRegion::getLoopsOfOneBoundary(const DmEntityGroupPtr& contour, std::vecto
         case DM::EntityEllipse:
         {
             auto* ellipse = static_cast<DmEllipse*>(edge);
-            std::vector<DmVector> points;
+            std::vector<GePoint3d> points;
             ellipse->getPoints(points);
             if (ellipse->isClosed())
             {
@@ -624,7 +622,7 @@ void DmRegion::getLoopsOfOneBoundary(const DmEntityGroupPtr& contour, std::vecto
         case DM::EntitySpline:
         {
             auto* spline = static_cast<DmSpline*>(edge);
-            std::vector<DmVector> points;
+            std::vector<GePoint3d> points;
             spline->getPoints(points);
             if (spline->isClosed())
             {
@@ -735,54 +733,57 @@ bool DmRegion::transformBy(const GeMatrix3d& xform)
     return true;
 }
 
-DmVector DmRegion::getNearestEndpoint(const DmVector & coord, double* dist /*= nullptr*/) const
+std::optional<GePoint3d> DmRegion::getNearestEndpoint(const GePoint3d& /*coord*/, double* /*dist*/) const
 {
-    return DmVector(false);
+    return std::nullopt;
 }
 
-DmVector DmRegion::getNearestPointOnEntity(const DmVector& coord, bool onEntity /*= true*/, double* dist /*= nullptr*/, DmEntity **entity /*= nullptr*/) const
+std::optional<GePoint3d> DmRegion::getNearestPointOnEntity(const GePoint3d& coord, bool /*onEntity*/, double* dist, DmEntity** /*entity*/) const
 {
-    double minDist = DM_MAXDOUBLE, d= DM_MAXDOUBLE;
-    DmVector res(false), temp(false);
-    DmVector center(false), normal(false);
-    double r = 0.0, startAng = 0.0, endAng = 0.0;
+    double minDist = DM_MAXDOUBLE, d = DM_MAXDOUBLE;
+    std::optional<GePoint3d> res, temp;
 
     // 边界取最近点
-    auto boundary = data.getBoundary();
-    temp = boundary->getNearestPointOnEntity(coord, true, &d);
-    if (temp.valid && d < minDist)
+    if (auto boundary = data.getBoundary())
     {
-        minDist = d;
-        res = temp;
-    }
-
-    // 孔洞取最近点
-    auto holes = data.getHoles();
-    for (auto h:holes)
-    {
-        temp = h->getNearestPointOnEntity(coord, true, &d);
-        if (temp.valid && d < minDist)
+        temp = boundary->getNearestPointOnEntity(coord, true, &d);
+        if (temp && d < minDist)
         {
             minDist = d;
             res = temp;
         }
     }
 
-    if (res.valid && dist)
+    // 孔洞取最近点
+    for (const auto& h : data.getHoles())
+    {
+        if (!h)
+        {
+            continue;
+        }
+        temp = h->getNearestPointOnEntity(coord, true, &d);
+        if (temp && d < minDist)
+        {
+            minDist = d;
+            res = temp;
+        }
+    }
+
+    if (res && dist)
     {
         *dist = minDist;
     }
     return res;
 }
 
-DmVector DmRegion::getNearestCenter(const DmVector & coord, double* dist /*= nullptr*/) const
+std::optional<GePoint3d> DmRegion::getNearestCenter(const GePoint3d& /*coord*/, double* /*dist*/) const
 {
-    return DmVector(false);
+    return std::nullopt;
 }
 
-DmVector DmRegion::getNearestMiddle(const DmVector & coord, double* dist /*= nullptr*/, int middlePoints /*= 1*/) const
+std::optional<GePoint3d> DmRegion::getNearestMiddle(const GePoint3d& /*coord*/, double* /*dist*/, int /*middlePoints*/) const
 {
-    return DmVector(false);
+    return std::nullopt;
 }
 
 void DmRegion::filerOut(IDmFiler& filer) const

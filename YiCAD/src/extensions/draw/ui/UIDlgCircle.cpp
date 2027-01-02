@@ -66,9 +66,10 @@ void UIDlgCircle::setCircle(DmCircle& c)
     }
 
     QString s;
-    s.setNum(m_pCircle->getCenter().x);
+    const GePoint3d center = m_pCircle->getCenter().value_or(GePoint3d::kOrigin);
+    s.setNum(center.x);
     leCenterX->setText(s);
-    s.setNum(m_pCircle->getCenter().y);
+    s.setNum(center.y);
     leCenterY->setText(s);
     s.setNum(m_pCircle->getRadius());
     leRadius->setText(s);
@@ -79,7 +80,7 @@ void UIDlgCircle::updateCircle()
     Transaction t(tr("Modify circle").toStdString(), m_pCircle->getDocument());
     t.start();
     m_pCircle->getDocument()->activeSpace()->startModify(m_pCircle);
-    m_pCircle->setCenter(DmVector(Math2d::eval(leCenterX->text()), Math2d::eval(leCenterY->text())));
+    m_pCircle->setCenter(GePoint3d(Math2d::eval(leCenterX->text()), Math2d::eval(leCenterY->text()), 0.0));
     m_pCircle->setRadius(Math2d::eval(leRadius->text()));
     m_pCircle->setPen(wPen->getPen());
     m_pCircle->setLineTypeScale(wPen->getLineTypeScale());

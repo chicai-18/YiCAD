@@ -255,8 +255,7 @@ RenderScene::RenderScene(const RenderRequest& request)
     view.show();
     (void)view.grabFrame();
     // 按有限实体的范围取景：不用 zoomAuto()，射线与构造线会把实体表的范围撑到无穷大
-    DmVector min(false);
-    DmVector max(false);
+    GeBox3d bounds;
     for (DmEntity* entity : *m_document->activeSpace())
     {
         if (!entity->isVisible() || entity->getEntityType() == DM::EntityRay ||
@@ -264,17 +263,18 @@ RenderScene::RenderScene(const RenderRequest& request)
         {
             continue;
         }
-        min = min.valid ? DmVector::minimum(min, entity->getMin()) : entity->getMin();
-        max = max.valid ? DmVector::maximum(max, entity->getMax()) : entity->getMax();
+        bounds.merge(entity->boundingBox());
     }
-    if (!min.valid || !max.valid)
+    if (bounds.isEmpty())
     {
         m_error = QStringLiteral("图纸里没有有限大小的实体：") + path;
         return;
     }
+    const GePoint3d min = bounds.minPoint();
+    const GePoint3d max = bounds.maxPoint();
     const double unitsPerPixel =
         std::max((max.x - min.x) / request.width, (max.y - min.y) / request.height) * request.margin;
-    view.setView((min + max) / 2.0, unitsPerPixel);
+    view.setView(min.midPoint(max), unitsPerPixel);
     view.setDraftMode(request.lineWidth);
     // 每帧把场景画完（渐进绘制的预算按实测的 GPU 耗时定，软件渲染慢，会分几帧画；取图只画一帧）
     view.setSceneBudget(std::numeric_limits<std::size_t>::max());

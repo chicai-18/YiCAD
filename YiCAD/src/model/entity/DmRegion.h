@@ -58,15 +58,15 @@ public:
     /// @brief 判断点是否在区域内，孔洞内的不算
     /// @details 采用射线法
     /// @param  onBoundary 点是否在边界或孔洞边界上
-    bool isPointInside(const DmVector& pt, bool* onBoundary = nullptr) const;
-    void isPointInside_subroutineForSegment(const DmVector& point, const DmLine* ray, DmEntity* e, bool* onContour, int& counter, bool& sure) const;
+    bool isPointInside(const GePoint3d& pt, bool* onBoundary = nullptr) const;
+    void isPointInside_subroutineForSegment(const GePoint3d& point, const DmLine* ray, DmEntity* e, bool* onContour, int& counter, bool& sure) const;
     /// @brief 将边界及孔洞放入一个非拥有实体组
     DmEntityGroupPtr getCombineBoundary() const;
     /// @brief 获得三角化之后的 GeTriangle3d 网格
     /// @param considerHoles 考虑孔洞的效果
     void getTriangles(std::vector<GeTriangle3d>& triangles, bool considerHoles) const;
     /// @brief 获得一个边界的点
-    static void getPointsOfOneBoundary(const DmEntityGroupPtr& boundary, std::vector<DmVector>& pts);
+    static void getPointsOfOneBoundary(const DmEntityGroupPtr& boundary, std::vector<GePoint3d>& pts);
 
     /// @brief 边界与孔洞的环（GI 的 fill 与填充图案线的切分用）：直线、圆弧、圆、多段线（含凸度）精确，椭圆、样条离散成点
     /// @details 一个轮廓里的边按首尾相接的顺序连成环，接不上的边按自己的方向接在后面；圆、闭合的多段线、椭圆、样条各自成环。
@@ -78,10 +78,10 @@ public:
 
     bool transformBy(const GeMatrix3d& xform) override;
 
-    DmVector getNearestEndpoint(const DmVector & coord, double* dist = nullptr) const override;
-    DmVector getNearestPointOnEntity(const DmVector& /*coord*/, bool onEntity = true, double* dist = nullptr, DmEntity * *entity = nullptr) const override;
-    DmVector getNearestCenter(const DmVector & coord, double* dist = nullptr) const override;
-    DmVector getNearestMiddle(const DmVector & coord, double* dist = nullptr, int middlePoints = 1) const override;
+    std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& /*coord*/, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
+    std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr, int middlePoints = 1) const override;
 
     void filerOut(IDmFiler& filer) const override;
     void filerIn(IDmFiler& filer) override;

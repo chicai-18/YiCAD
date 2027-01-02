@@ -44,6 +44,7 @@
 #include "ISnapService.h"
 #include "PlaceCommand.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 namespace
 {
@@ -128,8 +129,8 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = snapper()->snapPoint(e);
-        if (status() == SetDir && m_data.getBasePoint().valid)
+        const GePoint3d mouse = snapper()->snapPoint(e);
+        if (status() == SetDir)
         {
             m_data.setDirection(mouse - m_data.getBasePoint());
             m_command.previewLine(m_data);
@@ -140,7 +141,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -162,12 +163,12 @@ protected:
         switch (status())
         {
         case SetBasePoint:
-            m_data.setBasePoint(pos);
+            m_data.setBasePoint(toGePoint3d(pos));
             setStatus(SetDir);
-            view()->moveRelativeZero(pos);
+            view()->moveRelativeZero(toGePoint3d(pos));
             break;
         case SetDir:
-            m_data.setDirection(pos - m_data.getBasePoint());
+            m_data.setDirection(toGePoint3d(pos) - m_data.getBasePoint());
             m_command.commitLine(m_data);
             break;
         default:

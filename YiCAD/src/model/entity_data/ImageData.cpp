@@ -22,8 +22,6 @@
 
 #include <cmath>
 
-#include "GeInterop.h"
-
 namespace
 {
 GeVector3d normalizeOrZ(const GeVector3d& n) noexcept
@@ -36,10 +34,10 @@ GeVector3d normalizeOrZ(const GeVector3d& n) noexcept
 }  // namespace
 
 ImageData::ImageData(int handle,
-                     const DmVector& insertionPoint,
-                     const DmVector& uVector,
-                     const DmVector& vVector,
-                     const DmVector& size,
+                     const GePoint3d& insertionPoint,
+                     const GeVector3d& uVector,
+                     const GeVector3d& vVector,
+                     const GeVector3d& size,
                      const std::string& file,
                      int brightness,
                      int contrast,
@@ -47,10 +45,10 @@ ImageData::ImageData(int handle,
                      int perLine,
                      unsigned char* buf)
     : m_iHandle(handle)
-    , m_insertionPoint(toGePoint3d(insertionPoint))
-    , m_uVector(toGeVector3d(uVector))
-    , m_vVector(toGeVector3d(vVector))
-    , m_size(toGeVector3d(size))
+    , m_insertionPoint(insertionPoint)
+    , m_uVector(uVector)
+    , m_vVector(vVector)
+    , m_size(size)
     , m_strFilePath(file)
     , m_iBrightness(brightness)
     , m_iContrast(contrast)
@@ -73,46 +71,6 @@ int ImageData::getHandle() const
 void ImageData::setHandle(const int& handle)
 {
     m_iHandle = handle;
-}
-
-DmVector ImageData::getInsertionPoint() const
-{
-    return toDmVector(m_insertionPoint);
-}
-
-void ImageData::setInsertionPoint(const DmVector& pos)
-{
-    m_insertionPoint = toGePoint3d(pos);
-}
-
-DmVector ImageData::getUVector() const
-{
-    return toDmVector(m_uVector);
-}
-
-void ImageData::setUVector(const DmVector& vec)
-{
-    m_uVector = toGeVector3d(vec);
-}
-
-DmVector ImageData::getVVector() const
-{
-    return toDmVector(m_vVector);
-}
-
-void ImageData::setVVector(const DmVector& vec)
-{
-    m_vVector = toGeVector3d(vec);
-}
-
-DmVector ImageData::getSize() const
-{
-    return toDmVector(m_size);
-}
-
-void ImageData::setSize(const DmVector& size)
-{
-    m_size = toGeVector3d(size);
 }
 
 std::string ImageData::getPath() const
@@ -153,26 +111,6 @@ int ImageData::getFade() const
 void ImageData::setFade(const int& fade)
 {
     m_iFade = fade;
-}
-
-DmRect ImageData::getRoundPoint() const
-{
-    return toDmRect(m_boundsBox);
-}
-
-void ImageData::setRoundPoint(const DmRect& pt)
-{
-    m_boundsBox = toGeBox3d(pt);
-}
-
-DmVector ImageData::getScale() const
-{
-    return toDmVector(m_scale);
-}
-
-void ImageData::setScale(const DmVector& scale)
-{
-    m_scale = toGeVector3d(scale);
 }
 
 int ImageData::getBytesPerLine()

@@ -46,6 +46,7 @@
 #include "ISnapService.h"
 #include "Math2d.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 namespace
 {
@@ -110,17 +111,18 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = snapper()->snapPoint(e);
+        DmVector mouse = toDmVector(snapper()->snapPoint(e));
         switch (status())
         {
         case SetCenter:
-            m_arc->setCenter(mouse);
+            m_arc->setCenter(toGePoint3d(mouse));
             break;
         case SetRadius:
-            if (m_arc->getCenter().valid)
+            if (m_arc->getCenter().has_value())
             {
-                m_arc->setRadius(m_arc->getCenter().distanceTo(mouse));
-                m_command.previewCircle(m_arc->getCenter(), m_arc->getRadius());
+                const GePoint3d c = *m_arc->getCenter();
+                m_arc->setRadius(c.distanceTo(toGePoint3d(mouse)));
+                m_command.previewCircle(toDmVector(c), m_arc->getRadius());
             }
             break;
         case SetAngle1:
@@ -141,7 +143,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -162,14 +164,14 @@ protected:
         switch (status())
         {
         case SetCenter:
-            m_arc->setCenter(mouse);
-            view()->moveRelativeZero(mouse);
+            m_arc->setCenter(toGePoint3d(mouse));
+            view()->moveRelativeZero(toGePoint3d(mouse));
             setStatus(SetRadius);
             break;
         case SetRadius:
-            if (m_arc->getCenter().valid)
+            if (m_arc->getCenter().has_value())
             {
-                m_arc->setRadius(m_arc->getCenter().distanceTo(mouse));
+                m_arc->setRadius(m_arc->getCenter()->distanceTo(toGePoint3d(mouse)));
             }
             setStatus(SetAngle1);
             break;
@@ -281,13 +283,13 @@ private:
 
     void setStartAngle(const DmVector& mouse)
     {
-        double angle = m_arc->getCenter().angleTo(mouse);
+        double angle = toDmVector(m_arc->getCenter()).angleTo(mouse);
         m_arc->setStartAngle(m_arc->isClockwise() ? Math2d::correctAngle(-angle + M_PI) : angle);
     }
 
     void setEndAngle(const DmVector& mouse)
     {
-        double angle = m_arc->getCenter().angleTo(mouse);
+        double angle = toDmVector(m_arc->getCenter()).angleTo(mouse);
         m_arc->setEndAngle(m_arc->isClockwise() ? Math2d::correctAngle(-angle + M_PI) : angle);
     }
 
@@ -325,7 +327,7 @@ void DrawArcCommand::setClockwise(bool clockwise)
 void DrawArcCommand::previewCircle(const DmVector& center, double radius)
 {
     preview().clear();
-    auto c = new DmCircle(nullptr, {center, radius});
+    auto c = new DmCircle(nullptr, {toGePoint3d(center), radius});
     c->setDocument(document());
     preview().entities().addEntity(c);
     preview().draw();
@@ -353,7 +355,7 @@ void DrawArcCommand::commitArc(const ArcData& data)
     }
     document()->activeSpace()->add(arc);
     t.commit();
-    view()->moveRelativeZero(arc->getCenter());
+    view()->moveRelativeZero(arc->getCenter().value_or(GePoint3d::kOrigin));
 }
 
 /// @brief 三点圆弧命令 ext.draw.arc_3p，取代原 ActionDrawArc3P；交互由 DrawArc3PTool 驱动
@@ -365,7 +367,7 @@ public:
     /// @brief 预览第一、二点间的直线
     void previewLine(const DmVector& p1, const DmVector& p2)
     {
-        DmLine* line = new DmLine{nullptr, p1, p2};
+        DmLine* line = new DmLine{nullptr, toGePoint3d(p1), toGePoint3d(p2)};
         line->setDocument(document());
         preview().clear();
         preview().entities().addEntity(line);
@@ -391,7 +393,7 @@ public:
         arc->setDocument(document());
         document()->activeSpace()->add(arc);
         t.commit();
-        view()->moveRelativeZero(arc->getEndpoint());
+        view()->moveRelativeZero(arc->getEndpoint().value_or(GePoint3d::kOrigin));
     }
 
     /// @brief 切换为圆心圆弧 ext.draw.arc：总线先请本命令让位（Replaced），再启动它
@@ -455,7 +457,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = snapper()->snapPoint(e);
+        DmVector mouse = toDmVector(snapper()->snapPoint(e));
         switch (status())
         {
         case SetPoint1:
@@ -485,7 +487,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -500,12 +502,12 @@ protected:
         {
         case SetPoint1:
             m_point1 = mouse;
-            view()->moveRelativeZero(mouse);
+            view()->moveRelativeZero(toGePoint3d(mouse));
             setStatus(SetPoint2);
             break;
         case SetPoint2:
             m_point2 = mouse;
-            view()->moveRelativeZero(mouse);
+            view()->moveRelativeZero(toGePoint3d(mouse));
             setStatus(SetPoint3);
             break;
         case SetPoint3:
@@ -543,7 +545,7 @@ private:
         if (m_point1.valid && m_point2.valid && m_point3.valid)
         {
             DmArc arc(nullptr, m_data);
-            if (arc.createFrom3P(m_point1, m_point2, m_point3))
+            if (arc.createFrom3P(toGePoint3d(m_point1), toGePoint3d(m_point2), toGePoint3d(m_point3)))
             {
                 m_data = arc.getData();
             }

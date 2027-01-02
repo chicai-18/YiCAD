@@ -33,6 +33,7 @@
 #include "HostUiService.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 bool ModifyReverseCommand::onSelectionReady()
 {
@@ -48,8 +49,8 @@ bool ModifyReverseCommand::onSelectionReady()
             {
                 table->startModify(ent);
                 DmLine* l = (DmLine*)ent;
-                DmVector s = l->getStartpoint();
-                DmVector e = l->getEndpoint();
+                GePoint3d s = l->getStartpoint().value_or(GePoint3d::kOrigin);
+                GePoint3d e = l->getEndpoint().value_or(GePoint3d::kOrigin);
                 l->setStartpoint(e);
                 l->setEndpoint(s);
                 l->update();

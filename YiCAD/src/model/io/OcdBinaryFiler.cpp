@@ -716,7 +716,7 @@ void OcdBinaryFiler::writeDocument(std::ostream& out, DmDocument& doc)
         case DM::VariableVector:
         {
             entry.kind = HeaderVarKind::Vector;
-            const DmVector v = var.getVector();
+            const GeVector3d v = var.getVector();
             entry.vecVal = GePoint3d(v.x, v.y, v.z);
             break;
         }
@@ -946,7 +946,7 @@ void OcdBinaryFiler::readDocument(std::istream& in, DmDocument& doc)
                 doc.addVariable(key, QString::fromUtf8(e.strVal.data(), static_cast<qsizetype>(e.strVal.size())), e.code);
                 break;
             case HeaderVarKind::Vector:
-                doc.addVariable(key, DmVector(e.vecVal.x, e.vecVal.y, e.vecVal.z), e.code);
+                doc.addVariable(key, GeVector3d(e.vecVal.x, e.vecVal.y, e.vecVal.z), e.code);
                 break;
             }
         }

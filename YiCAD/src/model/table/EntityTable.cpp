@@ -166,7 +166,7 @@ bool pointInTriangle2D(const GeTriangle3d& tri, double px, double py)
 }
 
 /// @brief 判断基本图元是否与窗口四条边相交或落在窗口内
-bool primitiveIntersectsRect(const DmEntity* ent, const DmVector& v1, const DmVector& v2,
+bool primitiveIntersectsRect(const DmEntity* ent, const GePoint3d& v1, const GePoint3d& v2,
                              const std::array<DmLine, 4>& edges)
 {
     if (!ent)
@@ -183,7 +183,7 @@ bool primitiveIntersectsRect(const DmEntity* ent, const DmVector& v1, const DmVe
     }
     for (const DmLine& edge : edges)
     {
-        const DmVectorSolutions sol = Information::getIntersection(ent, &edge, true);
+        const GeVectorSolutions sol = Information::getIntersection(ent, &edge, true);
         if (sol.hasValid())
         {
             return true;
@@ -193,7 +193,7 @@ bool primitiveIntersectsRect(const DmEntity* ent, const DmVector& v1, const DmVe
 }
 
 /// @brief 判断三角形网格面片是否与交叉选择窗口相交
-bool triangleIntersectsRect(const GeTriangle3d& tri, const DmVector& v1, const DmVector& v2,
+bool triangleIntersectsRect(const GeTriangle3d& tri, const GePoint3d& v1, const GePoint3d& v2,
                             const std::array<DmLine, 4>& edges)
 {
     const double left = std::min(v1.x, v2.x);
@@ -218,9 +218,9 @@ bool triangleIntersectsRect(const GeTriangle3d& tri, const DmVector& v1, const D
     }
     // 3. 任意三角形边与矩形边相交
     const std::array<DmLine, 3> triEdges = {
-        DmLine(DmVector(tri.a.x, tri.a.y), DmVector(tri.b.x, tri.b.y)),
-        DmLine(DmVector(tri.b.x, tri.b.y), DmVector(tri.c.x, tri.c.y)),
-        DmLine(DmVector(tri.c.x, tri.c.y), DmVector(tri.a.x, tri.a.y))
+        DmLine(GePoint3d(tri.a.x, tri.a.y, 0.0), GePoint3d(tri.b.x, tri.b.y, 0.0)),
+        DmLine(GePoint3d(tri.b.x, tri.b.y, 0.0), GePoint3d(tri.c.x, tri.c.y, 0.0)),
+        DmLine(GePoint3d(tri.c.x, tri.c.y, 0.0), GePoint3d(tri.a.x, tri.a.y, 0.0))
     };
     for (const DmLine& te : triEdges)
     {
@@ -238,17 +238,17 @@ bool triangleIntersectsRect(const GeTriangle3d& tri, const DmVector& v1, const D
 /// @brief 交叉选（从右往左）时判断实体是否与窗口相交
 /// @details 基本实体直接与窗口四条边求交；组合实体按各自只读子图元分派；
 ///          文字仅在顶层包围盒已与窗口重叠时通过 DmGiExplode 做查询展开。
-bool crossesWindow(DmEntity* e, const DmVector& v1, const DmVector& v2)
+bool crossesWindow(DmEntity* e, const GePoint3d& v1, const GePoint3d& v2)
 {
     if (!e)
     {
         return false;
     }
     const std::array<DmLine, 4> rectEdges = {
-        DmLine(v1, DmVector(v2.x, v1.y)),
-        DmLine(DmVector(v2.x, v1.y), v2),
-        DmLine(v2, DmVector(v1.x, v2.y)),
-        DmLine(DmVector(v1.x, v2.y), v1)
+        DmLine(v1, GePoint3d(v2.x, v1.y, 0.0)),
+        DmLine(GePoint3d(v2.x, v1.y, 0.0), v2),
+        DmLine(v2, GePoint3d(v1.x, v2.y, 0.0)),
+        DmLine(GePoint3d(v1.x, v2.y, 0.0), v1)
     };
 
     auto checkEntityRecursive = [&](const DmEntity* cur, auto&& self) -> bool {
@@ -418,12 +418,13 @@ bool EntityTable::add_direct(DmEntity *e)
 }
 
 /// @brief 搜索包围框与指定区域有重叠的实体
-void EntityTable::searchEntities(const DmVector &min, const DmVector &max, std::vector<DmEntity *> &ents, bool onlyVisible, bool searchSubEnts)
+void EntityTable::searchEntities(const GePoint3d& min, const GePoint3d& max, std::vector<DmEntity*>& ents, bool onlyVisible, bool searchSubEnts)
 {
+    const GeBox3d queryBox(min, max);
     if (searchSubEnts)
     {
         std::vector<DmEntity*> found;
-        m_searchTree.search(min, max, found);
+        m_searchTree.search(queryBox, found);
 
         std::unordered_set<DmEntity*> visited;
         std::vector<DmEntity*> expanded;
@@ -438,7 +439,7 @@ void EntityTable::searchEntities(const DmVector &min, const DmVector &max, std::
     {
         // 空间搜索树中只存放顶层实体且每个实体唯一，可直接返回
         std::vector<DmEntity*> found;
-        m_searchTree.search(min, max, found);
+        m_searchTree.search(queryBox, found);
         ents = std::move(found);
     }
 
@@ -451,25 +452,25 @@ void EntityTable::searchEntities(const DmVector &min, const DmVector &max, std::
 }
 
 /// @brief 完全落在矩形内的顶层实体（窗选）
-std::vector<DmEntity*> EntityTable::entitiesInsideRect(const DmVector& corner1, const DmVector& corner2,
+std::vector<DmEntity*> EntityTable::entitiesInsideRect(const GePoint3d& corner1, const GePoint3d& corner2,
     const std::list<DM::EntityType>& types)
 {
     return entitiesInRect(corner1, corner2, false, types);
 }
 
 /// @brief 落在矩形内或与矩形边界相交的顶层实体（交叉选）
-std::vector<DmEntity*> EntityTable::entitiesCrossingRect(const DmVector& corner1, const DmVector& corner2,
+std::vector<DmEntity*> EntityTable::entitiesCrossingRect(const GePoint3d& corner1, const GePoint3d& corner2,
     const std::list<DM::EntityType>& types)
 {
     return entitiesInRect(corner1, corner2, true, types);
 }
 
 /// @brief 两个矩形查询的共同实现
-std::vector<DmEntity*> EntityTable::entitiesInRect(const DmVector& corner1, const DmVector& corner2,
+std::vector<DmEntity*> EntityTable::entitiesInRect(const GePoint3d& corner1, const GePoint3d& corner2,
     bool crossing, const std::list<DM::EntityType>& types)
 {
-    DmVector min(std::min(corner1.x, corner2.x), std::min(corner1.y, corner2.y));
-    DmVector max(std::max(corner1.x, corner2.x), std::max(corner1.y, corner2.y));
+    const GePoint3d min(std::min(corner1.x, corner2.x), std::min(corner1.y, corner2.y), 0.0);
+    const GePoint3d max(std::max(corner1.x, corner2.x), std::max(corner1.y, corner2.y), 0.0);
 
     std::vector<DmEntity*> hits;
 
@@ -504,7 +505,7 @@ std::vector<DmEntity*> EntityTable::entitiesInRect(const DmVector& corner1, cons
     // 顺序遍历实体表最快；否则用空间搜索树只取包围盒与矩形重叠的顶层实体，
     // 取法与点选（Snapper::catchEntity 的 ResolveNone 分支）相同。两条路径对每个
     // 实体做同样的判断，结果一致，只是快慢不同。
-    DmVector allMin, allMax;
+    GePoint3d allMin, allMax;
     bool coversAll = getSearchBounds(allMin, allMax)
         && min.x <= allMin.x && min.y <= allMin.y && max.x >= allMax.x && max.y >= allMax.y;
     if (coversAll)
@@ -752,12 +753,10 @@ int EntityTable::count() const
 /// @param [in] angle 射线角度（弧度）
 /// @param [out] dist 返回最近交点的距离（可为 nullptr）
 /// @return 最近的虚拟交点；若无交点或最近实体不存在，则返回 coord 本身
-DmVector EntityTable::getNearestVirtualIntersection(const DmVector& coord, const double& angle, double* dist)
+std::optional<GePoint3d> EntityTable::getNearestVirtualIntersection(const GePoint3d& coord, const double& angle, double* dist)
 {
     // 虚拟交点捕捉耗时埋点，默认关闭，见 ScopedTimer.h。
     YICAD_SCOPED_TIMER(yicad::counters::nearestVirtualIntersection());
-
-    DmVector point;
 
     // 查找离起始坐标最近的实体，不限距离，跳过不可见实体与顶层图片实体，
     // 取解析到的子实体——与原先对渲染容器调用
@@ -781,14 +780,13 @@ DmVector EntityTable::getNearestVirtualIntersection(const DmVector& coord, const
     if (closestEntity)
     {
         // 创建一条通过起始坐标、方向为指定角度的临时构造线（无限直线）
-        DmVector direction;
-        direction.set(angle);
+        const GeVector3d direction(std::cos(angle), std::sin(angle), 0.0);
         XLineData data(coord, direction);
         DmXline line(nullptr, data);
 
         // 计算构造线与最近实体的几何交点
-        DmVectorSolutions sol = Information::getIntersection(closestEntity, &line, true);
-        if (sol.getVector().empty())
+        GeVectorSolutions sol = Information::getIntersection(closestEntity, &line, true);
+        if (sol.empty())
         {
             // 无交点，返回原始坐标
             return coord;
@@ -796,8 +794,7 @@ DmVector EntityTable::getNearestVirtualIntersection(const DmVector& coord, const
         else
         {
             // 返回离起始坐标最近的交点
-            point = sol.getClosest(coord, dist, nullptr);
-            return point;
+            return sol.getClosest(coord, dist, nullptr);
         }
     }
     else

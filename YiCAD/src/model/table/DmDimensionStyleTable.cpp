@@ -77,10 +77,10 @@ void DmDimensionStyleTable::initArrowBlocks()
     DmPen pen(DmColor::byBlock(), DM::WidthByBlock, m_pDoc->getLineTypeTable()->getLineTypeByBlock());
     {
         // 实心闭合
-        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::ClosedFilled), DmVector(0.0, 0.0), false);
+        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::ClosedFilled), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
-        std::vector<DmVector> corners{ DmVector(0.0,0.0), DmVector{-1.0,0.3}, DmVector{-1.0, -0.3} };
+        std::vector<GePoint3d> corners{ GePoint3d(0.0, 0.0, 0.0), GePoint3d(-1.0, 0.3, 0.0), GePoint3d(-1.0, -0.3, 0.0) };
         SolidData solidData(corners);
         DmSolid* solid = new DmSolid(nullptr, solidData);
         solid->setPen(pen);
@@ -90,12 +90,12 @@ void DmDimensionStyleTable::initArrowBlocks()
 
     {
         // 空心闭合
-        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::ClosedBlank), DmVector(0.0, 0.0), false);
-        DmBlock*  blk = new DmBlock(nullptr, data);
+        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::ClosedBlank), GePoint3d::kOrigin, false);
+        DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
-        DmLine* line1 = new DmLine(DmVector(0.0, 0.0), DmVector{ -1.0,0.3 });
-        DmLine* line2 = new DmLine(DmVector(-1.0, 0.3), DmVector{ -1.0,-0.3 });
-        DmLine* line3 = new DmLine(DmVector(-1.0, -0.3), DmVector{ 0.0, 0.0 });
+        DmLine* line1 = new DmLine(GePoint3d(0.0, 0.0, 0.0), GePoint3d(-1.0, 0.3, 0.0));
+        DmLine* line2 = new DmLine(GePoint3d(-1.0, 0.3, 0.0), GePoint3d(-1.0, -0.3, 0.0));
+        DmLine* line3 = new DmLine(GePoint3d(-1.0, -0.3, 0.0), GePoint3d(0.0, 0.0, 0.0));
         line1->setPen(pen);
         line2->setPen(pen);
         line3->setPen(pen);
@@ -107,12 +107,12 @@ void DmDimensionStyleTable::initArrowBlocks()
 
     {
         // 闭合
-        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::Closed), DmVector(0.0, 0.0), false);
+        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::Closed), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
-        DmLine* line1 = new DmLine(DmVector(0.0, 0.0), DmVector{ -1.0,0.3 });
-        DmLine* line2 = new DmLine(DmVector(-1.0, 0.3), DmVector{ -1.0,-0.3 });
-        DmLine* line3 = new DmLine(DmVector(-1.0, -0.3), DmVector{ 0.0, 0.0 });
+        DmLine* line1 = new DmLine(GePoint3d(0.0, 0.0, 0.0), GePoint3d(-1.0, 0.3, 0.0));
+        DmLine* line2 = new DmLine(GePoint3d(-1.0, 0.3, 0.0), GePoint3d(-1.0, -0.3, 0.0));
+        DmLine* line3 = new DmLine(GePoint3d(-1.0, -0.3, 0.0), GePoint3d(0.0, 0.0, 0.0));
         line1->setPen(pen);
         line2->setPen(pen);
         line3->setPen(pen);
@@ -124,29 +124,29 @@ void DmDimensionStyleTable::initArrowBlocks()
 
     {
         // 点
-        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::Dot), DmVector(0.0, 0.0), false);
+        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::Dot), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
         double r = 0.5;
-        createFillCircle(blk, pen, DmVector(0.0, 0.0), r);
+        createFillCircle(blk, pen, GePoint3d::kOrigin, r);
         addArrowBlock(blk);
     }
 
     {
         // 建筑标记
-        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::ArchitecturalTick), DmVector(0.0, 0.0), false);
+        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::ArchitecturalTick), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
-        DmVector slashDir = DmVector(1.0, 1.0).normalize();
-        DmVector slashVerticalDir = DmVector(slashDir).rotate(M_PI / 2);
-        DmVector slashStartPt = DmVector(0.0, 0.0).move(-slashDir * 0.5 * sqrt(2.0));
-        DmVector slashEndPt = DmVector(0.0, 0.0).move(slashDir * 0.5 * sqrt(2.0));
+        GeVector3d slashDir = GeVector3d(1.0, 1.0, 0.0).normalized();
+        GeVector3d slashVerticalDir = slashDir.rotateBy(M_PI / 2);
+        GePoint3d slashStartPt = GePoint3d::kOrigin - slashDir * (0.5 * sqrt(2.0));
+        GePoint3d slashEndPt = GePoint3d::kOrigin + slashDir * (0.5 * sqrt(2.0));
         double slashThickness = 0.15;
-        DmVector slashStartPtOffset1 = DmVector(slashStartPt).move(slashVerticalDir * slashThickness / 2.0);
-        DmVector slashStartPtOffset2 = DmVector(slashStartPt).move(-slashVerticalDir * slashThickness / 2.0);
-        DmVector slashEndPtOffset1 = DmVector(slashEndPt).move(slashVerticalDir * slashThickness / 2.0);
-        DmVector slashEndPtOffset2 = DmVector(slashEndPt).move(-slashVerticalDir * slashThickness / 2.0);
-        std::vector<DmVector> corners{ slashStartPtOffset1 ,slashStartPtOffset2,slashEndPtOffset2,slashEndPtOffset1 };
+        GePoint3d slashStartPtOffset1 = slashStartPt + slashVerticalDir * (slashThickness / 2.0);
+        GePoint3d slashStartPtOffset2 = slashStartPt - slashVerticalDir * (slashThickness / 2.0);
+        GePoint3d slashEndPtOffset1 = slashEndPt + slashVerticalDir * (slashThickness / 2.0);
+        GePoint3d slashEndPtOffset2 = slashEndPt - slashVerticalDir * (slashThickness / 2.0);
+        std::vector<GePoint3d> corners{ slashStartPtOffset1, slashStartPtOffset2, slashEndPtOffset2, slashEndPtOffset1 };
         SolidData solidData(corners);
         DmSolid* solid = new DmSolid(nullptr, solidData);
         solid->setPen(pen);
@@ -156,12 +156,12 @@ void DmDimensionStyleTable::initArrowBlocks()
 
     {
         // 倾斜
-        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::Oblique), DmVector(0.0, 0.0), false);
+        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::Oblique), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
-        DmVector slashDir = DmVector(1.0, 1.0).normalize();
-        DmVector slashStartPt = DmVector(0.0, 0.0).move(-slashDir * 0.5 * sqrt(2.0));
-        DmVector slashEndPt = DmVector(0.0, 0.0).move(slashDir * 0.5 * sqrt(2.0));
+        GeVector3d slashDir = GeVector3d(1.0, 1.0, 0.0).normalized();
+        GePoint3d slashStartPt = GePoint3d::kOrigin - slashDir * (0.5 * sqrt(2.0));
+        GePoint3d slashEndPt = GePoint3d::kOrigin + slashDir * (0.5 * sqrt(2.0));
         DmLine* line = new DmLine(slashStartPt, slashEndPt);
         line->setPen(pen);
         blk->getEntityTable().add_direct(line);
@@ -170,11 +170,11 @@ void DmDimensionStyleTable::initArrowBlocks()
 
     {
         // 打开
-        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::Open), DmVector(0.0, 0.0), false);
+        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::Open), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
-        DmLine* line1 = new DmLine(DmVector(0.0, 0.0), DmVector{ -1.0,0.3 });
-        DmLine* line3 = new DmLine(DmVector(-1.0, -0.3), DmVector{ 0.0, 0.0 });
+        DmLine* line1 = new DmLine(GePoint3d(0.0, 0.0, 0.0), GePoint3d(-1.0, 0.3, 0.0));
+        DmLine* line3 = new DmLine(GePoint3d(-1.0, -0.3, 0.0), GePoint3d(0.0, 0.0, 0.0));
         blk->getEntityTable().add_direct(line1);
         blk->getEntityTable().add_direct(line3);
         line1->setPen(pen);
@@ -184,10 +184,10 @@ void DmDimensionStyleTable::initArrowBlocks()
 
     {
         // 指示原点
-        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::OriginIndicator), DmVector(0.0, 0.0), false);
+        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::OriginIndicator), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
-        CircleData cdata(DmVector(0.0, 0.0), 0.5);
+        CircleData cdata(GePoint3d::kOrigin, 0.5);
         DmCircle* circle = new DmCircle(nullptr, cdata);
         circle->setPen(pen);
         blk->getEntityTable().add_direct(circle);
@@ -196,14 +196,14 @@ void DmDimensionStyleTable::initArrowBlocks()
 
     {
         // 指示原点2
-        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::OriginIndicator2), DmVector(0.0, 0.0), false);
+        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::OriginIndicator2), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
-        CircleData cdata1(DmVector(0.0, 0.0), 0.5);
+        CircleData cdata1(GePoint3d::kOrigin, 0.5);
         DmCircle* circle1 = new DmCircle(nullptr, cdata1);
         circle1->setPen(pen);
         blk->getEntityTable().add_direct(circle1);
-        CircleData cdata2(DmVector(0.0, 0.0), 0.25);
+        CircleData cdata2(GePoint3d::kOrigin, 0.25);
         DmCircle* circle2 = new DmCircle(nullptr, cdata2);
         circle2->setPen(pen);
         blk->getEntityTable().add_direct(circle2);
@@ -212,11 +212,11 @@ void DmDimensionStyleTable::initArrowBlocks()
 
     {
         // 直角
-        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::RightAngle), DmVector(0.0, 0.0), false);
+        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::RightAngle), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
-        DmLine* line1 = new DmLine(DmVector(0.0, 0.0), DmVector{ -0.5,0.5 });
-        DmLine* line3 = new DmLine(DmVector(-0.5, -0.5), DmVector{ 0.0, 0.0 });
+        DmLine* line1 = new DmLine(GePoint3d(0.0, 0.0, 0.0), GePoint3d(-0.5, 0.5, 0.0));
+        DmLine* line3 = new DmLine(GePoint3d(-0.5, -0.5, 0.0), GePoint3d(0.0, 0.0, 0.0));
         line1->setPen(pen);
         line3->setPen(pen);
         blk->getEntityTable().add_direct(line1);
@@ -226,11 +226,11 @@ void DmDimensionStyleTable::initArrowBlocks()
 
     {
         // 30度角
-        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::Open30), DmVector(0.0, 0.0), false);
+        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::Open30), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
-        DmLine* line1 = new DmLine(DmVector(0.0, 0.0), DmVector{ -1.0, tan(Math2d::deg2rad(15.0)) });
-        DmLine* line3 = new DmLine(DmVector(-1.0, -tan(Math2d::deg2rad(15.0))), DmVector{ 0.0, 0.0 });
+        DmLine* line1 = new DmLine(GePoint3d(0.0, 0.0, 0.0), GePoint3d(-1.0, tan(Math2d::deg2rad(15.0)), 0.0));
+        DmLine* line3 = new DmLine(GePoint3d(-1.0, -tan(Math2d::deg2rad(15.0)), 0.0), GePoint3d(0.0, 0.0, 0.0));
         line1->setPen(pen);
         line3->setPen(pen);
         blk->getEntityTable().add_direct(line1);
@@ -240,20 +240,20 @@ void DmDimensionStyleTable::initArrowBlocks()
 
     {
         // 小点
-        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::DotSmall), DmVector(0.0, 0.0), false);
+        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::DotSmall), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
         double r = 0.3;
-        createFillCircle(blk, pen, DmVector(0.0, 0.0), r);
+        createFillCircle(blk, pen, GePoint3d::kOrigin, r);
         addArrowBlock(blk);
     }
 
     {
         // 空心点
-        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::DotBlank), DmVector(0.0, 0.0), false);
+        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::DotBlank), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
-        CircleData cdata(DmVector(0.0, 0.0), 0.5);
+        CircleData cdata(GePoint3d::kOrigin, 0.5);
         DmCircle* circle = new DmCircle(nullptr, cdata);
         circle->setPen(pen);
         blk->getEntityTable().add_direct(circle);
@@ -262,10 +262,10 @@ void DmDimensionStyleTable::initArrowBlocks()
 
     {
         // 空心小点
-        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::DotSmallBlank), DmVector(0.0, 0.0), false);
+        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::DotSmallBlank), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
-        CircleData cdata(DmVector(0.0, 0.0), 0.25);
+        CircleData cdata(GePoint3d::kOrigin, 0.25);
         DmCircle* circle = new DmCircle(nullptr, cdata);
         circle->setPen(pen);
         blk->getEntityTable().add_direct(circle);
@@ -274,13 +274,13 @@ void DmDimensionStyleTable::initArrowBlocks()
 
     {
         // 方框
-        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::Box), DmVector(0.0, 0.0), false);
+        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::Box), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
-        DmLine* line1 = new DmLine(DmVector(-0.5, -0.5), DmVector{ 0.5,-0.5 });
-        DmLine* line2 = new DmLine(DmVector(0.5, -0.5), DmVector{ 0.5,0.5 });
-        DmLine* line3 = new DmLine(DmVector(0.5, 0.5), DmVector{ -0.5,0.5 });
-        DmLine* line4 = new DmLine(DmVector(-0.5, 0.5), DmVector{ -0.5,-0.5 });
+        DmLine* line1 = new DmLine(GePoint3d(-0.5, -0.5, 0.0), GePoint3d(0.5, -0.5, 0.0));
+        DmLine* line2 = new DmLine(GePoint3d(0.5, -0.5, 0.0), GePoint3d(0.5, 0.5, 0.0));
+        DmLine* line3 = new DmLine(GePoint3d(0.5, 0.5, 0.0), GePoint3d(-0.5, 0.5, 0.0));
+        DmLine* line4 = new DmLine(GePoint3d(-0.5, 0.5, 0.0), GePoint3d(-0.5, -0.5, 0.0));
         line1->setPen(pen);
         line2->setPen(pen);
         line3->setPen(pen);
@@ -294,10 +294,10 @@ void DmDimensionStyleTable::initArrowBlocks()
 
     {
         // 实心方框
-        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::BoxFilled), DmVector(0.0, 0.0), false);
+        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::BoxFilled), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
-        std::vector<DmVector> corners{ DmVector(-0.5,-0.5), DmVector{0.5,-0.5}, DmVector{0.5,0.5},DmVector{-0.5,0.5} };
+        std::vector<GePoint3d> corners{ GePoint3d(-0.5, -0.5, 0.0), GePoint3d(0.5, -0.5, 0.0), GePoint3d(0.5, 0.5, 0.0), GePoint3d(-0.5, 0.5, 0.0) };
         SolidData solidData(corners);
         DmSolid* solid = new DmSolid(nullptr, solidData);
         solid->setPen(pen);
@@ -307,13 +307,13 @@ void DmDimensionStyleTable::initArrowBlocks()
 
     {
         // 基准三角形
-        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::DatumTriangle), DmVector(0.0, 0.0), false);
+        DmBlockData data = DmBlockData(DmDimensionStyle::getArrowBlockName(DM::ArrowType::DatumTriangle), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
         double tan30 = tan(M_PI / 6.0);
-        DmLine* line1 = new DmLine(DmVector(0.0, tan30), DmVector{ -1.0,0.0 });
-        DmLine* line2 = new DmLine(DmVector(-1.0, 0.0), DmVector{ 0.0,-tan30 });
-        DmLine* line3 = new DmLine(DmVector(0.0, -tan30), DmVector{ 0.0,tan30 });
+        DmLine* line1 = new DmLine(GePoint3d(0.0, tan30, 0.0), GePoint3d(-1.0, 0.0, 0.0));
+        DmLine* line2 = new DmLine(GePoint3d(-1.0, 0.0, 0.0), GePoint3d(0.0, -tan30, 0.0));
+        DmLine* line3 = new DmLine(GePoint3d(0.0, -tan30, 0.0), GePoint3d(0.0, tan30, 0.0));
         line1->setPen(pen);
         line2->setPen(pen);
         line3->setPen(pen);
@@ -325,11 +325,11 @@ void DmDimensionStyleTable::initArrowBlocks()
 
     {
         // 实心基准三角形
-        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::DatumTriangleFilled), DmVector(0.0, 0.0), false);
+        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::DatumTriangleFilled), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
-        double tan30 =  tan(M_PI / 6.0);
-        std::vector<DmVector> corners{ DmVector(0.0, tan30), DmVector{-1.0,0.0}, DmVector{0.0,-tan30} };
+        double tan30 = tan(M_PI / 6.0);
+        std::vector<GePoint3d> corners{ GePoint3d(0.0, tan30, 0.0), GePoint3d(-1.0, 0.0, 0.0), GePoint3d(0.0, -tan30, 0.0) };
         SolidData solidData(corners);
         DmSolid* solid = new DmSolid(nullptr, solidData);
         solid->setPen(pen);
@@ -339,15 +339,15 @@ void DmDimensionStyleTable::initArrowBlocks()
 
     {
         // 积分
-        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::Integral), DmVector(0.0, 0.0), false);
+        DmBlockData data(DmDimensionStyle::getArrowBlockName(DM::ArrowType::Integral), GePoint3d::kOrigin, false);
         DmBlock* blk = new DmBlock(nullptr, data);
         blk->setDocument(m_pDoc);
         double radius = 0.35;
-        ArcData data1(DmVector(radius, 0.0), DmVector(0.0,0.0,1.0), radius, M_PI / 2.0, M_PI);
+        ArcData data1(GePoint3d(radius, 0.0, 0.0), GeVector3d(0.0, 0.0, 1.0), radius, M_PI / 2.0, M_PI);
         DmArc* arc1 = new DmArc(nullptr, data1);
         arc1->setPen(pen);
         blk->getEntityTable().add_direct(arc1);
-        ArcData data2(DmVector(-radius, 0.0), DmVector(0.0, 0.0, 1.0), radius, M_PI * 3.0 / 2.0, M_PI * 2.0);
+        ArcData data2(GePoint3d(-radius, 0.0, 0.0), GeVector3d(0.0, 0.0, 1.0), radius, M_PI * 3.0 / 2.0, M_PI * 2.0);
         DmArc* arc2 = new DmArc(nullptr, data2);
         arc2->setPen(pen);
         blk->getEntityTable().add_direct(arc2);
@@ -369,25 +369,23 @@ void DmDimensionStyleTable::addArrowBlock(DmBlock* blk)
 }
 
 /// @brief 创建填充圆（用三角形拼合）
-void DmDimensionStyleTable::createFillCircle(DmBlock* blk, const DmPen& pen, const DmVector& center, double r)
+void DmDimensionStyleTable::createFillCircle(DmBlock* blk, const DmPen& pen, const GePoint3d& center, double r)
 {
     constexpr int CIRCLE_SEGMENT = 10;
     constexpr double CIRCLE_DELTA = M_PI * 2.0 / CIRCLE_SEGMENT;
-    DmVector lastPt(false);
+    std::optional<GePoint3d> lastPt;
     for (int i = 0; i <= CIRCLE_SEGMENT; i++)
     {
         double x = std::cos(i * CIRCLE_DELTA) * r;
         double y = std::sin(i * CIRCLE_DELTA) * r;
-        if (!lastPt.valid)
+        GePoint3d curPt(x, y, 0.0);
+        if (!lastPt)
         {
-            lastPt.x = x;
-            lastPt.y = y;
-            lastPt.valid = true;
+            lastPt = curPt;
         }
         else
         {
-            DmVector curPt(x,y);
-            DmSolid* s = new DmSolid(nullptr, SolidData({ center, lastPt, curPt }));
+            DmSolid* s = new DmSolid(nullptr, SolidData({ center, *lastPt, curPt }));
             s->setPen(pen);
             blk->getEntityTable().add_direct(s);
             lastPt = curPt;

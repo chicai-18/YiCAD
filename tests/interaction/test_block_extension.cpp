@@ -230,8 +230,8 @@ TEST_F(BlockFixture, 块参照的属性对话框)
     EXPECT_EQ(registry.kind(QStringLiteral("ext.block.properties")), CommandKind::Instant);
 
     DmBlock* block = addBlock(QStringLiteral("门"));
-    auto* insert = new DmBlockReference(nullptr, DmBlockReferenceData(block->getName(), DmVector(0, 0), DmVector(1, 1),
-                                                                      0.0, 1, 1, DmVector(0, 0)));
+    auto* insert = new DmBlockReference(nullptr, DmBlockReferenceData(block->getName(), GePoint3d(0, 0, 0), GeVector3d(1, 1, 1),
+                                                                      0.0, 1, 1, GeVector3d(0, 0, 0)));
     insert->setDocument(&doc);
     ASSERT_TRUE(doc.activeSpace()->add_direct(insert));
     EXPECT_TRUE(registry.runInstant(QStringLiteral("ext.block.properties"),
@@ -241,7 +241,7 @@ TEST_F(BlockFixture, 块参照的属性对话框)
 
 TEST_F(BlockFixture, 创建块指定基点后弹出块对话框取消时不建块)
 {
-    auto* line = new DmLine(DmVector(0, 0), DmVector(10, 0));
+    auto* line = new DmLine(GePoint3d(0, 0, 0), GePoint3d(10, 0, 0));
     line->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(line));
     selection.add(line);
@@ -275,12 +275,12 @@ TEST_F(BlockFixture, 块编辑放弃修改彻底回滚且主栈零污染)
     HostUiService::instance()->setService(&editUi);
 
     DmBlock* block = addBlock(QStringLiteral("Box"));
-    auto* origLine = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
+    auto* origLine = new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(10, 0, 0)));
     origLine->setDocument(&doc);
     ASSERT_TRUE(block->getEntityTable().add_direct(origLine));
     auto* ref = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("Box"), DmVector(0, 0), DmVector(1, 1), 0.0, 1, 1, DmVector(0, 0)));
+        DmBlockReferenceData(QStringLiteral("Box"), GePoint3d(0, 0, 0), GeVector3d(1, 1, 1), 0.0, 1, 1, GeVector3d(0, 0, 0)));
     ref->setDocument(&doc);
     ASSERT_TRUE(doc.modelSpace()->add_direct(ref));
     doc.markSaved();
@@ -297,8 +297,8 @@ TEST_F(BlockFixture, 块编辑放弃修改彻底回滚且主栈零污染)
         Transaction tx("Edit box", &doc);
         tx.start();
         tx.modify(origLine);
-        origLine->move(DmVector(5, 0));
-        auto* added = new DmLine(nullptr, LineData(DmVector(0, 5), DmVector(10, 5)));
+        origLine->move(GeVector3d(5, 0, 0));
+        auto* added = new DmLine(nullptr, LineData(GePoint3d(0, 5, 0), GePoint3d(10, 5, 0)));
         added->setDocument(&doc);
         doc.activeSpace()->add(added);
         tx.commit();
@@ -315,7 +315,7 @@ TEST_F(BlockFixture, 块编辑放弃修改彻底回滚且主栈零污染)
     EXPECT_EQ(bus.editMode(), nullptr);
     EXPECT_EQ(doc.editSessionDepth(), 0u);
     EXPECT_EQ(block->getEntityTable().count(), 1u);
-    EXPECT_EQ(origLine->getStartpoint(), DmVector(0, 0));
+    EXPECT_EQ(origLine->getStartpoint(), GePoint3d(0, 0, 0));
     EXPECT_FALSE(doc.canUndo());
     EXPECT_FALSE(doc.isModified());
 
@@ -329,26 +329,26 @@ TEST_F(BlockFixture, 多层嵌套块编辑与选项条层级显示及循环编�
 
     DmBlock* assembly = addBlock(QStringLiteral("Assembly"));
     DmBlock* door = addBlock(QStringLiteral("Door"));
-    auto* doorLine = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(5, 0)));
+    auto* doorLine = new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(5, 0, 0)));
     doorLine->setDocument(&doc);
     ASSERT_TRUE(door->getEntityTable().add_direct(doorLine));
 
     auto* doorRefInAssembly = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("Door"), DmVector(0, 0), DmVector(1, 1), 0.0, 1, 1, DmVector(0, 0)));
+        DmBlockReferenceData(QStringLiteral("Door"), GePoint3d(0, 0, 0), GeVector3d(1, 1, 1), 0.0, 1, 1, GeVector3d(0, 0, 0)));
     doorRefInAssembly->setDocument(&doc);
     ASSERT_TRUE(assembly->getEntityTable().add_direct(doorRefInAssembly));
 
     // 在 Door 内放一个指向 Assembly 的循环参照用于拦截测试
     auto* cyclicRef = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("Assembly"), DmVector(0, 0), DmVector(1, 1), 0.0, 1, 1, DmVector(0, 0)));
+        DmBlockReferenceData(QStringLiteral("Assembly"), GePoint3d(0, 0, 0), GeVector3d(1, 1, 1), 0.0, 1, 1, GeVector3d(0, 0, 0)));
     cyclicRef->setDocument(&doc);
     ASSERT_TRUE(door->getEntityTable().add_direct(cyclicRef));
 
     auto* assemblyRef = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("Assembly"), DmVector(0, 0), DmVector(1, 1), 0.0, 1, 1, DmVector(0, 0)));
+        DmBlockReferenceData(QStringLiteral("Assembly"), GePoint3d(0, 0, 0), GeVector3d(1, 1, 1), 0.0, 1, 1, GeVector3d(0, 0, 0)));
     assemblyRef->setDocument(&doc);
     ASSERT_TRUE(doc.modelSpace()->add_direct(assemblyRef));
     doc.markSaved();
@@ -383,7 +383,7 @@ TEST_F(BlockFixture, 多层嵌套块编辑与选项条层级显示及循环编�
     {
         Transaction tx("Add line in door", &doc);
         tx.start();
-        auto* extra = new DmLine(nullptr, LineData(DmVector(0, 2), DmVector(5, 2)));
+        auto* extra = new DmLine(nullptr, LineData(GePoint3d(0, 2, 0), GePoint3d(5, 2, 0)));
         extra->setDocument(&doc);
         doc.activeSpace()->add(extra);
         tx.commit();
@@ -423,12 +423,12 @@ TEST_F(BlockFixture, 视图关闭时安全丢弃嵌套块编辑栈)
     DmBlock* inner = addBlock(QStringLiteral("Inner"));
     auto* innerRef = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("Inner"), DmVector(0, 0), DmVector(1, 1), 0.0, 1, 1, DmVector(0, 0)));
+        DmBlockReferenceData(QStringLiteral("Inner"), GePoint3d(0, 0, 0), GeVector3d(1, 1, 1), 0.0, 1, 1, GeVector3d(0, 0, 0)));
     innerRef->setDocument(&doc);
     ASSERT_TRUE(outer->getEntityTable().add_direct(innerRef));
     auto* outerRef = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("Outer"), DmVector(0, 0), DmVector(1, 1), 0.0, 1, 1, DmVector(0, 0)));
+        DmBlockReferenceData(QStringLiteral("Outer"), GePoint3d(0, 0, 0), GeVector3d(1, 1, 1), 0.0, 1, 1, GeVector3d(0, 0, 0)));
     outerRef->setDocument(&doc);
     ASSERT_TRUE(doc.modelSpace()->add_direct(outerRef));
     doc.markSaved();
@@ -443,7 +443,7 @@ TEST_F(BlockFixture, 视图关闭时安全丢弃嵌套块编辑栈)
     {
         Transaction tx("Add line in inner", &doc);
         tx.start();
-        auto* line = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(3, 0)));
+        auto* line = new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(3, 0, 0)));
         line->setDocument(&doc);
         doc.activeSpace()->add(line);
         tx.commit();
@@ -464,14 +464,14 @@ TEST_F(BlockFixture, 视图关闭时安全丢弃嵌套块编辑栈)
 TEST_F(BlockFixture, 块列表控件生成缩略图并支持选择嵌套块)
 {
     DmBlock* block1 = addBlock(QStringLiteral("1"));
-    auto* line1 = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(20, 0)));
+    auto* line1 = new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(20, 0, 0)));
     line1->setDocument(&doc);
     ASSERT_TRUE(block1->getEntityTable().add_direct(line1));
 
     DmBlock* block2 = addBlock(QStringLiteral("2"));
     auto* nested = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("1"), DmVector(5, 5), DmVector(1, 1), 0.0, 1, 1, DmVector(0, 0)));
+        DmBlockReferenceData(QStringLiteral("1"), GePoint3d(5, 5, 0), GeVector3d(1, 1, 1), 0.0, 1, 1, GeVector3d(0, 0, 0)));
     nested->setDocument(&doc);
     nested->update();
     ASSERT_TRUE(block2->getEntityTable().add_direct(nested));

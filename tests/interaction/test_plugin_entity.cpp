@@ -189,21 +189,21 @@ public:
     void setLineWeight(DM::LineWidth) override {}
     void setTransparency(std::uint8_t) override {}
     void setSelectionMarker(std::int32_t) override {}
-    void setScreenSpace(const DmVector*) override {}
+    void setScreenSpace(const GePoint3d*) override {}
 
-    void polyline(std::span<const DmVector>, std::span<const double>, std::span<const GiSegmentWidth>,
+    void polyline(std::span<const GePoint3d>, std::span<const double>, std::span<const GiSegmentWidth>,
                   GiPolylineFlags) override { ++primitives; }
-    void circle(const DmVector&, double) override { ++primitives; }
-    void arc(const DmVector&, double, double, double) override { ++primitives; }
-    void ellipseArc(const DmVector&, const DmVector&, double, double, double) override { ++primitives; }
+    void circle(const GePoint3d&, double) override { ++primitives; }
+    void arc(const GePoint3d&, double, double, double) override { ++primitives; }
+    void ellipseArc(const GePoint3d&, const GeVector3d&, double, double, double) override { ++primitives; }
     void nurbs(const GiNurbs&) override { ++primitives; }
     void fill(std::span<const GiLoop>, GiFillRule) override { ++primitives; }
-    void triangles(std::span<const DmVector>, std::span<const std::uint32_t>) override { ++primitives; }
+    void triangles(std::span<const GePoint3d>, std::span<const std::uint32_t>) override { ++primitives; }
     void glyphRun(const GiGlyphRun&) override { ++primitives; }
     void image(const GiImage&) override { ++primitives; }
-    void point(const DmVector&) override { ++primitives; }
-    void ray(const DmVector&, const DmVector&) override { ++primitives; }
-    void xline(const DmVector&, const DmVector&) override { ++primitives; }
+    void point(const GePoint3d&) override { ++primitives; }
+    void ray(const GePoint3d&, const GeVector3d&) override { ++primitives; }
+    void xline(const GePoint3d&, const GeVector3d&) override { ++primitives; }
     void draw(const IGiDrawable&) override { ++primitives; }
     void drawShared(const IGiDrawable&, const GiTransform&, const GiByBlockTraits&) override { ++primitives; }
     void pushTransform(const GiTransform&) override {}
@@ -251,8 +251,8 @@ TEST_F(PluginEntityTest, 插件实体的图形记成GI流按它拾取)
     // 边线 4、端头 2、中心线 1、箭头 1、文字（字形串，有字体时）
     EXPECT_GE(counting.primitives, 8);
     // 默认的拾取按 GI 流：边线上的点
-    EXPECT_NEAR(pipe->getDistanceToPoint(DmVector(50, 5)), 0.0, 1e-9);
-    EXPECT_GT(pipe->getDistanceToPoint(DmVector(50, 30)), 1.0);
+    EXPECT_NEAR(pipe->getDistanceToPoint(GePoint3d(50, 5, 0)), 0.0, 1e-9);
+    EXPECT_GT(pipe->getDistanceToPoint(GePoint3d(50, 30, 0)), 1.0);
 }
 
 TEST_F(PluginEntityTest, 炸开交给插件)
@@ -294,14 +294,14 @@ TEST_F(PluginEntityTest, 夹点交给插件)
 {
     DmPluginEntity* pipe = addPipe();
     ASSERT_NE(pipe, nullptr);
-    const DmVectorSolutions grips = pipe->getRefPoints();
+    const GeVectorSolutions grips = pipe->getRefPoints();
     ASSERT_EQ(grips.getNumber(), 4u);
-    EXPECT_EQ(grips.get(2), DmVector(100, 60));
-    EXPECT_EQ(grips.get(3), DmVector(0, 5)) << "改管径的夹点";
+    EXPECT_EQ(grips.get(2), GePoint3d(100, 60, 0));
+    EXPECT_EQ(grips.get(3), GePoint3d(0, 5, 0)) << "改管径的夹点";
 
-    pipe->moveRef(DmVector(100, 60), DmVector(10, 0));
+    pipe->moveRef(GePoint3d(100, 60, 0), GeVector3d(10, 0, 0));
     EXPECT_EQ(decodePipe(pipe->data()).vertices.back(), DmVector(110, 60));
-    pipe->moveRef(DmVector(0, 5), DmVector(0, 5));
+    pipe->moveRef(GePoint3d(0, 5, 0), GeVector3d(0, 5, 0));
     EXPECT_DOUBLE_EQ(decodePipe(pipe->data()).diameter, 20.0);
 }
 
@@ -309,22 +309,22 @@ TEST_F(PluginEntityTest, 捕捉交给插件)
 {
     DmPluginEntity* pipe = addPipe();
     ASSERT_NE(pipe, nullptr);
-    EXPECT_EQ(pipe->getNearestEndpoint(DmVector(98, 2)), DmVector(100, 0));
-    EXPECT_EQ(pipe->getNearestMiddle(DmVector(52, 3)), DmVector(50, 0));
-    EXPECT_EQ(pipe->getNearestPointOnEntity(DmVector(40, 7)), DmVector(40, 0)) << "中心线上最近的点";
-    EXPECT_FALSE(pipe->getNearestCenter(DmVector(0, 0)).valid) << "管道没有圆心";
+    EXPECT_EQ(pipe->getNearestEndpoint(GePoint3d(98, 2, 0)), GePoint3d(100, 0, 0));
+    EXPECT_EQ(pipe->getNearestMiddle(GePoint3d(52, 3, 0)), GePoint3d(50, 0, 0));
+    EXPECT_EQ(pipe->getNearestPointOnEntity(GePoint3d(40, 7, 0)), GePoint3d(40, 0, 0)) << "中心线上最近的点";
+    EXPECT_FALSE(pipe->getNearestCenter(GePoint3d(0, 0, 0)).has_value()) << "管道没有圆心";
 }
 
 TEST_F(PluginEntityTest, 变换交给插件)
 {
     DmPluginEntity* pipe = addPipe();
     ASSERT_NE(pipe, nullptr);
-    pipe->move(DmVector(10, 20));
+    pipe->move(GeVector3d(10, 20, 0));
     EXPECT_EQ(decodePipe(pipe->data()).vertices.front(), DmVector(10, 20));
-    pipe->scale(DmVector(10, 20), DmVector(2, 2));
+    pipe->scale(GePoint3d(10, 20, 0), GeVector3d(2, 2, 1));
     EXPECT_DOUBLE_EQ(decodePipe(pipe->data()).diameter, 20.0);
     EXPECT_EQ(decodePipe(pipe->data()).vertices[1], DmVector(210, 20));
-    pipe->mirror(DmVector(0, 0), DmVector(1, 0));
+    pipe->mirror(GePoint3d(0, 0, 0), GePoint3d(1, 0, 0));
     EXPECT_EQ(decodePipe(pipe->data()).vertices.front(), DmVector(10, -20));
 }
 
@@ -379,11 +379,11 @@ TEST_F(PluginEntityTest, 只读枚举交出开放多段线且不中断)
 {
     std::vector<double> widths{0.0, 0.0, 1.0, 2.0};
     auto* polyline = new DmPolyline(
-        nullptr, PolylineData({DmVector(0, 0), DmVector(10, 0), DmVector(10, 10)}, {0.5, 0.0}, widths, false));
+        nullptr, PolylineData({GePoint3d(0, 0, 0), GePoint3d(10, 0, 0), GePoint3d(10, 10, 0)}, {0.5, 0.0}, widths, false));
     polyline->setDocument(&doc);
     polyline->update();
     ASSERT_TRUE(doc.activeSpace()->add_direct(polyline));
-    auto* line = new DmLine(nullptr, LineData(DmVector(0, 20), DmVector(10, 20)));
+    auto* line = new DmLine(nullptr, LineData(GePoint3d(0, 20, 0), GePoint3d(10, 20, 0)));
     line->setDocument(&doc);
     line->update();
     ASSERT_TRUE(doc.activeSpace()->add_direct(line));
@@ -425,7 +425,7 @@ TEST_F(PluginEntityTest, 插件不在时读成代理按代理图形显示)
 {
     DmPluginEntity* pipe = addPipe();
     ASSERT_NE(pipe, nullptr);
-    const DmVector minCorner = pipe->getMin();
+    const GePoint3d minCorner = pipe->getMin();
     const QString file = dir.filePath(QStringLiteral("pipe.ycd"));
     save(doc, file);
 
@@ -456,7 +456,7 @@ TEST_F(PluginEntityTest, 插件卸载后留下的实体只画记下的图形)
     EXPECT_FALSE(pipe->entityClass()->alive());
     EXPECT_EQ(GiStreamRecorder::record(*pipe), before) << "照样画记下的图形";
     EXPECT_EQ(pipe->getRefPoints().getNumber(), 0u) << "不再调用插件";
-    pipe->move(DmVector(5, 5));
+    pipe->move(GeVector3d(5, 5, 0));
     EXPECT_EQ(pipe->data(), data);
 }
 

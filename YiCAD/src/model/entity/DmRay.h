@@ -70,7 +70,7 @@ public:
         outPlane = planeForLinear(data.basePoint(), data.direction());
         return true;
     }
-    DmVector getTangentDirection(const DmVector& point) const override;
+    std::optional<GeVector3d> getTangentDirection(const GePoint3d& point) const override;
 
     /// @brief 获取射线几何数据
     /// @return 射线数据
@@ -82,34 +82,34 @@ public:
 
     /// @brief 获取基点
     /// @return 基点坐标
-    DmVector getBasePoint();
+    GePoint3d getBasePoint();
 
     /// @brief 设置基点
     /// @param pt 新基点坐标
-    void setBasePoint(const DmVector& pt);
+    void setBasePoint(const GePoint3d& pt);
 
     /// @brief 获取方向向量
     /// @return 方向向量
-    DmVector getDirecion();
+    GeVector3d getDirecion();
 
     /// @brief 设置方向向量
     /// @param vec 新方向向量
-    void setDirection(const DmVector& vec);
+    void setDirection(const GeVector3d& vec);
 
-    DmVectorSolutions getRefPoints() const override;
-    DmVector getMiddlePoint() const override;
-    DmVector getNearestEndpoint(const DmVector& coord,
-                                double* dist = nullptr) const override;
-    DmVector getNearestPointOnEntity(const DmVector& coord,
-                                     bool onEntity = true,
-                                     double* dist = nullptr,
-                                     DmEntity** entity = nullptr)
+    GeVectorSolutions getRefPoints() const override;
+    std::optional<GePoint3d> getMiddlePoint() const override;
+    std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord,
+                                                double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& coord,
+                                                     bool onEntity = true,
+                                                     double* dist = nullptr,
+                                                     DmEntity** entity = nullptr)
         const override;
-    DmVector getNearestMiddle(const DmVector& coord,
-                              double* dist = nullptr,
-                              int middlePoints = 1) const override;
+    std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord,
+                                              double* dist = nullptr,
+                                              int middlePoints = 1) const override;
 
-    bool offset(const DmVector& coord, const double& distance) override;
+    bool offset(const GePoint3d& coord, const double& distance) override;
     bool transformBy(const GeMatrix3d& xform) override;
 
     using DmEntity::rotate;
@@ -117,7 +117,7 @@ public:
     /// @param angle 旋转角度（弧度）
     void rotate(const double& angle);
 
-    void moveRef(const DmVector& ref, const DmVector& offset) override;
+    void moveRef(const GePoint3d& ref, const GeVector3d& offset) override;
 
     void calculateBorders() override;
 
@@ -125,8 +125,8 @@ public:
     /// @param point 待判断的点
     /// @param vec 多边形顶点列表
     /// @return 在内部返回 true
-    bool pointInPolygon(const DmVector point,
-                        const std::vector<DmVector> vec);
+    bool pointInPolygon(const GePoint3d& point,
+                        const std::vector<GePoint3d>& vec);
 
     /// @brief 获取射线对应的二次曲线方程
     /// @return 二次曲线对象

@@ -31,7 +31,12 @@ constexpr double kTwoPi = 2.0 * M_PI;
 constexpr double kBulgeTolerance = 1.0e-5;   ///< 与 DmPolyline 相同：凸度小于它的段是直线
 constexpr double kMinRunLength = 1.0e-9;
 
-double dot(const DmVector& a, const DmVector& b)
+double dot(const GePoint3d& a, const GeVector3d& b)
+{
+    return a.x * b.x + a.y * b.y;
+}
+
+double dot(const GeVector3d& a, const GeVector3d& b)
 {
     return a.x * b.x + a.y * b.y;
 }
@@ -39,10 +44,10 @@ double dot(const DmVector& a, const DmVector& b)
 /// @brief 环的一条边：直线段，或凸度给出的圆弧
 struct Edge
 {
-    DmVector a;
-    DmVector b;
+    GePoint3d a = GePoint3d::kOrigin;
+    GePoint3d b = GePoint3d::kOrigin;
     bool arc = false;
-    DmVector center;
+    GePoint3d center = GePoint3d::kOrigin;
     double radius = 0.0;
     double startAngle = 0.0;   ///< 圆心到 a 的角度
     double sweep = 0.0;        ///< 从 a 到 b 的有向扫角（逆时针为正）
@@ -57,12 +62,12 @@ int sideOf(double f)
 }
 
 /// @brief 把环拆成边，并记下边界的范围
-void collectEdges(std::span<const GiLoop> loops, const DmVector& normal, std::vector<Edge>& edges, DmVector& minCorner,
-                  DmVector& maxCorner)
+void collectEdges(std::span<const GiLoop> loops, const GeVector3d& normal, std::vector<Edge>& edges, GePoint3d& minCorner,
+                  GePoint3d& maxCorner)
 {
-    minCorner = DmVector(std::numeric_limits<double>::max(), std::numeric_limits<double>::max());
-    maxCorner = DmVector(-std::numeric_limits<double>::max(), -std::numeric_limits<double>::max());
-    auto extend = [&](const DmVector& p, double r) {
+    minCorner = GePoint3d(std::numeric_limits<double>::max(), std::numeric_limits<double>::max(), 0.0);
+    maxCorner = GePoint3d(-std::numeric_limits<double>::max(), -std::numeric_limits<double>::max(), 0.0);
+    auto extend = [&](const GePoint3d& p, double r) {
         minCorner.x = std::min(minCorner.x, p.x - r);
         minCorner.y = std::min(minCorner.y, p.y - r);
         maxCorner.x = std::max(maxCorner.x, p.x + r);
@@ -81,13 +86,13 @@ void collectEdges(std::span<const GiLoop> loops, const DmVector& normal, std::ve
             e.a = loop.points[i];
             e.b = loop.points[(i + 1) % n];
             const double bulge = i < loop.bulges.size() ? loop.bulges[i] : 0.0;
-            const DmVector chord = e.b - e.a;
+            const GeVector3d chord = e.b - e.a;
             const double c = std::hypot(chord.x, chord.y);
             if (std::fabs(bulge) >= kBulgeTolerance && c > 0.0)
             {
                 // 圆心在弦中点沿左法向 (c/2)·cot(θ/2) 处，θ = 4·atan(凸度) 为有向扫角
-                const DmVector left(-chord.y / c, chord.x / c);
-                const DmVector middle = (e.a + e.b) * 0.5;
+                const GeVector3d left(-chord.y / c, chord.x / c, 0.0);
+                const GePoint3d middle = e.a + chord * 0.5;
                 e.arc = true;
                 e.center = middle + left * (c * 0.5 * (1.0 - bulge * bulge) / (2.0 * bulge));
                 e.radius = std::hypot(e.a.x - e.center.x, e.a.y - e.center.y);
@@ -112,7 +117,7 @@ void collectEdges(std::span<const GiLoop> loops, const DmVector& normal, std::ve
 }
 
 /// @brief 圆弧边上参数 u ∈ [0, 1] 处的点
-DmVector arcPoint(const Edge& e, double u)
+GePoint3d arcPoint(const Edge& e, double u)
 {
     if (u <= 0.0)
     {
@@ -123,16 +128,16 @@ DmVector arcPoint(const Edge& e, double u)
         return e.b;
     }
     const double angle = e.startAngle + e.sweep * u;
-    return DmVector(e.center.x + e.radius * std::cos(angle), e.center.y + e.radius * std::sin(angle));
+    return GePoint3d(e.center.x + e.radius * std::cos(angle), e.center.y + e.radius * std::sin(angle), e.center.z);
 }
 
 /// @brief 圆弧边与一条图案线的交点（线上的位置 s）
 /// @details 按符号序列计数：起点的符号、根之间各区间中点的符号、终点的符号，相邻两项不同就是一次穿过，
 ///          位置在它们的分界（起点、根、终点）。起止点的符号与相邻直线边用同一个半开规则，所以拼起来的环计数一致
-void crossArc(const Edge& e, const DmVector& origin, const DmVector& dir, const DmVector& normal, double offset,
+void crossArc(const Edge& e, const GePoint3d& origin, const GeVector3d& dir, const GeVector3d& normal, double offset,
               std::vector<double>& crossings)
 {
-    auto side = [&](const DmVector& p) { return dot(p, normal) - offset; };
+    auto side = [&](const GePoint3d& p) { return dot(p, normal) - offset; };
     // f(θ) = (C·n − c) + r·cos(θ − φ)
     const double g = dot(e.center, normal) - offset;
     const double phi = std::atan2(normal.y, normal.x);
@@ -190,16 +195,16 @@ double HatchPatternClipper::period(const std::vector<double>& dashes)
 }
 
 void HatchPatternClipper::splitRun(const HatchPatternRun& run, const std::vector<double>& dashes,
-                                   std::vector<std::pair<DmVector, DmVector>>& segments, std::vector<DmVector>& dots)
+                                   std::vector<std::pair<GePoint3d, GePoint3d>>& segments, std::vector<GePoint3d>& dots)
 {
     const double p = period(dashes);
-    const double length = run.start.distanceTo(run.end);
+    const double length = run.start.distance2dTo(run.end);
     if (dashes.empty() || !(p > 0.0) || !(length > 0.0))
     {
         segments.emplace_back(run.start, run.end);
         return;
     }
-    const DmVector dir = (run.end - run.start) / length;
+    const GeVector3d dir = (run.end - run.start) / length;
     for (double c = -run.phase; c < length; c += p)
     {
         double pos = c;
@@ -241,8 +246,8 @@ bool HatchPatternClipper::clip(std::span<const GiLoop> loops, const GiHatchPatte
     {
         return false;
     }
-    const DmVector dir(line.direction.x / len, line.direction.y / len);
-    const DmVector normal(-dir.y, dir.x);
+    const GeVector3d dir(line.direction.x / len, line.direction.y / len, 0.0);
+    const GeVector3d normal(-dir.y, dir.x, 0.0);
     // 相邻两条线在法向上的距离（有向）
     const double step = dot(line.offset, normal);
     if (!(std::fabs(step) > 1.0e-12 * std::max(1.0, std::hypot(line.offset.x, line.offset.y))))
@@ -251,8 +256,8 @@ bool HatchPatternClipper::clip(std::span<const GiLoop> loops, const GiHatchPatte
     }
 
     std::vector<Edge> edges;
-    DmVector minCorner;
-    DmVector maxCorner;
+    GePoint3d minCorner;
+    GePoint3d maxCorner;
     collectEdges(loops, normal, edges, minCorner, maxCorner);
     if (edges.empty())
     {
@@ -263,7 +268,7 @@ bool HatchPatternClipper::clip(std::span<const GiLoop> loops, const GiHatchPatte
     const double base = dot(line.base, normal);
     double tMin = std::numeric_limits<double>::max();
     double tMax = -std::numeric_limits<double>::max();
-    for (const DmVector& corner : {minCorner, maxCorner, DmVector(minCorner.x, maxCorner.y), DmVector(maxCorner.x, minCorner.y)})
+    for (const GePoint3d& corner : {minCorner, maxCorner, GePoint3d(minCorner.x, maxCorner.y, 0.0), GePoint3d(maxCorner.x, minCorner.y, 0.0)})
     {
         const double t = (dot(corner, normal) - base) / step;
         tMin = std::min(tMin, t);
@@ -280,7 +285,7 @@ bool HatchPatternClipper::clip(std::span<const GiLoop> loops, const GiHatchPatte
     std::vector<double> crossings;
     for (double k = kFirst; k <= kLast; k += 1.0)
     {
-        const DmVector origin = line.base + line.offset * k;
+        const GePoint3d origin = line.base + line.offset * k;
         const double offset = dot(origin, normal);
         crossings.clear();
         for (const Edge& e : edges)
@@ -299,7 +304,7 @@ bool HatchPatternClipper::clip(std::span<const GiLoop> loops, const GiHatchPatte
             if (sideOf(fa) != sideOf(fb))
             {
                 const double t = fa / (fa - fb);
-                const DmVector x = e.a + (e.b - e.a) * t;
+                const GePoint3d x = e.a + (e.b - e.a) * t;
                 crossings.push_back(dot(x - origin, dir));
             }
         }

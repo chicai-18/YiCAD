@@ -38,8 +38,8 @@ class DmEntityGroup;
 /// @details 由 HatchPatternClipper 切出，与图形系统按同一份图案线定义（GI 的 setFill）切出的一致；相位锚定在图案原点，不做端点对齐
 struct DmHatchPatternRun
 {
-    DmVector start;
-    DmVector end;
+    GePoint3d start = GePoint3d::kOrigin;
+    GePoint3d end = GePoint3d::kOrigin;
     std::uint32_t pattern = 0;   ///< 图案线定义的序号（DmHatch::getPatternLines() 的下标）
     double phase = 0.0;          ///< 起点在图案里的位置
 };
@@ -146,15 +146,15 @@ public:
     /// @brief 与填充备忘录原位交换状态并重建填充缓存
     void swapMemento(IDmMemento& memento) override;
 
-    DmVectorSolutions getRefPoints() const override;
-    void moveRef(const DmVector& ref, const DmVector& offset) override;
-    DmVector getNearestRef(const DmVector& coord, double* dist = nullptr) const override;
+    GeVectorSolutions getRefPoints() const override;
+    void moveRef(const GePoint3d& ref, const GeVector3d& offset) override;
+    std::optional<GePoint3d> getNearestRef(const GePoint3d& coord, double* dist = nullptr) const override;
 
-    DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
-    DmVector getNearestPointOnEntity(const DmVector& coord, bool onEntity = true,
+    std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& coord, bool onEntity = true,
         double* dist = nullptr, DmEntity** entity = nullptr) const override;
-    DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
-    DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr,
+    std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr,
         int middlePoints = 1) const override;
 
     void filerOut(IDmFiler& filer) const override;

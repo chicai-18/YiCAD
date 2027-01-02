@@ -205,7 +205,7 @@ TEST(SymbolTableAndLayout, 空间块统一建模与forEachEntityTable不重不�
     EXPECT_FALSE(doc.beginBlockEdit(ps));
 
     // forEachEntityTable 精确遍历每个空间与普通块一次且不重复
-    auto* userBlock = new DmBlock(&doc, DmBlockData(QStringLiteral("UserBlk"), DmVector(0.0, 0.0), false));
+    DmBlock* userBlock = new DmBlock(&doc, DmBlockData(QStringLiteral("UserBlk"), GePoint3d(0.0, 0.0, 0.0), false));
     doc.getBlockTable()->add_direct(userBlock);
 
     std::unordered_set<const EntityTable*> seen;
@@ -375,7 +375,7 @@ TEST(SymbolTableAndLayout, 布局全生命周期与空间路由及UndoRedo往返
     EXPECT_EQ(doc.activeSpace(), &ps0->getEntityTable());
     ASSERT_FALSE(listener.spaceChanges.empty());
 
-    auto* paperLine = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    auto* paperLine = new DmLine(nullptr, GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0));
     paperLine->setDocument(&doc);
     {
         Transaction tx("AddPaperLine", &doc);
@@ -448,23 +448,23 @@ TEST(SymbolTableAndLayout, 图纸空间下块编辑退出回到原布局且依�
     EXPECT_EQ(doc.activeSpace(), doc.paperSpace());
 
     // 创建普通块并在模型空间与图纸空间各放一个块参照
-    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("TitleBlk"), DmVector(0.0, 0.0), false));
-    auto* blkLine = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(5.0, 0.0));
+    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("TitleBlk"), GePoint3d(0.0, 0.0, 0.0), false));
+    auto* blkLine = new DmLine(nullptr, GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 0.0, 0.0));
     blkLine->setDocument(&doc);
     blk->getEntityTable().add_direct(blkLine);
     doc.getBlockTable()->add_direct(blk);
 
     auto* modelRef = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("TitleBlk"), DmVector(0.0, 0.0), DmVector(1.0, 1.0),
-                             0.0, 1, 1, DmVector(0.0, 0.0), doc.getBlockTable()));
+        DmBlockReferenceData(QStringLiteral("TitleBlk"), GePoint3d(0.0, 0.0, 0.0), GeVector3d(1.0, 1.0, 1.0),
+                             0.0, 1, 1, GeVector3d(0.0, 0.0, 0.0), doc.getBlockTable()));
     modelRef->setDocument(&doc);
     doc.modelSpace()->add_direct(modelRef);
 
     auto* paperRef = new DmBlockReference(
         nullptr,
-        DmBlockReferenceData(QStringLiteral("TitleBlk"), DmVector(10.0, 10.0), DmVector(1.0, 1.0),
-                             0.0, 1, 1, DmVector(0.0, 0.0), doc.getBlockTable()));
+        DmBlockReferenceData(QStringLiteral("TitleBlk"), GePoint3d(10.0, 10.0, 0.0), GeVector3d(1.0, 1.0, 1.0),
+                             0.0, 1, 1, GeVector3d(0.0, 0.0, 0.0), doc.getBlockTable()));
     paperRef->setDocument(&doc);
     doc.paperSpace()->add_direct(paperRef);
 
@@ -478,7 +478,7 @@ TEST(SymbolTableAndLayout, 图纸空间下块编辑退出回到原布局且依�
         Transaction tx("EditBlk", &doc);
         tx.start();
         blk->getEntityTable().startModify(blkLine);
-        blkLine->setEndpoint(DmVector(20.0, 0.0));
+        blkLine->setEndpoint(GePoint3d(20.0, 0.0, 0.0));
         tx.commit();
     }
     ASSERT_TRUE(doc.commitBlockEdit());
@@ -490,7 +490,7 @@ TEST(SymbolTableAndLayout, 图纸空间下块编辑退出回到原布局且依�
     // 在空间块内新增实体不应把空间块放进 DmChangeSet::blocks
     doc.flushChanges();
     listener.clear();
-    auto* extraPaperLine = new DmLine(nullptr, DmVector(1.0, 1.0), DmVector(2.0, 2.0));
+    auto* extraPaperLine = new DmLine(nullptr, GePoint3d(1.0, 1.0, 0.0), GePoint3d(2.0, 2.0, 0.0));
     extraPaperLine->setDocument(&doc);
     ASSERT_TRUE(doc.paperSpace()->add_direct(extraPaperLine));
     doc.flushChanges();
@@ -510,7 +510,7 @@ TEST(SymbolTableAndLayout, 导入导出不重复创建空间块并重置额外�
     const QString filePath = dir.filePath(QStringLiteral("s7_roundtrip.ycd"));
 
     DmDocument source;
-    auto* line = new DmLine(nullptr, DmVector(1.0, 2.0), DmVector(3.0, 4.0));
+    auto* line = new DmLine(nullptr, GePoint3d(1.0, 2.0, 0.0), GePoint3d(3.0, 4.0, 0.0));
     line->setDocument(&source);
     ASSERT_TRUE(source.modelSpace()->add_direct(line));
     FilterOcdIO exporter;

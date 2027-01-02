@@ -29,7 +29,6 @@
 #include <vector>
 
 #include "DmObjectId.h"
-#include "DmVector.h"
 #include "GeBox3d.h"
 #include "GePoint3d.h"
 
@@ -56,24 +55,16 @@ public:
     /// @brief 搜索与给定 3D 包围盒（XY 投影）相交的实体
     void search(const GeBox3d& box, std::vector<DmEntity*>& ents);
 
-    /// @brief 搜索指定范围内的实体（DmVector 桥接，保留至 S12A）
-    void search(const DmVector& min, const DmVector& max, std::vector<DmEntity*>& ents);
-
     /// @brief 最近邻查询（GePoint3d）
     DmEntity* nearest(const GePoint3d& pt,
-                      const std::function<double(DmEntity*)>& distanceFn,
-                      double* dist = nullptr) const;
-
-    /// @brief 最近邻查询（DmVector 桥接，保留至 S12A）
-    DmEntity* nearest(const DmVector& pt,
                       const std::function<double(DmEntity*)>& distanceFn,
                       double* dist = nullptr) const;
 
     /// @brief 返回树中全部实体包围盒的并集；树为空时返回 std::nullopt
     std::optional<GeBox3d> bounds() const;
 
-    /// @brief 树中全部实体包围框的并集（DmVector 桥接，保留至 S12A）
-    bool getBounds(DmVector& min, DmVector& max) const;
+    /// @brief 树中全部实体包围框的并集
+    bool getBounds(GePoint3d& min, GePoint3d& max) const;
 
     /// @brief 清空树
     void clear();

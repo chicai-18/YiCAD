@@ -25,7 +25,7 @@
 namespace
 {
 /// @brief 按两个分量构造结果；任一分量求值失败即为语法错误
-GuiCoordinateInput makeResult(bool ok1, bool ok2, const DmVector& position)
+GuiCoordinateInput makeResult(bool ok1, bool ok2, const GePoint3d& position)
 {
     GuiCoordinateInput result;
     if (ok1 && ok2)
@@ -41,7 +41,7 @@ GuiCoordinateInput makeResult(bool ok1, bool ok2, const DmVector& position)
 }
 }  // namespace
 
-GuiCoordinateInput GuiCoordinateInput::parse(const QString& cmd, const DmVector& relativeZero)
+GuiCoordinateInput GuiCoordinateInput::parse(const QString& cmd, const GePoint3d& relativeZero)
 {
     bool ok1 = false;
     bool ok2 = false;
@@ -54,11 +54,11 @@ GuiCoordinateInput GuiCoordinateInput::parse(const QString& cmd, const DmVector&
         {
             const double x = Math2d::eval(cmd.left(commaPos), &ok1);
             const double y = Math2d::eval(cmd.mid(commaPos + 1), &ok2);
-            return makeResult(ok1, ok2, DmVector(x, y));
+            return makeResult(ok1, ok2, GePoint3d(x, y));
         }
         const double x = Math2d::eval(cmd.mid(1, commaPos - 1), &ok1);
         const double y = Math2d::eval(cmd.mid(commaPos + 1), &ok2);
-        return makeResult(ok1, ok2, DmVector(x, y) + relativeZero);
+        return makeResult(ok1, ok2, relativeZero + GeVector3d(x, y));
     }
 
     // 极坐标（绝对 "r<a"、相对 "@r<a"），角度单位为度
@@ -69,11 +69,11 @@ GuiCoordinateInput GuiCoordinateInput::parse(const QString& cmd, const DmVector&
         {
             const double r = Math2d::eval(cmd.left(anglePos), &ok1);
             const double a = Math2d::eval(cmd.mid(anglePos + 1), &ok2);
-            return makeResult(ok1, ok2, DmVector::polar(r, Math2d::deg2rad(a)));
+            return makeResult(ok1, ok2, GePoint3d::fromVector(GeVector3d::polar(r, Math2d::deg2rad(a))));
         }
         const double r = Math2d::eval(cmd.mid(1, anglePos - 1), &ok1);
         const double a = Math2d::eval(cmd.mid(anglePos + 1), &ok2);
-        return makeResult(ok1, ok2, DmVector::polar(r, Math2d::deg2rad(a)) + relativeZero);
+        return makeResult(ok1, ok2, relativeZero + GeVector3d::polar(r, Math2d::deg2rad(a)));
     }
 
     return GuiCoordinateInput{};

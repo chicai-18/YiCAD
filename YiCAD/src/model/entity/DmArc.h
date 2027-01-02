@@ -65,12 +65,12 @@ public:
     ArcData& getDataRef();
     const ArcData& getDataConstRef() const;
 
-    DmVectorSolutions getRefPoints() const override;
+    GeVectorSolutions getRefPoints() const override;
 
     void setData(const ArcData& d);
 
-    DmVector getCenter() const override;
-    void setCenter(const DmVector& c);
+    std::optional<GePoint3d> getCenter() const override;
+    void setCenter(const GePoint3d& c);
 
     double getRadius() const override;
     void setRadius(double r);
@@ -89,7 +89,7 @@ public:
     double getAngleNormal(double a) const;
 
     // get angle relative arc center
-    double getArcAngle(const DmVector& vp);
+    double getArcAngle(const GePoint3d& vp);
 
     /// @brief 获得起始点的切向（朝向圆弧内部）
     double getDirection1() const override;
@@ -102,56 +102,56 @@ public:
     ///@brief 切换起始终止角度。显示效果是圆弧变为原来的"补"
     void switchStartEndAngle();
 
-    DmVector getNormal() const;
-    void setNormal(const DmVector& normal);
+    GeVector3d getNormal() const;
+    void setNormal(const GeVector3d& normal);
 
     /// @return Start point of the entity.
-    DmVector getStartpoint() const override;
+    std::optional<GePoint3d> getStartpoint() const override;
     /// @return End point of the entity.
-    DmVector getEndpoint() const override;
+    std::optional<GePoint3d> getEndpoint() const override;
     std::vector<DmEntity*> offsetTwoSides(const double& distance) const override;
     void correctAngles();  // make sure angleLength() is not more than 2*M_PI
-    void moveStartpoint(const DmVector& pos) override;
-    void moveEndpoint(const DmVector& pos) override;
-    bool offset(const DmVector& position, const double& distance) override;
+    void moveStartpoint(const GePoint3d& pos) override;
+    void moveEndpoint(const GePoint3d& pos) override;
+    bool offset(const GePoint3d& position, const double& distance) override;
 
-    void trimStartpoint(const DmVector& pos) override;
-    void trimEndpoint(const DmVector& pos) override;
+    void trimStartpoint(const GePoint3d& pos) override;
+    void trimEndpoint(const GePoint3d& pos) override;
 
-    DM::Ending getTrimPoint(const DmVector& coord, const DmVector& trimPoint) override;
+    DM::Ending getTrimPoint(const GePoint3d& coord, const GePoint3d& trimPoint) override;
 
-    DmVector getMiddlePoint() const override;
+    std::optional<GePoint3d> getMiddlePoint() const override;
     /// @brief 获得圆弧的弧度值（0-2pi）
     double getAngleLength() const;
     double getLength() const override;
     double getBulge() const;
 
-    bool createFrom3P(const DmVector& p1, const DmVector& p2, const DmVector& p3);
-    bool createFrom2PBulge(const DmVector& startPoint, const DmVector& endPoint, double bulge);
+    bool createFrom3P(const GePoint3d& p1, const GePoint3d& p2, const GePoint3d& p3);
+    bool createFrom2PBulge(const GePoint3d& startPoint, const GePoint3d& endPoint, double bulge);
 
-    DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const override;
     /// @brief 获得圆弧上距离指定点最近的点
     /// @param coord 指定点
     /// @param onEntity 是否最近点是否限制在圆弧上，为true时为圆弧上的点，为false时可以是对应圆上的点
-    DmVector getNearestPointOnEntity(const DmVector& coord, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
-    DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
-    DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
-    DmVector getNearestOrthTan(const DmVector& coord, const DmLine& normal, bool onEntity = false) const override;
-    DmVectorSolutions getTangentPoint(const DmVector& point) const override;  // find the tangential points seeing from given point
-    DmVector getTangentDirection(const DmVector& point) const override;
+    std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& coord, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
+    std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr, int middlePoints = 1) const override;
+    std::optional<GePoint3d> getNearestOrthTan(const GePoint3d& coord, const DmLine& normal, bool onEntity = false) const override;
+    GeVectorSolutions getTangentPoint(const GePoint3d& point) const override;  // find the tangential points seeing from given point
+    std::optional<GeVector3d> getTangentDirection(const GePoint3d& point) const override;
 
     bool transformBy(const GeMatrix3d& xform) override;
-    void moveRef(const DmVector& ref, const DmVector& offset) override;
+    void moveRef(const GePoint3d& ref, const GeVector3d& offset) override;
     bool canSplit() const override;
-    bool splitAt(const DmVector& cutCoord,
+    bool splitAt(const GePoint3d& cutCoord,
                  std::vector<std::unique_ptr<DmEntity>>& outSegments) const override;
     bool copyGeometryFrom(const DmEntity& other) override;
 
     /// @brief 计算获得圆弧的离散化点（TODO 待废弃）
-    std::vector<double> calculateVertexs(const DmVector& center, const double radius);
+    std::vector<double> calculateVertexs(const GePoint3d& center, const double radius);
     /// @brief 获得曲线上的点
     /// @param reverse 是否反向，反向是从终点到起点
-    void getPoints(std::vector<DmVector>& pts, bool reverse = false);
+    void getPoints(std::vector<GePoint3d>& pts, bool reverse = false);
 
     virtual void calculateBorders() override;
 

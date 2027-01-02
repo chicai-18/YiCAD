@@ -149,7 +149,7 @@ TEST_F(DrawLineFixture, 画直线指定起点后预览并右键开始新线段�
     typeCoordinate(0, 0);
     EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify next point"));
     EXPECT_EQ(ui.lastRightHint(), QStringLiteral("Back"));
-    EXPECT_EQ(view.getRelativeZero(), DmVector(0, 0));
+    EXPECT_EQ(view.getRelativeZero(), GePoint3d(0, 0, 0));
 
     move(10, 5);
     EXPECT_EQ(previewCount(), 1);
@@ -347,7 +347,7 @@ TEST_F(DrawLineFixture, 过点切线指定点后改为选择光标)
     ASSERT_TRUE(start("ext.draw.line_tangent1"));
     typeCoordinate(1, 2);
     EXPECT_EQ(ui.lastHint(), QStringLiteral("Select circle, arc or ellipse"));
-    EXPECT_EQ(view.getRelativeZero(), DmVector(1, 2));
+    EXPECT_EQ(view.getRelativeZero(), GePoint3d(1, 2, 0));
     move(5, 5);
     ASSERT_TRUE(cursor().has_value());
     EXPECT_EQ(*cursor(), DM::SelectCursor);
@@ -356,7 +356,7 @@ TEST_F(DrawLineFixture, 过点切线指定点后改为选择光标)
 TEST_F(DrawLineFixture, 两圆公切线第二步结束命令不崩溃)
 {
     // 原 ActionDrawLineTangent2::finish 在选中第一个圆、还没选中第二个时解引用空指针
-    auto* circle = new DmCircle(nullptr, CircleData(DmVector(0, 0), 5.0));
+    auto* circle = new DmCircle(nullptr, CircleData(GePoint3d(0, 0, 0), 5.0));
     circle->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(circle));
 

@@ -53,33 +53,33 @@ public:
     /// @return 点数据
     PointData getData() const;
 
-    DmVectorSolutions getRefPoints() const override;
+    GeVectorSolutions getRefPoints() const override;
 
     /// @brief 获取点位置
-    /// @return 位置向量
-    DmVector getPos() const;
+    /// @return 位置坐标
+    GePoint3d getPos() const;
 
     /// @brief 设置点位置
     /// @param pos 新位置
-    void setPos(const DmVector& pos);
+    void setPos(const GePoint3d& pos);
 
-    DmVector getCenter() const override;
+    std::optional<GePoint3d> getCenter() const override;
     double getRadius() const override;
     bool isTangent(const CircleData& circleData) const;
 
-    DmVector getMiddlePoint(void) const override;
-    DmVector getNearestEndpoint(const DmVector& coord,
-                                double* dist = nullptr) const override;
-    DmVector getNearestPointOnEntity(const DmVector& coord,
-                                     bool onEntity = true,
-                                     double* dist = nullptr,
-                                     DmEntity** entity = nullptr) const override;
-    DmVector getNearestCenter(const DmVector& coord,
-                              double* dist = nullptr) const override;
-    DmVector getNearestMiddle(const DmVector& coord,
-                              double* dist = nullptr,
-                              int middlePoints = 1) const override;
-    double getDistanceToPoint(const DmVector& coord,
+    std::optional<GePoint3d> getMiddlePoint(void) const override;
+    std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord,
+                                                double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& coord,
+                                                     bool onEntity = true,
+                                                     double* dist = nullptr,
+                                                     DmEntity** entity = nullptr) const override;
+    std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord,
+                                              double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord,
+                                              double* dist = nullptr,
+                                              int middlePoints = 1) const override;
+    double getDistanceToPoint(const GePoint3d& coord,
                               DmEntity** entity = nullptr,
                               DM::ResolveLevel level = DM::ResolveNone)
         const override;

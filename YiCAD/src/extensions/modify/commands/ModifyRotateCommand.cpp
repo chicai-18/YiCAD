@@ -39,6 +39,7 @@
 #include "Math2d.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 namespace
 {
@@ -82,7 +83,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = snapper()->snapPoint(e);
+        DmVector mouse = toDmVector(snapper()->snapPoint(e));
         if (status() == SetAngle && mouse.valid)
         {
             m_command.previewRotate(m_center, Math2d::correctAngle((mouse - m_center).angle()));
@@ -93,7 +94,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(snapper()->snapPoint(e));
+            onCoordinate(toDmVector(snapper()->snapPoint(e)));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -112,7 +113,7 @@ protected:
         {
         case SetCenterPoint:
             m_center = position;
-            view()->moveRelativeZero(m_center);
+            view()->moveRelativeZero(toGePoint3d(m_center));
             setStatus(SetAngle);
             break;
 
@@ -178,7 +179,7 @@ void ModifyRotateCommand::previewRotate(const DmVector& center, double angle)
     {
         m_preview->entities().addSelectionFromDocument();
     }
-    m_preview->entities().setTransform(GiTransform::rotation(angle, center));
+    m_preview->entities().setTransform(GiTransform::rotation(angle, toGePoint3d(center)));
     m_preview->draw();
 }
 
@@ -198,7 +199,7 @@ void ModifyRotateCommand::commitRotate(const DmVector& center, double angle)
         {
             selection()->remove(e);
             entTable->startModify(e);
-            e->rotateAngle(center, angle);
+            e->rotateAngle(toGePoint3d(center), angle);
             if (e->getEntityType() == DM::EntityBlockReference)
             {
                 static_cast<DmBlockReference*>(e)->update();

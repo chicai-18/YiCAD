@@ -28,8 +28,8 @@
 #include "DmSpline.h"
 #include "DmPolyline.h"
 #include "DmRegion.h"
+#include "GeBox3d.h"
 #include "GeTriangle3d.h"
-#include "DmBoundingBox.h"
 #include "KDTree.h"
 
 /// @brief 查找闭合区域
@@ -44,7 +44,7 @@ namespace FindClosedRegion
     class Edge
     {
     public:
-        Edge(const DmVector& startPos, const DmVector& endPos, double startAngle,
+        Edge(const GePoint3d& startPos, const GePoint3d& endPos, double startAngle,
             double endAngle, bool needReverse, DmEntityPtr entity)
             : startPos(startPos), endPos(endPos), startAngle(startAngle), endAngle(endAngle)
             , needReverse(needReverse), entity(entity)
@@ -69,10 +69,10 @@ namespace FindClosedRegion
         /// @param [in] entity 实体指针
         /// @param [in] reverse 是否反转
         /// @param [out] pts 输出点列表
-        static void getPoints(DmEntity* entity, bool reverse, std::vector<DmVector>& pts);
+        static void getPoints(DmEntity* entity, bool reverse, std::vector<GePoint3d>& pts);
 
-        DmVector startPos{false};           ///< 起点位置
-        DmVector endPos{false};             ///< 终点位置
+        GePoint3d startPos;                 ///< 起点位置
+        GePoint3d endPos;                   ///< 终点位置
         double startAngle = 0.0;            ///< 起始方位角
         double endAngle = 0.0;              ///< 结束方位角
         bool needReverse = false;           ///< entity是否需要反转
@@ -145,14 +145,14 @@ namespace FindClosedRegion
 
         /// @brief 获得外边界的点（需要在计算之后才有效）
         /// @return 边界点列表
-        std::vector<DmVector> getPoints() const;
+        std::vector<GePoint3d> getPoints() const;
 
         /// @brief 判断点是否在区域内
         /// @details 通过三角化的三角形判断
         /// @param [in] pt 待判断点
         /// @param [in] considerNotInHole 为true表示在孔洞内的不算
         /// @return 在区域内返回true
-        bool isPointInside(const DmVector& pt, bool considerNotInHole);
+        bool isPointInside(const GePoint3d& pt, bool considerNotInHole);
 
         /// @brief 是否存在边
         /// @param [in] edge 待查找边
@@ -169,12 +169,12 @@ namespace FindClosedRegion
         /// @brief 从孔洞中查找包含指定点的区域
         /// @param [in] pt 点
         /// @return 包含点的子区域
-        RegionPtr findSubRegionContainPoint(const DmVector& pt);
+        RegionPtr findSubRegionContainPoint(const GePoint3d& pt);
 
         /// @brief 递归查找包含点的内部区域
         /// @param [in] pt 点
         /// @return 包含点的区域
-        RegionPtr findRegionContainPointRecursive(const DmVector& pt) const;
+        RegionPtr findRegionContainPointRecursive(const GePoint3d& pt) const;
 
         /// @brief 创建区域对应的DmRegion
         /// @return DmRegion指针
@@ -208,11 +208,11 @@ namespace FindClosedRegion
         std::vector<RegionPtr> subBoundaries;                ///< 内部包含的区域（子区域）
         RegionWeakPtr parent;                                ///< 所属的区域
         std::vector<GeTriangle3d> triangles;                 ///< 三角化之后的三角形，不考虑孔洞情况
-        std::vector<DmVector> points;                        ///< 边界的点，不考虑孔洞情况
+        std::vector<GePoint3d> points;                       ///< 边界的点，不考虑孔洞情况
         std::vector<GeTriangle3d> triangles_without_holes;   ///< 三角化之后的三角形，去除孔洞内的区域
         bool isAnticlockwise_ = false;                       ///< 是否为逆时针
 
-        DmBoundingBox box;                                   ///< 包围盒
+        GeBox3d box;                                         ///< 包围盒
         bool hasTriangulated = false;                        ///< 是否已三角化
         bool hasTriangulated_without_holes = false;          ///< 是否已三角化(考虑孔洞)
     };
@@ -271,16 +271,16 @@ namespace FindClosedRegion
     };
 
     /// @brief 边界检索用的树
-    class EdgeSearchTree : public KDTree<DmVector>
+    class EdgeSearchTree : public KDTree<GePoint3d>
     {
     public:
         EdgeSearchTree() = default;
-        EdgeSearchTree(const std::vector<DmVector>& pts) = delete;
+        EdgeSearchTree(const std::vector<GePoint3d>& pts) = delete;
 
         /// @brief 设置点集和对应的边集
         /// @param [in] pts 点列表
         /// @param [in] edges 边列表
-        void setPoints(const std::vector<DmVector>& pts, const std::vector<EdgePtr>& edges);
+        void setPoints(const std::vector<GePoint3d>& pts, const std::vector<EdgePtr>& edges);
 
     private:
         std::vector<EdgePtr> m_edges;  ///< 边列表
@@ -302,7 +302,7 @@ namespace FindClosedRegion
         /// @brief 查找包含指定点的区域（孔洞内不算包含）
         /// @param [in] pt 待查找点
         /// @return 包含点的区域
-        RegionPtr findRegionContainPoint(const DmVector& pt) const;
+        RegionPtr findRegionContainPoint(const GePoint3d& pt) const;
 
     private:
         /// @brief 执行左转算法
@@ -343,31 +343,31 @@ namespace FindClosedRegion
         /// @param [in] ent 待分割实体
         /// @param [in] splitPts 分割点集
         /// @return 分割后的实体列表
-        std::vector<DmEntityPtr> getSplitOfEntity(DmEntityPtr ent, const DmVectorSolutions& splitPts);
+        std::vector<DmEntityPtr> getSplitOfEntity(DmEntityPtr ent, const GeVectorSolutions& splitPts);
 
         /// @brief 通过交点分割直线
         /// @param [in] line 直线实体
         /// @param [in] splitPts 分割点集
         /// @return 分割后的直线列表
-        std::vector<DmEntityPtr> getSplitOfLine(DmLinePtr line, const DmVectorSolutions& splitPts);
+        std::vector<DmEntityPtr> getSplitOfLine(DmLinePtr line, const GeVectorSolutions& splitPts);
 
         /// @brief 通过交点分割圆弧
         /// @param [in] arc 圆弧实体
         /// @param [in] splitPts 分割点集
         /// @return 分割后的圆弧列表
-        std::vector<DmEntityPtr> getSplitOfArc(DmArcPtr arc, const DmVectorSolutions& splitPts);
+        std::vector<DmEntityPtr> getSplitOfArc(DmArcPtr arc, const GeVectorSolutions& splitPts);
 
         /// @brief 通过交点分割椭圆弧
         /// @param [in] ellipse 椭圆弧实体
         /// @param [in] splitPts 分割点集
         /// @return 分割后的椭圆弧列表
-        std::vector<DmEntityPtr> getSplitOfEllipse(DmEllipsePtr ellipse, const DmVectorSolutions& splitPts);
+        std::vector<DmEntityPtr> getSplitOfEllipse(DmEllipsePtr ellipse, const GeVectorSolutions& splitPts);
 
         /// @brief 通过交点分割样条线
         /// @param [in] spline 样条线实体
         /// @param [in] splitPts 分割点集
         /// @return 分割后的样条线列表
-        std::vector<DmEntityPtr> getSplitOfSpline(DmSplinePtr spline, const DmVectorSolutions& splitPts);
+        std::vector<DmEntityPtr> getSplitOfSpline(DmSplinePtr spline, const GeVectorSolutions& splitPts);
 
         /// @brief 如果样条起终点重合，将其按中间t分割，返回分割后的样条
         /// @details 如果起终点不重合，直接返回传入的样条

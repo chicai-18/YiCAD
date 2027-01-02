@@ -29,7 +29,7 @@
 #include <vector>
 #include "Datamodel.h"
 #include <memory>
-#include "DmVector.h"
+#include "GePoint3d.h"
 
 class DmPatternList;
 
@@ -70,7 +70,7 @@ public:
     /// @param [out] min 最小坐标
     /// @param [out] max 最大坐标
     /// @return 成功返回 true
-    bool getMaxRange(DmVector& min, DmVector& max) const;
+    bool getMaxRange(GePoint3d& min, GePoint3d& max) const;
 
     /// @brief 清空所有图案数据
     void clear();

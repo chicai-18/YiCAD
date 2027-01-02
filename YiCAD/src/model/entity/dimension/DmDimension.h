@@ -46,20 +46,20 @@ struct DmDimensionData
 	/// @param text Text string entered explicitly by user or null or "<>" for the actual measurement or " " (one blank space).for suppressing the text.
 	/// @param style Dimension style name.
 	/// @param angle Rotation angle of dimension text away from default orientation.
-	DmDimensionData(const DmVector& definitionPoint, const DmVector& middleOfText, EMTextVertMode valign, EMTextHorzMode halign,
+	DmDimensionData(const GePoint3d& definitionPoint, const std::optional<GePoint3d>& middleOfText, EMTextVertMode valign, EMTextHorzMode halign,
 		double lineSpacingFactor, QString text, double angle, DmTypedId<DmDimensionStyle> styleId);
-	DmDimensionData(const DmVector& definitionPoint, const DmVector& middleOfText, EMTextVertMode valign, EMTextHorzMode halign,
+	DmDimensionData(const GePoint3d& definitionPoint, const std::optional<GePoint3d>& middleOfText, EMTextVertMode valign, EMTextHorzMode halign,
 		double lineSpacingFactor, QString text, double angle, DmDimensionStyle* pStyle);
 
 	/// @brief 定义点。对于对齐标注，为标注界线2起点到标注线的投影
-	DmVector definitionPoint{false};
+	GePoint3d definitionPoint = GePoint3d::kOrigin;
 	EMTextVertMode valign = EMTextVertMode::kTextBottom;
 	EMTextHorzMode halign = EMTextHorzMode::kTextLeft;
 	double lineSpacingFactor = 0.0;
 	QString text{""};
 	//角度（弧度）。对于对齐标注，表示旋转角度
 	double angle = 0.0;
-	DmVector textCenter{false};
+	std::optional<GePoint3d> textCenter;
 	DmTypedId<DmDimensionStyle> dimStyleId{};
 	GeVector3d normal = GeVector3d::kZAxis; ///< 平面单位法向量（DXF 210）
 	double elevation = 0.0;                 ///< 平面高程
@@ -87,7 +87,7 @@ public:
 	~DmDimension();
 	DmEntity* clone() const override;
 
-	DmVector getNearestRef(const DmVector& coord, double* dist = nullptr) const override;
+	std::optional<GePoint3d> getNearestRef(const GePoint3d& coord, double* dist = nullptr) const override;
 
 	DmDimensionData getData() const;
 	DmDimensionData& getDataRef();
@@ -104,9 +104,9 @@ public:
 	void clear();
 	bool removeEntity(DmEntity* entity);
 
-	DmVector getDefinitionPoint() const;
+	GePoint3d getDefinitionPoint() const;
 
-	DmVector getMiddleOfText() const;
+	std::optional<GePoint3d> getMiddleOfText() const;
 
 	EMTextVertMode getVAlign() const;
 
@@ -133,11 +133,11 @@ public:
 	void setElevation(double elev) noexcept { data.elevation = elev; }
 
 	void calculateBorders() override;
-	double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const override;
-	DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
-	DmVector getNearestPointOnEntity(const DmVector& /*coord*/, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
-	DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
-	DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
+	double getDistanceToPoint(const GePoint3d& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const override;
+	std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord, double* dist = nullptr) const override;
+	std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& /*coord*/, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
+	std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = nullptr) const override;
+	std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr, int middlePoints = 1) const override;
 	void setVisible(bool v) override;
 
 	bool transformBy(const GeMatrix3d& xform) override;
@@ -187,11 +187,11 @@ protected:
 
 	/// @brief 用文字裁剪直线
 	/// @retrun 成功裁剪返回true，否则false
-	bool clipLine(const DmLine* line, const DmVector& clipTextBasePt, const DmVector& textDir, const double clipTextWidth);
+	bool clipLine(const DmLine* line, const GePoint3d& clipTextBasePt, const GeVector3d& textDir, const double clipTextWidth);
 
 	/// @brief 用文字裁剪圆弧
 	/// @retrun 成功裁剪返回true，否则false
-	bool clipArc(const DmArc* arc, const DmVector& clipTextBasePt, const DmVector& textDir, const double clipTextWidth);
+	bool clipArc(const DmArc* arc, const GePoint3d& clipTextBasePt, const GeVector3d& textDir, const double clipTextWidth);
 
 	/// @brief 判断角度是否在两者之间（包括边界）
 	/// @param angle[in] 待判断角度（0-2pi）

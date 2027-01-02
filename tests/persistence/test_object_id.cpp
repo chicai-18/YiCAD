@@ -107,7 +107,7 @@ TEST(ObjectIdTest, 句柄单调递增分配且跨表唯一)
 
     for (int i = 0; i < 32; ++i)
     {
-        auto* line = new DmLine(nullptr, DmVector(0.0, i), DmVector(10.0, i));
+        auto* line = new DmLine(nullptr, GePoint3d(0.0, i, 0.0), GePoint3d(10.0, i, 0.0));
         line->setDocument(&doc);
         ASSERT_TRUE(doc.modelSpace()->add_direct(line));
         const DmHandle h = line->getId().handle();
@@ -124,7 +124,7 @@ TEST(ObjectIdTest, 句柄单调递增分配且跨表唯一)
     EXPECT_TRUE(handles.insert(layer->getId().handle()).second);
     prevHandle = layer->getId().handle().value;
 
-    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("MonoBlock"), DmVector(0.0, 0.0), false));
+    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("MonoBlock"), GePoint3d(0.0, 0.0, 0.0), false));
     doc.getBlockTable()->add_direct(block);
     EXPECT_GT(block->getId().handle().value, prevHandle);
     EXPECT_TRUE(handles.insert(block->getId().handle()).second);
@@ -148,7 +148,7 @@ TEST(ObjectIdTest, 前向引用预建Stub后绑定自动生效并推进nextHandl
     EXPECT_EQ(doc.handleTable().getOrCreateStub(&doc, forwardHandle), preId);
 
     // 目标对象加载后绑定同一句柄，旧 preId 自动生效
-    auto* line = new DmLine(nullptr, DmVector(1.0, 2.0), DmVector(3.0, 4.0));
+    auto* line = new DmLine(nullptr, GePoint3d(1.0, 2.0, 0.0), GePoint3d(3.0, 4.0, 0.0));
     line->setDocument(&doc);
     const DmObjectId boundId = doc.handleTable().bindHandle(&doc, forwardHandle, line);
     EXPECT_EQ(boundId, preId);
@@ -163,7 +163,7 @@ TEST(ObjectIdTest, 前向引用预建Stub后绑定自动生效并推进nextHandl
 TEST(ObjectIdTest, 逻辑删除与物理销毁语义及防ABA复活)
 {
     DmDocument doc;
-    auto* line = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(5.0, 5.0));
+    auto* line = new DmLine(nullptr, GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 5.0, 0.0));
     line->setDocument(&doc);
     ASSERT_TRUE(doc.modelSpace()->add_direct(line));
     const DmObjectId id = line->getId();
@@ -193,7 +193,7 @@ TEST(ObjectIdTest, 逻辑删除与物理销毁语义及防ABA复活)
     EXPECT_EQ(doc.findObject(handle), nullptr);
 
     // 复用同号句柄绑定新对象时必须生成新 Stub，旧 ID 不得复活（无 ABA）
-    auto* replacement = new DmLine(nullptr, DmVector(1.0, 1.0), DmVector(2.0, 2.0));
+    auto* replacement = new DmLine(nullptr, GePoint3d(1.0, 1.0, 0.0), GePoint3d(2.0, 2.0, 0.0));
     replacement->setDocument(&doc);
     const DmObjectId newId = doc.handleTable().bindHandle(&doc, handle, replacement);
     EXPECT_EQ(newId.handle(), handle);
@@ -207,13 +207,13 @@ TEST(ObjectIdTest, 逻辑删除与物理销毁语义及防ABA复活)
 TEST(ObjectIdTest, 句柄冲突保护不覆写活对象Stub)
 {
     DmDocument doc;
-    auto* existing = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(1.0, 0.0));
+    auto* existing = new DmLine(nullptr, GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 0.0, 0.0));
     existing->setDocument(&doc);
     ASSERT_TRUE(doc.modelSpace()->add_direct(existing));
     const DmObjectId existingId = existing->getId();
     const DmHandle existingHandle = existingId.handle();
 
-    auto* newcomer = new DmLine(nullptr, DmVector(2.0, 0.0), DmVector(3.0, 0.0));
+    auto* newcomer = new DmLine(nullptr, GePoint3d(2.0, 0.0, 0.0), GePoint3d(3.0, 0.0, 0.0));
     newcomer->setDocument(&doc);
     const DmObjectId newcomerId = doc.handleTable().bindHandle(&doc, existingHandle, newcomer);
 
@@ -229,13 +229,13 @@ TEST(ObjectIdTest, 跨文档隔离与强类型解析检查)
     DmDocument docA;
     DmDocument docB;
 
-    auto* lineA = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(1.0, 1.0));
+    auto* lineA = new DmLine(nullptr, GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 1.0, 0.0));
     lineA->setDocument(&docA);
     const DmHandle sharedHandle{0x4200ULL};
     const DmObjectId idA = docA.handleTable().bindHandle(&docA, sharedHandle, lineA);
     ASSERT_TRUE(docA.modelSpace()->add_direct(lineA));
 
-    auto* lineB = new DmLine(nullptr, DmVector(2.0, 2.0), DmVector(3.0, 3.0));
+    auto* lineB = new DmLine(nullptr, GePoint3d(2.0, 2.0, 0.0), GePoint3d(3.0, 3.0, 0.0));
     lineB->setDocument(&docB);
     const DmObjectId idB = docB.handleTable().bindHandle(&docB, sharedHandle, lineB);
     ASSERT_TRUE(docB.modelSpace()->add_direct(lineB));
@@ -261,7 +261,7 @@ TEST(ObjectIdTest, 跨文档隔离与强类型解析检查)
 TEST(ObjectIdTest, 对象基类二进制流按64位句柄往返)
 {
     DmDocument srcDoc;
-    auto* srcLine = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(10.0, 5.0));
+    auto* srcLine = new DmLine(nullptr, GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 5.0, 0.0));
     srcLine->setDocument(&srcDoc);
     ASSERT_TRUE(srcDoc.modelSpace()->add_direct(srcLine));
     const DmHandle srcHandle = srcLine->getId().handle();
@@ -359,13 +359,13 @@ TEST(ObjectIdTest, 跨表引用在重命名与撤销及彻底销毁下零悬空)
     const DmTypedId<DmDimensionStyle> dsId(ds->getId());
     const DmHandle dsHandle = dsId.handle();
 
-    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("BLK_ORIG"), DmVector(0.0, 0.0), false));
+    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("BLK_ORIG"), GePoint3d(0.0, 0.0, 0.0), false));
     doc.getBlockTable()->add_direct(blk);
     const DmTypedId<DmBlock> blkId(blk->getId());
     ASSERT_TRUE(blkId.isValid());
     const DmHandle blkHandle = blkId.handle();
 
-    auto* blkLine = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(5.0, 0.0));
+    auto* blkLine = new DmLine(nullptr, GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 0.0, 0.0));
     blkLine->setDocument(&doc);
     blkLine->setLayerId(layerId);
     blkLine->setPen(DmPen(DmColor::byLayer(), DM::WidthByLayer, ltId));
@@ -373,14 +373,14 @@ TEST(ObjectIdTest, 跨表引用在重命名与撤销及彻底销毁下零悬空)
 
     auto* attDef = new DmAttributeDefinition(
         nullptr,
-        TextData(DmVector(0.0, 1.0), 1.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, QStringLiteral("DEF"), tsId,
+        TextData(GePoint3d(0.0, 1.0, 0.0), 1.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, QStringLiteral("DEF"), tsId,
                  0.0, EUpdateMode::NoUpdate),
         AttributeDefinitionData(QStringLiteral("TAG"), QStringLiteral("PROMPT")));
     attDef->setDocument(&doc);
     attDef->setLayerId(layerId);
     ASSERT_TRUE(blk->getEntityTable().add_direct(attDef));
 
-    auto* line = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    auto* line = new DmLine(nullptr, GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0));
     line->setDocument(&doc);
     line->setLayerId(layerId);
     line->setPen(DmPen(DmColor(0, 255, 0), DM::Width02, ltId));
@@ -388,42 +388,42 @@ TEST(ObjectIdTest, 跨表引用在重命名与撤销及彻底销毁下零悬空)
 
     auto* text = new DmText(
         nullptr,
-        TextData(DmVector(0.0, 2.0), 1.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, QStringLiteral("Hello"), tsId,
+        TextData(GePoint3d(0.0, 2.0, 0.0), 1.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, QStringLiteral("Hello"), tsId,
                  0.0, EUpdateMode::NoUpdate));
     text->setDocument(&doc);
     text->setLayerId(layerId);
     text->setPen(DmPen(DmColor(0, 0, 255), DM::Width00, ltId));
     ASSERT_TRUE(doc.modelSpace()->add_direct(text));
 
-    MTextData mtd(DmVector(0.0, 4.0), 1.0, EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextLeft,
+    MTextData mtd(GePoint3d(0.0, 4.0, 0.0), 1.0, EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextLeft,
                   1.0, 10.0, QStringLiteral("World"), tsId, 0.0, EUpdateMode::NoUpdate);
     auto* mtext = new DmMText(nullptr, mtd);
     mtext->setDocument(&doc);
     mtext->setLayerId(layerId);
     ASSERT_TRUE(doc.modelSpace()->add_direct(mtext));
 
-    const DmDimensionData dimData(DmVector(0.0, 5.0), DmVector(5.0, 5.0), EMTextVertMode::kTextVertMid,
+    const DmDimensionData dimData(GePoint3d(0.0, 5.0, 0.0), GePoint3d(5.0, 5.0, 0.0), EMTextVertMode::kTextVertMid,
                                   EMTextHorzMode::kTextCenter, 1.0, QStringLiteral("<>"), 0.0, dsId);
-    auto* dim = new DmDimLinear(nullptr, dimData, DmDimLinearData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));
+    auto* dim = new DmDimLinear(nullptr, dimData, DmDimLinearData(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0)));
     dim->setDocument(&doc);
     dim->setLayerId(layerId);
     ASSERT_TRUE(doc.modelSpace()->add_direct(dim));
 
-    DmLeaderData leaderData(dsId, {DmVector(0.0, 0.0), DmVector(5.0, 5.0)});
+    DmLeaderData leaderData(dsId, {GePoint3d(0.0, 0.0, 0.0), GePoint3d(5.0, 5.0, 0.0)});
     auto* leader = new DmLeader(nullptr, leaderData);
     leader->setDocument(&doc);
     leader->setLayerId(layerId);
     ASSERT_TRUE(doc.modelSpace()->add_direct(leader));
 
     auto* ref = new DmBlockReference(
-        nullptr, DmBlockReferenceData(QStringLiteral("BLK_ORIG"), DmVector(20.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1,
-                                      DmVector(0.0, 0.0), doc.getBlockTable(), DM::NoUpdate));
+        nullptr, DmBlockReferenceData(QStringLiteral("BLK_ORIG"), GePoint3d(20.0, 0.0, 0.0), GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1,
+                                      GeVector3d(0.0, 0.0, 0.0), doc.getBlockTable(), DM::NoUpdate));
     ref->setDocument(&doc);
     ref->setLayerId(layerId);
     ref->setBlockId(blkId);
     auto* attr = new DmAttribute(
         ref,
-        TextData(DmVector(20.0, 1.0), 1.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, QStringLiteral("VAL"), tsId,
+        TextData(GePoint3d(20.0, 1.0, 0.0), 1.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft, QStringLiteral("VAL"), tsId,
                  0.0, EUpdateMode::NoUpdate),
         AttributeData(QStringLiteral("TAG")));
     attr->setDocument(&doc);
@@ -537,7 +537,7 @@ TEST(ObjectIdTest, 符号表记录支持XData读写与克隆和撤销重做)
     layer->setDocument(&doc);
     ASSERT_TRUE(doc.getLayerTable()->add_direct(layer));
 
-    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("XDATA_BLK"), DmVector(0.0, 0.0), false));
+    auto* block = new DmBlock(&doc, DmBlockData(QStringLiteral("XDATA_BLK"), GePoint3d(0.0, 0.0, 0.0), false));
     doc.getBlockTable()->add_direct(block);
 
     // 读写、覆盖写入、删除、getAllKeys
@@ -612,20 +612,20 @@ TEST(ObjectIdTest, 多线程并发只读解析DmTypedId无竞态)
     ASSERT_TRUE(doc.getLayerTable()->add_direct(layer));
     const DmTypedId<DmLayer> layerId(layer->getId());
 
-    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("CONC_BLK"), DmVector(0.0, 0.0), false));
+    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("CONC_BLK"), GePoint3d(0.0, 0.0, 0.0), false));
     doc.getBlockTable()->add_direct(blk);
     const DmTypedId<DmBlock> blkId(blk->getId());
     ASSERT_TRUE(blkId.isValid());
 
-    auto* line = new DmLine(nullptr, DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    auto* line = new DmLine(nullptr, GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0));
     line->setDocument(&doc);
     line->setLayerId(layerId);
     line->setPen(DmPen(DmColor(255, 0, 0), DM::Width00, ltId));
     ASSERT_TRUE(doc.modelSpace()->add_direct(line));
 
     auto* ref = new DmBlockReference(
-        nullptr, DmBlockReferenceData(QStringLiteral("CONC_BLK"), DmVector(0.0, 0.0), DmVector(1.0, 1.0), 0.0, 1, 1,
-                                      DmVector(0.0, 0.0), doc.getBlockTable(), DM::NoUpdate));
+        nullptr, DmBlockReferenceData(QStringLiteral("CONC_BLK"), GePoint3d(0.0, 0.0, 0.0), GeVector3d(1.0, 1.0, 1.0), 0.0, 1, 1,
+                                      GeVector3d(0.0, 0.0, 0.0), doc.getBlockTable(), DM::NoUpdate));
     ref->setDocument(&doc);
     ref->setLayerId(layerId);
     ref->setBlockId(blkId);

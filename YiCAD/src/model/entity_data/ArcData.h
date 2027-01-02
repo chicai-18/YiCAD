@@ -21,7 +21,6 @@
 #ifndef ARCDATA_H
 #define ARCDATA_H
 
-#include "DmVector.h"
 #include "GeCircArc3d.h"
 #include "GePoint3d.h"
 #include "GeVector3d.h"
@@ -40,13 +39,6 @@ public:
             double startAngle,
             double endAngle,
             double elevation = 0.0) noexcept;
-
-    /// @brief 由 DmVector 构造（临时桥接，供 S12A/S12B 清理）
-    ArcData(const DmVector& center,
-            const DmVector& normal,
-            const double& radius,
-            const double& startAngle,
-            const double& endAngle) noexcept;
 
     /// @brief 获取圆心（GePoint3d）
     const GePoint3d& center() const noexcept { return m_center; }
@@ -81,10 +73,8 @@ public:
     /// @brief 转换为纯数学 3D 圆弧
     GeCircArc3d toGeCircArc3d() const noexcept;
 
-    /// @brief 获取圆心（DmVector 桥接）
-    DmVector getCenter() const noexcept;
-    /// @brief 设置圆心（DmVector 桥接）
-    void setCenter(const DmVector& center) noexcept;
+    /// @brief 获取圆心（兼容命名）
+    const GePoint3d& getCenter() const noexcept { return m_center; }
 
     /// @brief 获取半径（兼容命名）
     double getRadius() const noexcept { return m_radius; }
@@ -95,10 +85,8 @@ public:
     /// @brief 获取终止角度（兼容命名）
     double getEndAngle() const noexcept { return m_endAngle; }
 
-    /// @brief 获取法向量（DmVector 桥接）
-    DmVector getNormal() const noexcept;
-    /// @brief 设置法向量（DmVector 桥接）
-    void setNormal(const DmVector& normal) noexcept;
+    /// @brief 获取法向量（兼容命名）
+    const GeVector3d& getNormal() const noexcept { return m_normal; }
 
     /// @brief 判断圆弧数据是否有效
     bool isValid() const noexcept;

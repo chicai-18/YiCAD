@@ -41,6 +41,7 @@
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Transaction.h"
+#include "GeInterop.h"
 
 /// @brief 两切圆工具：选两个实体，再选圆心
 class DrawCircleTan2Tool : public BasePlaceTool
@@ -69,7 +70,7 @@ public:
         m_data.setRadius(r);
         if (status() == SetCenter)
         {
-            m_centers = DmCircle::createTan2(m_circles, m_data.getRadius());
+            m_centers = toDmVectorSolutions(DmCircle::createTan2(m_circles, m_data.getRadius()));
         }
     }
 
@@ -104,7 +105,7 @@ protected:
         {
             return;
         }
-        m_coord = view()->toGraph(e->pos().x(), e->pos().y());
+        m_coord = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
         if (prepareCircle())
         {
             CommandPreview& preview = m_command.preview();
@@ -114,7 +115,7 @@ protected:
             preview.entities().addEntity(circle);
             for (const auto& center : m_centers)
             {
-                preview.entities().addEntity(new DmPoint(nullptr, PointData(center)));
+                preview.entities().addEntity(new DmPoint(nullptr, PointData(toGePoint3d(center))));
             }
             preview.draw();
         }
@@ -144,7 +145,7 @@ protected:
                 break;
             }
             case SetCenter:
-                m_coord = view()->toGraph(e->pos().x(), e->pos().y());
+                m_coord = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
                 if (prepareCircle())
                 {
                     commit();
@@ -199,7 +200,7 @@ private:
         {
             return false;
         }
-        m_centers = DmCircle::createTan2(m_circles, m_data.getRadius());
+        m_centers = toDmVectorSolutions(DmCircle::createTan2(m_circles, m_data.getRadius()));
         m_valid = (m_centers.size() > 0);
         return m_valid;
     }
@@ -209,7 +210,7 @@ private:
     {
         if (m_valid)
         {
-            m_data.setCenter(m_centers.getClosest(m_coord));
+            m_data.setCenter(toGePoint3d(m_centers.getClosest(m_coord)));
         }
         return m_valid;
     }

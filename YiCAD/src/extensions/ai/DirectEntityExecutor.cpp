@@ -37,6 +37,7 @@
 #include "DmVector.h"
 #include "EllipseData.h"
 #include "EntityTable.h"
+#include "GeInterop.h"
 #include "LineData.h"
 #include "PointData.h"
 #include "PolylineData.h"
@@ -298,7 +299,7 @@ DmPoint* DirectEntityExecutor::createPointEntity(const QJsonObject& params, QStr
     if (!extractPoint(params, QStringLiteral("position"), pos, errorOut))
         return nullptr;
 
-    PointData data(pos);
+    PointData data(toGePoint3d(pos));
     return new DmPoint(nullptr, data);
 }
 
@@ -310,7 +311,7 @@ DmLine* DirectEntityExecutor::createLineEntity(const QJsonObject& params, QStrin
     if (!extractPoint(params, QStringLiteral("end"), end, errorOut))
         return nullptr;
 
-    LineData data(start, end);
+    LineData data(toGePoint3d(start), toGePoint3d(end));
     return new DmLine(nullptr, data);
 }
 
@@ -323,7 +324,7 @@ DmCircle* DirectEntityExecutor::createCircleEntity(const QJsonObject& params, QS
     if (!extractDouble(params, QStringLiteral("radius"), radius, errorOut))
         return nullptr;
 
-    CircleData data(center, radius);
+    CircleData data(toGePoint3d(center), radius);
     return new DmCircle(nullptr, data);
 }
 
@@ -345,7 +346,7 @@ DmPolyline* DirectEntityExecutor::createRectangleEntity(const QJsonObject& param
     std::vector<double>   bulges(4, 0.0);
     std::vector<double>   weights(8, 0.0);
 
-    PolylineData polyData(pts, bulges, weights, /*isClosed=*/true);
+    PolylineData polyData(toGePoints(pts), bulges, weights, /*isClosed=*/true);
     return new DmPolyline(nullptr, polyData);
 }
 
@@ -377,7 +378,7 @@ DmEllipse* DirectEntityExecutor::createEllipseEntity(const QJsonObject& params, 
                          ? (minorRadius / majorRadius)
                          : 1.0;
 
-    EllipseData data(center, majorP, normal, ratio,
+    EllipseData data(toGePoint3d(center), toGeVector3d(majorP), toGeVector3d(normal), ratio,
                      /*isClosed=*/true,
                      /*startParam=*/0.0,
                      /*endParam=*/2.0 * M_PI);
@@ -408,7 +409,7 @@ DmArc* DirectEntityExecutor::createArcEntity(const QJsonObject& params, QString&
     // 2D 绘图，法向量固定为 Z 轴向上
     DmVector normal(0.0, 0.0, 1.0);
 
-    ArcData data(center, normal, radius, startRad, endRad);
+    ArcData data(toGePoint3d(center), toGeVector3d(normal), radius, startRad, endRad);
     return new DmArc(nullptr, data);
 }
 
@@ -484,9 +485,9 @@ DmText* DirectEntityExecutor::createTextEntity(const QJsonObject& params, QStrin
     // ---- 4. 构造 TextData 并创建 DmText ----
     const double angleRad = angle * M_PI / 180.0;
 
-    TextData textData(position, height, valign, halign, text, style, angleRad);
+    TextData textData(toGePoint3d(position), height, valign, halign, text, style, angleRad);
     // 非左对齐时 DmText 使用 m_ptAlignment 定位，必须设置对齐点
-    textData.setAlignment(position);
+    textData.setAlignment(toGePoint3d(position));
     return new DmText(nullptr, textData);
 }
 

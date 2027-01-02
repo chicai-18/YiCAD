@@ -25,6 +25,7 @@
 #include "IDocumentView.h"
 #include "Information.h"
 #include "DmSettings.h"
+#include "GeInterop.h"
 #include "SelectionSet.h"
 
 Preview::Preview(SelectionSet* selection, IDocumentView* view)
@@ -119,13 +120,13 @@ bool Preview::isEmpty()
 
 void Preview::move(DmVector offset)
 {
-    m_pPreviewContainer->move(offset);
+    m_pPreviewContainer->move(toGeVector3d(offset));
     specifyPreviewModified();
 }
 
 void Preview::moveRef(DmVector v1, DmVector v2)
 {
-    m_pPreviewContainer->moveRef(v1, v2);
+    m_pPreviewContainer->moveRef(toGePoint3d(v1), toGeVector3d(v2));
     specifyPreviewModified();
 }
 

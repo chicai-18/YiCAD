@@ -26,6 +26,7 @@
 #include "DmDocument.h"
 #include "DmEntity.h"
 #include "EntityTable.h"
+#include "GeInterop.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -140,7 +141,7 @@ ViewToolResult EditTool::mousePressEvent(QMouseEvent* e)
         return ViewToolResult::NotHandled;
     }
 
-    const DmVector press = m_docView->toGraph(e->pos().x(), e->pos().y());
+    const DmVector press = toDmVector(m_docView->toGraph(e->pos().x(), e->pos().y()));
     double dist;
     const DmVector ref = m_selection->nearestRef(press, &dist);
     if (!ref.valid || m_docView->toGuiDX(dist) >= kRefSnapGuiDist)
@@ -166,14 +167,14 @@ ViewToolResult EditTool::mouseMoveEvent(QMouseEvent* e)
     {
     case Pressed:
     {
-        const DmVector mouse = m_docView->toGraph(e->pos().x(), e->pos().y());
+        const DmVector mouse = toDmVector(m_docView->toGraph(e->pos().x(), e->pos().y()));
         if (m_docView->toGuiDX(m_pressPos.distanceTo(mouse)) > kDragThresholdGui)
         {
             activate(e);
         }
         else
         {
-            HOSTUISERVICE->updateCoordinateWidget(mouse, mouse - m_docView->getRelativeZero());
+            HOSTUISERVICE->updateCoordinateWidget(mouse, mouse - toDmVector(m_docView->getRelativeZero()));
         }
         return ViewToolResult::Handled;
     }
@@ -224,23 +225,23 @@ ViewToolResult EditTool::mouseDoubleClickEvent(QMouseEvent*)
 void EditTool::activate(QMouseEvent* e)
 {
     m_status = MovingRef;
-    m_docView->moveRelativeZero(m_base);
+    m_docView->moveRelativeZero(toGePoint3d(m_base));
     updatePreview(e);
 }
 
 void EditTool::updatePreview(QMouseEvent* e)
 {
-    DmVector mouse = m_docView->toGraph(e->pos().x(), e->pos().y());
-    HOSTUISERVICE->updateCoordinateWidget(mouse, mouse - m_docView->getRelativeZero());
+    DmVector mouse = toDmVector(m_docView->toGraph(e->pos().x(), e->pos().y()));
+    HOSTUISERVICE->updateCoordinateWidget(mouse, mouse - toDmVector(m_docView->getRelativeZero()));
 
-    DmVector target = m_snapService->snapPoint(e);
-    HOSTUISERVICE->updateCoordinateWidget(target, target - m_docView->getRelativeZero());
+    DmVector target = toDmVector(m_snapService->snapPoint(e));
+    HOSTUISERVICE->updateCoordinateWidget(target, target - toDmVector(m_docView->getRelativeZero()));
 
     const bool shift = e->modifiers().testFlag(Qt::ShiftModifier);
     if (shift)
     {
         // 预览按鼠标位置做角度吸附，落位时按捕捉点，与拆分前一致（见 commit()）
-        mouse = m_snapService->snapToAngle(mouse, m_base, kAngleSnapStep);
+        mouse = toDmVector(m_snapService->snapToAngle(toGePoint3d(mouse), toGePoint3d(m_base), kAngleSnapStep));
         target = mouse;
     }
 
@@ -254,10 +255,10 @@ void EditTool::updatePreview(QMouseEvent* e)
 
 void EditTool::commit(QMouseEvent* e)
 {
-    DmVector target = m_snapService->snapPoint(e);
+    DmVector target = toDmVector(m_snapService->snapPoint(e));
     if (e->modifiers() & Qt::ShiftModifier)
     {
-        target = m_snapService->snapToAngle(target, m_base, kAngleSnapStep);
+        target = toDmVector(m_snapService->snapToAngle(toGePoint3d(target), toGePoint3d(m_base), kAngleSnapStep));
     }
     clearPreview();
 
@@ -271,7 +272,7 @@ void EditTool::commit(QMouseEvent* e)
         for (DmEntity* ent : ents)
         {
             entTable->startModify(ent);
-            ent->moveRef(m_base, target - m_base);
+            ent->moveRef(toGePoint3d(m_base), toGeVector3d(target - m_base));
         }
         t.commit();
     }

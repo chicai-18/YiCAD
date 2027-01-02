@@ -30,6 +30,7 @@
 #include "DmArc.h"
 #include "Information.h"
 #include "GeometryMethods.h"
+#include "Math2d.h"
 #include "Debug.h"
 
 #include "IDmFiler.h"
@@ -54,7 +55,7 @@ struct DmSolidMemento final : IDmMemento
 
 	std::size_t memoryBytes() const override
 	{
-		return sizeof(*this) + static_cast<std::size_t>(data.getCornerSize()) * sizeof(DmVector);
+		return sizeof(*this) + static_cast<std::size_t>(data.getCornerSize()) * sizeof(GePoint3d);
 	}
 };
 }  // namespace
@@ -103,7 +104,7 @@ SolidData const& DmSolid::getData() const
 	return data;
 }
 
-DmVector DmSolid::getCorner(int num) const
+GePoint3d DmSolid::getCorner(int num) const
 {
 	return data.getCornerAt(num);
 }
@@ -117,22 +118,19 @@ void DmSolid::calculateBorders()
 	}
 }
 
-DmVector DmSolid::getNearestEndpoint(const DmVector& coord, double* dist /*= nullptr*/)const
+std::optional<GePoint3d> DmSolid::getNearestEndpoint(const GePoint3d& coord, double* dist /*= nullptr*/) const
 {
 	double minDist = DM_MAXDOUBLE;
-	double curDist = 0.0;
-	DmVector ret;
-	int size = data.getCornerSize();
+	std::optional<GePoint3d> ret;
+	const int size = data.getCornerSize();
 	for (int i = 0; i < size; i++)
 	{
-		if (data.getCornerAt(i).valid)
+		const GePoint3d corner = data.getCornerAt(i);
+		const double curDist = corner.distance2dTo(coord);
+		if (curDist < minDist)
 		{
-			curDist = data.getCornerAt(i).distanceTo(coord);
-			if (curDist < minDist)
-			{
-				ret = data.getCornerAt(i);
-				minDist = curDist;
-			}
+			ret = corner;
+			minDist = curDist;
 		}
 	}
 
@@ -141,33 +139,11 @@ DmVector DmSolid::getNearestEndpoint(const DmVector& coord, double* dist /*= nul
 	return ret;
 }
 
-bool DmSolid::isInCrossWindow(const DmVector& v1, const DmVector& v2) const
+bool DmSolid::isInCrossWindow(const GePoint3d& v1, const GePoint3d& v2) const
 {
-	DmVector vBL(true);	//要设置为true，巨坑
-	DmVector vTR(true);
-	DmVectorSolutions sol;
-
-	// sort input vectors to BottomLeft & TopRight
-	if (v1.x < v2.x)
-	{
-		vBL.x = v1.x;
-		vTR.x = v2.x;
-	}
-	else
-	{
-		vBL.x = v2.x;
-		vTR.x = v1.x;
-	}
-	if (v1.y < v2.y)
-	{
-		vBL.y = v1.y;
-		vTR.y = v2.y;
-	}
-	else
-	{
-		vBL.y = v2.y;
-		vTR.y = v1.y;
-	}
+	const GePoint3d vBL(std::min(v1.x, v2.x), std::min(v1.y, v2.y), 0.0);
+	const GePoint3d vTR(std::max(v1.x, v2.x), std::max(v1.y, v2.y), 0.0);
+	GeVectorSolutions sol;
 
 	// Check if entity is out of window
 	if (getMin().x > vTR.x || getMax().x < vBL.x || getMin().y > vTR.y || getMax().y < vBL.y)
@@ -177,14 +153,13 @@ bool DmSolid::isInCrossWindow(const DmVector& v1, const DmVector& v2) const
 
 	//获得solid边界实体
 	std::vector<std::unique_ptr<DmEntity>> border;
-	int size = data.getCornerSize();
-	DmVector p1, p2, p3, p4;
-	p1 = data.getCornerAt(0);
-	p2 = data.getCornerAt(1);
-	p3 = data.getCornerAt(2);
+	const int size = data.getCornerSize();
+	const GePoint3d p1 = data.getCornerAt(0);
+	const GePoint3d p2 = data.getCornerAt(1);
+	const GePoint3d p3 = data.getCornerAt(2);
 	if (size == 4)
 	{
-		p4 = data.getCornerAt(3);
+		const GePoint3d p4 = data.getCornerAt(3);
 		border.emplace_back(new DmLine(nullptr, LineData(p1, p2)));
 		border.emplace_back(new DmLine(nullptr, LineData(p2, p4)));
 		border.emplace_back(new DmLine(nullptr, LineData(p4, p3)));
@@ -200,7 +175,7 @@ bool DmSolid::isInCrossWindow(const DmVector& v1, const DmVector& v2) const
 	// 判断边界是否与窗体相交
 	if (getMax().x > vBL.x && getMin().x < vBL.x)
 	{    // left
-		DmLine edge{ vBL, {vBL.x, vTR.y} };
+		DmLine edge{ vBL, GePoint3d(vBL.x, vTR.y, 0.0) };
 		for (auto const& line : border)
 		{
 			sol = Information::getIntersection(&edge, line.get(), true);
@@ -212,7 +187,7 @@ bool DmSolid::isInCrossWindow(const DmVector& v1, const DmVector& v2) const
 	}
 	if (getMax().x > vTR.x && getMin().x < vTR.x)
 	{    // right
-		DmLine edge{ {vTR.x, vBL.y}, vTR };
+		DmLine edge{ GePoint3d(vTR.x, vBL.y, 0.0), vTR };
 		for (auto const& line : border)
 		{
 			sol = Information::getIntersection(&edge, line.get(), true);
@@ -224,7 +199,7 @@ bool DmSolid::isInCrossWindow(const DmVector& v1, const DmVector& v2) const
 	}
 	if (getMax().y > vBL.y && getMin().y < vBL.y)
 	{    // bottom
-		DmLine edge{ vBL, {vTR.x, vBL.y} };
+		DmLine edge{ vBL, GePoint3d(vTR.x, vBL.y, 0.0) };
 		for (auto const& line : border)
 		{
 			sol = Information::getIntersection(&edge, line.get(), true);
@@ -234,10 +209,9 @@ bool DmSolid::isInCrossWindow(const DmVector& v1, const DmVector& v2) const
 			}
 		}
 	}
-	if (getMax().y > vTR.y
-		&& getMin().y < vTR.y)
+	if (getMax().y > vTR.y && getMin().y < vTR.y)
 	{ // top
-		DmLine edge{ {vBL.x, vTR.y}, vTR };
+		DmLine edge{ GePoint3d(vBL.x, vTR.y, 0.0), vTR };
 		for (auto const& line : border)
 		{
 			sol = Information::getIntersection(&edge, line.get(), true);
@@ -252,40 +226,16 @@ bool DmSolid::isInCrossWindow(const DmVector& v1, const DmVector& v2) const
 }
 
 /// @return true if positive o zero, false if negative.
-bool DmSolid::sign(const DmVector& v1, const DmVector& v2, const DmVector& v3) const
+bool DmSolid::sign(const GePoint3d& v1, const GePoint3d& v2, const GePoint3d& v3) const
 {
 	double res = (v1.x - v3.x) * (v2.y - v3.y) - (v2.x - v3.x) * (v1.y - v3.y);	//向量v3v1 X v3v2（v3指向v1，v3指向v2，两者叉乘）
 
 	return (res >= 0.0);
 }
 
-// todo: Implement this.
-DmVector DmSolid::getNearestPointOnEntity(const DmVector& coord, bool onEntity /*= true*/, double* dist /*= nullptr*/, DmEntity** entity /*= nullptr*/) const
+std::optional<GePoint3d> DmSolid::getNearestPointOnEntity(const GePoint3d& coord, bool onEntity /*= true*/, double* dist /*= nullptr*/, DmEntity** entity /*= nullptr*/) const
 {
-	// first check if point is inside solid
-	//bool s1 = sign(data.getCornerAt(0), data.getCornerAt(1), coord);
-	//bool s2 = sign(data.getCornerAt(1), data.getCornerAt(2), coord);
-	//bool s3 = sign(data.getCornerAt(2), data.getCornerAt(0), coord);
-
-	//if ((s1 == s2) && (s2 == s3))
-	//{
-	//	setDistPtr(dist, 0.0);
-	//	return coord;
-	//}
-
-	//if (!isTriangle())
-	//{
-	//	s1 = sign(data.getCornerAt(0), data.getCornerAt(2), coord);
-	//	s2 = sign(data.getCornerAt(2), data.getCornerAt(3), coord);
-	//	s3 = sign(data.getCornerAt(3), data.getCornerAt(0), coord);
-	//	if ((s1 == s2) && (s2 == s3))
-	//	{
-	//		setDistPtr(dist, 0.0);
-	//		return coord;
-	//	}
-	//}
-
-	bool isInside = GeometryMethods::isPtInside(data.getCorners(), coord);
+	bool isInside = GeometryMethods::isPtInside(data.corners(), coord);
 	if (isInside)
 	{
 		setDistPtr(dist, 0.0);
@@ -299,9 +249,8 @@ DmVector DmSolid::getNearestPointOnEntity(const DmVector& coord, bool onEntity /
 		*entity = const_cast<DmSolid*>(this);
 	}
 
-	DmVector ret(false);
+	std::optional<GePoint3d> ret;
 	double currDist = DM_MAXDOUBLE;
-	double tmpDist = 0.0;
 	for (int i = 0, next = i + 1; i < data.getCornerSize(); ++i, ++next)
 	{
 		// closing edge
@@ -310,33 +259,38 @@ DmVector DmSolid::getNearestPointOnEntity(const DmVector& coord, bool onEntity /
 			next = 0;
 		}
 
-		DmVector direction = data.getCornerAt(next) - data.getCornerAt(i);
-		DmVector vpc = coord - data.getCornerAt(i);
-		double a = direction.squared();
+		const GePoint3d ci = data.getCornerAt(i);
+		const GePoint3d cn = data.getCornerAt(next);
+		const GeVector3d direction = cn - ci;
+		const GeVector3d vpc = coord - ci;
+		const double a = direction.length2dSq();
+		GePoint3d proj;
 		if (a < DM_TOLERANCE2)
 		{
 			// line too short
-			vpc = data.getCornerAt(i);
+			proj = ci;
 		}
 		else
 		{
 			// find projection on line
-			vpc = data.getCornerAt(i) + direction * DmVector::dotP(vpc, direction) / a;
+			proj = ci + direction * (vpc.dot2d(direction) / a);
 		}
-		tmpDist = vpc.distanceTo(coord);
+		const double tmpDist = proj.distance2dTo(coord);
 		if (tmpDist < currDist)
 		{
 			currDist = tmpDist;
-			ret = vpc;
+			ret = proj;
 		}
 	}
 
 	// verify this part
-	if (onEntity && !ret.isInWindowOrdered(getMin(), getMax()))
+	const GePoint3d mn = getMin();
+	const GePoint3d mx = getMax();
+	if (onEntity && ret && !(ret->x >= mn.x && ret->x <= mx.x && ret->y >= mn.y && ret->y <= mx.y))
 	{
 		// projection point not within range, find the nearest endpoint
 		ret = getNearestEndpoint(coord, dist);
-		currDist = ret.distanceTo(coord);
+		currDist = ret ? ret->distance2dTo(coord) : DM_MAXDOUBLE;
 	}
 
 	setDistPtr(dist, currDist);
@@ -344,25 +298,23 @@ DmVector DmSolid::getNearestPointOnEntity(const DmVector& coord, bool onEntity /
 	return ret;
 }
 
-DmVector DmSolid::getNearestCenter(const DmVector& coord, double* dist /*= nullptr*/) const
+std::optional<GePoint3d> DmSolid::getNearestCenter(const GePoint3d& coord, double* dist /*= nullptr*/) const
 {
 	Q_UNUSED(coord)
-		setDistPtr(dist, DM_MAXDOUBLE);
-
-	return DmVector(false);
+	setDistPtr(dist, DM_MAXDOUBLE);
+	return std::nullopt;
 }
 
-DmVector DmSolid::getNearestMiddle(const DmVector& coord, double* dist /*= nullptr*/, const int middlePoints /*= 1*/) const
+std::optional<GePoint3d> DmSolid::getNearestMiddle(const GePoint3d& coord, double* dist /*= nullptr*/, const int middlePoints /*= 1*/) const
 {
 	Q_UNUSED(coord)
-		Q_UNUSED(middlePoints)
-		setDistPtr(dist, DM_MAXDOUBLE);
-
-	return DmVector(false);
+	Q_UNUSED(middlePoints)
+	setDistPtr(dist, DM_MAXDOUBLE);
+	return std::nullopt;
 }
 
 /// @return Distance from one of the boundary lines of this solid to given point.
-double DmSolid::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::ResolveLevel level) const
+double DmSolid::getDistanceToPoint(const GePoint3d& coord, DmEntity** entity, DM::ResolveLevel level) const
 {
 	Q_UNUSED(level)
 	if (nullptr != entity)
@@ -406,18 +358,14 @@ void DmSolid::setDistPtr(double* dist, const double value) const
 	}
 }
 
-void DmSolid::getArcInfo(const DmVector& pt1, const DmVector& pt2, const double bulge, DmVector& center, double& radius, double& startAngle, double& endAngle, bool& reversed) const
+void DmSolid::getArcInfo(const GePoint3d& pt1, const GePoint3d& pt2, const double bulge, GePoint3d& center, double& radius, double& startAngle, double& endAngle, bool& reversed) const
 {
 	reversed = (bulge < 0.0);
-	double alpha = atan(bulge) * 4.0;
+	const double alpha = atan(bulge) * 4.0;
 
-	DmVector middle;
-	double dist;
-	double angle;
-	middle = (pt2 + pt1) / 2.0;
-	dist = pt2.distanceTo(pt1) / 2.0;
-	angle = pt2.angleTo(pt1);
-	
+	const GePoint3d middle = pt2 + (pt1 - pt2) * 0.5;
+	const double dist = pt2.distance2dTo(pt1) / 2.0;
+	double angle = Math2d::correctAngle((pt1 - pt2).angle2d());
 
 	// alpha can't be 0.0 at this point
 	radius = fabs(dist / sin(alpha / 2.0));
@@ -439,11 +387,10 @@ void DmSolid::getArcInfo(const DmVector& pt1, const DmVector& pt2, const double 
 		h *= -1.0;
 	}
 
-	center = DmVector::polar(h, angle);
-	center += middle;
+	center = middle + GeVector3d(std::cos(angle) * h, std::sin(angle) * h, 0.0);
 
-	startAngle = center.angleTo(pt2);
-	endAngle = center.angleTo(pt1);
+	startAngle = Math2d::correctAngle((pt2 - center).angle2d());
+	endAngle = Math2d::correctAngle((pt1 - center).angle2d());
 }
 
 void DmSolid::filerOut(IDmFiler& filer) const
@@ -486,7 +433,7 @@ void DmSolid::postLoadFinalize()
 void DmSolid::worldDraw(IGiWorldDraw& wd) const
 {
     // 角点按多边形顺序存放（DXF 的 Z 字顺序在导入时已换成多边形顺序），以第一个角点为扇心剖分
-    const std::vector<DmVector> corners = data.getCorners();
+    const std::vector<GePoint3d>& corners = data.corners();
     if (corners.size() < 3)
     {
         return;

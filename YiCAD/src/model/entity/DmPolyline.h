@@ -88,7 +88,7 @@ public:
 
     /// @brief 获取起点
     /// @return 起点坐标
-    DmVector getStartpoint() const override;
+    std::optional<GePoint3d> getStartpoint() const override;
 
     /// @brief 设置图层强类型 ID（同时设置子实体图层）
     /// @param id 图层强类型 ID
@@ -104,7 +104,7 @@ public:
 
     /// @brief 获取终点
     /// @return 终点坐标
-    DmVector getEndpoint() const override;
+    std::optional<GePoint3d> getEndpoint() const override;
 
     /// @brief 判断多段线是否闭合
     /// @return 闭合返回 true
@@ -117,7 +117,7 @@ public:
     /// @brief 获取指定索引的顶点
     /// @param i 顶点索引
     /// @return 顶点坐标
-    DmVector getVertexAt(int i) const;
+    GePoint3d getVertexAt(int i) const;
 
     /// @brief 获取顶点数量
     /// @return 顶点数
@@ -139,26 +139,26 @@ public:
     /// @param [out] pt2 终点
     /// @param [out] startWeight 起点线宽（可选）
     /// @param [out] endWeight 终点线宽（可选）
-    void getSegmentInfoAt(int i, double& bulge, DmVector& pt1,
-                          DmVector& pt2, double* startWeight = nullptr,
+    void getSegmentInfoAt(int i, double& bulge, GePoint3d& pt1,
+                          GePoint3d& pt2, double* startWeight = nullptr,
                           double* endWeight = nullptr) const;
 
     void calculateBorders() override;
-    DmVectorSolutions getRefPoints() const override;
-    DmVector getNearestRef(const DmVector& coord,
-                           double* dist = nullptr) const override;
-    DmVector getNearestEndpoint(const DmVector& coord,
-                                double* dist = nullptr) const override;
-    DmVector getNearestPointOnEntity(const DmVector& coord,
-                                     bool onEntity = true,
-                                     double* dist = nullptr,
-                                     DmEntity** entity = nullptr)
+    GeVectorSolutions getRefPoints() const override;
+    std::optional<GePoint3d> getNearestRef(const GePoint3d& coord,
+                                           double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestEndpoint(const GePoint3d& coord,
+                                                double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestPointOnEntity(const GePoint3d& coord,
+                                                     bool onEntity = true,
+                                                     double* dist = nullptr,
+                                                     DmEntity** entity = nullptr)
         const override;
-    DmVector getNearestCenter(const DmVector& coord,
-                              double* dist = nullptr) const override;
-    DmVector getNearestMiddle(const DmVector& coord,
-                              double* dist = nullptr,
-                              int middlePoints = 1) const override;
+    std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord,
+                                              double* dist = nullptr) const override;
+    std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord,
+                                              double* dist = nullptr,
+                                              int middlePoints = 1) const override;
 
     /// @brief 在指定位置插入顶点
     /// @param i 插入位置索引
@@ -166,7 +166,7 @@ public:
     /// @param bulge 凸度（默认0.0）
     /// @param startWeight 起点线宽（默认0.0）
     /// @param endWeight 终点线宽（默认0.0）
-    void insertVertex(int i, const DmVector& v, double bulge = 0.0,
+    void insertVertex(int i, const GePoint3d& v, double bulge = 0.0,
                       double startWeight = 0.0, double endWeight = 0.0);
 
     /// @brief 在末尾追加顶点
@@ -174,19 +174,19 @@ public:
     /// @param bulge 凸度（默认0.0）
     /// @param startWeight 起点线宽（默认0.0）
     /// @param endWeight 终点线宽（默认0.0）
-    void appendVertex(const DmVector& v, double bulge = 0.0,
+    void appendVertex(const GePoint3d& v, double bulge = 0.0,
                       double startWeight = 0.0, double endWeight = 0.0);
 
     void update() override;
     bool isValid() const;
     bool hasEntity() const;
 
-    bool offset(const DmVector& coord, const double& distance) override;
+    bool offset(const GePoint3d& coord, const double& distance) override;
     bool transformBy(const GeMatrix3d& xform) override;
 
-    void moveRef(const DmVector& ref, const DmVector& offset) override;
+    void moveRef(const GePoint3d& ref, const GeVector3d& offset) override;
     bool canSplit() const override;
-    bool splitAt(const DmVector& cutCoord,
+    bool splitAt(const GePoint3d& cutCoord,
                  std::vector<std::unique_ptr<DmEntity>>& outSegments) const override;
     bool copyGeometryFrom(const DmEntity& other) override;
 
@@ -212,7 +212,7 @@ public:
     /// @param startLineWeight 起点线宽
     /// @param endLineWeight 终点线宽
     /// @param [out] ents 生成的实体列表
-    static void getEntitiesByInfo(const DmVector& pt1, const DmVector& pt2,
+    static void getEntitiesByInfo(const GePoint3d& pt1, const GePoint3d& pt2,
                                   const double bulge,
                                   const double startLineWeight,
                                   const double endLineWeight,
@@ -241,8 +241,8 @@ private:
     /// @param endPt 终点
     /// @param startWeight 起点线宽
     /// @param endWeight 终点线宽
-    void addEntityByInfo(double bulge, const DmVector& startPt,
-                         const DmVector& endPt, double startWeight,
+    void addEntityByInfo(double bulge, const GePoint3d& startPt,
+                         const GePoint3d& endPt, double startWeight,
                          double endWeight);
 
 protected:
