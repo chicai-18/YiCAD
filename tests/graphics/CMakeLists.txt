@@ -12,6 +12,7 @@ yicad_add_test(graphics
         test_graphics_text.cpp
         test_graphics_custom.cpp
         test_font_subsystem.cpp
+        test_text_layout.cpp
         ../support/SamplePipeEntity.cpp
     LINK YiCadModel
     LABELS "graphics;unit")
