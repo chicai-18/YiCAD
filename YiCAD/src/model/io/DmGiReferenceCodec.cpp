@@ -23,7 +23,6 @@
 #include "DmBlock.h"
 #include "DmBlockTable.h"
 #include "DmDocument.h"
-#include "DmFont.h"
 #include "DmFontManager.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
@@ -89,11 +88,6 @@ std::string DmGiReferenceCodec::fontName(const IGiFont* font) const
             encoded += std::to_string(desc.faceIndex);
         }
         return encoded;
-    }
-    // 兼容尚未在 S5 迁移的旧 DmMText 所引用的 DmFont
-    if (const auto* legacyFont = dynamic_cast<const DmFont*>(font))
-    {
-        return legacyFont->getFileName().toStdString();
     }
     return std::string();
 }

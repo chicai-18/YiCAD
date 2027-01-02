@@ -775,3 +775,92 @@ AutoCAD 另存的 `ACAD_PROXY_ENTITY` 读回原实体、别的程序的自定义
 同一个 `test_render` 程序在 CTest 里另以 `test_render_vulkan` 跑一遍（`YICAD_GRAPHICS_BACKEND=vulkan`，lavapipe），那一遍列出 65 个：
 RHI 一致性的 11 个用例只按 Vulkan 设备跑一次，不按 GL 的两条上传路径各跑一次；参考图纸、增量更新、线型、LOD、自定义实体与 GL 那遍相同，比同一批基准图像（`RENDER_PLAN.md` 第 10 节阶段 9）。
 `test_interaction` 的用例数不变，基线采集改用 `UIView` 与 RHI 的时间戳，能在两个后端上跑。
+
+---
+
+## 9. 文字、字体与 Slug GPU 曲线渲染重构（`TEXT_FONT_SLUG_REFACTOR_PLAN.md`）
+
+采集环境：Windows 11 Pro 22621，AMD Ryzen 9 6900HX，32 GB 内存，NVIDIA GeForce RTX 3070 Ti Laptop GPU，画布 1600×900，Release 配置（未开启 `YICAD_GS_VERIFY`/`YICAD_UNDO_VERIFY`）。
+采集日期：2027-01-02；代码：S6 清场提交（S1–S6 全部完成、17 个遗留文字/字体文件删除、`IGiFont` 收紧为纯虚接口）。
+
+### 9.1 500k 基准图纸运行期数据（对比第 8.1 节阶段 9）
+
+| 指标 | 小图纸 GL | 小图纸 Vulkan | 中图纸 GL | 中图纸 Vulkan | 大图纸 GL | 大图纸 Vulkan |
+|------|-----:|-----:|-----:|-----:|-----:|-----:|
+| 打开文档 `document.open` (ms) | 17.4 | 17.1 | 650.1 | 641.6 | 6,783.0 | 6,747.4 |
+| 关闭文档 `~AppDocument` (ms) | 7.4 | 57.9 | 240.0 | 262.2 | 3,724.5 | 3,544.8 |
+| 显示后首帧的整图重建 `render.regen` (ms) | 6.15 | 10.01 | 154.77 | 158.78 | 1,618.34 | 1,682.46 |
+| 稳态帧 `render.paintGL` (ms) | 0.30 | 0.31 | 0.33 | 0.33 | 0.48 | 0.47 |
+| 稳态帧 GPU 耗时（RHI 时间戳，ms） | 0.08 | 0.10 | 0.11 | 0.12 | 0.08 | 0.13 |
+| 稳态帧绘制调用（次/帧） | 2 | 2 | 2 | 2 | 2 | 2 |
+| 稳态帧上传（字节/帧） | 3,680 | 3,680 | 3,680 | 3,680 | 3,680 | 3,680 |
+| 平移一帧 `render.paintGL` (ms) | 0.49 | 0.29 | 0.72 | 0.54 | 2.97 | 2.85 |
+| 平移一帧 GPU 耗时（RHI 时间戳，ms） | 0.22 | 0.20 | 0.82 | 0.53 | 3.32 | 3.15 |
+| 按预算平移一帧 `render.paintGL` (ms) | 0.47 | 0.31 | 0.53 | 0.62 | 2.92 | 2.78 |
+| 按预算平移一帧 GPU 耗时 (ms) | 0.22 | 0.20 | 0.82 | 0.46 | 2.87 | 2.70 |
+| 按预算停下后画完整幅的帧数 | 1 | 1 | 1 | 1 | 1 | 1 |
+| 显存占用（MB，GL：`GL_NVX_gpu_memory_info`，Vulkan：VMA） | 287.0 | 240.9 | 326.0 | 271.1 | 542.2 | 597.6 |
+| 要求整图重建后的整图重建 `render.regen` (ms) | 4.71 | 5.09 | 167.36 | 177.41 | 2,456.24 | 2,559.84 |
+| 移动一条直线后首帧 `render.paintGL` (ms) | 1.09 | 0.81 | 0.90 | 0.97 | 4.29 | 13.64 |
+| 移动 20 次的整图重建次数 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 其中处理变更集 `render.gsChanges` (ms) | 0.009 | 0.007 | 0.011 | 0.012 | 0.013 | 0.014 |
+| 其中编译分块 `render.gsCompile` (ms) | 0.464 | 0.442 | 0.290 | 0.298 | 0.825 | 0.807 |
+| 换高亮后首帧 `render.frameAfterHighlight` (ms) | 0.50 | 1.47 | 0.37 | 0.35 | 0.75 | 0.57 |
+| 换高亮 20 次的整图重建次数 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 其中局部重建 `render.regenHighlight` (ms) | 0.001 | 0.001 | 0.001 | 0.001 | 0.001 | 0.001 |
+| 换高亮 20 次的场景底图重画次数 `render.scene` | 0 | 0 | 0 | 0 | 0 | 0 |
+| 点选 `snap.catchEntity` (ms) | 0.021 | 0.020 | 0.103 | 0.099 | 0.737 | 0.734 |
+| 点选后首帧 `render.frameAfterSelection` (ms) | 0.66 | 0.30 | 0.67 | 0.57 | 3.64 | 3.05 |
+| 点选 20 次的整图重建次数 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 其中局部重建 `render.regenSelection` (ms) | 0.003 | 0.002 | 0.020 | 0.015 | 0.379 | 0.346 |
+| 全选框选 `selection.selectWindow` (ms) | 0.24 | 0.23 | 18.24 | 18.89 | 233.14 | 230.37 |
+| 框选选中数 | 968 | 968 | 48,506 | 48,506 | 484,876 | 484,876 |
+| 全选后首帧 `render.frameAfterSelection` (ms) | 1.31 | 0.59 | 14.30 | 14.86 | 167.50 | 159.51 |
+| 其中局部重建 `render.regenSelection` (ms) | 0.22 | 0.15 | 13.02 | 14.01 | 161.29 | 155.58 |
+| 虚拟交点 `snap.nearestVirtualIntersection` (ms) | 0.006 | 0.005 | 0.011 | 0.010 | 0.016 | 0.016 |
+
+几点说明：
+
+- **打开文档 `document.open`**：相比第 8.1 节阶段 9（500k 图纸 GL 135,681.5 ms / Vulkan 139,137.8 ms）大幅降至 **6,783.0 / 6,747.4 ms**（约 **20×** 加速，收益叠加自 Model 架构重构与文字扁平化/零全量 FreeType 预加载）。
+- **显示后首帧 `render.regen`**：500k 图纸从 2,530～2,821 ms 降至 **1,618.34 / 1,682.46 ms**。
+- **稳态帧与平移 GPU 耗时**：稳态帧保持 **0.08 / 0.13 ms**，大图纸平移 GPU 耗时 **3.32 / 3.15 ms**（与阶段 9 持平）。
+- **显存占用**：GL（`GL_NVX_gpu_memory_info` 整卡可用显存差值）500k 图纸为 542.2 MB；Vulkan（VMA）为 597.6 MB（包含 `GsGlyphCache` 等常驻 arena 与上传缓冲）。
+
+### 9.2 大段中文图纸专项实测（2,500 不同汉字，Slug 合批）
+
+由 `test_interaction` 新增的 `BaselineRuntimeTest.大段中文图纸运行期数据` 确定性生成（25 个 `DmMText` × 100 汉字 = 2,500 个唯一汉字 `U+4E00..U+57C3`，宋体 `SimSun`，字高 2.5，视图缩放至约 15 px 字高以越过 2 px LOD 阈值完整光栅化）：
+
+| 指标 | OpenGL | Vulkan |
+|------|-------:|-------:|
+| 后端与显卡 | OpenGL RTX 3070 Ti Laptop GPU | Vulkan RTX 3070 Ti Laptop GPU |
+| 顶层实体数 | 25 | 25 |
+| 打开文档 `document.open` (ms) | 2.82 | 3.86 |
+| 首帧整图重建 `render.regen` (ms) | 22.38 | 27.32 |
+| 稳态帧 `render.paintGL` (ms) | 0.26 | 0.39 |
+| 稳态帧 GPU 耗时 (ms) | 0.09 | 0.10 |
+| 平移一帧 `render.paintGL` (ms) | 0.38 | 0.47 |
+| 平移一帧 GPU 耗时 (ms) | 0.72 | 0.66 |
+| 显存占用（MB，GL：`GL_NVX_gpu_memory_info`，Vulkan：VMA） | 308.5 | 248.8 |
+| `GsGlyphCache` 唯一字形数 | 2,500 | 2,500 |
+| `GsClass::Glyph` 间接命令数 (`RhiDrawIndirectArgs`) | 5 | 5 |
+| `GsClass::Glyph` 字形实例数 (`vertexCount / 6`) | 2,500 | 2,500 |
+| 全部 `GsClass` 间接命令总数 | 10 | 10 |
+
+- **间接绘制合批效果**：2,500 个不同汉字的 GI 流总字节数超过 64 KB `kCellBudget`，四叉树自动拆分为 5 个空间分块；**每个分块严格只发出 1 条 `GsClass::Glyph` `RhiDrawIndirectArgs`（共 5 条，外加 5 条 `Segment` 细条 LOD 命令，合计 10 条）**。重构前按 `(分块, 共享字形)` 发射时，2,500 个不同汉字至少产生 **2,500 条** 极小间接命令——合批后降低约 **500×**。
+- **首帧与平移性能**：含首次惰性加载宋体、提取 2,500 个二次贝塞尔轮廓、构建双向 Band 索引并上传 GPU 在内，首帧 `render.regen` 仅 **22.38 / 27.32 ms**；整幅平移 2,500 个不同汉字的 GPU 耗时仅 **0.72 / 0.66 ms**。
+
+### 9.3 自动化测试用例数统计
+
+`<二进制> --gtest_list_tests` 条目数（含 `DISABLED_`）：
+
+| 测试二进制 | 阶段 9（`RENDER_PLAN.md`） | 本次重构完成后（S6） |
+|------------|--------------------------:|-------------------:|
+| `test_math` | 89（1 DISABLED） | 73（1 DISABLED） |
+| `test_geometry` | 51（1 DISABLED） | 101（1 DISABLED） |
+| `test_graphics` | 57（1 DISABLED） | 79（1 DISABLED） |
+| `test_persistence` | 80 | 118 |
+| `test_interaction` | 388 | 521 |
+| `test_render`（GL） | 76 | 91 |
+| `test_render_vulkan`（Vulkan） | 65 | 80 |
+
+> 注：以上包含自 `RENDER_PLAN.md` 阶段 9 以来 `MODEL_ARCHITECTURE_REFACTOR_PLAN.md`（迁移部分 `Ge*` 测试至 `test_geometry` 并新增持久化与交互测试）以及本次重构 S1–S6（`test_font_subsystem`、`test_text_layout`、`test_render_slug`、`test_font_locator`、`BaselineRuntimeTest.大段中文图纸运行期数据` 等）的全部变更。S6 同时删除了旧 `DmChar`/`DmCharTemplate` 专属的 2 项遗留测试，并将 `GiTextTest` 其余 4 项迁移至新字体与扁平排版缓存接口。

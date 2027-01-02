@@ -16,7 +16,7 @@
  */
 
 /// @file MTextEditCmd.h
-/// @brief 多行文字编辑器纯值可逆撤销命令（基于 MTextEditDocument 与 MTextPos，零裸 DmChar*）
+/// @brief 多行文字编辑器纯值可逆撤销命令（基于 MTextEditDocument 与 MTextPos，零裸字符指针）
 
 #ifndef MTEXTEDITCMD_H
 #define MTEXTEDITCMD_H

@@ -53,7 +53,7 @@ struct DmTextLayoutStyle
 class DmTextLayoutEngine
 {
 public:
-    /// @brief 从 DmTextStyle 解析出新字体子系统的排版样式（S3 过渡桥接，不依赖 DmFontList）
+    /// @brief 从文字样式描述符解析新字体子系统的排版样式
     /// @param style 源文字样式（可为空）
     /// @param fontManager 字体管理器（为空时使用全局 DmFontManager::instance()）
     /// @return 解析后的纯值排版样式

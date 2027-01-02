@@ -107,7 +107,6 @@
 #include "DmTypeRegistry.h"
 #include "Debug.h"
 #include "Commands.h"
-#include "DmFontList.h"
 
 #include "HostApi.h"
 #include "PluginManager.h"
@@ -1395,7 +1394,6 @@ ApplicationWindow::~ApplicationWindow()
 	DMSETTINGS->deleteDmStettings();
 	delete HostUiService::instance();
 	AppRuntimeService::instance().shutdown();
-	DMFONTLIST->deleteFontList();
 	DEBUG->deleteInstance();
 	
 	if (m_pBottomWidget)

@@ -35,7 +35,6 @@
 #include <QSurfaceFormat>
 #include <qmainwindow.h>
 
-#include "DmFontList.h"
 #include "DmTextStyleTable.h"
 #include "DmPatternList.h"
 #include "DmSettings.h"

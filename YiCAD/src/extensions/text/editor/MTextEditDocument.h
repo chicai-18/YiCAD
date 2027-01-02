@@ -16,7 +16,7 @@
  */
 
 /// @file MTextEditDocument.h
-/// @brief 多行文字编辑期纯值富文本模型（仅在就地编辑期间构建，以安全值坐标 MTextPos 取代裸 DmChar*）
+/// @brief 多行文字编辑期纯值富文本模型（仅在就地编辑期间构建，以安全值坐标 MTextPos 取代裸字符指针）
 
 #ifndef MTEXTEDITDOCUMENT_H
 #define MTEXTEDITDOCUMENT_H

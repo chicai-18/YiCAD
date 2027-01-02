@@ -33,7 +33,7 @@ enum class FontIconType
     NotExist    //Yicad不存在的字体图标
 };
 
-/// @brief 字体下拉列表框。仅仅显示字体，不能获得DmFont
+/// @brief 字体下拉列表框。仅仅显示字体，不直接持有字体对象
 class UIFontBox: public QComboBox 
 {
     Q_OBJECT

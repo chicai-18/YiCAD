@@ -26,7 +26,6 @@
 #include <QMessageBox>
 #include "DmDocument.h"
 #include "DmSettings.h"
-#include "DmFont.h"
 #include "Debug.h"
 
 namespace

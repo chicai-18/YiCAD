@@ -51,14 +51,22 @@
 
 #include "AppDocument.h"
 #include "DmDocument.h"
+#include "DmFontManager.h"
 #include "DmLine.h"
+#include "DmMText.h"
+#include "DmTextStyle.h"
+#include "DmTextStyleTable.h"
 #include "EntityTable.h"
 #include "GsDevice.h"
+#include "GsGlyphCache.h"
+#include "GsModel.h"
 #include "HighlightSet.h"
 #include "ICommandHost.h"
+#include "IDmFont.h"
 #include "ScopedTimer.h"
 #include "SelectionSet.h"
 #include "Snapper.h"
+#include "TextConsts.h"
 #include "Transaction.h"
 #include "UIView.h"
 #include "support/DxfTestRuntime.h"
@@ -532,5 +540,186 @@ TEST(BaselineRuntimeTest, 基准图纸运行期数据)
     }
     ASSERT_FALSE(results.empty()) << "YICAD_BENCHMARK_DIR 里没有基准图纸：" << dir.toStdString();
     print(results);
+    yicad::Profiler::resetAll();
+}
+
+TEST(BaselineRuntimeTest, 大段中文图纸运行期数据)
+{
+    const QString dir = qEnvironmentVariable("YICAD_BENCHMARK_DIR");
+    if (dir.isEmpty())
+    {
+        GTEST_SKIP() << "未设置 YICAD_BENCHMARK_DIR（tools/gen_benchmark_drawings.py 的输出目录），跳过";
+    }
+
+    IDmFont* cjkFont = DmFontManager::instance().requestSystemFont(QStringLiteral("SimSun"), false, false, true);
+    if (!cjkFont)
+    {
+        cjkFont = DmFontManager::instance().requestSystemFont(QStringLiteral("Microsoft YaHei"), false, false, true);
+    }
+    if (!cjkFont)
+    {
+        GTEST_SKIP() << "系统缺少宋体/微软雅黑中文字体，跳过";
+    }
+
+    yicad_test::DxfRuntime runtime;
+    ASSERT_TRUE(runtime.loaded()) << runtime.diagnostics().toStdString();
+    ProfilerOn profiler;
+
+    // 确定性生成含 2,500 个不同汉字（U+4E00..U+57C3）的基准图纸并经 DXF 往返
+    const QString cjkPath = QDir(dir).filePath(QStringLiteral("benchmark_cjk_2500.dxf"));
+    constexpr int kTotalChars = 2500;
+    constexpr int kCharsPerBlock = 100;
+    constexpr int kBlocks = kTotalChars / kCharsPerBlock;
+    constexpr double kCharHeight = 2.5;
+    {
+        DmDocument buildDoc;
+        DmTextStyle* style = buildDoc.getTextStyleTable()->getActive();
+        ASSERT_NE(style, nullptr);
+        DmTextStyleData styleData = style->getData();
+        styleData.isSystemFont = true;
+        styleData.isUseBigfont = false;
+        styleData.sysFontFamily = cjkFont->descriptor().familyName;
+        styleData.sysFontFileName = cjkFont->descriptor().fileName;
+        styleData.sysFontFaceIndex = cjkFont->descriptor().faceIndex;
+        styleData.invalidSysFontFamily.clear();
+        styleData.invalidAsciiFont.clear();
+        styleData.invalidBigFont.clear();
+        style->setData(styleData);
+
+        for (int b = 0; b < kBlocks; ++b)
+        {
+            QString text;
+            text.reserve(kCharsPerBlock);
+            for (int i = 0; i < kCharsPerBlock; ++i)
+            {
+                const char16_t ch = static_cast<char16_t>(0x4E00 + b * kCharsPerBlock + i);
+                text.append(QChar(ch));
+            }
+            const double y = 300.0 - static_cast<double>(b) * 10.0;
+            MTextData data(GePoint3d(0.0, y, 0.0), kCharHeight,
+                           EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+                           kCharHeight * LINE_HEIGHT_PER_CHAR_HEIGHT, 260.0, text, style, 0.0);
+            auto* mtext = new DmMText(nullptr, data);
+            mtext->setDocument(&buildDoc);
+            mtext->update();
+            mtext->calculateBorders();
+            ASSERT_TRUE(buildDoc.activeSpace()->add_direct(mtext));
+        }
+        ASSERT_TRUE(runtime.exportFile(buildDoc, cjkPath)) << cjkPath.toStdString();
+    }
+
+    yicad_test::FakeDocumentManager documents;
+    auto appDocumentPtr = std::make_unique<AppDocument>(documents);
+    AppDocument& appDocument = *appDocumentPtr;
+    DmDocument& document = appDocument.document();
+
+    yicad::Profiler::resetAll();
+    ASSERT_TRUE(runtime.readFile(document, cjkPath)) << cjkPath.toStdString();
+    const double openMs = yicad::counters::openDocument().averageMs();
+    const int entityCount = document.activeSpace()->count();
+
+    const bool vulkan = GsDevice::preferredBackend() == GsBackendPreference::Vulkan;
+    const long long memoryBefore = vulkan ? 0 : availableVideoMemoryKb();
+    {
+        UIView view(nullptr, Qt::WindowFlags(), &appDocument);
+        view.setFrameTiming(true);
+        view.setSceneBudget(std::numeric_limits<std::size_t>::max());
+        view.resize(kViewWidth, kViewHeight);
+        view.show();
+        waitExposed(view);
+        renderFrame(view);
+        const double firstRegenMs = yicad::counters::regen().averageMs();
+
+        std::string renderer;
+        if (const std::shared_ptr<GsDevice> device = GsDevice::current())
+        {
+            renderer = device->rhi().caps().backend + " " + device->rhi().caps().renderer;
+        }
+
+        // 将视图缩放到字高约 15 px（2.5 / 0.165 ≈ 15.15 px > 2 px LOD 阈值，确保 Slug 完整光栅化）
+        const double wpp = kCharHeight / 15.0;
+        view.setView(GePoint3d(130.0, 180.0, 0.0), wpp);
+        for (int i = 0; i < kWarmupFrames; ++i)
+        {
+            renderFrame(view);
+        }
+        yicad::Profiler::resetAll();
+        double gpuMs = 0.0;
+        for (int i = 0; i < kSteadyFrames; ++i)
+        {
+            renderFrame(view);
+            gpuMs += view.lastFrameGpuMs();
+        }
+        const double steadyFrameMs = yicad::counters::paintGL().averageMs();
+        const double steadyGpuMs = gpuMs / kSteadyFrames;
+
+        yicad::Profiler::resetAll();
+        gpuMs = 0.0;
+        for (int i = 0; i < kSteadyFrames; ++i)
+        {
+            view.zoomPan(i % 2 == 0 ? 1 : -1, 0);
+            renderFrame(view);
+            gpuMs += view.lastFrameGpuMs();
+        }
+        const double panFrameMs = yicad::counters::paintGL().averageMs();
+        const double panGpuMs = gpuMs / kSteadyFrames;
+
+        double videoMemoryMb = 0.0;
+        std::uint32_t cachedGlyphs = 0;
+        if (const std::shared_ptr<GsDevice> device = GsDevice::current())
+        {
+            cachedGlyphs = device->glyphCache().glyphCount();
+            if (vulkan)
+            {
+                videoMemoryMb = device->rhi().diagnostics().deviceMemoryBytes / (1024.0 * 1024.0);
+            }
+            else
+            {
+                const long long memoryAfter = availableVideoMemoryKb();
+                videoMemoryMb = memoryBefore > 0 && memoryAfter > 0 ? (memoryBefore - memoryAfter) / 1024.0 : 0.0;
+            }
+        }
+
+        // 检查全图在有效字高 LOD 下的间接绘制命令数量
+        GsDrawList drawList;
+        GsLod lod;
+        lod.textHeight = 2.0 * wpp;
+        view.graphicsModel()->collectVisible(GePoint3d(-1000.0, -1000.0), GePoint3d(1000.0, 1000.0), lod, drawList);
+        const auto& glyphCmds = drawList.commands[static_cast<std::size_t>(GsClass::Glyph)];
+        std::uint64_t glyphInstances = 0;
+        for (const RhiDrawIndirectArgs& args : glyphCmds)
+        {
+            glyphInstances += args.vertexCount / 6u;
+        }
+        std::size_t totalIndirectCmds = drawList.smallArcs.size() + drawList.images.size();
+        for (const auto& cmds : drawList.commands)
+        {
+            totalIndirectCmds += cmds.size();
+        }
+
+        std::string out = "\n大段中文图纸运行期数据（2,500 不同汉字，Slug 合批）\n\n";
+        out += "| 指标 | 实测值 |\n|------|------:|\n";
+        out += "| 后端与显卡 | " + renderer + " |\n";
+        out += "| 顶层实体数 | " + std::to_string(entityCount) + " |\n";
+        out += "| 打开文档 `document.open` (ms) | " + fixed(openMs, 2) + " |\n";
+        out += "| 首帧整图重建 `render.regen` (ms) | " + fixed(firstRegenMs, 2) + " |\n";
+        out += "| 稳态帧 `render.paintGL` (ms) | " + fixed(steadyFrameMs, 2) + " |\n";
+        out += "| 稳态帧 GPU 耗时 (ms) | " + fixed(steadyGpuMs, 2) + " |\n";
+        out += "| 平移一帧 `render.paintGL` (ms) | " + fixed(panFrameMs, 2) + " |\n";
+        out += "| 平移一帧 GPU 耗时 (ms) | " + fixed(panGpuMs, 2) + " |\n";
+        out += "| 显存占用 (MB) | " + fixed(videoMemoryMb, 1) + " |\n";
+        out += "| `GsGlyphCache` 唯一字形数 | " + std::to_string(cachedGlyphs) + " |\n";
+        out += "| 空间分块数 (`drawList.chunks.size()`) | " + std::to_string(drawList.chunks.size()) + " |\n";
+        out += "| `GsClass::Glyph` 间接命令数 (`RhiDrawIndirectArgs`) | " + std::to_string(glyphCmds.size()) + " |\n";
+        out += "| `GsClass::Glyph` 字形实例数 (`vertexCount / 6`) | " + std::to_string(glyphInstances) + " |\n";
+        out += "| 全部 `GsClass` 间接命令总数 | " + std::to_string(totalIndirectCmds) + " |\n";
+        std::fputs(out.c_str(), stdout);
+        std::fflush(stdout);
+
+        const std::size_t maxExpectedCmds = std::max<std::size_t>(1u, drawList.chunks.size());
+        EXPECT_LE(glyphCmds.size(), maxExpectedCmds) << "每个空间分块最多应只发出 1 条 GsClass::Glyph RhiDrawIndirectArgs";
+        EXPECT_GE(glyphInstances, 2000u);
+        view.hide();
+    }
     yicad::Profiler::resetAll();
 }

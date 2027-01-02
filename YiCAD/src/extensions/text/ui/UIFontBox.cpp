@@ -33,40 +33,6 @@ UIFontBox::UIFontBox(QWidget* parent)
     connect(this, SIGNAL(currentTextChanged(const QString&)), this, SLOT(slotCurrentTextChanged(QString)));
 }
 
-//// Initialisation (called from constructor or manually but only once).
-//void UIFontBox::init()
-//{
-//	QStringList fonts;
-//
-//	for (auto const& f : *DMFONTLIST)
-//	{
-//		if (fonts.contains(f->getFileName()))
-//		{
-//			DEBUG_HEADER
-//				qDebug() << __func__ << ": WARNING: duplicated font: " << f->getFileName();
-//			continue;
-//		}
-//
-//		fonts.append(f->getFileName());
-//	}
-//	addItems(fonts);
-//
-//	connect(this, SIGNAL(activated(int)), this, SLOT(slotFontChanged(int)));
-//
-//	setCurrentIndex(0);
-//	slotFontChanged(currentIndex());
-//}
-
-//void UIFontBox::setFontBoxType(FontBoxType type)
-//{
-//	m_boxType = type;
-//}
-//
-//FontBoxType UIFontBox::getFontBoxType() const
-//{
-//	return m_boxType;
-//}
-
 void UIFontBox::addFonts(const std::vector<std::pair<FontIconType, QString>>& fonts)
 {
     m_canEmitSignal = false;

@@ -25,7 +25,6 @@
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
 #include "DmFontManager.h"
-#include "DmFontList.h"
 #include "DmEntityGroup.h"
 #include "DmDocument.h"
 #include "DmSettings.h"
@@ -206,56 +205,6 @@ QString DmTextStyle::resolvedBigFontFileName() const
         return QString();
     }
     return !m_data->invalidBigFont.isEmpty() ? m_data->invalidBigFont : m_data->bigFontFileName;
-}
-
-DmFont* DmTextStyle::legacySysFont() const
-{
-    if (!m_data || !m_data->isSystemFont || !m_data->invalidSysFontFamily.isEmpty())
-    {
-        return nullptr;
-    }
-    if (!m_data->sysFontFileName.isEmpty())
-    {
-        if (DmFont* font = DMFONTLIST->requestFont(m_data->sysFontFileName, false))
-        {
-            return font;
-        }
-    }
-    if (IDmFont* resolved = resolveSystemFont())
-    {
-        const QString fileName = resolved->descriptor().fileName;
-        if (!fileName.isEmpty())
-        {
-            if (DmFont* font = DMFONTLIST->requestFont(fileName, false))
-            {
-                return font;
-            }
-        }
-    }
-    if (!m_data->sysFontFamily.isEmpty())
-    {
-        return DMFONTLIST->requestSysFont(m_data->sysFontFamily, m_data->isSysFontBold, m_data->isSysFontItalic);
-    }
-    return nullptr;
-}
-
-DmFont* DmTextStyle::legacyAsciiFont() const
-{
-    if (!m_data || m_data->isSystemFont || !m_data->invalidAsciiFont.isEmpty() || m_data->asciiFontFileName.isEmpty())
-    {
-        return nullptr;
-    }
-    return DMFONTLIST->requestFont(m_data->asciiFontFileName, false);
-}
-
-DmFont* DmTextStyle::legacyBigFont() const
-{
-    if (!m_data || m_data->isSystemFont || !m_data->isUseBigfont
-        || !m_data->invalidBigFont.isEmpty() || m_data->bigFontFileName.isEmpty())
-    {
-        return nullptr;
-    }
-    return DMFONTLIST->requestFont(m_data->bigFontFileName, false);
 }
 
 double DmTextStyle::getValidDefaultHeight() const

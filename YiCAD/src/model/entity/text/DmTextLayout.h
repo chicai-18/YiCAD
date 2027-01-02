@@ -16,7 +16,7 @@
  */
 
 /// @file DmTextLayout.h
-/// @brief 扁平只读文字排版缓存（零 DmEntity/DmChar/DmMTextParagraph 依赖，支持零分配精确拾取与 GI 批处理）
+/// @brief 扁平只读文字排版缓存（零实体与旧排版树依赖，支持零分配精确拾取与 GI 批处理）
 
 #ifndef DMTEXTLAYOUT_H
 #define DMTEXTLAYOUT_H

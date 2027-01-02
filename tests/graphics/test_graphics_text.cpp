@@ -1,9 +1,9 @@
 /// @file test_graphics_text.cpp
 /// @brief 文字的 worldDraw：字形串（glyphRun）与字形变换（RENDER_PLAN.md 第 4.2.1 节）
 ///
-/// 字形串只给出字体、字符码与每个字符的变换，字形几何由字体给出。验证的核心是：字形模板的笔画经
-/// 字符的变换，正好落在字符自己的笔画上（字符的笔画副本仍在，捕捉与选择在用）。
-/// 用系统的 Arial（默认文字样式 Standard 用它，TrueType 字形是三角形）；没有 Arial 时跳过。
+/// 验证单行与多行文字输出 Slug 二次贝塞尔轮廓（GiFontKind::Outline）、宽度因子与倾斜角合成矩阵、
+/// 零 DmSolid 闭合轮廓炸开、零分配精确拾取与扁平排版缓存的值类型/克隆隔离语义。
+/// 用系统的 Arial（默认文字样式 Standard 用它）；没有 Arial 时跳过。
 
 #include <gtest/gtest.h>
 
@@ -11,15 +11,11 @@
 #include <string>
 #include <vector>
 
-#include "DmCharTemplate.h"
-#include "DmChar.h"
 #include "DmDocument.h"
-#include "DmFont.h"
-#include "DmFontList.h"
 #include "DmFontManager.h"
+#include "DmGlyph.h"
+#include "DmLine.h"
 #include "DmMText.h"
-#include "DmMTextLine.h"
-#include "DmMTextParagraph.h"
 #include "DmMTextParser.h"
 #include "DmObject.h"
 #include "DmPolyline.h"
@@ -38,51 +34,11 @@ namespace
 
 constexpr double kDeg = 3.14159265358979323846 / 180.0;
 
-DmFont* arial()
-{
-    return DMFONTLIST->requestFont(QStringLiteral("arial.ttf"), false);
-}
-
-/// @brief 实体里的 3 顶点实心三角形笔画，按顺序
-std::vector<std::array<GePoint3d, 3>> trianglesOf(const std::vector<std::unique_ptr<DmEntity>>& strokes)
-{
-    std::vector<std::array<GePoint3d, 3>> out;
-    for (const auto& e : strokes)
-    {
-        if (e && e->getTypeId() == DmSolid::getClassTypeId())
-        {
-            const auto* solid = static_cast<const DmSolid*>(e.get());
-            if (solid->getData().getCornerSize() == 3)
-            {
-                out.push_back({ solid->getCorner(0), solid->getCorner(1), solid->getCorner(2) });
-            }
-        }
-    }
-    return out;
-}
-
-/// @brief 两组三角形逐点相同（相对容差）
-void expectSameTriangles(const std::vector<std::array<GePoint3d, 3>>& actual,
-                         const std::vector<std::array<GePoint3d, 3>>& expected)
-{
-    ASSERT_EQ(actual.size(), expected.size());
-    for (std::size_t i = 0; i < actual.size(); ++i)
-    {
-        for (int k = 0; k < 3; ++k)
-        {
-            const double tol = 1.0e-9 * (1.0 + std::abs(expected[i][k].x) + std::abs(expected[i][k].y));
-            EXPECT_NEAR(actual[i][k].x, expected[i][k].x, tol) << "三角形 " << i << " 顶点 " << k;
-            EXPECT_NEAR(actual[i][k].y, expected[i][k].y, tol) << "三角形 " << i << " 顶点 " << k;
-        }
-    }
-}
-
 /// @brief 收集字形串：嵌套绘制展开，其余图元忽略
 class GlyphCollector final : public IGiWorldDraw, public IGiGeometry, public IGiSubEntityTraits
 {
 public:
     std::vector<GiGlyphRun> runs;
-    std::vector<std::array<GePoint3d, 3>> tris;  ///< 三角形图元（字形模板的笔画）
 
     IGiGeometry& geometry() override { return *this; }
     IGiSubEntityTraits& traits() override { return *this; }
@@ -108,13 +64,7 @@ public:
     void ellipseArc(const GePoint3d&, const GeVector3d&, double, double, double) override {}
     void nurbs(const GiNurbs&) override {}
     void fill(std::span<const GiLoop>, GiFillRule) override {}
-    void triangles(std::span<const GePoint3d> vertices, std::span<const std::uint32_t> indices) override
-    {
-        for (std::size_t i = 0; i + 2 < indices.size(); i += 3)
-        {
-            tris.push_back({ vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]] });
-        }
-    }
+    void triangles(std::span<const GePoint3d>, std::span<const std::uint32_t>) override {}
     void glyphRun(const GiGlyphRun& run) override { runs.push_back(run); }
     void image(const GiImage&) override {}
     void point(const GePoint3d&) override {}
@@ -125,22 +75,6 @@ public:
     void pushTransform(const GiTransform&) override {}
     void popTransform() override {}
 };
-
-/// @brief 模板的三角形笔画（经模板自己的 worldDraw 取得）经变换
-std::vector<std::array<GePoint3d, 3>> transformed(const DmCharTemplate& templ, const GiTransform& xf)
-{
-    GlyphCollector collector;
-    templ.worldDraw(collector);
-    std::vector<std::array<GePoint3d, 3>> out = collector.tris;
-    for (auto& tri : out)
-    {
-        for (GePoint3d& p : tri)
-        {
-            p = xf.apply(p);
-        }
-    }
-    return out;
-}
 
 /// @brief 字形串里的字符，连成一个字符串
 QString codesOf(const std::vector<GiGlyphRun>& runs)
@@ -156,66 +90,7 @@ QString codesOf(const std::vector<GiGlyphRun>& runs)
     return s;
 }
 
-/// @brief 字形串的字形经各自的变换，与实体的三角形笔画逐一对应
-void expectGlyphsMatchStrokes(const DmEntity& text)
-{
-    GlyphCollector collector;
-    text.worldDraw(collector);
-    std::vector<std::array<GePoint3d, 3>> fromGlyphs;
-    for (const GiGlyphRun& run : collector.runs)
-    {
-        ASSERT_NE(run.font, nullptr);
-        for (const GiGlyph& g : run.glyphs)
-        {
-            const auto* templ = dynamic_cast<const DmCharTemplate*>(run.font->glyph(g.code));
-            ASSERT_NE(templ, nullptr);
-            for (const auto& tri : transformed(*templ, g.transform))
-            {
-                fromGlyphs.push_back(tri);
-            }
-        }
-    }
-    std::vector<std::unique_ptr<DmEntity>> exploded;
-    text.explode(exploded);
-    const auto strokes = trianglesOf(exploded);
-    ASSERT_FALSE(strokes.empty());
-    expectSameTriangles(fromGlyphs, strokes);
-}
-
 }  // namespace
-
-TEST(GiTextTest, 字形变换把模板笔画映射到字符的笔画上)
-{
-    DmFont* font = arial();
-    if (!font)
-    {
-        GTEST_SKIP() << "系统没有 Arial 字体";
-    }
-    DmCharTemplate* templ = font->findLetter(QStringLiteral("A"));
-    ASSERT_NE(templ, nullptr);
-
-    // 不倾斜、宽度系数 1：模板原样复制；倾斜 15°、宽度系数 0.7：模板经切变
-    for (const auto& [widthFactor, slash] : { std::pair{ 1.0, 0.0 }, std::pair{ 0.7, 15.0 * kDeg } })
-    {
-        std::unique_ptr<DmChar> c(templ->generateChar(widthFactor, slash));
-        c->scale(GePoint3d::kOrigin, GeVector3d(2.5, 2.5, 1.0));
-        c->rotate(GePoint3d(1.0, 1.0, 0.0), GeVector3d::polar(1.0, 30.0 * kDeg));
-        c->mirror(GePoint3d::kOrigin, GePoint3d(1.0, 2.0, 0.0));
-        c->move(GeVector3d(5.0, -3.0, 0.0));
-        std::vector<std::unique_ptr<DmEntity>> exploded;
-        c->explode(exploded);
-        expectSameTriangles(transformed(*templ, c->getGlyphTransform()), trianglesOf(exploded));
-
-        const IGiFont* glyphFont = nullptr;
-        char32_t code = 0;
-        ASSERT_TRUE(c->getGlyph(glyphFont, code));
-        EXPECT_EQ(glyphFont, font);
-        EXPECT_EQ(code, U'A');
-        // 复制的字符带着变换
-        std::unique_ptr<DmChar> copy = c->clone();
-        EXPECT_EQ(copy->getGlyphTransform(), c->getGlyphTransform());
-    }
-}
 
 TEST(GiTextTest, 单行文字是一个字形串)
 {
@@ -398,100 +273,22 @@ TEST(GiTextTest, 多行文字各段的字符连成字形串)
     EXPECT_NEAR(epDist, 0.0, 1.0e-9);
 }
 
-TEST(GiTextTest, 字符笔画惰性物化保持包围框装饰线克隆与拾取一致)
-{
-    DmFont* font = arial();
-    if (!font)
-    {
-        GTEST_SKIP() << "系统没有 Arial 字体";
-    }
-    DmCharTemplate* templ = font->findLetter(QStringLiteral("B"));
-    ASSERT_NE(templ, nullptr);
-
-    std::unique_ptr<DmChar> ch(templ->generateChar(0.8, 10.0 * kDeg));
-    ch->addUnderline();
-    ch->scale(GePoint3d::kOrigin, GeVector3d(2.0, 2.0, 1.0));
-    ch->rotate(GePoint3d::kOrigin, GeVector3d::polar(1.0, 25.0 * kDeg));
-    ch->move(GeVector3d(12.0, -4.0, 0.0));
-
-    // 未调用 explode 前已有有效包围框
-    const GePoint3d minBefore = ch->getMin();
-    const GePoint3d maxBefore = ch->getMax();
-    EXPECT_LE(minBefore.x, maxBefore.x);
-    EXPECT_LE(minBefore.y, maxBefore.y);
-
-    // 克隆后仍保留变换与装饰线，独立于原对象释放
-    std::unique_ptr<DmChar> cloned = ch->clone();
-    ASSERT_NE(cloned, nullptr);
-    EXPECT_EQ(cloned->getGlyphTransform(), ch->getGlyphTransform());
-    EXPECT_NE(cloned->getUnderline(), nullptr);
-    EXPECT_NE(cloned->getUnderline(), ch->getUnderline());
-
-    // 拾取（包围框中心附近）会按需物化笔画并返回有限距离
-    const GePoint3d center = minBefore.midPoint(maxBefore);
-    EXPECT_LT(ch->getDistanceToPoint(center), DM_MAXDOUBLE);
-
-    // explode 产出的 3 顶点 DmSolid 笔画与模板经字形变换结果逐点一致，且包含装饰线
-    std::vector<std::unique_ptr<DmEntity>> chParts;
-    ch->explode(chParts);
-    std::vector<std::unique_ptr<DmEntity>> clonedParts;
-    cloned->explode(clonedParts);
-    const auto strokes = trianglesOf(chParts);
-    ASSERT_FALSE(strokes.empty());
-    expectSameTriangles(transformed(*templ, ch->getGlyphTransform()), strokes);
-    expectSameTriangles(transformed(*templ, cloned->getGlyphTransform()), trianglesOf(clonedParts));
-    EXPECT_EQ(clonedParts.size(), chParts.size());
-
-    // 旋转字符未物化时的包围框须与 explode 后子实体精确包围框一致
-    std::unique_ptr<DmChar> rotated(templ->generateChar(1.0, 0.0));
-    rotated->rotate(GePoint3d::kOrigin, GeVector3d::polar(1.0, 45.0 * kDeg));
-    const GePoint3d rotMin = rotated->getMin();
-    const GePoint3d rotMax = rotated->getMax();
-    GeBox3d exactBox;
-    std::vector<std::unique_ptr<DmEntity>> rotParts;
-    rotated->explode(rotParts);
-    for (const auto& sub : rotParts)
-    {
-        exactBox.merge(sub->boundingBox());
-    }
-    ASSERT_FALSE(exactBox.isEmpty());
-    EXPECT_NEAR(rotMin.x, exactBox.minPoint().x, 1.0e-9);
-    EXPECT_NEAR(rotMin.y, exactBox.minPoint().y, 1.0e-9);
-    EXPECT_NEAR(rotMax.x, exactBox.maxPoint().x, 1.0e-9);
-    EXPECT_NEAR(rotMax.y, exactBox.maxPoint().y, 1.0e-9);
-}
-
 TEST(GiTextTest, 文字排版内部对象脱离DmEntity与DmObject且所有权清晰)
 {
-    static_assert(std::is_base_of_v<IGiDrawable, DmCharTemplate>);
-    static_assert(!std::is_base_of_v<DmEntity, DmCharTemplate>);
-    static_assert(!std::is_base_of_v<DmObject, DmCharTemplate>);
-    static_assert(!std::is_base_of_v<MetaType, DmCharTemplate>);
-
-    static_assert(!std::is_polymorphic_v<DmChar>);
-    static_assert(!std::is_base_of_v<DmEntity, DmChar>);
-    static_assert(!std::is_base_of_v<DmObject, DmChar>);
-    static_assert(!std::is_base_of_v<MetaType, DmChar>);
-    static_assert(!std::is_base_of_v<IGiDrawable, DmChar>);
-
-    static_assert(!std::is_polymorphic_v<DmMTextLine>);
-    static_assert(!std::is_base_of_v<DmEntity, DmMTextLine>);
-    static_assert(!std::is_base_of_v<DmObject, DmMTextLine>);
-    static_assert(!std::is_base_of_v<MetaType, DmMTextLine>);
-    static_assert(!std::is_base_of_v<IGiDrawable, DmMTextLine>);
-
-    static_assert(!std::is_polymorphic_v<DmMTextParagraph>);
-    static_assert(!std::is_base_of_v<DmEntity, DmMTextParagraph>);
-    static_assert(!std::is_base_of_v<DmObject, DmMTextParagraph>);
-    static_assert(!std::is_base_of_v<MetaType, DmMTextParagraph>);
-    static_assert(!std::is_base_of_v<IGiDrawable, DmMTextParagraph>);
-
+    static_assert(!std::is_polymorphic_v<DmGlyph>);
+    static_assert(!std::is_base_of_v<DmEntity, DmGlyph>);
+    static_assert(!std::is_base_of_v<DmObject, DmGlyph>);
+    static_assert(!std::is_base_of_v<MetaType, DmGlyph>);
+    static_assert(!std::is_polymorphic_v<DmGlyphMetrics>);
+    static_assert(!std::is_polymorphic_v<GiGlyphOutline>);
+    static_assert(!std::is_polymorphic_v<DmLayoutDecoration>);
     static_assert(!std::is_polymorphic_v<DmTextLayout>);
     static_assert(!std::is_polymorphic_v<DmLayoutGlyph>);
     static_assert(!std::is_polymorphic_v<DmTextStyleRun>);
     static_assert(!std::is_polymorphic_v<DmLayoutLine>);
     static_assert(!std::is_base_of_v<DmEntity, DmTextLayout>);
     static_assert(!std::is_base_of_v<DmObject, DmTextLayout>);
+    static_assert(!std::is_base_of_v<MetaType, DmTextLayout>);
     static_assert(!std::is_base_of_v<DmEntity, DmMTextAst>);
 
     if (!DmFontManager::instance().requestFontByFile(QStringLiteral("arial.ttf"), 0, false))
@@ -519,33 +316,36 @@ TEST(GiTextTest, 文字排版内部对象脱离DmEntity与DmObject且所有权�
     EXPECT_EQ(mtextCopyTyped->layout().glyphs().size(), mtext.layout().glyphs().size());
     EXPECT_NE(mtextCopyTyped->layout().glyphs().data(), mtext.layout().glyphs().data());
 
-    // 独立验证尚未在 S6 删除的 DmCharStyle 值属性读写
-    if (DmFont* font = arial())
-    {
-        if (DmCharTemplate* templ = font->findLetter(QStringLiteral("A")))
-        {
-            std::unique_ptr<DmChar> ch0(templ->generateChar(1.0, 0.0));
-            const DmColor red(255, 0, 0);
-            ch0->setColor(red);
-            ch0->setLineWeight(DM::Width18);
-            EXPECT_EQ(ch0->color(), red);
-            EXPECT_EQ(ch0->lineWeight(), DM::Width18);
-            EXPECT_EQ(ch0->style().color, red);
-            EXPECT_EQ(ch0->style().lineWeight, DM::Width18);
-        }
-    }
-
-    // 克隆单行文字时，副本独立且 explode 一致
+    // 克隆带下划线且旋转的单行文字时，副本独立、包含装饰线且 explode 零 DmSolid
     DmText text(nullptr, TextData(GePoint3d(1.0, 2.0, 0.0), 2.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
-                                  QStringLiteral("Hi"), style, 0.0));
+                                  QStringLiteral("%%uHi"), style, 30.0 * kDeg));
     text.setDocument(&doc);
     text.update();
+    ASSERT_EQ(text.layout().decorations().size(), 1u);
     std::unique_ptr<DmEntity> textCopy(text.clone());
     ASSERT_NE(textCopy, nullptr);
     EXPECT_NE(textCopy.get(), &text);
+    auto* textCopyTyped = static_cast<DmText*>(textCopy.get());
+    EXPECT_EQ(textCopyTyped->layout().decorations().size(), 1u);
+    EXPECT_NE(textCopyTyped->layout().decorations().data(), text.layout().decorations().data());
     std::vector<std::unique_ptr<DmEntity>> origParts;
     std::vector<std::unique_ptr<DmEntity>> copyParts;
     text.explode(origParts);
     textCopy->explode(copyParts);
     EXPECT_EQ(origParts.size(), copyParts.size());
+    int solidCount = 0;
+    int lineCount = 0;
+    for (const auto& part : origParts)
+    {
+        if (part->getTypeId() == DmSolid::getClassTypeId())
+        {
+            ++solidCount;
+        }
+        else if (part->getTypeId() == DmLine::getClassTypeId())
+        {
+            ++lineCount;
+        }
+    }
+    EXPECT_EQ(solidCount, 0);
+    EXPECT_EQ(lineCount, 1);
 }

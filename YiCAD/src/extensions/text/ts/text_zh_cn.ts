@@ -4,45 +4,45 @@
 <context>
     <name>DrawMTextCommand</name>
     <message>
-        <location filename="../commands/DrawMTextCommand.cpp" line="283"/>
-        <location filename="../commands/DrawMTextCommand.cpp" line="363"/>
+        <location filename="../commands/DrawMTextCommand.cpp" line="517"/>
         <source>Create MText</source>
         <translation>多行文字</translation>
     </message>
     <message>
-        <location filename="../commands/DrawMTextCommand.cpp" line="273"/>
-        <location filename="../commands/DrawMTextCommand.cpp" line="374"/>
+        <location filename="../commands/DrawMTextCommand.cpp" line="527"/>
         <source>Modify MText</source>
         <translation>修改多行文字</translation>
     </message>
     <message>
-        <location filename="../commands/DrawMTextCommand.cpp" line="392"/>
+        <location filename="../commands/DrawMTextCommand.cpp" line="547"/>
         <source>Delete MText</source>
         <translation>删除多行文字</translation>
     </message>
     <message>
-        <location filename="../commands/DrawMTextCommand.cpp" line="449"/>
+        <location filename="../commands/DrawMTextCommand.cpp" line="604"/>
+        <location filename="../editor/MTextEditor.cpp" line="1398"/>
         <source>Tips</source>
         <translation>提示</translation>
     </message>
     <message>
-        <location filename="../commands/DrawMTextCommand.cpp" line="449"/>
+        <location filename="../commands/DrawMTextCommand.cpp" line="604"/>
+        <location filename="../editor/MTextEditor.cpp" line="1399"/>
         <source>Save the changes?</source>
         <translation>是否保存更改？</translation>
     </message>
     <message>
-        <location filename="../commands/DrawMTextCommand.cpp" line="103"/>
-        <location filename="../commands/DrawMTextCommand.cpp" line="108"/>
+        <location filename="../commands/DrawMTextCommand.cpp" line="139"/>
+        <location filename="../commands/DrawMTextCommand.cpp" line="144"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../commands/DrawMTextCommand.cpp" line="102"/>
+        <location filename="../commands/DrawMTextCommand.cpp" line="138"/>
         <source>Specify first point of edit box</source>
         <translation>指定编辑框的第一角点</translation>
     </message>
     <message>
-        <location filename="../commands/DrawMTextCommand.cpp" line="107"/>
+        <location filename="../commands/DrawMTextCommand.cpp" line="143"/>
         <source>Specify second point of edit box</source>
         <translation>指定编辑框的第二角点</translation>
     </message>
@@ -50,33 +50,33 @@
 <context>
     <name>DrawTextCommand</name>
     <message>
-        <location filename="../commands/DrawTextCommand.cpp" line="315"/>
+        <location filename="../commands/DrawTextCommand.cpp" line="314"/>
         <source>Create Text</source>
         <translation>单行文字</translation>
     </message>
     <message>
-        <location filename="../commands/DrawTextCommand.cpp" line="75"/>
+        <location filename="../commands/DrawTextCommand.cpp" line="74"/>
         <source>Specify insertion point</source>
         <translation>指定插入点</translation>
     </message>
     <message>
-        <location filename="../commands/DrawTextCommand.cpp" line="76"/>
-        <location filename="../commands/DrawTextCommand.cpp" line="80"/>
+        <location filename="../commands/DrawTextCommand.cpp" line="75"/>
+        <location filename="../commands/DrawTextCommand.cpp" line="79"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../commands/DrawTextCommand.cpp" line="79"/>
+        <location filename="../commands/DrawTextCommand.cpp" line="78"/>
         <source>Specify second point</source>
         <translation>指定第二个点</translation>
     </message>
     <message>
-        <location filename="../commands/DrawTextCommand.cpp" line="83"/>
+        <location filename="../commands/DrawTextCommand.cpp" line="82"/>
         <source>Enter text:</source>
         <translation>输入文本：</translation>
     </message>
     <message>
-        <location filename="../commands/DrawTextCommand.cpp" line="83"/>
+        <location filename="../commands/DrawTextCommand.cpp" line="82"/>
         <source>Back</source>
         <translation>返回</translation>
     </message>
@@ -84,11 +84,11 @@
 <context>
     <name>ModifyMTextCommand</name>
     <message>
-        <location filename="../commands/ModifyMTextCommand.cpp" line="150"/>
-        <location filename="../commands/ModifyMTextCommand.cpp" line="169"/>
-        <location filename="../commands/ModifyMTextCommand.cpp" line="188"/>
-        <location filename="../commands/ModifyMTextCommand.cpp" line="207"/>
-        <location filename="../commands/ModifyMTextCommand.cpp" line="226"/>
+        <location filename="../commands/ModifyMTextCommand.cpp" line="151"/>
+        <location filename="../commands/ModifyMTextCommand.cpp" line="170"/>
+        <location filename="../commands/ModifyMTextCommand.cpp" line="189"/>
+        <location filename="../commands/ModifyMTextCommand.cpp" line="208"/>
+        <location filename="../commands/ModifyMTextCommand.cpp" line="227"/>
         <source>Modify MText</source>
         <translation>修改多行文字</translation>
     </message>
@@ -96,26 +96,46 @@
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../ui/UIDlgText.cpp" line="77"/>
-        <location filename="../ui/UIDlgTextStyle.cpp" line="296"/>
+        <location filename="../ui/UIDlgText.cpp" line="75"/>
+        <location filename="../ui/UIDlgTextStyle.cpp" line="346"/>
         <source>Tips</source>
         <translation>提示</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIDlgTextStyle.cpp" line="45"/>
+        <source>Bold Italic</source>
+        <translation>粗斜体</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIDlgTextStyle.cpp" line="49"/>
+        <source>Bold</source>
+        <translation>粗体</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIDlgTextStyle.cpp" line="53"/>
+        <source>Italic</source>
+        <translation>斜体</translation>
+    </message>
+    <message>
+        <location filename="../ui/UIDlgTextStyle.cpp" line="55"/>
+        <source>Regular</source>
+        <translation>常规</translation>
     </message>
 </context>
 <context>
     <name>TextExtension</name>
     <message>
-        <location filename="../TextExtension.cpp" line="136"/>
+        <location filename="../TextExtension.cpp" line="142"/>
         <source>Single line text</source>
         <translation>单行文字</translation>
     </message>
     <message>
-        <location filename="../TextExtension.cpp" line="137"/>
+        <location filename="../TextExtension.cpp" line="143"/>
         <source>Multiline text</source>
         <translation>多行文字</translation>
     </message>
     <message>
-        <location filename="../TextExtension.cpp" line="138"/>
+        <location filename="../TextExtension.cpp" line="144"/>
         <source>Text style</source>
         <translation>文字样式</translation>
     </message>
@@ -158,12 +178,12 @@
         <translation>&amp;高度：</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgText.cpp" line="77"/>
+        <location filename="../ui/UIDlgText.cpp" line="75"/>
         <source>Text can not be empty!</source>
         <translation>字段不能为空！</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgText.cpp" line="169"/>
+        <location filename="../ui/UIDlgText.cpp" line="167"/>
         <source>Modify text</source>
         <translation>修改单行文字</translation>
     </message>
@@ -227,9 +247,9 @@
     </message>
     <message>
         <location filename="../ui/UIDlgTextStyle.ui" line="186"/>
-        <location filename="../ui/UIDlgTextStyle.cpp" line="211"/>
-        <location filename="../ui/UIDlgTextStyle.cpp" line="589"/>
-        <location filename="../ui/UIDlgTextStyle.cpp" line="613"/>
+        <location filename="../ui/UIDlgTextStyle.cpp" line="247"/>
+        <location filename="../ui/UIDlgTextStyle.cpp" line="656"/>
+        <location filename="../ui/UIDlgTextStyle.cpp" line="680"/>
         <source>Big font:</source>
         <translation>大字体:</translation>
     </message>
@@ -269,34 +289,34 @@
         <translation>倾斜角度:</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgTextStyle.cpp" line="233"/>
-        <location filename="../ui/UIDlgTextStyle.cpp" line="571"/>
+        <location filename="../ui/UIDlgTextStyle.cpp" line="273"/>
+        <location filename="../ui/UIDlgTextStyle.cpp" line="629"/>
         <source>Font style:</source>
         <translation>字体样式：</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgTextStyle.cpp" line="296"/>
+        <location filename="../ui/UIDlgTextStyle.cpp" line="346"/>
         <source>Font:%1 not exist!</source>
         <translation>字体：%1 不存在！</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgTextStyle.cpp" line="418"/>
-        <location filename="../ui/UIDlgTextStyle.cpp" line="728"/>
+        <location filename="../ui/UIDlgTextStyle.cpp" line="472"/>
+        <location filename="../ui/UIDlgTextStyle.cpp" line="797"/>
         <source>Tips</source>
         <translation>提示</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgTextStyle.cpp" line="418"/>
+        <location filename="../ui/UIDlgTextStyle.cpp" line="472"/>
         <source>Invalid input!</source>
         <translation>输入无效！</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgTextStyle.cpp" line="728"/>
+        <location filename="../ui/UIDlgTextStyle.cpp" line="797"/>
         <source>Current style has changed, save or not?</source>
         <translation>当前样式已修改，是否保存？</translation>
     </message>
     <message>
-        <location filename="../ui/UIDlgTextStyle.cpp" line="739"/>
+        <location filename="../ui/UIDlgTextStyle.cpp" line="808"/>
         <source>Save TextStyle</source>
         <translation>保存文字样式</translation>
     </message>
@@ -304,119 +324,119 @@
 <context>
     <name>UIMTextOptions</name>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="115"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="504"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="507"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="566"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="122"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="544"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="547"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="606"/>
         <source>TopLeft</source>
         <translation>左上</translation>
     </message>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="115"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="511"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="570"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="122"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="551"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="610"/>
         <source>TopCenter</source>
         <translation>中上</translation>
     </message>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="115"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="515"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="574"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="122"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="555"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="614"/>
         <source>TopRight</source>
         <translation>右上</translation>
     </message>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="116"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="519"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="578"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="123"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="559"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="618"/>
         <source>MiddleLeft</source>
         <translation>左中</translation>
     </message>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="116"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="523"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="582"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="123"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="563"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="622"/>
         <source>MiddleCenter</source>
         <translation>正中</translation>
     </message>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="116"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="527"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="586"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="123"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="567"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="626"/>
         <source>MiddleRight</source>
         <translation>右中</translation>
     </message>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="117"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="531"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="590"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="124"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="571"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="630"/>
         <source>BottomLeft</source>
         <translation>左下</translation>
     </message>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="117"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="535"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="594"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="124"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="575"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="634"/>
         <source>BottomCenter</source>
         <translation>中下</translation>
     </message>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="117"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="539"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="598"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="124"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="579"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="638"/>
         <source>BottomRight</source>
         <translation>右下</translation>
     </message>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="123"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="611"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="614"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="646"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="130"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="651"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="654"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="686"/>
         <source>Default</source>
         <translation>默认</translation>
     </message>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="123"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="618"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="650"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="130"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="658"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="690"/>
         <source>Left</source>
         <translation>左对齐</translation>
     </message>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="123"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="622"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="654"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="130"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="662"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="694"/>
         <source>Mid</source>
         <translation>居中</translation>
     </message>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="123"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="626"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="658"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="130"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="666"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="698"/>
         <source>Right</source>
         <translation>右对齐</translation>
     </message>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="123"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="630"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="662"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="130"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="670"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="702"/>
         <source>Justify</source>
         <translation>对正</translation>
     </message>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="123"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="634"/>
-        <location filename="../ui/UIMTextOptions.cpp" line="666"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="130"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="674"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="706"/>
         <source>Distribute</source>
         <translation>分散对齐</translation>
     </message>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="192"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="209"/>
         <source>Tips</source>
         <translation>提示</translation>
     </message>
     <message>
-        <location filename="../ui/UIMTextOptions.cpp" line="192"/>
+        <location filename="../ui/UIMTextOptions.cpp" line="209"/>
         <source>Change text style will effect the entire multiline text, whether to confirm the modification?</source>
         <translation>修改文字样式将会应用到多行文字整体，是否确定修改？</translation>
     </message>
@@ -522,107 +542,107 @@
 <context>
     <name>UITextStyleListBox</name>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="41"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="44"/>
         <source>New</source>
         <translation>新建</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="42"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="45"/>
         <source>Delete</source>
         <translation>删除</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="43"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="46"/>
         <source>Set as active</source>
         <translation>设为当前</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="44"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="47"/>
         <source>Rename</source>
         <translation>重命名</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="84"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="87"/>
         <source>Activate TextStyle</source>
         <translation>激活文字样式</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="136"/>
-        <location filename="../ui/UITextStyleListBox.cpp" line="194"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="139"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="197"/>
         <source>OK</source>
         <translation>确定</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="137"/>
-        <location filename="../ui/UITextStyleListBox.cpp" line="195"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="140"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="198"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="138"/>
-        <location filename="../ui/UITextStyleListBox.cpp" line="150"/>
-        <location filename="../ui/UITextStyleListBox.cpp" line="155"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="141"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="153"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="158"/>
         <source>New text style</source>
         <translation>新建文字样式</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="139"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="142"/>
         <source>New text style name:</source>
         <translation>新样式名字:</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="140"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="143"/>
         <source>copy</source>
         <translation>副本</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="150"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="153"/>
         <source>Style name can not be empty !</source>
         <translation>样式名不能为空！</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="155"/>
-        <location filename="../ui/UITextStyleListBox.cpp" line="208"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="158"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="211"/>
         <source>%0 is already exist !</source>
         <translation>%0已存在！</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="159"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="162"/>
         <source>New TextStyle</source>
         <translation>新建文字样式</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="175"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="178"/>
         <source>Remove text style</source>
         <translation>删除文字样式</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="175"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="178"/>
         <source>Can not remove text style:%1, because it&apos;s in using.</source>
         <translation>无法删除文字样式：%1，因为正在被使用。</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="178"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="181"/>
         <source>Remove TextStyle</source>
         <translation>移除文字样式</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="196"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="199"/>
         <source>Rename text style:</source>
         <translation>重命名文字样式：</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="208"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="211"/>
         <source>Rename text style</source>
         <translation>重命名文字样式</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="213"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="216"/>
         <source>Rename TextStyle</source>
         <translation>重命名文字样式</translation>
     </message>
     <message>
-        <location filename="../ui/UITextStyleListBox.cpp" line="197"/>
+        <location filename="../ui/UITextStyleListBox.cpp" line="200"/>
         <source>New name of text style:</source>
         <translation>新样式名字:</translation>
     </message>

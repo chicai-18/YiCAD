@@ -29,7 +29,6 @@
 #include "TextConsts.h"
 #include "DmSymbolTableRecord.h"
 
-class DmFont;
 class DmFontManager;
 class DmTextStyleTable;
 class DmEntityGroup;
@@ -101,15 +100,6 @@ public:
 
     /// @brief 获取大字体文件名（有效则返回文件名，无效则保留原始缺失名）
     QString resolvedBigFontFileName() const;
-
-    /// @brief S4->S5 过渡期桥接：为尚未迁移的旧 DmMText/编辑器按需获取旧 DmFont*（系统字体）
-    DmFont* legacySysFont() const;
-
-    /// @brief S4->S5 过渡期桥接：为尚未迁移的旧 DmMText/编辑器按需获取旧 DmFont*（SHX ASCII 字体）
-    DmFont* legacyAsciiFont() const;
-
-    /// @brief S4->S5 过渡期桥接：为尚未迁移的旧 DmMText/编辑器按需获取旧 DmFont*（SHX 大字体）
-    DmFont* legacyBigFont() const;
 
     /// @brief 获得有效的默认高度（不会为0）
     /// @return 默认高度

@@ -34,37 +34,37 @@
 <context>
     <name>GuiDocumentView</name>
     <message>
-        <location filename="../src/render/view/GuiDocumentView.cpp" line="1045"/>
+        <location filename="../src/render/view/GuiDocumentView.cpp" line="1131"/>
         <source>Endpoint</source>
         <translation>端点</translation>
     </message>
     <message>
-        <location filename="../src/render/view/GuiDocumentView.cpp" line="1046"/>
+        <location filename="../src/render/view/GuiDocumentView.cpp" line="1132"/>
         <source>Center</source>
         <translation>中心</translation>
     </message>
     <message>
-        <location filename="../src/render/view/GuiDocumentView.cpp" line="1047"/>
+        <location filename="../src/render/view/GuiDocumentView.cpp" line="1133"/>
         <source>Middle</source>
         <translation>中点</translation>
     </message>
     <message>
-        <location filename="../src/render/view/GuiDocumentView.cpp" line="1048"/>
+        <location filename="../src/render/view/GuiDocumentView.cpp" line="1134"/>
         <source>Intersection</source>
         <translation>交点</translation>
     </message>
     <message>
-        <location filename="../src/render/view/GuiDocumentView.cpp" line="1049"/>
+        <location filename="../src/render/view/GuiDocumentView.cpp" line="1135"/>
         <source>On Entity</source>
         <translation>最近点</translation>
     </message>
     <message>
-        <location filename="../src/render/view/GuiDocumentView.cpp" line="1050"/>
+        <location filename="../src/render/view/GuiDocumentView.cpp" line="1136"/>
         <source>Subsection</source>
         <translation>节点</translation>
     </message>
     <message>
-        <location filename="../src/render/view/GuiDocumentView.cpp" line="1051"/>
+        <location filename="../src/render/view/GuiDocumentView.cpp" line="1137"/>
         <source>Grid</source>
         <translation>网格</translation>
     </message>
@@ -82,7 +82,7 @@
 <context>
     <name>QMessageBox</name>
     <message>
-        <location filename="../src/shell/UIHostUiService.cpp" line="64"/>
+        <location filename="../src/shell/UIHostUiService.cpp" line="65"/>
         <source>Warning</source>
         <translation>警告</translation>
     </message>
@@ -248,211 +248,211 @@
         <translation>秒差距</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="844"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="841"/>
         <source>Custom</source>
         <comment>Paper format</comment>
         <translation>自定义</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="846"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="843"/>
         <source>A0</source>
         <comment>Paper format</comment>
         <translation>A0</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="847"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="844"/>
         <source>A1</source>
         <comment>Paper format</comment>
         <translation>A1</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="848"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="845"/>
         <source>A2</source>
         <comment>Paper format</comment>
         <translation>A2</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="849"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="846"/>
         <source>A3</source>
         <comment>Paper format</comment>
         <translation>A3</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="850"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="847"/>
         <source>A4</source>
         <comment>Paper format</comment>
         <translation>A4</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="852"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="849"/>
         <source>Letter/ANSI A</source>
         <comment>Paper format</comment>
         <translation>Letter/ANSI A</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="854"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="851"/>
         <source>Tabloid/ANSI B</source>
         <comment>Paper format</comment>
         <translation>Tabloid/ANSI B</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="853"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="850"/>
         <source>Legal</source>
         <comment>Paper format</comment>
         <translation>Legal</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="856"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="853"/>
         <source>ANSI C</source>
         <comment>Paper format</comment>
         <translation>ANSI C</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="857"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="854"/>
         <source>ANSI D</source>
         <comment>Paper format</comment>
         <translation>ANSI D</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="858"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="855"/>
         <source>ANSI E</source>
         <comment>Paper format</comment>
         <translation>ANSI E</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="860"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="857"/>
         <source>Arch A</source>
         <comment>Paper format</comment>
         <translation>Arch A</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="861"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="858"/>
         <source>Arch B</source>
         <comment>Paper format</comment>
         <translation>Arch B</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="862"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="859"/>
         <source>Arch C</source>
         <comment>Paper format</comment>
         <translation>Arch C</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="863"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="860"/>
         <source>Arch D</source>
         <comment>Paper format</comment>
         <translation>Arch D</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="864"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="861"/>
         <source>Arch E</source>
         <comment>Paper format</comment>
         <translation>Arch E</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="878"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="875"/>
         <source>custom</source>
         <comment>Paper format</comment>
         <translation>自定义</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="881"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="878"/>
         <source>a0</source>
         <comment>Paper format</comment>
         <translation>a0</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="883"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="880"/>
         <source>a1</source>
         <comment>Paper format</comment>
         <translation>a1</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="885"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="882"/>
         <source>a2</source>
         <comment>Paper format</comment>
         <translation>a2</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="887"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="884"/>
         <source>a3</source>
         <comment>Paper format</comment>
         <translation>a3</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="889"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="886"/>
         <source>a4</source>
         <comment>Paper format</comment>
         <translation>a4</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="892"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="889"/>
         <source>letter</source>
         <comment>Paper format</comment>
         <translation>letter</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="894"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="891"/>
         <source>legal</source>
         <comment>Paper format</comment>
         <translation>legal</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="896"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="893"/>
         <source>tabloid</source>
         <comment>Paper format</comment>
         <translation>tabloid</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="899"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="896"/>
         <source>ansi c</source>
         <comment>Paper format</comment>
         <translation>ansi c</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="901"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="898"/>
         <source>ansi d</source>
         <comment>Paper format</comment>
         <translation>ansi d</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="903"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="900"/>
         <source>ansi e</source>
         <comment>Paper format</comment>
         <translation>ansi e</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="906"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="903"/>
         <source>arch a</source>
         <comment>Paper format</comment>
         <translation>arch a</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="908"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="905"/>
         <source>arch b</source>
         <comment>Paper format</comment>
         <translation>arch b</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="910"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="907"/>
         <source>arch c</source>
         <comment>Paper format</comment>
         <translation>arch c</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="912"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="909"/>
         <source>arch d</source>
         <comment>Paper format</comment>
         <translation>arch d</translation>
     </message>
     <message>
-        <location filename="../src/model/document/DmUnits.cpp" line="914"/>
+        <location filename="../src/model/document/DmUnits.cpp" line="911"/>
         <source>arch e</source>
         <comment>Paper format</comment>
         <translation>arch e</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="765"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="843"/>
         <source>command</source>
         <translation>命令</translation>
     </message>
@@ -511,7 +511,7 @@
         <translation>其他</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="653"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="695"/>
         <source>select qss file</source>
         <translation>选择qss文件</translation>
     </message>
@@ -526,22 +526,22 @@
         <translation>正交</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1439"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1564"/>
         <source>on all</source>
         <translation>显示所有图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1443"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1568"/>
         <source>unlock all</source>
         <translation>解锁所有图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1447"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1572"/>
         <source>new layer</source>
         <translation>新增图层</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1455"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1580"/>
         <source>rename layer</source>
         <translation>重命名图层</translation>
     </message>
@@ -551,7 +551,7 @@
         <translation>文字</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1451"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1576"/>
         <source>copy to layer</source>
         <translation>复制实体到指定图层</translation>
     </message>
@@ -587,40 +587,40 @@
         <translation>交点</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="837"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="994"/>
         <source>Closing Drawing</source>
         <translation>关闭画布</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="850"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1007"/>
         <source>Save changes to the following item?
 %1</source>
         <translation>保存对以下项目的更改？</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="643"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="685"/>
         <location filename="../src/shell/ApplicationWindowRibbon.cpp" line="44"/>
         <location filename="../src/shell/ApplicationWindowRibbon.cpp" line="47"/>
         <source>File</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1360"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1485"/>
         <source>open</source>
         <translation>打开文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1356"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1481"/>
         <source>new</source>
         <translation>新建文件</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1364"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1489"/>
         <source>save</source>
         <translation>保存</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1368"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1493"/>
         <source>save as</source>
         <translation>另存为</translation>
     </message>
@@ -640,16 +640,18 @@
         <translation type="vanished">编辑</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1375"/>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1847"/>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1868"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1500"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1975"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1989"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="2005"/>
         <source>Undo</source>
         <translation>撤销</translation>
     </message>
     <message>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1380"/>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1851"/>
-        <location filename="../src/shell/ApplicationWindow.cpp" line="1872"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1505"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1979"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="1993"/>
+        <location filename="../src/shell/ApplicationWindow.cpp" line="2009"/>
         <source>Redo</source>
         <translation>重做</translation>
     </message>
@@ -658,158 +660,158 @@
         <translation type="vanished">视图</translation>
     </message>
     <message>
-        <location filename="../src/application/DocumentFileService.cpp" line="108"/>
+        <location filename="../src/application/DocumentFileService.cpp" line="123"/>
         <source>File format mismatch. Please use &apos;Save As&apos; to choose a compatible format.</source>
         <translation>文件格式不匹配。请使用&quot;另存为&quot;选择合适的格式。</translation>
     </message>
     <message>
-        <location filename="../src/application/DocumentFileService.cpp" line="152"/>
+        <location filename="../src/application/DocumentFileService.cpp" line="167"/>
         <source>File on disk modified. Please save to another file to avoid data loss! File modified: %1</source>
         <translation>磁盘上的文件已修改。 请保存到另一个文件，以免数据丢失！ 文件已修改：%1</translation>
     </message>
     <message>
-        <location filename="../src/application/DocumentFileService.cpp" line="165"/>
+        <location filename="../src/application/DocumentFileService.cpp" line="190"/>
         <source>Auto saving file: %1</source>
         <translation>自动保存文件:%1</translation>
     </message>
     <message>
-        <location filename="../src/application/DocumentFileService.cpp" line="213"/>
+        <location filename="../src/application/DocumentFileService.cpp" line="238"/>
         <source>Can not remove origin backup file: %1!</source>
         <translation>无法移除原始备份文件：%1！</translation>
     </message>
     <message>
-        <location filename="../src/application/DocumentFileService.cpp" line="240"/>
+        <location filename="../src/application/DocumentFileService.cpp" line="265"/>
         <source>File saved: %1</source>
         <translation>文件已保存：%1</translation>
     </message>
     <message>
-        <location filename="../src/application/DocumentFileService.cpp" line="244"/>
+        <location filename="../src/application/DocumentFileService.cpp" line="269"/>
         <source>File save failed: %1!</source>
         <translation>文件保存失败：%1！</translation>
     </message>
     <message>
-        <location filename="../src/application/DocumentFileService.cpp" line="364"/>
+        <location filename="../src/application/DocumentFileService.cpp" line="397"/>
         <source>Open failed, try to open backup file?</source>
         <translation>打开失败，尝试打开备份文件？</translation>
     </message>
     <message>
-        <location filename="../src/application/DocumentFileService.cpp" line="403"/>
+        <location filename="../src/application/DocumentFileService.cpp" line="436"/>
         <source>Open failed, invalid file!</source>
         <translation>打开失败，无效文件！</translation>
     </message>
     <message>
-        <location filename="../src/application/DocumentFileService.cpp" line="193"/>
-        <location filename="../src/application/DocumentFileService.cpp" line="222"/>
+        <location filename="../src/application/DocumentFileService.cpp" line="218"/>
+        <location filename="../src/application/DocumentFileService.cpp" line="247"/>
         <source>Can not backup file: %1!</source>
         <translation>无法备份文件：%1！</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="82"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="85"/>
         <source>Windows Bitmap</source>
         <translation>BMP</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="98"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="101"/>
         <source>Portable Bit Map</source>
         <translation>PBM</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="102"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="105"/>
         <source>Portable Grey Map</source>
         <translation>PGM</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="110"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="113"/>
         <source>Portable Pixel Map</source>
         <translation>PPM</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="114"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="117"/>
         <source>X Bitmap Format</source>
         <translation>XBM</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="118"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="121"/>
         <source>X Pixel Map</source>
         <translation>XPM</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="86"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="89"/>
         <source>Joint Photo document Experts Group</source>
         <translation>JPEG 图像格式</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="90"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="93"/>
         <source>Documents Interchange Format</source>
         <translation>文档交换格式</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="94"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="97"/>
         <source>Multiple-image Network Documents</source>
         <translation>多图像网络文档</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="106"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="109"/>
         <source>Portable Network Document</source>
         <translation>便携式网络图形</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="122"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="125"/>
         <source>Scalable Vector Documents</source>
         <translation>可缩放矢量图形</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="126"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="129"/>
         <source>SGI Black &amp; White</source>
         <translation>BW</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="130"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="133"/>
         <source>Encapsulated PostScript</source>
         <translation>EPS</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="134"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="137"/>
         <source>Encapsulated PostScript Format</source>
         <translation>EPSF</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="138"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="141"/>
         <source>Encapsulated PostScript Interchange</source>
         <translation>EPSI</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="142"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="145"/>
         <source>Windows Icon</source>
         <translation>ICO</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="146"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="149"/>
         <source>JPEG 2000</source>
         <translation>JPEG 2000</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="150"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="153"/>
         <source>ZSoft Paintbrush</source>
         <translation>PCX</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="154"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="157"/>
         <source>PC Paint</source>
         <translation>PIC</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="158"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="161"/>
         <source>SGI-Bilddatei</source>
         <translation>SGI-Bilddatei</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="162"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="165"/>
         <source>Targa Image File</source>
         <translation>TGA</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="166"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="169"/>
         <source>Tagged Image File Format</source>
         <translation>TIF/TIFF</translation>
     </message>
@@ -835,23 +837,23 @@
         <translation type="vanished">小部件</translation>
     </message>
     <message>
-        <location filename="../src/application/Commands.cpp" line="294"/>
+        <location filename="../src/application/Commands.cpp" line="297"/>
         <source>Accepted keycode: %1</source>
         <translation>接受的按键代码：%1</translation>
     </message>
     <message>
-        <location filename="../src/application/Commands.cpp" line="450"/>
+        <location filename="../src/application/Commands.cpp" line="453"/>
         <source>Available commands:</source>
         <translation>可用命令：</translation>
     </message>
     <message>
-        <location filename="../src/application/Commands.cpp" line="462"/>
+        <location filename="../src/application/Commands.cpp" line="465"/>
         <source>cal</source>
         <comment>command to trigger cli calculator</comment>
         <translation>cal</translation>
     </message>
     <message>
-        <location filename="../src/application/Commands.cpp" line="465"/>
+        <location filename="../src/application/Commands.cpp" line="468"/>
         <source>calculate</source>
         <comment>command to trigger cli calculator</comment>
         <translation>计算</translation>
@@ -900,118 +902,53 @@ Please update the graphics driver.</source>
         <translation>图形设备已丢失（%1），图纸无法再显示：请保存后重启 YiCAD。</translation>
     </message>
     <message>
-        <location filename="../src/application/DocumentFileService.cpp" line="364"/>
+        <location filename="../src/application/DocumentFileService.cpp" line="397"/>
         <source>Tips</source>
         <translation>提示</translation>
     </message>
     <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="264"/>
-        <source>Bold Italic</source>
-        <translation>粗斜体</translation>
-    </message>
-    <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="268"/>
-        <source>Bold</source>
-        <translation>粗体</translation>
-    </message>
-    <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="272"/>
-        <source>Italic</source>
-        <translation>斜体</translation>
-    </message>
-    <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="276"/>
-        <source>Regular</source>
-        <translation>常规</translation>
-    </message>
-    <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="415"/>
-        <source>SimSun</source>
-        <translation>宋体</translation>
-    </message>
-    <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="416"/>
-        <source>NSimSun</source>
-        <translation>新宋体</translation>
-    </message>
-    <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="417"/>
-        <source>Microsoft YaHei</source>
-        <translation>微软雅黑</translation>
-    </message>
-    <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="418"/>
-        <source>Microsoft YaHei UI</source>
-        <translation>微软雅黑</translation>
-    </message>
-    <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="419"/>
-        <source>Microsoft YaHei Light</source>
-        <translation>微软雅黑 Light</translation>
-    </message>
-    <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="420"/>
-        <source>KaiTi</source>
-        <translation>楷体</translation>
-    </message>
-    <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="421"/>
-        <source>FangSong</source>
-        <translation>仿宋</translation>
-    </message>
-    <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="422"/>
-        <source>DengXian</source>
-        <translation>等线</translation>
-    </message>
-    <message>
-        <location filename="../src/model/entity/text/DmFontList.cpp" line="423"/>
-        <source>SimHei</source>
-        <translation>黑体</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="119"/>
+        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="117"/>
         <source>Warning</source>
         <translation>警告</translation>
     </message>
     <message>
-        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="119"/>
+        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="117"/>
         <source>Please select a linetype!</source>
         <translation>请选择一种线型！</translation>
     </message>
     <message>
-        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="177"/>
+        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="175"/>
         <source>Add Linetype</source>
         <translation>添加线型</translation>
     </message>
     <message>
-        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="177"/>
+        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="175"/>
         <source>This linetype has already been inserted!</source>
         <translation>该种线型已经被添加！</translation>
     </message>
     <message>
-        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="215"/>
-        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="222"/>
+        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="213"/>
+        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="220"/>
         <source>Delete LineType</source>
         <translation>删除线型</translation>
     </message>
     <message>
-        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="215"/>
+        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="213"/>
         <source>Please select a linetype other than ByLayer,ByBlock,Continuous!</source>
         <translation>请选择一种除了ByLayer,ByBlock,Continuous之外的线型！</translation>
     </message>
     <message>
-        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="222"/>
+        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="220"/>
         <source>Can&apos;t delete ByLayer,ByBlock,continus!</source>
         <translation>不能删除ByLayer,ByBlock,Continuous！</translation>
     </message>
     <message>
-        <location filename="../src/application/DocumentFileService.cpp" line="414"/>
+        <location filename="../src/application/DocumentFileService.cpp" line="447"/>
         <source>ToolTips</source>
         <translation>工具提示</translation>
     </message>
     <message>
-        <location filename="../src/application/DocumentFileService.cpp" line="414"/>
+        <location filename="../src/application/DocumentFileService.cpp" line="447"/>
         <source>Unsupported file format, please use another format to export!</source>
         <translation>不支持的文件格式，请使用其他格式导出！</translation>
     </message>
@@ -1019,22 +956,22 @@ Please update the graphics driver.</source>
 <context>
     <name>SelectTool</name>
     <message>
-        <location filename="../src/application/SelectTool.cpp" line="211"/>
+        <location filename="../src/application/SelectTool.cpp" line="198"/>
         <source>Click and drag for the selection window</source>
         <translation>单击并拖动选择窗口</translation>
     </message>
     <message>
-        <location filename="../src/application/SelectTool.cpp" line="211"/>
+        <location filename="../src/application/SelectTool.cpp" line="198"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../src/application/SelectTool.cpp" line="214"/>
+        <location filename="../src/application/SelectTool.cpp" line="201"/>
         <source>Choose second edge</source>
         <translation>选择第二个点</translation>
     </message>
     <message>
-        <location filename="../src/application/SelectTool.cpp" line="214"/>
+        <location filename="../src/application/SelectTool.cpp" line="201"/>
         <source>Back</source>
         <translation>返回</translation>
     </message>
@@ -1067,7 +1004,7 @@ Please update the graphics driver.</source>
     </message>
     <message>
         <location filename="../src/ui/UIColorBox.cpp" line="72"/>
-        <location filename="../src/ui/UIColorBox.cpp" line="211"/>
+        <location filename="../src/ui/UIColorBox.cpp" line="209"/>
         <source>Custom</source>
         <translation>自定义</translation>
     </message>
@@ -1155,18 +1092,18 @@ Please update the graphics driver.</source>
 <context>
     <name>UICommandWidget</name>
     <message>
-        <location filename="../src/shell/UICommandWidget.cpp" line="59"/>
-        <location filename="../src/shell/UICommandWidget.cpp" line="122"/>
+        <location filename="../src/shell/UICommandWidget.cpp" line="58"/>
+        <location filename="../src/shell/UICommandWidget.cpp" line="121"/>
         <source>Command</source>
         <translation>命令</translation>
     </message>
     <message>
-        <location filename="../src/shell/UICommandWidget.cpp" line="111"/>
+        <location filename="../src/shell/UICommandWidget.cpp" line="110"/>
         <source>Show command history</source>
         <translation>显示命令历史</translation>
     </message>
     <message>
-        <location filename="../src/shell/UICommandWidget.cpp" line="298"/>
+        <location filename="../src/shell/UICommandWidget.cpp" line="297"/>
         <source>Unknown command</source>
         <translation>未知命令</translation>
     </message>
@@ -1174,28 +1111,28 @@ Please update the graphics driver.</source>
 <context>
     <name>UICurrentActivePen</name>
     <message>
-        <location filename="../src/shell/UICurrentActivePen.cpp" line="46"/>
+        <location filename="../src/shell/UICurrentActivePen.cpp" line="45"/>
         <source>Color:</source>
         <translation>颜色：</translation>
     </message>
     <message>
-        <location filename="../src/shell/UICurrentActivePen.cpp" line="51"/>
+        <location filename="../src/shell/UICurrentActivePen.cpp" line="50"/>
         <source>LineWindth:</source>
         <translation>线宽：</translation>
     </message>
     <message>
-        <location filename="../src/shell/UICurrentActivePen.cpp" line="56"/>
+        <location filename="../src/shell/UICurrentActivePen.cpp" line="55"/>
         <source>LineType:</source>
         <translation>线型：</translation>
     </message>
     <message>
-        <location filename="../src/shell/UICurrentActivePen.cpp" line="125"/>
         <location filename="../src/shell/UICurrentActivePen.cpp" line="127"/>
+        <location filename="../src/shell/UICurrentActivePen.cpp" line="129"/>
         <source>Modify current pen</source>
         <translation>修改当前画笔</translation>
     </message>
     <message>
-        <location filename="../src/shell/UICurrentActivePen.cpp" line="161"/>
+        <location filename="../src/shell/UICurrentActivePen.cpp" line="162"/>
         <source>Modify current selected entities</source>
         <translation>修改选中实体</translation>
     </message>
@@ -1204,7 +1141,7 @@ Please update the graphics driver.</source>
     <name>UIDlgLineType</name>
     <message>
         <location filename="../src/ui/forms/UIDlgLineType.ui" line="14"/>
-        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="93"/>
+        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="91"/>
         <source>LineType Manager</source>
         <translation>线型管理</translation>
     </message>
@@ -1279,23 +1216,23 @@ Please update the graphics driver.</source>
         <translation>当前对象缩放比例:</translation>
     </message>
     <message>
-        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="93"/>
+        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="91"/>
         <source>The linetype scale must be a number greater than 0.</source>
         <translation>线型比例必须是大于 0 的数。</translation>
     </message>
     <message>
-        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="186"/>
+        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="184"/>
         <source>Add line type</source>
         <translation>添加线型</translation>
     </message>
     <message>
-        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="231"/>
+        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="229"/>
         <source>Delete line type</source>
         <translation>删除线型</translation>
     </message>
     <message>
-        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="246"/>
-        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="287"/>
+        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="244"/>
+        <location filename="../src/ui/forms/UIDlgLineType.cpp" line="285"/>
         <source>Set current line type</source>
         <translation>设置当前线型</translation>
     </message>
@@ -1338,12 +1275,12 @@ Please update the graphics driver.</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../src/ui/forms/UIDlgLoadLineType.cpp" line="173"/>
+        <location filename="../src/ui/forms/UIDlgLoadLineType.cpp" line="174"/>
         <source>open file</source>
         <translation>打开文件</translation>
     </message>
     <message>
-        <location filename="../src/ui/forms/UIDlgLoadLineType.cpp" line="175"/>
+        <location filename="../src/ui/forms/UIDlgLoadLineType.cpp" line="176"/>
         <source>LineType(*.lin);;All files(*.*)</source>
         <translation>线型文件(*.lin);;所有文件(*.*)</translation>
     </message>
@@ -1435,43 +1372,42 @@ Please update the graphics driver.</source>
 <context>
     <name>UITabDrawWidget</name>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="723"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="883"/>
         <source>Export as</source>
         <translation>导出为</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="960"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1059"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="684"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1106"/>
         <source>Draft Mode</source>
         <translation>草稿模式</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1039"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1117"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1186"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1250"/>
         <source>Saving drawing...</source>
         <translation>保存文件...</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1039"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1117"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1186"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1250"/>
         <source>Saving drawing: %1</source>
         <translation>保存文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1050"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1128"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1261"/>
         <source>Saved drawing: %1</source>
         <translation>保存文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1068"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1134"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1201"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1268"/>
         <source>Cannot save the file </source>
         <translation>无法保存文件 </translation>
     </message>
     <message>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1069"/>
-        <location filename="../src/shell/UITabDrawWidget.cpp" line="1134"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1202"/>
+        <location filename="../src/shell/UITabDrawWidget.cpp" line="1268"/>
         <source> , please check the filename and permissions.</source>
         <translation>，请检查文件名和权限。</translation>
     </message>

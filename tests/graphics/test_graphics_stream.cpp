@@ -36,7 +36,25 @@ namespace
 class OneGlyphFont final : public IGiFont
 {
 public:
+    OneGlyphFont()
+        : m_cacheId(IDmFont::nextCacheId())
+    {
+    }
+
+    std::uint64_t fontCacheId() const noexcept override { return m_cacheId; }
+    GiFontKind fontKind() const noexcept override { return GiFontKind::Stroke; }
     const IGiDrawable* glyph(char32_t code) const override { return code == U'I' ? &m_glyph : nullptr; }
+    const GiGlyphOutline* glyphOutline(char32_t) const override { return nullptr; }
+    bool glyphExtent(char32_t code, double& minX, double& maxX) const override
+    {
+        if (code != U'I')
+        {
+            return false;
+        }
+        minX = 0.0;
+        maxX = 0.0;
+        return true;
+    }
 
 private:
     class Glyph final : public IGiDrawable
@@ -48,6 +66,7 @@ private:
             wd.geometry().polyline(pts, {}, {}, GiPolylineFlags::None);
         }
     };
+    std::uint64_t m_cacheId = 0;
     Glyph m_glyph;
 };
 

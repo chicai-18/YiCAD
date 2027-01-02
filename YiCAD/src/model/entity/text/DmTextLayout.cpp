@@ -30,7 +30,7 @@
 #include "DmGlyph.h"
 #include "DmLine.h"
 #include "DmPen.h"
-#include "DmTextLayoutIter.h"
+#include "GeMatrix3d.h"
 #include "IDmFont.h"
 #include "IGiDrawable.h"
 #include "IGiGeometry.h"
@@ -38,6 +38,22 @@
 
 namespace
 {
+/// @brief 校验文字排版变换矩阵元素全部有限、为仿射矩阵且非奇异
+bool isValidTextLayoutTransform(const GeMatrix3d& xform) noexcept
+{
+    for (int r = 0; r < 4; ++r)
+    {
+        for (int c = 0; c < 4; ++c)
+        {
+            if (!std::isfinite(xform.entry[r][c]))
+            {
+                return false;
+            }
+        }
+    }
+    return xform.isAffine() && !xform.isSingular();
+}
+
 /// @brief 计算点到二维 AABB 的最小距离平方（盒内返回 0）
 double distSqPointToBox2D(const GePoint3d& pt, const GeBox3d& box) noexcept
 {

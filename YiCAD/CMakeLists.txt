@@ -465,7 +465,7 @@ target_include_directories(YiCadModel PUBLIC
 target_link_libraries(YiCadModel PUBLIC YiCadBase)
 
 # ConstrainedDelaunayTriangulation（model/algorithm/）需要 CDT；DmPen/DmMText 等少量
-# 类型用到 QColor/QFont，需要 Qt Gui；DmFont（model/entity/text/）直接用 FreeType
+# 类型用到 QColor/QFont，需要 Qt Gui；DmTrueTypeFont（model/font/）直接用 FreeType
 # 量取字形轮廓，需要 Freetype。
 if(TARGET CDT::CDT)
     target_link_libraries(YiCadModel PUBLIC CDT::CDT)

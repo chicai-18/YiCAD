@@ -20,9 +20,10 @@
 #include <QDir>
 #include <QFileInfo>
 
+#include "AppRuntimeService.h"
 #include "DmDocument.h"
 #include "DmEntity.h"
-#include "DmFontList.h"
+#include "DmFontManager.h"
 #include "DmSettings.h"
 #include "EntityTable.h"
 #include "GuiDocumentView.h"
@@ -74,6 +75,8 @@ public:
         m_previousFonts = DMSETTINGS->readEntry(QStringLiteral("/Fonts"));
         DMSETTINGS->writeEntry(QStringLiteral("/Fonts"), QStringLiteral(YICAD_SUPPORT_DIR "/fonts"));
         DMSETTINGS->endGroup();
+        AppRuntimeService::instance().invalidateFontCache();
+        DmFontManager::instance().invalidateCache();
 
         m_previousDir = QDir::currentPath();
         QDir::setCurrent(drawingsDir());
@@ -88,6 +91,8 @@ public:
         DMSETTINGS->beginGroup(QStringLiteral("/Paths"));
         DMSETTINGS->writeEntry(QStringLiteral("/Fonts"), m_previousFonts);
         DMSETTINGS->endGroup();
+        AppRuntimeService::instance().invalidateFontCache();
+        DmFontManager::instance().invalidateCache();
     }
 
     static DxfRuntime* runtime() { return s_runtime.get(); }
@@ -162,14 +167,14 @@ bool requirementMet(RenderRequirement requirement, QString* reason)
     case RenderRequirement::None:
         return true;
     case RenderRequirement::ShxFont:
-        if (DMFONTLIST->requestFont(QStringLiteral("txt.shx"), false) == nullptr)
+        if (DmFontManager::instance().requestFontByFile(QStringLiteral("txt.shx"), 0, false) == nullptr)
         {
             *reason = QStringLiteral("没有 SHX 字体 txt.shx（放进 YiCAD/support/fonts/ 后运行）");
             return false;
         }
         return true;
     case RenderRequirement::TrueTypeFont:
-        if (DMFONTLIST->requestFont(QStringLiteral("arial.ttf"), false) == nullptr)
+        if (DmFontManager::instance().requestFontByFile(QStringLiteral("arial.ttf"), 0, false) == nullptr)
         {
             *reason = QStringLiteral("系统没有 Arial 字体");
             return false;
