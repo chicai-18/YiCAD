@@ -40,7 +40,7 @@
 #include "DmSolid.h"
 #include "DmTriangle.h"
 #include "Information.h"
-#include "DmConstructionLine.h"
+#include "DmCurve.h"
 #include "DmSettings.h"
 #include "DmEntity.h"
 #include "DmDocument.h"
@@ -134,7 +134,15 @@ double DmEntityContainer::getLength() const
     {
         if (e->isVisible())
         {
-            double l = e->getLength();
+            double l = -1.0;
+            if (const auto* curve = yicad_dynamic_cast<const DmCurve>(e))
+            {
+                l = curve->getLength();
+            }
+            else if (const auto* container = yicad_dynamic_cast<const DmEntityContainer>(e))
+            {
+                l = container->getLength();
+            }
             if (l < 0.0)
             {
                 ret = -1.0;

@@ -213,10 +213,6 @@ std::string DmEntityHelper::getEntityNameByType(DM::EntityType entityType)
         {
             return "Solid";
         }
-        case DM::EntityConstructionLine:
-        {
-            return "ConstructionLine";
-        }
         case DM::EntityMText:
         {
             return "MText";

@@ -8,6 +8,7 @@
 yicad_add_test(geometry
     SOURCES
         test_ge_kernel.cpp
+        test_curve_interface.cpp
         test_entity_transform.cpp
         test_geometry_bounds.cpp
         test_geometry_arc.cpp

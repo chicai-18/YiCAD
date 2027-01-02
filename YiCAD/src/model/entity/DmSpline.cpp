@@ -52,7 +52,7 @@ constexpr int MAX_ITERATIONS = 20;
 using DmLinePtr = std::shared_ptr<DmLine>;
 using namespace Eigen;
 
-TYPESYSTEM_SOURCE(DmSpline, DmEntity, 0);
+TYPESYSTEM_SOURCE(DmSpline, DmCurve, 0);
 
 namespace
 {
@@ -96,13 +96,13 @@ void DmSpline::swapMemento(IDmMemento& memento)
 }
 
 DmSpline::DmSpline(DmEntity* parent)
-	: DmEntity(parent)
+	: DmCurve(parent)
 	, pLineStrip(new DmLineStrip(this))
 {
 }
 
 DmSpline::DmSpline(DmEntity* parent, const SplineData& d)
-	: DmEntity(parent)
+	: DmCurve(parent)
 	, pLineStrip(new DmLineStrip(this))
 	, data(d)
 {
@@ -456,8 +456,13 @@ DmVectorSolutions DmSpline::getIntersectionSplineEntity_ForDegree1(const DmSplin
     for(auto l:lines)
     {
         // 参考Information::getIntersection，延长线的交点也算
+        const auto* curve = yicad_dynamic_cast<const DmCurve>(e);
+        if (!curve)
+        {
+            continue;
+        }
         const auto qf1 = l->getQuadratic();
-        const auto qf2 = e->getQuadratic();
+        const auto qf2 = curve->getQuadratic();
         auto tempRes = Quadratic::getIntersection(qf1, qf2);
         //auto tempRes = Information::getIntersectionLineLine(l.get(), const_cast<DmLine*>(e));
         if(tempRes.size()>0)
@@ -1592,11 +1597,6 @@ std::vector<double> DmSpline::getKnots() const
     return data.getKnots();
 }
 
-bool DmSpline::isContainer() const
-{
-	return false;
-}
-
 bool DmSpline::isClosed() const
 {
 	return data.getIsClosed();
@@ -2657,6 +2657,85 @@ bool DmSpline::changeCloseToNormal()
     return true;
 }
 
+std::optional<double> DmSpline::paramAtPoint(const GePoint3d& pt, const GeTol& tol) const
+{
+    const GeNurbsCurve3d nurbs = data.toGeNurbsCurve3d();
+    if (!nurbs.isValid())
+    {
+        return std::nullopt;
+    }
+    double t = 0.0;
+    const GePoint3d closest = nurbs.closestPointTo(pt, &t);
+    if (closest.distanceTo(pt) <= tol.equalPoint)
+    {
+        return t;
+    }
+    return std::nullopt;
+}
+
+bool DmSpline::isPlanar(GePlane& outPlane) const
+{
+    const std::vector<GePoint3d>& pts = data.controlPoints();
+    if (!isValid() || pts.empty())
+    {
+        return false;
+    }
+    const GeTol& tol = GeTol::defaultTol();
+    const GePoint3d& p0 = pts.front();
+
+    std::size_t idx1 = 0;
+    double maxDistSq = 0.0;
+    for (std::size_t i = 1; i < pts.size(); ++i)
+    {
+        const double dSq = p0.distanceSqTo(pts[i]);
+        if (dSq > maxDistSq)
+        {
+            maxDistSq = dSq;
+            idx1 = i;
+        }
+    }
+    if (maxDistSq <= tol.equalPointSq())
+    {
+        outPlane = GePlane(p0, GeVector3d::kZAxis);
+        return true;
+    }
+
+    const GeVector3d v1 = pts[idx1] - p0;
+    const double v1Len = v1.length();
+    std::size_t idx2 = 0;
+    double maxCrossSq = 0.0;
+    for (std::size_t i = 1; i < pts.size(); ++i)
+    {
+        const double cSq = v1.cross(pts[i] - p0).lengthSq();
+        if (cSq > maxCrossSq)
+        {
+            maxCrossSq = cSq;
+            idx2 = i;
+        }
+    }
+    if (std::sqrt(maxCrossSq) <= tol.equalPoint * v1Len)
+    {
+        outPlane = planeForLinear(p0, v1);
+        return true;
+    }
+
+    GeVector3d normal = v1.cross(pts[idx2] - p0).normalized();
+    if (normal.z < -0.999999)
+    {
+        normal = -normal;
+    }
+    const GePlane plane(p0, normal);
+    for (const GePoint3d& p : pts)
+    {
+        if (plane.distanceTo(p) > tol.equalPoint)
+        {
+            return false;
+        }
+    }
+    outPlane = plane;
+    return true;
+}
+
 DmVector DmSpline::getStartpoint() const
 {
 	if (data.getIsClosed())
@@ -2854,7 +2933,7 @@ void DmSpline::setControlPts(const std::vector<DmVector>& pts)
 
 void DmSpline::saveStream(OutputStream& wrt) const
 {
-	DmEntity::saveStream(wrt);
+	DmCurve::saveStream(wrt);
 
     bool isFit = isByFit(); //曲线类型（控制点/拟合点）
 	int iDegree = data.getDegree(); // 阶数
@@ -2886,7 +2965,7 @@ void DmSpline::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
 	int fileRev = getRevisionId("DmSpline", revs);
 	if (revId > fileRev)
 	{
-        DmEntity::restoreStream(reader, revs);
+        DmCurve::restoreStream(reader, revs);
 		// 老文件格式
 		restoreStreamWithRev(reader, fileRev);
 	}
@@ -2910,7 +2989,7 @@ void DmSpline::restoreStreamWithRev(InputStream& rdr, int rev)
 
 void DmSpline::restoreStream(InputStream& reader)
 {
-    DmEntity::restoreStream(reader);
+    DmCurve::restoreStream(reader);
 
     bool isFit;
     int iDegree;
@@ -3003,7 +3082,7 @@ bool DmSpline::splitBetween(const DmVector& firstCoord,
 {
     if (!isClosed())
     {
-        return DmEntity::splitBetween(firstCoord, secondCoord, outSegments);
+        return DmCurve::splitBetween(firstCoord, secondCoord, outSegments);
     }
 
     outSegments.clear();

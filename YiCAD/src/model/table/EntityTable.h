@@ -25,7 +25,6 @@
 #include <vector>
 #include "DmChangeSet.h"
 #include "DmObjectId.h"
-#include "DmConstructionLine.h"
 #include "Information.h"
 #include "SpacialSearchTree.h"
 #include "TableBase.h"

@@ -25,13 +25,13 @@
 #ifndef DMPOLYLINE_H
 #define DMPOLYLINE_H
 
-#include "DmEntity.h"
+#include "DmCurve.h"
 #include "DmEntityContainer.h"
 #include "PolylineData.h"
 #include <list>
 
 /// @brief 多段线实体，包含多个直线/圆弧段和凸度信息
-class DmPolyline : public DmEntity
+class DmPolyline : public DmCurve
 {
     TYPESYSTEM_HEADER();
 
@@ -47,6 +47,25 @@ public:
     /// @brief 获取实体类型
     /// @return 多段线实体类型
     DM::EntityType getEntityType() const override;
+
+    // --- DmCurve 参数化 3D 曲线接口 ---
+    bool hasStartPoint() const override { return isValid(); }
+    bool hasEndPoint() const override { return isValid(); }
+    double startParam() const override { return 0.0; }
+    double endParam() const override { return data.toGePolyline2d().endParam(); }
+    GePoint3d pointAtParam(double t) const override { return data.toGePolyline2d().pointAtParam(t); }
+    std::optional<double> paramAtPoint(const GePoint3d& pt,
+                                       const GeTol& tol = GeTol::defaultTol()) const override
+    {
+        return data.toGePolyline2d().paramAtPoint(pt, tol);
+    }
+    GeVector3d firstDeriv(double t) const override { return data.toGePolyline2d().firstDeriv(t); }
+    double length() const override { return data.toGePolyline2d().length(); }
+    bool isPlanar(GePlane& outPlane) const override
+    {
+        outPlane = data.toGePolyline2d().plane();
+        return true;
+    }
 
     /// @brief 获取多段线总长度
     /// @return 各段直线/圆弧长度之和
@@ -90,7 +109,7 @@ public:
 
     /// @brief 判断多段线是否闭合
     /// @return 闭合返回 true
-    bool isClosed() const;
+    bool isClosed() const override;
 
     /// @brief 设置闭合状态
     /// @param cl 是否闭合
@@ -125,7 +144,6 @@ public:
                           DmVector& pt2, double* startWeight = nullptr,
                           double* endWeight = nullptr) const;
 
-    bool isContainer() const override;
     void calculateBorders() override;
     DmVectorSolutions getRefPoints() const override;
     DmVector getNearestRef(const DmVector& coord,

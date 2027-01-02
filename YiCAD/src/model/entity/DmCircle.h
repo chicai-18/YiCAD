@@ -27,12 +27,12 @@
 
 #include <vector>
 
-#include "DmAtomicEntity.h"
+#include "DmCurve.h"
 #include "CircleData.h"
 
 class Quadratic;
 
-class DmCircle : public DmAtomicEntity
+class DmCircle : public DmCurve
 {
     TYPESYSTEM_HEADER();
 
@@ -48,6 +48,25 @@ public:
     DmEntity* clone() const override;
 
     DM::EntityType getEntityType() const override;
+
+    // --- DmCurve 参数化 3D 曲线接口 ---
+    bool isClosed() const override { return true; }
+    bool isPeriodic() const override { return true; }
+    double startParam() const override { return 0.0; }
+    double endParam() const override { return kGeTwoPi; }
+    GePoint3d pointAtParam(double t) const override { return data.toGeCircle3d().pointAtParam(t); }
+    std::optional<double> paramAtPoint(const GePoint3d& pt,
+                                       const GeTol& tol = GeTol::defaultTol()) const override
+    {
+        return data.toGeCircle3d().paramAtPoint(pt, tol);
+    }
+    GeVector3d firstDeriv(double t) const override { return data.toGeCircle3d().firstDeriv(t); }
+    double length() const override { return data.toGeCircle3d().length(); }
+    bool isPlanar(GePlane& outPlane) const override
+    {
+        outPlane = data.toGeCircle3d().plane();
+        return true;
+    }
 
     /// @brief 获取圆的定义数据
     /// @return 圆数据的常量引用
@@ -77,12 +96,12 @@ public:
     bool createFrom2P(const DmVector& p1, const DmVector& p2);
     bool createFrom3P(const DmVector& p1, const DmVector& p2, const DmVector& p3);
     std::vector<DmEntity*> offsetTwoSides(const double& distance) const override;
-    static DmVectorSolutions createTan2(const std::vector<DmAtomicEntity*>& circles, const double& r);
+    static DmVectorSolutions createTan2(const std::vector<DmEntity*>& circles, const double& r);
 
     static std::vector<DmCircle> solveAppolloniusSingle(const std::vector<DmCircle>& circles);
 
-    std::vector<DmCircle> createTan3(const std::vector<DmAtomicEntity*>& circles);
-    bool testTan3(const std::vector<DmAtomicEntity*>& circles);
+    std::vector<DmCircle> createTan3(const std::vector<DmEntity*>& circles);
+    bool testTan3(const std::vector<DmEntity*>& circles);
     DmVector getMiddlePoint(void) const override;
     DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
     DmVector getNearestPointOnEntity(const DmVector& coord, bool onEntity = true, double* dist = NULL, DmEntity** entity = NULL) const override;

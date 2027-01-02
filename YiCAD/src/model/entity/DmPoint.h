@@ -25,11 +25,13 @@
 #ifndef DMPOINT_H
 #define DMPOINT_H
 
-#include "DmAtomicEntity.h"
+#include "DmEntity.h"
 #include "PointData.h"
 
+class CircleData;
+
 /// @brief 点实体，表示二维空间中的一个点
-class DmPoint : public DmAtomicEntity
+class DmPoint : public DmEntity
 {
     TYPESYSTEM_HEADER();
 
@@ -47,10 +49,7 @@ public:
     /// @return 点实体类型
     DM::EntityType getEntityType() const override;
 
-    DmVector getStartpoint() const override;
-    DmVector getEndpoint() const override;
-
-    void moveStartpoint(const DmVector& pos) override;
+    bool isContainer() const override { return false; }
 
     /// @brief 获取点几何数据
     /// @return 点数据
@@ -68,7 +67,7 @@ public:
 
     DmVector getCenter() const override;
     double getRadius() const override;
-    bool isTangent(const CircleData& circleData) const override;
+    bool isTangent(const CircleData& circleData) const;
 
     DmVector getMiddlePoint(void) const override;
     DmVector getNearestEndpoint(const DmVector& coord,

@@ -38,6 +38,8 @@
 #include "IGiGeometry.h"
 #include <cassert>
 
+TYPESYSTEM_SOURCE(DmImage, DmEntity, 0)
+
 namespace
 {
 struct DmImageMemento final : IDmMemento
@@ -69,7 +71,7 @@ struct DmImageMemento final : IDmMemento
 }  // namespace
 
 DmImage::DmImage(DmEntity* parent, const ImageData& d)
-    : DmAtomicEntity(parent)
+    : DmEntity(parent)
     , data(d)
 {
     update();
@@ -77,7 +79,7 @@ DmImage::DmImage(DmEntity* parent, const ImageData& d)
 }
 
 DmImage::DmImage(const DmImage& _image)
-    : DmAtomicEntity(_image)
+    : DmEntity(_image)
     , data(_image.data)
     , m_img(_image.m_img)
     , m_loadedPath(_image.m_loadedPath)
@@ -89,7 +91,7 @@ DmImage& DmImage::operator=(const DmImage& _image)
 {
     if (this != &_image)
     {
-        DmAtomicEntity::operator=(_image);
+        DmEntity::operator=(_image);
         data = _image.data;
         m_img = _image.m_img;
         m_loadedPath = _image.m_loadedPath;
@@ -99,7 +101,7 @@ DmImage& DmImage::operator=(const DmImage& _image)
 }
 
 DmImage::DmImage(DmImage&& _image)
-    : DmAtomicEntity(_image)
+    : DmEntity(_image)
     , data(std::move(_image.data))
     , m_img(std::move(_image.m_img))
     , m_loadedPath(std::move(_image.m_loadedPath))
@@ -111,7 +113,7 @@ DmImage& DmImage::operator=(DmImage&& _image)
 {
     if (this != &_image)
     {
-        DmAtomicEntity::operator=(_image);
+        DmEntity::operator=(_image);
         data = std::move(_image.data);
         m_img = std::move(_image.m_img);
         m_loadedPath = std::move(_image.m_loadedPath);
@@ -490,7 +492,7 @@ bool DmImage::transformBy(const GeMatrix3d& xform)
 
 void DmImage::saveStream(OutputStream& wrt) const
 {
-    DmAtomicEntity::saveStream(wrt);
+    DmEntity::saveStream(wrt);
 
     DmVector ip = data.getInsertionPoint();
     wrt << (double)ip.x << (double)ip.y;
@@ -523,7 +525,7 @@ void DmImage::restoreStreamWithRev(InputStream& rdr, int rev)
 
 void DmImage::restoreStream(InputStream& reader)
 {
-    DmAtomicEntity::restoreStream(reader);
+    DmEntity::restoreStream(reader);
 
     double pt_x, pt_y;
     reader >> (double&)pt_x >> (double&)pt_y;

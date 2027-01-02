@@ -264,7 +264,7 @@ TEST(GiExplodeTest, 炸开时块能表示成块参照就做成块参照否则展
     items = DmGiExplode::run(drawable, &doc, DmGiExplode::Purpose::Query);
     ASSERT_EQ(items.size(), 1u);
     ASSERT_EQ(items[0].entity->getEntityType(), DM::EntityLine);
-    expectNear(items[0].entity->getStartpoint(), insert.apply(DmVector(1, 1)));
+    expectNear(static_cast<const DmLine*>(items[0].entity.get())->getStartpoint(), insert.apply(DmVector(1, 1)));
 
     // 有错切的块参照表示不出来：炸开也展开
     placement = GiTransform(1.0, 0.0, 0.5, 1.0, 0.0, 0.0);
@@ -326,7 +326,8 @@ TEST(GiExplodeTest, 图案填充炸开成切好的划线)
     for (const DmGiExplode::Item& item : items)
     {
         ASSERT_EQ(item.entity->getEntityType(), DM::EntityLine);
-        EXPECT_NEAR(item.entity->getStartpoint().distanceTo(item.entity->getEndpoint()), 10.0, 1e-9);
+        const auto* line = static_cast<const DmLine*>(item.entity.get());
+        EXPECT_NEAR(line->getStartpoint().distanceTo(line->getEndpoint()), 10.0, 1e-9);
     }
 }
 

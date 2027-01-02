@@ -42,6 +42,7 @@
 #include "Datamodel.h"
 #include "Debug.h"
 #include "DmBlockReference.h"
+#include "DmCurve.h"
 #include "DmLine.h"
 #include "DmCircle.h"
 #include "DmPoint.h"
@@ -289,7 +290,7 @@ void DmSystem::init(const QString& appName, const QString& appVersion, const QSt
 	Persistence::initialize();
     DmObject::initialize();
 	DmEntity::initialize();
-	DmAtomicEntity::initialize();
+	DmCurve::initialize();
 	DmBlock::initialize();
 	// 注册所有实体
 	entityInitialize();
@@ -451,6 +452,7 @@ void DmSystem::entityInitialize()
 	DmPluginEntity::initialize();
 
 	// 图片 等
+	DmImage::initialize();
 }
 
 // Checks if the system has been initialized and prints a warning otherwise to stderr.

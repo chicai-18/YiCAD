@@ -524,8 +524,6 @@ void FilterOcdIO::saveEntities(Writer& writer)
         case DM::EntityTriangle:
             triangles.emplace_back(e);
             break;
-        case DM::EntityConstructionLine:
-            break;
         case DM::EntityMText:
             mtexts.emplace_back(e);
             break;

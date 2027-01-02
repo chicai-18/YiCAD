@@ -25,12 +25,14 @@
 #ifndef DMRAY_H
 #define DMRAY_H
 
-#include "DmAtomicEntity.h"
+#include <limits>
+
+#include "DmCurve.h"
 #include "RayData.h"
 #include "Quadratic.h"
 
 /// @brief 射线实体，从基点向指定方向无限延伸
-class DmRay : public DmAtomicEntity
+class DmRay : public DmCurve
 {
     TYPESYSTEM_HEADER();
 
@@ -48,6 +50,27 @@ public:
     /// @brief 获取实体类型
     /// @return 射线实体类型
     DM::EntityType getEntityType() const override;
+
+    // --- DmCurve 参数化 3D 曲线接口 ---
+    bool isClosed() const override { return false; }
+    bool hasStartPoint() const override { return true; }
+    bool hasEndPoint() const override { return false; }
+    double startParam() const override { return 0.0; }
+    double endParam() const override { return std::numeric_limits<double>::infinity(); }
+    GePoint3d pointAtParam(double t) const override { return data.toGeRay3d().pointAtParam(t); }
+    std::optional<double> paramAtPoint(const GePoint3d& pt,
+                                       const GeTol& tol = GeTol::defaultTol()) const override
+    {
+        return data.toGeRay3d().paramAtPoint(pt, tol);
+    }
+    GeVector3d firstDeriv(double t) const override { return data.toGeRay3d().firstDeriv(t); }
+    double length() const override { return std::numeric_limits<double>::infinity(); }
+    bool isPlanar(GePlane& outPlane) const override
+    {
+        outPlane = planeForLinear(data.basePoint(), data.direction());
+        return true;
+    }
+    DmVector getTangentDirection(const DmVector& point) const override;
 
     /// @brief 获取射线几何数据
     /// @return 射线数据
@@ -107,7 +130,7 @@ public:
 
     /// @brief 获取射线对应的二次曲线方程
     /// @return 二次曲线对象
-    Quadratic getQuadratic() const;
+    Quadratic getQuadratic() const override;
 
     std::list<DmEntity*> getSubEntities() const override;
 

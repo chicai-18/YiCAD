@@ -25,7 +25,7 @@
 #ifndef DMLINE_H
 #define DMLINE_H
 
-#include "DmAtomicEntity.h"
+#include "DmCurve.h"
 #include "LineData.h"
 
 class Quadratic;
@@ -34,7 +34,7 @@ using DmLinePtr = std::shared_ptr<DmLine>;
 
 /// @class DmLine
 /// @brief 线段
-class DmLine : public DmAtomicEntity
+class DmLine : public DmCurve
 {
     TYPESYSTEM_HEADER();
 public:
@@ -53,6 +53,24 @@ public:
 
     /// @brief 获取实体类型
     DM::EntityType getEntityType() const override;
+
+    // --- DmCurve 参数化 3D 曲线接口 ---
+    bool isClosed() const override { return false; }
+    double startParam() const override { return 0.0; }
+    double endParam() const override { return 1.0; }
+    GePoint3d pointAtParam(double t) const override { return data.toGeLineSeg3d().pointAtParam(t); }
+    std::optional<double> paramAtPoint(const GePoint3d& pt,
+                                       const GeTol& tol = GeTol::defaultTol()) const override
+    {
+        return data.toGeLineSeg3d().paramAtPoint(pt, tol);
+    }
+    GeVector3d firstDeriv(double t) const override { return data.toGeLineSeg3d().firstDeriv(t); }
+    double length() const override { return data.toGeLineSeg3d().length(); }
+    bool isPlanar(GePlane& outPlane) const override
+    {
+        outPlane = planeForLinear(data.startPoint(), data.endPoint() - data.startPoint());
+        return true;
+    }
 
     /// @brief 获取线段几何数据
     LineData getData() const;

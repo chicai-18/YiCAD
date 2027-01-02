@@ -26,7 +26,8 @@
 #include<cmath>
 #include "DmDimLinear.h"
 #include "DmLine.h"
-#include "DmConstructionLine.h"
+#include "GeInterop.h"
+#include "GeLinear3d.h"
 #include "DmMText.h"
 #include "DmSolid.h"
 #include "DmEntityContainer.h"
@@ -137,9 +138,8 @@ double DmDimLinear::getDistance() const
 	DmVector vec = edata.extensionPoint2 - edata.extensionPoint1;
 	if (abs(vec.x) + abs(vec.y) < DM_TOLERANCE)
 		return dist;
-	DmVector linePt2 = edata.extensionPoint1 + DmVector(Math2d::correctAngle(data.angle - M_PI_2));
-	DmConstructionLine line(nullptr, DmConstructionLineData(edata.extensionPoint1, linePt2));
-	return line.getDistanceToPoint(edata.extensionPoint2);
+	const GeVector3d lineDir = toGeVector3d(DmVector(Math2d::correctAngle(data.angle - M_PI_2)));
+	return GeLine3d(toGePoint3d(edata.extensionPoint1), lineDir).distanceTo(toGePoint3d(edata.extensionPoint2));
 }
 
 DmVectorSolutions DmDimLinear::getRefPoints() const
@@ -270,13 +270,13 @@ void DmDimLinear::moveRef(const DmVector& ref, const DmVector& offset)
 		// 标注线方向与文字方向平行，经过extensionPoint1
 		DmVector dimLineDir = DmVector::polar(1.0, data.angle);
 		DmVector normal(-dimLineDir.y, dimLineDir.x);
-		DmConstructionLine line(nullptr, DmConstructionLineData(edata.extensionPoint1, edata.extensionPoint1 + dimLineDir));
+		const GeLine3d line(toGePoint3d(edata.extensionPoint1), toGeVector3d(dimLineDir));
 
-		DmVector projOrigin = line.getNearestPointOnEntity(data.textCenter);
+		const DmVector projOrigin = line.isValid() ? toDmVector(line.closestPointTo(toGePoint3d(data.textCenter))) : DmVector(false);
 		double d1 = DmVector::dotP(data.textCenter - projOrigin, normal);
 
 		DmVector newTextCenter = data.textCenter + offset;
-		DmVector projNew = line.getNearestPointOnEntity(newTextCenter);
+		const DmVector projNew = line.isValid() ? toDmVector(line.closestPointTo(toGePoint3d(newTextCenter))) : DmVector(false);
 		double d2 = DmVector::dotP(newTextCenter - projNew, normal);
 
 		data.definitionPoint += normal * (d2 - d1);

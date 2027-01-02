@@ -31,7 +31,7 @@
 #include "IGiGeometry.h"
 #include <cassert>
 
-TYPESYSTEM_SOURCE(DmXline, DmAtomicEntity, 0)
+TYPESYSTEM_SOURCE(DmXline, DmCurve, 0)
 
 namespace
 {
@@ -58,7 +58,7 @@ void DmXline::swapMemento(IDmMemento& memento)
 }
 
 DmXline::DmXline(DmEntity* parent, const XLineData& d)
-	: DmAtomicEntity(parent)
+	: DmCurve(parent)
 	, data(d)
 {
 	calculateBorders();
@@ -149,6 +149,15 @@ DmVector DmXline::getNearestPointOnEntity(const DmVector& coord, bool onEntity, 
 		*entity = const_cast<DmXline*>(this);
 	}
 
+	if (data.direction().lengthSq() <= GeTol::defaultTol().equalVectorSq())
+	{
+		if (dist)
+		{
+			*dist = DM_MAXDOUBLE;
+		}
+		return DmVector(false);
+	}
+
 	DmVector vDir = data.getDirection().rotate(M_PI_2);
 	DmVector crossPt = GeometryMethods::getIntersectionOfTwoLine(data.getBasePoint(), data.getBasePoint() + data.getDirection(), coord, coord + vDir);
 	if (dist)
@@ -156,6 +165,33 @@ DmVector DmXline::getNearestPointOnEntity(const DmVector& coord, bool onEntity, 
 		*dist = crossPt.distanceTo(coord);
 	}
 	return crossPt;
+}
+
+DmVector DmXline::getTangentDirection(const DmVector& /*point*/) const
+{
+	return data.direction().isZeroLength() ? DmVector(false) : data.getDirection();
+}
+
+bool DmXline::offset(const DmVector& coord, const double& distance)
+{
+	DmVector direction = data.getDirection();
+	const double ds = direction.magnitude();
+	if (ds < DM_TOLERANCE)
+	{
+		return false;
+	}
+
+	direction /= ds;
+	const DmVector vp(coord - data.getBasePoint());
+	direction.set(-direction.y, direction.x);
+	if (DmVector::dotP(direction, vp) < 0.0)
+	{
+		direction *= -1.0;
+	}
+
+	direction *= distance;
+	move(direction);
+	return true;
 }
 
 DmVector DmXline::getNearestMiddle(const DmVector& coord, double* dist, int middlePoints) const
@@ -208,7 +244,7 @@ std::list<DmEntity*> DmXline::getSubEntities() const
 
 void DmXline::saveStream(OutputStream& wrt) const
 {
-	DmAtomicEntity::saveStream(wrt);
+	DmCurve::saveStream(wrt);
 
 	auto base = data.getBasePoint();
 	auto dir = data.getDirection();
@@ -221,7 +257,7 @@ void DmXline::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
 	int fileRev = getRevisionId("DmXline", revs);
 	if (revId > fileRev)
 	{
-		DmAtomicEntity::restoreStream(reader, revs);
+		DmCurve::restoreStream(reader, revs);
 		// 老文件格式
 		restoreStreamWithRev(reader, fileRev);
 	}
@@ -246,7 +282,7 @@ void DmXline::restoreStreamWithRev(InputStream& rdr, int rev)
 
 void DmXline::restoreStream(InputStream& rdr)
 {
-	DmAtomicEntity::restoreStream(rdr);
+	DmCurve::restoreStream(rdr);
 
 	DmVector base(true), dir(true);
 	rdr >> (double&)base.x >> (double&)base.y >> (double&)dir.x >> (double&)dir.y;

@@ -28,7 +28,8 @@
 #include <QStringList>
 #include <cmath>
 #include <utility>
-#include "DmConstructionLine.h"
+#include "GeInterop.h"
+#include "GeLinear3d.h"
 #include "DmDimLinear.h"
 #include "DmLine.h"
 #include "GeometryMethods.h"
@@ -124,10 +125,13 @@ void DimLinearTool::trigger()
 void DimLinearTool::preparePreview()
 {
     DmVector dirV = DmVector::polar(100., data->angle - M_PI_2);
-    DmConstructionLine cl(nullptr,
-                DmConstructionLineData(edata->extensionPoint2,
-                            edata->extensionPoint2 + dirV));
-    data->definitionPoint = cl.getNearestPointOnEntity(data->definitionPoint);
+    const auto cl = GeLine3d::fromTwoPoints(
+        toGePoint3d(edata->extensionPoint2),
+        toGePoint3d(edata->extensionPoint2 + dirV));
+    if (cl)
+    {
+        data->definitionPoint = toDmVector(cl->closestPointTo(toGePoint3d(data->definitionPoint)));
+    }
 }
 
 void DimLinearTool::onMouseMove(QMouseEvent* e)

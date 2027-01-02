@@ -34,7 +34,6 @@
 #include "DmBlock.h"
 #include "DmBlockReference.h"
 #include "DmCircle.h"
-#include "DmConstructionLine.h"
 #include "DmDimAligned.h"
 #include "DmDimAngular.h"
 #include "DmDimDiametric.h"
@@ -159,10 +158,6 @@ TEST(EntityTransform, 奇异矩阵被全部代表实体拒绝且保持状态不�
     DmXline xline(nullptr, XLineData(GePoint3d(0.0, 0.0, 0.0), GeVector3d(0.0, 1.0, 0.0)));
     EXPECT_FALSE(xline.transformBy(singular));
     expectVecNear(xline.getData().direction(), GeVector3d(0.0, 1.0, 0.0));
-
-    DmConstructionLine cline(nullptr, DmConstructionLineData(DmVector(0.0, 0.0), DmVector(1.0, 1.0)));
-    EXPECT_FALSE(cline.transformBy(singular));
-    expectDmVecNear(cline.getPoint2(), DmVector(1.0, 1.0));
 
     DmCircle circle(nullptr, CircleData(GePoint3d(2.0, 3.0, 0.0), 5.0));
     EXPECT_FALSE(circle.transformBy(singular));

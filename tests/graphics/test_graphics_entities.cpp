@@ -15,7 +15,6 @@
 #include "DmBlockReference.h"
 #include "DmBlockTable.h"
 #include "DmCircle.h"
-#include "DmConstructionLine.h"
 #include "DmDocument.h"
 #include "DmEllipse.h"
 #include "DmEntityContainer.h"
@@ -127,8 +126,6 @@ TEST(GiEntityTest, 点直线射线构造线)
               "ray (1,1) dir=(0.6,0.8)\n");
     EXPECT_EQ(giDumpGeometry(DmXline(nullptr, XLineData(DmVector(0.0, 5.0), DmVector(1.0, 0.0)))),
               "xline (0,5) dir=(1,0)\n");
-    EXPECT_EQ(giDumpGeometry(DmConstructionLine(nullptr, DmConstructionLineData(DmVector(1.0, 1.0), DmVector(3.0, 2.0)))),
-              "xline (1,1) dir=(2,1)\n");
 }
 
 TEST(GiEntityTest, 圆弧按翻正后的角度逆时针给出)

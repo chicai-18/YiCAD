@@ -32,7 +32,7 @@
 #include "DrawCommands.h"
 #include "Commands.h"
 #include "DmArc.h"
-#include "DmAtomicEntity.h"
+#include "DmCurve.h"
 #include "DmDocument.h"
 #include "EntityTable.h"
 #include "GeometryMethods.h"
@@ -117,13 +117,12 @@ protected:
                 {
                     break;
                 }
-                const DM::EntityType type = entity->getEntityType();
-                auto* atomicEntity = (type == DM::EntityArc || type == DM::EntityLine)
-                    ? dynamic_cast<DmAtomicEntity*>(entity)
-                    : nullptr;
-                if (atomicEntity)
+                auto* curve = yicad_dynamic_cast<DmCurve>(entity);
+                const bool supported = curve && curve->hasStartPoint() && curve->hasEndPoint() && !curve->isClosed()
+                    && curve->getStartpoint().valid && curve->getEndpoint().valid;
+                if (supported)
                 {
-                    m_baseEntity = atomicEntity;
+                    m_baseEntity = curve;
                     m_isStartPoint =
                         m_baseEntity->getStartpoint().distanceTo(coord) < m_baseEntity->getEndpoint().distanceTo(coord);
                     setStatus(SetEndAngle);
@@ -269,7 +268,7 @@ private:
     }
 
     DrawArcTangentialCommand& m_command;
-    DmAtomicEntity* m_baseEntity = nullptr; ///< 基实体
+    DmCurve* m_baseEntity = nullptr; ///< 基曲线实体
     bool m_isStartPoint = false;            ///< 是否点在基实体的起点一端
     DmVector m_point;                       ///< 决定终止角度的点
 };

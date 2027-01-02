@@ -25,6 +25,7 @@
 
 #include "DmVector.h"
 #include "GePoint3d.h"
+#include "GePolyline2d.h"
 #include "GeVector3d.h"
 
 /// @brief 多段线数据结构（平面 OCS 实体）
@@ -61,6 +62,9 @@ public:
     double elevation() const noexcept { return m_elevation; }
     /// @brief 设置平面高程
     void setElevation(double elev) noexcept { m_elevation = elev; }
+
+    /// @brief 转换为纯数学 2D OCS 多段线（自动按 m_normal 将 WCS 顶点投影回 OCS）
+    GePolyline2d toGePolyline2d() const;
 
     /// @brief 获取所有顶点（DmVector 桥接）
     std::vector<DmVector> getVertexs() const;

@@ -38,7 +38,7 @@
 #include "IGiGeometry.h"
 #include <cassert>
 
-TYPESYSTEM_SOURCE(DmCircle, DmAtomicEntity, 0)
+TYPESYSTEM_SOURCE(DmCircle, DmCurve, 0)
 
 namespace
 {
@@ -65,7 +65,7 @@ void DmCircle::swapMemento(IDmMemento& memento)
 }
 
 DmCircle::DmCircle(DmEntity* parent, const CircleData& d)
-    : DmAtomicEntity(parent)
+    : DmCurve(parent)
     , data(d)
 {
     calculateBorders();
@@ -210,15 +210,22 @@ std::vector<DmEntity* > DmCircle::offsetTwoSides(const double& distance) const
 }
 
 // create a circle of radius r and tangential to two given entities
-DmVectorSolutions DmCircle::createTan2(const std::vector<DmAtomicEntity*>& circles, const double& r)
+DmVectorSolutions DmCircle::createTan2(const std::vector<DmEntity*>& circles, const double& r)
 {
     if (circles.size() < 2)
     {
         return false;
     }
 
-    auto e0 = circles[0]->offsetTwoSides(r);
-    auto e1 = circles[1]->offsetTwoSides(r);
+    const auto* c0 = yicad_dynamic_cast<const DmCurve>(circles[0]);
+    const auto* c1 = yicad_dynamic_cast<const DmCurve>(circles[1]);
+    if (!c0 || !c1)
+    {
+        return false;
+    }
+
+    auto e0 = c0->offsetTwoSides(r);
+    auto e1 = c1->offsetTwoSides(r);
     DmVectorSolutions centers;
     if (e0.size() && e1.size())
     {
@@ -241,7 +248,7 @@ DmVectorSolutions DmCircle::createTan2(const std::vector<DmAtomicEntity*>& circl
     return centers;
 }
 
-std::vector<DmCircle> DmCircle::createTan3(const std::vector<DmAtomicEntity*>& circles)
+std::vector<DmCircle> DmCircle::createTan3(const std::vector<DmEntity*>& circles)
 {
     std::vector<DmCircle> ret;
     if (circles.size() != 3)
@@ -252,6 +259,10 @@ std::vector<DmCircle> DmCircle::createTan3(const std::vector<DmAtomicEntity*>& c
     std::vector<DmCircle> cs;
     for (auto c : circles)
     {
+        if (!c)
+        {
+            return ret;
+        }
         cs.emplace_back(DmCircle(nullptr, { c->getCenter(),c->getRadius() }));
     }
     unsigned short flags = 0;
@@ -307,7 +318,7 @@ std::vector<DmCircle> DmCircle::createTan3(const std::vector<DmAtomicEntity*>& c
     return ret;
 }
 
-bool DmCircle::testTan3(const std::vector<DmAtomicEntity*>& circles)
+bool DmCircle::testTan3(const std::vector<DmEntity*>& circles)
 {
     if (circles.size() != 3)
     {
@@ -315,6 +326,10 @@ bool DmCircle::testTan3(const std::vector<DmAtomicEntity*>& circles)
     }
     for (auto const& c : circles)
     {
+        if (!c)
+        {
+            return false;
+        }
         const double r0 = fabs(data.getRadius());
         const double r1 = fabs(c->getRadius());
 
@@ -709,7 +724,7 @@ Quadratic DmCircle::getQuadratic() const
 
 void DmCircle::saveStream(OutputStream& wrt) const
 {
-    DmAtomicEntity::saveStream(wrt);
+    DmCurve::saveStream(wrt);
 
     auto ce = getCenter();
     auto ra = getRadius();
@@ -722,7 +737,7 @@ void DmCircle::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
     int fileRev = getRevisionId("DmCircle", revs);
     if (revId > fileRev)
     {
-        DmAtomicEntity::restoreStream(reader, revs);
+        DmCurve::restoreStream(reader, revs);
         // 老文件格式
         restoreStreamWithRev(reader, fileRev);
     }
@@ -747,7 +762,7 @@ void DmCircle::restoreStreamWithRev(InputStream& rdr, int rev)
 
 void DmCircle::restoreStream(InputStream& rdr)
 {
-    DmAtomicEntity::restoreStream(rdr);
+    DmCurve::restoreStream(rdr);
 
     DmVector ce(true);
     double ra = 0.;

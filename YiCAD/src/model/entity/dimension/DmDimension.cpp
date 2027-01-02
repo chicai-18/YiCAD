@@ -30,7 +30,8 @@
 #include "DmLine.h"
 #include "DmSolid.h"
 #include "DmArc.h"
-#include "DmConstructionLine.h"
+#include "GeInterop.h"
+#include "GeLinear3d.h"
 #include "DmUnits.h"
 #include "DmDimension.h"
 #include "DmTextStyle.h"
@@ -932,9 +933,9 @@ bool DmDimension::clipLine(const DmLine* line, const DmVector& clipTextBasePt, c
 	DmDimension* lineContainer = dynamic_cast<DmDimension*>(line->getParent());
 	DmPen pen = line->getPen();
 	DmLayer* layer = line->getLayer();
-	DmConstructionLine tempLine(nullptr, DmConstructionLineData(lineStartPt, lineEndPt));
-	DmVector projTextbasePt = tempLine.getNearestPointOnEntity(clipTextBasePt);
-	DmVector projTextEndPt = tempLine.getNearestPointOnEntity(clipTextBasePt + textDir * clipTextWidth);
+	const auto tempLine = GeLine3d::fromTwoPoints(toGePoint3d(lineStartPt), toGePoint3d(lineEndPt));
+	DmVector projTextbasePt = tempLine ? toDmVector(tempLine->closestPointTo(toGePoint3d(clipTextBasePt))) : DmVector(false);
+	DmVector projTextEndPt = tempLine ? toDmVector(tempLine->closestPointTo(toGePoint3d(clipTextBasePt + textDir * clipTextWidth))) : DmVector(false);
 	if (needReverse)
 	{
 		DmVector temp = projTextbasePt;

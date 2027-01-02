@@ -23,6 +23,7 @@
 #include "GeometryMethods.h"
 #include "ConstrainedDelaunayTriangulation.h"
 #include "DmCircle.h"
+#include "DmCurve.h"
 #include "Math2d.h"
 
 /// 圆弧与椭圆相切的的情况，半径长轴为100，Information::getIntersection获得的交点在1E-8级别，且算出4个，这里将精度缩小
@@ -791,15 +792,20 @@ namespace FindClosedRegion
         m_edges.reserve(m_splitEnts.size() * 2);
         for (auto& e : m_splitEnts)
         {
-            DmVector start = e->getStartpoint();
-            DmVector end = e->getEndpoint();
+            const auto* curve = yicad_dynamic_cast<const DmCurve>(e.get());
+            if (!curve)
+            {
+                continue;
+            }
+            DmVector start = curve->getStartpoint();
+            DmVector end = curve->getEndpoint();
             auto type = e->getEntityType();
             if (type == DM::EntityLine || type == DM::EntityArc || type == DM::EntityEllipse || type == DM::EntitySpline)
             {
                 pts.emplace_back(start);
                 pts.emplace_back(end);
-                EdgePtr edge1 = std::make_shared<Edge>(start, end, e->getDirection1(), e->getDirection2(), false, e);
-                EdgePtr edge2 = std::make_shared<Edge>(end, start, e->getDirection2(), e->getDirection1(), true, DmEntityPtr(e->clone()));
+                EdgePtr edge1 = std::make_shared<Edge>(start, end, curve->getDirection1(), curve->getDirection2(), false, e);
+                EdgePtr edge2 = std::make_shared<Edge>(end, start, curve->getDirection2(), curve->getDirection1(), true, DmEntityPtr(e->clone()));
                 edge1->reverseEdge = edge2;
                 edge2->reverseEdge = edge1;
                 m_edges.emplace_back(edge1); // 注意m_edges的顺序与pts的顺序一致，保证添加的是edge的起点
@@ -1186,16 +1192,27 @@ namespace FindClosedRegion
 
     void FindClosedRegion::addAndSplitEntity_singleOverlapClippedEnt(DmEntityPtr e)
     {
-        auto start1 = e->getStartpoint();
-        auto end1 = e->getEndpoint();
+        const auto* curve1 = yicad_dynamic_cast<const DmCurve>(e.get());
+        if (!curve1)
+        {
+            return;
+        }
+        auto start1 = curve1->getStartpoint();
+        auto end1 = curve1->getEndpoint();
         auto it = m_splitEnts.begin();
         std::vector<DmEntityPtr> allSplitEnts; // 存储新分解后的的实体
         DmVectorSolutions intersectionsForE; // 用来打断e的交点
         while (it != m_splitEnts.end())
         {
             auto ent = *it; // 在列表中的实体
-            auto start2 = ent->getStartpoint();
-            auto end2 = ent->getEndpoint();
+            const auto* curve2 = yicad_dynamic_cast<const DmCurve>(ent.get());
+            if (!curve2)
+            {
+                ++it;
+                continue;
+            }
+            auto start2 = curve2->getStartpoint();
+            auto end2 = curve2->getEndpoint();
             bool noNeedE = false;
             DmVectorSolutions res = Information::getIntersection(e.get(), ent.get(), true);
             res.distinct(TOL);

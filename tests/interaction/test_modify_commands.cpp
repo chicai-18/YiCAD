@@ -21,6 +21,7 @@
 #include "DmBlockTable.h"
 #include "DmCircle.h"
 #include "DmClipboard.h"
+#include "DmCurve.h"
 #include "DmDimLinear.h"
 #include "DmDimensionStyleTable.h"
 #include "DmDocumentListener.h"
@@ -244,8 +245,9 @@ TEST_F(ModifyFixture, 单个偏移选中实体后按选项条距离预览)
     move(5, 6);
     ASSERT_EQ(previewCount(), 1);
     DmEntity* offset = view.getPreviewContainer()->entityAt(0);
-    ASSERT_NE(offset, nullptr);
-    EXPECT_NEAR(offset->getStartpoint().y, 2.0, 1e-9);
+    auto* offsetCurve = yicad_dynamic_cast<DmCurve>(offset);
+    ASSERT_NE(offsetCurve, nullptr);
+    EXPECT_NEAR(offsetCurve->getStartpoint().y, 2.0, 1e-9);
 
     // 只有一步：右键结束，取消高亮并收起选项条
     rightClick();
@@ -338,8 +340,9 @@ TEST_F(ModifyFixture, 延伸预览隐藏的实体在结束时恢复显示)
     EXPECT_TRUE(target->isVisible());
     ASSERT_EQ(previewCount(), 1);
     DmEntity* extended = view.getPreviewContainer()->entityAt(0);
-    ASSERT_NE(extended, nullptr);
-    EXPECT_NEAR(extended->getEndpoint().x, 10.0, 1e-9);
+    auto* extendedCurve = yicad_dynamic_cast<DmCurve>(extended);
+    ASSERT_NE(extendedCurve, nullptr);
+    EXPECT_NEAR(extendedCurve->getEndpoint().x, 10.0, 1e-9);
 
     endCommand();
     EXPECT_TRUE(hidden().hiddenEntities().empty());
@@ -666,10 +669,12 @@ TEST_F(ModifyFixture, 粘贴提交时只复制用到的图层并随撤销移除)
     EXPECT_EQ(pastedLayer->getPen().getColor().red(), 255);
     EXPECT_EQ(doc.getLayerTable()->find(QStringLiteral("没用到")), nullptr);
     DmEntity* pasted = *doc.activeSpace()->begin();
+    auto* pastedCurve = yicad_dynamic_cast<DmCurve>(pasted);
+    ASSERT_NE(pastedCurve, nullptr);
     EXPECT_EQ(pasted->getDocument(), &doc);
     EXPECT_EQ(pasted->getLayer(false), pastedLayer);
-    EXPECT_NEAR(pasted->getStartpoint().x, 5.0, 1e-9);
-    EXPECT_NEAR(pasted->getStartpoint().y, 5.0, 1e-9);
+    EXPECT_NEAR(pastedCurve->getStartpoint().x, 5.0, 1e-9);
+    EXPECT_NEAR(pastedCurve->getStartpoint().y, 5.0, 1e-9);
 
     doc.undo();
     EXPECT_EQ(doc.activeSpace()->count(), 0);
@@ -729,8 +734,10 @@ TEST_F(ModifyFixture, 移动预览只生成一次拖动只改变换)
     move(100, 200);
     ASSERT_EQ(previewCount(), 1);
     DmEntity* preview = view.getPreviewContainer()->entityAt(0);
-    EXPECT_EQ(preview->getStartpoint(), DmVector(10.0, 10.0));
-    DmVector moved = view.previewTransform.apply(preview->getStartpoint());
+    auto* previewCurve = yicad_dynamic_cast<DmCurve>(preview);
+    ASSERT_NE(previewCurve, nullptr);
+    EXPECT_EQ(previewCurve->getStartpoint(), DmVector(10.0, 10.0));
+    DmVector moved = view.previewTransform.apply(previewCurve->getStartpoint());
     EXPECT_NEAR(moved.x, 110.0, 1e-9);
     EXPECT_NEAR(moved.y, 210.0, 1e-9);
 
@@ -738,7 +745,7 @@ TEST_F(ModifyFixture, 移动预览只生成一次拖动只改变换)
     move(300, 100);
     ASSERT_EQ(previewCount(), 1);
     EXPECT_EQ(view.getPreviewContainer()->entityAt(0), preview);
-    moved = view.previewTransform.apply(preview->getStartpoint());
+    moved = view.previewTransform.apply(previewCurve->getStartpoint());
     EXPECT_NEAR(moved.x, 310.0, 1e-9);
     EXPECT_NEAR(moved.y, 110.0, 1e-9);
 
@@ -757,9 +764,11 @@ TEST_F(ModifyFixture, 旋转与缩放预览用变换表达)
     move(0, 100);
     ASSERT_EQ(previewCount(), 1);
     DmEntity* preview = view.getPreviewContainer()->entityAt(0);
-    EXPECT_EQ(preview->getStartpoint(), DmVector(10.0, 0.0));
+    auto* previewCurve = yicad_dynamic_cast<DmCurve>(preview);
+    ASSERT_NE(previewCurve, nullptr);
+    EXPECT_EQ(previewCurve->getStartpoint(), DmVector(10.0, 0.0));
     // 光标在正上方：转 90 度
-    const DmVector rotated = view.previewTransform.apply(preview->getStartpoint());
+    const DmVector rotated = view.previewTransform.apply(previewCurve->getStartpoint());
     EXPECT_NEAR(rotated.x, 0.0, 1e-9);
     EXPECT_NEAR(rotated.y, 10.0, 1e-9);
     endCommand();
@@ -771,7 +780,9 @@ TEST_F(ModifyFixture, 旋转与缩放预览用变换表达)
     move(100, 0);
     ASSERT_EQ(previewCount(), 1);
     preview = view.getPreviewContainer()->entityAt(0);
-    EXPECT_EQ(preview->getStartpoint(), DmVector(10.0, 0.0));
+    previewCurve = yicad_dynamic_cast<DmCurve>(preview);
+    ASSERT_NE(previewCurve, nullptr);
+    EXPECT_EQ(previewCurve->getStartpoint(), DmVector(10.0, 0.0));
     double scale = 0.0;
     EXPECT_TRUE(view.previewTransform.isSimilarity(&scale));
     EXPECT_GT(scale, 0.0);

@@ -27,14 +27,18 @@
 
 #include <memory>
 
-#include "DmAtomicEntity.h"
+#include "DmEntity.h"
 #include "ImageData.h"
 
 class QImage;
 
-class DmImage : public DmAtomicEntity
+class DmImage : public DmEntity
 {
+    TYPESYSTEM_HEADER();
+
 public:
+    DmImage() = default;
+
     /// @brief 构造图像实体
     /// @param [in] parent 父实体
     /// @param [in] d 图像数据
@@ -49,6 +53,7 @@ public:
 
     /// @return DM::EntityImage
     DM::EntityType getEntityType() const override;
+    bool isContainer() const override { return false; }
 
     void update() override;
 

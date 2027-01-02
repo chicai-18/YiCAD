@@ -29,7 +29,8 @@
 
 #include "DmDocument.h"
 #include "DmUnits.h"
-#include "DmConstructionLine.h"
+#include "GeInterop.h"
+#include "GeLinear3d.h"
 #include "DmDimensionStyle.h"
 #include "DmBlockReference.h"
 #include "Math2d.h"
@@ -145,8 +146,8 @@ void DmDimAligned::updateDim(bool autoText /*= false*/)
 	}
 	else
 	{
-		DmConstructionLine tmpLine(nullptr, DmConstructionLineData(edata.extensionPoint1, edata.extensionPoint2));
-		DmVector tmpP1 = tmpLine.getNearestPointOnEntity(data.definitionPoint);
+		const auto tmpLine = GeLine3d::fromTwoPoints(toGePoint3d(edata.extensionPoint1), toGePoint3d(edata.extensionPoint2));
+		const DmVector tmpP1 = tmpLine ? toDmVector(tmpLine->closestPointTo(toGePoint3d(data.definitionPoint))) : DmVector(false);
 		offsetVec = data.definitionPoint - tmpP1;	
 	}
 	
@@ -735,15 +736,15 @@ void DmDimAligned::moveRef(const DmVector& ref, const DmVector& offset)
 	else if (ref.distanceTo(data.textCenter) < kRefThreshold)
 	{
 		// 通过textCenter的偏移反算definitionPoint的新位置
-		DmConstructionLine line(nullptr, DmConstructionLineData(edata.extensionPoint1, edata.extensionPoint2));
+		const auto line = GeLine3d::fromTwoPoints(toGePoint3d(edata.extensionPoint1), toGePoint3d(edata.extensionPoint2));
 		DmVector lineDir = (edata.extensionPoint2 - edata.extensionPoint1).normalize();
 		DmVector normal(lineDir.y, -lineDir.x);
 
-		DmVector projOrigin = line.getNearestPointOnEntity(data.textCenter);
+		const DmVector projOrigin = line ? toDmVector(line->closestPointTo(toGePoint3d(data.textCenter))) : DmVector(false);
 		double d1 = DmVector::dotP(data.textCenter - projOrigin, normal);
 
 		DmVector newTextCenter = data.textCenter + offset;
-		DmVector projNew = line.getNearestPointOnEntity(newTextCenter);
+		const DmVector projNew = line ? toDmVector(line->closestPointTo(toGePoint3d(newTextCenter))) : DmVector(false);
 		double d2 = DmVector::dotP(newTextCenter - projNew, normal);
 
 		data.definitionPoint += normal * (d2 - d1);

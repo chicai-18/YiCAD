@@ -31,7 +31,7 @@
 #include "CommandPreview.h"
 #include "ModifyCommands.h"
 #include "Commands.h"
-#include "DmAtomicEntity.h"
+#include "DmCurve.h"
 #include "DmDocument.h"
 #include "DmLine.h"
 #include "EntityTable.h"
@@ -115,7 +115,7 @@ private:
         clearSnapMode();
     }
 
-    BevelResult computeBevel(const DmVector& ref1, DmAtomicEntity* e1, const DmVector& ref2, DmAtomicEntity* e2,
+    BevelResult computeBevel(const DmVector& ref1, DmCurve* e1, const DmVector& ref2, DmCurve* e2,
                              double l1, double l2) const;
     void trigger();
     DmVector setmousePoint(const DmVector& m_p, DmEntity* e);
@@ -140,8 +140,8 @@ void ModifyBevelTool::clearHighlight()
 }
 
 ModifyBevelTool::BevelResult ModifyBevelTool::computeBevel(
-    const DmVector& ref1, DmAtomicEntity* e1,
-    const DmVector& ref2, DmAtomicEntity* e2,
+    const DmVector& ref1, DmCurve* e1,
+    const DmVector& ref2, DmCurve* e2,
     double l1, double l2) const
 {
     BevelResult result;
@@ -218,8 +218,8 @@ void ModifyBevelTool::trigger()
     if (entity1 == entity2)
         return;
 
-    auto pe1 = dynamic_cast<DmAtomicEntity*>(entity1);
-    auto pe2 = dynamic_cast<DmAtomicEntity*>(entity2);
+    auto pe1 = yicad_dynamic_cast<DmCurve>(entity1);
+    auto pe2 = yicad_dynamic_cast<DmCurve>(entity2);
     if (!pe1 || !pe2)
         return;
 
@@ -242,8 +242,8 @@ void ModifyBevelTool::trigger()
 
     if (trim)
     {
-        DmAtomicEntity* trimmed1 = static_cast<DmAtomicEntity*>(pe1->clone());
-        DmAtomicEntity* trimmed2 = static_cast<DmAtomicEntity*>(pe2->clone());
+        DmCurve* trimmed1 = static_cast<DmCurve*>(pe1->clone());
+        DmCurve* trimmed2 = static_cast<DmCurve*>(pe2->clone());
         trimmed1->setParent(nullptr);
         trimmed2->setParent(nullptr);
 
@@ -304,12 +304,13 @@ DmVector ModifyBevelTool::setmousePoint(const DmVector& m_p, DmEntity* e)
     DmVector c_p;
     isEndPt = false;
 
-    if (e != nullptr)
+    if (const auto* curve = yicad_dynamic_cast<const DmCurve>(e))
     {
-        DmVector nearestPt = e->getNearestPointOnEntity(m_p, true, nullptr, nullptr);
-        DmVector start = e->getStartpoint();
-        DmVector end = e->getEndpoint();
-        if (start.distanceTo(nearestPt) < BEVEL_ENDPOINT_TOLERANCE || end.distanceTo(nearestPt) < BEVEL_ENDPOINT_TOLERANCE)
+        DmVector nearestPt = curve->getNearestPointOnEntity(m_p, true, nullptr, nullptr);
+        DmVector start = curve->getStartpoint();
+        DmVector end = curve->getEndpoint();
+        if ((start.valid && start.distanceTo(nearestPt) < BEVEL_ENDPOINT_TOLERANCE) ||
+            (end.valid && end.distanceTo(nearestPt) < BEVEL_ENDPOINT_TOLERANCE))
         {
             isEndPt = true;
         }
@@ -373,8 +374,8 @@ void ModifyBevelTool::onMouseMove(QMouseEvent* e)
         if (entity1 && entity2 && entity2 != entity1 && !entity2->isContainer() && !isEndPt &&
             isEditableSplitEntity(entity1) && isEditableSplitEntity(entity2))
         {
-            auto pe1 = dynamic_cast<DmAtomicEntity*>(entity1);
-            auto pe2 = dynamic_cast<DmAtomicEntity*>(entity2);
+            auto pe1 = yicad_dynamic_cast<DmCurve>(entity1);
+            auto pe2 = yicad_dynamic_cast<DmCurve>(entity2);
             if (pe1 && pe2)
             {
                 BevelResult br = computeBevel(m_points.coord1, pe1, m_points.coord2, pe2, m_command.length1(), m_command.length2());
@@ -386,8 +387,8 @@ void ModifyBevelTool::onMouseMove(QMouseEvent* e)
 
                     if (m_command.isTrimOn())
                     {
-                        DmAtomicEntity* t1 = static_cast<DmAtomicEntity*>(pe1->clone());
-                        DmAtomicEntity* t2 = static_cast<DmAtomicEntity*>(pe2->clone());
+                        DmCurve* t1 = static_cast<DmCurve*>(pe1->clone());
+                        DmCurve* t2 = static_cast<DmCurve*>(pe2->clone());
                         t1->setParent(nullptr);
                         t2->setParent(nullptr);
 

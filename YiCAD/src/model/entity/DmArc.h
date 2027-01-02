@@ -25,12 +25,12 @@
 #ifndef DMARC_H
 #define DMARC_H
 
-#include "DmAtomicEntity.h"
+#include "DmCurve.h"
 #include "ArcData.h"
 
 class Quadratic;
 
-class DmArc : public DmAtomicEntity
+class DmArc : public DmCurve
 {
     TYPESYSTEM_HEADER();
 
@@ -41,6 +41,25 @@ public:
     DmEntity* clone() const override;
 
     DM::EntityType getEntityType() const override;
+
+    // --- DmCurve 参数化 3D 曲线接口 ---
+    bool isClosed() const override { return data.toGeCircArc3d().isClosed(); }
+    bool isPeriodic() const override { return isClosed(); }
+    double startParam() const override { return data.toGeCircArc3d().startAngle; }
+    double endParam() const override { return data.toGeCircArc3d().endAngle; }
+    GePoint3d pointAtParam(double t) const override { return data.toGeCircArc3d().pointAtParam(t); }
+    std::optional<double> paramAtPoint(const GePoint3d& pt,
+                                       const GeTol& tol = GeTol::defaultTol()) const override
+    {
+        return data.toGeCircArc3d().paramAtPoint(pt, tol);
+    }
+    GeVector3d firstDeriv(double t) const override { return data.toGeCircArc3d().firstDeriv(t); }
+    double length() const override { return data.toGeCircArc3d().length(); }
+    bool isPlanar(GePlane& outPlane) const override
+    {
+        outPlane = data.toGeCircArc3d().plane();
+        return true;
+    }
 
     ArcData getData() const;
     ArcData& getDataRef();

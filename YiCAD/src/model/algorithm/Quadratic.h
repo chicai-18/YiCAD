@@ -26,7 +26,6 @@
 #include <boost/numeric/ublas/io.hpp>
 
 class DmVectorSolutions;
-class DmAtomicEntity;
 class DmEntity;
 
 /// @brief 代表一次或二次方程，支持平移及旋转。
@@ -40,9 +39,9 @@ public:
     Quadratic& operator=(const Quadratic& lc0);
 
     /// @brief 构造椭圆或双曲线，作为经过该点的切圆中心的轨迹
-    /// @param [in] circle 原子实体（圆/弧/线）
+    /// @param [in] circle 实体（圆/弧/线）
     /// @param [in] point 经过的点
-    Quadratic(const DmAtomicEntity* circle, const DmVector& point);
+    Quadratic(const DmEntity* circle, const DmVector& point);
 
     /// @brief 构造椭圆或双曲线，作为这两个给定实体的公切圆中心的轨迹
     /// mirror选项允许指定关于直线的镜像二次曲线

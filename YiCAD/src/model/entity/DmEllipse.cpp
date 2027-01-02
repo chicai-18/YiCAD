@@ -54,7 +54,7 @@ using std::isnormal;
 #include "Stream.h"
 #include "IGiGeometry.h"
 
-TYPESYSTEM_SOURCE(DmEllipse, DmAtomicEntity, 0)
+TYPESYSTEM_SOURCE(DmEllipse, DmCurve, 0)
 
 namespace
 {
@@ -165,7 +165,7 @@ DmVector getNearestDistHelper(DmEllipse const& e, double trimAmount, DmVector co
 }
 
 DmEllipse::DmEllipse(DmEntity* parent, const EllipseData& d)
-    : DmAtomicEntity(parent)
+    : DmCurve(parent)
     , data(d)
 {
     calculateBorders();
@@ -354,19 +354,7 @@ DmVector DmEllipse::getTangentDirection(const DmVector& point) const
 // find total length of the ellipse (arc)
 double DmEllipse::getLength() const
 {
-    DmEllipse e(nullptr, data);
-    if (e.getRatio() > 1.)
-    {
-        e.switchMajorMinor();
-    }
-    if (e.isClockwise())
-    {
-        double start = e.getStartParamNormal();
-        double end = e.getEndParamNormal();
-        e.data.setStartParam(end);
-        e.data.setEndParam(start);
-    }
-    return e.getEllipseLength(e.data.getStartParam(), e.data.getEndParam());
+    return length();
 }
 
 double DmEllipse::getEllipseLength(double x1, double x2) const
@@ -1636,7 +1624,7 @@ void DmEllipse::getPoints(std::vector<DmVector>& pts, bool reverse /*= false*/)
 
 void DmEllipse::saveStream(OutputStream& wrt) const
 {
-    DmAtomicEntity::saveStream(wrt);
+    DmCurve::saveStream(wrt);
 
     auto center = getCenter();
     auto startParam = getStartParam();
@@ -1654,7 +1642,7 @@ void DmEllipse::restoreStream(InputStream& reader, const std::vector<PAIR>& revs
     int fileRev = getRevisionId("DmEllipse", revs);
     if (revId > fileRev)
     {
-        DmAtomicEntity::restoreStream(reader, revs);
+        DmCurve::restoreStream(reader, revs);
         // 老文件格式
         restoreStreamWithRev(reader, fileRev);
     }
@@ -1679,7 +1667,7 @@ void DmEllipse::restoreStreamWithRev(InputStream& rdr, int rev)
 
 void DmEllipse::restoreStream(InputStream& rdr)
 {
-    DmAtomicEntity::restoreStream(rdr);
+    DmCurve::restoreStream(rdr);
 
     DmVector center(true), majorP(true), normal(true);
     double startParam = 0.0, endParam = 0.0, ratio = 0.0;
@@ -1755,7 +1743,7 @@ bool DmEllipse::splitBetween(const DmVector& firstCoord,
 {
     if (!isClosed())
     {
-        return DmEntity::splitBetween(firstCoord, secondCoord, outSegments);
+        return DmCurve::splitBetween(firstCoord, secondCoord, outSegments);
     }
 
     outSegments.clear();

@@ -30,6 +30,7 @@
 #include "BasePlaceTool.h"
 #include "CommandPreview.h"
 #include "DrawCommands.h"
+#include "DmCurve.h"
 #include "DmDocument.h"
 #include "DmLine.h"
 #include "EntityTable.h"
@@ -203,7 +204,13 @@ private:
             return nullptr;
         }
 
-        DmVectorSolutions sol = m_circle->getTangentPoint(m_point);
+        const auto* curve = yicad_dynamic_cast<const DmCurve>(m_circle);
+        if (!curve)
+        {
+            return nullptr;
+        }
+
+        DmVectorSolutions sol = curve->getTangentPoint(m_point);
         if (!sol.getNumber())
         {
             return nullptr;
@@ -217,7 +224,7 @@ private:
         else
         {
             // 起点在圆上：沿切线方向画
-            d = LineData(m_point + m_circle->getTangentDirection(m_point), m_point);
+            d = LineData(m_point + curve->getTangentDirection(m_point), m_point);
         }
         DmLine* ret = new DmLine(nullptr, d);
         ret->setDocument(document());

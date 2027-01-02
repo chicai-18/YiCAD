@@ -22,7 +22,13 @@
 #include "ArcData.h"
 #include "CircleData.h"
 #include "DmArc.h"
-#include "DmAtomicEntity.h"
+#include "DmCurve.h"
+#include "DmPoint.h"
+#include "DmPolyline.h"
+#include "DmRay.h"
+#include "DmSolid.h"
+#include "DmSpline.h"
+#include "DmXline.h"
 #include "DmAttribute.h"
 #include "DmAttributeDefinition.h"
 #include "DmCircle.h"
@@ -427,9 +433,22 @@ TEST(TypeSystemHierarchy, 标注与块属性正确登记直接父类)
 
     expectDirectTypeParent<DmAttribute, DmText>("DmText", "DmAttribute");
     expectDirectTypeParent<DmAttributeDefinition, DmText>("DmText", "DmAttributeDefinition");
+
+    expectDirectTypeParent<DmLine, DmCurve>("DmCurve", "DmLine");
+    expectDirectTypeParent<DmArc, DmCurve>("DmCurve", "DmArc");
+    expectDirectTypeParent<DmCircle, DmCurve>("DmCurve", "DmCircle");
+    expectDirectTypeParent<DmEllipse, DmCurve>("DmCurve", "DmEllipse");
+    expectDirectTypeParent<DmRay, DmCurve>("DmCurve", "DmRay");
+    expectDirectTypeParent<DmXline, DmCurve>("DmCurve", "DmXline");
+    expectDirectTypeParent<DmPolyline, DmCurve>("DmCurve", "DmPolyline");
+    expectDirectTypeParent<DmSpline, DmCurve>("DmCurve", "DmSpline");
+
+    expectDirectTypeParent<DmPoint, DmEntity>("DmEntity", "DmPoint");
+    expectDirectTypeParent<DmSolid, DmEntity>("DmEntity", "DmSolid");
+    expectDirectTypeParent<DmImage, DmEntity>("DmEntity", "DmImage");
 }
 
-TEST(PersistenceRoundTrip, 原子实体基类按修订号读回不跳过流数据)
+TEST(PersistenceRoundTrip, 曲线基类按修订号读回不跳过流数据)
 {
     DmLine original(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
     original.setLineTypeScale(0.25);
@@ -437,17 +456,17 @@ TEST(PersistenceRoundTrip, 原子实体基类按修订号读回不跳过流数�
     std::stringstream buffer(std::ios::in | std::ios::out | std::ios::binary);
     {
         OutputStream out(buffer);
-        original.DmAtomicEntity::saveStream(out);
+        original.DmCurve::saveStream(out);
     }
     buffer.seekg(0, std::ios::beg);
 
     std::vector<PAIR> revs;
-    DmAtomicEntity::getRevId(revs);
+    DmCurve::getRevId(revs);
     InputStream in(buffer);
     DmLine restored;
-    restored.DmAtomicEntity::restoreStream(in, revs);
+    restored.DmCurve::restoreStream(in, revs);
 
-    EXPECT_TRUE(in.end()) << "DmAtomicEntity::restoreStream(reader, revs) 未读完基类流字节";
+    EXPECT_TRUE(in.end()) << "DmCurve::restoreStream(reader, revs) 未读完基类流字节";
     EXPECT_DOUBLE_EQ(restored.getLineTypeScale(), 0.25);
 }
 
@@ -473,7 +492,7 @@ TEST(PersistenceRoundTrip, 图像按修订号读回不重复读取基类流)
     buffer.seekg(0, std::ios::beg);
 
     std::vector<PAIR> revs;
-    DmAtomicEntity::getRevId(revs);
+    DmImage::getRevId(revs);
     InputStream in(buffer);
     DmImage restored(nullptr, ImageData());
     restored.restoreStream(in, revs);

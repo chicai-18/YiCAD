@@ -50,7 +50,7 @@ public:
     /// @return true（容器类永远返回true）
     bool isContainer() const override;
 
-    double getLength() const override;
+    double getLength() const;
 
     void setVisible(bool v) override;
 

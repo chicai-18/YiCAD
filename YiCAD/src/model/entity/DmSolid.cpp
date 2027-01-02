@@ -37,7 +37,7 @@
 #include "IGiGeometry.h"
 #include <cassert>
 
-TYPESYSTEM_SOURCE(DmSolid, DmAtomicEntity, 0)
+TYPESYSTEM_SOURCE(DmSolid, DmEntity, 0)
 
 namespace
 {
@@ -80,7 +80,7 @@ void DmSolid::swapMemento(IDmMemento& memento)
 
 // Default constructor.
 DmSolid::DmSolid(DmEntity* parent, const SolidData& d)
-	: DmAtomicEntity(parent)
+	: DmEntity(parent)
 	, data(d)
 {
 	calculateBorders();
@@ -453,7 +453,7 @@ std::list<DmEntity*> DmSolid::getSubEntities() const
 
 void DmSolid::saveStream(OutputStream& wrt) const
 {
-	DmAtomicEntity::saveStream(wrt);
+	DmEntity::saveStream(wrt);
 
 	auto corners = data.getCorners();
 	wrt << (uint32_t)corners.size();
@@ -468,7 +468,7 @@ void DmSolid::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
 	int fileRev = getRevisionId("DmSolid", revs);
 	if (revId > fileRev)
 	{
-        DmAtomicEntity::restoreStream(reader, revs);
+        DmEntity::restoreStream(reader, revs);
 		// 老文件格式
 		restoreStreamWithRev(reader, fileRev);
 	}
@@ -493,7 +493,7 @@ void DmSolid::restoreStreamWithRev(InputStream& rdr, int rev)
 
 void DmSolid::restoreStream(InputStream& reader)
 {
-    DmAtomicEntity::restoreStream(reader);
+    DmEntity::restoreStream(reader);
 
     auto corners = std::vector<DmVector>();
     uint32_t numCorner;

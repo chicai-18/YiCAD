@@ -38,7 +38,6 @@
 #include "DmBlockTable.h"
 #include "DmChangeSet.h"
 #include "DmCircle.h"
-#include "DmConstructionLine.h"
 #include "DmDimAligned.h"
 #include "DmDimAngular.h"
 #include "DmDimDiametric.h"
@@ -268,21 +267,6 @@ TEST(MementoTest, 简单值数据实体12类往返对称)
         e->swapMemento(*m);
         expectVecNear(e->getBasePoint(), DmVector(5.0, 6.0));
         expectVecNear(e->getDirecion(), DmVector(0.0, 1.0));
-    }
-
-    // 8. DmConstructionLine
-    {
-        auto* e = new DmConstructionLine(nullptr, DmConstructionLineData(DmVector(0.0, 0.0), DmVector(1.0, 1.0)));
-        e->setDocument(&doc);
-        doc.modelSpace()->add_direct(e);
-        auto m = e->captureMemento();
-        e->move(DmVector(10.0, -5.0));
-        e->swapMemento(*m);
-        expectVecNear(e->getPoint1(), DmVector(0.0, 0.0));
-        expectVecNear(e->getPoint2(), DmVector(1.0, 1.0));
-        e->swapMemento(*m);
-        expectVecNear(e->getPoint1(), DmVector(10.0, -5.0));
-        expectVecNear(e->getPoint2(), DmVector(11.0, -4.0));
     }
 
     // 9. DmSolid

@@ -37,7 +37,7 @@
 #include "DmMemento.h"
 #include "IGiGeometry.h"
 
-TYPESYSTEM_SOURCE(DmPolyline, DmEntity, 0);
+TYPESYSTEM_SOURCE(DmPolyline, DmCurve, 0);
 
 namespace
 {
@@ -81,18 +81,18 @@ void DmPolyline::swapMemento(IDmMemento& memento)
 }
 
 DmPolyline::DmPolyline(DmEntity* parent)
-    : DmEntity(parent)
+    : DmCurve(parent)
 {
 }
 
 DmPolyline::DmPolyline(DmEntity* parent, const PolylineData& d)
-    : DmEntity(parent)
+    : DmCurve(parent)
     , data(d)
 {
 }
 
 DmPolyline::DmPolyline(const DmPolyline& poly)
-    : DmEntity(poly)  // 复制基类的信息
+    : DmCurve(poly)  // 复制基类的信息
 {
     data = poly.getDataConstRef();
 }
@@ -118,30 +118,7 @@ DM::EntityType DmPolyline::getEntityType() const
 
 double DmPolyline::getLength() const
 {
-    double total = 0.0;
-    int segmentCount = getSegmentCount();
-    double bulge = 0.0;
-    DmVector pt1(false), pt2(false);
-
-    for (int i = 0; i < segmentCount; i++)
-    {
-        getSegmentInfoAt(i, bulge, pt1, pt2);
-
-        if (fabs(bulge) < 1e-5)
-        {
-            total += pt1.distanceTo(pt2);
-        }
-        else
-        {
-            DmVector center(false), normal(false);
-            double radius = 0.0, startAngle = 0.0, endAngle = 0.0;
-            GeometryMethods::getArcInfo(pt1, pt2, bulge, center,
-                                        radius, startAngle, endAngle, normal);
-            total += radius * fabs(endAngle - startAngle);
-        }
-    }
-
-    return total;
+    return length();
 }
 
 PolylineData DmPolyline::getData() const
@@ -367,10 +344,7 @@ double DmPolyline::getBulgeAt(int i) const
     return data.getBulgeAt(i);
 }
 
-bool DmPolyline::isContainer() const
-{
-    return false;
-}
+// isContainer() 已由 DmCurve 统一返回 false
 
 DmVector DmPolyline::getNearestEndpoint(const DmVector& coord,
                                         double* dist) const
@@ -916,7 +890,7 @@ void DmPolyline::getSegmentInfoAt(int i, double& bulge, DmVector& pt1,
 
 void DmPolyline::saveStream(OutputStream& wrt) const
 {
-    DmEntity::saveStream(wrt);
+    DmCurve::saveStream(wrt);
 
     bool isClosedFlag = data.getIsClosed();
     std::vector<DmVector> vecVertexs = data.getVertexs();
@@ -949,7 +923,7 @@ void DmPolyline::restoreStream(InputStream& reader,
     int fileRev = getRevisionId("DmPolyline", revs);
     if (revId > fileRev)
     {
-        DmEntity::restoreStream(reader, revs);
+        DmCurve::restoreStream(reader, revs);
         // 老文件格式
         restoreStreamWithRev(reader, fileRev);
     }
@@ -973,7 +947,7 @@ void DmPolyline::restoreStreamWithRev(InputStream& rdr, int rev)
 
 void DmPolyline::restoreStream(InputStream& reader)
 {
-    DmEntity::restoreStream(reader);
+    DmCurve::restoreStream(reader);
 
     bool isClosedFlag = false;
     auto vecVertexs = std::vector<DmVector>();

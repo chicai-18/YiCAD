@@ -9,15 +9,22 @@
 
 #include <vector>
 
+#include "DmCircle.h"
+#include "DmCurve.h"
 #include "DmLine.h"
+#include "DmPoint.h"
 #include "DmPolyline.h"
+#include "DmSpline.h"
 #include "DrawArcCommand.h"
 #include "DrawArcTangentialCommand.h"
 #include "DrawCircleTan2Command.h"
 #include "DrawCloudLineCommand.h"
 #include "DrawSplineCommand.h"
+#include "CircleData.h"
 #include "LineData.h"
+#include "PointData.h"
 #include "PolylineData.h"
+#include "SplineData.h"
 #include "support/CommandTestFixture.h"
 
 using namespace yicad_test;
@@ -174,11 +181,10 @@ TEST_F(DrawCurveFixture, 相切圆弧的锁定参数在命令上)
     EXPECT_EQ(*cursor(), DM::SelectCursor);
 }
 
-TEST_F(DrawCurveFixture, 相切圆弧选中多段线时安全拒绝且不触发非法强转)
+TEST_F(DrawCurveFixture, 相切圆弧合法支持开多段线并安全拒绝非曲线与闭合曲线)
 {
-    // Snapper::catchEntity(pos, DM::ResolveAll) 会通过 EntityTable::searchEntities 展开
-    // DmPolyline 的子实体（DmLine/DmArc），因此普通多段线在拾取时返回的是合法的 DmAtomicEntity 子段。
-    // 这里用 getSubEntities() 为空的子类直接让 catchEntity 返回 DmPolyline*，以稳定覆盖安全拒绝路径。
+    // S6 起 DmPolyline 合法继承 DmCurve：开多段线可直接作为相切圆弧基曲线；
+    // 非曲线（DmPoint）与闭合曲线（DmCircle）则必须安全拒绝且不崩溃。
     class UnexpandedPolyline final : public DmPolyline
     {
     public:
@@ -192,28 +198,79 @@ TEST_F(DrawCurveFixture, 相切圆弧选中多段线时安全拒绝且不触发�
         }
     };
 
+    auto* pt = new DmPoint(nullptr, PointData(DmVector(0, 40)));
+    pt->calculateBorders();
+    ASSERT_TRUE(doc.activeSpace()->add_direct(pt));
+
+    auto* circle = new DmCircle(nullptr, CircleData(DmVector(0, 60), 5.0));
+    circle->calculateBorders();
+    ASSERT_TRUE(doc.activeSpace()->add_direct(circle));
+
     std::vector<double> weights{0.0, 0.0};
     auto* poly = new UnexpandedPolyline(nullptr, PolylineData({DmVector(0, 0), DmVector(10, 0)}, {0.0}, weights, false));
     poly->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(poly));
 
-    auto* line = new DmLine(nullptr, LineData(DmVector(0, 20), DmVector(10, 20)));
-    line->calculateBorders();
-    ASSERT_TRUE(doc.activeSpace()->add_direct(line));
-
     ASSERT_TRUE(start("ext.draw.arc_tangential"));
-    click(5, 0);
+
+    // 非曲线 DmPoint 安全拒绝
+    click(0, 40);
     EXPECT_TRUE(bus.hasActiveCommand());
     EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify base entity"));
     ASSERT_FALSE(ui.messages.empty());
     EXPECT_EQ(ui.messages.back(), QStringLiteral("This type does not support tangent arcs!"));
-    move(15, 5);
+    move(15, 45);
     EXPECT_EQ(previewCount(), 0);
 
-    click(5, 20);
+    // 闭合曲线 DmCircle 安全拒绝
+    ui.messages.clear();
+    click(5, 60);
+    EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify base entity"));
+    ASSERT_FALSE(ui.messages.empty());
+    EXPECT_EQ(ui.messages.back(), QStringLiteral("This type does not support tangent arcs!"));
+    move(15, 65);
+    EXPECT_EQ(previewCount(), 0);
+
+    // 开多段线 DmPolyline 作为合法 DmCurve 接受并产生预览
+    click(5, 0);
     EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify end point"));
-    move(15, 25);
+    move(15, 5);
     EXPECT_EQ(previewCount(), 1);
+    endCommand();
+}
+
+TEST_F(DrawCurveFixture, 圆角与倒角及三切圆在DmCurve重构后安全处理各类实体)
+{
+    auto* line1 = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(10, 0)));
+    line1->calculateBorders();
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line1));
+
+    auto* line2 = new DmLine(nullptr, LineData(DmVector(0, 0), DmVector(0, 10)));
+    line2->calculateBorders();
+    ASSERT_TRUE(doc.activeSpace()->add_direct(line2));
+
+    auto* pt = new DmPoint(nullptr, PointData(DmVector(20, 20)));
+    pt->calculateBorders();
+    ASSERT_TRUE(doc.activeSpace()->add_direct(pt));
+
+    // 三切圆接受两条直线 + 一个 DmPoint，不崩溃且能进入选圆心阶段
+    ASSERT_TRUE(start("ext.draw.circle_tan3"));
+    click(5, 0);
+    click(0, 5);
+    click(20, 20);
+    endCommand();
+
+    // 圆角遇不支持 offset 的 DmSpline 时静默无预览且不崩溃
+    auto* spline = new DmSpline(nullptr, SplineData(3, false, ESplineType::eControlPoints));
+    DmSpline::setControlPointsKnotsByClose(
+        spline, false, {DmVector(30, 0), DmVector(33, 5), DmVector(36, 5), DmVector(40, 0)});
+    spline->calculateBorders();
+    ASSERT_TRUE(doc.activeSpace()->add_direct(spline));
+
+    ASSERT_TRUE(start("ext.modify.round"));
+    click(5, 0);
+    move(35, 3.75);
+    EXPECT_EQ(previewCount(), 0);
     endCommand();
 }
 

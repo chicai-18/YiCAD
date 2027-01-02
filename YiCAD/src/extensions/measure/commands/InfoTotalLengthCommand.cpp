@@ -23,7 +23,10 @@
 
 #include "InfoTotalLengthCommand.h"
 
+#include <cmath>
+
 #include "MeasureCommands.h"
+#include "DmCurve.h"
 #include "DmDocument.h"
 #include "HostUiService.h"
 #include "SelectionSet.h"
@@ -34,7 +37,19 @@ bool InfoTotalLengthCommand::onSelectionReady()
     double totalLength = 0.0;
     for (auto e : selection()->entities())
     {
-        totalLength += e->getLength();
+        const auto* curve = yicad_dynamic_cast<const DmCurve>(e);
+        if (!curve)
+        {
+            totalLength = -1.0;
+            break;
+        }
+        const double len = curve->getLength();
+        if (len < 0.0 || !std::isfinite(len))
+        {
+            totalLength = -1.0;
+            break;
+        }
+        totalLength += len;
     }
     if (totalLength > 0.0)
     {

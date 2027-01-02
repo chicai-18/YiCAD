@@ -30,6 +30,7 @@
 #include "BasePlaceTool.h"
 #include "CommandPreview.h"
 #include "ModifyCommands.h"
+#include "DmCurve.h"
 #include "DmDocument.h"
 #include "EntityTable.h"
 #include "HostUiService.h"
@@ -43,7 +44,8 @@ void ModifySingleOffsetCommand::previewOffset(DmEntity* original, const DmVector
 {
     preview().clear();
     DmEntity* clone = original->clone();
-    if (clone->offset(coord, m_distance))
+    auto* cloneCurve = yicad_dynamic_cast<DmCurve>(clone);
+    if (cloneCurve && cloneCurve->offset(coord, m_distance))
     {
         preview().entities().addEntity(clone);
     }
@@ -65,7 +67,8 @@ void ModifySingleOffsetCommand::commitOffset(DmEntity* original, const DmVector&
     ec->setLayerToActive();
     ec->setPenToActive();
 
-    if (!ec->offset(coord, m_distance))
+    auto* ecCurve = yicad_dynamic_cast<DmCurve>(ec);
+    if (!ecCurve || !ecCurve->offset(coord, m_distance))
     {
         delete ec;
     }

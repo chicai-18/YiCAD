@@ -38,7 +38,7 @@
 #include "IGiGeometry.h"
 #include <cassert>
 
-TYPESYSTEM_SOURCE(DmArc, DmAtomicEntity, 0)
+TYPESYSTEM_SOURCE(DmArc, DmCurve, 0)
 
 namespace
 {
@@ -66,7 +66,7 @@ void DmArc::swapMemento(IDmMemento& memento)
 
 // Default constructor.
 DmArc::DmArc(DmEntity* parent, const ArcData& d)
-    : DmAtomicEntity(parent)
+    : DmCurve(parent)
     , data(d)
 {
     calculateBorders();
@@ -909,7 +909,7 @@ std::list<DmEntity*> DmArc::getSubEntities() const
 
 void DmArc::saveStream(OutputStream& wrt) const
 {
-    DmAtomicEntity::saveStream(wrt);
+    DmCurve::saveStream(wrt);
 
     auto ce = getCenter();
     auto ra = getRadius();
@@ -925,7 +925,7 @@ void DmArc::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
     int fileRev = getRevisionId("DmArc", revs);
     if (revId > fileRev)
     {
-        DmAtomicEntity::restoreStream(reader, revs);
+        DmCurve::restoreStream(reader, revs);
         // 老文件格式
         restoreStreamWithRev(reader, fileRev);
     }
@@ -949,7 +949,7 @@ void DmArc::restoreStreamWithRev(InputStream& rdr, int rev)
 
 void DmArc::restoreStream(InputStream& rdr)
 {
-    DmAtomicEntity::restoreStream(rdr);
+    DmCurve::restoreStream(rdr);
 
     DmVector ce(true), normal(true);
     double ra = 0., start = 0., end = 0.;

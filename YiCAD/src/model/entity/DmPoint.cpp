@@ -34,7 +34,7 @@
 #include "IGiGeometry.h"
 #include <cassert>
 
-TYPESYSTEM_SOURCE(DmPoint, DmAtomicEntity, 0)
+TYPESYSTEM_SOURCE(DmPoint, DmEntity, 0)
 
 namespace
 {
@@ -61,7 +61,7 @@ void DmPoint::swapMemento(IDmMemento& memento)
 }
 
 DmPoint::DmPoint(DmEntity* parent, const PointData& d)
-    : DmAtomicEntity(parent)
+    : DmEntity(parent)
     , data(d)
 {
     calculateBorders();
@@ -92,16 +92,6 @@ std::list<DmEntity*> DmPoint::getSubEntities() const
 DmVectorSolutions DmPoint::getRefPoints() const
 {
     return DmVectorSolutions{ data.getPosition() };
-}
-
-DmVector DmPoint::getStartpoint() const
-{
-    return data.getPosition();
-}
-
-DmVector DmPoint::getEndpoint() const
-{
-    return data.getPosition();
 }
 
 PointData DmPoint::getData() const
@@ -206,12 +196,6 @@ double DmPoint::getDistanceToPoint(const DmVector& coord,
     return data.getPosition().distanceTo(coord);
 }
 
-void DmPoint::moveStartpoint(const DmVector& pos)
-{
-    data.setPosition(pos);
-    calculateBorders();
-}
-
 bool DmPoint::transformBy(const GeMatrix3d& xform)
 {
     if (!isValidTransform(xform))
@@ -225,7 +209,7 @@ bool DmPoint::transformBy(const GeMatrix3d& xform)
 
 void DmPoint::saveStream(OutputStream& wrt) const
 {
-    DmAtomicEntity::saveStream(wrt);
+    DmEntity::saveStream(wrt);
 
     auto p = getPos();
 
@@ -238,7 +222,7 @@ void DmPoint::restoreStream(InputStream& reader,
     int fileRev = getRevisionId("DmPoint", revs);
     if (revId > fileRev)
     {
-        DmAtomicEntity::restoreStream(reader, revs);
+        DmEntity::restoreStream(reader, revs);
         // 老文件格式
         restoreStreamWithRev(reader, fileRev);
     }
@@ -262,7 +246,7 @@ void DmPoint::restoreStreamWithRev(InputStream& rdr, int rev)
 
 void DmPoint::restoreStream(InputStream& rdr)
 {
-    DmAtomicEntity::restoreStream(rdr);
+    DmEntity::restoreStream(rdr);
 
     DmVector p(true);
     rdr >> (double&)p.x >> (double&)p.y;

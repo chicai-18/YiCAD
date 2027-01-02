@@ -19,6 +19,7 @@
 /// @brief 实体表实现
 
 #include "EntityTable.h"
+#include "DmXline.h"
 #include "ScopedTimer.h"
 #include "DmDocument.h"
 #include "DmEntityContainer.h"
@@ -562,8 +563,8 @@ DmVector EntityTable::getNearestVirtualIntersection(const DmVector& coord, const
         // 创建一条通过起始坐标、方向为指定角度的临时构造线（无限直线）
         DmVector direction;
         direction.set(angle);
-        DmConstructionLineData data(coord, coord + direction);
-        DmConstructionLine line(nullptr, data);
+        XLineData data(coord, direction);
+        DmXline line(nullptr, data);
 
         // 计算构造线与最近实体的几何交点
         DmVectorSolutions sol = Information::getIntersection(closestEntity, &line, true);

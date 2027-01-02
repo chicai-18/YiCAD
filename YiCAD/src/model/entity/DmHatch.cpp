@@ -35,7 +35,6 @@
 #include "DmPatternList.h"
 #include "Math2d.h"
 #include "Debug.h"
-#include "DmConstructionLine.h"
 #include "DmLine.h"
 #include "DmArc.h"
 #include "DmCircle.h"

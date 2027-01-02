@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "DmColor.h"
+#include "DmCurve.h"
 #include "DmDocument.h"
 #include "DmEntity.h"
 #include "DmPen.h"
@@ -43,7 +44,8 @@ inline const DmColor kRemovedPreviewColor(70, 70, 70);
 /// @return 未锁定、可见且几何支持打断/修剪时返回 true
 inline bool isEditableSplitEntity(const DmEntity* e)
 {
-    return e && !e->isLocked() && e->isVisible() && e->canSplit();
+    const auto* curve = yicad_dynamic_cast<const DmCurve>(e);
+    return curve && !curve->isLocked() && curve->isVisible() && curve->canSplit();
 }
 
 /// @brief 判断实体在当前编辑态下是否支持单点打断
@@ -51,7 +53,8 @@ inline bool isEditableSplitEntity(const DmEntity* e)
 /// @return 未锁定、可见且几何支持单点打断时返回 true
 inline bool isEditableSplitAtPointEntity(const DmEntity* e)
 {
-    return e && !e->isLocked() && e->isVisible() && e->canSplitAtPoint();
+    const auto* curve = yicad_dynamic_cast<const DmCurve>(e);
+    return curve && !curve->isLocked() && curve->isVisible() && curve->canSplitAtPoint();
 }
 
 /// @brief 为预览中的待删除段应用灰色画笔，同时保留源实体的线宽、线型与图层

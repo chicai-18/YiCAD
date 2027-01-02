@@ -80,7 +80,6 @@ namespace DM
         EntityEllipse,              // Ellipse
         EntityTriangle,             // 填充三角形
         EntitySolid,                // Solid
-        EntityConstructionLine,     // Construction line
         EntityMText,                // Multi-line Text
         EntityText,                 // Single-line Text
         EntityDimAligned,           // Aligned Dimension

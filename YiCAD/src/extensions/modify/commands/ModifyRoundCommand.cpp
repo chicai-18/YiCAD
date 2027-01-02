@@ -33,7 +33,7 @@
 #include "Commands.h"
 #include "ArcData.h"
 #include "DmArc.h"
-#include "DmAtomicEntity.h"
+#include "DmCurve.h"
 #include "DmDocument.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
@@ -117,7 +117,7 @@ private:
         clearSnapMode();
     }
 
-    FilletResult computeFillet(const DmVector& ref1, DmAtomicEntity* e1, const DmVector& ref2, DmAtomicEntity* e2,
+    FilletResult computeFillet(const DmVector& ref1, DmCurve* e1, const DmVector& ref2, DmCurve* e2,
                                double radius) const;
     void trigger();
     DmVector setmousePoint(const DmVector& m_p, DmEntity* e);
@@ -142,8 +142,8 @@ void ModifyRoundTool::clearHighlight()
 }
 
 ModifyRoundTool::FilletResult ModifyRoundTool::computeFillet(
-    const DmVector& ref1, DmAtomicEntity* e1,
-    const DmVector& ref2, DmAtomicEntity* e2,
+    const DmVector& ref1, DmCurve* e1,
+    const DmVector& ref2, DmCurve* e2,
     double radius) const
 {
     FilletResult result;
@@ -152,8 +152,8 @@ ModifyRoundTool::FilletResult ModifyRoundTool::computeFillet(
         return result;
 
     // 克隆实体并偏移以寻找圆心
-    DmAtomicEntity* par1 = static_cast<DmAtomicEntity*>(e1->clone());
-    DmAtomicEntity* par2 = static_cast<DmAtomicEntity*>(e2->clone());
+    DmCurve* par1 = static_cast<DmCurve*>(e1->clone());
+    DmCurve* par2 = static_cast<DmCurve*>(e2->clone());
     if (!par1 || !par2)
     {
         delete par1;
@@ -163,8 +163,12 @@ ModifyRoundTool::FilletResult ModifyRoundTool::computeFillet(
 
     par1->setParent(nullptr);
     par2->setParent(nullptr);
-    par1->offset(ref1, radius);
-    par2->offset(ref2, radius);
+    if (!par1->offset(ref1, radius) || !par2->offset(ref2, radius))
+    {
+        delete par1;
+        delete par2;
+        return result;
+    }
 
     DmVectorSolutions sol = Information::getIntersection(par1, par2, false);
 
@@ -201,8 +205,8 @@ void ModifyRoundTool::trigger()
     if (entity1 == entity2)
         return;
 
-    auto pe1 = dynamic_cast<DmAtomicEntity*>(entity1);
-    auto pe2 = dynamic_cast<DmAtomicEntity*>(entity2);
+    auto pe1 = yicad_dynamic_cast<DmCurve>(entity1);
+    auto pe2 = yicad_dynamic_cast<DmCurve>(entity2);
     if (!pe1 || !pe2)
         return;
 
@@ -225,8 +229,8 @@ void ModifyRoundTool::trigger()
 
     if (trim)
     {
-        DmAtomicEntity* trimmed1 = static_cast<DmAtomicEntity*>(pe1->clone());
-        DmAtomicEntity* trimmed2 = static_cast<DmAtomicEntity*>(pe2->clone());
+        DmCurve* trimmed1 = static_cast<DmCurve*>(pe1->clone());
+        DmCurve* trimmed2 = static_cast<DmCurve*>(pe2->clone());
         trimmed1->setParent(nullptr);
         trimmed2->setParent(nullptr);
 
@@ -287,12 +291,13 @@ DmVector ModifyRoundTool::setmousePoint(const DmVector& m_p, DmEntity* e)
     DmVector c_p;
     isEndPt = false;
 
-    if (e != nullptr)
+    if (const auto* curve = yicad_dynamic_cast<const DmCurve>(e))
     {
-        DmVector nearestPt = e->getNearestPointOnEntity(m_p, true, nullptr, nullptr);
-        DmVector start = e->getStartpoint();
-        DmVector end = e->getEndpoint();
-        if (start.distanceTo(nearestPt) < ROUND_ENDPOINT_TOLERANCE || end.distanceTo(nearestPt) < ROUND_ENDPOINT_TOLERANCE)
+        DmVector nearestPt = curve->getNearestPointOnEntity(m_p, true, nullptr, nullptr);
+        DmVector start = curve->getStartpoint();
+        DmVector end = curve->getEndpoint();
+        if ((start.valid && start.distanceTo(nearestPt) < ROUND_ENDPOINT_TOLERANCE) ||
+            (end.valid && end.distanceTo(nearestPt) < ROUND_ENDPOINT_TOLERANCE))
         {
             isEndPt = true;
         }
@@ -354,8 +359,8 @@ void ModifyRoundTool::onMouseMove(QMouseEvent* e)
             m_command.preview().clear();
             if (entity1 && entity2 && entity2 != entity1 && !entity2->isContainer() && !isEndPt && isEditableSplitEntity(entity1) && isEditableSplitEntity(entity2))
             {
-                auto pe1 = dynamic_cast<DmAtomicEntity*>(entity1);
-                auto pe2 = dynamic_cast<DmAtomicEntity*>(entity2);
+                auto pe1 = yicad_dynamic_cast<DmCurve>(entity1);
+                auto pe2 = yicad_dynamic_cast<DmCurve>(entity2);
                 if (pe1 && pe2)
                 {
                     FilletResult fr = computeFillet(m_points.coord2, pe1, m_points.coord1, pe2, m_command.radius());
@@ -367,8 +372,8 @@ void ModifyRoundTool::onMouseMove(QMouseEvent* e)
 
                         if (m_command.isTrimOn())
                         {
-                            DmAtomicEntity* t1 = static_cast<DmAtomicEntity*>(pe1->clone());
-                            DmAtomicEntity* t2 = static_cast<DmAtomicEntity*>(pe2->clone());
+                            DmCurve* t1 = static_cast<DmCurve*>(pe1->clone());
+                            DmCurve* t2 = static_cast<DmCurve*>(pe2->clone());
                             t1->setParent(nullptr);
                             t2->setParent(nullptr);
 

@@ -25,6 +25,7 @@
 
 #include "DmEntityEnums.h"
 #include "DmVector.h"
+#include "GeNurbsCurve3d.h"
 #include "GePoint3d.h"
 
 /// @brief NURBS 样条曲线数据（WCS 3D 样条）
@@ -63,6 +64,9 @@ public:
     const std::vector<GePoint3d>& fitPoints() const noexcept { return m_vecFitPoints; }
     /// @brief 设置拟合点集（GePoint3d）
     void setFitPoints(const std::vector<GePoint3d>& pts) { m_vecFitPoints = pts; }
+
+    /// @brief 转换为纯数学 3D NURBS 曲线
+    GeNurbsCurve3d toGeNurbsCurve3d() const;
 
     /// @brief 获取控制点集（DmVector 桥接）
     std::vector<DmVector> getControlPoints() const;

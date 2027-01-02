@@ -24,6 +24,7 @@
 
 #include "DmEntityContainer.h"
 #include "DmVector.h"
+#include "DmCurve.h"
 #include "DmArc.h"
 #include "DmCircle.h"
 #include "DmCustomEntity.h"
@@ -160,9 +161,14 @@ DmVectorSolutions Information::getIntersection(DmEntity const* e1, DmEntity cons
 		}
 		else
 		{
-			const auto qf1 = e1->getQuadratic();
-			const auto qf2 = e2->getQuadratic();
-			ret = Quadratic::getIntersection(qf1, qf2);
+			const auto* c1 = yicad_dynamic_cast<const DmCurve>(e1);
+			const auto* c2 = yicad_dynamic_cast<const DmCurve>(e2);
+			if (c1 && c2)
+			{
+				const auto qf1 = c1->getQuadratic();
+				const auto qf2 = c2->getQuadratic();
+				ret = Quadratic::getIntersection(qf1, qf2);
+			}
 		}
 	}
 
@@ -184,8 +190,10 @@ DmVectorSolutions Information::getIntersection(DmEntity const* e1, DmEntity cons
 		}
 
 		// 求实体在交点处的切向
-		DmVector direction1 = e1->getTangentDirection(vp);
-		DmVector direction2 = e2->getTangentDirection(vp);
+		const auto* c1 = yicad_dynamic_cast<const DmCurve>(e1);
+		const auto* c2 = yicad_dynamic_cast<const DmCurve>(e2);
+		DmVector direction1 = c1 ? c1->getTangentDirection(vp) : DmVector(false);
+		DmVector direction2 = c2 ? c2->getTangentDirection(vp) : DmVector(false);
 
 		// 2个切向平行
 		double dotAbs = fabs(direction1.dotP(direction2));

@@ -27,6 +27,7 @@
 
 #include <vector>
 
+#include "DmCurve.h"
 #include "DmLineStrip.h"
 #include "SplineData.h"
 #include "GiNurbs.h"
@@ -35,7 +36,7 @@ class DmEllipse;
 
 /// @class DmSpline
 /// @brief B样条
-class DmSpline : public DmEntity
+class DmSpline : public DmCurve
 {
 	TYPESYSTEM_HEADER();
 
@@ -47,6 +48,19 @@ public:
 	DmEntity* clone() const override;
 
 	DM::EntityType getEntityType() const override;
+
+    // --- DmCurve 参数化 3D 曲线接口 ---
+    bool isPeriodic() const override { return data.getIsClosed(); }
+    bool hasStartPoint() const override { return isValid(); }
+    bool hasEndPoint() const override { return isValid(); }
+    double startParam() const override { return data.toGeNurbsCurve3d().startParam(); }
+    double endParam() const override { return data.toGeNurbsCurve3d().endParam(); }
+    GePoint3d pointAtParam(double t) const override { return data.toGeNurbsCurve3d().pointAtParam(t); }
+    std::optional<double> paramAtPoint(const GePoint3d& pt,
+                                       const GeTol& tol = GeTol::defaultTol()) const override;
+    GeVector3d firstDeriv(double t) const override { return data.toGeNurbsCurve3d().firstDeriv(t); }
+    double length() const override { return data.toGeNurbsCurve3d().length(); }
+    bool isPlanar(GePlane& outPlane) const override;
 	SplineData getData() const;
     void setData(const SplineData& d);
 	void setDegree(size_t deg);
@@ -55,7 +69,7 @@ public:
     double getKnotAt(int i) const;
 	size_t getNumberOfControlPoints() const;
     std::vector<double> getKnots() const;
-	bool isClosed() const;
+	bool isClosed() const override;
 	void setClosed(bool c);
     void setKnots(const std::vector<double>& knots);
     void addControlPoint(const DmVector& v);
@@ -71,8 +85,6 @@ public:
     bool isByFit() const;
     /// @brief 设置为曲线类型为控制点，或拟合点
     void setByFit(bool fit);
-
-    bool isContainer() const override;
 
 	void update() override;
     /// @brief 获得曲线上的点
@@ -142,8 +154,8 @@ public:
 	//void setVisible(bool v) override;
 	//bool setSelected(bool select = true) override;
     /// @brief 在端点处计算方向，如果实体类型支持该方向，则派生实体必须实现该方向
-    virtual double getDirection1() const;
-    virtual double getDirection2() const;
+    double getDirection1() const override;
+    double getDirection2() const override;
 
 	bool transformBy(const GeMatrix3d& xform) override;
 	void moveRef(const DmVector& ref, const DmVector& offset) override;

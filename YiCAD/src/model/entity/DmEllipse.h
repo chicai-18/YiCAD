@@ -25,7 +25,7 @@
 #ifndef DMELLIPSE_H
 #define DMELLIPSE_H
 
-#include "DmAtomicEntity.h"
+#include "DmCurve.h"
 #include "EllipseData.h"
 
 class Quadratic;
@@ -33,7 +33,7 @@ class Quadratic;
 // Holds the data that defines an ellipse.
 // startAngle=endAngle=0.0 is reserved for whole ellipses
 // add 2*M_PI to startAngle or endAngle to make whole range ellipse arcs
-class DmEllipse : public DmAtomicEntity
+class DmEllipse : public DmCurve
 {
     TYPESYSTEM_HEADER();
 
@@ -47,6 +47,24 @@ public:
 
     DmEntity* clone() const override;
     DM::EntityType getEntityType() const override;
+
+    // --- DmCurve 参数化 3D 曲线接口 ---
+    bool isPeriodic() const override { return data.isClosed(); }
+    double startParam() const override { return data.toGeEllipse3d().startParam; }
+    double endParam() const override { return data.toGeEllipse3d().endParam; }
+    GePoint3d pointAtParam(double t) const override { return data.toGeEllipse3d().pointAtParam(t); }
+    std::optional<double> paramAtPoint(const GePoint3d& pt,
+                                       const GeTol& tol = GeTol::defaultTol()) const override
+    {
+        return data.toGeEllipse3d().paramAtPoint(pt, tol);
+    }
+    GeVector3d firstDeriv(double t) const override { return data.toGeEllipse3d().firstDeriv(t); }
+    double length() const override { return data.toGeEllipse3d().length(); }
+    bool isPlanar(GePlane& outPlane) const override
+    {
+        outPlane = data.toGeEllipse3d().plane();
+        return true;
+    }
 
     /// @brief 获取椭圆数据
     /// @return 椭圆数据副本
@@ -184,7 +202,7 @@ public:
 
     /// @brief 是否闭合（闭合则为椭圆，不闭合为椭圆弧）
     /// @return 如果闭合则返回true
-    bool isClosed() const;
+    bool isClosed() const override;
 
     void setClosed(bool closed);
 

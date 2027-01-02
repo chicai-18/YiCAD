@@ -24,6 +24,7 @@
 #include <iterator>
 #include <utility>
 
+#include "DmCurve.h"
 #include "DmEntityContainer.h"
 #include "Information.h"
 
@@ -65,7 +66,8 @@ bool CurveTrim::trim(std::span<DmEntity* const> boundaries,
     out.remaining.clear();
     out.removed.reset();
 
-    if (!target || !pickPoint.valid || target->isLocked() || !target->isVisible() || !target->canSplit())
+    const auto* targetCurve = yicad_dynamic_cast<const DmCurve>(target);
+    if (!targetCurve || !pickPoint.valid || targetCurve->isLocked() || !targetCurve->isVisible() || !targetCurve->canSplit())
     {
         return false;
     }
@@ -122,15 +124,15 @@ bool CurveTrim::trim(std::span<DmEntity* const> boundaries,
     std::vector<std::unique_ptr<DmEntity>> splitEntities;
     if (intersectPts.size() >= 2)
     {
-        target->splitBetween(intersectPts[0], intersectPts[1], splitEntities);
+        targetCurve->splitBetween(intersectPts[0], intersectPts[1], splitEntities);
         std::size_t nextIdx = 2;
 
         // distinct() 经 KDTree 重排后，开曲线的两个端点可能落在前两位导致 splitBetween 失败，此时向后寻找首个可用内点切分
-        if (splitEntities.empty() && target->canSplitAtPoint())
+        if (splitEntities.empty() && targetCurve->canSplitAtPoint())
         {
             for (; nextIdx < intersectPts.size(); ++nextIdx)
             {
-                if (target->splitAt(intersectPts[nextIdx], splitEntities) && !splitEntities.empty())
+                if (targetCurve->splitAt(intersectPts[nextIdx], splitEntities) && !splitEntities.empty())
                 {
                     ++nextIdx;
                     break;
@@ -148,8 +150,9 @@ bool CurveTrim::trim(std::span<DmEntity* const> boundaries,
                     {
                         continue;
                     }
+                    auto* segCurve = yicad_dynamic_cast<DmCurve>(splitEntities[idx].get());
                     std::vector<std::unique_ptr<DmEntity>> subSegs;
-                    if (splitEntities[idx]->splitAt(intersectPts[k], subSegs) && !subSegs.empty())
+                    if (segCurve && segCurve->splitAt(intersectPts[k], subSegs) && !subSegs.empty())
                     {
                         splitEntities[idx] = std::move(subSegs[0]);
                         if (subSegs.size() > 1)
@@ -167,7 +170,7 @@ bool CurveTrim::trim(std::span<DmEntity* const> boundaries,
     }
     else
     {
-        target->splitAt(intersectPts[0], splitEntities);
+        targetCurve->splitAt(intersectPts[0], splitEntities);
     }
 
     if (splitEntities.empty())
@@ -175,12 +178,12 @@ bool CurveTrim::trim(std::span<DmEntity* const> boundaries,
         return false;
     }
 
-    const DmEntity* deleteSeg = nullptr;
+    const DmCurve* deleteSeg = nullptr;
     for (const auto& seg : splitEntities)
     {
         if (seg && seg->isPointOnEntity(mouseOnEnt))
         {
-            deleteSeg = seg.get();
+            deleteSeg = yicad_dynamic_cast<const DmCurve>(seg.get());
             break;
         }
     }
@@ -195,7 +198,7 @@ bool CurveTrim::trim(std::span<DmEntity* const> boundaries,
 
     // 仅以待删段的两端对原实体重新打断，避免未删除侧被其他交点切碎
     std::vector<std::unique_ptr<DmEntity>> finalPieces;
-    if (!target->splitBetween(delBegin, delEnd, finalPieces) || finalPieces.empty())
+    if (!targetCurve->splitBetween(delBegin, delEnd, finalPieces) || finalPieces.empty())
     {
         return false;
     }
@@ -233,7 +236,8 @@ bool CurveTrim::breakBetween(const DmEntity* target,
     out.remaining.clear();
     out.removed.reset();
 
-    if (!target || target->isLocked() || !target->isVisible() || !target->canSplit())
+    const auto* targetCurve = yicad_dynamic_cast<const DmCurve>(target);
+    if (!targetCurve || targetCurve->isLocked() || !targetCurve->isVisible() || !targetCurve->canSplit())
     {
         return false;
     }
@@ -243,13 +247,13 @@ bool CurveTrim::breakBetween(const DmEntity* target,
     }
 
     std::vector<std::unique_ptr<DmEntity>> pieces;
-    if (!target->splitBetween(firstCoord, secondCoord, pieces) || pieces.empty())
+    if (!targetCurve->splitBetween(firstCoord, secondCoord, pieces) || pieces.empty())
     {
         return false;
     }
 
     // 闭合曲线（圆、闭合椭圆、闭合样条）约定 pieces[0] 为待删段，其余为保留段
-    if (!target->canSplitAtPoint())
+    if (!targetCurve->canSplitAtPoint())
     {
         if (pieces.size() < 2 || !pieces[0])
         {

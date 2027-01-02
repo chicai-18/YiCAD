@@ -27,7 +27,8 @@
 #include <QMouseEvent>
 #include <QStringList>
 #include <cmath>
-#include "DmConstructionLine.h"
+#include "GeInterop.h"
+#include "GeLinear3d.h"
 #include "DmDimAligned.h"
 #include "DmLine.h"
 
@@ -122,11 +123,13 @@ void DimAlignedTool::preparePreview()
     DmVector dirV = DmVector::polar(
         PREVIEW_LINE_LENGTH,
         edata->extensionPoint1.angleTo(edata->extensionPoint2) + M_PI_2);
-    DmConstructionLine cl(
-        nullptr,
-        DmConstructionLineData(edata->extensionPoint2, edata->extensionPoint2 + dirV));
-
-    data->definitionPoint = cl.getNearestPointOnEntity(data->definitionPoint);
+    const auto cl = GeLine3d::fromTwoPoints(
+        toGePoint3d(edata->extensionPoint2),
+        toGePoint3d(edata->extensionPoint2 + dirV));
+    if (cl)
+    {
+        data->definitionPoint = toDmVector(cl->closestPointTo(toGePoint3d(data->definitionPoint)));
+    }
 }
 
 /// @brief 鼠标移动事件处理

@@ -12,6 +12,7 @@
 #include "CurveTrim.h"
 #include "DmArc.h"
 #include "DmCircle.h"
+#include "DmCurve.h"
 #include "DmDocument.h"
 #include "DmEllipse.h"
 #include "DmEntityContainer.h"
@@ -85,13 +86,24 @@ std::unique_ptr<DmSpline> makeCubicSpline(const std::vector<DmVector>& ctrlPts, 
     return spline;
 }
 
+/// @brief 安全转换为 DmCurve 指针（非曲线测试断言用）
+const DmCurve* asCurve(const std::unique_ptr<DmEntity>& e)
+{
+    return yicad_dynamic_cast<const DmCurve>(e.get());
+}
+
 /// @brief 计算分段结果总长度
 double sumSegmentLength(const std::vector<std::unique_ptr<DmEntity>>& segments)
 {
     double total = 0.0;
     for (const auto& seg : segments)
     {
-        total += seg->getLength();
+        const DmCurve* curve = asCurve(seg);
+        EXPECT_NE(curve, nullptr);
+        if (curve)
+        {
+            total += curve->getLength();
+        }
     }
     return total;
 }
@@ -182,19 +194,8 @@ TEST(CurveSplitTest, 实体打断能力查询与非曲线默认行为)
 {
     DmPoint point(nullptr, PointData(DmVector(1.0, 2.0)));
     DmText text;
-    EXPECT_FALSE(point.canSplit());
-    EXPECT_FALSE(point.canSplitAtPoint());
-    EXPECT_FALSE(text.canSplit());
-    EXPECT_FALSE(text.canSplitAtPoint());
-
-    std::vector<std::unique_ptr<DmEntity>> segs;
-    segs.push_back(std::make_unique<DmLine>(DmVector(0.0, 0.0), DmVector(1.0, 0.0)));
-    EXPECT_FALSE(point.splitAt(DmVector(1.0, 2.0), segs));
-    EXPECT_TRUE(segs.empty());
-
-    segs.push_back(std::make_unique<DmLine>(DmVector(0.0, 0.0), DmVector(1.0, 0.0)));
-    EXPECT_FALSE(text.splitBetween(DmVector(0.0, 0.0), DmVector(1.0, 0.0), segs));
-    EXPECT_TRUE(segs.empty());
+    EXPECT_EQ(yicad_dynamic_cast<const DmCurve>(&point), nullptr);
+    EXPECT_EQ(yicad_dynamic_cast<const DmCurve>(&text), nullptr);
 
     DmLine line(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
     auto arc = makeArc(DmVector(0.0, 0.0), 5.0, 0.0, kPi);
@@ -238,10 +239,10 @@ TEST(CurveSplitTest, 直线单点与两点打断及端点回退)
     std::vector<std::unique_ptr<DmEntity>> segs;
     ASSERT_TRUE(line.splitAt(DmVector(4.0, 0.0), segs));
     ASSERT_EQ(segs.size(), 2u);
-    expectPointNear(segs[0]->getStartpoint(), DmVector(0.0, 0.0));
-    expectPointNear(segs[0]->getEndpoint(), DmVector(4.0, 0.0));
-    expectPointNear(segs[1]->getStartpoint(), DmVector(4.0, 0.0));
-    expectPointNear(segs[1]->getEndpoint(), DmVector(10.0, 0.0));
+    expectPointNear(asCurve(segs[0])->getStartpoint(), DmVector(0.0, 0.0));
+    expectPointNear(asCurve(segs[0])->getEndpoint(), DmVector(4.0, 0.0));
+    expectPointNear(asCurve(segs[1])->getStartpoint(), DmVector(4.0, 0.0));
+    expectPointNear(asCurve(segs[1])->getEndpoint(), DmVector(10.0, 0.0));
     EXPECT_NEAR(sumSegmentLength(segs), line.getLength(), 1e-6);
 
     // 两内点打断 -> 3 段
@@ -252,10 +253,10 @@ TEST(CurveSplitTest, 直线单点与两点打断及端点回退)
     // 关键回归：第一点恰在起点上时回退按第二点切出 2 段
     ASSERT_TRUE(line.splitBetween(DmVector(0.0, 0.0), DmVector(6.0, 0.0), segs));
     ASSERT_EQ(segs.size(), 2u);
-    expectPointNear(segs[0]->getStartpoint(), DmVector(0.0, 0.0));
-    expectPointNear(segs[0]->getEndpoint(), DmVector(6.0, 0.0));
-    expectPointNear(segs[1]->getStartpoint(), DmVector(6.0, 0.0));
-    expectPointNear(segs[1]->getEndpoint(), DmVector(10.0, 0.0));
+    expectPointNear(asCurve(segs[0])->getStartpoint(), DmVector(0.0, 0.0));
+    expectPointNear(asCurve(segs[0])->getEndpoint(), DmVector(6.0, 0.0));
+    expectPointNear(asCurve(segs[1])->getStartpoint(), DmVector(6.0, 0.0));
+    expectPointNear(asCurve(segs[1])->getEndpoint(), DmVector(10.0, 0.0));
 
     // 第二点恰在终点上时仍返回 2 段
     ASSERT_TRUE(line.splitBetween(DmVector(6.0, 0.0), DmVector(10.0, 0.0), segs));
@@ -276,10 +277,10 @@ TEST(CurveSplitTest, 逆时针与顺时针圆弧打断)
     ASSERT_TRUE(ccwArc->splitAt(midPt, segs));
     ASSERT_EQ(segs.size(), 2u);
     EXPECT_NEAR(sumSegmentLength(segs), ccwArc->getLength(), 1e-5);
-    expectPointNear(segs[0]->getStartpoint(), ccwArc->getStartpoint());
-    expectPointNear(segs[0]->getEndpoint(), midPt);
-    expectPointNear(segs[1]->getStartpoint(), midPt);
-    expectPointNear(segs[1]->getEndpoint(), ccwArc->getEndpoint());
+    expectPointNear(asCurve(segs[0])->getStartpoint(), ccwArc->getStartpoint());
+    expectPointNear(asCurve(segs[0])->getEndpoint(), midPt);
+    expectPointNear(asCurve(segs[1])->getStartpoint(), midPt);
+    expectPointNear(asCurve(segs[1])->getEndpoint(), ccwArc->getEndpoint());
 
     auto* arc0 = static_cast<DmArc*>(segs[0].get());
     auto* arc1 = static_cast<DmArc*>(segs[1].get());
@@ -346,10 +347,10 @@ TEST(CurveSplitTest, 多段线顶点与直线圆弧段及闭合段打断)
         false);
     ASSERT_TRUE(openVertexPoly->splitAt(DmVector(10.0, 0.0), segs));
     ASSERT_EQ(segs.size(), 2u);
-    expectPointNear(segs[0]->getStartpoint(), DmVector(0.0, 0.0));
-    expectPointNear(segs[0]->getEndpoint(), DmVector(10.0, 0.0));
-    expectPointNear(segs[1]->getStartpoint(), DmVector(10.0, 0.0));
-    expectPointNear(segs[1]->getEndpoint(), DmVector(10.0, 10.0));
+    expectPointNear(asCurve(segs[0])->getStartpoint(), DmVector(0.0, 0.0));
+    expectPointNear(asCurve(segs[0])->getEndpoint(), DmVector(10.0, 0.0));
+    expectPointNear(asCurve(segs[1])->getStartpoint(), DmVector(10.0, 0.0));
+    expectPointNear(asCurve(segs[1])->getEndpoint(), DmVector(10.0, 10.0));
 
     // 2. 闭合多段线非首顶点打断 -> 2 段开多段线，第二段末点补回首顶点
     auto closedPoly = makePolyline(
@@ -461,10 +462,10 @@ TEST(CurveSplitTest, 开样条曲线单点与两点打断及端点回退)
     std::vector<std::unique_ptr<DmEntity>> segs;
     ASSERT_TRUE(spline->splitAt(pMid, segs));
     ASSERT_EQ(segs.size(), 2u);
-    expectPointNear(segs[0]->getStartpoint(), spline->getStartpoint());
-    expectPointNear(segs[0]->getEndpoint(), pMid);
-    expectPointNear(segs[1]->getStartpoint(), pMid);
-    expectPointNear(segs[1]->getEndpoint(), spline->getEndpoint());
+    expectPointNear(asCurve(segs[0])->getStartpoint(), spline->getStartpoint());
+    expectPointNear(asCurve(segs[0])->getEndpoint(), pMid);
+    expectPointNear(asCurve(segs[1])->getStartpoint(), pMid);
+    expectPointNear(asCurve(segs[1])->getEndpoint(), spline->getEndpoint());
 
     ASSERT_TRUE(spline->splitBetween(pA, pB, segs));
     ASSERT_EQ(segs.size(), 3u);
@@ -489,10 +490,10 @@ TEST(CurveSplitTest, 闭合曲线单点拒绝且两点打断输出约定顺序)
     ASSERT_EQ(segs.size(), 2u);
     EXPECT_EQ(segs[0]->getEntityType(), DM::EntityArc);
     EXPECT_EQ(segs[1]->getEntityType(), DM::EntityArc);
-    expectPointNear(segs[0]->getStartpoint(), c1);
-    expectPointNear(segs[0]->getEndpoint(), c2);
-    expectPointNear(segs[1]->getStartpoint(), c2);
-    expectPointNear(segs[1]->getEndpoint(), c1);
+    expectPointNear(asCurve(segs[0])->getStartpoint(), c1);
+    expectPointNear(asCurve(segs[0])->getEndpoint(), c2);
+    expectPointNear(asCurve(segs[1])->getStartpoint(), c2);
+    expectPointNear(asCurve(segs[1])->getEndpoint(), c1);
     EXPECT_NEAR(sumSegmentLength(segs), circle.getLength(), 1e-5);
 
     // 2. 闭合椭圆
@@ -508,10 +509,10 @@ TEST(CurveSplitTest, 闭合曲线单点拒绝且两点打断输出约定顺序)
     EXPECT_EQ(segs[1]->getEntityType(), DM::EntityEllipse);
     EXPECT_FALSE(static_cast<DmEllipse*>(segs[0].get())->isClosed());
     EXPECT_FALSE(static_cast<DmEllipse*>(segs[1].get())->isClosed());
-    expectPointNear(segs[0]->getStartpoint(), e1);
-    expectPointNear(segs[0]->getEndpoint(), e2);
-    expectPointNear(segs[1]->getStartpoint(), e2);
-    expectPointNear(segs[1]->getEndpoint(), e1);
+    expectPointNear(asCurve(segs[0])->getStartpoint(), e1);
+    expectPointNear(asCurve(segs[0])->getEndpoint(), e2);
+    expectPointNear(asCurve(segs[1])->getStartpoint(), e2);
+    expectPointNear(asCurve(segs[1])->getEndpoint(), e1);
 
     // 3. 闭合样条
     auto closedSpline = makeCubicSpline(
@@ -673,10 +674,10 @@ TEST(CurveTrimTest, 单交点与多交点修剪保持未删侧完整并处理端
     ASSERT_TRUE(CurveTrim::trim(singleBounds, &singleTarget, DmVector(2.0, 0.0), result));
     ASSERT_NE(result.removed, nullptr);
     ASSERT_EQ(result.remaining.size(), 1u);
-    expectPointNear(result.removed->getStartpoint(), DmVector(0.0, 0.0));
-    expectPointNear(result.removed->getEndpoint(), DmVector(4.0, 0.0));
-    expectPointNear(result.remaining[0]->getStartpoint(), DmVector(4.0, 0.0));
-    expectPointNear(result.remaining[0]->getEndpoint(), DmVector(10.0, 0.0));
+    expectPointNear(asCurve(result.removed)->getStartpoint(), DmVector(0.0, 0.0));
+    expectPointNear(asCurve(result.removed)->getEndpoint(), DmVector(4.0, 0.0));
+    expectPointNear(asCurve(result.remaining[0])->getStartpoint(), DmVector(4.0, 0.0));
+    expectPointNear(asCurve(result.remaining[0])->getEndpoint(), DmVector(10.0, 0.0));
 
     // 2. 多交点修剪直线：拾取 (3.5, 0)，未删侧 [5, 10] 不被 x=8 切碎
     DmLine multiTarget(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
@@ -687,21 +688,21 @@ TEST(CurveTrimTest, 单交点与多交点修剪保持未删侧完整并处理端
     ASSERT_TRUE(CurveTrim::trim(multiBounds, &multiTarget, DmVector(3.5, 0.0), result));
     ASSERT_NE(result.removed, nullptr);
     ASSERT_EQ(result.remaining.size(), 2u);
-    expectPointNear(result.removed->getStartpoint(), DmVector(2.0, 0.0));
-    expectPointNear(result.removed->getEndpoint(), DmVector(5.0, 0.0));
-    EXPECT_NEAR(result.removed->getLength() + sumSegmentLength(result.remaining),
+    expectPointNear(asCurve(result.removed)->getStartpoint(), DmVector(2.0, 0.0));
+    expectPointNear(asCurve(result.removed)->getEndpoint(), DmVector(5.0, 0.0));
+    EXPECT_NEAR(asCurve(result.removed)->getLength() + sumSegmentLength(result.remaining),
                 multiTarget.getLength(), 1e-6);
     bool foundLeft = false;
     bool foundRightWhole = false;
     for (const auto& seg : result.remaining)
     {
-        if (seg->getStartpoint().distanceTo(DmVector(0.0, 0.0)) < 1e-4 &&
-            seg->getEndpoint().distanceTo(DmVector(2.0, 0.0)) < 1e-4)
+        if (asCurve(seg)->getStartpoint().distanceTo(DmVector(0.0, 0.0)) < 1e-4 &&
+            asCurve(seg)->getEndpoint().distanceTo(DmVector(2.0, 0.0)) < 1e-4)
         {
             foundLeft = true;
         }
-        if (seg->getStartpoint().distanceTo(DmVector(5.0, 0.0)) < 1e-4 &&
-            seg->getEndpoint().distanceTo(DmVector(10.0, 0.0)) < 1e-4)
+        if (asCurve(seg)->getStartpoint().distanceTo(DmVector(5.0, 0.0)) < 1e-4 &&
+            asCurve(seg)->getEndpoint().distanceTo(DmVector(10.0, 0.0)) < 1e-4)
         {
             foundRightWhole = true;
         }
@@ -722,7 +723,7 @@ TEST(CurveTrimTest, 单交点与多交点修剪保持未删侧完整并处理端
     ASSERT_EQ(result.remaining.size(), 1u);
     EXPECT_EQ(result.removed->getEntityType(), DM::EntityArc);
     EXPECT_EQ(result.remaining[0]->getEntityType(), DM::EntityArc);
-    EXPECT_NEAR(result.removed->getLength() + result.remaining[0]->getLength(),
+    EXPECT_NEAR(asCurve(result.removed)->getLength() + asCurve(result.remaining[0])->getLength(),
                 circle.getLength(), 1e-4);
 
     // 4. 边界同时含目标起终点与 1 个内部交点：验证回退逻辑不受 distinct() 排序影响
@@ -733,10 +734,10 @@ TEST(CurveTrimTest, 单交点与多交点修剪保持未删侧完整并处理端
     ASSERT_TRUE(CurveTrim::trim(endpointBounds, &multiTarget, DmVector(2.5, 0.0), result));
     ASSERT_NE(result.removed, nullptr);
     ASSERT_EQ(result.remaining.size(), 1u);
-    expectPointNear(result.removed->getStartpoint(), DmVector(0.0, 0.0));
-    expectPointNear(result.removed->getEndpoint(), DmVector(5.0, 0.0));
-    expectPointNear(result.remaining[0]->getStartpoint(), DmVector(5.0, 0.0));
-    expectPointNear(result.remaining[0]->getEndpoint(), DmVector(10.0, 0.0));
+    expectPointNear(asCurve(result.removed)->getStartpoint(), DmVector(0.0, 0.0));
+    expectPointNear(asCurve(result.removed)->getEndpoint(), DmVector(5.0, 0.0));
+    expectPointNear(asCurve(result.remaining[0])->getStartpoint(), DmVector(5.0, 0.0));
+    expectPointNear(asCurve(result.remaining[0])->getEndpoint(), DmVector(10.0, 0.0));
 }
 
 TEST(CurveTrimTest, 容器边界及边界列表含目标自身与空指针)
@@ -751,9 +752,9 @@ TEST(CurveTrimTest, 容器边界及边界列表含目标自身与空指针)
     ASSERT_TRUE(CurveTrim::trim(boundaries, &target, DmVector(5.0, 0.0), result));
     ASSERT_NE(result.removed, nullptr);
     ASSERT_EQ(result.remaining.size(), 2u);
-    expectPointNear(result.removed->getStartpoint(), DmVector(3.0, 0.0));
-    expectPointNear(result.removed->getEndpoint(), DmVector(7.0, 0.0));
-    EXPECT_NEAR(result.removed->getLength() + sumSegmentLength(result.remaining),
+    expectPointNear(asCurve(result.removed)->getStartpoint(), DmVector(3.0, 0.0));
+    expectPointNear(asCurve(result.removed)->getEndpoint(), DmVector(7.0, 0.0));
+    EXPECT_NEAR(asCurve(result.removed)->getLength() + sumSegmentLength(result.remaining),
                 target.getLength(), 1e-6);
 }
 
@@ -871,25 +872,25 @@ TEST(CurveTrimTest, 两点打断支持开曲线与闭合曲线并保留原画笔
     ASSERT_TRUE(CurveTrim::breakBetween(&line, DmVector(3.0, 0.0), DmVector(7.0, 0.0), result));
     ASSERT_NE(result.removed, nullptr);
     ASSERT_EQ(result.remaining.size(), 2u);
-    expectPointNear(result.removed->getStartpoint(), DmVector(3.0, 0.0));
-    expectPointNear(result.removed->getEndpoint(), DmVector(7.0, 0.0));
+    expectPointNear(asCurve(result.removed)->getStartpoint(), DmVector(3.0, 0.0));
+    expectPointNear(asCurve(result.removed)->getEndpoint(), DmVector(7.0, 0.0));
     expectInheritedByLayerAttributes(result.remaining, layer);
     EXPECT_TRUE(result.removed->getPen(false).getColor().isByLayer());
 
     ASSERT_TRUE(CurveTrim::breakBetween(&line, DmVector(7.0, 0.0), DmVector(3.0, 0.0), result));
     ASSERT_NE(result.removed, nullptr);
     ASSERT_EQ(result.remaining.size(), 2u);
-    EXPECT_NEAR(result.removed->getLength(), 4.0, 1e-6);
+    EXPECT_NEAR(asCurve(result.removed)->getLength(), 4.0, 1e-6);
     EXPECT_NEAR(sumSegmentLength(result.remaining), 6.0, 1e-6);
 
     // 端点 + 内点打断 -> 1 段保留 + 1 段移除
     ASSERT_TRUE(CurveTrim::breakBetween(&line, DmVector(0.0, 0.0), DmVector(4.0, 0.0), result));
     ASSERT_NE(result.removed, nullptr);
     ASSERT_EQ(result.remaining.size(), 1u);
-    expectPointNear(result.removed->getStartpoint(), DmVector(0.0, 0.0));
-    expectPointNear(result.removed->getEndpoint(), DmVector(4.0, 0.0));
-    expectPointNear(result.remaining[0]->getStartpoint(), DmVector(4.0, 0.0));
-    expectPointNear(result.remaining[0]->getEndpoint(), DmVector(10.0, 0.0));
+    expectPointNear(asCurve(result.removed)->getStartpoint(), DmVector(0.0, 0.0));
+    expectPointNear(asCurve(result.removed)->getEndpoint(), DmVector(4.0, 0.0));
+    expectPointNear(asCurve(result.remaining[0])->getStartpoint(), DmVector(4.0, 0.0));
+    expectPointNear(asCurve(result.remaining[0])->getEndpoint(), DmVector(10.0, 0.0));
 
     // 显式颜色 removed 不改为预览灰
     DmLine colored(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
@@ -910,10 +911,10 @@ TEST(CurveTrimTest, 两点打断支持开曲线与闭合曲线并保留原画笔
     ASSERT_EQ(result.remaining.size(), 1u);
     EXPECT_EQ(result.removed->getEntityType(), DM::EntityArc);
     EXPECT_EQ(result.remaining[0]->getEntityType(), DM::EntityArc);
-    expectPointNear(result.removed->getStartpoint(), c1);
-    expectPointNear(result.removed->getEndpoint(), c2);
-    expectPointNear(result.remaining[0]->getStartpoint(), c2);
-    expectPointNear(result.remaining[0]->getEndpoint(), c1);
+    expectPointNear(asCurve(result.removed)->getStartpoint(), c1);
+    expectPointNear(asCurve(result.removed)->getEndpoint(), c2);
+    expectPointNear(asCurve(result.remaining[0])->getStartpoint(), c2);
+    expectPointNear(asCurve(result.remaining[0])->getEndpoint(), c1);
 
     // 3. 闭合椭圆 -> removed 为 first->second，remaining[0] 为补段
     auto closedEllipse = makeEllipse(DmVector(0.0, 0.0), DmVector(10.0, 0.0), 0.5, true);
@@ -922,10 +923,10 @@ TEST(CurveTrimTest, 两点打断支持开曲线与闭合曲线并保留原画笔
     ASSERT_TRUE(CurveTrim::breakBetween(closedEllipse.get(), e1, e2, result));
     ASSERT_NE(result.removed, nullptr);
     ASSERT_EQ(result.remaining.size(), 1u);
-    expectPointNear(result.removed->getStartpoint(), e1);
-    expectPointNear(result.removed->getEndpoint(), e2);
-    expectPointNear(result.remaining[0]->getStartpoint(), e2);
-    expectPointNear(result.remaining[0]->getEndpoint(), e1);
+    expectPointNear(asCurve(result.removed)->getStartpoint(), e1);
+    expectPointNear(asCurve(result.removed)->getEndpoint(), e2);
+    expectPointNear(asCurve(result.remaining[0])->getStartpoint(), e2);
+    expectPointNear(asCurve(result.remaining[0])->getEndpoint(), e1);
 
     // 4. 闭合样条 -> removed 与 remaining[0] 符合 splitBetween 约定顺序
     auto closedSpline = makeCubicSpline(
@@ -942,10 +943,10 @@ TEST(CurveTrimTest, 两点打断支持开曲线与闭合曲线并保留原画笔
     ASSERT_TRUE(CurveTrim::breakBetween(closedSpline.get(), s1, s2, result));
     ASSERT_NE(result.removed, nullptr);
     ASSERT_EQ(result.remaining.size(), 1u);
-    expectPointNear(result.removed->getStartpoint(), rawPieces[0]->getStartpoint());
-    expectPointNear(result.removed->getEndpoint(), rawPieces[0]->getEndpoint());
-    expectPointNear(result.remaining[0]->getStartpoint(), rawPieces[1]->getStartpoint());
-    expectPointNear(result.remaining[0]->getEndpoint(), rawPieces[1]->getEndpoint());
+    expectPointNear(asCurve(result.removed)->getStartpoint(), asCurve(rawPieces[0])->getStartpoint());
+    expectPointNear(asCurve(result.removed)->getEndpoint(), asCurve(rawPieces[0])->getEndpoint());
+    expectPointNear(asCurve(result.remaining[0])->getStartpoint(), asCurve(rawPieces[1])->getStartpoint());
+    expectPointNear(asCurve(result.remaining[0])->getEndpoint(), asCurve(rawPieces[1])->getEndpoint());
 
     // 5. 拒绝锁定、隐藏、非曲线、无效点、两点重合与离曲线点并清空输出
     auto resetDirtyResult = [](CurveTrimResult& res) {

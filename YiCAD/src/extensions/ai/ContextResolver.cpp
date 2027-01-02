@@ -55,7 +55,7 @@ constexpr EntityTypeEntry kEntityTypeTable[] = {
     { "mtext",              DM::EntityMText,              "DmMText"        },
     { "hatch",              DM::EntityHatch,              "DmHatch"        },
     { "block_reference",    DM::EntityBlockReference,     "DmBlockReference"},
-    { "construction_line",  DM::EntityConstructionLine,   "DmConstructionLine"},
+    { "construction_line",  DM::EntityXline,              "DmXline"          },
     { "dimension",          DM::EntityDimAligned,         "DmDimension"    },
 };
 

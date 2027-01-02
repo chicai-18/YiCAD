@@ -110,7 +110,7 @@ Quadratic::Quadratic(std::vector<double> ce)
     m_bValid = false;
 }
 
-Quadratic::Quadratic(const DmAtomicEntity* circle, const DmVector& point)
+Quadratic::Quadratic(const DmEntity* circle, const DmVector& point)
     : m_mQuad(QUADRATIC_MATRIX_SIZE, QUADRATIC_MATRIX_SIZE)
     , m_vLinear(QUADRATIC_MATRIX_SIZE)
     , m_dConst(0.0)

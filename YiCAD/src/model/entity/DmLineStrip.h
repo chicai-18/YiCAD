@@ -56,8 +56,8 @@ public:
         double* dist = nullptr) const override;
     virtual DmVector getNearestMiddle(const DmVector& coord,
         double* dist = nullptr, int middlePoints = 1) const override;
-    DmVector getStartpoint() const override;
-    DmVector getEndpoint() const override;
+    DmVector getStartpoint() const;
+    DmVector getEndpoint() const;
 
     /// @brief 获得linestrip经过的点
     std::vector<DmVector> getPoints() const;

@@ -31,7 +31,7 @@
 #include "IGiGeometry.h"
 #include <cassert>
 
-TYPESYSTEM_SOURCE(DmRay, DmAtomicEntity, 0)
+TYPESYSTEM_SOURCE(DmRay, DmCurve, 0)
 
 namespace
 {
@@ -58,7 +58,7 @@ void DmRay::swapMemento(IDmMemento& memento)
 }
 
 DmRay::DmRay(DmEntity* parent, const RayData& d)
-    : DmAtomicEntity(parent)
+    : DmCurve(parent)
     , data(d)
 {
     calculateBorders();
@@ -163,6 +163,11 @@ DmVector DmRay::getNearestMiddle(const DmVector& coord, double* dist,
                                  int middlePoints) const
 {
     return {};
+}
+
+DmVector DmRay::getTangentDirection(const DmVector& /*point*/) const
+{
+    return data.direction().isZeroLength() ? DmVector(false) : data.getDirection();
 }
 
 bool DmRay::offset(const DmVector& coord, const double& distance)
@@ -309,7 +314,7 @@ std::list<DmEntity*> DmRay::getSubEntities() const
 
 void DmRay::saveStream(OutputStream& wrt) const
 {
-    DmAtomicEntity::saveStream(wrt);
+    DmCurve::saveStream(wrt);
 
     auto base = data.getBasePoint();
     auto dir = data.getDirection();
@@ -324,7 +329,7 @@ void DmRay::restoreStream(InputStream& reader,
     int fileRev = getRevisionId("DmRay", revs);
     if (revId > fileRev)
     {
-        DmAtomicEntity::restoreStream(reader, revs);
+        DmCurve::restoreStream(reader, revs);
         // 老文件格式
         restoreStreamWithRev(reader, fileRev);
     }
@@ -348,7 +353,7 @@ void DmRay::restoreStreamWithRev(InputStream& rdr, int rev)
 
 void DmRay::restoreStream(InputStream& rdr)
 {
-    DmAtomicEntity::restoreStream(rdr);
+    DmCurve::restoreStream(rdr);
 
     DmVector base(true), dir(true);
     rdr >> (double&)base.x >> (double&)base.y

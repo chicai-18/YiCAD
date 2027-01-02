@@ -65,6 +65,11 @@ void SplineData::setIsClosed(const bool& isClosed)
     m_bClosed = isClosed;
 }
 
+GeNurbsCurve3d SplineData::toGeNurbsCurve3d() const
+{
+    return GeNurbsCurve3d(m_iDegree, m_vecControlPoints, m_vecKnots, {}, m_bClosed);
+}
+
 std::vector<DmVector> SplineData::getControlPoints() const
 {
     std::vector<DmVector> out;

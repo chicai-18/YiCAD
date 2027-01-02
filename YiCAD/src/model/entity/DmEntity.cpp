@@ -43,7 +43,6 @@
 #include "GeInterop.h"
 #include "IGiSubEntityTraits.h"
 #include "Information.h"
-#include "Quadratic.h"
 
 TYPESYSTEM_SOURCE_ABSTRACT(DmEntity, DmObject, 0)
 
@@ -138,11 +137,6 @@ void DmEntity::init()
 DM::EntityType DmEntity::getEntityType() const
 {
     return DM::EntityUnknown;
-}
-
-double DmEntity::getLength() const
-{
-    return -1.0;
 }
 
 DmEntity* DmEntity::getParent() const
@@ -254,16 +248,6 @@ bool DmEntity::isPointOnEntity(const DmVector& coord, double tolerance) const
     return dist <= tolerance;
 }
 
-bool DmEntity::offset(const DmVector& /*coord*/, const double& /*distance*/)
-{
-    return false;
-}
-
-std::vector<DmEntity*> DmEntity::offsetTwoSides(const double& /*distance*/) const
-{
-    return std::vector<DmEntity*>();
-}
-
 double DmEntity::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::ResolveLevel /*level*/) const
 {
     if (entity)
@@ -297,36 +281,6 @@ bool DmEntity::isVisible() const
 void DmEntity::setVisible(bool v)
 {
     m_visible = v;
-}
-
-DmVector DmEntity::getStartpoint() const
-{
-    return {};
-}
-
-DmVector DmEntity::getEndpoint() const
-{
-    return {};
-}
-
-double DmEntity::getDirection1() const
-{
-    return 0.;
-}
-
-double DmEntity::getDirection2() const
-{
-    return 0.;
-}
-
-DmVectorSolutions DmEntity::getTangentPoint(const DmVector& /*point*/) const
-{
-    return {};
-}
-
-DmVector DmEntity::getTangentDirection(const DmVector& /*point*/) const
-{
-    return {};
 }
 
 DmVector DmEntity::getMiddlePoint(void) const
@@ -380,11 +334,6 @@ void DmEntity::transferTo(DmDocumentTransfer& transfer)
 
 void DmEntity::transferReferences(DmDocumentTransfer& /*transfer*/)
 {
-}
-
-Quadratic DmEntity::getQuadratic() const
-{
-    return Quadratic{};
 }
 
 /// Returns a pointer to the layer this entity is on or nullptr.
@@ -556,38 +505,13 @@ DmVectorSolutions DmEntity::getRefPoints() const
     return DmVectorSolutions();
 }
 
-DmVector DmEntity::getNearestEndpoint(const DmVector& coord, double* dist) const
+DmVector DmEntity::getNearestEndpoint(const DmVector& /*coord*/, double* dist) const
 {
-    double minDist = DM_MAXDOUBLE;
-    DmVector ret(false);
-    DmVector vp1(getStartpoint());
-    DmVector vp2(getEndpoint());
-    if (!vp1.valid || !vp2.valid)
-    {
-        if (dist)
-        {
-            *dist = minDist;
-        }
-        return ret;
-    }
-
-    double d1((coord - vp1).squared());
-    double d2((coord - vp2).squared());
-    if (d1 < d2)
-    {
-        ret = vp1;
-        minDist = std::sqrt(d1);
-    }
-    else
-    {
-        ret = vp2;
-        minDist = std::sqrt(d2);
-    }
     if (dist)
     {
-        *dist = minDist;
+        *dist = DM_MAXDOUBLE;
     }
-    return ret;
+    return DmVector(false);
 }
 
 bool DmEntity::isValidTransform(const GeMatrix3d& xform) noexcept
@@ -703,114 +627,6 @@ void DmEntity::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
 void DmEntity::moveRef(const DmVector& /*ref*/, const DmVector& /*offset*/)
 {
     return;
-}
-
-bool DmEntity::canSplit() const
-{
-    return false;
-}
-
-bool DmEntity::canSplitAtPoint() const
-{
-    return canSplit();
-}
-
-bool DmEntity::splitAt(const DmVector& /*cutCoord*/,
-                       std::vector<std::unique_ptr<DmEntity>>& outSegments) const
-{
-    outSegments.clear();
-    return false;
-}
-
-bool DmEntity::validateSplitAtPoint(const DmVector& cutCoord) const
-{
-    if (!cutCoord.valid || !canSplitAtPoint())
-    {
-        return false;
-    }
-    if (cutCoord.distanceTo(getStartpoint()) < DM_TOLERANCE ||
-        cutCoord.distanceTo(getEndpoint()) < DM_TOLERANCE)
-    {
-        return false;
-    }
-    return isPointOnEntity(cutCoord);
-}
-
-bool DmEntity::validateSplitBetweenPoints(const DmVector& firstCoord, const DmVector& secondCoord) const
-{
-    if (!firstCoord.valid || !secondCoord.valid)
-    {
-        return false;
-    }
-    if (firstCoord.distanceTo(secondCoord) < DM_TOLERANCE)
-    {
-        return false;
-    }
-    if (!canSplit())
-    {
-        return false;
-    }
-    return isPointOnEntity(firstCoord) && isPointOnEntity(secondCoord);
-}
-
-void DmEntity::applySplitSegmentAttributes(DmEntity& seg) const
-{
-    seg.setPen(getPen(false));
-    seg.setLayer(getLayer(false));
-    seg.update();
-}
-
-bool DmEntity::splitBetween(const DmVector& firstCoord,
-                            const DmVector& secondCoord,
-                            std::vector<std::unique_ptr<DmEntity>>& outSegments) const
-{
-    outSegments.clear();
-    if (!validateSplitBetweenPoints(firstCoord, secondCoord))
-    {
-        return false;
-    }
-
-    std::vector<std::unique_ptr<DmEntity>> firstPass;
-    if (splitAt(firstCoord, firstPass) && !firstPass.empty())
-    {
-        for (std::size_t i = 0; i < firstPass.size(); ++i)
-        {
-            if (!firstPass[i])
-            {
-                continue;
-            }
-            std::vector<std::unique_ptr<DmEntity>> secondPass;
-            if (firstPass[i]->splitAt(secondCoord, secondPass) && !secondPass.empty())
-            {
-                for (std::size_t j = 0; j < firstPass.size(); ++j)
-                {
-                    if (j != i && firstPass[j])
-                    {
-                        outSegments.push_back(std::move(firstPass[j]));
-                    }
-                }
-                for (auto& seg : secondPass)
-                {
-                    if (seg)
-                    {
-                        outSegments.push_back(std::move(seg));
-                    }
-                }
-                return !outSegments.empty();
-            }
-        }
-        for (auto& seg : firstPass)
-        {
-            if (seg)
-            {
-                outSegments.push_back(std::move(seg));
-            }
-        }
-        return !outSegments.empty();
-    }
-
-    // 首次单点打断失败（如 firstCoord 恰在开曲线端点上，单交点修剪必走此路），回退到 secondCoord
-    return splitAt(secondCoord, outSegments);
 }
 
 bool DmEntity::copyGeometryFrom(const DmEntity& /*other*/)

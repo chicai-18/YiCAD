@@ -31,8 +31,8 @@
 #include "CircleData.h"
 #include "CommandPreview.h"
 #include "DrawCommands.h"
-#include "DmAtomicEntity.h"
 #include "DmCircle.h"
+#include "DmCurve.h"
 #include "DmDocument.h"
 #include "DmPoint.h"
 #include "EntityTable.h"
@@ -135,7 +135,7 @@ protected:
                     return;
                 }
                 m_circles.resize(status());
-                m_circles.push_back(dynamic_cast<DmAtomicEntity*>(en));
+                m_circles.push_back(en);
                 if (status() == SetCircle1 || computeCenters())
                 {
                     command().highlight()->add(m_circles.back());
@@ -238,7 +238,7 @@ private:
     DmVector m_coord;                     ///< 鼠标位置
     bool m_valid = false;                 ///< 是否求出了圆心
     DmVectorSolutions m_centers;          ///< 求出的圆心
-    std::vector<DmAtomicEntity*> m_circles; ///< 选中的实体
+    std::vector<DmEntity*> m_circles; ///< 选中的实体
 };
 
 DrawCircleTan2Command::DrawCircleTan2Command() = default;

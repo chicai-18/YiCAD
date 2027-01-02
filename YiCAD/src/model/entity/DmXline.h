@@ -25,12 +25,14 @@
 #ifndef DMXLINE_H
 #define DMXLINE_H
 
-#include "DmAtomicEntity.h"
+#include <limits>
+
+#include "DmCurve.h"
 #include "XLineData.h"
 #include "Quadratic.h"
 
 /// @brief 无限长构造线
-class DmXline : public DmAtomicEntity
+class DmXline : public DmCurve
 {
 	TYPESYSTEM_HEADER();
 
@@ -44,6 +46,28 @@ public:
 
 	/// @brief 获取实体类型
 	DM::EntityType getEntityType() const override;
+
+	// --- DmCurve 参数化 3D 曲线接口 ---
+	bool isClosed() const override { return false; }
+	bool hasStartPoint() const override { return false; }
+	bool hasEndPoint() const override { return false; }
+	double startParam() const override { return -std::numeric_limits<double>::infinity(); }
+	double endParam() const override { return std::numeric_limits<double>::infinity(); }
+	GePoint3d pointAtParam(double t) const override { return data.toGeLine3d().pointAtParam(t); }
+	std::optional<double> paramAtPoint(const GePoint3d& pt,
+	                                   const GeTol& tol = GeTol::defaultTol()) const override
+	{
+		return data.toGeLine3d().paramAtPoint(pt, tol);
+	}
+	GeVector3d firstDeriv(double t) const override { return data.toGeLine3d().firstDeriv(t); }
+	double length() const override { return std::numeric_limits<double>::infinity(); }
+	bool isPlanar(GePlane& outPlane) const override
+	{
+		outPlane = planeForLinear(data.basePoint(), data.direction());
+		return true;
+	}
+	DmVector getTangentDirection(const DmVector& point) const override;
+	bool offset(const DmVector& coord, const double& distance) override;
 
 	/// @brief 获取线段几何数据
 	XLineData getData() const;
@@ -67,7 +91,7 @@ public:
 
 	void calculateBorders() override;
 
-	Quadratic getQuadratic() const;
+	Quadratic getQuadratic() const override;
 
 	std::list<DmEntity*> getSubEntities() const override;
 

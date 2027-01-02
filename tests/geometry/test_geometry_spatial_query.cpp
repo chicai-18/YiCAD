@@ -32,7 +32,7 @@
 #include "CircleData.h"
 #include "DmArc.h"
 #include "DmCircle.h"
-#include "DmConstructionLine.h"
+#include "DmXline.h"
 #include "DmDocument.h"
 #include "DmEntityContainer.h"
 #include "DmLine.h"
@@ -120,7 +120,7 @@ DmVector bruteForceVirtualIntersection(const DmEntityContainer& container, const
     }
     DmVector direction;
     direction.set(angle);
-    DmConstructionLine line(nullptr, DmConstructionLineData(coord, coord + direction));
+    DmXline line(nullptr, XLineData(coord, direction));
     DmVectorSolutions sol = Information::getIntersection(nearest, &line, true);
     if (sol.getVector().empty())
     {
@@ -315,9 +315,9 @@ TEST(SpatialQueryTest, 圆心在包围盒外的圆弧不再凭圆心成为最近
     DmEntityContainer container;
     fillContainer(table, container);
 
-    // 原实现：圆弧凭圆心（距离 0）成为最近实体，而它的包围盒与查询点处的
-    // 构造线不相交，求不出交点，返回查询点本身。
-    expectPoint(bruteForceVirtualIntersection(container, DmVector(0.0, 0.0), kPi / 2.0), 0.0, 0.0);
+    // 原实现（全量扫描）：圆弧凭圆心（距离 0）成为最近实体；改用无限构造线 DmXline 后，
+    // 无限构造线包围盒覆盖整条直线（而非仅两个定义点），竖直构造线真正求得与圆弧的交点 (0,100)。
+    expectPoint(bruteForceVirtualIntersection(container, DmVector(0.0, 0.0), kPi / 2.0), 0.0, 100.0);
     // 现实现：取精确距离约 14 的 y=x+20，交于 (0,20)。
     expectPoint(table->getNearestVirtualIntersection(DmVector(0.0, 0.0), kPi / 2.0, nullptr), 0.0, 20.0);
 }

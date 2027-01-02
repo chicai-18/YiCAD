@@ -34,8 +34,8 @@
 #include "CircleData.h"
 #include "CommandPreview.h"
 #include "DrawCommands.h"
-#include "DmAtomicEntity.h"
 #include "DmCircle.h"
+#include "DmCurve.h"
 #include "DmDocument.h"
 #include "DmLine.h"
 #include "DmPoint.h"
@@ -51,6 +51,20 @@
 
 namespace
 {
+/// @brief 判断圆、圆弧、直线或点实体是否与指定圆相切
+bool isEntityTangentToCircle(const DmEntity* entity, const CircleData& circleData)
+{
+    if (const auto* curve = yicad_dynamic_cast<const DmCurve>(entity))
+    {
+        return curve->isTangent(circleData);
+    }
+    if (const auto* pt = yicad_dynamic_cast<const DmPoint>(entity))
+    {
+        return pt->isTangent(circleData);
+    }
+    return false;
+}
+
 /// @brief 三切圆命令；交互由 DrawCircleTan3Tool 驱动
 class DrawCircleTan3Command : public PlaceCommand
 {
@@ -105,7 +119,7 @@ private:
     /// @brief 采集的实体与求出的候选圆
     struct Points
     {
-        std::vector<DmAtomicEntity*> circles;
+        std::vector<DmEntity*> circles;
         std::shared_ptr<CircleData> cData{std::make_shared<CircleData>()};
         DmVector coord;
         bool valid{false};
@@ -181,7 +195,7 @@ bool DrawCircleTan3Tool::getData()
     // find the nearest circle
     size_t i                = 0;
     size_t const countLines = std::count_if(m_points.circles.begin(), m_points.circles.end(),
-                                            [](DmAtomicEntity* e) -> bool { return e->getEntityType() == DM::EntityLine; });
+                                            [](DmEntity* e) -> bool { return e->getEntityType() == DM::EntityLine; });
 
     for (; i < m_points.circles.size(); ++i)
     {
@@ -240,9 +254,16 @@ bool DrawCircleTan3Tool::getData()
             case 3:
                 // 3 lines
                 {
-                    lc0       = m_points.circles[i]->getQuadratic();
-                    lc1       = m_points.circles[i1]->getQuadratic();
-                    auto lc2  = m_points.circles[i2]->getQuadratic();
+                    const auto* c0 = yicad_dynamic_cast<const DmCurve>(m_points.circles[i]);
+                    const auto* c1 = yicad_dynamic_cast<const DmCurve>(m_points.circles[i1]);
+                    const auto* c2 = yicad_dynamic_cast<const DmCurve>(m_points.circles[i2]);
+                    if (!c0 || !c1 || !c2)
+                    {
+                        return false;
+                    }
+                    lc0       = c0->getQuadratic();
+                    lc1       = c1->getQuadratic();
+                    auto lc2  = c2->getQuadratic();
                     auto sol1 = Quadratic::getIntersection(lc0, lc1);
                     if (sol1.size() < 1)
                     {
@@ -331,11 +352,11 @@ bool DrawCircleTan3Tool::getData()
         {
             m_points.circles[i]->getNearestPointOnEntity(v, false, &d);
             auto data = std::make_shared<CircleData>(v, d);
-            if (m_points.circles[(i + 1) % 3]->isTangent(*data) == false)
+            if (!isEntityTangentToCircle(m_points.circles[(i + 1) % 3], *data))
             {
                 continue;
             }
-            if (m_points.circles[(i + 2) % 3]->isTangent(*data) == false)
+            if (!isEntityTangentToCircle(m_points.circles[(i + 2) % 3], *data))
             {
                 continue;
             }
@@ -430,14 +451,14 @@ void DrawCircleTan3Tool::onMouseRelease(QMouseEvent* e)
                     return;
                 }
                 m_points.circles.resize(status());
-                for (const DmAtomicEntity* const pc : m_points.circles)
+                for (const DmEntity* const pc : m_points.circles)
                 {
                     if (pc == en)
                     {
                         continue;
                     }
                 }
-                m_points.circles.push_back(static_cast<DmAtomicEntity*>(en));
+                m_points.circles.push_back(en);
                 if (status() <= SetCircle2 || (status() == SetCircle3 && getData()))
                 {
                     command().highlight()->add(m_points.circles.back());

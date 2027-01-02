@@ -27,12 +27,12 @@
 
 #include <array>
 
-#include "DmAtomicEntity.h"
+#include "DmEntity.h"
 #include "DmVector.h"
 #include "SolidData.h"
 
 /// @brief 用于填充实体（如尺寸箭头）的类
-class DmSolid : public DmAtomicEntity
+class DmSolid : public DmEntity
 {
 	TYPESYSTEM_HEADER();
 
@@ -42,6 +42,7 @@ public:
 
 	DmEntity* clone() const override;
 	DM::EntityType getEntityType() const override;
+	bool isContainer() const override { return false; }
 	SolidData const& getData() const;
 	DmVector getCorner(int num) const;
 

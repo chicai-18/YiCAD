@@ -36,7 +36,7 @@
 #include "IGiGeometry.h"
 #include <cassert>
 
-TYPESYSTEM_SOURCE(DmLine, DmAtomicEntity, 0)
+TYPESYSTEM_SOURCE(DmLine, DmCurve, 0)
 
 namespace
 {
@@ -63,7 +63,7 @@ void DmLine::swapMemento(IDmMemento& memento)
 }
 
 DmLine::DmLine(DmEntity* parent, const LineData& d)
-    : DmAtomicEntity(parent)
+    : DmCurve(parent)
     , data(d)
 {
     calculateBorders();
@@ -71,14 +71,14 @@ DmLine::DmLine(DmEntity* parent, const LineData& d)
 
 DmLine::DmLine(DmEntity* parent, const DmVector& pStart,
     const DmVector& pEnd)
-    : DmAtomicEntity(parent)
+    : DmCurve(parent)
 {
     data = LineData(pStart, pEnd);
     calculateBorders();
 }
 
 DmLine::DmLine(const DmVector& pStart, const DmVector& pEnd)
-    : DmAtomicEntity(nullptr)
+    : DmCurve(nullptr)
 {
     data = LineData(pStart, pEnd);
     calculateBorders();
@@ -414,7 +414,7 @@ void DmLine::moveRef(const DmVector& ref, const DmVector& offset)
 // persistent helper
 void DmLine::saveStream(OutputStream& str) const
 {
-    DmAtomicEntity::saveStream(str);
+    DmCurve::saveStream(str);
 
     auto st = getStartpoint();
     auto ed = getEndpoint();
@@ -429,7 +429,7 @@ void DmLine::restoreStream(InputStream& str,
     int fileRev = getRevisionId("DmLine", revs);
     if (revId > fileRev)
     {
-        DmAtomicEntity::restoreStream(str, revs);
+        DmCurve::restoreStream(str, revs);
         // 老文件格式
         restoreStreamWithRev(str, fileRev);
     }
@@ -454,7 +454,7 @@ void DmLine::restoreStreamWithRev(InputStream& rdr, int rev)
 
 void DmLine::restoreStream(InputStream& rdr)
 {
-    DmAtomicEntity::restoreStream(rdr);
+    DmCurve::restoreStream(rdr);
     DmVector st(true);
     DmVector ed(true);
     rdr >> (double&)st.x >> (double&)st.y

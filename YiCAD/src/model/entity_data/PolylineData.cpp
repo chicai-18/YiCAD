@@ -23,6 +23,7 @@
 #include <cmath>
 
 #include "GeInterop.h"
+#include "GeMatrix3d.h"
 
 namespace
 {
@@ -49,6 +50,21 @@ PolylineData::PolylineData(const std::vector<DmVector>& vertexs,
 void PolylineData::setNormal(const GeVector3d& n) noexcept
 {
     m_normal = normalizeOrZ(n);
+}
+
+GePolyline2d PolylineData::toGePolyline2d() const
+{
+    const GeMatrix3d wcs2ocs = GeMatrix3d::worldToPlane(m_normal);
+    const double elev = m_vertices.empty() ? m_elevation : m_vertices.front().asVector().dot(m_normal);
+    std::vector<GePolylineVertex> verts;
+    verts.reserve(m_vertices.size());
+    for (std::size_t i = 0; i < m_vertices.size(); ++i)
+    {
+        const GePoint3d local = wcs2ocs.transformPoint(m_vertices[i]);
+        const double bulge = (i < m_bulges.size()) ? m_bulges[i] : 0.0;
+        verts.push_back(GePolylineVertex{local.x, local.y, bulge});
+    }
+    return GePolyline2d(std::move(verts), m_isClosed, m_normal, elev);
 }
 
 std::vector<DmVector> PolylineData::getVertexs() const

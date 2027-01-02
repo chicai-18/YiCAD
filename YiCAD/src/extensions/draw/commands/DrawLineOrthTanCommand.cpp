@@ -162,14 +162,15 @@ protected:
         case SetLine:
         {
             DmEntity* en = snapper()->catchEntity(e, DM::EntityLine);
-            if (en)
+            auto* line = yicad_dynamic_cast<DmLine>(en);
+            if (line)
             {
-                if (en->getLength() < DM_TOLERANCE)
+                if (line->getLength() < DM_TOLERANCE)
                 {
                     break;
                 }
                 command().highlight()->remove(m_normal);
-                m_normal = static_cast<DmLine*>(en);
+                m_normal = line;
                 command().highlight()->add(m_normal);
                 setStatus(SetCircle);
             }

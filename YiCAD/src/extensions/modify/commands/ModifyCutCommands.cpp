@@ -33,6 +33,7 @@
 #include "BasePlaceTool.h"
 #include "CommandPreview.h"
 #include "CurveTrim.h"
+#include "DmCurve.h"
 #include "ModifyCommands.h"
 #include "ModifySplitHelpers.h"
 #include "DmDocument.h"
@@ -112,7 +113,8 @@ private:
             command().highlight()->clear();
 
             std::vector<std::unique_ptr<DmEntity>> segs;
-            if (isEditableSplitAtPointEntity(cutEntity) && cutEntity->splitAt(cutCoord, segs) && !segs.empty())
+            const auto* cutCurve = yicad_dynamic_cast<const DmCurve>(cutEntity);
+            if (isEditableSplitAtPointEntity(cutEntity) && cutCurve && cutCurve->splitAt(cutCoord, segs) && !segs.empty())
             {
                 commitSplitReplacement(document(),
                                        ModifyCutCommand::tr("cut entity").toStdString(),
