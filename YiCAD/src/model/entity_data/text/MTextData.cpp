@@ -19,63 +19,98 @@
 /// @brief 多行文字数据类实现
 
 #include "MTextData.h"
+
+#include <cmath>
+
 #include "DmTextStyle.h"
+#include "GeInterop.h"
 #include "TextConsts.h"
 
+namespace
+{
+GeVector3d normalizeOrZ(const GeVector3d& n) noexcept
+{
+    return (std::isfinite(n.x) && std::isfinite(n.y) && std::isfinite(n.z)
+            && n.lengthSq() > GeTol::defaultTol().equalVectorSq())
+        ? n.normalized()
+        : GeVector3d::kZAxis;
+}
+}  // namespace
+
 MTextData::MTextData()
-    : EntityData()
-    , m_strTextString("")
+    : m_strTextString("")
     , m_textStyleId()
-    , m_dAngle(0)
-    , m_ptPosition(DmVector(0, 0, 0))
+    , m_dAngle(0.0)
+    , m_position(GePoint3d::origin())
     , m_eTextHorzMode(EMTextHorzMode::kTextLeft)
     , m_eTextVertMode(EMTextVertMode::kTextBottom)
     , m_dLineSpacingFactor(1.0)
     , m_dLineSpace(3.5)
     , m_dCharHeight(2.5)
+    , m_eJustification(EMTextMode::kTextTopLeft)
     , m_dDefineWidth(1.0)
     , m_dDefineHeight(0.0)
     , m_updateMode(EUpdateMode::Update)
 {
-    setEntityType(EEntityType::eMText);
 }
 
-MTextData::MTextData(const DmVector& insertionPoint, double charHeight, EMTextVertMode valign, EMTextHorzMode halign
-    , double lineSpace, double defineWidth, const QString& text, DmTypedId<DmTextStyle> styleId, double angle, EUpdateMode updateMode)
-    : EntityData()
-    , m_strTextString(text)
+MTextData::MTextData(const DmVector& insertionPoint,
+                     double charHeight,
+                     EMTextVertMode valign,
+                     EMTextHorzMode halign,
+                     double lineSpace,
+                     double defineWidth,
+                     const QString& text,
+                     DmTypedId<DmTextStyle> styleId,
+                     double angle,
+                     EUpdateMode updateMode)
+    : m_strTextString(text)
     , m_textStyleId(styleId)
     , m_dAngle(angle)
-    , m_ptPosition(insertionPoint)
+    , m_position(toGePoint3d(insertionPoint))
+    , m_elevation(insertionPoint.valid ? insertionPoint.z : 0.0)
     , m_eTextHorzMode(halign)
     , m_eTextVertMode(valign)
     , m_dLineSpacingFactor(1.0)
     , m_dLineSpace(lineSpace)
     , m_dCharHeight(charHeight)
+    , m_eJustification(EMTextMode::kTextTopLeft)
     , m_dDefineWidth(defineWidth)
     , m_dDefineHeight(0.0)
     , m_updateMode(updateMode)
 {
-    setEntityType(EEntityType::eMText);
 }
 
-MTextData::MTextData(const DmVector& insertionPoint, double charHeight, EMTextVertMode valign, EMTextHorzMode halign
-    , double lineSpace, double defineWidth, const QString& text, DmTextStyle* style, double angle, EUpdateMode updateMode)
-    : EntityData()
-    , m_strTextString(text)
+MTextData::MTextData(const DmVector& insertionPoint,
+                     double charHeight,
+                     EMTextVertMode valign,
+                     EMTextHorzMode halign,
+                     double lineSpace,
+                     double defineWidth,
+                     const QString& text,
+                     DmTextStyle* style,
+                     double angle,
+                     EUpdateMode updateMode)
+    : m_strTextString(text)
     , m_textStyleId(style ? DmTypedId<DmTextStyle>(style->getId()) : DmTypedId<DmTextStyle>{})
     , m_dAngle(angle)
-    , m_ptPosition(insertionPoint)
+    , m_position(toGePoint3d(insertionPoint))
+    , m_elevation(insertionPoint.valid ? insertionPoint.z : 0.0)
     , m_eTextHorzMode(halign)
     , m_eTextVertMode(valign)
     , m_dLineSpacingFactor(1.0)
     , m_dLineSpace(lineSpace)
     , m_dCharHeight(charHeight)
+    , m_eJustification(EMTextMode::kTextTopLeft)
     , m_dDefineWidth(defineWidth)
     , m_dDefineHeight(0.0)
     , m_updateMode(updateMode)
 {
-    setEntityType(EEntityType::eMText);
+}
+
+void MTextData::setNormal(const GeVector3d& n) noexcept
+{
+    m_normal = normalizeOrZ(n);
 }
 
 QString MTextData::getTextString() const
@@ -120,12 +155,12 @@ void MTextData::setAngle(const double& dAngle)
 
 DmVector MTextData::getPosition() const
 {
-    return m_ptPosition;
+    return toDmVector(m_position);
 }
 
 void MTextData::setPosition(const DmVector& pt)
 {
-    m_ptPosition = pt;
+    m_position = toGePoint3d(pt);
 }
 
 EMTextHorzMode MTextData::getTextHorzMode() const

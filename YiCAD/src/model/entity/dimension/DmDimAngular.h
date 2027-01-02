@@ -58,10 +58,7 @@ public:
 
 	void updateDim(bool autoText = false) override;
 
-	void move(const DmVector& offset) override;
-	void rotate(const DmVector& center, const DmVector& angleVector) override;
-	void scale(const DmVector& center, const DmVector& factor) override;
-	void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
+	bool transformBy(const GeMatrix3d& xform) override;
 	void moveRef(const DmVector& ref, const DmVector& offset) override;
 
 	/// @brief 捕获角度标注纯内存备忘录

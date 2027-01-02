@@ -49,6 +49,8 @@ struct DmBlockReferenceData
     DmBlockTable*   blockSource = nullptr;  ///< 块来源表
     DM::UpdateMode  updateMode = DM::Update;  ///< 更新模式
     QString         path = NULL;
+    GeVector3d      normal = GeVector3d::kZAxis; ///< 平面单位法向量（DXF 210）
+    double          elevation = 0.0;             ///< 平面高程
 };
 
 /// @brief 块参照
@@ -108,6 +110,15 @@ public:
     DmVector getSpacing() const;
     void setSpacing(const DmVector& s);
 
+    /// @brief 获取平面单位法向量
+    const GeVector3d& normal() const noexcept { return data.normal; }
+    /// @brief 设置平面法向量（自动单位化，零向量回退 +Z）
+    void setNormal(const GeVector3d& n) noexcept;
+    /// @brief 获取平面高程
+    double elevation() const noexcept { return data.elevation; }
+    /// @brief 设置平面高程
+    void setElevation(double elev) noexcept { data.elevation = elev; }
+
     QString getPath() const;
     void setPath(const QString path);
 
@@ -150,11 +161,8 @@ public:
     virtual DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
     virtual DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
 
-    virtual void move(const DmVector& offset);
-    virtual void moveRef(const DmVector& ref, const DmVector& offset) override;
-    virtual void rotate(const DmVector& center, const DmVector& angleVector);
-    virtual void scale(const DmVector& center, const DmVector& factor);
-    virtual void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2);
+    bool transformBy(const GeMatrix3d& xform) override;
+    void moveRef(const DmVector& ref, const DmVector& offset) override;
 
     // 持久化辅助接口
     virtual void saveStream(OutputStream& wrt) const override;

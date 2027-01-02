@@ -36,6 +36,7 @@
 #include "DmBlockReference.h"
 #include "DmMText.h"
 #include "GeometryMethods.h"
+#include "GeInterop.h"
 #include "Debug.h"
 #include <cassert>
 
@@ -729,52 +730,33 @@ void DmDimAngular::updateDim(bool autoText /*= false*/)
 	calculateBorders();
 }
 
-void DmDimAngular::move(const DmVector& offset)
+bool DmDimAngular::transformBy(const GeMatrix3d& xform)
 {
-	DmDimension::move(offset);
-
-	edata.line1StartPt.move(offset);
-	edata.line1EndPt.move(offset);
-	edata.line2StartPt.move(offset);
-	edata.line2EndPt.move(offset);
-	edata.ptOnArc.move(offset);
-	update();
-}
-
-void DmDimAngular::rotate(const DmVector& center, const DmVector& angleVector)
-{
-	DmDimension::rotate(center, angleVector);
-
-	edata.line1StartPt.rotate(center, angleVector);
-	edata.line1EndPt.rotate(center, angleVector);
-	edata.line2StartPt.rotate(center, angleVector);
-	edata.line2EndPt.rotate(center, angleVector);
-	edata.ptOnArc.rotate(center, angleVector);
-	update();
-}
-
-void DmDimAngular::scale(const DmVector& center, const DmVector& factor)
-{
-	DmDimension::scale(center, factor);
-
-	edata.line1StartPt.scale(center, factor);
-	edata.line1EndPt.scale(center, factor);
-	edata.line2StartPt.scale(center, factor);
-	edata.line2EndPt.scale(center, factor);
-	edata.ptOnArc.scale(center, factor);
-	update();
-}
-
-void DmDimAngular::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-	DmDimension::mirror(axisPoint1, axisPoint2);
-
-	edata.line1StartPt.mirror(axisPoint1, axisPoint2);
-	edata.line1EndPt.mirror(axisPoint1, axisPoint2);
-	edata.line2StartPt.mirror(axisPoint1, axisPoint2);
-	edata.line2EndPt.mirror(axisPoint1, axisPoint2);
-	edata.ptOnArc.mirror(axisPoint1, axisPoint2);
-	update();
+	if (!transformDimensionBase(xform))
+	{
+		return false;
+	}
+	auto xformPt = [&xform](DmVector& pt)
+	{
+		if (pt.valid)
+		{
+			pt = toDmVector(xform.transformPoint(toGePoint3d(pt)));
+		}
+	};
+	xformPt(edata.line1StartPt);
+	xformPt(edata.line1EndPt);
+	xformPt(edata.line2StartPt);
+	xformPt(edata.line2EndPt);
+	xformPt(edata.ptOnArc);
+	if (getDocument())
+	{
+		update();
+	}
+	else
+	{
+		calculateBorders();
+	}
+	return true;
 }
 
 void DmDimAngular::moveRef(const DmVector& ref, const DmVector& offset)

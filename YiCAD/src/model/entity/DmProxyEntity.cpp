@@ -118,24 +118,18 @@ void DmProxyEntity::accumulate(const GiTransform& step)
     update();
 }
 
-void DmProxyEntity::move(const DmVector& offset)
+bool DmProxyEntity::transformBy(const GeMatrix3d& xform)
 {
-    accumulate(GiTransform::translation(offset));
-}
-
-void DmProxyEntity::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    accumulate(GiTransform::rotation(angleVector.angle(), center));
-}
-
-void DmProxyEntity::scale(const DmVector& center, const DmVector& factor)
-{
-    accumulate(GiTransform::scaling(factor, center));
-}
-
-void DmProxyEntity::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    accumulate(GiTransform::mirroring(axisPoint1, axisPoint2));
+    if (!isValidTransform(xform))
+    {
+        return false;
+    }
+    if (!hasFlag(m_proxyFlags, DmProxyFlags::Transform))
+    {
+        return false;
+    }
+    accumulate(GiTransform::fromGeMatrix3d(xform));
+    return true;
 }
 
 void DmProxyEntity::saveData(OutputStream& out) const

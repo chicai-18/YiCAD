@@ -33,6 +33,8 @@
 #include "DmPen.h"
 #include "DmVector.h"
 #include "DmObjectId.h"
+#include "GeBox3d.h"
+#include "GeMatrix3d.h"
 #include "IGiDrawable.h"
 
 class DmArc;
@@ -51,7 +53,6 @@ class DmLayer;
 class Quadratic;
 class DmVector;
 class DmVectorSolutions;
-class EntityData;
 class QString;
 class Writer;
 class Reader;
@@ -171,6 +172,9 @@ public:
 
     virtual void setUpdateEnabled(bool on);
 
+    /// @brief 获取实体 3D 轴对齐包围盒（空盒时 isEmpty() 为 true）
+    const GeBox3d& boundingBox() const noexcept { return m_bounds; }
+
     DmVector getMin() const;
     DmVector getMax() const;
     DmVector getWidthHeight() const;
@@ -220,20 +224,31 @@ public:
     // Implementations must offset the entity by the distance at both directions used to generate tangential circles
     virtual std::vector<DmEntity*> offsetTwoSides(const double& /*distance*/) const;
 
-    // Implementations must move the entity by the given vector.
-    virtual void move(const DmVector& offset) = 0;
+    /// @brief 使用 4×4 仿射矩阵变换实体（唯一核心变换虚函数）
+    /// @param xform 仿射变换矩阵
+    /// @return 变换成功返回 true；奇异或几何不支持该变换（如圆/弧非均匀缩放）时保持不变并返回 false
+    virtual bool transformBy(const GeMatrix3d& xform) = 0;
 
-    // Implementations must rotate the entity by the given angle around the given center.（逆时针旋转一个弧度角）
-    virtual void rotateAngle(const DmVector& center, const double& angle);
-    virtual void rotate(const DmVector& center, const DmVector& angleVector) = 0;
+    /// @brief 平移实体（非虚便捷包装，内部转发 transformBy）
+    void move(const DmVector& offset);
 
-    // Implementations must scale the entity by the given factors.
-    virtual void scale(const DmVector& center, const DmVector& factor) = 0;
-    virtual void scale(const DmVector& center, const double& factor);
-    virtual void scale(const DmVector& factor);
+    /// @brief 绕指定中心逆时针旋转指定弧度角（非虚便捷包装，内部转发 transformBy）
+    void rotateAngle(const DmVector& center, const double& angle);
 
-    // Implementations must mirror the entity by the given axis.
-    virtual void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) = 0;
+    /// @brief 绕指定中心按角度向量方向旋转（非虚便捷包装，内部转发 transformBy）
+    void rotate(const DmVector& center, const DmVector& angleVector);
+
+    /// @brief 以指定中心按各轴因子缩放（非虚便捷包装，内部转发 transformBy）
+    void scale(const DmVector& center, const DmVector& factor);
+
+    /// @brief 以指定中心等比缩放（非虚便捷包装，内部转发 transformBy）
+    void scale(const DmVector& center, const double& factor);
+
+    /// @brief 以原点为中心按各轴因子缩放（非虚便捷包装，内部转发 transformBy）
+    void scale(const DmVector& factor);
+
+    /// @brief 关于过两点的直线镜像（非虚便捷包装，内部转发 transformBy）
+    void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2);
 
     // Implementations must drag the reference point(s) of all (sub-)entities that are very close to ref by offset.
     virtual void moveRef(const DmVector& /*ref*/, const DmVector& /*offset*/);
@@ -306,9 +321,21 @@ protected:
     /// @param seg 待设置属性的子实体
     void applySplitSegmentAttributes(DmEntity& seg) const;
 
+    /// @brief 校验矩阵元素全部有限、为仿射矩阵且非奇异
+    static bool isValidTransform(const GeMatrix3d& xform) noexcept;
+
+    /// @brief 变换 OCS 平面的法向与高程
+    /// @param xform 仿射变换矩阵
+    /// @param ioNormal 原/新平面单位法向量
+    /// @param ioElevation 原/新平面高程
+    /// @param refPoint 可选参考点（变换前）；为空时取 origin + oldNormal * ioElevation
+    static void transformOcsPlane(const GeMatrix3d& xform,
+                                  GeVector3d& ioNormal,
+                                  double& ioElevation,
+                                  const GePoint3d* refPoint = nullptr) noexcept;
+
     DmEntity*                       parent = nullptr;              ///< 该实体的父实体
-    DmVector                        minV;                           ///< 实体的最小坐标
-    DmVector                        maxV;                           ///< 实体的最大坐标
+    GeBox3d                         m_bounds;                       ///< 实体的 3D 轴对齐包围盒
     DmTypedId<DmLayer>              m_layerId;                      ///< 实体所属图层强类型 ID
     DmPen                           pen;                            ///< 实体的画笔
     bool                            updateEnabled = true;           ///< 是否启用自动更新（当前由 DmBlockReference::update 与 DmPolyline 多步变换使用，待 S5/S8 移除）

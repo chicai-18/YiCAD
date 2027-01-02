@@ -148,3 +148,27 @@ bool GiTransform::operator==(const GiTransform& other) const
     return m_a == other.m_a && m_b == other.m_b && m_c == other.m_c && m_d == other.m_d
         && m_tx == other.m_tx && m_ty == other.m_ty;
 }
+
+GeMatrix3d GiTransform::toGeMatrix3d() const noexcept
+{
+    GeMatrix3d m;
+    m.entry[0][0] = m_a;
+    m.entry[1][0] = m_b;
+    m.entry[0][1] = m_c;
+    m.entry[1][1] = m_d;
+    m.entry[0][3] = m_tx;
+    m.entry[1][3] = m_ty;
+    m.entry[2][2] = 1.0;
+    m.entry[3][3] = 1.0;
+    return m;
+}
+
+GiTransform GiTransform::fromGeMatrix3d(const GeMatrix3d& m) noexcept
+{
+    return GiTransform(m.entry[0][0],
+                       m.entry[1][0],
+                       m.entry[0][1],
+                       m.entry[1][1],
+                       m.entry[0][3],
+                       m.entry[1][3]);
+}

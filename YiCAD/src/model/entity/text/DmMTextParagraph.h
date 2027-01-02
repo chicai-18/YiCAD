@@ -178,10 +178,7 @@ public:
     DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
     void setVisible(bool v) override;
 
-    void move(const DmVector& offset) override;
-    void rotate(const DmVector& center, const DmVector& angleVector) override;
-    void scale(const DmVector& center, const DmVector& factor) override;
-    void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
+    bool transformBy(const GeMatrix3d& xform) override;
 
 private:
     DmMTextLine* getPrePostLine(DmMTextLine* line, bool getPre);

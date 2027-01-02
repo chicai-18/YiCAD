@@ -52,10 +52,8 @@ public:
 
     void worldDraw(IGiWorldDraw& wd) const override;
 
-    void move(const DmVector& offset) override;
-    void rotate(const DmVector& center, const DmVector& angleVector) override;
-    void scale(const DmVector& center, const DmVector& factor) override;
-    void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
+    using DmCustomEntity::transformBy;
+    bool transformBy(const GeMatrix3d& xform) override;
 
     DmVectorSolutions getRefPoints() const override;
     void moveRef(const DmVector& ref, const DmVector& offset) override;

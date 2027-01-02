@@ -144,10 +144,8 @@ void DmSpline::setData(const SplineData& d)
 
 void DmSpline::calculateBorders()
 {
-	resetBorders();
 	pLineStrip->calculateBorders();
-	minV = pLineStrip->getMin();
-	maxV = pLineStrip->getMax();
+	m_bounds = pLineStrip->boundingBox();
 }
 
 std::list<DmEntity*> DmSpline::getSubEntities() const
@@ -2343,7 +2341,7 @@ void DmSpline::fit()
 {
     // 清空原始节点矢量，控制点信息
     data.setKnots({});
-    data.setControlPoints({});
+    data.setControlPoints(std::vector<GePoint3d>{});
 
     constexpr int k = 3;
     std::vector<double> u_waves;
@@ -2729,82 +2727,29 @@ DmVector DmSpline::getNearestMiddle(const DmVector& /*coord*/, double* dist, int
 	return DmVector(false);
 }
 
-void DmSpline::move(const DmVector& offset)
+bool DmSpline::transformBy(const GeMatrix3d& xform)
 {
-	pLineStrip->move(offset);
-	std::vector<DmVector> tempVps = std::vector<DmVector>();
-	for (DmVector& vp : data.getControlPoints())
+	if (!isValidTransform(xform))
 	{
-		tempVps.emplace_back(vp.move(offset));
+		return false;
 	}
-	data.setControlPoints(tempVps);
-
-    std::vector<DmVector> tempFitPts = std::vector<DmVector>();
-    for (DmVector& vp : data.getFitPoints())
-    {
-        tempFitPts.emplace_back(vp.move(offset));
-    }
-    data.setFitPoints(tempFitPts);
-
-	moveBorders(offset);
-}
-
-void DmSpline::rotate(const DmVector& center, const DmVector& angleVector)
-{
-	pLineStrip->rotate(center, angleVector);
-	std::vector<DmVector> tempVps = std::vector<DmVector>();
-	for (DmVector& vp : data.getControlPoints())
+	std::vector<GePoint3d> ctrlPts = data.controlPoints();
+	for (GePoint3d& p : ctrlPts)
 	{
-		tempVps.emplace_back(vp.rotate(center, angleVector));
+		p = xform.transformPoint(p);
 	}
-	data.setControlPoints(tempVps);
+	data.setControlPoints(ctrlPts);
 
-    std::vector<DmVector> tempFitPts = std::vector<DmVector>();
-    for (DmVector& vp : data.getFitPoints())
-    {
-        tempFitPts.emplace_back(vp.rotate(center, angleVector));
-    }
-    data.setFitPoints(tempFitPts);
+	std::vector<GePoint3d> fitPts = data.fitPoints();
+	for (GePoint3d& p : fitPts)
+	{
+		p = xform.transformPoint(p);
+	}
+	data.setFitPoints(fitPts);
 
+	update();
 	calculateBorders();
-}
-
-void DmSpline::scale(const DmVector& center, const DmVector& factor)
-{
-	std::vector<DmVector> tempVps = std::vector<DmVector>();
-	for (DmVector& vp : data.getControlPoints())
-	{
-		tempVps.emplace_back(vp.scale(center, factor));
-	}
-	data.setControlPoints(tempVps);
-
-    std::vector<DmVector> tempFitPts = std::vector<DmVector>();
-    for (DmVector& vp : data.getFitPoints())
-    {
-        tempFitPts.emplace_back(vp.scale(center, factor));
-    }
-    data.setFitPoints(tempFitPts);
-
-	update();
-}
-
-void DmSpline::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-	std::vector<DmVector> tempVps = std::vector<DmVector>();
-	for (DmVector& vp : data.getControlPoints())
-	{
-		tempVps.emplace_back(vp.mirror(axisPoint1, axisPoint2));
-	}
-	data.setControlPoints(tempVps);
-
-    std::vector<DmVector> tempFitPts = std::vector<DmVector>();
-    for (DmVector& vp : data.getFitPoints())
-    {
-        tempFitPts.emplace_back(vp.mirror(axisPoint1, axisPoint2));
-    }
-    data.setFitPoints(tempFitPts);
-
-	update();
+	return true;
 }
 
 void DmSpline::moveRef(const DmVector& ref, const DmVector& offset)

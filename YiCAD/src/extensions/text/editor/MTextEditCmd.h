@@ -28,7 +28,7 @@
 #include "MTextEditUndoBase.h"
 #include <vector>
 #include "DmMTextParagraph.h"
-#include "EntityDataDef.h"
+#include "DmEntityEnums.h"
 #include <variant>
 
 class DmMText;

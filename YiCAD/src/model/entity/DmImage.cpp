@@ -315,12 +315,15 @@ void DmImage::setInsertionPoint(DmVector ip)
 void DmImage::calculateBorders()
 {
     DmVectorSolutions sol = getCorners();
-    minV = DmVector::minimum(
-        DmVector::minimum(sol.get(0), sol.get(1)),
-        DmVector::minimum(sol.get(2), sol.get(3)));
-    maxV = DmVector::maximum(
-        DmVector::maximum(sol.get(0), sol.get(1)),
-        DmVector::maximum(sol.get(2), sol.get(3)));
+    m_bounds.reset();
+    for (std::size_t i = 0; i < sol.size(); ++i)
+    {
+        const DmVector& pt = sol.get(i);
+        if (pt.valid)
+        {
+            m_bounds.addPoint(GePoint3d(pt.x, pt.y, pt.z));
+        }
+    }
 }
 
 std::list<DmEntity*> DmImage::getSubEntities() const
@@ -447,41 +450,42 @@ double DmImage::getDistanceToPoint(const DmVector& coord,
     return minDist;
 }
 
-void DmImage::move(const DmVector& offset)
+bool DmImage::transformBy(const GeMatrix3d& xform)
 {
-    data.setInsertionPoint(data.getInsertionPoint().move(offset));
-    moveBorders(offset);
-}
+    if (!isValidTransform(xform))
+    {
+        return false;
+    }
+    const GePoint3d oldIns = data.insertionPoint();
+    const GeVector3d oldU = data.uVector();
+    const GeVector3d oldV = data.vVector();
+    const GeVector3d newU = xform.transformVector(oldU);
+    const GeVector3d newV = xform.transformVector(oldV);
 
-void DmImage::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    data.setInsertionPoint(
-        data.getInsertionPoint().rotate(center, angleVector));
-    data.setUVector(data.getUVector().rotate(angleVector));
-    data.setVVector(data.getVVector().rotate(angleVector));
+    const double oldULen = oldU.length();
+    const double oldVLen = oldV.length();
+    GeVector3d newScale = data.scale();
+    if (oldULen > GeTol::defaultTol().equalVector)
+    {
+        newScale.x *= newU.length() / oldULen;
+    }
+    if (oldVLen > GeTol::defaultTol().equalVector)
+    {
+        newScale.y *= newV.length() / oldVLen;
+    }
+
+    GeVector3d normal = data.normal();
+    double elevation = data.elevation();
+    transformOcsPlane(xform, normal, elevation, &oldIns);
+
+    data.setInsertionPoint(xform.transformPoint(oldIns));
+    data.setUVector(newU);
+    data.setVVector(newV);
+    data.setScale(newScale);
+    data.setNormal(normal);
+    data.setElevation(elevation);
     calculateBorders();
-}
-
-void DmImage::scale(const DmVector& center, const DmVector& factor)
-{
-    data.setInsertionPoint(
-        data.getInsertionPoint().scale(center, factor));
-    data.setScale(data.getScale().scale(factor));
-    data.setUVector(data.getUVector().scale(factor));
-    data.setVVector(data.getVVector().scale(factor));
-    scaleBorders(center, factor);
-}
-
-void DmImage::mirror(const DmVector& axisPoint1,
-    const DmVector& axisPoint2)
-{
-    data.setInsertionPoint(
-        data.getInsertionPoint().mirror(axisPoint1, axisPoint2));
-    DmVector vp0(0., 0.);
-    DmVector vp1(axisPoint2 - axisPoint1);
-    data.setUVector(data.getUVector().mirror(vp0, vp1));
-    data.setVVector(data.getVVector().mirror(vp0, vp1));
-    calculateBorders();
+    return true;
 }
 
 void DmImage::saveStream(OutputStream& wrt) const

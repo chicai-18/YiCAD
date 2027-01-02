@@ -19,68 +19,73 @@
 /// @brief 圆数据结构类实现
 
 #include "CircleData.h"
+
+#include <cmath>
+
+#include "GeInterop.h"
 #include "Tools.h"
 
-/// @brief 默认构造函数
-CircleData::CircleData()
-    : EntityData()
-    , m_ptCenter(DmVector(0, 0, 0))
-    , m_dRadius(1.)
+namespace
 {
-    setEntityType(EEntityType::eCircle);
+GeVector3d normalizeOrZ(const GeVector3d& n) noexcept
+{
+    return (std::isfinite(n.x) && std::isfinite(n.y) && std::isfinite(n.z)
+            && n.lengthSq() > GeTol::defaultTol().equalVectorSq())
+        ? n.normalized()
+        : GeVector3d::kZAxis;
+}
+}  // namespace
+
+CircleData::CircleData(const GePoint3d& center, double radius, const GeVector3d& normal, double elevation) noexcept
+    : m_center(center)
+    , m_radius(radius)
+    , m_normal(normalizeOrZ(normal))
+    , m_elevation(elevation)
+{
 }
 
-/// @brief 带参数构造函数
-/// @param center 圆心坐标
-/// @param radius 半径
-CircleData::CircleData(DmVector const& center, double radius)
-    : EntityData()
-    , m_ptCenter(center)
-    , m_dRadius(radius)
+CircleData::CircleData(const DmVector& center, double radius) noexcept
+    : m_center(center.valid ? toGePoint3d(center) : GePoint3d::origin())
+    , m_radius(center.valid ? radius : 0.0)
+    , m_normal(GeVector3d::kZAxis)
+    , m_elevation(center.valid ? center.z : 0.0)
 {
-    setEntityType(EEntityType::eCircle);
 }
 
-/// @brief 判断圆数据是否有效
-/// @return 若圆心有效且半径大于容差则返回true
-bool CircleData::isValid() const
+bool CircleData::isValid() const noexcept
 {
-    return (m_ptCenter.valid && m_dRadius > DM_TOLERANCE);
+    return std::isfinite(m_center.x) && std::isfinite(m_center.y) && std::isfinite(m_center.z)
+        && std::isfinite(m_radius) && m_radius > DM_TOLERANCE;
 }
 
-/// @brief 比较运算符
-/// @param rhs 右侧比较对象
-/// @return 若圆心和半径相等则返回true
-bool CircleData::operator==(CircleData const& rhs) const
+bool CircleData::operator==(const CircleData& rhs) const noexcept
 {
-    if (!(getCenter().valid && rhs.getCenter().valid))
+    if (m_center.distanceSqTo(rhs.m_center) > DM_TOLERANCE2)
     {
         return false;
     }
-    if (getCenter().squaredTo(rhs.getCenter()) > DM_TOLERANCE2)
+    if (std::fabs(m_radius - rhs.m_radius) >= DM_TOLERANCE)
     {
         return false;
     }
-    return std::fabs(getRadius() - rhs.getRadius()) < DM_TOLERANCE;
+    if (!m_normal.isEqualTo(rhs.m_normal))
+    {
+        return false;
+    }
+    return std::fabs(m_elevation - rhs.m_elevation) < DM_TOLERANCE;
 }
 
-DmVector CircleData::getCenter() const
+void CircleData::setNormal(const GeVector3d& n) noexcept
 {
-    return m_ptCenter;
+    m_normal = normalizeOrZ(n);
 }
 
-void CircleData::setCenter(const DmVector& ptCenter)
+DmVector CircleData::getCenter() const noexcept
 {
-    m_ptCenter = ptCenter;
+    return toDmVector(m_center);
 }
 
-double CircleData::getRadius() const
+void CircleData::setCenter(const DmVector& ptCenter) noexcept
 {
-    return m_dRadius;
+    m_center = toGePoint3d(ptCenter);
 }
-
-void CircleData::setRadius(const double& dRadius)
-{
-    m_dRadius = dRadius;
-}
-

@@ -22,7 +22,7 @@
 #define UIMTEXTOPTIONS_H
 
 #include "ui_UIMTextOptions.h"
-#include "EntityDataDef.h"
+#include "DmEntityEnums.h"
 #include "DmMTextParagraph.h"
 
 class DrawMTextCommand;

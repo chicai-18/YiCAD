@@ -81,7 +81,7 @@ DM::EntityType DmPoint::getEntityType() const
 
 void DmPoint::calculateBorders()
 {
-    minV = maxV = data.getPosition();
+    m_bounds = GeBox3d(data.position(), data.position());
 }
 
 std::list<DmEntity*> DmPoint::getSubEntities() const
@@ -212,29 +212,15 @@ void DmPoint::moveStartpoint(const DmVector& pos)
     calculateBorders();
 }
 
-void DmPoint::move(const DmVector& offset)
+bool DmPoint::transformBy(const GeMatrix3d& xform)
 {
-    data.setPosition(getPos().move(offset));
+    if (!isValidTransform(xform))
+    {
+        return false;
+    }
+    data.setPosition(xform.transformPoint(data.position()));
     calculateBorders();
-}
-
-void DmPoint::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    data.setPosition(getPos().rotate(center, angleVector));
-    calculateBorders();
-}
-
-void DmPoint::scale(const DmVector& center, const DmVector& factor)
-{
-    data.setPosition(getPos().scale(center, factor));
-    calculateBorders();
-}
-
-void DmPoint::mirror(const DmVector& axisPoint1,
-                     const DmVector& axisPoint2)
-{
-    data.setPosition(getPos().mirror(axisPoint1, axisPoint2));
-    calculateBorders();
+    return true;
 }
 
 void DmPoint::saveStream(OutputStream& wrt) const

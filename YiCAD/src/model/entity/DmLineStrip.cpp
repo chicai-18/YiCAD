@@ -146,55 +146,20 @@ void DmLineStrip::update()
     calculateBorders();
 }
 
-void DmLineStrip::move(const DmVector& offset)
+bool DmLineStrip::transformBy(const GeMatrix3d& xform)
 {
-    int count = data.getPointCount();
-    for (int i = 0; i < count; i++)
+    if (!isValidTransform(xform))
     {
-        DmVector pt = data.getPointAt(i);
-        pt.move(offset);
-        data.setPointAt(i, pt);
+        return false;
     }
-    moveBorders(offset);
-}
-
-void DmLineStrip::rotate(const DmVector& center,
-    const DmVector& angleVector)
-{
-    int count = data.getPointCount();
-    for (int i = 0; i < count; i++)
+    std::vector<GePoint3d> pts = data.points();
+    for (GePoint3d& p : pts)
     {
-        DmVector pt = data.getPointAt(i);
-        pt.rotate(center, angleVector);
-        data.setPointAt(i, pt);
+        p = xform.transformPoint(p);
     }
+    data.setPoints(pts);
     calculateBorders();
-}
-
-void DmLineStrip::scale(const DmVector& center,
-    const DmVector& factor)
-{
-    int count = data.getPointCount();
-    for (int i = 0; i < count; i++)
-    {
-        DmVector pt = data.getPointAt(i);
-        pt.scale(center, factor);
-        data.setPointAt(i, pt);
-    }
-    calculateBorders();
-}
-
-void DmLineStrip::mirror(const DmVector& axisPoint1,
-    const DmVector& axisPoint2)
-{
-    int count = data.getPointCount();
-    for (int i = 0; i < count; i++)
-    {
-        DmVector pt = data.getPointAt(i);
-        pt.mirror(axisPoint1, axisPoint2);
-        data.setPointAt(i, pt);
-    }
-    calculateBorders();
+    return true;
 }
 
 std::list<DmEntity*> DmLineStrip::getSubEntities() const
@@ -204,12 +169,10 @@ std::list<DmEntity*> DmLineStrip::getSubEntities() const
 
 void DmLineStrip::calculateBorders()
 {
-    resetBorders();
-    auto pts = data.getPoints();
-    for (auto pt : pts)
+    m_bounds.reset();
+    for (const GePoint3d& p : data.points())
     {
-        minV = DmVector::minimum(minV, pt);
-        maxV = DmVector::maximum(maxV, pt);
+        m_bounds.addPoint(p);
     }
 }
 

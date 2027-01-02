@@ -21,6 +21,7 @@
 #include "DmPluginEntity.h"
 
 #include "DmMemento.h"
+#include "GeInterop.h"
 #include "IGiDrawable.h"
 #include "Stream.h"
 #include <cassert>
@@ -216,9 +217,11 @@ void DmPluginEntity::calculateBorders()
     DmVector maxCorner;
     if (callable() && m_class->extents(m_data, m_cache, minCorner, maxCorner))
     {
-        resetBorders();
-        minV = minCorner;
-        maxV = maxCorner;
+        m_bounds.reset();
+        if (minCorner.valid && maxCorner.valid)
+        {
+            m_bounds = GeBox3d(toGePoint3d(minCorner), toGePoint3d(maxCorner));
+        }
         return;
     }
     DmCustomEntity::calculateBorders();
@@ -234,24 +237,24 @@ void DmPluginEntity::applyTransform(const GiTransform& transform)
     update();
 }
 
-void DmPluginEntity::move(const DmVector& offset)
+bool DmPluginEntity::transformBy(const GeMatrix3d& xform)
 {
-    applyTransform(GiTransform::translation(offset));
-}
-
-void DmPluginEntity::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    applyTransform(GiTransform::rotation(angleVector.angle(), center));
-}
-
-void DmPluginEntity::scale(const DmVector& center, const DmVector& factor)
-{
-    applyTransform(GiTransform::scaling(factor, center));
-}
-
-void DmPluginEntity::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    applyTransform(GiTransform::mirroring(axisPoint1, axisPoint2));
+    if (!isValidTransform(xform))
+    {
+        return false;
+    }
+    if (!callable())
+    {
+        return false;
+    }
+    std::string out;
+    if (!m_class->transform(m_data, m_cache, GiTransform::fromGeMatrix3d(xform), out))
+    {
+        return false;
+    }
+    m_data = std::move(out);
+    update();
+    return true;
 }
 
 DmVectorSolutions DmPluginEntity::getRefPoints() const

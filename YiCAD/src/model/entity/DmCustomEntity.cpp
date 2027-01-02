@@ -130,12 +130,6 @@ std::string readBytes(InputStream& in)
     }
     return bytes;
 }
-
-/// @brief 角度是否可以当作 0
-bool isZeroAngle(double angle)
-{
-    return std::fabs(std::remainder(angle, 2.0 * M_PI)) < 1.0e-12;
-}
 }  // namespace
 
 DmCustomEntity::DmCustomEntity(DmEntity* parent)
@@ -204,11 +198,10 @@ const std::vector<DmGiExplode::Item>& DmCustomEntity::queryEntities() const
 
 void DmCustomEntity::calculateBorders()
 {
-    resetBorders();
+    m_bounds.reset();
     for (const DmGiExplode::Item& item : queryEntities())
     {
-        minV = DmVector::minimum(minV, item.entity->getMin());
-        maxV = DmVector::maximum(maxV, item.entity->getMax());
+        m_bounds.merge(item.entity->boundingBox());
     }
 }
 
@@ -340,50 +333,18 @@ std::vector<DmEntity*> DmCustomEntity::explode() const
     return entities;
 }
 
-void DmCustomEntity::transformBy(const GiTransform& transform)
+bool DmCustomEntity::transformBy(const GiTransform& transform)
 {
     if (transform.isIdentity())
     {
-        return;
+        return true;
     }
-    // 线性部分的奇异值分解 A = 旋转(phi)·缩放(sx, sy)·旋转(theta)（Blinn 的 2×2 闭式解）；sy 为负表示含镜像，
-    // 缩放(sx, sy) = 缩放(sx, |sy|)·关于 X 轴的镜像。依次作用：旋转 theta、镜像、缩放、旋转 phi、平移
-    const double e = (transform.a() + transform.d()) * 0.5;
-    const double f = (transform.a() - transform.d()) * 0.5;
-    const double g = (transform.b() + transform.c()) * 0.5;
-    const double h = (transform.b() - transform.c()) * 0.5;
-    const double q = std::hypot(e, h);
-    const double r = std::hypot(f, g);
-    const double sx = q + r;
-    const double sy = q - r;
-    const double a1 = std::atan2(g, f);
-    const double a2 = std::atan2(h, e);
-    const double theta = (a2 - a1) * 0.5;
-    const double phi = (a2 + a1) * 0.5;
-    const DmVector origin(0.0, 0.0);
-
-    if (!isZeroAngle(theta))
+    const bool ok = transformBy(transform.toGeMatrix3d());
+    if (ok)
     {
-        rotateAngle(origin, theta);
+        update();
     }
-    if (sy < 0.0)
-    {
-        mirror(origin, DmVector(1.0, 0.0));
-    }
-    const double absSy = std::fabs(sy);
-    if (std::fabs(sx - 1.0) > 1.0e-12 || std::fabs(absSy - 1.0) > 1.0e-12)
-    {
-        scale(origin, DmVector(sx, absSy));
-    }
-    if (!isZeroAngle(phi))
-    {
-        rotateAngle(origin, phi);
-    }
-    if (transform.tx() != 0.0 || transform.ty() != 0.0)
-    {
-        move(DmVector(transform.tx(), transform.ty()));
-    }
-    update();
+    return ok;
 }
 
 void DmCustomEntity::saveStream(OutputStream& wrt) const

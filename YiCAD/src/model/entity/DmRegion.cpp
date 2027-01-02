@@ -106,13 +106,16 @@ bool DmRegion::isContainer() const
 
 void DmRegion::calculateBorders()
 {
-    resetBorders();
-    auto boundary=data.getBoundary();
+    m_bounds.reset();
+    auto boundary = data.getBoundary();
+    if (!boundary)
+    {
+        return;
+    }
     for (auto c : *boundary)
     {
         c->calculateBorders();
-        minV = DmVector::minimum(c->getMin(), minV);
-        maxV = DmVector::maximum(c->getMax(), maxV);
+        m_bounds.merge(c->boundingBox());
     }
 }
 
@@ -155,8 +158,9 @@ bool DmRegion::isPointInside(const DmVector& point, bool* onBoundary) const
         return false;
     }
 
-    if (point.x < minV.x || point.x > maxV.x ||
-        point.y < minV.y || point.y > maxV.y)
+    if (m_bounds.isEmpty() ||
+        point.x < m_bounds.minPoint().x || point.x > m_bounds.maxPoint().x ||
+        point.y < m_bounds.minPoint().y || point.y > m_bounds.maxPoint().y)
     {
         return false;
     }
@@ -634,44 +638,94 @@ void DmRegion::getLoops(std::vector<GiLoop>& loops) const
     }
 }
 
-void DmRegion::move(const DmVector& offset)
+bool DmRegion::transformBy(const GeMatrix3d& xform)
 {
-    data.getBoundary()->move(offset);
-    auto holes = data.getHoles();
-    for(auto h:holes)
+    if (!isValidTransform(xform))
     {
-        h->move(offset);
+        return false;
     }
-}
+    auto boundary = data.getBoundary();
+    auto holes = data.getHoles();
 
-void DmRegion::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    data.getBoundary()->rotate(center, angleVector);
-    auto holes = data.getHoles();
-    for(auto h:holes)
+    // 预检轮廓内是否有不可接受该变换的圆/弧/带凸度多段线，避免半变换状态
+    auto checkContainer = [&xform](const DmEntityContainerPtr& c, auto&& self) -> bool
     {
-        h->rotate(center, angleVector);
-    }
-}
+        if (!c)
+        {
+            return true;
+        }
+        for (const DmEntity* e : *c)
+        {
+            if (!e)
+            {
+                continue;
+            }
+            if (e->isContainer())
+            {
+                if (!self(DmEntityContainerPtr(const_cast<DmEntityContainer*>(static_cast<const DmEntityContainer*>(e)), [](DmEntityContainer*) {}), self))
+                {
+                    return false;
+                }
+            }
+            else if (e->getEntityType() == DM::EntityCircle)
+            {
+                if (!xform.isPlanarSimilarity(static_cast<const DmCircle*>(e)->getData().normal()))
+                {
+                    return false;
+                }
+            }
+            else if (e->getEntityType() == DM::EntityArc)
+            {
+                if (!xform.isPlanarSimilarity(static_cast<const DmArc*>(e)->getDataConstRef().normal()))
+                {
+                    return false;
+                }
+            }
+            else if (e->getEntityType() == DM::EntityPolyline)
+            {
+                const auto& pdata = static_cast<const DmPolyline*>(e)->getDataConstRef();
+                for (double b : pdata.bulges())
+                {
+                    if (std::fabs(b) > 1.0e-5 && !xform.isPlanarSimilarity(pdata.normal()))
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    };
 
-void DmRegion::scale(const DmVector& center, const DmVector& factor)
-{
-    data.getBoundary()->scale(center, factor);
-    auto holes = data.getHoles();
-    for(auto h:holes)
+    if (!checkContainer(boundary, checkContainer))
     {
-        h->scale(center, factor);
+        return false;
     }
-}
+    for (const auto& h : holes)
+    {
+        if (!checkContainer(h, checkContainer))
+        {
+            return false;
+        }
+    }
 
-void DmRegion::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    data.getBoundary()->mirror(axisPoint1, axisPoint2);
-    auto holes = data.getHoles();
-    for(auto h:holes)
+    if (boundary && !boundary->transformBy(xform))
     {
-        h->mirror(axisPoint1, axisPoint2);
+        return false;
     }
+    for (const auto& h : holes)
+    {
+        if (h && !h->transformBy(xform))
+        {
+            return false;
+        }
+    }
+    GeVector3d normal = data.normal();
+    double elevation = data.elevation();
+    transformOcsPlane(xform, normal, elevation);
+    data.setNormal(normal);
+    data.setElevation(elevation);
+    calculateBorders();
+    return true;
 }
 
 DmVector DmRegion::getNearestEndpoint(const DmVector & coord, double* dist /*= nullptr*/) const

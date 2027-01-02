@@ -511,7 +511,7 @@ DmVectorSolutions Information::getIntersectionEllipseEllipse(DmEllipse const* e1
 
 	if (e01->getMinorRadius() < DM_TOLERANCE || e01->getRatio() < DM_TOLERANCE)
 	{
-		DmLine line(e1->getParent(), {{-a1, 0.}, {a1, 0.}});
+		DmLine line(e1->getParent(), LineData(DmVector(-a1, 0.), DmVector(a1, 0.)));
 		ret = getIntersectionEllipseLine(&line, e02);
 		ret.rotate(-shifta1);
 		ret.move(-shiftc1);
@@ -519,7 +519,7 @@ DmVectorSolutions Information::getIntersectionEllipseEllipse(DmEllipse const* e1
 	}
 	if (e02->getMinorRadius() < DM_TOLERANCE || e02->getRatio() < DM_TOLERANCE)
 	{
-		DmLine line(e1->getParent(), {{-a2, 0.}, {a2, 0.}});
+		DmLine line(e1->getParent(), LineData(DmVector(-a2, 0.), DmVector(a2, 0.)));
 		line.rotateAngle({ 0., 0. }, e02->getAngle());
 		line.move(e02->getCenter());
 		ret = getIntersectionEllipseLine(&line, e01);

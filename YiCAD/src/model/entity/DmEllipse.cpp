@@ -186,63 +186,13 @@ DM::EntityType DmEllipse::getEntityType() const
 // Calculates the boundary box of this ellipse.
 void DmEllipse::calculateBorders()
 {
-    DmVector startpoint = getStartpoint();
-    DmVector endpoint = getEndpoint();
-
-    double minX = std::min(startpoint.x, endpoint.x);   //对于椭圆，坐标为0
-    double minY = std::min(startpoint.y, endpoint.y);
-    double maxX = std::max(startpoint.x, endpoint.x);
-    double maxY = std::max(startpoint.y, endpoint.y);
-
-    // 椭圆的包围框计算，参考： https://stackoverflow.com/questions/87734/how-do-you-calculate-the-axis-aligned-bounding-box-of-an-ellipse 第一个回答
-    // 计算椭圆的X,Y最大最小值
-    DmVector majorDir = getMajorP().normalize();
-    double cos_phi = majorDir.x;
-    double sin_phi = majorDir.y;
-    double a = getMajorP().magnitude();
-    double b = getRatio() * a;
-    double t_maxX = atan2(-sin_phi * getRatio(), cos_phi);       //x取最大值时的参数，对应于公式[3]的t
-    t_maxX = Math2d::correctAngle(t_maxX);
-    double t_minX = Math2d::correctAngle(t_maxX + M_PI);
-    double dx = a * cos(t_maxX) * cos_phi - b * sin(t_maxX) * sin_phi;       //x最大值相对于中心的差值，对应于公式[1]的部分
-
-    double t_maxY = atan2(cos_phi * getRatio(), sin_phi);        //y取最大值时的参数，对应于公式[4]的t
-    t_maxY = Math2d::correctAngle(t_maxY);
-    double t_minY = Math2d::correctAngle(t_maxY + M_PI);
-    double dy = b * sin(t_maxY) * cos_phi + a * cos(t_maxY) * sin_phi;       //y最大值相对于中心的差值，对应于公式[2]的部分
-
-    // 椭圆
-    if (isClosed())
+    const GeEllipse3d e = data.toGeEllipse3d();
+    if (!e.isValid())
     {
-        maxX = data.getCenter().x + abs(dx);
-        minX = data.getCenter().x - abs(dx);
-        maxY = data.getCenter().y + abs(dy);
-        minY = data.getCenter().y - abs(dy);
+        m_bounds.reset();
+        return;
     }
-    // 椭圆弧
-    else
-    {
-        double startParamNormal = getStartParamNormal();
-        double endParamNormal = getEndParamNormal();
-        if (Math2d::isAngleBetween(t_maxX, startParamNormal, endParamNormal))
-        {
-            maxX = data.getCenter().x + abs(dx);
-        }
-        if (Math2d::isAngleBetween(t_minX, startParamNormal, endParamNormal))
-        {
-            minX = data.getCenter().x - abs(dx);
-        }
-        if (Math2d::isAngleBetween(t_maxY, startParamNormal, endParamNormal))
-        {
-            maxY = data.getCenter().y + abs(dy);
-        }
-        if (Math2d::isAngleBetween(t_minY, startParamNormal, endParamNormal))
-        {
-            minY = data.getCenter().y - abs(dy);
-        }
-    }
-    this->minV = DmVector(minX, minY);
-    this->maxV = DmVector(maxX, maxY);
+    m_bounds = e.boundingBox();
 }
 
 std::list<DmEntity*> DmEllipse::getSubEntities() const
@@ -1106,39 +1056,75 @@ DmVector DmEllipse::getNearestOrthTan(const DmVector& coord, const DmLine& norma
     return getCenter() + vp;
 }
 
-void DmEllipse::move(const DmVector& offset)
+bool DmEllipse::transformBy(const GeMatrix3d& xform)
 {
-    DmVector vec = data.getCenter().move(offset);
-    data.setCenter(vec);
-    moveBorders(offset);
-}
+    if (!isValidTransform(xform))
+    {
+        return false;
+    }
+    const GeVector3d oldNormal = data.normal();
+    const bool closed = data.isClosed();
+    auto transformed = data.toGeEllipse3d().transformBy(xform);
+    if (!transformed)
+    {
+        return false;
+    }
+    GeVector3d desiredNormal = xform.transformNormal(oldNormal);
+    if (desiredNormal.lengthSq() <= GeTol::defaultTol().equalVectorSq())
+    {
+        return false;
+    }
+    desiredNormal.normalize();
 
-void DmEllipse::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    DmVector cen = data.getCenter().rotate(center, angleVector);
-    DmVector maj = data.getMajorP().rotate(angleVector);
-    data.setCenter(cen);
-    data.setMajorP(maj);
+    double newStart = transformed->startParam;
+    double newEnd = transformed->endParam;
+    if (transformed->normal.dot(desiredNormal) < 0.0)
+    {
+        transformed->normal = desiredNormal;
+        if (!closed)
+        {
+            // 法向翻转后短轴反向，参数镜像以保持椭圆弧起终点与曲线几何一致
+            newStart = geNormalizeAngle(kGeTwoPi - transformed->endParam);
+            newEnd = geNormalizeAngle(kGeTwoPi - transformed->startParam);
+        }
+    }
+    else if (!closed)
+    {
+        newStart = geNormalizeAngle(newStart);
+        newEnd = geNormalizeAngle(newEnd);
+    }
+
+    data.setCenter(transformed->center);
+    data.setMajorVector(transformed->majorVector());
+    data.setRatio(transformed->radiusRatio());
+    data.setNormal(desiredNormal);
+    data.setElevation(transformed->center.asVector().dot(desiredNormal));
+    if (closed)
+    {
+        data.setStartParam(0.0);
+        data.setEndParam(kGeTwoPi);
+    }
+    else
+    {
+        data.setStartParam(newStart);
+        data.setEndParam(newEnd);
+    }
     calculateBorders();
+    return true;
 }
 
 void DmEllipse::rotate(const double& angle)
 {
-    DmVector aV(angle);
-    DmVector cen = data.getCenter().rotate(aV);
-    DmVector maj = data.getMajorP().rotate(aV);
-    data.setCenter(cen);
-    data.setMajorP(maj);
-    calculateBorders();
+    (void)transformBy(GeMatrix3d::rotationZ(angle));
 }
 
 void DmEllipse::rotate(const DmVector& angleVector)
 {
-    DmVector cen = data.getCenter().rotate(angleVector);
-    DmVector maj = data.getMajorP().rotate(angleVector);
-    data.setCenter(cen);
-    data.setMajorP(maj);
-    calculateBorders();
+    if (!angleVector.valid || angleVector.squared() <= 1.0e-24)
+    {
+        return;
+    }
+    (void)transformBy(GeMatrix3d::rotationZ(std::atan2(angleVector.y, angleVector.x)));
 }
 
 // make sure angleLength() is not more than 2*M_PI
@@ -1246,54 +1232,6 @@ EllipseData DmEllipse::getData() const
 void DmEllipse::setData(const EllipseData& d)
 {
     data = d;
-}
-
-void DmEllipse::scale(const DmVector& center, const DmVector& factor)
-{
-    if (factor.x < 0.0)
-    {
-        mirror(data.getCenter(), data.getCenter() + DmVector(0.0, 1.0));
-    }
-    if (factor.y < 0.0)
-    {
-        mirror(data.getCenter(), data.getCenter() + DmVector(1.0, 0.0));
-    }
-
-    data.setCenter(data.getCenter().scale(center, factor));
-    data.setMajorP(data.getMajorP() * fabs(factor.x));
-    data.setRatio(fabs(getRatio() * factor.y / factor.x));
-    calculateBorders();
-}
-
-// mirror by the axis of the line axisPoint1 and axisPoint2
-void DmEllipse::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    DmVector center = getCenter();
-    DmVector majorp = center + getMajorP();
-    DmVector startpoint, endpoint;
-    if (!isClosed())
-    {
-        startpoint = getStartpoint();
-        endpoint = getEndpoint();
-    }
-
-    center.mirror(axisPoint1, axisPoint2);
-    majorp.mirror(axisPoint1, axisPoint2);
-
-    setCenter(center);
-    // TODO : 屏蔽reverse
-    //setReversed(!isReversed());
-    setMajorP(majorp - center);
-    if (!isClosed())
-    {
-        // only reset start/end points for ellipse arcs, i.e., startAngle endAngle are not both zero
-        startpoint.mirror(axisPoint1, axisPoint2);
-        endpoint.mirror(axisPoint1, axisPoint2);
-        setStartParam(getEllipseParam(startpoint));
-        setEndParam(getEllipseParam(endpoint));
-    }
-    //correctAngles();//avoid extra 2.*M_PI in angles
-    calculateBorders();
 }
 
 double DmEllipse::getDirection1() const

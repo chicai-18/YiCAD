@@ -74,11 +74,7 @@ public:
     /// @brief 生成实体（仅用于搜索树做快速求交，不用于绘制）、自交点、搜索树
     void update();
 
-    void move(const DmVector& offset) override;
-    void rotate(const DmVector& center, const DmVector& angleVector) override;
-    void scale(const DmVector& center, const DmVector& factor) override;
-    void mirror(const DmVector& axisPoint1,
-        const DmVector& axisPoint2) override;
+    bool transformBy(const GeMatrix3d& xform) override;
 
     std::list<DmEntity*> getSubEntities() const override;
 

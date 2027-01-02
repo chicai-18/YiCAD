@@ -33,6 +33,7 @@
 #include "DmPolyline.h"
 #include "DmTriangle.h"
 #include "GeometryMethods.h"
+#include "GeInterop.h"
 #include "IGiGeometry.h"
 
 #include <algorithm>
@@ -591,22 +592,23 @@ bool DmChar::isContainer() const
 
 void DmChar::calculateBorders()
 {
-	resetBorders();
+	m_bounds.reset();
 	if (m_pCharTemplate && !m_pCharTemplate->isEmpty())
 	{
-		m_pCharTemplate->expandTransformedBounds(m_glyphTransform, minV, maxV);
+		m_pCharTemplate->expandTransformedBounds(m_glyphTransform, m_bounds);
 	}
 	for (auto c : entities)
 	{
 		c->calculateBorders();
-		minV = DmVector::minimum(c->getMin(), minV);
-		maxV = DmVector::maximum(c->getMax(), maxV);
+		m_bounds.merge(c->boundingBox());
 	}
 }
 
 double DmChar::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::ResolveLevel level) const
 {
-	if (coord.x < maxV.x && coord.y < maxV.y && coord.x > minV.x && coord.y > minV.y)
+	if (!m_bounds.isEmpty()
+		&& coord.x < m_bounds.maxPoint().x && coord.y < m_bounds.maxPoint().y
+		&& coord.x > m_bounds.minPoint().x && coord.y > m_bounds.minPoint().y)
 	{
 		ensureGlyphStrokes();
 		double minDist = DM_MAXDOUBLE;
@@ -665,37 +667,35 @@ void DmChar::setVisible(bool v)
 	}
 }
 
-void DmChar::rotate(const DmVector& center, const DmVector& angleVector)
+bool DmChar::transformBy(const GeMatrix3d& xform)
 {
+	if (!isValidTransform(xform))
+	{
+		return false;
+	}
 	for (auto e : entities)
 	{
-		e->rotate(center, angleVector);
+		(void)e->transformBy(xform);
 	}
 	if (m_strokesMaterialized)
 	{
 		clearGlyphStrokes();
 	}
-	// 与 DmVector::rotate(center, angleVector) 相同：直接用角度向量的分量
-	const GiTransform rotation(angleVector.x, angleVector.y, -angleVector.y, angleVector.x, 0.0, 0.0);
-	m_glyphTransform = GiTransform::translation(center) * rotation * GiTransform::translation(center * -1.0) * m_glyphTransform;
-	calculateBorders();
-}
-
-void DmChar::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-	if (axisPoint1.distanceTo(axisPoint2) > DM_TOLERANCE)
+	const double scaleX = xform.transformVector(GeVector3d::kXAxis).length();
+	const double scaleY = xform.transformVector(GeVector3d::kYAxis).length();
+	if (std::fabs(scaleX - 1.0) > 1.0e-12)
 	{
-		for (auto e : entities)
-		{
-			e->mirror(axisPoint1, axisPoint2);
-		}
-		if (m_strokesMaterialized)
-		{
-			clearGlyphStrokes();
-		}
-		m_glyphTransform = GiTransform::mirroring(axisPoint1, axisPoint2) * m_glyphTransform;
+		m_dWidth *= scaleX;
 	}
+	if (std::fabs(scaleY - 1.0) > 1.0e-12)
+	{
+		m_dHeight *= scaleY;
+		m_dNominalHeight *= scaleY;
+	}
+	m_pos = toDmVector(xform.transformPoint(toGePoint3d(m_pos)));
+	m_glyphTransform = GiTransform::fromGeMatrix3d(xform) * m_glyphTransform;
 	calculateBorders();
+	return true;
 }
 
 std::list<DmEntity*> DmChar::getSubEntities() const
@@ -752,39 +752,6 @@ bool DmChar::isSpace() const
 bool DmChar::isTab() const
 {
 	return m_name == "\t";
-}
-
-void DmChar::scale(const DmVector& center, const DmVector& factor)
-{
-	for (auto e : entities)
-	{
-		e->scale(center, factor);
-	}
-	if (m_strokesMaterialized)
-	{
-		clearGlyphStrokes();
-	}
-	m_dWidth *= factor.x;
-	m_dHeight *= factor.y;
-	m_dNominalHeight *= factor.y;
-	m_pos.scale(center, factor);
-	m_glyphTransform = GiTransform::scaling(factor, center) * m_glyphTransform;
-	calculateBorders();
-}
-
-void DmChar::move(const DmVector& offset)
-{
-	for (auto e : entities)
-	{
-		e->move(offset);
-	}
-	if (m_strokesMaterialized)
-	{
-		clearGlyphStrokes();
-	}
-	m_pos.move(offset);
-	m_glyphTransform = GiTransform::translation(offset) * m_glyphTransform;
-	moveBorders(offset);
 }
 
 void DmChar::moveTo(const DmVector& newPos)

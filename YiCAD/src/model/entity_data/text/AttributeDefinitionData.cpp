@@ -20,18 +20,10 @@
 
 #include "AttributeDefinitionData.h"
 
-AttributeDefinitionData::AttributeDefinitionData()
-    : m_strTag("")
-    , m_strPrompt("")
-{
-    setEntityType(EEntityType::eAttributeDefinition);
-}
-
 AttributeDefinitionData::AttributeDefinitionData(const QString& tag, const QString& prompt)
     : m_strTag(tag)
     , m_strPrompt(prompt)
 {
-    setEntityType(EEntityType::eAttributeDefinition);
 }
 
 QString AttributeDefinitionData::getTag() const

@@ -164,7 +164,7 @@ DmVector DmTriangle::getNearestPointOnEntity(const DmVector& coord, bool onEntit
     }
 
     // 确保结果在有效范围
-    if (onEntity && !ret.isInWindowOrdered(minV, maxV))
+    if (onEntity && !ret.isInWindowOrdered(getMin(), getMax()))
     {
         // 投影点不在有效范围，取有效的端点
         ret = getNearestEndpoint(coord, dist);
@@ -208,64 +208,28 @@ double DmTriangle::getDistanceToPoint(const DmVector& coord, DmEntity** entity /
     return ret;
 }
 
-void DmTriangle::move(const DmVector& offset)
+bool DmTriangle::transformBy(const GeMatrix3d& xform)
 {
-    for (int i = 0; i < POINT_SIZE; ++i)
+    if (!isValidTransform(xform))
     {
-        if (data.getPointAt(i).valid)
-        {
-            data.setPointAt(i, data.getPointAt(i).move(offset));
-        }
+        return false;
     }
-    moveBorders(offset);
-}
-
-void DmTriangle::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    for (int i = 0; i < POINT_SIZE; ++i)
-    {
-        if (data.getPointAt(i).valid)
-        {
-            data.setPointAt(i, data.getPointAt(i).rotate(center, angleVector));
-        }
-    }
+    GeTriangle3d tri = data.triangle();
+    tri.a = xform.transformPoint(tri.a);
+    tri.b = xform.transformPoint(tri.b);
+    tri.c = xform.transformPoint(tri.c);
+    data.setTriangle(tri);
     calculateBorders();
-}
-
-void DmTriangle::scale(const DmVector& center, const DmVector& factor)
-{
-    for (int i = 0; i < POINT_SIZE; ++i)
-    {
-        if (data.getPointAt(i).valid)
-        {
-            data.setPointAt(i, data.getPointAt(i).scale(center, factor));
-        }
-    }
-    calculateBorders();
-}
-
-void DmTriangle::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    for (int i = 0; i < POINT_SIZE; ++i)
-    {
-        if (data.getPointAt(i).valid)
-        {
-            data.setPointAt(i, data.getPointAt(i).mirror(axisPoint1, axisPoint2));
-        }
-    }
-    calculateBorders();
+    return true;
 }
 
 void DmTriangle::calculateBorders()
 {
-    resetBorders();
-    DmVector p1;
-    for (int i = 0; i < 3; i++)
-    {
-        p1 = data.getPointAt(i);
-        minV = DmVector::minimum(minV, p1);
-        maxV = DmVector::maximum(maxV, p1);
-    }
+    const GeTriangle3d& tri = data.triangle();
+    m_bounds.reset();
+    m_bounds.addPoint(tri.a);
+    m_bounds.addPoint(tri.b);
+    m_bounds.addPoint(tri.c);
 }
 
 std::list<DmEntity*> DmTriangle::getSubEntities() const

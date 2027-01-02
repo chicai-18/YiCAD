@@ -543,12 +543,11 @@ DmVector DmPolyline::getNearestCenter(const DmVector& coord,
 
 void DmPolyline::calculateBorders()
 {
-    resetBorders();
+    m_bounds.reset();
     for (auto c : entities)
     {
         c->calculateBorders();
-        minV = DmVector::minimum(c->getMin(), minV);
-        maxV = DmVector::maximum(c->getMax(), maxV);
+        m_bounds.merge(c->boundingBox());
     }
 }
 
@@ -563,85 +562,68 @@ bool DmPolyline::offset(const DmVector& coord, const double& distance)
     return false;
 }
 
-void DmPolyline::move(const DmVector& offset)
+bool DmPolyline::transformBy(const GeMatrix3d& xform)
 {
-    auto vertexs = data.getVertexs();
-    auto newVertexs = std::vector<DmVector>();
-    for (auto& pt : vertexs)
+    if (!isValidTransform(xform))
     {
-        pt = pt.move(offset);
-        newVertexs.emplace_back(pt);
+        return false;
     }
 
-    data.setVertexs(newVertexs);
-    if (updateEnabled)
+    const auto& srcBulges = data.bulges();
+    bool hasArcs = false;
+    for (double b : srcBulges)
     {
-        update();
-    }
-}
-
-void DmPolyline::rotate(const DmVector& center,
-                        const DmVector& angleVector)
-{
-    auto vertexs = data.getVertexs();
-    auto newVertexs = std::vector<DmVector>();
-    for (auto& pt : vertexs)
-    {
-        pt = pt.rotate(center, angleVector);
-        newVertexs.emplace_back(pt);
+        if (std::fabs(b) > 1.0e-5)
+        {
+            hasArcs = true;
+            break;
+        }
     }
 
-    data.setVertexs(newVertexs);
-    if (updateEnabled)
+    const GeVector3d oldNormal = data.normal();
+    // 含圆弧段的多段线要求平面内相似变换；纯直线多段线支持任意仿射变换（如字体切变）
+    if (hasArcs && !xform.isPlanarSimilarity(oldNormal))
     {
-        update();
-    }
-}
-
-void DmPolyline::scale(const DmVector& center, const DmVector& factor)
-{
-    // TODO : 非等比缩放仅发现在块中有使用，
-    // 应该放在DmBlock或插入块的Action中
-    auto vertexs = data.getVertexs();
-    auto newVertexs = std::vector<DmVector>();
-    for (auto& pt : vertexs)
-    {
-        pt = pt.scale(center, factor);
-        newVertexs.emplace_back(pt);
+        return false;
     }
 
-    data.setVertexs(newVertexs);
-    if (updateEnabled)
+    GeVector3d ocsX;
+    GeVector3d ocsY;
+    GeVector3d ocsZ;
+    GeVector3d::arbitraryAxisBasis(oldNormal, ocsX, ocsY, ocsZ);
+    GeVector3d newNormal = xform.transformNormal(oldNormal);
+    if (newNormal.lengthSq() <= GeTol::defaultTol().equalVectorSq())
     {
-        update();
+        return false;
     }
-}
+    newNormal.normalize();
+    const bool flipped = xform.transformVector(ocsX).cross(xform.transformVector(ocsY)).dot(newNormal) < 0.0;
 
-void DmPolyline::mirror(const DmVector& axisPoint1,
-                        const DmVector& axisPoint2)
-{
-    auto vertexs = data.getVertexs();
-    auto newVertexs = std::vector<DmVector>();
-    for (auto& pt : vertexs)
+    std::vector<GePoint3d>& verts = data.verticesMut();
+    const GePoint3d refPt = verts.empty()
+        ? (GePoint3d::kOrigin + oldNormal * data.elevation())
+        : verts.front();
+    for (GePoint3d& p : verts)
     {
-        newVertexs.emplace_back(pt.mirror(axisPoint1, axisPoint2));
+        p = xform.transformPoint(p);
     }
-
-    data.setVertexs(newVertexs);
-
-    auto bulges = data.getBulges();
-    auto newBulges = std::vector<double>();
-    for (auto& bulge : bulges)
+    if (flipped && hasArcs)
     {
-        newBulges.emplace_back(-bulge);
+        for (double& b : data.bulgesMut())
+        {
+            b = -b;
+        }
     }
 
-    data.setBulges(newBulges);
+    const GePoint3d newRefPt = xform.transformPoint(refPt);
+    data.setNormal(newNormal);
+    data.setElevation(newRefPt.asVector().dot(newNormal));
 
     if (updateEnabled)
     {
         update();
     }
+    return true;
 }
 
 void DmPolyline::moveRef(const DmVector& ref, const DmVector& offset)

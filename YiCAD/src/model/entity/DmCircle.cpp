@@ -95,9 +95,12 @@ void DmCircle::setData(const CircleData& d)
 
 void DmCircle::calculateBorders()
 {
-    DmVector r(data.getRadius(), data.getRadius());
-    minV = data.getCenter() - r;
-    maxV = data.getCenter() + r;
+    if (!data.isValid())
+    {
+        m_bounds.reset();
+        return;
+    }
+    m_bounds = data.toGeCircle3d().boundingBox();
 }
 
 std::list<DmEntity*> DmCircle::getSubEntities() const
@@ -583,10 +586,29 @@ DmVector DmCircle::getNearestOrthTan(const DmVector& coord, const DmLine& normal
     }
 }
 
-void DmCircle::move(const DmVector& offset)
+bool DmCircle::transformBy(const GeMatrix3d& xform)
 {
-    data.setCenter(getCenter().move(offset));
-    moveBorders(offset);
+    if (!isValidTransform(xform))
+    {
+        return false;
+    }
+    const auto transformed = data.toGeCircle3d().transformBy(xform);
+    if (!transformed)
+    {
+        return false;
+    }
+    GeVector3d newNormal = xform.transformNormal(data.normal());
+    if (newNormal.lengthSq() <= GeTol::defaultTol().equalVectorSq())
+    {
+        return false;
+    }
+    newNormal.normalize();
+    data.setCenter(transformed->center);
+    data.setRadius(transformed->radius);
+    data.setNormal(newNormal);
+    data.setElevation(transformed->center.asVector().dot(newNormal));
+    calculateBorders();
+    return true;
 }
 
 /// @brief this function creates offset
@@ -614,20 +636,6 @@ bool DmCircle::offset(const DmVector& coord, const double& distance)
     return true;
 }
 
-void DmCircle::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    data.setCenter(getCenter().rotate(center, angleVector));
-    calculateBorders();
-}
-
-void DmCircle::scale(const DmVector& center, const DmVector& factor)
-{
-    data.setCenter(getCenter().scale(center, factor));
-    // radius always is positive
-    data.setRadius(getRadius() * fabs(factor.x));
-    scaleBorders(center, factor);
-}
-
 double DmCircle::getDirection1() const
 {
     return M_PI_2;
@@ -637,12 +645,6 @@ double DmCircle::getDirection1() const
 double DmCircle::getDirection2() const
 {
     return M_PI_2 * 3.0;
-}
-
-void DmCircle::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    data.setCenter(getCenter().mirror(axisPoint1, axisPoint2));
-    calculateBorders();
 }
 
 /// @brief 计算获得圆的离散化点

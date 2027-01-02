@@ -34,6 +34,7 @@
 #include "GeometryMethods.h"
 #include "IGiGeometry.h"
 #include "GiTransform.h"
+#include "GeInterop.h"
 
 #include <algorithm>
 #include <cmath>
@@ -229,7 +230,7 @@ bool DmCharTemplate::isContainer() const
 
 void DmCharTemplate::calculateBorders()
 {
-    resetBorders();
+    m_bounds.reset();
     m_boundsHull.clear();
     m_boundsCircles.clear();
     m_boundsArcs.clear();
@@ -238,8 +239,7 @@ void DmCharTemplate::calculateBorders()
     for (auto c : entities)
     {
         c->calculateBorders();
-        minV = DmVector::minimum(c->getMin(), minV);
-        maxV = DmVector::maximum(c->getMax(), maxV);
+        m_bounds.merge(c->boundingBox());
 
         const DM::EntityType type = c->getEntityType();
         if (type == DM::EntityTriangle)
@@ -293,26 +293,26 @@ void DmCharTemplate::calculateBorders()
     m_boundsHull = buildConvexHull2D(hullPts);
 }
 
-void DmCharTemplate::expandTransformedBounds(const GiTransform& xf, DmVector& ioMin, DmVector& ioMax) const
+void DmCharTemplate::expandTransformedBounds(const GiTransform& xf, GeBox3d& ioBounds) const
 {
     if (entities.empty())
     {
         return;
     }
 
-    // 轴对齐快速路径：仅缩放和平移，直接变换局部包围框对角点
+    // 轴对齐快速路径：仅缩放和平移，直接变换局部包围盒对角点
     if (xf.b() == 0.0 && xf.c() == 0.0)
     {
-        if (minV.x <= maxV.x && minV.y <= maxV.y &&
-            std::isfinite(minV.x) && std::isfinite(minV.y) &&
-            std::isfinite(maxV.x) && std::isfinite(maxV.y))
+        if (!m_bounds.isEmpty())
         {
-            const DmVector p0 = xf.apply(minV);
-            const DmVector p1 = xf.apply(maxV);
-            ioMin = DmVector::minimum(p0, ioMin);
-            ioMax = DmVector::maximum(p0, ioMax);
-            ioMin = DmVector::minimum(p1, ioMin);
-            ioMax = DmVector::maximum(p1, ioMax);
+            const GePoint3d& mn = m_bounds.minPoint();
+            const GePoint3d& mx = m_bounds.maxPoint();
+            if (std::isfinite(mn.x) && std::isfinite(mn.y) &&
+                std::isfinite(mx.x) && std::isfinite(mx.y))
+            {
+                ioBounds.addPoint(toGePoint3d(xf.apply(toDmVector(mn))));
+                ioBounds.addPoint(toGePoint3d(xf.apply(toDmVector(mx))));
+            }
         }
         return;
     }
@@ -320,19 +320,15 @@ void DmCharTemplate::expandTransformedBounds(const GiTransform& xf, DmVector& io
     // 通用仿射路径：凸包顶点 + 圆/圆弧在仿射像椭圆上的精确极值
     for (const DmVector& p : m_boundsHull)
     {
-        const DmVector tp = xf.apply(p);
-        ioMin = DmVector::minimum(tp, ioMin);
-        ioMax = DmVector::maximum(tp, ioMax);
+        ioBounds.addPoint(toGePoint3d(xf.apply(p)));
     }
     for (const CircleBounds& circle : m_boundsCircles)
     {
         const DmVector tc = xf.apply(circle.center);
         const double rx = circle.radius * std::hypot(xf.a(), xf.c());
         const double ry = circle.radius * std::hypot(xf.b(), xf.d());
-        const DmVector cMin(tc.x - rx, tc.y - ry);
-        const DmVector cMax(tc.x + rx, tc.y + ry);
-        ioMin = DmVector::minimum(cMin, ioMin);
-        ioMax = DmVector::maximum(cMax, ioMax);
+        ioBounds.addPoint(GePoint3d(tc.x - rx, tc.y - ry, tc.z));
+        ioBounds.addPoint(GePoint3d(tc.x + rx, tc.y + ry, tc.z));
     }
     for (const ArcBounds& arc : m_boundsArcs)
     {
@@ -344,9 +340,7 @@ void DmCharTemplate::expandTransformedBounds(const GiTransform& xf, DmVector& io
             {
                 if (Math2d::isAngleBetween(ang, arc.startAngle, arc.endAngle))
                 {
-                    const DmVector tp = xf.apply(arc.center + DmVector::polar(arc.radius, ang));
-                    ioMin = DmVector::minimum(tp, ioMin);
-                    ioMax = DmVector::maximum(tp, ioMax);
+                    ioBounds.addPoint(toGePoint3d(xf.apply(arc.center + DmVector::polar(arc.radius, ang))));
                 }
             }
         }
@@ -358,9 +352,7 @@ void DmCharTemplate::expandTransformedBounds(const GiTransform& xf, DmVector& io
             {
                 if (Math2d::isAngleBetween(ang, arc.startAngle, arc.endAngle))
                 {
-                    const DmVector tp = xf.apply(arc.center + DmVector::polar(arc.radius, ang));
-                    ioMin = DmVector::minimum(tp, ioMin);
-                    ioMax = DmVector::maximum(tp, ioMax);
+                    ioBounds.addPoint(toGePoint3d(xf.apply(arc.center + DmVector::polar(arc.radius, ang))));
                 }
             }
         }
@@ -387,56 +379,23 @@ DmVector DmCharTemplate::getNearestMiddle(const DmVector& coord, double* dist, i
     return DmVector(false);
 }
 
-void DmCharTemplate::rotate(const DmVector& center, const DmVector& angleVector)
+bool DmCharTemplate::transformBy(const GeMatrix3d& xform)
 {
+    if (!isValidTransform(xform))
+    {
+        return false;
+    }
     for (auto e : entities)
     {
-        e->rotate(center, angleVector);
+        (void)e->transformBy(xform);
+    }
+    const double scaleY = xform.transformVector(GeVector3d::kYAxis).length();
+    if (std::fabs(scaleY - 1.0) > 1.0e-12)
+    {
+        m_dHeight *= scaleY;
     }
     calculateBorders();
-}
-
-void DmCharTemplate::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    if (axisPoint1.distanceTo(axisPoint2) > DM_TOLERANCE)
-    {
-        for (auto e : entities)
-        {
-            e->mirror(axisPoint1, axisPoint2);
-        }
-    }
-    calculateBorders();
-}
-
-void DmCharTemplate::scale(const DmVector& center, const DmVector& factor)
-{
-    for (auto e : entities)
-    {
-        e->scale(center, factor);
-    }
-    m_dHeight *= factor.y;
-    calculateBorders();
-}
-
-void DmCharTemplate::move(const DmVector& offset)
-{
-    for (auto e : entities)
-    {
-        e->move(offset);
-    }
-    for (DmVector& p : m_boundsHull)
-    {
-        p.move(offset);
-    }
-    for (CircleBounds& c : m_boundsCircles)
-    {
-        c.center.move(offset);
-    }
-    for (ArcBounds& a : m_boundsArcs)
-    {
-        a.center.move(offset);
-    }
-    moveBorders(offset);
+    return true;
 }
 
 std::list<DmEntity*> DmCharTemplate::getSubEntities() const

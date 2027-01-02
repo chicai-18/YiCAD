@@ -153,11 +153,8 @@ public:
     /// @brief 包围框：插件给的；插件不在或失败时按 GI 流（默认实现）
     void calculateBorders() override;
 
-    /// @brief 变换都交给插件的 transform
-    void move(const DmVector& offset) override;
-    void rotate(const DmVector& center, const DmVector& angleVector) override;
-    void scale(const DmVector& center, const DmVector& factor) override;
-    void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
+    /// @brief 变换交给插件的 transform
+    bool transformBy(const GeMatrix3d& xform) override;
 
     /// @brief 夹点：插件给的；插件没提供时没有夹点，只能整体移动
     DmVectorSolutions getRefPoints() const override;

@@ -87,19 +87,13 @@ public:
                               int middlePoints = 1) const override;
 
     bool offset(const DmVector& coord, const double& distance) override;
-    void move(const DmVector& offset) override;
+    bool transformBy(const GeMatrix3d& xform) override;
 
+    using DmEntity::rotate;
     /// @brief 绕原点旋转
     /// @param angle 旋转角度（弧度）
     void rotate(const double& angle);
 
-    void rotate(const DmVector& center,
-                const DmVector& angleVector) override;
-    void scale(const DmVector& factor) override;
-    void scale(const DmVector& center,
-               const DmVector& factor) override;
-    void mirror(const DmVector& axisPoint1,
-                const DmVector& axisPoint2) override;
     void moveRef(const DmVector& ref, const DmVector& offset) override;
 
     void calculateBorders() override;

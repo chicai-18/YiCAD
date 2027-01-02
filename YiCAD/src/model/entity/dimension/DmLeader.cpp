@@ -35,6 +35,7 @@
 #include "DmDocumentTransfer.h"
 #include "Math2d.h"
 #include "DmMemento.h"
+#include "GeInterop.h"
 #include "DmTextStyle.h"
 #include "IGiGeometry.h"
 #include <cassert>
@@ -305,9 +306,13 @@ bool DmLeader::isContainer() const
 
 void DmLeader::calculateBorders()
 {
+	if (!container)
+	{
+		m_bounds.reset();
+		return;
+	}
 	container->calculateBorders();
-	maxV = container->getMax();
-	minV = container->getMin();
+	m_bounds = container->boundingBox();
 }
 
 double DmLeader::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::ResolveLevel level) const
@@ -415,40 +420,40 @@ void DmLeader::setVisible(bool v)
 	container->setVisible(v);
 }
 
-void DmLeader::move(const DmVector& offset)
+void DmLeader::setNormal(const GeVector3d& n) noexcept
 {
-	for (auto& v : data.vertextes)
-	{
-		v.move(offset);
-	}
-	update();
+	data.normal = (std::isfinite(n.x) && std::isfinite(n.y) && std::isfinite(n.z)
+		&& n.lengthSq() > GeTol::defaultTol().equalVectorSq())
+		? n.normalized()
+		: GeVector3d::kZAxis;
 }
 
-void DmLeader::rotate(const DmVector& center, const DmVector& angleVector)
+bool DmLeader::transformBy(const GeMatrix3d& xform)
 {
+	if (!isValidTransform(xform))
+	{
+		return false;
+	}
+	const GePoint3d refPt = (!data.vertextes.empty() && data.vertextes.front().valid)
+		? toGePoint3d(data.vertextes.front())
+		: (GePoint3d::kOrigin + data.normal * data.elevation);
 	for (auto& v : data.vertextes)
 	{
-		v.rotate(center, angleVector);
+		if (v.valid)
+		{
+			v = toDmVector(xform.transformPoint(toGePoint3d(v)));
+		}
 	}
-	update();
-}
-
-void DmLeader::scale(const DmVector& center, const DmVector& factor)
-{
-	for (auto& v : data.vertextes)
+	transformOcsPlane(xform, data.normal, data.elevation, &refPt);
+	if (getDocument())
 	{
-		v.scale(center, factor);
+		update();
 	}
-	update();
-}
-
-void DmLeader::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-	for (auto& v : data.vertextes)
+	else
 	{
-		v.mirror(axisPoint1, axisPoint2);
+		calculateBorders();
 	}
-	update();
+	return true;
 }
 
 void DmLeader::moveRef(const DmVector& ref, const DmVector& offset)

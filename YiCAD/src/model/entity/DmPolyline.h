@@ -165,13 +165,7 @@ public:
     bool hasEntity() const;
 
     bool offset(const DmVector& coord, const double& distance) override;
-    void move(const DmVector& offset) override;
-    void rotate(const DmVector& center,
-                const DmVector& angleVector) override;
-    void scale(const DmVector& center,
-               const DmVector& factor) override;
-    void mirror(const DmVector& axisPoint1,
-                const DmVector& axisPoint2) override;
+    bool transformBy(const GeMatrix3d& xform) override;
 
     void moveRef(const DmVector& ref, const DmVector& offset) override;
     bool canSplit() const override;

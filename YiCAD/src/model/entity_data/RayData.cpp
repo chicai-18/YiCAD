@@ -19,43 +19,36 @@
 /// @brief 射线数据结构类实现
 
 #include "RayData.h"
+#include "GeInterop.h"
 
-/// @brief 默认构造函数
-RayData::RayData()
-    : EntityData()
-    , m_ptBasePoint(DmVector(0, 0, 0))
-    , m_ptDirection(DmVector(0, 0, 0))
+RayData::RayData(const GePoint3d& startPt, const GeVector3d& dir) noexcept
+    : m_basePoint(startPt)
+    , m_direction(dir)
 {
-    setEntityType(EEntityType::eRay);
 }
 
-/// @brief 带起始终止点的构造函数
-/// @param startPt 起点坐标
-/// @param dir 方向向量
-RayData::RayData(const DmVector& startPt, const DmVector& dir)
-    : EntityData()
-    , m_ptBasePoint(startPt)
-    , m_ptDirection(dir)
+RayData::RayData(const DmVector& startPt, const DmVector& dir) noexcept
+    : m_basePoint(toGePoint3d(startPt))
+    , m_direction(toGeVector3d(dir))
 {
-    setEntityType(EEntityType::eRay);
 }
 
-DmVector RayData::getBasePoint() const
+DmVector RayData::getBasePoint() const noexcept
 {
-    return m_ptBasePoint;
+    return toDmVector(m_basePoint);
 }
 
-void RayData::setBasePoint(const DmVector& pt)
+void RayData::setBasePoint(const DmVector& pt) noexcept
 {
-    m_ptBasePoint = pt;
+    m_basePoint = toGePoint3d(pt);
 }
 
-DmVector RayData::getDirection() const
+DmVector RayData::getDirection() const noexcept
 {
-    return m_ptDirection;
+    return toDmVector(m_direction);
 }
 
-void RayData::setDirection(const DmVector& pt)
+void RayData::setDirection(const DmVector& pt) noexcept
 {
-    m_ptDirection = pt;
+    m_direction = toGeVector3d(pt);
 }

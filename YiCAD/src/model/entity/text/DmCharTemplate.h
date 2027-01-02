@@ -120,11 +120,10 @@ public:
     /// @brief 计算包围框
     void calculateBorders() override;
 
-    /// @brief 按给定字形变换精确合并模板几何的包围框（轴对齐走 O(1) 快速路径，旋转/切变用缓存凸包与圆弧极值）
+    /// @brief 按给定字形变换精确合并模板几何的包围盒（轴对齐走 O(1) 快速路径，旋转/切变用缓存凸包与圆弧极值）
     /// @param xf 字形模板坐标系到当前字符坐标系的仿射变换
-    /// @param ioMin 包围框最小点（原地合并）
-    /// @param ioMax 包围框最大点（原地合并）
-    void expandTransformedBounds(const GiTransform& xf, DmVector& ioMin, DmVector& ioMax) const;
+    /// @param ioBounds 输出包围盒（原地合并）
+    void expandTransformedBounds(const GiTransform& xf, GeBox3d& ioBounds) const;
 
     /// @brief 获得最近端点
     /// @param coord 坐标
@@ -144,17 +143,7 @@ public:
     /// @return 返回无效向量
     DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
 
-    /// @brief 旋转
-    void rotate(const DmVector& center, const DmVector& angleVector) override;
-
-    /// @brief 镜像
-    void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
-
-    /// @brief 缩放
-    void scale(const DmVector& center, const DmVector& factor) override;
-
-    /// @brief 移动
-    void move(const DmVector& offset) override;
+    bool transformBy(const GeMatrix3d& xform) override;
 
     /// @brief 获得子实体列表
     /// @return 子实体列表

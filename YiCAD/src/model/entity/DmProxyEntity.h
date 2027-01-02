@@ -72,11 +72,8 @@ public:
     /// @brief 与代理实体备忘录原位交换状态
     void swapMemento(IDmMemento& memento) override;
 
-    /// @brief 允许变换时记下累计的变换，否则什么也不做（命令应先经 allows() 查）
-    void move(const DmVector& offset) override;
-    void rotate(const DmVector& center, const DmVector& angleVector) override;
-    void scale(const DmVector& center, const DmVector& factor) override;
-    void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
+    /// @brief 允许变换时记下累计的变换，否则保持不变并返回 false（命令应先经 allows() 查）
+    bool transformBy(const GeMatrix3d& xform) override;
 
     /// @brief 数据字节读不了：代理只是原样保管，restoreDataBytes 已接管
     void saveData(OutputStream& out) const override;

@@ -69,10 +69,7 @@ public:
 
 	double getDistance() const;
 
-	virtual void move(const DmVector& offset);
-	virtual void rotate(const DmVector& center, const DmVector& angleVector);
-	virtual void scale(const DmVector& center, const DmVector& factor);
-	virtual void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2);
+	bool transformBy(const GeMatrix3d& xform) override;
 	virtual bool hasEndpointsWithinWindow(const DmVector& v1, const DmVector& v2);
 	virtual void stretch(const DmVector& firstCorner, const DmVector& secondCorner, const DmVector& offset);
 	virtual void moveRef(const DmVector& ref, const DmVector& offset);

@@ -16,35 +16,29 @@
  */
 
 /// @file AttributeData.h
-/// @brief 属性数据类
+/// @brief 属性数据类（纯值类型）
 
 #ifndef ATTRIBUTEDATA_H
 #define ATTRIBUTEDATA_H
 
-#include "EntityData.h"
 #include <QString>
 
 /// @brief 属性数据
-class AttributeData : public EntityData
+class AttributeData
 {
 public:
-    AttributeData();
+    AttributeData() = default;
 
     /// @brief 使用标签构造
-    /// @param [in] tag 属性标签
-    AttributeData(const QString& tag);
+    explicit AttributeData(const QString& tag);
 
     /// @brief 获取标签
-    /// @return 标签字符串
     QString getTag() const;
-
     /// @brief 设置标签
-    /// @param [in] tag 标签字符串
     void setTag(const QString& tag);
 
 private:
     QString m_strTag; ///< 标记
-    // 默认是基类的text，不另外保存
 };
 
 #endif // ATTRIBUTEDATA_H

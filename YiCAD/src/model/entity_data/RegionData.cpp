@@ -20,19 +20,28 @@
 
 #include "RegionData.h"
 
-#include <utility>
+#include <cmath>
+
+namespace
+{
+GeVector3d normalizeOrZ(const GeVector3d& n) noexcept
+{
+    return (std::isfinite(n.x) && std::isfinite(n.y) && std::isfinite(n.z)
+            && n.lengthSq() > GeTol::defaultTol().equalVectorSq())
+        ? n.normalized()
+        : GeVector3d::kZAxis;
+}
+}  // namespace
 
 RegionData::RegionData()
+    : m_boundary(std::make_shared<DmEntityContainer>(nullptr))
 {
-    m_boundary = std::make_shared<DmEntityContainer>(nullptr);
-    setEntityType(EEntityType::eRegion);
 }
 
 RegionData::RegionData(DmEntityContainerPtr boundary, const std::vector<DmEntityContainerPtr>& holes)
-    : m_boundary(boundary)
-    , m_holes(holes)
+    : m_holes(holes)
+    , m_boundary(boundary)
 {
-    setEntityType(EEntityType::eRegion);
 }
 
 DmEntityContainerPtr RegionData::getBoundary() const
@@ -53,4 +62,9 @@ std::vector<DmEntityContainerPtr> RegionData::getHoles() const
 void RegionData::setHoles(const std::vector<DmEntityContainerPtr>& holes)
 {
     m_holes = holes;
+}
+
+void RegionData::setNormal(const GeVector3d& n) noexcept
+{
+    m_normal = normalizeOrZ(n);
 }

@@ -20,107 +20,105 @@
 
 #include "EllipseData.h"
 
-/// @brief 默认构造函数
-EllipseData::EllipseData()
-    : EntityData()
-    , m_ptCenter(DmVector(0, 0, 0))
-    , m_vecMajorP(DmVector(0, 0, 0))
-    , m_dRatio(0)
-    , m_bIsClosed(false)
-    , m_dStartParam(0)
-    , m_dEndParam(0)
+#include <cmath>
+
+#include "GeInterop.h"
+
+namespace
 {
-    setEntityType(EEntityType::eEllipse);
+GeVector3d normalizeOrZ(const GeVector3d& n) noexcept
+{
+    return (std::isfinite(n.x) && std::isfinite(n.y) && std::isfinite(n.z)
+            && n.lengthSq() > GeTol::defaultTol().equalVectorSq())
+        ? n.normalized()
+        : GeVector3d::kZAxis;
+}
+}  // namespace
+
+EllipseData::EllipseData(const GePoint3d& center,
+                         const GeVector3d& majorVec,
+                         const GeVector3d& normal,
+                         double ratio,
+                         bool isClosed,
+                         double startParam,
+                         double endParam,
+                         double elevation) noexcept
+    : m_startParam(startParam)
+    , m_endParam(endParam)
+    , m_center(center)
+    , m_majorVec(majorVec)
+    , m_ratio(ratio)
+    , m_normal(normalizeOrZ(normal))
+    , m_elevation(elevation)
+    , m_isClosed(isClosed)
+{
 }
 
-/// @brief 带参数的构造函数
-/// @param center 椭圆中心
-/// @param major 长轴端点向量
-/// @param normal 法向量
-/// @param ratio 短轴长轴比
-/// @param isClosed 是否闭合
-/// @param startParam 起始参数
-/// @param endParam 终止参数
-EllipseData::EllipseData(const DmVector& center, const DmVector& major, const DmVector& normal, const double& ratio, const bool& isClosed, const double& startParam, const double& endParam)
-    : EntityData()
-    , m_ptCenter(center)
-    , m_vecMajorP(major)
-    , m_dRatio(ratio)
-    , m_bIsClosed(isClosed)
-    , m_normal(0.0, 0.0, 1.0)      // TODO:  - 此处硬编码为Z轴法向量，未使用传入的normal参数，需确认是否为有意设计
-    , m_dStartParam(startParam)
-    , m_dEndParam(endParam)
+EllipseData::EllipseData(const DmVector& center,
+                         const DmVector& major,
+                         const DmVector& normal,
+                         const double& ratio,
+                         const bool& isClosed,
+                         const double& startParam,
+                         const double& endParam) noexcept
+    : m_startParam(startParam)
+    , m_endParam(endParam)
+    , m_center(toGePoint3d(center))
+    , m_majorVec(toGeVector3d(major))
+    , m_ratio(ratio)
+    // 修复旧实现硬编码 +Z 而忽略入参 normal 的缺陷
+    , m_normal(normal.valid ? normalizeOrZ(toGeVector3d(normal)) : GeVector3d::kZAxis)
+    , m_elevation(center.valid ? center.z : 0.0)
+    , m_isClosed(isClosed)
 {
-    setEntityType(EEntityType::eEllipse);
 }
 
-double EllipseData::getStartParam() const
+void EllipseData::setNormal(const GeVector3d& n) noexcept
 {
-    return m_dStartParam;
+    m_normal = normalizeOrZ(n);
 }
 
-void EllipseData::setStartParam(const double& dStartParam)
+GeEllipse3d EllipseData::toGeEllipse3d() const noexcept
 {
-    m_dStartParam = dStartParam;
+    if (m_isClosed)
+    {
+        return GeEllipse3d::fromMajorVector(m_center, m_majorVec, m_normal, m_ratio, 0.0, kGeTwoPi);
+    }
+    double start = geNormalizeAngle(m_startParam);
+    double end = geNormalizeAngle(m_endParam);
+    if (end <= start)
+    {
+        end += kGeTwoPi;
+    }
+    return GeEllipse3d::fromMajorVector(m_center, m_majorVec, m_normal, m_ratio, start, end);
 }
 
-double EllipseData::getEndParam() const
+DmVector EllipseData::getCenter() const noexcept
 {
-    return m_dEndParam;
+    return toDmVector(m_center);
 }
 
-void EllipseData::setEndParam(const double& dEndParam)
+void EllipseData::setCenter(const DmVector& pt) noexcept
 {
-    m_dEndParam = dEndParam;
+    m_center = toGePoint3d(pt);
 }
 
-DmVector EllipseData::getCenter() const
+DmVector EllipseData::getMajorP() const noexcept
 {
-    return m_ptCenter;
+    return toDmVector(m_majorVec);
 }
 
-void EllipseData::setCenter(const DmVector& pt)
+void EllipseData::setMajorP(const DmVector& vec) noexcept
 {
-    m_ptCenter = pt;
+    m_majorVec = toGeVector3d(vec);
 }
 
-DmVector EllipseData::getMajorP() const
+DmVector EllipseData::getNormal() const noexcept
 {
-    return m_vecMajorP;
+    return toDmVector(m_normal);
 }
 
-void EllipseData::setMajorP(const DmVector& vec)
+void EllipseData::setNormal(const DmVector& normal) noexcept
 {
-    m_vecMajorP = vec;
+    m_normal = normal.valid ? normalizeOrZ(toGeVector3d(normal)) : GeVector3d::kZAxis;
 }
-
-double EllipseData::getRatio() const
-{
-    return m_dRatio;
-}
-
-void EllipseData::setRatio(const double& dRation)
-{
-    m_dRatio = dRation;
-}
-
-bool EllipseData::getIsClosed() const
-{
-    return m_bIsClosed;
-}
-
-void EllipseData::setIsClosed(const bool& isClosed)
-{
-    m_bIsClosed = isClosed;
-}
-
-DmVector EllipseData::getNormal() const
-{
-    return m_normal;
-}
-
-void EllipseData::setNormal(const DmVector& normal)
-{
-    m_normal = normal;
-}
-

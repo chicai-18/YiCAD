@@ -103,7 +103,6 @@ yicad_collect_sources(MODEL
     src/model/entity/dimension
     src/model/entity/text
     src/model/entity_data
-    src/model/entity_data/dimension
     src/model/entity_data/text
     src/model/table
     src/model/history
@@ -455,7 +454,6 @@ target_include_directories(YiCadModel PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src/model/entity/dimension
     ${CMAKE_CURRENT_SOURCE_DIR}/src/model/entity/text
     ${CMAKE_CURRENT_SOURCE_DIR}/src/model/entity_data
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/model/entity_data/dimension
     ${CMAKE_CURRENT_SOURCE_DIR}/src/model/entity_data/text
     ${CMAKE_CURRENT_SOURCE_DIR}/src/model/table
     ${CMAKE_CURRENT_SOURCE_DIR}/src/model/history

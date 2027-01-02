@@ -20,41 +20,37 @@
 
 #include "ImageData.h"
 
-/// @brief 默认构造函数
-ImageData::ImageData()
-    : EntityData()
-    , m_iHandle(0)
-    , m_ptInsertionPoint(0, 0, 0)
-    , m_ptUVector(1, 0, 0)
-    , m_ptVVector(0, 1, 0)
-    , m_ptSize(1, 1, 0)
-    , m_strFilePath("")
-    , m_iBrightness(50)
-    , m_iContrast(50)
-    , m_iFade(0)
-{
-    setEntityType(EEntityType::eImage);
-}
+#include <cmath>
 
-/// @brief 带全部参数的构造函数
-/// @param handle 图像句柄
-/// @param insertionPoint 插入点
-/// @param uVector U方向向量
-/// @param vVector V方向向量
-/// @param size 图像尺寸
-/// @param file 文件路径
-/// @param brightness 亮度
-/// @param contrast 对比度
-/// @param fade 褪色度
-/// @param perLine 每行字节数
-/// @param buf 图像数据缓冲区
-ImageData::ImageData(int handle, const DmVector& insertionPoint, const DmVector& uVector, const DmVector& vVector, const DmVector& size, const std::string& file, int brightness, int contrast, int fade, int perLine, unsigned char* buf)
-    : EntityData()
-    , m_iHandle(handle)
-    , m_ptInsertionPoint(insertionPoint)
-    , m_ptUVector(uVector)
-    , m_ptVVector(vVector)
-    , m_ptSize(size)
+#include "GeInterop.h"
+
+namespace
+{
+GeVector3d normalizeOrZ(const GeVector3d& n) noexcept
+{
+    return (std::isfinite(n.x) && std::isfinite(n.y) && std::isfinite(n.z)
+            && n.lengthSq() > GeTol::defaultTol().equalVectorSq())
+        ? n.normalized()
+        : GeVector3d::kZAxis;
+}
+}  // namespace
+
+ImageData::ImageData(int handle,
+                     const DmVector& insertionPoint,
+                     const DmVector& uVector,
+                     const DmVector& vVector,
+                     const DmVector& size,
+                     const std::string& file,
+                     int brightness,
+                     int contrast,
+                     int fade,
+                     int perLine,
+                     unsigned char* buf)
+    : m_iHandle(handle)
+    , m_insertionPoint(toGePoint3d(insertionPoint))
+    , m_uVector(toGeVector3d(uVector))
+    , m_vVector(toGeVector3d(vVector))
+    , m_size(toGeVector3d(size))
     , m_strFilePath(file)
     , m_iBrightness(brightness)
     , m_iContrast(contrast)
@@ -62,7 +58,11 @@ ImageData::ImageData(int handle, const DmVector& insertionPoint, const DmVector&
     , m_length(perLine)
     , m_pFirst(buf)
 {
-    setEntityType(EEntityType::eImage);
+}
+
+void ImageData::setNormal(const GeVector3d& n) noexcept
+{
+    m_normal = normalizeOrZ(n);
 }
 
 int ImageData::getHandle() const
@@ -77,42 +77,42 @@ void ImageData::setHandle(const int& handle)
 
 DmVector ImageData::getInsertionPoint() const
 {
-    return m_ptInsertionPoint;
+    return toDmVector(m_insertionPoint);
 }
 
 void ImageData::setInsertionPoint(const DmVector& pos)
 {
-    m_ptInsertionPoint = pos;
+    m_insertionPoint = toGePoint3d(pos);
 }
 
 DmVector ImageData::getUVector() const
 {
-    return m_ptUVector;
+    return toDmVector(m_uVector);
 }
 
 void ImageData::setUVector(const DmVector& vec)
 {
-    m_ptUVector = vec;
+    m_uVector = toGeVector3d(vec);
 }
 
 DmVector ImageData::getVVector() const
 {
-    return m_ptVVector;
+    return toDmVector(m_vVector);
 }
 
 void ImageData::setVVector(const DmVector& vec)
 {
-    m_ptVVector = vec;
+    m_vVector = toGeVector3d(vec);
 }
 
 DmVector ImageData::getSize() const
 {
-    return m_ptSize;
+    return toDmVector(m_size);
 }
 
 void ImageData::setSize(const DmVector& size)
 {
-    m_ptSize = size;
+    m_size = toGeVector3d(size);
 }
 
 std::string ImageData::getPath() const
@@ -157,22 +157,22 @@ void ImageData::setFade(const int& fade)
 
 DmRect ImageData::getRoundPoint() const
 {
-    return m_posVec;
+    return toDmRect(m_boundsBox);
 }
 
 void ImageData::setRoundPoint(const DmRect& pt)
 {
-    m_posVec = pt;
+    m_boundsBox = toGeBox3d(pt);
 }
 
 DmVector ImageData::getScale() const
 {
-    return m_scale;
+    return toDmVector(m_scale);
 }
 
 void ImageData::setScale(const DmVector& scale)
 {
-    m_scale = scale;
+    m_scale = toGeVector3d(scale);
 }
 
 int ImageData::getBytesPerLine()

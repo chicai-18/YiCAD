@@ -1,7 +1,9 @@
 ﻿/*
  * Copyright (C) 2024-2026 YiCAD Contributors
  *
- * This file is free software: you can redistribute it and/or modify
+ * This file is part of the YiCAD project.
+ *
+ * YiCAD is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
@@ -16,38 +18,35 @@
  */
 
 /// @file SpacialSearchTree.cpp
-/// @brief 空间搜索树类实现
+/// @brief 空间搜索树类实现（内部使用 GeBox3d）
 
 #include "SpacialSearchTree.h"
-#include "RTree.h"
-#include "DmEntity.h"
-#include "DmBlockReference.h"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <queue>
 
+#include "DmBlockReference.h"
+#include "DmEntity.h"
+#include "GeInterop.h"
+#include "RTree.h"
+
 namespace
 {
-bool isValidBoundingBox(const DmVector& min, const DmVector& max)
+bool isValidBoundingBox(const GeBox3d& box) noexcept
 {
-    return std::isfinite(min.x) && std::isfinite(min.y) &&
-        std::isfinite(max.x) && std::isfinite(max.y) &&
-        min.x <= max.x && min.y <= max.y;
+    if (box.isEmpty())
+    {
+        return false;
+    }
+    const GePoint3d& mn = box.minPoint();
+    const GePoint3d& mx = box.maxPoint();
+    return std::isfinite(mn.x) && std::isfinite(mn.y)
+        && std::isfinite(mx.x) && std::isfinite(mx.y)
+        && mn.x <= mx.x && mn.y <= mx.y;
 }
-}
-
-SearchTreeBoundingBox::SearchTreeBoundingBox(const DmVector& min, const DmVector& max)
-    : min(min)
-    , max(max)
-{
-}
-
-bool SearchTreeBoundingBox::operator==(const SearchTreeBoundingBox& box) const
-{
-    return (min == box.min) && (max == box.max);
-}
+}  // namespace
 
 /// @brief 在 RTree 上补充最近邻查询
 /// @details RTree.h 是第三方实现，只提供矩形范围查询；最近邻要遍历受保护的节点结构，
@@ -58,8 +57,6 @@ public:
     /// @brief best-first 最近邻查询，语义见 SpacialSearchTree::nearest
     DmEntity* nearest(const double pt[2], const std::function<double(DmEntity*)>& distanceFn, double* dist) const
     {
-        // 队列元素：node 非空时是待展开的节点，否则是待求精确距离的实体。
-        // boxDist 是包围框到查询点的距离，也是其中任何实体精确距离的下界。
         struct Item
         {
             double boxDist;
@@ -158,18 +155,14 @@ public:
 };
 
 SpacialSearchTree::SpacialSearchTree()
-    : m_pTreePrivate(nullptr)
+    : m_pTreePrivate(new SpacialSearchTreePrivate())
 {
-    m_pTreePrivate = new SpacialSearchTreePrivate();
 }
 
 SpacialSearchTree::~SpacialSearchTree()
 {
-    if (m_pTreePrivate)
-    {
-        delete m_pTreePrivate;
-        m_pTreePrivate = nullptr;
-    }
+    delete m_pTreePrivate;
+    m_pTreePrivate = nullptr;
 }
 
 void SpacialSearchTree::insert(DmEntity* entity)
@@ -179,8 +172,7 @@ void SpacialSearchTree::insert(DmEntity* entity)
         return;
     }
 
-    // 已在树中的实体只更新包围框，保证每个实体在树中只有一份：
-    // 重复插入会留下 remove 删不掉的残余条目，范围查询也会返回重复结果。
+    // 已在树中的实体只更新包围盒，保证每个实体在树中只有一份
     if (entity->getId().isValid()
         && m_searchTreeBoundingBoxes.find(entity) != m_searchTreeBoundingBoxes.end())
     {
@@ -188,20 +180,18 @@ void SpacialSearchTree::insert(DmEntity* entity)
         return;
     }
 
-    DmVector min = entity->getMin();
-    DmVector max = entity->getMax();
-    if (!isValidBoundingBox(min, max))
+    const GeBox3d& box = entity->boundingBox();
+    if (!isValidBoundingBox(box))
     {
         return;
     }
 
-    // 插入实体本身（包括块参照）
-    double mind[2] = { min.x, min.y };
-    double maxd[2] = { max.x, max.y };
+    double mind[2] = { box.minPoint().x, box.minPoint().y };
+    double maxd[2] = { box.maxPoint().x, box.maxPoint().y };
     m_pTreePrivate->searchTree.Insert(mind, maxd, entity);
     if (entity->getId().isValid())
     {
-        m_searchTreeBoundingBoxes.emplace(entity, SearchTreeBoundingBox(min, max));
+        m_searchTreeBoundingBoxes.emplace(entity, box);
     }
 }
 
@@ -218,21 +208,20 @@ void SpacialSearchTree::remove(DmEntity* entity)
         return;
     }
 
-    const DmVector& min = it->second.min;
-    const DmVector& max = it->second.max;
-    double mind[2] = { min.x, min.y };
-    double maxd[2] = { max.x, max.y };
+    const GePoint3d& mn = it->second.minPoint();
+    const GePoint3d& mx = it->second.maxPoint();
+    double mind[2] = { mn.x, mn.y };
+    double maxd[2] = { mx.x, mx.y };
     m_pTreePrivate->searchTree.Remove(mind, maxd, entity);
     m_searchTreeBoundingBoxes.erase(it);
 
     // 如果是块参照，也移除子实体
-    auto entType = entity->getEntityType();
-    if (entType == DM::EntityBlockReference)
+    if (entity->getEntityType() == DM::EntityBlockReference)
     {
-        DmBlockReference* blkRef = static_cast<DmBlockReference*>(entity);
+        auto* blkRef = static_cast<DmBlockReference*>(entity);
         std::vector<DmEntity*> subEnts;
         getEntitiesOfBlockReferenceRecursive(blkRef, subEnts);
-        for (auto e : subEnts)
+        for (auto* e : subEnts)
         {
             remove(e);
         }
@@ -241,11 +230,7 @@ void SpacialSearchTree::remove(DmEntity* entity)
 
 void SpacialSearchTree::update(DmEntity* entity)
 {
-    if (!entity)
-    {
-        return;
-    }
-    if (!entity->getId().isValid())
+    if (!entity || !entity->getId().isValid())
     {
         return;
     }
@@ -263,32 +248,34 @@ void SpacialSearchTree::update(DmEntity* entity)
         remove(entity);
         return;
     }
-    DmVector newMin = entity->getMin();
-    DmVector newMax = entity->getMax();
-    if (!isValidBoundingBox(newMin, newMax))
+    const GeBox3d& newBox = entity->boundingBox();
+    if (!isValidBoundingBox(newBox))
     {
         remove(entity);
         return;
     }
-    double newMinD[2] = { newMin.x, newMin.y };
-    double newMaxD[2] = { newMax.x, newMax.y };
-    SearchTreeBoundingBox newBox(newMin, newMax);
     if (!(it->second == newBox))
     {
-        DmVector oldMin = it->second.min;
-        DmVector oldMax = it->second.max;
+        const GePoint3d& oldMin = it->second.minPoint();
+        const GePoint3d& oldMax = it->second.maxPoint();
         double oldMinD[2] = { oldMin.x, oldMin.y };
         double oldMaxD[2] = { oldMax.x, oldMax.y };
+        double newMinD[2] = { newBox.minPoint().x, newBox.minPoint().y };
+        double newMaxD[2] = { newBox.maxPoint().x, newBox.maxPoint().y };
         m_pTreePrivate->searchTree.Remove(oldMinD, oldMaxD, entity);
         m_pTreePrivate->searchTree.Insert(newMinD, newMaxD, entity);
         it->second = newBox;
     }
 }
 
-void SpacialSearchTree::search(const DmVector& min, const DmVector& max, std::vector<DmEntity*>& ents)
+void SpacialSearchTree::search(const GeBox3d& box, std::vector<DmEntity*>& ents)
 {
-    double mind[2] = { min.x, min.y };
-    double maxd[2] = { max.x, max.y };
+    if (!isValidBoundingBox(box))
+    {
+        return;
+    }
+    double mind[2] = { box.minPoint().x, box.minPoint().y };
+    double maxd[2] = { box.maxPoint().x, box.maxPoint().y };
     auto callback = [&ents](DmEntity* ent)
     {
         ents.emplace_back(ent);
@@ -297,33 +284,60 @@ void SpacialSearchTree::search(const DmVector& min, const DmVector& max, std::ve
     m_pTreePrivate->searchTree.Search(mind, maxd, callback);
 }
 
-DmEntity* SpacialSearchTree::nearest(const DmVector& pt, const std::function<double(DmEntity*)>& distanceFn, double* dist) const
+void SpacialSearchTree::search(const DmVector& min, const DmVector& max, std::vector<DmEntity*>& ents)
+{
+    if (!min.valid || !max.valid)
+    {
+        return;
+    }
+    search(GeBox3d(toGePoint3d(min), toGePoint3d(max)), ents);
+}
+
+DmEntity* SpacialSearchTree::nearest(const GePoint3d& pt,
+                                     const std::function<double(DmEntity*)>& distanceFn,
+                                     double* dist) const
 {
     double ptd[2] = { pt.x, pt.y };
     return m_pTreePrivate->searchTree.nearest(ptd, distanceFn, dist);
 }
 
-bool SpacialSearchTree::getBounds(DmVector& min, DmVector& max) const
+DmEntity* SpacialSearchTree::nearest(const DmVector& pt,
+                                     const std::function<double(DmEntity*)>& distanceFn,
+                                     double* dist) const
+{
+    return nearest(toGePoint3d(pt), distanceFn, dist);
+}
+
+std::optional<GeBox3d> SpacialSearchTree::bounds() const
 {
     double mind[2];
     double maxd[2];
     if (!m_pTreePrivate->searchTree.bounds(mind, maxd))
     {
+        return std::nullopt;
+    }
+    return GeBox3d(GePoint3d(mind[0], mind[1], 0.0), GePoint3d(maxd[0], maxd[1], 0.0));
+}
+
+bool SpacialSearchTree::getBounds(DmVector& min, DmVector& max) const
+{
+    const std::optional<GeBox3d> b = bounds();
+    if (!b)
+    {
         return false;
     }
-    min = DmVector(mind[0], mind[1]);
-    max = DmVector(maxd[0], maxd[1]);
+    min = toDmVector(b->minPoint());
+    max = toDmVector(b->maxPoint());
     return true;
 }
 
 void SpacialSearchTree::getEntitiesOfBlockReferenceRecursive(DmBlockReference* blkRef, std::vector<DmEntity*>& ents)
 {
-    for (auto e : blkRef->getEntityList())
+    for (auto* e : blkRef->getEntityList())
     {
         if (e->getEntityType() == DM::EntityBlockReference)
         {
-            DmBlockReference* subBlkRef = static_cast<DmBlockReference*>(e);
-            getEntitiesOfBlockReferenceRecursive(subBlkRef, ents);
+            getEntitiesOfBlockReferenceRecursive(static_cast<DmBlockReference*>(e), ents);
         }
         else
         {

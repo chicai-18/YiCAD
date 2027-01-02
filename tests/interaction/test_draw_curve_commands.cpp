@@ -188,8 +188,7 @@ TEST_F(DrawCurveFixture, 相切圆弧选中多段线时安全拒绝且不触发�
 
         void calculateBorders() override
         {
-            minV = DmVector(0.0, 0.0);
-            maxV = DmVector(10.0, 0.0);
+            m_bounds = GeBox3d(GePoint3d(0.0, 0.0, 0.0), GePoint3d(10.0, 0.0, 0.0));
         }
     };
 

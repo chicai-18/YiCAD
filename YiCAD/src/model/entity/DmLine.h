@@ -110,19 +110,12 @@ public:
 
     std::vector<DmEntity*> offsetTwoSides(const double& distance) const override;
     bool offset(const DmVector& coord, const double& distance) override;
-    void move(const DmVector& offset) override;
+    bool transformBy(const GeMatrix3d& xform) override;
 
+    using DmEntity::rotate;
     /// @brief 以原点为中心旋转
     void rotate(const double& angle);
 
-    void rotate(const DmVector& center, const DmVector& angleVector) override;
-
-    /// @brief 以原点为中心缩放
-    void scale(const DmVector& factor) override;
-
-    void scale(const DmVector& center, const DmVector& factor) override;
-    void mirror(const DmVector& axisPoint1,
-        const DmVector& axisPoint2) override;
     void moveRef(const DmVector& ref, const DmVector& offset) override;
     bool canSplit() const override;
     bool splitAt(const DmVector& cutCoord,

@@ -16,36 +16,39 @@
  */
 
 /// @file PointData.h
-/// @brief 点数据结构类，定义点的位置坐标
+/// @brief 点数据结构类（纯值类型，内部采用 3D GePoint3d）
 
 #ifndef POINTDATA_H
 #define POINTDATA_H
 
-#include "EntityData.h"
 #include "DmVector.h"
+#include "GePoint3d.h"
 
-/// @brief 点数据结构
-class PointData : public EntityData
+/// @brief 点数据结构（WCS 3D 点）
+class PointData
 {
 public:
     /// @brief 默认构造函数
-    PointData();
+    PointData() = default;
 
-    /// @brief 带位置参数的构造函数
-    /// @param pos 点坐标
-    PointData(const DmVector& pos);
+    /// @brief 由 GePoint3d 构造
+    explicit PointData(const GePoint3d& pos) noexcept;
 
-public:
-    /// @brief 获取位置
-    /// @return 点坐标
-    DmVector getPosition() const;
+    /// @brief 由 DmVector 构造（临时桥接，供 S12A/S12B 清理）
+    PointData(const DmVector& pos) noexcept;
 
-    /// @brief 设置位置
-    /// @param pt 点坐标
-    void setPosition(const DmVector& pt);
+    /// @brief 获取位置（GePoint3d）
+    const GePoint3d& position() const noexcept { return m_position; }
+    /// @brief 设置位置（GePoint3d）
+    void setPosition(const GePoint3d& pt) noexcept { m_position = pt; }
+
+    /// @brief 获取位置（DmVector 桥接）
+    DmVector getPosition() const noexcept;
+    /// @brief 设置位置（DmVector 桥接）
+    void setPosition(const DmVector& pt) noexcept;
 
 private:
-    DmVector    m_pPosition;    ///< 定位点坐标
+    GePoint3d m_position = GePoint3d::origin(); ///< 定位点坐标
 };
 
 #endif // POINTDATA_H

@@ -23,6 +23,7 @@
 #include <cmath>
 
 #include "DmColor.h"
+#include "GeInterop.h"
 #include "IGiGeometry.h"
 #include "IGiSubEntityTraits.h"
 #include "Stream.h"
@@ -112,42 +113,22 @@ void SamplePipeEntity::worldDraw(IGiWorldDraw& wd) const
     g.triangles(arrow, indices);
 }
 
-void SamplePipeEntity::move(const DmVector& offset)
+bool SamplePipeEntity::transformBy(const GeMatrix3d& xform)
 {
+    if (!isValidTransform(xform))
+    {
+        return false;
+    }
     for (DmVector& v : m_vertices)
     {
-        v.move(offset);
+        v = toDmVector(xform.transformPoint(toGePoint3d(v)));
     }
+    // 管径按 XY 面积比例缩放（等比时即缩放比例）
+    const double det2d = std::fabs(xform.entry[0][0] * xform.entry[1][1]
+                                   - xform.entry[0][1] * xform.entry[1][0]);
+    m_diameter *= std::sqrt(det2d);
     update();
-}
-
-void SamplePipeEntity::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    for (DmVector& v : m_vertices)
-    {
-        v.rotate(center, angleVector);
-    }
-    update();
-}
-
-void SamplePipeEntity::scale(const DmVector& center, const DmVector& factor)
-{
-    for (DmVector& v : m_vertices)
-    {
-        v.scale(center, factor);
-    }
-    // 管径按面积比例缩放（等比时即缩放比例）
-    m_diameter *= std::sqrt(std::fabs(factor.x * factor.y));
-    update();
-}
-
-void SamplePipeEntity::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    for (DmVector& v : m_vertices)
-    {
-        v.mirror(axisPoint1, axisPoint2);
-    }
-    update();
+    return true;
 }
 
 DmVector SamplePipeEntity::diameterGrip() const

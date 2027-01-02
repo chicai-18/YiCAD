@@ -16,42 +16,39 @@
  */
 
 /// @file XLineData.cpp
-/// @brief 构造线(双向射线)数据类实现
+/// @brief 构造线（双向射线）数据类实现
 
 #include "XLineData.h"
+#include "GeInterop.h"
 
-XLineData::XLineData()
-    : EntityData()
-    , m_ptBasePoint(DmVector(0, 0, 0))
-    , m_ptDirection(DmVector(0, 0, 0))
+XLineData::XLineData(const GePoint3d& startPt, const GeVector3d& dir) noexcept
+    : m_basePoint(startPt)
+    , m_direction(dir)
 {
-    setEntityType(EEntityType::eXLine);
 }
 
-XLineData::XLineData(const DmVector& startPt, const DmVector& dir)
-    : EntityData()
-    , m_ptBasePoint(startPt)
-    , m_ptDirection(dir)
+XLineData::XLineData(const DmVector& startPt, const DmVector& dir) noexcept
+    : m_basePoint(toGePoint3d(startPt))
+    , m_direction(toGeVector3d(dir))
 {
-    setEntityType(EEntityType::eXLine);
 }
 
-DmVector XLineData::getBasePoint() const
+DmVector XLineData::getBasePoint() const noexcept
 {
-    return m_ptBasePoint;
+    return toDmVector(m_basePoint);
 }
 
-void XLineData::setBasePoint(const DmVector& pt)
+void XLineData::setBasePoint(const DmVector& pt) noexcept
 {
-    m_ptBasePoint = pt;
+    m_basePoint = toGePoint3d(pt);
 }
 
-DmVector XLineData::getDirection() const
+DmVector XLineData::getDirection() const noexcept
 {
-    return m_ptDirection;
+    return toDmVector(m_direction);
 }
 
-void XLineData::setDirection(const DmVector& pt)
+void XLineData::setDirection(const DmVector& pt) noexcept
 {
-    m_ptDirection = pt;
+    m_direction = toGeVector3d(pt);
 }

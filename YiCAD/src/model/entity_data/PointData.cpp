@@ -19,30 +19,24 @@
 /// @brief 点数据结构类实现
 
 #include "PointData.h"
+#include "GeInterop.h"
 
-/// @brief 默认构造函数
-PointData::PointData()
-    : EntityData()
-    , m_pPosition(0, 0, 0)
+PointData::PointData(const GePoint3d& pos) noexcept
+    : m_position(pos)
 {
-    setEntityType(EEntityType::ePoint);
 }
 
-/// @brief 带位置参数的构造函数
-/// @param pos 点坐标
-PointData::PointData(const DmVector& pos)
-    : EntityData()
-    , m_pPosition(pos)
+PointData::PointData(const DmVector& pos) noexcept
+    : m_position(toGePoint3d(pos))
 {
-    // TODO:  - 此构造函数未设置实体类型，应添加 setEntityType(EEntityType::ePoint)
 }
 
-DmVector PointData::getPosition() const
+DmVector PointData::getPosition() const noexcept
 {
-    return m_pPosition;
+    return toDmVector(m_position);
 }
 
-void PointData::setPosition(const DmVector& pt)
+void PointData::setPosition(const DmVector& pt) noexcept
 {
-    m_pPosition = pt;
+    m_position = toGePoint3d(pt);
 }

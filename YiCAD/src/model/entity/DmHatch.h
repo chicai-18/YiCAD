@@ -130,10 +130,7 @@ public:
     /// @brief 把一条图案线按它的划线逐段切开，加进填充生成的实体容器（实线整段一条直线，点画成点实体）
     void addDashEntities(const DmHatchPatternRun& run);
 
-    void move(const DmVector& offset) override;
-    void rotate(const DmVector& center, const DmVector& angleVector) override;
-    void scale(const DmVector& center, const DmVector& factor) override;
-    void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
+    bool transformBy(const GeMatrix3d& xform) override;
 
     std::list<DmEntity*> getSubEntities() const override;
 

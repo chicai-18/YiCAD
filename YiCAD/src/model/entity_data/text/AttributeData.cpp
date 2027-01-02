@@ -20,16 +20,9 @@
 
 #include "AttributeData.h"
 
-AttributeData::AttributeData()
-    : m_strTag("")
-{
-    setEntityType(EEntityType::eAttribute);
-}
-
 AttributeData::AttributeData(const QString& tag)
     : m_strTag(tag)
 {
-    setEntityType(EEntityType::eAttribute);
 }
 
 QString AttributeData::getTag() const

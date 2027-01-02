@@ -16,45 +16,44 @@
  */
 
 /// @file TriangleData.h
-/// @brief 三角形数据类
+/// @brief 三角形数据类（纯值类型，内部采用 GeTriangle3d）
 
 #ifndef TRIANGLEDATA_H
 #define TRIANGLEDATA_H
 
 #include <array>
-#include "DmVector.h"
 
+#include "DmVector.h"
+#include "GeTriangle3d.h"
+
+/// @brief 三角形数据结构
 class TriangleData
 {
 public:
     TriangleData() = default;
 
-    /// @brief 使用三个顶点构造三角形
-    /// @param [in] p0 顶点0
-    /// @param [in] p1 顶点1
-    /// @param [in] p2 顶点2
-    TriangleData(const DmVector& p0, const DmVector& p1, const DmVector& p2);
+    /// @brief 使用 GeTriangle3d 构造
+    explicit TriangleData(const GeTriangle3d& tri) noexcept;
 
-    /// @brief 获取三角形三个顶点
-    /// @return 三个顶点的数组
-    std::array<DmVector, 3> getPoints() const;
+    /// @brief 使用三个顶点构造三角形（DmVector 桥接）
+    TriangleData(const DmVector& p0, const DmVector& p1, const DmVector& p2) noexcept;
 
-    /// @brief 设置三角形三个顶点
-    /// @param [in] pts 三个顶点的数组
-    void setPoints(const std::array<DmVector, 3>& pts);
+    /// @brief 获取纯数学三角形
+    const GeTriangle3d& triangle() const noexcept { return m_triangle; }
+    /// @brief 设置纯数学三角形
+    void setTriangle(const GeTriangle3d& tri) noexcept { m_triangle = tri; }
 
-    /// @brief 获取指定索引的顶点
-    /// @param [in] i 顶点索引 (0-2)
-    /// @return 顶点坐标
-    DmVector getPointAt(int i) const;
-
-    /// @brief 设置指定索引的顶点
-    /// @param [in] i 顶点索引 (0-2)
-    /// @param [in] pt 顶点坐标
-    void setPointAt(int i, const DmVector& pt);
+    /// @brief 获取三角形三个顶点（DmVector 桥接）
+    std::array<DmVector, 3> getPoints() const noexcept;
+    /// @brief 设置三角形三个顶点（DmVector 桥接）
+    void setPoints(const std::array<DmVector, 3>& pts) noexcept;
+    /// @brief 获取指定索引的顶点（0-2）
+    DmVector getPointAt(int i) const noexcept;
+    /// @brief 设置指定索引的顶点（0-2）
+    void setPointAt(int i, const DmVector& pt) noexcept;
 
 protected:
-    std::array<DmVector, 3> m_pts; ///< 三角形三个顶点
+    GeTriangle3d m_triangle{}; ///< 三角形几何值
 };
 
 #endif // TRIANGLEDATA_H

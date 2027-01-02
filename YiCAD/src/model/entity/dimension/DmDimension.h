@@ -60,6 +60,8 @@ struct DmDimensionData
 	double angle = 0.0;
 	DmVector textCenter{false};
 	DmTypedId<DmDimensionStyle> dimStyleId{};
+	GeVector3d normal = GeVector3d::kZAxis; ///< 平面单位法向量（DXF 210）
+	double elevation = 0.0;                 ///< 平面高程
 
 	/// @brief 获取标注样式指针（便捷只读包装）
 	DmDimensionStyle* dimStyle() const { return dimStyleId.get(); }
@@ -119,6 +121,15 @@ public:
 
 	double getAngle();
 
+	/// @brief 获取平面单位法向量
+	const GeVector3d& normal() const noexcept { return data.normal; }
+	/// @brief 设置平面法向量（自动单位化，零向量回退 +Z）
+	void setNormal(const GeVector3d& n) noexcept;
+	/// @brief 获取平面高程
+	double elevation() const noexcept { return data.elevation; }
+	/// @brief 设置平面高程
+	void setElevation(double elev) noexcept { data.elevation = elev; }
+
 	bool isContainer() const override;
 	void calculateBorders() override;
 	double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr, DM::ResolveLevel level = DM::ResolveNone) const override;
@@ -128,10 +139,7 @@ public:
 	DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
 	void setVisible(bool v) override;
 
-	void move(const DmVector& offset) override;
-	void rotate(const DmVector& center, const DmVector& angleVector) override;
-	void scale(const DmVector& center, const DmVector& factor) override;
-	void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
+	bool transformBy(const GeMatrix3d& xform) override;
 
 	std::list<DmEntity*> getSubEntities() const override;
 
@@ -160,6 +168,9 @@ public:
     virtual void restoreStream(InputStream& rdr) override;
 
 protected:
+	/// @brief 变换标注基类公共数据（定义点、文字中心、角度、OCS 法向与高程）
+	bool transformDimensionBase(const GeMatrix3d& xform);
+
 	/// @brief 捕获标注基类状态（样式与替代线型/文字样式以强类型 DmTypedId 保存）
 	DmDimensionState captureDimensionState() const;
 

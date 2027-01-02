@@ -34,6 +34,7 @@
 #include "DmBlockReference.h" 
 #include "Math2d.h"
 #include "GeometryMethods.h"
+#include "GeInterop.h"
 #include "Debug.h"
 #include <cassert>
 
@@ -212,46 +213,29 @@ void DmDimLinear::updateDim(bool autoText)
 	calculateBorders();
 }
 
-void DmDimLinear::move(const DmVector& offset)
+bool DmDimLinear::transformBy(const GeMatrix3d& xform)
 {
-	DmDimension::move(offset);
-
-	edata.extensionPoint1.move(offset);
-	edata.extensionPoint2.move(offset);
-	update();
-}
-
-void DmDimLinear::rotate(const DmVector& center, const DmVector& angleVector)
-{
-	DmDimension::rotate(center, angleVector);
-	edata.extensionPoint1.rotate(center, angleVector);
-	edata.extensionPoint2.rotate(center, angleVector);
-	data.angle = Math2d::correctAngle(data.angle + angleVector.angle());
-	update();
-}
-
-void DmDimLinear::scale(const DmVector& center, const DmVector& factor)
-{
-	DmDimension::scale(center, factor);
-
-	edata.extensionPoint1.scale(center, factor);
-	edata.extensionPoint2.scale(center, factor);
-	update();
-}
-
-void DmDimLinear::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-	DmDimension::mirror(axisPoint1, axisPoint2);
-
-	edata.extensionPoint1.mirror(axisPoint1, axisPoint2);
-	edata.extensionPoint2.mirror(axisPoint1, axisPoint2);
-
-	DmVector vec;
-	vec.setPolar(1.0, data.angle);
-	vec.mirror(DmVector(0.0, 0.0), axisPoint2 - axisPoint1);
-	data.angle = vec.angle();
-
-	update();
+	if (!transformDimensionBase(xform))
+	{
+		return false;
+	}
+	if (edata.extensionPoint1.valid)
+	{
+		edata.extensionPoint1 = toDmVector(xform.transformPoint(toGePoint3d(edata.extensionPoint1)));
+	}
+	if (edata.extensionPoint2.valid)
+	{
+		edata.extensionPoint2 = toDmVector(xform.transformPoint(toGePoint3d(edata.extensionPoint2)));
+	}
+	if (getDocument())
+	{
+		update();
+	}
+	else
+	{
+		calculateBorders();
+	}
+	return true;
 }
 
 void DmDimLinear::stretch(const DmVector& firstCorner, const DmVector& secondCorner, const DmVector& offset)

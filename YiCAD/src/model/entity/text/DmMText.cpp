@@ -39,6 +39,7 @@
 #include "Math2d.h"
 #include "DmMTextContentCmd.h"
 #include "DmMemento.h"
+#include "GeInterop.h"
 #include <cassert>
 #include <cmath>
 
@@ -122,47 +123,57 @@ DmEntity* DmMText::clone() const
     return clonedText;
 }
 
-void DmMText::move(const DmVector& offset)
+bool DmMText::transformBy(const GeMatrix3d& xform)
 {
-    moveEntities(offset);
-    DmVector pos = m_data->getPosition();
-    pos.move(offset);
-    m_data->setPosition(pos);
-    moveBorders(offset);
-}
+    if (!isValidTransform(xform))
+    {
+        return false;
+    }
 
-void DmMText::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    rotateEntities(center, angleVector.angle());
-    m_data->setAngle(Math2d::correctAngle(m_data->getAngle() + angleVector.angle()));
-    m_data->setPosition(m_data->getPosition().rotate(center, m_data->getAngle()));
-    calculateBorders();
-}
+    const GeVector3d oldNormal = m_data->normal();
+    GeVector3d ocsX;
+    GeVector3d ocsY;
+    GeVector3d ocsZ;
+    GeVector3d::arbitraryAxisBasis(oldNormal, ocsX, ocsY, ocsZ);
 
-void DmMText::scale(const DmVector& center, const DmVector& factor)
-{
+    const GePoint3d oldPos = m_data->position();
+    GeVector3d newNormal = oldNormal;
+    double newElevation = m_data->elevation();
+    transformOcsPlane(xform, newNormal, newElevation, &oldPos);
+
+    GeVector3d newOcsX;
+    GeVector3d newOcsY;
+    GeVector3d newOcsZ;
+    GeVector3d::arbitraryAxisBasis(newNormal, newOcsX, newOcsY, newOcsZ);
+
+    const double oldAngle = m_data->getAngle();
+    const GeVector3d oldDir = ocsX * std::cos(oldAngle) + ocsY * std::sin(oldAngle);
+    const GeVector3d newDir = xform.transformVector(oldDir);
+    const double scaleFactor = newDir.length();
+    if (scaleFactor <= GeTol::defaultTol().equalVector)
+    {
+        return false;
+    }
+
     for (auto para : paragraphs)
     {
-        para->scale(center, factor);
+        (void)para->transformBy(xform);
     }
-    m_data->setAngle(m_data->getAngle() * factor.x);
-    m_data->setLineSpace(m_data->getLineSpace() * factor.x);
-    m_data->setCharHeight(m_data->getCharHeight() * factor.x);
-    m_data->setDefineWidth(m_data->getDefineWidth() * factor.x);
-    m_data->setDefineHeight(m_data->getDefineHeight() * factor.x);
-    calculateBorders();
-}
 
-void DmMText::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    // 镜像会真的成为镜像，对比AutoCAD行为不一致
-    // 镜像只修改对齐方式，暂不考虑对正信息
-    for (auto para : paragraphs)
+    // 修复旧实现 rotate 误用 m_data->getAngle() 以及 scale 误乘 angle * factor.x 的缺陷
+    m_data->setPosition(xform.transformPoint(oldPos));
+    m_data->setAngle(Math2d::correctAngle(std::atan2(newDir.dot(newOcsY), newDir.dot(newOcsX))));
+    if (std::fabs(scaleFactor - 1.0) > 1.0e-12)
     {
-        para->mirror(axisPoint1, axisPoint2);
+        m_data->setLineSpace(m_data->getLineSpace() * scaleFactor);
+        m_data->setCharHeight(m_data->getCharHeight() * scaleFactor);
+        m_data->setDefineWidth(m_data->getDefineWidth() * scaleFactor);
+        m_data->setDefineHeight(m_data->getDefineHeight() * scaleFactor);
     }
-    m_data->setPosition(m_data->getPosition().mirror(axisPoint1, axisPoint2));
+    m_data->setNormal(newNormal);
+    m_data->setElevation(newElevation);
     calculateBorders();
+    return true;
 }
 
 void DmMText::moveEntities(const DmVector& offset)
@@ -2257,19 +2268,20 @@ bool DmMText::isContainer() const
 
 void DmMText::calculateBorders()
 {
-    resetBorders();
+    m_bounds.reset();
     for (auto para : paragraphs)
     {
         para->calculateBorders();
-        minV = DmVector::minimum(para->getMin(), minV);
-        maxV = DmVector::maximum(para->getMax(), maxV);
+        m_bounds.merge(para->boundingBox());
     }
 }
 
 double DmMText::getDistanceToPoint(const DmVector& coord, DmEntity** entity,
     DM::ResolveLevel level) const
 {
-    if (coord.x < maxV.x && coord.y < maxV.y && coord.x > minV.x && coord.y > minV.y)
+    if (!m_bounds.isEmpty()
+        && coord.x < m_bounds.maxPoint().x && coord.y < m_bounds.maxPoint().y
+        && coord.x > m_bounds.minPoint().x && coord.y > m_bounds.minPoint().y)
     {
         double minDist = DM_MAXDOUBLE;
         double curDist = 0.0;

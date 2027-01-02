@@ -61,10 +61,7 @@ public:
     /// @brief 获得实体类型
     virtual DM::EntityType getEntityType() const override;
 
-    void move(const DmVector& offset) override;
-    void rotate(const DmVector& center, const DmVector& angleVector) override;
-    void scale(const DmVector& center, const DmVector& factor) override;
-    void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
+    bool transformBy(const GeMatrix3d& xform) override;
 
     void moveEntities(const DmVector& offset);
     void rotateEntities(const DmVector& center, const double& angle);

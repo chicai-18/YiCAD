@@ -27,6 +27,7 @@
 #include <QPolygon>
 #include <QString>
 #include <cassert>
+#include <cmath>
 #include <iostream>
 #include <utility>
 #include "DmBlock.h"
@@ -39,6 +40,7 @@
 #include "DmLineTypeTable.h"
 #include "DmMemento.h"
 #include "DmVector.h"
+#include "GeInterop.h"
 #include "IGiSubEntityTraits.h"
 #include "Information.h"
 #include "Quadratic.h"
@@ -156,22 +158,32 @@ void DmEntity::setParent(DmEntity* p)
 // Resets the borders of this element.
 void DmEntity::resetBorders()
 {
-    double maxd = DM_MAXDOUBLE;
-    double mind = DM_MINDOUBLE;
-    minV.set(maxd, maxd);
-    maxV.set(mind, mind);
+    m_bounds.reset();
 }
 
 void DmEntity::moveBorders(const DmVector& offset)
 {
-    minV.move(offset);
-    maxV.move(offset);
+    if (m_bounds.isEmpty() || !offset.valid)
+    {
+        return;
+    }
+    m_bounds.transformBy(GeMatrix3d::translation(toGeVector3d(offset)));
 }
 
 void DmEntity::scaleBorders(const DmVector& center, const DmVector& factor)
 {
-    minV.scale(center, factor);
-    maxV.scale(center, factor);
+    if (m_bounds.isEmpty() || !center.valid || !factor.valid)
+    {
+        return;
+    }
+    double sz = factor.z;
+    if (sz == 0.0)
+    {
+        sz = (std::fabs(std::fabs(factor.x) - std::fabs(factor.y)) <= 1.0e-12 && std::fabs(factor.x) > 0.0)
+            ? std::fabs(factor.x)
+            : 1.0;
+    }
+    m_bounds.transformBy(GeMatrix3d::scaling(factor.x, factor.y, sz, toGePoint3d(center)));
 }
 
 /// @param on True to set, false to reset.
@@ -198,25 +210,37 @@ void DmEntity::setUpdateEnabled(bool on)
 
 DmVector DmEntity::getMin() const
 {
-    return minV;
+    if (m_bounds.isEmpty())
+    {
+        return DmVector(DM_MAXDOUBLE, DM_MAXDOUBLE, DM_MAXDOUBLE);
+    }
+    return toDmVector(m_bounds.minPoint());
 }
 
 DmVector DmEntity::getMax() const
 {
-    return maxV;
+    if (m_bounds.isEmpty())
+    {
+        return DmVector(DM_MINDOUBLE, DM_MINDOUBLE, DM_MINDOUBLE);
+    }
+    return toDmVector(m_bounds.maxPoint());
 }
 
 /// @return True if the entity is in the given range.
 bool DmEntity::isInWindow(DmVector v1, DmVector v2) const
 {
-    double right = 0.0, left = 0.0, top = 0.0, bottom = 0.0;
+    if (m_bounds.isEmpty())
+    {
+        return false;
+    }
+    const double right = std::max(v1.x, v2.x);
+    const double left = std::min(v1.x, v2.x);
+    const double top = std::max(v1.y, v2.y);
+    const double bottom = std::min(v1.y, v2.y);
 
-    right = std::max(v1.x, v2.x);
-    left = std::min(v1.x, v2.x);
-    top = std::max(v1.y, v2.y);
-    bottom = std::min(v1.y, v2.y);
-
-    return (getMin().x >= left && getMax().x <= right && getMin().y >= bottom && getMax().y <= top);
+    const GePoint3d& mn = m_bounds.minPoint();
+    const GePoint3d& mx = m_bounds.maxPoint();
+    return (mn.x >= left && mx.x <= right && mn.y >= bottom && mx.y <= top);
 }
 
 bool DmEntity::hasEndpointsWithinWindow(const DmVector& /*v1*/, const DmVector& /*v2*/)
@@ -312,7 +336,11 @@ DmVector DmEntity::getMiddlePoint(void) const
 
 DmVector DmEntity::getWidthHeight() const
 {
-    return maxV - minV;
+    if (m_bounds.isEmpty())
+    {
+        return DmVector(0.0, 0.0, 0.0);
+    }
+    return toDmVector(m_bounds.size());
 }
 
 bool DmEntity::isLocked() const
@@ -562,19 +590,114 @@ DmVector DmEntity::getNearestEndpoint(const DmVector& coord, double* dist) const
     return ret;
 }
 
+bool DmEntity::isValidTransform(const GeMatrix3d& xform) noexcept
+{
+    for (int r = 0; r < 4; ++r)
+    {
+        for (int c = 0; c < 4; ++c)
+        {
+            if (!std::isfinite(xform.entry[r][c]))
+            {
+                return false;
+            }
+        }
+    }
+    return xform.isAffine() && !xform.isSingular();
+}
+
+void DmEntity::transformOcsPlane(const GeMatrix3d& xform,
+                                 GeVector3d& ioNormal,
+                                 double& ioElevation,
+                                 const GePoint3d* refPoint) noexcept
+{
+    const GeVector3d oldNormal = (ioNormal.lengthSq() > GeTol::defaultTol().equalVectorSq())
+        ? ioNormal.normalized()
+        : GeVector3d::kZAxis;
+    const GePoint3d basePt = refPoint ? *refPoint : (GePoint3d::kOrigin + oldNormal * ioElevation);
+    const GeVector3d newNormal = xform.transformNormal(oldNormal);
+    ioNormal = (std::isfinite(newNormal.x) && std::isfinite(newNormal.y) && std::isfinite(newNormal.z)
+                && newNormal.lengthSq() > GeTol::defaultTol().equalVectorSq())
+        ? newNormal.normalized()
+        : GeVector3d::kZAxis;
+    const GePoint3d newPt = xform.transformPoint(basePt);
+    ioElevation = newPt.asVector().dot(ioNormal);
+}
+
+void DmEntity::move(const DmVector& offset)
+{
+    if (!offset.valid)
+    {
+        return;
+    }
+    (void)transformBy(GeMatrix3d::translation(toGeVector3d(offset)));
+}
+
 void DmEntity::rotateAngle(const DmVector& center, const double& angle)
 {
-    rotate(center, DmVector(angle));
+    if (!center.valid)
+    {
+        return;
+    }
+    (void)transformBy(GeMatrix3d::rotationZ(angle, toGePoint3d(center)));
+}
+
+void DmEntity::rotate(const DmVector& center, const DmVector& angleVector)
+{
+    if (!center.valid || !angleVector.valid)
+    {
+        return;
+    }
+    if (angleVector.squared() <= 1.0e-24)
+    {
+        return;
+    }
+    (void)transformBy(GeMatrix3d::rotationZ(std::atan2(angleVector.y, angleVector.x), toGePoint3d(center)));
+}
+
+void DmEntity::scale(const DmVector& center, const DmVector& factor)
+{
+    if (!center.valid || !factor.valid)
+    {
+        return;
+    }
+    // 2D DmVector(sx, sy) 默认 z = 0；直接构造缩放矩阵会导致 det = 0 奇异
+    double sz = factor.z;
+    if (sz == 0.0)
+    {
+        sz = (std::fabs(std::fabs(factor.x) - std::fabs(factor.y)) <= 1.0e-12 && std::fabs(factor.x) > 0.0)
+            ? std::fabs(factor.x)
+            : 1.0;
+    }
+    (void)transformBy(GeMatrix3d::scaling(factor.x, factor.y, sz, toGePoint3d(center)));
 }
 
 void DmEntity::scale(const DmVector& center, const double& factor)
 {
-    scale(center, DmVector(factor, factor));
+    if (!center.valid)
+    {
+        return;
+    }
+    (void)transformBy(GeMatrix3d::scaling(factor, toGePoint3d(center)));
 }
 
 void DmEntity::scale(const DmVector& factor)
 {
     scale(DmVector(0., 0.), factor);
+}
+
+void DmEntity::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
+{
+    if (!axisPoint1.valid || !axisPoint2.valid)
+    {
+        return;
+    }
+    const GePoint3d p1 = toGePoint3d(axisPoint1);
+    const GePoint3d p2 = toGePoint3d(axisPoint2);
+    if (p1.distanceTo(p2) <= GeTol::defaultTol().equalPoint)
+    {
+        return;
+    }
+    (void)transformBy(GeMatrix3d::mirroring(p1, p2));
 }
 
 void DmEntity::moveRef(const DmVector& /*ref*/, const DmVector& /*offset*/)

@@ -285,45 +285,12 @@ bool DmArc::createFrom2PBulge(const DmVector& startPoint, const DmVector& endPoi
 
 void DmArc::calculateBorders()
 {
-    double a1 = 0.0;
-    double a2 = 0.0;
-    if (isClockwise())
+    if (!data.isValid())
     {
-        a1 = Math2d::correctAngle(M_PI - getEndAngle());
-        a2 = Math2d::correctAngle(M_PI - getStartAngle());
+        m_bounds.reset();
+        return;
     }
-    else
-    {
-        a1 = getStartAngle();
-        a2 = getEndAngle();
-    }
-    DmVector const p1 = data.getCenter() + DmVector::polar(data.getRadius(), a1);
-    DmVector const p2 = data.getCenter() + DmVector::polar(data.getRadius(), a2);
-    DmRect const rect{ p1, p2 };
-
-    double minX = rect.lowerLeftCorner().x;
-    double minY = rect.lowerLeftCorner().y;
-    double maxX = rect.upperRightCorner().x;
-    double maxY = rect.upperRightCorner().y;
-    if (Math2d::isAngleBetween(0.5 * M_PI, a1, a2))
-    {
-        maxY = data.getCenter().y + data.getRadius();
-    }
-    if (Math2d::isAngleBetween(1.5 * M_PI, a1, a2))
-    {
-        minY = data.getCenter().y - data.getRadius();
-    }
-    if (Math2d::isAngleBetween(M_PI, a1, a2))
-    {
-        minX = data.getCenter().x - data.getRadius();
-    }
-    if (Math2d::isAngleBetween(0., a1, a2))
-    {
-        maxX = data.getCenter().x + data.getRadius();
-    }
-
-    minV.set(minX, minY);
-    maxV.set(maxX, maxY);
+    m_bounds = data.toGeCircArc3d().boundingBox();
 }
 
 DmVector DmArc::getStartpoint() const
@@ -726,68 +693,56 @@ DM::Ending DmArc::getTrimPoint(const DmVector& trimCoord, const DmVector& /*trim
     }
 }
 
-void DmArc::move(const DmVector& offset)
+bool DmArc::transformBy(const GeMatrix3d& xform)
 {
-    data.setCenter(data.getCenter().move(offset));
-    moveBorders(offset);
-}
-
-void DmArc::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    data.setCenter(data.getCenter().rotate(center, angleVector));
-    double angle(angleVector.angle());
-    data.setStartAngle(Math2d::correctAngle(data.getStartAngle() + angle));
-    data.setEndAngle(Math2d::correctAngle(data.getEndAngle() + angle));
-    calculateBorders();
-}
-
-void DmArc::scale(const DmVector& center, const DmVector& factor)
-{
-    // negative scaling: mirroring
-    if (factor.x < 0.0)
+    if (!isValidTransform(xform))
     {
-        mirror(data.getCenter(), data.getCenter() + DmVector(0.0, 1.0));
+        return false;
     }
-    if (factor.y < 0.0)
+    const GeVector3d oldNormal = data.normal();
+    const GeCircArc3d srcArc = data.toGeCircArc3d();
+    const bool wasFullCircle = srcArc.isClosed();
+    auto transformed = srcArc.transformBy(xform);
+    if (!transformed)
     {
-        mirror(data.getCenter(), data.getCenter() + DmVector(1.0, 0.0));
+        return false;
     }
-
-    data.setCenter(data.getCenter().scale(center, factor));
-    data.setRadius(data.getRadius() * factor.x);
-    data.setRadius(fabs(data.getRadius()));
-    calculateBorders();
-}
-
-void DmArc::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    data.setCenter(data.getCenter().mirror(axisPoint1, axisPoint2));
-    double a = (axisPoint2 - axisPoint1).angle() * 2;
-    double start = getStartAngle();
-    double end = getEndAngle();
-    // 逆时针
-    if (!isClockwise())
+    GeVector3d desiredNormal = xform.transformNormal(oldNormal);
+    if (desiredNormal.lengthSq() <= GeTol::defaultTol().equalVectorSq())
     {
-        double newStart = a - start;
-        double newEnd = a - end;
-        setStartAngle(Math2d::correctAngle(M_PI - newStart));
-        setEndAngle(Math2d::correctAngle(M_PI - newEnd));
-        data.setNormal(DmVector(0.0, 0.0, -1.0));
-        setClockwise(!isClockwise());    //最终法向设置为正
+        return false;
     }
-    // 顺时针
+    desiredNormal.normalize();
+    GeCircArc3d arc = *transformed;
+    if (arc.normal.dot(desiredNormal) < 0.0)
+    {
+        arc = arc.reversed();
+    }
+    // 统一在目标法向的 AutoCAD 任意轴 OCS 基底下提取起止角
+    GeVector3d ocsX;
+    GeVector3d ocsY;
+    GeVector3d ocsZ;
+    GeVector3d::arbitraryAxisBasis(arc.normal, ocsX, ocsY, ocsZ);
+    const GeVector3d startDir = arc.startPoint() - arc.center;
+    const GeVector3d endDir = arc.endPoint() - arc.center;
+    const double newStart = geNormalizeAngle(std::atan2(startDir.dot(ocsY), startDir.dot(ocsX)));
+    double newEnd = newStart;
+    if (wasFullCircle)
+    {
+        newEnd = newStart + kGeTwoPi;
+    }
     else
     {
-        start = Math2d::correctAngle(M_PI - start);    //转成相对于x向右的角度
-        end = Math2d::correctAngle(M_PI - end);
-        double newStart = a - start;
-        double newEnd = a - end;
-        setStartAngle(Math2d::correctAngle(newStart));
-        setEndAngle(Math2d::correctAngle(newEnd));
-        data.setNormal(DmVector(0.0, 0.0, 1.0));
+        newEnd = geNormalizeAngle(std::atan2(endDir.dot(ocsY), endDir.dot(ocsX)));
     }
-    correctAngles();
+    data.setCenter(arc.center);
+    data.setRadius(arc.radius);
+    data.setNormal(arc.normal);
+    data.setStartAngle(newStart);
+    data.setEndAngle(newEnd);
+    data.setElevation(arc.center.asVector().dot(arc.normal));
     calculateBorders();
+    return true;
 }
 
 void DmArc::moveRef(const DmVector& ref, const DmVector& offset)

@@ -42,6 +42,7 @@
 
 #include "Math2d.h"
 #include "Debug.h"
+#include "GeInterop.h"
 #include "IGiGeometry.h"
 #include <cassert>
 
@@ -295,14 +296,20 @@ bool DmDimension::isContainer() const
 
 void DmDimension::calculateBorders()
 {
+	if (!container)
+	{
+		m_bounds.reset();
+		return;
+	}
 	container->calculateBorders();
-	maxV = container->getMax();
-	minV = container->getMin();
+	m_bounds = container->boundingBox();
 }
 
 double DmDimension::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::ResolveLevel level) const
 {
-	if (coord.x < maxV.x && coord.y < maxV.y && coord.x > minV.x && coord.y > minV.y)
+	if (!m_bounds.isEmpty()
+		&& coord.x < m_bounds.maxPoint().x && coord.y < m_bounds.maxPoint().y
+		&& coord.x > m_bounds.minPoint().x && coord.y > m_bounds.minPoint().y)
 	{
 		double minDist = DM_MAXDOUBLE;
 		double curDist = 0.0;
@@ -424,29 +431,73 @@ void DmDimension::setVisible(bool v)
 	container->setVisible(v);
 }
 
-void DmDimension::move(const DmVector& offset)
+void DmDimension::setNormal(const GeVector3d& n) noexcept
 {
-	data.definitionPoint.move(offset);
-	data.textCenter.move(offset);
+	data.normal = (std::isfinite(n.x) && std::isfinite(n.y) && std::isfinite(n.z)
+		&& n.lengthSq() > GeTol::defaultTol().equalVectorSq())
+		? n.normalized()
+		: GeVector3d::kZAxis;
 }
 
-void DmDimension::rotate(const DmVector& center, const DmVector& angleVector)
+bool DmDimension::transformDimensionBase(const GeMatrix3d& xform)
 {
-	data.definitionPoint.rotate(center, angleVector);
-	data.textCenter.rotate(center, angleVector);
-	data.angle = Math2d::correctAngle(data.angle + angleVector.angle());
+	if (!isValidTransform(xform))
+	{
+		return false;
+	}
+	const GeVector3d oldNormal = (data.normal.lengthSq() > GeTol::defaultTol().equalVectorSq())
+		? data.normal.normalized()
+		: GeVector3d::kZAxis;
+	GeVector3d oldOcsX;
+	GeVector3d oldOcsY;
+	GeVector3d oldOcsZ;
+	GeVector3d::arbitraryAxisBasis(oldNormal, oldOcsX, oldOcsY, oldOcsZ);
+	const GeVector3d oldDir = oldOcsX * std::cos(data.angle) + oldOcsY * std::sin(data.angle);
+
+	const GePoint3d refPt = data.definitionPoint.valid
+		? toGePoint3d(data.definitionPoint)
+		: (GePoint3d::kOrigin + oldNormal * data.elevation);
+	GeVector3d newNormal = oldNormal;
+	double newElevation = data.elevation;
+	transformOcsPlane(xform, newNormal, newElevation, &refPt);
+
+	if (data.definitionPoint.valid)
+	{
+		data.definitionPoint = toDmVector(xform.transformPoint(toGePoint3d(data.definitionPoint)));
+	}
+	if (data.textCenter.valid)
+	{
+		data.textCenter = toDmVector(xform.transformPoint(toGePoint3d(data.textCenter)));
+	}
+	const GeVector3d newDir = xform.transformVector(oldDir);
+	if (newDir.lengthSq() > GeTol::defaultTol().equalVectorSq())
+	{
+		GeVector3d newOcsX;
+		GeVector3d newOcsY;
+		GeVector3d newOcsZ;
+		GeVector3d::arbitraryAxisBasis(newNormal, newOcsX, newOcsY, newOcsZ);
+		data.angle = geNormalizeAngle(std::atan2(newDir.dot(newOcsY), newDir.dot(newOcsX)));
+	}
+	data.normal = newNormal;
+	data.elevation = newElevation;
+	return true;
 }
 
-void DmDimension::scale(const DmVector& center, const DmVector& factor)
+bool DmDimension::transformBy(const GeMatrix3d& xform)
 {
-	data.definitionPoint.scale(center, factor);
-	data.textCenter.scale(center, factor);
-}
-
-void DmDimension::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-	data.definitionPoint.mirror(axisPoint1, axisPoint2);
-	data.textCenter.mirror(axisPoint1, axisPoint2);
+	if (!transformDimensionBase(xform))
+	{
+		return false;
+	}
+	if (getDocument())
+	{
+		update();
+	}
+	else
+	{
+		calculateBorders();
+	}
+	return true;
 }
 
 std::list<DmEntity*> DmDimension::getSubEntities() const

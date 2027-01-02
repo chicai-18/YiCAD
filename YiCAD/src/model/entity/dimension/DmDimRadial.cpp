@@ -32,6 +32,7 @@
 #include "DmDocument.h"
 #include "DmBlockReference.h"
 #include "Math2d.h"
+#include "GeInterop.h"
 #include "Debug.h"
 #include <cassert>
 
@@ -156,37 +157,41 @@ void DmDimRadial::updateDim(bool autoText)
 	calculateBorders();
 }
 
-void DmDimRadial::move(const DmVector& offset)
+bool DmDimRadial::transformBy(const GeMatrix3d& xform)
 {
-	DmDimension::move(offset);
-
-	edata.endPoint.move(offset);
-	update();
-}
-
-void DmDimRadial::rotate(const DmVector& center, const DmVector& angleVector)
-{
-	DmDimension::rotate(center, angleVector);
-
-	edata.endPoint.rotate(center, angleVector);
-	update();
-}
-
-void DmDimRadial::scale(const DmVector& center, const DmVector& factor)
-{
-	DmDimension::scale(center, factor);
-
-	edata.endPoint.scale(center, factor);
-	edata.leader *= factor.x;
-	update();
-}
-
-void DmDimRadial::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-	DmDimension::mirror(axisPoint1, axisPoint2);
-
-	edata.endPoint.mirror(axisPoint1, axisPoint2);
-	update();
+	const GePoint3d oldCenter = toGePoint3d(data.definitionPoint);
+	const GePoint3d oldEnd = toGePoint3d(edata.endPoint);
+	const double oldLen = (data.definitionPoint.valid && edata.endPoint.valid) ? oldCenter.distanceTo(oldEnd) : 0.0;
+	if (!transformDimensionBase(xform))
+	{
+		return false;
+	}
+	if (edata.endPoint.valid)
+	{
+		edata.endPoint = toDmVector(xform.transformPoint(oldEnd));
+	}
+	if (oldLen > GeTol::defaultTol().equalPoint && data.definitionPoint.valid && edata.endPoint.valid)
+	{
+		const double newLen = toGePoint3d(data.definitionPoint).distanceTo(toGePoint3d(edata.endPoint));
+		edata.leader *= (newLen / oldLen);
+	}
+	else
+	{
+		GeVector3d ocsX;
+		GeVector3d ocsY;
+		GeVector3d ocsZ;
+		GeVector3d::arbitraryAxisBasis(data.normal, ocsX, ocsY, ocsZ);
+		edata.leader *= xform.transformVector(ocsX).length();
+	}
+	if (getDocument())
+	{
+		update();
+	}
+	else
+	{
+		calculateBorders();
+	}
+	return true;
 }
 
 void DmDimRadial::moveRef(const DmVector& ref, const DmVector& offset)

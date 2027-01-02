@@ -506,18 +506,19 @@ bool DmMTextLine::isContainer() const
 
 void DmMTextLine::calculateBorders()
 {
-    resetBorders();
+    m_bounds.reset();
     for (auto c : chars)
     {
         c->calculateBorders();
-        minV = DmVector::minimum(c->getMin(), minV);
-        maxV = DmVector::maximum(c->getMax(), maxV);
+        m_bounds.merge(c->boundingBox());
     }
 }
 
 double DmMTextLine::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::ResolveLevel level) const
 {
-    if (coord.x < maxV.x && coord.y < maxV.y && coord.x > minV.x && coord.y > minV.y)
+    if (!m_bounds.isEmpty()
+        && coord.x < m_bounds.maxPoint().x && coord.y < m_bounds.maxPoint().y
+        && coord.x > m_bounds.minPoint().x && coord.y > m_bounds.minPoint().y)
     {
         double minDist = DM_MAXDOUBLE;
         double curDist = 0.0;
@@ -563,46 +564,18 @@ void DmMTextLine::setVisible(bool v)
     }
 }
 
-void DmMTextLine::move(const DmVector& offset)
+bool DmMTextLine::transformBy(const GeMatrix3d& xform)
 {
+    if (!isValidTransform(xform))
+    {
+        return false;
+    }
     for (auto e : chars)
     {
-        e->move(offset);
-    }
-    moveBorders(offset);
-}
-
-void DmMTextLine::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    for (auto e : chars)
-    {
-        e->rotate(center, angleVector);
+        (void)e->transformBy(xform);
     }
     calculateBorders();
-}
-
-void DmMTextLine::scale(const DmVector& center, const DmVector& factor)
-{
-    if (std::fabs(factor.x) > DM_TOLERANCE && std::fabs(factor.y) > DM_TOLERANCE)
-    {
-        for (auto e : chars)
-        {
-            e->scale(center, factor);
-        }
-    }
-    calculateBorders();
-}
-
-void DmMTextLine::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-	if (axisPoint1.distanceTo(axisPoint2) > DM_TOLERANCE)
-	{
-		for (auto e : chars)
-		{
-			e->mirror(axisPoint1, axisPoint2);
-		}
-	}
-	calculateBorders();
+    return true;
 }
 
 void DmMTextLine::worldDraw(IGiWorldDraw& wd) const

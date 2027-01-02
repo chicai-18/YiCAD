@@ -16,149 +16,113 @@
  */
 
 /// @file PolylineData.h
-/// @brief 多段线数据结构类，定义2D/3D多段线的顶点、凸度、线宽等属性
+/// @brief 多段线数据结构类（纯值类型，内部采用 GePoint3d 与 OCS 法向/高程）
 
 #ifndef POLYLINEDATA_H
 #define POLYLINEDATA_H
 
 #include <vector>
 
-#include "EntityData.h"
 #include "DmVector.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 
-/// @brief 多段线数据结构（2D/3D多段线）
-class PolylineData : public EntityData
+/// @brief 多段线数据结构（平面 OCS 实体）
+class PolylineData
 {
 public:
     /// @brief 默认构造函数
-    PolylineData();
+    PolylineData() = default;
 
-    /// @brief 带全部参数的构造函数
-    /// @param vertexs 顶点坐标列表
-    /// @param bulges 凸度列表（凸度为0表示直线段，1表示半圆，负值表示顺时针）
-    /// @param lineWeights 线宽列表
-    /// @param isClosed 是否闭合
-    PolylineData(const std::vector<DmVector>& vertexs, const std::vector<double>& bulges, std::vector<double>& lineWeights, bool isClosed);
+    /// @brief 带全部参数的构造函数（DmVector 桥接）
+    PolylineData(const std::vector<DmVector>& vertexs,
+                 const std::vector<double>& bulges,
+                 std::vector<double>& lineWeights,
+                 bool isClosed);
 
-public:
-    /// @brief 获取所有顶点
-    /// @return 顶点坐标列表
+    /// @brief 获取顶点列表（GePoint3d）
+    const std::vector<GePoint3d>& vertices() const noexcept { return m_vertices; }
+    /// @brief 设置顶点列表（GePoint3d）
+    void setVertices(const std::vector<GePoint3d>& pts) { m_vertices = pts; }
+    /// @brief 可变访问顶点列表（GePoint3d）
+    std::vector<GePoint3d>& verticesMut() noexcept { return m_vertices; }
+
+    /// @brief 获取凸度列表常量引用
+    const std::vector<double>& bulges() const noexcept { return m_bulges; }
+    /// @brief 可变访问凸度列表
+    std::vector<double>& bulgesMut() noexcept { return m_bulges; }
+
+    /// @brief 获取平面单位法向量
+    const GeVector3d& normal() const noexcept { return m_normal; }
+    /// @brief 设置平面法向量（自动单位化，零向量回退 +Z）
+    void setNormal(const GeVector3d& n) noexcept;
+
+    /// @brief 获取平面高程
+    double elevation() const noexcept { return m_elevation; }
+    /// @brief 设置平面高程
+    void setElevation(double elev) noexcept { m_elevation = elev; }
+
+    /// @brief 获取所有顶点（DmVector 桥接）
     std::vector<DmVector> getVertexs() const;
-
-    /// @brief 设置所有顶点
-    /// @param vecVertexs 顶点坐标列表
+    /// @brief 设置所有顶点（DmVector 桥接）
     void setVertexs(const std::vector<DmVector>& vecVertexs);
-
     /// @brief 获取指定索引的顶点
-    /// @param i 顶点索引
-    /// @return 顶点坐标
     DmVector getVertexAt(int i) const;
-
     /// @brief 设置指定索引的顶点（不新增顶点）
-    /// @param i 顶点索引
-    /// @param vertex 顶点坐标
     void setVertexAt(int i, const DmVector& vertex);
-
     /// @brief 在指定位置插入顶点
-    /// @param i 插入位置索引
-    /// @param vertex 顶点坐标
     void insertVertex(int i, const DmVector& vertex);
-
     /// @brief 追加一个顶点
-    /// @param vertex 顶点坐标
     void appendVertex(const DmVector& vertex);
-
     /// @brief 删除指定索引的顶点
-    /// @param i 顶点索引
     void removeVertex(int i);
-
     /// @brief 获取顶点数量
-    /// @return 顶点数量
     int getVertexCount() const;
 
     /// @brief 获取所有线宽
-    /// @return 线宽列表
     std::vector<double> getLineWeights() const;
-
     /// @brief 设置所有线宽
-    /// @param vecLineWeights 线宽列表
     void setLineWeights(const std::vector<double>& vecLineWeights);
-
     /// @brief 获取指定索引段的起始终止线宽
-    /// @param i 段索引
-    /// @param startWeight 输出：起始线宽
-    /// @param endWeight 输出：终止线宽
     void getLineWeightsAt(int i, double& startWeight, double& endWeight) const;
-
     /// @brief 在指定位置插入线宽
-    /// @param i 插入位置索引
-    /// @param startWeight 起始线宽
-    /// @param endWeight 终止线宽
     void insertLineWeight(int i, double startWeight, double endWeight);
-
     /// @brief 追加起始终止线宽
-    /// @param startWeight 起始线宽
-    /// @param endWeight 终止线宽
     void appendLineWeight(double startWeight, double endWeight);
-
     /// @brief 追加单个线宽值
-    /// @param weight 线宽值
     void appendLineWeight(double weight);
-
     /// @brief 删除指定索引的线宽
-    /// @param i 线宽索引
     void removeLineWeight(int i);
-
     /// @brief 获取线宽数量
-    /// @return 线宽数量
     int getLineWeightCount();
 
     /// @brief 获取所有凸度
-    /// @return 凸度列表
     std::vector<double> getBulges() const;
-
     /// @brief 设置所有凸度
-    /// @param vecBulges 凸度列表
     void setBulges(const std::vector<double>& vecBulges);
-
     /// @brief 获取指定索引的凸度
-    /// @param i 凸度索引
-    /// @return 凸度值
     double getBulgeAt(int i) const;
-
     /// @brief 在指定位置插入凸度
-    /// @param i 插入位置索引
-    /// @param bulge 凸度值
     void insertBulge(int i, double bulge);
-
     /// @brief 追加凸度
-    /// @param bulge 凸度值
     void appendBulge(const double& bulge);
-
     /// @brief 删除指定索引的凸度
-    /// @param i 凸度索引
     void removeBulge(int i);
-
     /// @brief 获取凸度数量
-    /// @return 凸度数量
     int getBulgesCount() const;
 
     /// @brief 获取是否闭合
-    /// @return 若闭合则返回true
     bool getIsClosed() const;
-
     /// @brief 设置是否闭合
-    /// @param isClosed 是否闭合
     void setIsClosed(const bool& isClosed);
 
 private:
-    std::vector<DmVector>   m_vecVertexs;       ///< 顶点集合
-    std::vector<double>     m_vecLineWeights;   ///< 线宽集合
-    /// @brief 凸度集合
-    /// @note 凸度是圆弧段四分之一夹角的正切值，如果圆弧从起点到终点顺时针移动，则凸度为负值。
-    /// 凸度为0表示直线段，凸度为1表示半圆。
-    std::vector<double>     m_vecBulges;
-    bool                    m_isClosed;         ///< 是否闭合
+    std::vector<GePoint3d> m_vertices;                  ///< 顶点集合
+    std::vector<double>    m_lineWeights;               ///< 线宽集合
+    std::vector<double>    m_bulges;                    ///< 凸度集合
+    bool                   m_isClosed = false;          ///< 是否闭合
+    GeVector3d             m_normal = GeVector3d::kZAxis; ///< 平面单位法向量（DXF 210）
+    double                 m_elevation = 0.0;           ///< 平面高程
 };
 
 #endif // POLYLINEDATA_H

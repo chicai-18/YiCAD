@@ -100,8 +100,7 @@ public:
 	DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
 	void setVisible(bool v) override;
 
-	void rotate(const DmVector& center, const DmVector& angleVector) override;
-	void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
+	bool transformBy(const GeMatrix3d& xform) override;
 	std::list<DmEntity*> getSubEntities() const override;
 
 	/// @brief 经 GI 描述自身几何（RENDER_PLAN.md 第 4.2 节）：字形与下划线、上划线、删除线
@@ -126,9 +125,6 @@ public:
 	bool isNewLine() const;
 	bool isSpace() const;
 	bool isTab() const;
-	/// @brief 重写基类的方法以更新宽高。所有scale的重载最终都调用这个，所以只能重写这个。
-	virtual void scale(const DmVector& center, const DmVector& factor) override;
-	void move(const DmVector& offset) override;
 	void moveTo(const DmVector& newPos);
 private:
 	QString m_name;			//字符名

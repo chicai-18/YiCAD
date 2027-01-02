@@ -90,10 +90,7 @@ public:
     virtual DmVector getNearestMiddle(const DmVector& coord, double* dist = NULL, int middlePoints = 1) const;
     virtual double getDistanceToPoint(const DmVector& coord, DmEntity** entity = NULL, DM::ResolveLevel level = DM::ResolveNone) const;
 
-    virtual void move(const DmVector& offset);
-    virtual void rotate(const DmVector& center, const DmVector& angleVector);
-    virtual void scale(const DmVector& center, const DmVector& factor);
-    virtual void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2);
+    bool transformBy(const GeMatrix3d& xform) override;
 
     virtual void calculateBorders();
 

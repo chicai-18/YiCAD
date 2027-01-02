@@ -19,90 +19,97 @@
 /// @brief 圆弧数据结构类实现
 
 #include "ArcData.h"
+
+#include <cmath>
+
+#include "GeInterop.h"
 #include "Math2d.h"
 
-/// @brief 默认构造函数
-ArcData::ArcData()
-    : EntityData()
-    , m_ptCenter(DmVector(false))
-    , m_dRadius(0.0)
-    , m_dStartAngle(0.0)
-    , m_dEndAngle(0.0)
-    , m_normal(0.0, 0.0, 1.0)
+namespace
 {
-    setEntityType(EEntityType::eArc);
+GeVector3d normalizeOrZ(const GeVector3d& n) noexcept
+{
+    return (std::isfinite(n.x) && std::isfinite(n.y) && std::isfinite(n.z)
+            && n.lengthSq() > GeTol::defaultTol().equalVectorSq())
+        ? n.normalized()
+        : GeVector3d::kZAxis;
+}
+}  // namespace
+
+ArcData::ArcData(const GePoint3d& center,
+                 const GeVector3d& normal,
+                 double radius,
+                 double startAngle,
+                 double endAngle,
+                 double elevation) noexcept
+    : m_center(center)
+    , m_radius(radius)
+    , m_startAngle(startAngle)
+    , m_endAngle(endAngle)
+    , m_normal(normalizeOrZ(normal))
+    , m_elevation(elevation)
+{
 }
 
-/// @brief 带参数构造函数
-/// @param center 圆心坐标
-/// @param normal 圆弧平面法向量
-/// @param radius 半径
-/// @param startAngle 起始角度（弧度）
-/// @param endAngle 终止角度（弧度）
-ArcData::ArcData(const DmVector& center, const DmVector& normal, const double& radius, const double& startAngle, const double& endAngle)
-    : EntityData()
-    , m_ptCenter(center)
-    , m_normal(normal)
-    , m_dRadius(radius)
-    , m_dStartAngle(startAngle)
-    , m_dEndAngle(endAngle)
+ArcData::ArcData(const DmVector& center,
+                 const DmVector& normal,
+                 const double& radius,
+                 const double& startAngle,
+                 const double& endAngle) noexcept
+    : m_center(center.valid ? toGePoint3d(center) : GePoint3d::origin())
+    , m_radius(center.valid ? radius : 0.0)
+    , m_startAngle(startAngle)
+    , m_endAngle(endAngle)
+    , m_normal(normal.valid ? normalizeOrZ(toGeVector3d(normal)) : GeVector3d::kZAxis)
+    , m_elevation(center.valid ? center.z : 0.0)
 {
-    setEntityType(EEntityType::eArc);
 }
 
-DmVector ArcData::getCenter() const
+void ArcData::setNormal(const GeVector3d& n) noexcept
 {
-    return m_ptCenter;
+    m_normal = normalizeOrZ(n);
 }
 
-void ArcData::setCenter(const DmVector& center)
+GeCircArc3d ArcData::toGeCircArc3d() const noexcept
 {
-    m_ptCenter = center;
+    // 保证 end >= start 且扫角落在 [0, 2π]，避免整圆被归一化成 0
+    double start = geNormalizeAngle(m_startAngle);
+    double sweep = m_endAngle - m_startAngle;
+    if (sweep >= kGeTwoPi - GeTol::defaultTol().equalAngle)
+    {
+        return GeCircArc3d(m_center, m_radius, start, start + kGeTwoPi, m_normal);
+    }
+    double end = geNormalizeAngle(m_endAngle);
+    if (end < start)
+    {
+        end += kGeTwoPi;
+    }
+    return GeCircArc3d(m_center, m_radius, start, end, m_normal);
 }
 
-double ArcData::getRadius() const
+DmVector ArcData::getCenter() const noexcept
 {
-    return m_dRadius;
+    return toDmVector(m_center);
 }
 
-void ArcData::setRadius(const double& dRadius)
+void ArcData::setCenter(const DmVector& center) noexcept
 {
-    m_dRadius = dRadius;
+    m_center = toGePoint3d(center);
 }
 
-double ArcData::getStartAngle() const
+DmVector ArcData::getNormal() const noexcept
 {
-    return m_dStartAngle;
+    return toDmVector(m_normal);
 }
 
-void ArcData::setStartAngle(const double& dStartAngle)
+void ArcData::setNormal(const DmVector& normal) noexcept
 {
-    m_dStartAngle = dStartAngle;
+    m_normal = normal.valid ? normalizeOrZ(toGeVector3d(normal)) : GeVector3d::kZAxis;
 }
 
-double ArcData::getEndAngle() const
+bool ArcData::isValid() const noexcept
 {
-    return m_dEndAngle;
-}
-
-void ArcData::setEndAngle(const double& dEndAngle)
-{
-    m_dEndAngle = dEndAngle;
-}
-
-DmVector ArcData::getNormal() const
-{
-    return m_normal;
-}
-
-void ArcData::setNormal(const DmVector& normal)
-{
-    m_normal = normal;
-}
-
-/// @brief 判断圆弧数据是否有效
-/// @return 若圆心有效且半径大于容差且角度差大于容差则返回true
-bool ArcData::isValid() const
-{
-    return (m_ptCenter.valid && m_dRadius > DM_TOLERANCE && fabs(remainder(m_dStartAngle - m_dEndAngle, 2. * M_PI)) > DM_TOLERANCE_ANGLE);
+    return std::isfinite(m_center.x) && std::isfinite(m_center.y) && std::isfinite(m_center.z)
+        && std::isfinite(m_radius) && m_radius > DM_TOLERANCE
+        && std::fabs(std::remainder(m_startAngle - m_endAngle, 2.0 * M_PI)) > DM_TOLERANCE_ANGLE;
 }

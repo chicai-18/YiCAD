@@ -267,12 +267,10 @@ public:
     /// @return 局部坐标点
     DmVector getLocalOfPoint(const DmVector& coord) const;
 
-    void move(const DmVector& offset) override;
+    bool transformBy(const GeMatrix3d& xform) override;
+    using DmEntity::rotate;
     void rotate(const double& angle);
     void rotate(const DmVector& angleVector);
-    void rotate(const DmVector& center, const DmVector& angle) override;
-    void scale(const DmVector& center, const DmVector& factor) override;
-    void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
     void moveRef(const DmVector& ref, const DmVector& offset) override;
     bool canSplit() const override;
     bool canSplitAtPoint() const override;

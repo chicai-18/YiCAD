@@ -22,6 +22,7 @@
 #define GITRANSFORM_H
 
 #include "DmVector.h"
+#include "GeMatrix3d.h"
 
 /// @brief 二维仿射变换，x' = a·x + c·y + tx，y' = b·x + d·y + ty
 /// @details 列 (a, b)、(c, d) 是 X、Y 轴的像，(tx, ty) 是原点的像。块参照的插入、字符的排版都用它表示，
@@ -75,6 +76,12 @@ public:
     /// @brief 是否为相似变换（旋转、等比缩放、镜像与平移的组合），即圆仍变成圆
     /// @param scale 非空时输出缩放比例（正数）
     bool isSimilarity(double* scale = nullptr, double tolerance = 1.0e-9) const;
+
+    /// @brief 转换为 3D 仿射矩阵（XY 平面变换，Z 轴保持不变）
+    GeMatrix3d toGeMatrix3d() const noexcept;
+
+    /// @brief 从 3D 仿射矩阵提取 XY 平面 2×3 仿射变换
+    static GiTransform fromGeMatrix3d(const GeMatrix3d& m) noexcept;
 
     bool operator==(const GiTransform& other) const;
     bool operator!=(const GiTransform& other) const { return !(*this == other); }

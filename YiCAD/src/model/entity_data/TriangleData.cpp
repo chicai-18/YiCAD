@@ -19,28 +19,56 @@
 /// @brief 三角形数据类实现
 
 #include "TriangleData.h"
+#include "GeInterop.h"
 
-TriangleData::TriangleData(const DmVector& p0, const DmVector& p1, const DmVector& p2)
-    : m_pts{p0, p1, p2}
+TriangleData::TriangleData(const GeTriangle3d& tri) noexcept
+    : m_triangle(tri)
 {
 }
 
-std::array<DmVector, 3> TriangleData::getPoints() const
+TriangleData::TriangleData(const DmVector& p0, const DmVector& p1, const DmVector& p2) noexcept
+    : m_triangle(toGePoint3d(p0), toGePoint3d(p1), toGePoint3d(p2))
 {
-    return m_pts;
 }
 
-void TriangleData::setPoints(const std::array<DmVector, 3>& pts)
+std::array<DmVector, 3> TriangleData::getPoints() const noexcept
 {
-    m_pts = pts;
+    return {toDmVector(m_triangle.a), toDmVector(m_triangle.b), toDmVector(m_triangle.c)};
 }
 
-DmVector TriangleData::getPointAt(int i) const
+void TriangleData::setPoints(const std::array<DmVector, 3>& pts) noexcept
 {
-    return m_pts[i];
+    m_triangle.a = toGePoint3d(pts[0]);
+    m_triangle.b = toGePoint3d(pts[1]);
+    m_triangle.c = toGePoint3d(pts[2]);
 }
 
-void TriangleData::setPointAt(int i, const DmVector& pt)
+DmVector TriangleData::getPointAt(int i) const noexcept
 {
-    m_pts[i] = pt;
+    if (i == 0)
+    {
+        return toDmVector(m_triangle.a);
+    }
+    if (i == 1)
+    {
+        return toDmVector(m_triangle.b);
+    }
+    return toDmVector(m_triangle.c);
+}
+
+void TriangleData::setPointAt(int i, const DmVector& pt) noexcept
+{
+    const GePoint3d p = toGePoint3d(pt);
+    if (i == 0)
+    {
+        m_triangle.a = p;
+    }
+    else if (i == 1)
+    {
+        m_triangle.b = p;
+    }
+    else
+    {
+        m_triangle.c = p;
+    }
 }

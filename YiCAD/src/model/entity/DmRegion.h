@@ -77,10 +77,7 @@ public:
     /// @brief 一个轮廓的环，追加到 loops
     static void getLoopsOfOneBoundary(const DmEntityContainerPtr& contour, std::vector<GiLoop>& loops);
 
-    void move(const DmVector& offset) override;
-    void rotate(const DmVector& center, const DmVector& angleVector) override;
-    void scale(const DmVector& center, const DmVector& factor) override;
-    void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
+    bool transformBy(const GeMatrix3d& xform) override;
 
     DmVector getNearestEndpoint(const DmVector & coord, double* dist = nullptr) const override;
     DmVector getNearestPointOnEntity(const DmVector& /*coord*/, bool onEntity = true, double* dist = nullptr, DmEntity * *entity = nullptr) const override;

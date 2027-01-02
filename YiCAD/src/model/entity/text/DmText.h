@@ -172,10 +172,7 @@ public:
     /// @brief 添加字符
     void addChar(DmChar* c);
 
-    virtual void move(const DmVector& offset) override;
-    virtual void rotate(const DmVector& center, const DmVector& angleVector) override;
-    virtual void scale(const DmVector& center, const DmVector& factor) override;
-    virtual void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
+    bool transformBy(const GeMatrix3d& xform) override;
     virtual void moveRef(const DmVector& ref, const DmVector& offset) override;
     virtual bool hasEndpointsWithinWindow(const DmVector& v1, const DmVector& v2) override;
 

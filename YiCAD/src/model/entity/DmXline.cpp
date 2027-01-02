@@ -70,26 +70,22 @@ DmXline::~DmXline()
 
 void DmXline::calculateBorders()
 {
-	DmVector basePt = data.getBasePoint();
-	DmVector dir = data.getDirection();
+	const GePoint3d& basePt = data.basePoint();
+	const GeVector3d& dir = data.direction();
 	if (dir.x == 0.0)
 	{
-		minV.x = maxV.x = basePt.x;
-		minV.y = DM_MINDOUBLE;
-		maxV.y = DM_MAXDOUBLE;
+		m_bounds = GeBox3d(GePoint3d(basePt.x, DM_MINDOUBLE, basePt.z),
+						   GePoint3d(basePt.x, DM_MAXDOUBLE, basePt.z));
 	}
 	else if (dir.y == 0.0)
 	{
-		minV.y = maxV.y = basePt.y;
-		minV.x = DM_MINDOUBLE;
-		maxV.x = DM_MAXDOUBLE;
+		m_bounds = GeBox3d(GePoint3d(DM_MINDOUBLE, basePt.y, basePt.z),
+						   GePoint3d(DM_MAXDOUBLE, basePt.y, basePt.z));
 	}
 	else
 	{
-		minV.x = DM_MINDOUBLE;
-		minV.y = DM_MINDOUBLE;
-		maxV.x = DM_MAXDOUBLE;
-		maxV.y = DM_MAXDOUBLE;
+		m_bounds = GeBox3d(GePoint3d(DM_MINDOUBLE, DM_MINDOUBLE, basePt.z),
+						   GePoint3d(DM_MAXDOUBLE, DM_MAXDOUBLE, basePt.z));
 	}
 }
 
@@ -167,62 +163,26 @@ DmVector DmXline::getNearestMiddle(const DmVector& coord, double* dist, int midd
 	return {};
 }
 
-void DmXline::move(const DmVector& offset)
+bool DmXline::transformBy(const GeMatrix3d& xform)
 {
-	DmVector basePt = data.getBasePoint();
-	basePt.move(offset);
-	data.setBasePoint(basePt);
-	moveBorders(offset);
+	if (!isValidTransform(xform))
+	{
+		return false;
+	}
+	const GeVector3d newDir = xform.transformVector(data.direction());
+	if (newDir.lengthSq() <= GeTol::defaultTol().equalVectorSq())
+	{
+		return false;
+	}
+	data.setBasePoint(xform.transformPoint(data.basePoint()));
+	data.setDirection(newDir);
+	calculateBorders();
+	return true;
 }
 
 void DmXline::rotate(const double& angle)
 {
-	DmVector pt(data.getBasePoint() + data.getDirection());
-	DmVector rvp(angle);
-	DmVector vec = data.getBasePoint().rotate(rvp);
-	data.setBasePoint(vec);
-	pt.rotate(rvp);
-	data.setDirection(pt - data.getBasePoint());
-	calculateBorders();
-}
-
-void DmXline::rotate(const DmVector& center, const DmVector& angleVector)
-{
-	DmVector pt(data.getBasePoint() + data.getDirection());
-	DmVector vec = data.getBasePoint().rotate(center, angleVector);
-	data.setBasePoint(vec);
-	pt.rotate(center, angleVector);
-	data.setDirection(pt - data.getBasePoint());
-	calculateBorders();
-}
-
-void DmXline::scale(const DmVector& factor)
-{
-	DmVector pt = data.getBasePoint().scale(factor);
-	DmVector dir = data.getDirection().scale(factor);
-	data.setBasePoint(pt);
-	data.setDirection(dir);
-	calculateBorders();
-}
-
-void DmXline::scale(const DmVector& center, const DmVector& factor)
-{
-	DmVector pt = data.getBasePoint().scale(center, factor);
-	DmVector dir = data.getDirection().scale(center, factor);
-	data.setBasePoint(pt);
-	data.setDirection(dir);
-	calculateBorders();
-}
-
-void DmXline::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-	DmVector pt(data.getBasePoint() + data.getDirection());
-	DmVector basePt = data.getBasePoint().mirror(axisPoint1, axisPoint2);
-	data.setBasePoint(basePt);
-	pt.mirror(axisPoint1, axisPoint2);
-	DmVector dir = pt - data.getBasePoint();
-	data.setDirection(dir);
-	calculateBorders();
+	(void)transformBy(GeMatrix3d::rotationZ(angle));
 }
 
 void DmXline::moveRef(const DmVector& ref, const DmVector& offset)

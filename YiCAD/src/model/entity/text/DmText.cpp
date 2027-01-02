@@ -38,6 +38,7 @@
 #include "DmCharTemplate.h"
 #include "DmChar.h"
 #include "DmMemento.h"
+#include "GeInterop.h"
 #include <cassert>
 
 /// @brief 水平空格因子
@@ -356,18 +357,19 @@ bool DmText::isContainer() const
 
 void DmText::calculateBorders()
 {
-    resetBorders();
+    m_bounds.reset();
     for (auto c : chars)
     {
         c->calculateBorders();
-        minV = DmVector::minimum(c->getMin(), minV);
-        maxV = DmVector::maximum(c->getMax(), maxV);
+        m_bounds.merge(c->boundingBox());
     }
 }
 
 double DmText::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::ResolveLevel level) const
 {
-    if (coord.x < maxV.x && coord.y < maxV.y && coord.x > minV.x && coord.y > minV.y)
+    if (!m_bounds.isEmpty()
+        && coord.x < m_bounds.maxPoint().x && coord.y < m_bounds.maxPoint().y
+        && coord.x > m_bounds.minPoint().x && coord.y > m_bounds.minPoint().y)
     {
         double minDist = DM_MAXDOUBLE;
         double curDist = 0.0;
@@ -452,85 +454,120 @@ DmVectorSolutions DmText::getRefPoints() const
     }
 }
 
-void DmText::move(const DmVector& offset)
+bool DmText::transformBy(const GeMatrix3d& xform)
 {
-    for (auto c : chars)
+    if (!isValidTransform(xform))
     {
-        c->move(offset);
+        return false;
     }
-    if (m_data->getTextMode() != ETextMode::kTextLeft)
+
+    const GeVector3d oldNormal = m_data->normal();
+    GeVector3d ocsX;
+    GeVector3d ocsY;
+    GeVector3d ocsZ;
+    GeVector3d::arbitraryAxisBasis(oldNormal, ocsX, ocsY, ocsZ);
+
+    const GePoint3d oldPos = m_data->position();
+    GeVector3d newNormal = oldNormal;
+    double newElevation = m_data->elevation();
+    transformOcsPlane(xform, newNormal, newElevation, &oldPos);
+
+    GeVector3d newOcsX;
+    GeVector3d newOcsY;
+    GeVector3d newOcsZ;
+    GeVector3d::arbitraryAxisBasis(newNormal, newOcsX, newOcsY, newOcsZ);
+
+    const double oldAngle = m_data->getAngle();
+    const GeVector3d oldDir = ocsX * std::cos(oldAngle) + ocsY * std::sin(oldAngle);
+    const GeVector3d oldPerp = ocsX * (-std::sin(oldAngle)) + ocsY * std::cos(oldAngle);
+    const GeVector3d newDir = xform.transformVector(oldDir);
+    const GeVector3d newPerp = xform.transformVector(oldPerp);
+    const double scaleU = newDir.length();
+    const double scaleV = newPerp.length();
+    if (scaleU <= GeTol::defaultTol().equalVector || scaleV <= GeTol::defaultTol().equalVector)
     {
-        m_data->setAlignment(m_data->getAlignment().move(offset));
+        return false;
     }
-    m_data->setPosition(m_data->getPosition().move(offset));
-    moveBorders(offset);
-}
 
-void DmText::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    for (auto c : chars)
+    const bool flipped = newDir.cross(newPerp).dot(newNormal) < 0.0;
+    const double newAngleRaw = std::atan2(newDir.dot(newOcsY), newDir.dot(newOcsX));
+
+    if (flipped)
     {
-        c->rotate(center, angleVector);
-    }
-    if (m_data->getTextMode() != ETextMode::kTextLeft)
-    {
-        m_data->setAlignment(getAlignment().rotate(center, angleVector));
-    }
-    m_data->setPosition(getPosition().rotate(center, angleVector));
-    m_data->setAngle(Math2d::correctAngle(m_data->getAngle() + angleVector.angle()));
-    calculateBorders();
-}
+        const bool readable = Math2d::isAngleReadable(oldAngle);
+        bool corr = false;
+        const double finalAngle = Math2d::makeAngleReadable(geNormalizeAngle(newAngleRaw), readable, &corr);
+        m_data->setAngle(finalAngle);
 
-void DmText::scale(const DmVector& center, const DmVector& factor)
-{
-    if (m_data->getTextMode() != ETextMode::kTextLeft)
-    {
-        m_data->setAlignment(getAlignment().scale(center, factor));
-    }
-    m_data->setPosition(getPosition().scale(center, factor));
-    m_data->setTextHeight(m_data->getTextHeight() * factor.x);
-    update();
-}
-
-void DmText::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    bool readable = Math2d::isAngleReadable(m_data->getAngle());
-
-    DmVector vec = DmVector::polar(1.0, m_data->getAngle());
-    vec.mirror(DmVector(0.0, 0.0), axisPoint2 - axisPoint1);
-    m_data->setAngle(vec.angle());
-
-    bool corr = false;
-    m_data->setAngle(Math2d::makeAngleReadable(m_data->getAngle(), readable, &corr));
-
-    if (corr)
-    {
-        m_data->setAlignment(getAlignment().mirror(axisPoint1, axisPoint2));
-        m_data->setPosition(getPosition().mirror(axisPoint1, axisPoint2));
-        if (m_data->getTextHorzMode() == ETextHorzMode::kTextLeft)
+        if (corr)
         {
-            m_data->setTextHorzMode(ETextHorzMode::kTextRight);
+            m_data->setAlignment(xform.transformPoint(m_data->alignment()));
+            m_data->setPosition(xform.transformPoint(oldPos));
+            if (m_data->getTextHorzMode() == ETextHorzMode::kTextLeft)
+            {
+                m_data->setTextHorzMode(ETextHorzMode::kTextRight);
+            }
+            else if (m_data->getTextHorzMode() == ETextHorzMode::kTextRight)
+            {
+                m_data->setTextHorzMode(ETextHorzMode::kTextLeft);
+                m_data->setAlignment(GePoint3d::kOrigin);
+            }
         }
-        else if (m_data->getTextHorzMode() == ETextHorzMode::kTextRight)
+        else
         {
-            m_data->setTextHorzMode(ETextHorzMode::kTextLeft);
-            m_data->setAlignment(DmVector(0.0, 0.0));
+            const DmVector oldMin = getMin();
+            DmVector minP = DmVector(oldMin.x, getMax().y);
+            minP = toDmVector(xform.transformPoint(toGePoint3d(minP)));
+            const GeVector3d imgX = xform.transformVector(ocsX);
+            const double mirrAngle = std::atan2(imgX.dot(newOcsY), imgX.dot(newOcsX));
+            if (m_data->getTextMode() != ETextMode::kTextLeft)
+            {
+                DmVector aligned = getAlignment().move(minP - oldMin);
+                aligned = aligned.rotate(minP, mirrAngle);
+                m_data->setAlignment(aligned);
+            }
+            DmVector movedPos = getPosition().move(minP - oldMin);
+            movedPos = movedPos.rotate(minP, mirrAngle);
+            m_data->setPosition(movedPos);
         }
+
+        if (std::fabs(scaleU - 1.0) > 1.0e-12)
+        {
+            m_data->setTextHeight(m_data->getTextHeight() * scaleU);
+        }
+        m_data->setNormal(newNormal);
+        m_data->setElevation(newElevation);
+        update();
+        return true;
+    }
+
+    if (m_data->getTextMode() != ETextMode::kTextLeft)
+    {
+        m_data->setAlignment(xform.transformPoint(m_data->alignment()));
+    }
+    m_data->setPosition(xform.transformPoint(oldPos));
+    m_data->setAngle(Math2d::correctAngle(newAngleRaw));
+    m_data->setNormal(newNormal);
+    m_data->setElevation(newElevation);
+
+    const bool isRigid2d = oldNormal.isEqualTo(newNormal)
+        && std::fabs(scaleU - 1.0) <= 1.0e-12
+        && std::fabs(scaleV - 1.0) <= 1.0e-12
+        && std::fabs(newDir.dot(newPerp)) <= 1.0e-9 * scaleU * scaleV;
+    if (isRigid2d)
+    {
+        for (auto c : chars)
+        {
+            (void)c->transformBy(xform);
+        }
+        calculateBorders();
     }
     else
     {
-        DmVector minP = DmVector(getMin().x, getMax().y);
-        minP = minP.mirror(axisPoint1, axisPoint2);
-        double mirrAngle = axisPoint1.angleTo(axisPoint2) * 2.0;
-        if (m_data->getTextMode() != ETextMode::kTextLeft)
-        {
-            m_data->setAlignment(getAlignment().move(minP - getMin()));
-            m_data->setAlignment(getAlignment().rotate(minP, mirrAngle));
-        }
-        m_data->setPosition(getPosition().move(minP - getMin()));
-        m_data->setPosition(getPosition().rotate(minP, mirrAngle));
+        m_data->setTextHeight(m_data->getTextHeight() * scaleU);
+        update();
     }
-    update();
+    return true;
 }
 
 void DmText::moveRef(const DmVector& ref, const DmVector& offset)

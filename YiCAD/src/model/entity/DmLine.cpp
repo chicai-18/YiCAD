@@ -98,8 +98,7 @@ DM::EntityType DmLine::getEntityType() const
 
 void DmLine::calculateBorders()
 {
-    minV = DmVector::minimum(data.getStartPoint(), data.getEndPoint());
-    maxV = DmVector::maximum(data.getStartPoint(), data.getEndPoint());
+    m_bounds = GeBox3d(data.startPoint(), data.endPoint());
 }
 
 LineData DmLine::getData() const
@@ -379,51 +378,21 @@ std::vector<DmEntity*> DmLine::offsetTwoSides(
     return ret;
 }
 
-void DmLine::move(const DmVector& offset)
+bool DmLine::transformBy(const GeMatrix3d& xform)
 {
-    data.setStartPoint(data.getStartPoint().move(offset));
-    data.setEndPoint(data.getEndPoint().move(offset));
-    moveBorders(offset);
+    if (!isValidTransform(xform))
+    {
+        return false;
+    }
+    data.setStartPoint(xform.transformPoint(data.startPoint()));
+    data.setEndPoint(xform.transformPoint(data.endPoint()));
+    calculateBorders();
+    return true;
 }
 
 void DmLine::rotate(const double& angle)
 {
-    DmVector rvp(angle);
-    data.setStartPoint(data.getStartPoint().rotate(rvp));
-    data.setEndPoint(data.getEndPoint().rotate(rvp));
-    calculateBorders();
-}
-
-void DmLine::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    data.setStartPoint(data.getStartPoint().rotate(center, angleVector));
-    data.setEndPoint(data.getEndPoint().rotate(center, angleVector));
-    calculateBorders();
-}
-
-// scale the line around origin (0,0)
-void DmLine::scale(const DmVector& factor)
-{
-    data.setStartPoint(data.getStartPoint().scale(factor));
-    data.setEndPoint(data.getEndPoint().scale(factor));
-    calculateBorders();
-}
-
-void DmLine::scale(const DmVector& center, const DmVector& factor)
-{
-    data.setStartPoint(data.getStartPoint().scale(center, factor));
-    data.setEndPoint(data.getEndPoint().scale(center, factor));
-    calculateBorders();
-}
-
-void DmLine::mirror(const DmVector& axisPoint1,
-    const DmVector& axisPoint2)
-{
-    data.setStartPoint(
-        data.getStartPoint().mirror(axisPoint1, axisPoint2));
-    data.setEndPoint(
-        data.getEndPoint().mirror(axisPoint1, axisPoint2));
-    calculateBorders();
+    (void)transformBy(GeMatrix3d::rotationZ(angle));
 }
 
 void DmLine::moveRef(const DmVector& ref, const DmVector& offset)

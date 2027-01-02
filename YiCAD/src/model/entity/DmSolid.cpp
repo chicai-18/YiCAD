@@ -110,14 +110,10 @@ DmVector DmSolid::getCorner(int num) const
 
 void DmSolid::calculateBorders()
 {
-	resetBorders();
-	int size = data.getCornerSize();
-	DmVector p1;
-	for (int i = 0; i < size; i++)
+	m_bounds.reset();
+	for (const GePoint3d& p : data.corners())
 	{
-		p1 = data.getCornerAt(i);
-		minV = DmVector::minimum(minV, p1);
-		maxV = DmVector::maximum(maxV, p1);
+		m_bounds.addPoint(p);
 	}
 }
 
@@ -336,7 +332,7 @@ DmVector DmSolid::getNearestPointOnEntity(const DmVector& coord, bool onEntity /
 	}
 
 	// verify this part
-	if (onEntity && !ret.isInWindowOrdered(minV, maxV))
+	if (onEntity && !ret.isInWindowOrdered(getMin(), getMax()))
 	{
 		// projection point not within range, find the nearest endpoint
 		ret = getNearestEndpoint(coord, dist);
@@ -380,52 +376,26 @@ double DmSolid::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM:
 	return ret;
 }
 
-void DmSolid::move(const DmVector& offset)
+bool DmSolid::transformBy(const GeMatrix3d& xform)
 {
-	for (int i = 0; i < data.getCornerSize(); ++i)
+	if (!isValidTransform(xform))
 	{
-		if (data.getCornerAt(i).valid)
-		{
-			data.setCornerAt(i, data.getCornerAt(i).move(offset));
-		}
+		return false;
 	}
-	moveBorders(offset);
-}
-
-void DmSolid::rotate(const DmVector& center, const DmVector& angleVector)
-{
-	for (int i = 0; i < data.getCornerSize(); ++i)
+	std::vector<GePoint3d> pts = data.corners();
+	const GePoint3d refPt = pts.empty() ? (GePoint3d::kOrigin + data.normal() * data.elevation()) : pts.front();
+	for (GePoint3d& p : pts)
 	{
-		if (data.getCornerAt(i).valid)
-		{
-			data.setCornerAt(i, data.getCornerAt(i).rotate(center, angleVector));
-		}
+		p = xform.transformPoint(p);
 	}
+	GeVector3d normal = data.normal();
+	double elevation = data.elevation();
+	transformOcsPlane(xform, normal, elevation, &refPt);
+	data.setCorners(pts);
+	data.setNormal(normal);
+	data.setElevation(elevation);
 	calculateBorders();
-}
-
-void DmSolid::scale(const DmVector& center, const DmVector& factor)
-{
-	for (int i = 0; i < data.getCornerSize(); ++i)
-	{
-		if (data.getCornerAt(i).valid)
-		{
-			data.setCornerAt(i, data.getCornerAt(i).scale(center, factor));
-		}
-	}
-	calculateBorders();
-}
-
-void DmSolid::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-	for (int i = 0; i < data.getCornerSize(); ++i)
-	{
-		if (data.getCornerAt(i).valid)
-		{
-			data.setCornerAt(i, data.getCornerAt(i).mirror(axisPoint1, axisPoint2));
-		}
-	}
-	calculateBorders();
+	return true;
 }
 
 void DmSolid::setDistPtr(double* dist, const double value) const

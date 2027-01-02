@@ -16,67 +16,54 @@
  */
 
 /// @file LineStripData.h
-/// @brief 线段串数据结构类，定义由多个点组成的线段序列及其闭合属性
+/// @brief 线段串数据结构类（纯值类型，内部采用 GePoint3d）
 
 #ifndef LINESTRIPDATA_H
 #define LINESTRIPDATA_H
 
 #include <vector>
-#include "EntityData.h"
+
 #include "DmVector.h"
+#include "GePoint3d.h"
 
 /// @brief 线段串数据结构
-class LineStripData : public EntityData
+class LineStripData
 {
 public:
     /// @brief 默认构造函数
-    LineStripData();
+    LineStripData() = default;
 
-    /// @brief 带顶点集合的构造函数
-    /// @param pts 顶点坐标列表
-    /// @param isClosed 是否闭合
+    /// @brief 带顶点集合的构造函数（DmVector 桥接）
     LineStripData(const std::vector<DmVector>& pts, bool isClosed);
 
-    /// @brief 获取所有顶点
-    /// @return 顶点坐标列表
+    /// @brief 获取所有顶点（GePoint3d）
+    const std::vector<GePoint3d>& points() const noexcept { return m_points; }
+    /// @brief 设置所有顶点（GePoint3d）
+    void setPoints(const std::vector<GePoint3d>& pts) { m_points = pts; }
+
+    /// @brief 获取所有顶点（DmVector 桥接）
     std::vector<DmVector> getPoints() const;
-
-    /// @brief 设置所有顶点
-    /// @param pts 顶点坐标列表
+    /// @brief 设置所有顶点（DmVector 桥接）
     void setPoints(const std::vector<DmVector>& pts);
-
     /// @brief 追加一个顶点
-    /// @param pt 顶点坐标
     void appendPoint(const DmVector& pt);
-
     /// @brief 获取顶点数量
-    /// @return 顶点数量
     int getPointCount() const;
-
     /// @brief 获取指定索引的顶点
-    /// @param i 顶点索引
-    /// @return 顶点坐标
     DmVector getPointAt(int i) const;
-
     /// @brief 设置指定索引的顶点
-    /// @param i 顶点索引
-    /// @param pt 顶点坐标
     void setPointAt(int i, const DmVector& pt);
-
     /// @brief 清空所有顶点
     void clear();
 
     /// @brief 判断是否闭合
-    /// @return 若闭合则返回true
     bool isClosed() const;
-
     /// @brief 设置是否闭合
-    /// @param isClosed 是否闭合
     void setIsClosed(bool isClosed);
 
 private:
-    std::vector<DmVector>   m_points;       ///< 顶点列表
-    bool                    m_isClosed;     ///< 是否闭合
+    std::vector<GePoint3d> m_points;         ///< 顶点列表
+    bool                   m_isClosed = false; ///< 是否闭合
 };
 
 #endif // LINESTRIPDATA_H

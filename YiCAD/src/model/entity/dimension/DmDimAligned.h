@@ -76,10 +76,7 @@ public:
 	//void updateDimPoint();
 	//void update() override;
 
-	void move(const DmVector& offset) override;
-	void rotate(const DmVector& center, const DmVector& angleVector) override;
-	void scale(const DmVector& center, const DmVector& factor) override;
-	void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
+	bool transformBy(const GeMatrix3d& xform) override;
 	bool hasEndpointsWithinWindow(const DmVector& v1, const DmVector& v2) override;
 	//void stretch(const DmVector& firstCorner, const DmVector& secondCorner, const DmVector& offset) override;
 	void moveRef(const DmVector& ref, const DmVector& offset) override;

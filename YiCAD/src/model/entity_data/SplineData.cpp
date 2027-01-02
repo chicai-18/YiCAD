@@ -16,90 +16,94 @@
  */
 
 /// @file SplineData.cpp
-/// @brief Nurbs样条曲线数据类实现
+/// @brief NURBS 样条曲线数据类实现
 
 #include "SplineData.h"
+#include "GeInterop.h"
 
 SplineData::SplineData()
-    : EntityData()
-    , m_eType(ESplineType::eControlPoints)
+    : m_eType(ESplineType::eControlPoints)
     , m_iDegree(1)
     , m_bClosed(false)
-    , m_vecControlPoints(std::vector<DmVector>())
-    , m_vecKnots(std::vector<double>())
 {
-    setEntityType(EEntityType::eSpline);
 }
 
-SplineData::SplineData(int degree, bool closed, ESplineType splineType /*= ESplineType::eControlPoints*/)
-    : EntityData()
-	, m_eType(splineType)
-	, m_iDegree(degree)
-	, m_bClosed(closed)
-	, m_vecControlPoints(std::vector<DmVector>())
-	, m_vecKnots(std::vector<double>())
+SplineData::SplineData(int degree, bool closed, ESplineType splineType)
+    : m_eType(splineType)
+    , m_iDegree(degree)
+    , m_bClosed(closed)
 {
-	setEntityType(EEntityType::eSpline);
 }
 
 ESplineType SplineData::getSplineType() const
 {
-	return m_eType;
+    return m_eType;
 }
 
 void SplineData::setSplineType(const ESplineType& eSplineType)
 {
-	m_eType = eSplineType;
+    m_eType = eSplineType;
 }
 
 int SplineData::getDegree() const
 {
-	return m_iDegree;
+    return m_iDegree;
 }
 
 void SplineData::setDegree(const int& iDegree)
 {
-	m_iDegree = iDegree;
+    m_iDegree = iDegree;
 }
 
 bool SplineData::getIsClosed() const
 {
-	return m_bClosed;
+    return m_bClosed;
 }
 
 void SplineData::setIsClosed(const bool& isClosed)
 {
-	m_bClosed = isClosed;
+    m_bClosed = isClosed;
 }
 
 std::vector<DmVector> SplineData::getControlPoints() const
 {
-	return m_vecControlPoints;
+    std::vector<DmVector> out;
+    out.reserve(m_vecControlPoints.size());
+    for (const GePoint3d& p : m_vecControlPoints)
+    {
+        out.push_back(toDmVector(p));
+    }
+    return out;
 }
 
 void SplineData::setControlPoints(const std::vector<DmVector>& controlPoints)
 {
-	m_vecControlPoints = controlPoints;
+    m_vecControlPoints.clear();
+    m_vecControlPoints.reserve(controlPoints.size());
+    for (const DmVector& v : controlPoints)
+    {
+        m_vecControlPoints.push_back(toGePoint3d(v));
+    }
 }
 
 DmVector SplineData::getControlPointAt(int i) const
 {
-    return m_vecControlPoints.at(i);
+    return toDmVector(m_vecControlPoints.at(i));
 }
 
 int SplineData::getControlPointsSize() const
 {
-    return (int)m_vecControlPoints.size();
+    return static_cast<int>(m_vecControlPoints.size());
 }
 
 void SplineData::removeControlPointAt(int i)
 {
-     m_vecControlPoints.erase(m_vecControlPoints.begin() + i);
+    m_vecControlPoints.erase(m_vecControlPoints.begin() + i);
 }
 
 std::vector<double> SplineData::getKnots() const
 {
-	return m_vecKnots;
+    return m_vecKnots;
 }
 
 double SplineData::getKnotAt(int i) const
@@ -109,12 +113,12 @@ double SplineData::getKnotAt(int i) const
 
 void SplineData::setKnots(const std::vector<double>& knots)
 {
-	m_vecKnots = knots;
+    m_vecKnots = knots;
 }
 
 int SplineData::getKnotsSize() const
 {
-    return (int)m_vecKnots.size();
+    return static_cast<int>(m_vecKnots.size());
 }
 
 void SplineData::removeKnotAt(int i)
@@ -124,22 +128,33 @@ void SplineData::removeKnotAt(int i)
 
 std::vector<DmVector> SplineData::getFitPoints() const
 {
-    return m_vecFitPoints;
+    std::vector<DmVector> out;
+    out.reserve(m_vecFitPoints.size());
+    for (const GePoint3d& p : m_vecFitPoints)
+    {
+        out.push_back(toDmVector(p));
+    }
+    return out;
 }
 
 void SplineData::setFitPoints(const std::vector<DmVector>& fitPoints)
 {
-    m_vecFitPoints = fitPoints;
+    m_vecFitPoints.clear();
+    m_vecFitPoints.reserve(fitPoints.size());
+    for (const DmVector& v : fitPoints)
+    {
+        m_vecFitPoints.push_back(toGePoint3d(v));
+    }
 }
 
 DmVector SplineData::getFitPointAt(int i) const
 {
-    return m_vecFitPoints.at(i);
+    return toDmVector(m_vecFitPoints.at(i));
 }
 
 int SplineData::getFitPointsSize() const
 {
-    return (int)m_vecFitPoints.size();
+    return static_cast<int>(m_vecFitPoints.size());
 }
 
 void SplineData::removeFitPointAt(int i)

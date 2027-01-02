@@ -37,6 +37,8 @@ public:
 	DmLeaderData(DmDimensionStyle* style, const std::vector<DmVector>& _vertexes);
 	DmTypedId<DmDimensionStyle> dimStyleId{};
 	std::vector<DmVector> vertextes;
+	GeVector3d normal = GeVector3d::kZAxis; ///< 平面单位法向量（DXF 210）
+	double elevation = 0.0;                 ///< 平面高程
 
 	/// @brief 获取标注样式指针（便捷只读包装）
 	DmDimensionStyle* dimStyle() const { return dimStyleId.get(); }
@@ -71,6 +73,15 @@ public:
 	DmDimensionStyle* dimStyle() const { return data.dimStyle(); }
 	DmDimensionStyle* getStyle() const { return data.dimStyle(); }
 	void setStyle(DmDimensionStyle* style) { data.setDimStyle(style); }
+
+	/// @brief 获取平面单位法向量
+	const GeVector3d& normal() const noexcept { return data.normal; }
+	/// @brief 设置平面法向量（自动单位化，零向量回退 +Z）
+	void setNormal(const GeVector3d& n) noexcept;
+	/// @brief 获取平面高程
+	double elevation() const noexcept { return data.elevation; }
+	/// @brief 设置平面高程
+	void setElevation(double elev) noexcept { data.elevation = elev; }
 	DmVectorSolutions getRefPoints() const override;
 
 	void addEntity(DmEntity* e);
@@ -87,10 +98,7 @@ public:
 	DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
 	void setVisible(bool v) override;
 
-	void move(const DmVector& offset) override;
-	void rotate(const DmVector& center, const DmVector& angleVector) override;
-	void scale(const DmVector& center, const DmVector& factor) override;
-	void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
+	bool transformBy(const GeMatrix3d& xform) override;
 	void moveRef(const DmVector& ref, const DmVector& offset) override;
 
 	std::list<DmEntity*> getSubEntities() const override;

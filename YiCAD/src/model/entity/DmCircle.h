@@ -93,10 +93,7 @@ public:
     bool offset(const DmVector& coord, const double& distance) override;
     DmVectorSolutions getTangentPoint(const DmVector& point) const override;  // find the tangential points seeing from given point
     DmVector getTangentDirection(const DmVector& point) const override;
-    void move(const DmVector& offset) override;
-    void rotate(const DmVector& center, const DmVector& angleVector) override;
-    void scale(const DmVector& center, const DmVector& factor) override;
-    void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
+    bool transformBy(const GeMatrix3d& xform) override;
     void moveRef(const DmVector& ref, const DmVector& offset) override;
     bool canSplit() const override;
     bool canSplitAtPoint() const override;

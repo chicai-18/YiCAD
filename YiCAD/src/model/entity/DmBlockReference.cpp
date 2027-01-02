@@ -40,6 +40,7 @@
 #include "Debug.h"
 #include "DmSettings.h"
 #include "DmMemento.h"
+#include "GeInterop.h"
 #include "IGiGeometry.h"
 #include "IGiSubEntityTraits.h"
 #include <cassert>
@@ -288,13 +289,12 @@ void DmBlockReference::update()
                 DmEntity* ne = nullptr;
                 // todo : 此处代码会导致椭圆绘制反向,后面确实不需要可以删掉
                 constexpr double ARC_TO_ELLIPSE_EPSILON = 1.0e-6;
-                if ((data.scaleFactor.x - data.scaleFactor.y) > ARC_TO_ELLIPSE_EPSILON)
+                if (std::fabs(std::fabs(data.scaleFactor.x) - std::fabs(data.scaleFactor.y)) > ARC_TO_ELLIPSE_EPSILON)
                 {
                     if (e->getEntityType() == DM::EntityArc)
                     {
                         DmArc* a = static_cast<DmArc*>(e);
-                        // TODO : 圆弧reverse去除了，需要改逻辑
-                        ne = new DmEllipse(this,{a->getCenter(), {a->getRadius(), 0.}, DmVector(0.0,0.0,1.0), 1,false, a->getStartAngle(), a->getEndAngle()});
+                        ne = new DmEllipse(this, {a->getCenter(), {a->getRadius(), 0.}, DmVector(0.0, 0.0, 1.0), 1, false, a->getStartAngleNormal(), a->getEndAngleNormal()});
                         ne->setLayer(e->getLayer());
                         ne->setPen(e->getPen(false));
                     }
@@ -655,22 +655,21 @@ const QList<DmEntity*>& DmBlockReference::getEntityList() const
 
 void DmBlockReference::calculateBorders()
 {
-    resetBorders();
+    m_bounds.reset();
     for (DmEntity* e : m_subEntities)
     {
         DmLayer* layer = e->getLayer();
         if (e->isVisible() && !(layer && layer->isFrozen()))
         {
             e->calculateBorders();
-            minV = DmVector::minimum(e->getMin(), minV);
-            maxV = DmVector::maximum(e->getMax(), maxV);
+            m_bounds.merge(e->boundingBox());
         }
     }
 }
 
 void DmBlockReference::forcedCalculateBorders()
 {
-    resetBorders();
+    m_bounds.reset();
     for (DmEntity* e : m_subEntities)
     {
         if (e->isContainer())
@@ -681,8 +680,7 @@ void DmBlockReference::forcedCalculateBorders()
         {
             e->calculateBorders();
         }
-        minV = DmVector::minimum(e->getMin(), minV);
-        maxV = DmVector::maximum(e->getMax(), maxV);
+        m_bounds.merge(e->boundingBox());
     }
 }
 
@@ -847,63 +845,98 @@ DmVector DmBlockReference::getNearestMiddle(const DmVector& coord, double* dist,
     return closestPoint;
 }
 
-void DmBlockReference::move(const DmVector& offset)
+void DmBlockReference::setNormal(const GeVector3d& n) noexcept
 {
-    data.insertionPoint.move(offset);
+    data.normal = (std::isfinite(n.x) && std::isfinite(n.y) && std::isfinite(n.z)
+                   && n.lengthSq() > GeTol::defaultTol().equalVectorSq())
+        ? n.normalized()
+        : GeVector3d::kZAxis;
+}
+
+bool DmBlockReference::transformBy(const GeMatrix3d& xform)
+{
+    if (!isValidTransform(xform))
+    {
+        return false;
+    }
+
+    const GeVector3d oldNormal = (data.normal.lengthSq() > GeTol::defaultTol().equalVectorSq())
+        ? data.normal.normalized()
+        : GeVector3d::kZAxis;
+    GeVector3d ocsX;
+    GeVector3d ocsY;
+    GeVector3d ocsZ;
+    GeVector3d::arbitraryAxisBasis(oldNormal, ocsX, ocsY, ocsZ);
+
+    const double cosA = std::cos(data.angle);
+    const double sinA = std::sin(data.angle);
+    const GeVector3d u0 = ocsX * cosA + ocsY * sinA;
+    const GeVector3d v0 = ocsX * (-sinA) + ocsY * cosA;
+    const GeVector3d eX = u0 * data.scaleFactor.x;
+    const GeVector3d eY = v0 * data.scaleFactor.y;
+    const GeVector3d stepX = u0 * data.spacing.x;
+    const GeVector3d stepY = v0 * data.spacing.y;
+
+    GeVector3d newNormal = xform.transformNormal(oldNormal);
+    if (newNormal.lengthSq() <= GeTol::defaultTol().equalVectorSq())
+    {
+        return false;
+    }
+    newNormal.normalize();
+
+    const GeVector3d newEX = xform.transformVector(eX);
+    const GeVector3d newEY = xform.transformVector(eY);
+    const double lenX = newEX.length();
+    const double lenY = newEY.length();
+    if (lenX <= GeTol::defaultTol().equalVector || lenY <= GeTol::defaultTol().equalVector)
+    {
+        return false;
+    }
+    // 拒绝错切变换（局部 X、Y 轴必须保持正交）
+    if (std::fabs(newEX.dot(newEY)) > 1.0e-6 * lenX * lenY)
+    {
+        return false;
+    }
+
+    const bool flipped = newEX.cross(newEY).dot(newNormal) < 0.0;
+    const GeVector3d newU = flipped ? (-newEX / lenX) : (newEX / lenX);
+    const GeVector3d newV = newEY / lenY;
+    const double newScaleX = flipped ? -lenX : lenX;
+    const double newScaleY = lenY;
+
+    GeVector3d newOcsX;
+    GeVector3d newOcsY;
+    GeVector3d newOcsZ;
+    GeVector3d::arbitraryAxisBasis(newNormal, newOcsX, newOcsY, newOcsZ);
+    const double newAngle = geNormalizeAngle(std::atan2(newU.dot(newOcsY), newU.dot(newOcsX)));
+
+    const GePoint3d oldIns = toGePoint3d(data.insertionPoint);
+    const GePoint3d newIns = xform.transformPoint(oldIns);
+    const GeVector3d newStepX = xform.transformVector(stepX);
+    const GeVector3d newStepY = xform.transformVector(stepY);
+
+    data.insertionPoint = toDmVector(newIns);
+    data.angle = newAngle;
+    data.scaleFactor.x = newScaleX;
+    data.scaleFactor.y = newScaleY;
+    data.spacing.x = newStepX.dot(newU);
+    data.spacing.y = newStepY.dot(newV);
+    data.normal = newNormal;
+    data.elevation = newIns.asVector().dot(newNormal);
+
     auto attrs = getAttributes();
     for (auto attr : attrs)
     {
-        attr->move(offset);
+        (void)attr->transformBy(xform);
     }
     update();
+    return true;
 }
 
 void DmBlockReference::moveRef(const DmVector& ref, const DmVector& offset)
 {
     // 对块参照来说，移动锚点等于整体移动
     move(offset);
-}
-
-void DmBlockReference::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    data.insertionPoint.rotate(center, angleVector);
-    data.angle = Math2d::correctAngle(data.angle + angleVector.angle());
-    auto attrs = getAttributes();
-    for (auto attr : attrs)
-    {
-        attr->rotate(center, angleVector);
-    }
-    update();
-}
-
-void DmBlockReference::scale(const DmVector& center, const DmVector& factor)
-{
-    data.insertionPoint.scale(center, factor);
-    data.scaleFactor.scale(DmVector(0.0, 0.0), factor);
-    data.spacing.scale(DmVector(0.0, 0.0), factor);
-    auto attrs = getAttributes();
-    for (auto attr : attrs)
-    {
-        attr->scale(center, factor);
-    }
-    update();
-}
-
-void DmBlockReference::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    data.insertionPoint.mirror(axisPoint1, axisPoint2);
-
-    DmVector vec = DmVector::polar(1.0, data.angle);
-    vec.mirror(DmVector(0.0, 0.0), axisPoint2 - axisPoint1);
-    data.angle = Math2d::correctAngle(vec.angle() - M_PI);
-
-    data.scaleFactor.x *= -1;
-    auto attrs = getAttributes();
-    for (auto attr : attrs)
-    {
-        attr->mirror(axisPoint1, axisPoint2);
-    }
-    update();
 }
 
 void DmBlockReference::saveStream(OutputStream& wrt) const

@@ -339,8 +339,7 @@ void DmEntityContainer::adjustBorders(DmEntity* entity)
         }
         if (!entity->isContainer() || containerSize > 0)
         {
-            minV = DmVector::minimum(entity->getMin(), minV);
-            maxV = DmVector::maximum(entity->getMax(), maxV);
+            m_bounds.merge(entity->boundingBox());
         }
     }
 }
@@ -373,15 +372,25 @@ void DmEntityContainer::calculateBorders()
     }
 
     // needed for correcting corrupt data (PLANS.dxf)
-    if (minV.x > maxV.x || minV.x > DM_MAXDOUBLE || maxV.x > DM_MAXDOUBLE || minV.x < DM_MINDOUBLE || maxV.x < DM_MINDOUBLE)
+    if (m_bounds.isEmpty())
     {
-        minV.x = 0.0;
-        maxV.x = 0.0;
+        m_bounds = GeBox3d(GePoint3d::kOrigin, GePoint3d::kOrigin);
     }
-    if (minV.y > maxV.y || minV.y > DM_MAXDOUBLE || maxV.y > DM_MAXDOUBLE || minV.y < DM_MINDOUBLE || maxV.y < DM_MINDOUBLE)
+    else
     {
-        minV.y = 0.0;
-        maxV.y = 0.0;
+        GePoint3d mn = m_bounds.minPoint();
+        GePoint3d mx = m_bounds.maxPoint();
+        if (mn.x > mx.x || mn.x > DM_MAXDOUBLE || mx.x > DM_MAXDOUBLE || mn.x < DM_MINDOUBLE || mx.x < DM_MINDOUBLE)
+        {
+            mn.x = 0.0;
+            mx.x = 0.0;
+        }
+        if (mn.y > mx.y || mn.y > DM_MAXDOUBLE || mx.y > DM_MAXDOUBLE || mn.y < DM_MINDOUBLE || mx.y < DM_MINDOUBLE)
+        {
+            mn.y = 0.0;
+            mx.y = 0.0;
+        }
+        m_bounds = GeBox3d(mn, mx);
     }
 }
 
@@ -403,15 +412,25 @@ void DmEntityContainer::forcedCalculateBorders()
     }
 
     // needed for correcting corrupt data (PLANS.dxf)
-    if (minV.x > maxV.x || minV.x > DM_MAXDOUBLE || maxV.x > DM_MAXDOUBLE || minV.x < DM_MINDOUBLE || maxV.x < DM_MINDOUBLE)
+    if (m_bounds.isEmpty())
     {
-        minV.x = 0.0;
-        maxV.x = 0.0;
+        m_bounds = GeBox3d(GePoint3d::kOrigin, GePoint3d::kOrigin);
     }
-    if (minV.y > maxV.y || minV.y > DM_MAXDOUBLE || maxV.y > DM_MAXDOUBLE || minV.y < DM_MINDOUBLE || maxV.y < DM_MINDOUBLE)
+    else
     {
-        minV.y = 0.0;
-        maxV.y = 0.0;
+        GePoint3d mn = m_bounds.minPoint();
+        GePoint3d mx = m_bounds.maxPoint();
+        if (mn.x > mx.x || mn.x > DM_MAXDOUBLE || mx.x > DM_MAXDOUBLE || mn.x < DM_MINDOUBLE || mx.x < DM_MINDOUBLE)
+        {
+            mn.x = 0.0;
+            mx.x = 0.0;
+        }
+        if (mn.y > mx.y || mn.y > DM_MAXDOUBLE || mx.y > DM_MAXDOUBLE || mn.y < DM_MINDOUBLE || mx.y < DM_MINDOUBLE)
+        {
+            mn.y = 0.0;
+            mx.y = 0.0;
+        }
+        m_bounds = GeBox3d(mn, mx);
     }
 }
 
@@ -1119,46 +1138,22 @@ bool DmEntityContainer::hasEndpointsWithinWindow(const DmVector& v1, const DmVec
     return false;
 }
 
-void DmEntityContainer::move(const DmVector& offset)
+bool DmEntityContainer::transformBy(const GeMatrix3d& xform)
 {
-    for (auto e : entities)
+    if (!isValidTransform(xform))
     {
-        e->move(offset);
+        return false;
     }
-    moveBorders(offset);
-}
-
-void DmEntityContainer::rotate(const DmVector& center, const DmVector& angleVector)
-{
+    bool ok = true;
     for (auto e : entities)
     {
-        e->rotate(center, angleVector);
+        if (e && !e->transformBy(xform))
+        {
+            ok = false;
+        }
     }
     adjustBorders();
-}
-
-void DmEntityContainer::scale(const DmVector& center, const DmVector& factor)
-{
-    if (fabs(factor.x) > DM_TOLERANCE && fabs(factor.y) > DM_TOLERANCE)
-    {
-        for (auto e : entities)
-        {
-            e->scale(center, factor);
-        }
-        adjustBorders();
-    }
-}
-
-void DmEntityContainer::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    if (axisPoint1.distanceTo(axisPoint2) > DM_TOLERANCE)
-    {
-        for (auto e : entities)
-        {
-            e->mirror(axisPoint1, axisPoint2);
-        }
-        adjustBorders();
-    }
+    return ok;
 }
 
 void DmEntityContainer::moveRef(const DmVector& ref, const DmVector& offset)

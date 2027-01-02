@@ -151,10 +151,7 @@ public:
     DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
     void setVisible(bool v) override;
 
-    void move(const DmVector& offset) override;
-    void rotate(const DmVector& center, const DmVector& angleVector) override;
-    void scale(const DmVector& center, const DmVector& factor) override;
-    void mirror(const DmVector& axisPoint1, const DmVector& axisPoint2) override;
+    bool transformBy(const GeMatrix3d& xform) override;
 
 private:
     double m_dHeight{0.0};              ///< 行高（最大的文字基线以上高度，最小取名义高度，不包括间隔）

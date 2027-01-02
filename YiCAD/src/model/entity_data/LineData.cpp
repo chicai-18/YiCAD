@@ -19,44 +19,36 @@
 /// @brief 直线数据结构类实现
 
 #include "LineData.h"
+#include "GeInterop.h"
 
-/// @brief 默认构造函数
-LineData::LineData()
-    : EntityData()
-    , m_startPoint(DmVector(0, 0, 0))
-    , m_endPoint(DmVector(0, 0, 0))
-{
-    setEntityType(EEntityType::eLine);
-}
-
-/// @brief 带起始终止点的构造函数
-/// @param startPt 起点坐标
-/// @param endPt 终点坐标
-LineData::LineData(const DmVector& startPt, const DmVector& endPt)
-    : EntityData()
-    , m_startPoint(startPt)
+LineData::LineData(const GePoint3d& startPt, const GePoint3d& endPt) noexcept
+    : m_startPoint(startPt)
     , m_endPoint(endPt)
 {
-    setEntityType(EEntityType::eLine);
 }
 
-DmVector LineData::getStartPoint() const
+LineData::LineData(const DmVector& startPt, const DmVector& endPt) noexcept
+    : m_startPoint(toGePoint3d(startPt))
+    , m_endPoint(toGePoint3d(endPt))
 {
-    return m_startPoint;
 }
 
-void LineData::setStartPoint(const DmVector& pt)
+DmVector LineData::getStartPoint() const noexcept
 {
-    m_startPoint = pt;
+    return toDmVector(m_startPoint);
 }
 
-DmVector LineData::getEndPoint() const
+void LineData::setStartPoint(const DmVector& pt) noexcept
 {
-    return m_endPoint;
+    m_startPoint = toGePoint3d(pt);
 }
 
-void LineData::setEndPoint(const DmVector& pt)
+DmVector LineData::getEndPoint() const noexcept
 {
-    m_endPoint = pt;
+    return toDmVector(m_endPoint);
 }
 
+void LineData::setEndPoint(const DmVector& pt) noexcept
+{
+    m_endPoint = toGePoint3d(pt);
+}

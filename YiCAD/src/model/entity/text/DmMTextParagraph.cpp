@@ -888,18 +888,19 @@ bool DmMTextParagraph::isContainer() const
 
 void DmMTextParagraph::calculateBorders()
 {
-    resetBorders();
+    m_bounds.reset();
     for (auto line : lines)
     {
         line->calculateBorders();
-        minV = DmVector::minimum(line->getMin(), minV);
-        maxV = DmVector::maximum(line->getMax(), maxV);
+        m_bounds.merge(line->boundingBox());
     }
 }
 
 double DmMTextParagraph::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::ResolveLevel level) const
 {
-    if (coord.x < maxV.x && coord.y < maxV.y && coord.x > minV.x && coord.y > minV.y)
+    if (!m_bounds.isEmpty()
+        && coord.x < m_bounds.maxPoint().x && coord.y < m_bounds.maxPoint().y
+        && coord.x > m_bounds.minPoint().x && coord.y > m_bounds.minPoint().y)
     {
         double minDist = DM_MAXDOUBLE;
         double curDist = 0.0;
@@ -945,47 +946,18 @@ void DmMTextParagraph::setVisible(bool v)
     }
 }
 
-void DmMTextParagraph::move(const DmVector& offset)
+bool DmMTextParagraph::transformBy(const GeMatrix3d& xform)
 {
+    if (!isValidTransform(xform))
+    {
+        return false;
+    }
     for (auto e : lines)
     {
-        e->move(offset);
-        e->moveBorders(offset);
-    }
-    moveBorders(offset);
-}
-
-void DmMTextParagraph::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    for (auto e : lines)
-    {
-        e->rotate(center, angleVector);
+        (void)e->transformBy(xform);
     }
     calculateBorders();
-}
-
-void DmMTextParagraph::scale(const DmVector& center, const DmVector& factor)
-{
-    if (std::fabs(factor.x) > DM_TOLERANCE && std::fabs(factor.y) > DM_TOLERANCE)
-    {
-        for (auto e : lines)
-        {
-            e->scale(center, factor);
-        }
-    }
-    calculateBorders();
-}
-
-void DmMTextParagraph::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    if (axisPoint1.distanceTo(axisPoint2) > DM_TOLERANCE)
-    {
-        for (auto e : lines)
-        {
-            e->mirror(axisPoint1, axisPoint2);
-        }
-    }
-    calculateBorders();
+    return true;
 }
 
 DmMTextLine* DmMTextParagraph::getPrePostLine(DmMTextLine* line, bool getPre)

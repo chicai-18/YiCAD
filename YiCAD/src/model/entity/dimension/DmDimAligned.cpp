@@ -33,6 +33,7 @@
 #include "DmDimensionStyle.h"
 #include "DmBlockReference.h"
 #include "Math2d.h"
+#include "GeInterop.h"
 #include <cassert>
 
 TYPESYSTEM_SOURCE(DmDimAligned, DmDimension, 0);
@@ -658,39 +659,29 @@ void DmDimAligned::updateOuterDim(const DmVector& offsetVec, const DmVector& bou
 	data.textCenter.rotate(textBasePt, textDir.angle());
 }
 
-void DmDimAligned::move(const DmVector& offset)
+bool DmDimAligned::transformBy(const GeMatrix3d& xform)
 {
-	DmDimension::move(offset);
-
-	edata.extensionPoint1.move(offset);
-	edata.extensionPoint2.move(offset);
-	update();
-}
-
-void DmDimAligned::rotate(const DmVector& center, const DmVector& angleVector)
-{
-	DmDimension::rotate(center, angleVector);
-	edata.extensionPoint1.rotate(center, angleVector);
-	edata.extensionPoint2.rotate(center, angleVector);
-	update();
-}
-
-void DmDimAligned::scale(const DmVector& center, const DmVector& factor)
-{
-	DmDimension::scale(center, factor);
-
-	edata.extensionPoint1.scale(center, factor);
-	edata.extensionPoint2.scale(center, factor);
-	update();
-}
-
-void DmDimAligned::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-	DmDimension::mirror(axisPoint1, axisPoint2);
-
-	edata.extensionPoint1.mirror(axisPoint1, axisPoint2);
-	edata.extensionPoint2.mirror(axisPoint1, axisPoint2);
-	update();
+	if (!transformDimensionBase(xform))
+	{
+		return false;
+	}
+	if (edata.extensionPoint1.valid)
+	{
+		edata.extensionPoint1 = toDmVector(xform.transformPoint(toGePoint3d(edata.extensionPoint1)));
+	}
+	if (edata.extensionPoint2.valid)
+	{
+		edata.extensionPoint2 = toDmVector(xform.transformPoint(toGePoint3d(edata.extensionPoint2)));
+	}
+	if (getDocument())
+	{
+		update();
+	}
+	else
+	{
+		calculateBorders();
+	}
+	return true;
 }
 
 //void DmDimAligned::stretch(const DmVector& firstCorner, const DmVector& secondCorner, const DmVector& offset)

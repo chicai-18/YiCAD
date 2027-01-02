@@ -16,46 +16,55 @@
  */
 
 /// @file RayData.h
-/// @brief 射线数据结构类，定义射线的起点和方向向量
+/// @brief 射线数据结构类（纯值类型，内部采用 GePoint3d 与 GeVector3d）
 
 #ifndef RAYDATA_H
 #define RAYDATA_H
 
-#include "EntityData.h"
 #include "DmVector.h"
+#include "GeLinear3d.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 
-/// @brief 射线数据结构
-class RayData : public EntityData
+/// @brief 射线数据结构（WCS 3D 射线）
+class RayData
 {
 public:
     /// @brief 默认构造函数
-    RayData();
+    RayData() = default;
 
-    /// @brief 带起始终止点的构造函数
-    /// @param startPt 起点坐标
-    /// @param dir 方向向量（起点到方向点的向量）
-    RayData(const DmVector& startPt, const DmVector& dir);
+    /// @brief 由 GePoint3d 与方向向量构造
+    RayData(const GePoint3d& startPt, const GeVector3d& dir) noexcept;
 
-public:
-    /// @brief 获取起点
-    /// @return 起点坐标
-    DmVector getBasePoint() const;
+    /// @brief 由 DmVector 构造（临时桥接，供 S12A/S12B 清理）
+    RayData(const DmVector& startPt, const DmVector& dir) noexcept;
 
-    /// @brief 设置起点
-    /// @param pt 起点坐标
-    void setBasePoint(const DmVector& pt);
+    /// @brief 获取基点（GePoint3d）
+    const GePoint3d& basePoint() const noexcept { return m_basePoint; }
+    /// @brief 设置基点（GePoint3d）
+    void setBasePoint(const GePoint3d& pt) noexcept { m_basePoint = pt; }
 
-    /// @brief 获取方向向量
-    /// @return 方向向量
-    DmVector getDirection() const;
+    /// @brief 获取方向向量（GeVector3d）
+    const GeVector3d& direction() const noexcept { return m_direction; }
+    /// @brief 设置方向向量（GeVector3d）
+    void setDirection(const GeVector3d& dir) noexcept { m_direction = dir; }
 
-    /// @brief 设置方向向量
-    /// @param pt 方向向量
-    void setDirection(const DmVector& pt);
+    /// @brief 转换为纯数学 3D 射线
+    GeRay3d toGeRay3d() const noexcept { return GeRay3d(m_basePoint, m_direction); }
+
+    /// @brief 获取起点（DmVector 桥接）
+    DmVector getBasePoint() const noexcept;
+    /// @brief 设置起点（DmVector 桥接）
+    void setBasePoint(const DmVector& pt) noexcept;
+
+    /// @brief 获取方向向量（DmVector 桥接）
+    DmVector getDirection() const noexcept;
+    /// @brief 设置方向向量（DmVector 桥接）
+    void setDirection(const DmVector& pt) noexcept;
 
 private:
-    DmVector    m_ptBasePoint;      ///< 起点
-    DmVector    m_ptDirection;      ///< 起点到方向点的向量
+    GePoint3d m_basePoint = GePoint3d::origin(); ///< 起点
+    GeVector3d m_direction = GeVector3d::zero(); ///< 方向向量
 };
 
 #endif // RAYDATA_H

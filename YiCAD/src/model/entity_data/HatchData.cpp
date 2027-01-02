@@ -20,29 +20,33 @@
 
 #include "HatchData.h"
 
-/// @brief 默认构造函数
-HatchData::HatchData()
-    : EntityData()
-    , m_solid(false)
-    , m_dScale(1.0)
-    , m_dAngle(0.0)
-    , m_pPattern(new DmPattern())
-    , m_boundary(new DmRegion())
+#include <cmath>
+
+namespace
 {
-    setEntityType(EEntityType::eHatch);
+GeVector3d normalizeOrZ(const GeVector3d& n) noexcept
+{
+    return (std::isfinite(n.x) && std::isfinite(n.y) && std::isfinite(n.z)
+            && n.lengthSq() > GeTol::defaultTol().equalVectorSq())
+        ? n.normalized()
+        : GeVector3d::kZAxis;
+}
+}  // namespace
+
+HatchData::HatchData()
+    : m_solid(false)
+    , m_boundary(new DmRegion())
+    , m_dAngle(0.0)
+    , m_dScale(1.0)
+    , m_pPattern(new DmPattern())
+{
 }
 
-/// @brief 带图案参数的构造函数
-/// @param solid 是否为实体填充
-/// @param scale 图案缩放
-/// @param angle 图案角度
-/// @param pattern 填充图案指针
 HatchData::HatchData(bool solid, double scale, double angle, DmPattern* pattern)
-    : EntityData()
-    , m_solid(solid)
-    , m_dScale(scale)
-    , m_dAngle(angle)
+    : m_solid(solid)
     , m_boundary(new DmRegion())
+    , m_dAngle(angle)
+    , m_dScale(scale)
 {
     if (pattern)
     {
@@ -52,37 +56,24 @@ HatchData::HatchData(bool solid, double scale, double angle, DmPattern* pattern)
     {
         m_pPattern = std::make_shared<DmPattern>();
     }
-    setEntityType(EEntityType::eHatch);
 }
 
-/// @brief 带图案名称的构造函数
-/// @param solid 是否为实体填充
-/// @param scale 图案缩放
-/// @param angle 图案角度
-/// @param pattern 填充图案名称
 HatchData::HatchData(bool solid, double scale, double angle, const std::wstring& pattern)
-    : EntityData()
-    , m_solid(solid)
-    , m_dScale(scale)
-    , m_dAngle(angle)
-    , m_pPattern(new DmPattern(pattern))
+    : m_solid(solid)
     , m_boundary(new DmRegion())
+    , m_dAngle(angle)
+    , m_dScale(scale)
+    , m_pPattern(new DmPattern(pattern))
 {
-    setEntityType(EEntityType::eHatch);
 }
 
-/// @brief 带实心标志和图案名称的构造函数
-/// @param solid 是否为实体填充
-/// @param pattern 填充图案名称
 HatchData::HatchData(bool solid, const std::wstring& pattern)
-    : EntityData()
-    , m_solid(solid)
-    , m_dScale(1.0)
-    , m_dAngle(0.0)
-    , m_pPattern(new DmPattern(pattern))
+    : m_solid(solid)
     , m_boundary(new DmRegion())
+    , m_dAngle(0.0)
+    , m_dScale(1.0)
+    , m_pPattern(new DmPattern(pattern))
 {
-    setEntityType(EEntityType::eHatch);
 }
 
 DmRegionPtr HatchData::getBoundary() const
@@ -151,5 +142,10 @@ void HatchData::setIsSolid(const bool& solid)
 
 int HatchData::getLoops()
 {
-    return (int)m_boundary->size();
+    return static_cast<int>(m_boundary->size());
+}
+
+void HatchData::setNormal(const GeVector3d& n) noexcept
+{
+    m_normal = normalizeOrZ(n);
 }

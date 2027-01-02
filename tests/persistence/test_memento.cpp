@@ -584,6 +584,135 @@ TEST(MementoTest, 填充文字标注引线往返且边界深拷贝独立)
     }
 }
 
+TEST(MementoTest, OCS法向与高程经备忘录与UndoRedo往返无损)
+{
+    DmDocument doc;
+    doc.initDoc();
+    DmTextStyle* textStyle = doc.getTextStyleTable()->getActive();
+    DmDimensionStyle* dimStyle = doc.getDimStyleTable()->getActive();
+    ASSERT_NE(textStyle, nullptr);
+    ASSERT_NE(dimStyle, nullptr);
+
+    const GeMatrix3d rotX = GeMatrix3d::rotation(kGeHalfPi, GeVector3d::kXAxis);
+    const GeVector3d expectedNormal(0.0, -1.0, 0.0);
+
+    // DmCircle
+    {
+        DmCircle c(nullptr, CircleData(GePoint3d(0.0, 0.0, 2.0), 4.0, GeVector3d::kZAxis, 2.0));
+        auto m = c.captureMemento();
+        ASSERT_TRUE(c.transformBy(rotX));
+        EXPECT_TRUE(c.getData().normal().isEqualTo(expectedNormal));
+        EXPECT_NEAR(c.getData().elevation(), 2.0, 1.0e-6);
+        c.swapMemento(*m);
+        EXPECT_TRUE(c.getData().normal().isEqualTo(GeVector3d::kZAxis));
+        EXPECT_NEAR(c.getData().elevation(), 2.0, 1.0e-6);
+        c.swapMemento(*m);
+        EXPECT_TRUE(c.getData().normal().isEqualTo(expectedNormal));
+    }
+
+    // DmArc
+    {
+        DmArc a(nullptr, ArcData(GePoint3d(0.0, 0.0, 1.0), GeVector3d::kZAxis, 3.0, 0.0, kGeHalfPi, 1.0));
+        auto m = a.captureMemento();
+        ASSERT_TRUE(a.transformBy(rotX));
+        EXPECT_TRUE(a.getDataConstRef().normal().isEqualTo(expectedNormal));
+        a.swapMemento(*m);
+        EXPECT_TRUE(a.getDataConstRef().normal().isEqualTo(GeVector3d::kZAxis));
+        a.swapMemento(*m);
+        EXPECT_TRUE(a.getDataConstRef().normal().isEqualTo(expectedNormal));
+    }
+
+    // DmEllipse
+    {
+        DmEllipse e(nullptr, EllipseData(GePoint3d(0.0, 0.0, 3.0), GeVector3d(4.0, 0.0, 0.0),
+                                         GeVector3d::kZAxis, 0.5, true, 0.0, kGeTwoPi, 3.0));
+        auto m = e.captureMemento();
+        ASSERT_TRUE(e.transformBy(rotX));
+        EXPECT_TRUE(e.getData().normal().isEqualTo(expectedNormal));
+        e.swapMemento(*m);
+        EXPECT_TRUE(e.getData().normal().isEqualTo(GeVector3d::kZAxis));
+        e.swapMemento(*m);
+        EXPECT_TRUE(e.getData().normal().isEqualTo(expectedNormal));
+    }
+
+    // DmPolyline
+    {
+        std::vector<double> w{0.0, 0.0};
+        DmPolyline p(nullptr, PolylineData({DmVector(0.0, 0.0, 1.5), DmVector(5.0, 0.0, 1.5)}, {0.0}, w, false));
+        p.getDataRef().setElevation(1.5);
+        auto m = p.captureMemento();
+        ASSERT_TRUE(p.transformBy(rotX));
+        EXPECT_TRUE(p.getDataConstRef().normal().isEqualTo(expectedNormal));
+        EXPECT_NEAR(p.getDataConstRef().elevation(), 1.5, 1.0e-6);
+        p.swapMemento(*m);
+        EXPECT_TRUE(p.getDataConstRef().normal().isEqualTo(GeVector3d::kZAxis));
+        p.swapMemento(*m);
+        EXPECT_TRUE(p.getDataConstRef().normal().isEqualTo(expectedNormal));
+    }
+
+    // DmBlockReference
+    {
+        auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("OCS_BLK"), DmVector(0.0, 0.0), false));
+        blk->getEntityTable().add_direct(new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(5, 0, 0))));
+        doc.getBlockTable()->add_direct(blk);
+        DmBlockReference ref(nullptr, DmBlockReferenceData(QStringLiteral("OCS_BLK"), DmVector(0.0, 0.0, 2.0),
+                                                           DmVector(1.0, 1.0), 0.0, 1, 1, DmVector(0.0, 0.0), doc.getBlockTable()));
+        ref.setDocument(&doc);
+        ref.setElevation(2.0);
+        ref.update();
+        auto m = ref.captureMemento();
+        ASSERT_TRUE(ref.transformBy(rotX));
+        EXPECT_TRUE(ref.normal().isEqualTo(expectedNormal));
+        EXPECT_NEAR(ref.elevation(), 2.0, 1.0e-6);
+        ref.swapMemento(*m);
+        EXPECT_TRUE(ref.normal().isEqualTo(GeVector3d::kZAxis));
+        ref.swapMemento(*m);
+        EXPECT_TRUE(ref.normal().isEqualTo(expectedNormal));
+    }
+
+    // DmDimLinear
+    {
+        DmDimensionData dd(DmVector(0.0, 5.0, 1.0), DmVector(5.0, 5.0, 1.0),
+                           EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter,
+                           1.0, QStringLiteral("<>"), 0.0, dimStyle);
+        dd.elevation = 1.0;
+        DmDimLinear d(nullptr, dd, DmDimLinearData(DmVector(0.0, 0.0, 1.0), DmVector(10.0, 0.0, 1.0)));
+        d.setDocument(&doc);
+        d.update();
+        auto m = d.captureMemento();
+        ASSERT_TRUE(d.transformBy(rotX));
+        EXPECT_TRUE(d.normal().isEqualTo(expectedNormal));
+        EXPECT_NEAR(d.elevation(), 1.0, 1.0e-6);
+        d.swapMemento(*m);
+        EXPECT_TRUE(d.normal().isEqualTo(GeVector3d::kZAxis));
+        d.swapMemento(*m);
+        EXPECT_TRUE(d.normal().isEqualTo(expectedNormal));
+    }
+
+    // DmText（经 Transaction 与 Undo/Redo 完整事务往返）
+    {
+        TextData td(DmVector(0.0, 0.0, 4.0), 2.5, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+                    QStringLiteral("OCS"), textStyle, 0.0);
+        auto* t = new DmText(nullptr, td);
+        t->setDocument(&doc);
+        ASSERT_TRUE(doc.modelSpace()->add_direct(t));
+        {
+            Transaction tx("RotateText3D", &doc);
+            tx.start();
+            doc.modelSpace()->startModify(t);
+            ASSERT_TRUE(t->transformBy(rotX));
+            tx.commit();
+        }
+        EXPECT_TRUE(t->getDataConstPtr()->normal().isEqualTo(expectedNormal));
+        EXPECT_NEAR(t->getDataConstPtr()->elevation(), 4.0, 1.0e-6);
+        doc.undo();
+        EXPECT_TRUE(t->getDataConstPtr()->normal().isEqualTo(GeVector3d::kZAxis));
+        EXPECT_NEAR(t->getDataConstPtr()->elevation(), 4.0, 1.0e-6);
+        doc.redo();
+        EXPECT_TRUE(t->getDataConstPtr()->normal().isEqualTo(expectedNormal));
+    }
+}
+
 TEST(MementoTest, 阵列块参照保留行列数间距与属性)
 {
     DmDocument doc;

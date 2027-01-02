@@ -52,7 +52,74 @@
 #include "HatchPatternClipper.h"
 #include "IGiSubEntityTraits.h"
 #include "DmMemento.h"
+#include "GeInterop.h"
 #include <cassert>
+
+namespace
+{
+/// @brief 递归判断容器内实体是否可接受给定变换（避免圆/弧/带凸度多段线非相似变换导致半变换）
+bool canTransformEntity(const DmEntity* e, const GeMatrix3d& xform)
+{
+    if (!e)
+    {
+        return true;
+    }
+    if (e->isContainer())
+    {
+        const auto* container = static_cast<const DmEntityContainer*>(e);
+        for (const DmEntity* child : *const_cast<DmEntityContainer*>(container))
+        {
+            if (!canTransformEntity(child, xform))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+    if (e->getEntityType() == DM::EntityCircle)
+    {
+        return xform.isPlanarSimilarity(static_cast<const DmCircle*>(e)->getData().normal());
+    }
+    if (e->getEntityType() == DM::EntityArc)
+    {
+        return xform.isPlanarSimilarity(static_cast<const DmArc*>(e)->getDataConstRef().normal());
+    }
+    if (e->getEntityType() == DM::EntityPolyline)
+    {
+        const auto& pdata = static_cast<const DmPolyline*>(e)->getDataConstRef();
+        for (double b : pdata.bulges())
+        {
+            if (std::fabs(b) > 1.0e-5)
+            {
+                return xform.isPlanarSimilarity(pdata.normal());
+            }
+        }
+        return true;
+    }
+    return true;
+}
+
+bool canTransformRegion(const DmRegionPtr& region, const GeMatrix3d& xform)
+{
+    if (!region)
+    {
+        return true;
+    }
+    const RegionData rd = region->getData();
+    if (!canTransformEntity(rd.getBoundary().get(), xform))
+    {
+        return false;
+    }
+    for (const DmEntityContainerPtr& hole : rd.getHoles())
+    {
+        if (!canTransformEntity(hole.get(), xform))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+}  // namespace
 
 TYPESYSTEM_SOURCE(DmHatch, DmEntity, 0);
 
@@ -241,11 +308,11 @@ void DmHatch::calculateBorders()
 {
     if (!data.getBoundary())
     {
+        m_bounds.reset();
         return;
     }
 
-    minV = data.getBoundary()->getMin();
-    maxV = data.getBoundary()->getMax();
+    m_bounds = data.getBoundary()->boundingBox();
 }
 
 void DmHatch::update()
@@ -390,58 +457,38 @@ void DmHatch::addDashEntities(const DmHatchPatternRun& run)
     }
 }
 
-void DmHatch::move(const DmVector& offset)
+bool DmHatch::transformBy(const GeMatrix3d& xform)
 {
-    data.getBoundary()->move(offset);
-    m_filledEntities->move(offset);
-    for (DmHatchPatternRun& run : m_patternRuns)
+    if (!isValidTransform(xform))
     {
-        run.start += offset;
-        run.end += offset;
+        return false;
     }
-    for (GiHatchPatternLine& line : m_patternLines)
+    DmRegionPtr boundary = data.getBoundary();
+    if (!canTransformRegion(boundary, xform))
     {
-        line.base += offset;
+        return false;
     }
-    DmEntity::moveBorders(offset);
-}
+    if (boundary && !boundary->transformBy(xform))
+    {
+        return false;
+    }
+    if (m_filledEntities)
+    {
+        (void)m_filledEntities->transformBy(xform);
+    }
 
-void DmHatch::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    data.getBoundary()->rotate(center, angleVector);
-    m_filledEntities->rotate(center, angleVector);
-    for (DmHatchPatternRun& run : m_patternRuns)
-    {
-        run.start.rotate(center, angleVector);
-        run.end.rotate(center, angleVector);
-    }
-    for (GiHatchPatternLine& line : m_patternLines)
-    {
-        line.base.rotate(center, angleVector);
-        line.direction.rotate(angleVector);
-        line.offset.rotate(angleVector);
-    }
-    data.setPatternAngle(
-        Math2d::correctAngle(data.getPatternAngle() + angleVector.angle()));
-    calculateBorders();
-}
-
-void DmHatch::scale(const DmVector& center, const DmVector& factor)
-{
-    data.getBoundary()->scale(center, factor);
-    m_filledEntities->scale(center, factor);
-    // 图案线的定义按仿射变换：基点、位移照常缩放，方向缩放后取单位向量，划线与相位乘方向上的伸缩
+    // 图案线的定义按仿射变换：基点变换点，偏移与方向变换向量，划线与相位按方向伸缩比缩放
     std::vector<double> stretch(m_patternLines.size(), 1.0);
     for (std::size_t i = 0; i < m_patternLines.size(); ++i)
     {
         GiHatchPatternLine& line = m_patternLines[i];
-        line.base.scale(center, factor);
-        line.offset = DmVector(line.offset.x * factor.x, line.offset.y * factor.y);
-        const DmVector dir(line.direction.x * factor.x, line.direction.y * factor.y);
-        const double len = std::hypot(dir.x, dir.y);
-        if (len > 0.0)
+        line.base = toDmVector(xform.transformPoint(toGePoint3d(line.base)));
+        line.offset = toDmVector(xform.transformVector(toGeVector3d(line.offset)));
+        const GeVector3d dir = xform.transformVector(toGeVector3d(line.direction));
+        const double len = dir.length();
+        if (len > GeTol::defaultTol().equalVector)
         {
-            line.direction = dir / len;
+            line.direction = toDmVector(dir / len);
             stretch[i] = len;
             for (double& d : line.dashes)
             {
@@ -451,38 +498,40 @@ void DmHatch::scale(const DmVector& center, const DmVector& factor)
     }
     for (DmHatchPatternRun& run : m_patternRuns)
     {
-        run.start.scale(center, factor);
-        run.end.scale(center, factor);
+        run.start = toDmVector(xform.transformPoint(toGePoint3d(run.start)));
+        run.end = toDmVector(xform.transformPoint(toGePoint3d(run.end)));
         if (run.pattern < stretch.size())
         {
             run.phase *= stretch[run.pattern];
         }
     }
-    calculateBorders();
-    data.setPatternScale(data.getPatternScale() * factor.x);
-}
 
-void DmHatch::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    data.getBoundary()->mirror(axisPoint1, axisPoint2);
-    m_filledEntities->mirror(axisPoint1, axisPoint2);
-    for (DmHatchPatternRun& run : m_patternRuns)
+    GeVector3d ocsX;
+    GeVector3d ocsY;
+    GeVector3d ocsZ;
+    GeVector3d::arbitraryAxisBasis(data.normal(), ocsX, ocsY, ocsZ);
+    GeVector3d newNormal = data.normal();
+    double newElevation = data.elevation();
+    transformOcsPlane(xform, newNormal, newElevation);
+    GeVector3d newOcsX;
+    GeVector3d newOcsY;
+    GeVector3d newOcsZ;
+    GeVector3d::arbitraryAxisBasis(newNormal, newOcsX, newOcsY, newOcsZ);
+
+    const double oldAng = data.getPatternAngle();
+    const GeVector3d oldPatDir = ocsX * std::cos(oldAng) + ocsY * std::sin(oldAng);
+    const GeVector3d newPatDir = xform.transformVector(oldPatDir);
+    const double patLen = newPatDir.length();
+    if (patLen > GeTol::defaultTol().equalVector)
     {
-        run.start.mirror(axisPoint1, axisPoint2);
-        run.end.mirror(axisPoint1, axisPoint2);
+        data.setPatternAngle(geNormalizeAngle(std::atan2(newPatDir.dot(newOcsY), newPatDir.dot(newOcsX))));
+        data.setPatternScale(data.getPatternScale() * patLen);
     }
-    // 镜像是保距变换：沿方向的位置不变，图案与相位照旧，方向与位移按向量镜像
-    const DmVector origin = DmVector(0.0, 0.0).mirror(axisPoint1, axisPoint2);
-    for (GiHatchPatternLine& line : m_patternLines)
-    {
-        line.base.mirror(axisPoint1, axisPoint2);
-        line.direction = DmVector(line.direction).mirror(axisPoint1, axisPoint2) - origin;
-        line.offset = DmVector(line.offset).mirror(axisPoint1, axisPoint2) - origin;
-    }
+    data.setNormal(newNormal);
+    data.setElevation(newElevation);
+
     calculateBorders();
-    double ang = axisPoint1.angleTo(axisPoint2);
-    data.setPatternAngle(
-        Math2d::correctAngle(data.getPatternAngle() + ang * 2.0));
+    return true;
 }
 
 std::list<DmEntity*> DmHatch::getSubEntities() const

@@ -63,7 +63,7 @@ constexpr bool hasFlag(DmProxyFlags flags, DmProxyFlags flag)
 }
 
 /// @brief 自定义实体的基类：扩展派生它，经 IExtensionContext::registerEntityClass 注册（第 4.8.2 节）
-/// @details 派生类必须实现：worldDraw、move/rotate/scale/mirror、clone、saveData/restoreData，类型用
+/// @details 派生类必须实现：worldDraw、transformBy、clone、saveData/restoreData，类型用
 ///          TYPESYSTEM_SOURCE_NAMED 注册（类名以扩展 ID 加点开头，版本号即数据版本）。修改数据后调用 update()。
 ///          worldDraw 与内置实体一样遵守 IGiDrawable 的约定：const、确定性，可以在图形系统的工作线程上与别的实体并行调用。
 ///
@@ -156,9 +156,11 @@ public:
     /// @brief 炸开：返回新建的实体，调用方持有；默认按 worldDraw 的图元做成基本实体（DmGiExplode，Purpose::Explode）
     virtual std::vector<DmEntity*> explode() const;
 
-    /// @brief 按仿射变换改动实体：拆成旋转、镜像、缩放、旋转、平移，依次调用 rotate、mirror、scale、move
+    using DmEntity::transformBy;
+
+    /// @brief 按二维仿射变换改动实体（薄包装：转发至 transformBy(const GeMatrix3d&)）
     /// @details 代理被变换过（允许变换的代理只记下累计的变换），扩展回来、读成原实体时，宿主用它补上这个变换
-    void transformBy(const GiTransform& transform);
+    bool transformBy(const GiTransform& transform);
 
     // persistent helper：公共属性、数据版本、数据字节、累计变换（代理才有，原实体恒为恒等）
     void saveStream(OutputStream& wrt) const override;

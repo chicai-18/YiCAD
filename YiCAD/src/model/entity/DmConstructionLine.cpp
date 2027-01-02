@@ -28,6 +28,7 @@
 #include "Quadratic.h"
 #include "Math2d.h"
 #include "DmMemento.h"
+#include "GeInterop.h"
 #include "IGiGeometry.h"
 #include <cassert>
 
@@ -88,8 +89,15 @@ void DmConstructionLine::swapMemento(IDmMemento& memento)
 
 void DmConstructionLine::calculateBorders()
 {
-    minV = DmVector::minimum(data.point1, data.point2);
-    maxV = DmVector::maximum(data.point1, data.point2);
+    m_bounds.reset();
+    if (data.point1.valid)
+    {
+        m_bounds.addPoint(toGePoint3d(data.point1));
+    }
+    if (data.point2.valid)
+    {
+        m_bounds.addPoint(toGePoint3d(data.point2));
+    }
 }
 
 std::list<DmEntity*> DmConstructionLine::getSubEntities() const
@@ -240,28 +248,22 @@ double DmConstructionLine::getDistanceToPoint(const DmVector& coord, DmEntity** 
     return (fabs(vpc.y));
 }
 
-void DmConstructionLine::move(const DmVector& offset)
+bool DmConstructionLine::transformBy(const GeMatrix3d& xform)
 {
-    data.point1.move(offset);
-    data.point2.move(offset);
-}
-
-void DmConstructionLine::rotate(const DmVector& center, const DmVector& angleVector)
-{
-    data.point1.rotate(center, angleVector);
-    data.point2.rotate(center, angleVector);
-}
-
-void DmConstructionLine::scale(const DmVector& center, const DmVector& factor)
-{
-    data.point1.scale(center, factor);
-    data.point2.scale(center, factor);
-}
-
-void DmConstructionLine::mirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
-{
-    data.point1.mirror(axisPoint1, axisPoint2);
-    data.point2.mirror(axisPoint1, axisPoint2);
+    if (!isValidTransform(xform))
+    {
+        return false;
+    }
+    if (data.point1.valid)
+    {
+        data.point1 = toDmVector(xform.transformPoint(toGePoint3d(data.point1)));
+    }
+    if (data.point2.valid)
+    {
+        data.point2 = toDmVector(xform.transformPoint(toGePoint3d(data.point2)));
+    }
+    calculateBorders();
+    return true;
 }
 
 void DmConstructionLine::worldDraw(IGiWorldDraw& wd) const
