@@ -149,7 +149,9 @@ void DimLinearTool::onMouseMove(QMouseEvent* e)
             if (m_hasExt1)
             {
                 m_command.preview().clear();
-                m_command.preview().entities().addEntity(new DmLine(nullptr, edata->extensionPoint1, mouse));
+                auto* line = new DmLine(nullptr, edata->extensionPoint1, mouse);
+                line->setDocument(document());
+                m_command.preview().entities().addEntity(line);
                 m_command.preview().draw();
             }
             break;
@@ -206,8 +208,9 @@ void DimLinearTool::onMouseMove(QMouseEvent* e)
 
                 DmDimLinear* dim = new DmDimLinear(
                             nullptr, *data, *edata);
-                m_command.preview().entities().addEntity(dim);
+                dim->setDocument(document());
                 dim->update();
+                m_command.preview().entities().addEntity(dim);
                 m_command.preview().draw();
             }
             break;

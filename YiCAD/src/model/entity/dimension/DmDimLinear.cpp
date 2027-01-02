@@ -367,7 +367,9 @@ void DmDimLinear::updateInnerDim(const GePoint3d& dimLineStartPtTemp, const GePo
 	const GeVector3d dimLineDir = (dimLineEndPt - dimLineStartPt).normalized();
 	const double dimLineAngle = geNormalizeAngle(std::atan2(dimLineDir.y, dimLineDir.x));
 	DmDocument* curDoc = getDocument();
-	DmBlockTable* arrowBlocks = curDoc->getDimStyleTable()->getArrowBlocks();
+	DmBlockTable* arrowBlocks = (curDoc && curDoc->getDimStyleTable())
+		? curDoc->getDimStyleTable()->getArrowBlocks()
+		: nullptr;
 	double arrow1CutDist = DmDimensionStyle::getArrowCutDistance(data.firstArrow()) * data.arrowSize();
 	double arrow2CutDist = DmDimensionStyle::getArrowCutDistance(data.secondArrow()) * data.arrowSize();
 	bool isDefPtUp1 = dimLineDir.cross(boundaryLineDir1).z >= 0;
@@ -401,7 +403,7 @@ void DmDimLinear::updateInnerDim(const GePoint3d& dimLineStartPtTemp, const GePo
 		//箭头
 		GeVector3d arrowScale(data.arrowSize(), data.arrowSize(), 1.0);
 		GeVector3d space = GeVector3d::kZero;
-		if (!data.hideDimLine1())
+		if (!data.hideDimLine1() && arrowBlocks)
 		{
 			DmBlockReferenceData arrow1Data(DmDimensionStyle::getArrowBlockName(data.firstArrow()), arrow1Pos, arrowScale, Math2d::correctAngle(dimLineAngle + M_PI),
 				1, 1, space, arrowBlocks);
@@ -412,7 +414,7 @@ void DmDimLinear::updateInnerDim(const GePoint3d& dimLineStartPtTemp, const GePo
 			arrow1->forcedCalculateBorders();
 			addEntity(arrow1);
 		}
-		if (!data.hideDimLine2())
+		if (!data.hideDimLine2() && arrowBlocks)
 		{
 			DmBlockReferenceData arrow2Data(DmDimensionStyle::getArrowBlockName(data.secondArrow()), arrow2Pos, arrowScale, dimLineAngle,
 				1, 1, space, arrowBlocks);
@@ -542,7 +544,9 @@ void DmDimLinear::updateOuterDim(const GePoint3d& dimLineStartPtTemp, const GePo
 	const GeVector3d dimLineDir = (dimLineEndPt - dimLineStartPt).normalized();
 	const double dimLineAngle = geNormalizeAngle(std::atan2(dimLineDir.y, dimLineDir.x));
 	DmDocument* curDoc = getDocument();
-	DmBlockTable* arrowBlocks = curDoc->getDimStyleTable()->getArrowBlocks();
+	DmBlockTable* arrowBlocks = (curDoc && curDoc->getDimStyleTable())
+		? curDoc->getDimStyleTable()->getArrowBlocks()
+		: nullptr;
 	bool isDefPtUp1 = dimLineDir.cross(boundaryLineDir1).z >= 0;
 	bool isDefPtUp2 = dimLineDir.cross(boundaryLineDir2).z >= 0;
 
@@ -568,14 +572,17 @@ void DmDimLinear::updateOuterDim(const GePoint3d& dimLineStartPtTemp, const GePo
 		GeVector3d space = GeVector3d::kZero;
 		if (!data.hideDimLine1())
 		{
-			DmBlockReferenceData arrow1Data(DmDimensionStyle::getArrowBlockName(data.firstArrow()), dimLineStartPt, arrowScale, dimLineAngle,
-				1, 1, space, arrowBlocks);
-			DmBlockReference* arrow1 = new DmBlockReference(this, arrow1Data);
-			arrow1->setPen(DmPen(data.dimLineColor(), data.dimLineWidth(), data.dimLineType()));
-			arrow1->setLayer(layer);
-			arrow1->update();
-			arrow1->forcedCalculateBorders();
-			addEntity(arrow1);
+			if (arrowBlocks)
+			{
+				DmBlockReferenceData arrow1Data(DmDimensionStyle::getArrowBlockName(data.firstArrow()), dimLineStartPt, arrowScale, dimLineAngle,
+					1, 1, space, arrowBlocks);
+				DmBlockReference* arrow1 = new DmBlockReference(this, arrow1Data);
+				arrow1->setPen(DmPen(data.dimLineColor(), data.dimLineWidth(), data.dimLineType()));
+				arrow1->setLayer(layer);
+				arrow1->update();
+				arrow1->forcedCalculateBorders();
+				addEntity(arrow1);
+			}
 			//加上一条线
 			extendLine1 = new DmLine(this, dimLineStartPt, extendLine1End);
 			extendLine1->setPen(DmPen(data.dimLineColor(), data.dimLineWidth(), data.dimLineType()));
@@ -584,14 +591,17 @@ void DmDimLinear::updateOuterDim(const GePoint3d& dimLineStartPtTemp, const GePo
 		}
 		if (!data.hideDimLine2())
 		{
-			DmBlockReferenceData arrow2Data(DmDimensionStyle::getArrowBlockName(data.secondArrow()), dimLineEndPt, arrowScale, Math2d::correctAngle(dimLineAngle + M_PI),
-				1, 1, space, arrowBlocks);
-			DmBlockReference* arrow2 = new DmBlockReference(this, arrow2Data);
-			arrow2->setPen(DmPen(data.dimLineColor(), data.dimLineWidth(), data.dimLineType()));
-			arrow2->setLayer(layer);
-			arrow2->update();
-			arrow2->forcedCalculateBorders();
-			addEntity(arrow2);
+			if (arrowBlocks)
+			{
+				DmBlockReferenceData arrow2Data(DmDimensionStyle::getArrowBlockName(data.secondArrow()), dimLineEndPt, arrowScale, Math2d::correctAngle(dimLineAngle + M_PI),
+					1, 1, space, arrowBlocks);
+				DmBlockReference* arrow2 = new DmBlockReference(this, arrow2Data);
+				arrow2->setPen(DmPen(data.dimLineColor(), data.dimLineWidth(), data.dimLineType()));
+				arrow2->setLayer(layer);
+				arrow2->update();
+				arrow2->forcedCalculateBorders();
+				addEntity(arrow2);
+			}
 			//加上一条线
 			extendLine2 = new DmLine(this, dimLineEndPt, extendLine2End);
 			extendLine2->setPen(DmPen(data.dimLineColor(), data.dimLineWidth(), data.dimLineType()));
