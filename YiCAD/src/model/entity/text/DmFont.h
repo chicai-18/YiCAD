@@ -398,12 +398,12 @@ public:
 
     /// @brief 生成shx文字模板
     /// @param ch 文字字符串
-    /// @return 生成的文字模板
-    DmCharTemplate* generateShxFont(const QString& ch);
+    /// @return 生成的文字模板（独占所有权）
+    std::unique_ptr<DmCharTemplate> generateShxFont(const QString& ch);
 
 private:
     /// @brief 创建多段线（如果为空）
-    void createPolyIfNull(DmPolyline*& poly, DmCharTemplate* letter, DmVector firstPt);
+    void createPolyIfNull(std::unique_ptr<DmPolyline>& poly, DmVector firstPt);
 };
 
 /// @brief 系统字体字符点

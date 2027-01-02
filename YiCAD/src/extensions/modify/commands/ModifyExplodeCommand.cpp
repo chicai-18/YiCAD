@@ -197,20 +197,21 @@ bool ModifyExplodeCommand::explodeMTextIntoLetters(DmMText* text, std::vector<Dm
 
     // 收集单个文字
     std::vector<DmChar*> chs;
-    for (auto paraEnt : *text)
+    for (DmMTextParagraph* para : *text)
     {
-        if (!paraEnt)
+        if (!para)
         {
             break;
         }
-        DmMTextParagraph* para = static_cast<DmMTextParagraph*>(paraEnt);
-        for (auto lineEnt : *para)
+        for (DmMTextLine* line : *para)
         {
-            DmMTextLine* line = static_cast<DmMTextLine*>(lineEnt);
-            for (auto charEnt : *line)
+            if (!line)
             {
-                DmChar* c = static_cast<DmChar*>(charEnt);
-                if (c->isWriteSpace())
+                continue;
+            }
+            for (DmChar* c : *line)
+            {
+                if (!c || c->isWriteSpace())
                 {
                     continue;
                 }
@@ -305,7 +306,7 @@ bool ModifyExplodeCommand::explodeMTextIntoLetters(DmMText* text, std::vector<Dm
             TextData(c->getPosition(), c->getNominalHeight(), ETextVertMode::kTextBase,
                 ETextHorzMode::kTextLeft, c->getName(), theStyle, text->getDataConstPtr()->getAngle(), EUpdateMode::Update));
         newText->setLayer(text->getLayer(false));
-        newText->setPen(c->getPen(false));
+        newText->setPen(DmPen(c->color(), c->lineWeight(), c->lineTypeId()));
         newText->update();
         addList.push_back(newText);
     }

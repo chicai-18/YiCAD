@@ -954,9 +954,9 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         ASSERT_NE(aTrail, nullptr);
         DmMText* mtNlSrc = makeMText(QStringLiteral("X\\PY"));
         ASSERT_EQ(mtNlSrc->size(), 2);
-        DmChar* nlClone = static_cast<DmChar*>(mtNlSrc->paraAt(0)->lineAt(0)->getLastChar(true)->clone());
-        ASSERT_TRUE(mtTrail->paraAt(0)->appendLineFeed(nlClone));
-        mtTrail->addPara(new DmMTextParagraph(mtTrail));
+        std::unique_ptr<DmChar> nlClone = mtNlSrc->paraAt(0)->lineAt(0)->getLastChar(true)->clone();
+        ASSERT_TRUE(mtTrail->paraAt(0)->appendLineFeed(std::move(nlClone)));
+        mtTrail->addPara(std::make_unique<DmMTextParagraph>(mtTrail));
         mtTrail->updateTextPosition();
         ASSERT_EQ(mtTrail->size(), 2);
         EXPECT_GT(mtTrail->getSelectCharCount(nullptr, aTrail, nullptr, nullptr), 0);
@@ -1317,10 +1317,10 @@ TEST_F(TextFixture, MTextEditor_跨段选区叠层零宽清除与格式修改不
     DmChar* chB = mtext->paraAt(0)->lineAt(0)->charAt(1);
     DmChar* chC = mtext->paraAt(1)->lineAt(0)->charAt(0);
     DmChar* chD = mtext->paraAt(1)->lineAt(0)->charAt(1);
-    EXPECT_NE(chA->getPen(false).getColor(), red);
-    EXPECT_EQ(chB->getPen(false).getColor(), red);
-    EXPECT_EQ(chC->getPen(false).getColor(), red);
-    EXPECT_NE(chD->getPen(false).getColor(), red);
+    EXPECT_NE(chA->color(), red);
+    EXPECT_EQ(chB->color(), red);
+    EXPECT_EQ(chC->color(), red);
+    EXPECT_NE(chD->color(), red);
     EXPECT_FALSE(chA->hasUnderline());
     EXPECT_TRUE(chB->hasUnderline());
     EXPECT_TRUE(chC->hasUnderline());
@@ -1329,9 +1329,9 @@ TEST_F(TextFixture, MTextEditor_跨段选区叠层零宽清除与格式修改不
     context.emitUiUndo();
     EXPECT_FALSE(chB->hasUnderline());
     context.emitUiUndo();
-    EXPECT_NE(chB->getPen(false).getColor(), red);
+    EXPECT_NE(chB->color(), red);
     context.emitUiRedo();
-    EXPECT_EQ(chB->getPen(false).getColor(), red);
+    EXPECT_EQ(chB->color(), red);
     context.emitUiRedo();
     EXPECT_TRUE(chB->hasUnderline());
 
@@ -1708,9 +1708,9 @@ TEST_F(TextFixture, 主画布编辑中缩放与中键平移后点击命中与格
     EXPECT_FALSE(docView.isTextInputActive());
     EXPECT_FALSE(docView.hasBorrowedPreview());
     EXPECT_FALSE(docView.hasToolOverlays());
-    EXPECT_NE(mtext->paraAt(0)->lineAt(0)->charAt(0)->getPen(false).getColor(), red);
-    EXPECT_EQ(mtext->paraAt(0)->lineAt(0)->charAt(1)->getPen(false).getColor(), red);
-    EXPECT_EQ(mtext->paraAt(0)->lineAt(0)->charAt(2)->getPen(false).getColor(), red);
+    EXPECT_NE(mtext->paraAt(0)->lineAt(0)->charAt(0)->color(), red);
+    EXPECT_EQ(mtext->paraAt(0)->lineAt(0)->charAt(1)->color(), red);
+    EXPECT_EQ(mtext->paraAt(0)->lineAt(0)->charAt(2)->color(), red);
 }
 
 TEST_F(TextFixture, 旋转多行文字就地编辑与外部中断onEndRequested支持Yes和No)

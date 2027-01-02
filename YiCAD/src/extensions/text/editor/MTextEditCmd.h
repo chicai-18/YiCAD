@@ -25,11 +25,14 @@
 #ifndef MTEXTEDITCMD_H
 #define MTEXTEDITCMD_H
 
-#include "MTextEditUndoBase.h"
-#include <vector>
-#include "DmMTextParagraph.h"
-#include "DmEntityEnums.h"
+#include <memory>
 #include <variant>
+#include <vector>
+
+#include "DmColor.h"
+#include "DmEntityEnums.h"
+#include "DmMTextParagraph.h"
+#include "MTextEditUndoBase.h"
 
 class DmMText;
 class DmMTextParagraph;
@@ -47,10 +50,11 @@ public:
     /// @param para 目标段落
     /// @param addedChars 要添加的字符列表
     /// @param addIdx 插入索引
-    MTextEdit_AddCharsCmd(DmMText* mtext, DmMTextParagraph* para, const std::vector<DmChar*>& addedChars, int addIdx)
+    MTextEdit_AddCharsCmd(DmMText* mtext, DmMTextParagraph* para, std::vector<std::unique_ptr<DmChar>> addedChars, int addIdx)
         : m_pMText(mtext)
         , m_pPara(para)
-        , m_addedChars(addedChars)
+        , m_ownedChars(std::move(addedChars))
+        , m_count(static_cast<int>(m_ownedChars.size()))
         , m_iAddIdx(addIdx)
     {
     }
@@ -61,10 +65,11 @@ public:
     void clear() override;
 
 protected:
-    DmMText* m_pMText;                      ///< 多行文字对象
-    DmMTextParagraph* m_pPara;              ///< 目标段落
-    std::vector<DmChar*> m_addedChars;      ///< 要添加的字符列表
-    int m_iAddIdx;                          ///< 插入的索引
+    DmMText* m_pMText;                                  ///< 多行文字对象
+    DmMTextParagraph* m_pPara;                          ///< 目标段落
+    std::vector<std::unique_ptr<DmChar>> m_ownedChars;  ///< 未执行/已撤销时暂存的字符所有权
+    int m_count = 0;                                    ///< 字符数量
+    int m_iAddIdx;                                      ///< 插入的索引
 };
 
 /// @brief 给段落删除字符（仅删除该段落的字符）
@@ -90,11 +95,11 @@ public:
     void clear() override;
 
 protected:
-    DmMText* m_pMText;                      ///< 多行文字对象
-    DmMTextParagraph* m_pPara;              ///< 目标段落
-    std::vector<DmChar*> m_removedChars;    ///< 被删除的字符列表
-    int m_iRemoveIdx;                       ///< 删除起始索引
-    int m_iRemoveCount;                     ///< 删除字符数
+    DmMText* m_pMText;                                  ///< 多行文字对象
+    DmMTextParagraph* m_pPara;                          ///< 目标段落
+    std::vector<std::unique_ptr<DmChar>> m_removedChars; ///< 已删除时暂存的字符所有权
+    int m_iRemoveIdx;                                   ///< 删除起始索引
+    int m_iRemoveCount;                                 ///< 删除字符数
 };
 
 /// @brief 在两个段落之间转移字符所有权（字符始终归属于唯一段落，本命令不释放字符）
@@ -155,10 +160,10 @@ public:
     void clear() override;
 
 protected:
-    DmMText* m_pMText;                      ///< 多行文字对象
-    int m_iRemoveIdx;                       ///< 删除起始字符索引
-    int m_iRemoveCount;                     ///< 删除字符数
-    std::vector<ICmd*> m_cmds;              ///< 子命令
+    DmMText* m_pMText;                              ///< 多行文字对象
+    int m_iRemoveIdx;                               ///< 删除起始字符索引
+    int m_iRemoveCount;                             ///< 删除字符数
+    std::vector<std::unique_ptr<ICmd>> m_cmds;      ///< 子命令
 };
 
 /// @brief 插入一个段落
@@ -167,11 +172,11 @@ class MTextEdit_AddParaCmd : public ICmd
 public:
     /// @brief 构造添加段落命令
     /// @param mtext 多行文字对象
-    /// @param para 要添加的段落
+    /// @param para 要添加的段落（接管所有权）
     /// @param addIdx 插入的索引
-    MTextEdit_AddParaCmd(DmMText* mtext, DmMTextParagraph* para, int addIdx)
+    MTextEdit_AddParaCmd(DmMText* mtext, std::unique_ptr<DmMTextParagraph> para, int addIdx)
         : m_pMText(mtext)
-        , m_pPara(para)
+        , m_pPara(std::move(para))
         , m_iAddIdx(addIdx)
     {
     }
@@ -182,9 +187,9 @@ public:
     void clear() override;
 
 protected:
-    DmMText* m_pMText;                      ///< 多行文字对象
-    DmMTextParagraph* m_pPara;              ///< 要添加的段落
-    int m_iAddIdx;                          ///< 插入的索引
+    DmMText* m_pMText;                          ///< 多行文字对象
+    std::unique_ptr<DmMTextParagraph> m_pPara;  ///< 未执行/已撤销时暂存的段落所有权
+    int m_iAddIdx;                              ///< 插入的索引
 };
 
 /// @brief 删除一个段落
@@ -197,7 +202,6 @@ public:
     MTextEdit_RemoveParaCmd(DmMText* mtext, int removeIdx)
         : m_pMText(mtext)
         , m_iRemoveIdx(removeIdx)
-        , m_pPara(nullptr)
     {
     }
 
@@ -207,9 +211,9 @@ public:
     void clear() override;
 
 protected:
-    DmMText* m_pMText;                      ///< 多行文字对象
-    DmMTextParagraph* m_pPara;              ///< 删除的段落
-    int m_iRemoveIdx;                       ///< 删除的索引
+    DmMText* m_pMText;                          ///< 多行文字对象
+    std::unique_ptr<DmMTextParagraph> m_pPara;  ///< 已删除时暂存的段落所有权
+    int m_iRemoveIdx;                           ///< 删除的索引
 };
 
 /// @brief 删除多个段落
@@ -233,10 +237,10 @@ public:
     void clear() override;
 
 protected:
-    DmMText* m_pMText;                          ///< 多行文字对象
-    std::vector<DmMTextParagraph*> m_pParas;    ///< 删除的段落
-    int m_iRemoveIdx;                           ///< 删除的索引
-    int m_iRemoveCount;                         ///< 删除段落数
+    DmMText* m_pMText;                                      ///< 多行文字对象
+    std::vector<std::unique_ptr<DmMTextParagraph>> m_pParas; ///< 已删除时暂存的段落所有权
+    int m_iRemoveIdx;                                       ///< 删除的索引
+    int m_iRemoveCount;                                     ///< 删除段落数
 };
 
 /// @brief 给段落添加换行符
@@ -246,11 +250,11 @@ public:
     /// @brief 构造添加换行符命令
     /// @param mtext 多行文字对象
     /// @param para 目标段落
-    /// @param newLineChar 换行符
-    MTextEdit_AppendNewLineCharCmd(DmMText* mtext, DmMTextParagraph* para, DmChar* newLineChar)
+    /// @param newLineChar 换行符（接管所有权）
+    MTextEdit_AppendNewLineCharCmd(DmMText* mtext, DmMTextParagraph* para, std::unique_ptr<DmChar> newLineChar)
         : m_pMText(mtext)
         , m_pPara(para)
-        , m_newLineChar(newLineChar)
+        , m_newLineChar(std::move(newLineChar))
     {
     }
 
@@ -260,9 +264,9 @@ public:
     void clear() override;
 
 protected:
-    DmMText* m_pMText;              ///< 多行文字对象
-    DmMTextParagraph* m_pPara;      ///< 目标段落
-    DmChar* m_newLineChar;          ///< 换行符
+    DmMText* m_pMText;                      ///< 多行文字对象
+    DmMTextParagraph* m_pPara;              ///< 目标段落
+    std::unique_ptr<DmChar> m_newLineChar;  ///< 未执行/已撤销时暂存的换行符所有权
 };
 
 /// @brief 删除段落的换行符
@@ -275,7 +279,6 @@ public:
     MTextEdit_RemoveNewLineCharCmd(DmMText* mtext, DmMTextParagraph* para)
         : m_pMText(mtext)
         , m_pPara(para)
-        , m_newLineChar(nullptr)
     {
     }
 
@@ -285,9 +288,9 @@ public:
     void clear() override;
 
 protected:
-    DmMText* m_pMText;              ///< 多行文字对象
-    DmMTextParagraph* m_pPara;      ///< 目标段落
-    DmChar* m_newLineChar;          ///< 换行符
+    DmMText* m_pMText;                      ///< 多行文字对象
+    DmMTextParagraph* m_pPara;              ///< 目标段落
+    std::unique_ptr<DmChar> m_newLineChar;  ///< 已删除时暂存的换行符所有权
 };
 
 /// @brief 将多行文字编辑器的选中起始字符设为空
@@ -372,9 +375,9 @@ protected:
     DmMText* m_pMText;                      ///< 多行文字对象
     DmChar* m_preChar;                      ///< 插入的位置前置字符
     DmChar* m_postChar;                     ///< 插入的位置后置字符
-    DmMTextParagraph* m_afterPara;          ///< 插入换行后后面那个段落（供外部使用）
-    std::vector<ICmd*> m_cmds;              ///< 子命令
-    MTextEditor* m_editor;                  ///< 多行文字编辑器
+    DmMTextParagraph* m_afterPara;              ///< 插入换行后后面那个段落（供外部使用）
+    std::vector<std::unique_ptr<ICmd>> m_cmds;  ///< 子命令
+    MTextEditor* m_editor;                      ///< 多行文字编辑器
 };
 
 /// @brief 粘贴内容
@@ -455,8 +458,8 @@ private:
     void insertStringEntities(DmMTextParagraph* para, const QString& str, DmChar*& preChar, DmChar*& postChar, const DmTextStyle* style, const DmColor& color, const double& height, const double& widthFactor, const double& slashAngle, const QString& fontName, const bool& isBold, const bool& isItalic, const bool& hasUnderline, const bool& hasStrikethrough, const bool& hasOverline);
 
 protected:
-    DmMText* m_pMText;                      ///< 多行文字对象
-    std::vector<ICmd*> m_cmds;              ///< 子命令
+    DmMText* m_pMText;                          ///< 多行文字对象
+    std::vector<std::unique_ptr<ICmd>> m_cmds;  ///< 子命令
     QString m_strPasteContent;              ///< 粘贴内容字符串
     MTextEditor* m_editor;                  ///< 多行文字编辑器
     DmChar* m_originPreChar;                ///< 原始前置字符
@@ -506,12 +509,11 @@ public:
     void clear() override;
 
 protected:
-    DmMText* m_mtext;                               ///< 多行文字对象
-    DmTextStyle* m_newTextStyle;                    ///< 新文字样式
-    DmTextStyle* m_originTextStyle;                 ///< 原始文字样式
-    std::vector<DmMTextParagraph*> m_originParas;   ///< 原始段落列表
-    std::vector<DmMTextParagraph*> m_newParas;      ///< 新段落列表
-    QString m_content;                              ///< 文字内容
+    DmMText* m_mtext;                                           ///< 多行文字对象
+    DmTextStyle* m_newTextStyle;                                ///< 新文字样式
+    DmTextStyle* m_originTextStyle;                             ///< 原始文字样式
+    std::vector<std::unique_ptr<DmMTextParagraph>> m_stashedParas; ///< 与 m_mtext 对称交换的非活跃段落
+    QString m_content;                                          ///< 文字内容
 };
 
 /// @brief 改变DmChar颜色或比例等格式信息
@@ -565,8 +567,8 @@ public:
     /// @brief 构造替换字符命令
     /// @param pMText 多行文字对象
     /// @param originChar 原始字符
-    /// @param newChar 新字符
-    MTextEdit_ReplaceCharCmd(DmMText* pMText, DmChar* originChar, DmChar* newChar);
+    /// @param newChar 新字符（接管所有权）
+    MTextEdit_ReplaceCharCmd(DmMText* pMText, DmChar* originChar, std::unique_ptr<DmChar> newChar);
 
     void execute() override;
     void undo() override;
@@ -574,12 +576,12 @@ public:
     void clear() override;
 
 protected:
-    DmMText* m_pMText;                  ///< 多行文字对象
-    DmMTextParagraph* m_para;           ///< 文字所在段落
-    DmChar* m_originChar;               ///< 原始字符
-    DmChar* m_newChar;                  ///< 新字符
-    int m_index;                        ///< 文字在段落上的索引
-    std::vector<ICmd*> m_cmds;          ///< 子命令
+    DmMText* m_pMText;                          ///< 多行文字对象
+    DmMTextParagraph* m_para;                   ///< 文字所在段落
+    DmChar* m_originChar;                       ///< 原始字符（非拥有）
+    std::unique_ptr<DmChar> m_pendingNewChar;   ///< execute 前暂存的新字符所有权
+    int m_index;                                ///< 文字在段落上的索引
+    std::vector<std::unique_ptr<ICmd>> m_cmds;  ///< 子命令
 };
 
 /// @brief 修改对正方式命令

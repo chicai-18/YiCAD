@@ -38,7 +38,7 @@ class DmText : public DmEntity
     TYPESYSTEM_HEADER();
 public:
     /// @brief 默认构造函数
-    DmText() = default;
+    DmText();
 
     /// @brief 带数据构造函数
     /// @param parent 父实体
@@ -163,13 +163,12 @@ public:
     DmVector getNearestPointOnEntity(const DmVector& /*coord*/, bool onEntity = true, double* dist = nullptr, DmEntity** entity = nullptr) const override;
     DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
     DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr, int middlePoints = 1) const override;
-    void setVisible(bool v) override;
 
     /// @brief 清空字符
     void clear();
 
-    /// @brief 添加字符
-    void addChar(DmChar* c);
+    /// @brief 移入并添加字符
+    void addChar(std::unique_ptr<DmChar> c);
 
     bool transformBy(const GeMatrix3d& xform) override;
     virtual void moveRef(const DmVector& ref, const DmVector& offset) override;
@@ -241,8 +240,8 @@ private:
     void handlePercentChar(const QChar& ch, const QString& text, const DmVector& spaceVec, QString& letterText, DmVector& letterPos, int& currentIdx);
 
 protected:
-    std::shared_ptr<TextData>   m_data;             ///< 文字数据
-    std::vector<DmChar*>        chars;              ///< 字符列表
+    std::shared_ptr<TextData>            m_data;    ///< 文字数据
+    std::vector<std::unique_ptr<DmChar>> m_chars;   ///< 独占持有的字符排版节点列表
 
     // Text width used by the current contents of this text entity.
     // This property is updated by the update method.

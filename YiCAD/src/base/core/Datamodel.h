@@ -67,8 +67,6 @@ namespace DM
         EntityAttribute,            // Attribute
         EntityAttributeDefinition,  // AttributeDefinition
         EntityBlock,                // Block (Group definition)
-        EntityCharTemplate,         // Font character
-        EntityChar,
         EntityBlockReference,       // BlockReference
         EntityPoint,                // Point
         EntityLine,                 // Line

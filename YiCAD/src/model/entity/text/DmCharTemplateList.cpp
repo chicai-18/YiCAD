@@ -25,21 +25,19 @@
 #include "DmCharTemplateList.h"
 #include "DmCharTemplate.h"
 
-DmCharTemplateList::~DmCharTemplateList()
-{
-    // 释放文字模板
-    for (auto item : m_fontChars)
-    {
-        delete item.second;
-        item.second = nullptr;
-    }
-}
+DmCharTemplateList::~DmCharTemplateList() = default;
 
-void DmCharTemplateList::add(const QString& name, DmCharTemplate* letter)
+DmCharTemplate* DmCharTemplateList::add(const QString& name, std::unique_ptr<DmCharTemplate> letter)
 {
-    std::u16string key(reinterpret_cast<const char16_t*>(name.utf16()), static_cast<std::size_t>(name.size()));
-    m_fontChars[std::move(key)] = letter;
+    if (!letter)
+    {
+        return nullptr;
+    }
     letter->setOwner(this);
+    DmCharTemplate* raw = letter.get();
+    std::u16string key(reinterpret_cast<const char16_t*>(name.utf16()), static_cast<std::size_t>(name.size()));
+    m_fontChars[std::move(key)] = std::move(letter);
+    return raw;
 }
 
 DmCharTemplate* DmCharTemplateList::find(const QString& name) const
@@ -50,7 +48,7 @@ DmCharTemplate* DmCharTemplateList::find(const QString& name) const
     {
         return nullptr;
     }
-    return it->second;
+    return it->second.get();
 }
 
 DmFont* DmCharTemplateList::getFont() const

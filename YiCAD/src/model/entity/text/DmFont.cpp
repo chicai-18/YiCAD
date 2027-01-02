@@ -591,7 +591,7 @@ DmCharTemplate* DmFont::generateShxFont(const QString& ch)
         return nullptr;
     }
     ShxCmdManager shxMgr(it->second);
-    DmCharTemplate* letter = shxMgr.generateShxFont(ch);
+    std::unique_ptr<DmCharTemplate> letter = shxMgr.generateShxFont(ch);
     if (letter)
     {
         double maxY = letter->getMax().y;
@@ -612,9 +612,9 @@ DmCharTemplate* DmFont::generateShxFont(const QString& ch)
             letter->setAscenderFactor(maxY / boxy);
         }
         letter->scale(DmVector(0.0, 0.0), DmVector(scale, scale));
-        m_letterList.add(ch, letter);
+        return m_letterList.add(ch, std::move(letter));
     }
-    return letter;
+    return nullptr;
 }
 
 void DmFont::readSystem(QString path)
@@ -1066,11 +1066,8 @@ DmCharTemplate* DmFont::generateSysFont(const QString& ch, bool setScale)
         m_dScaleToOne = scaleToOne;
         return nullptr;  // 计算m_dScaleToOne时，不生成文字块
     }
-    // 构建文字
-    DmCharTemplate* letter = new DmCharTemplate(nullptr, ch, &m_letterList);
-    DmPen pen(DmColor::byBlock(), DM::Width00, DmTypedId<DmLineType>{});
-    letter->setPen(pen);
-    letter->setLayer(nullptr);
+    // 构建文字模板
+    auto letter = std::make_unique<DmCharTemplate>(ch, &m_letterList);
     double whFactor = 1.0;
     double deltaX = maxX - minX;
     double deltaY = maxY - minY;
@@ -1113,9 +1110,8 @@ DmCharTemplate* DmFont::generateSysFont(const QString& ch, bool setScale)
     letter->addTriangles(std::move(triangles));
 
     letter->calculateBorders();
-    // 保存到块表
-    m_letterList.add(ch, letter);
-    return letter;
+    // 移入模板列表
+    return m_letterList.add(ch, std::move(letter));
 }
 
 DmCharTemplate* DmFont::generateWhiteSpace(const QString& ch)
@@ -1131,10 +1127,7 @@ DmCharTemplate* DmFont::generateWhiteSpace(const QString& ch)
         return nullptr;
     }
 
-    DmCharTemplate* letter = new DmCharTemplate(nullptr, ch, &m_letterList);
-    DmPen pen(DmColor::byBlock(), DM::Width00, DmTypedId<DmLineType>{});
-    letter->setPen(pen);
-    letter->setLayer(nullptr);
+    auto letter = std::make_unique<DmCharTemplate>(ch, &m_letterList);
     letter->setWHFactor(CHAR_DEFAULT_WIDTH_HEIGHT_FACTOR);
     letter->setHeight(CHAR_DEFAULT_HEIGHT);
     if (ch == QString(static_cast<ushort>(0x20)))
@@ -1152,9 +1145,8 @@ DmCharTemplate* DmFont::generateWhiteSpace(const QString& ch)
         letter->setWHFactor(TAB_WIDTH / WHITE_SPACE_HEIGHT);
         letter->setHeight(TAB_WIDTH);
     }
-    // 保存到块表
-    m_letterList.add(ch, letter);
-    return letter;
+    // 移入模板列表
+    return m_letterList.add(ch, std::move(letter));
 }
 
 float DmFont::int26p6_to_float(int i)
@@ -1501,7 +1493,7 @@ ShxCmdManager::ShxCmdManager(std::vector<unsigned char>& shxByteData)
 {
 }
 
-DmCharTemplate* ShxCmdManager::generateShxFont(const QString& ch)
+std::unique_ptr<DmCharTemplate> ShxCmdManager::generateShxFont(const QString& ch)
 {
     // 弧凸度除数
     constexpr double ARC_BULGE_DIVISOR = 127.0;
@@ -1529,12 +1521,10 @@ DmCharTemplate* ShxCmdManager::generateShxFont(const QString& ch)
         }
     }
 
-    // 创建文字
-    DmCharTemplate* letter = new DmCharTemplate(nullptr, ch);
+    // 创建字形模板
+    auto letter = std::make_unique<DmCharTemplate>(ch);
     DmPen pen(DmColor::byBlock(), DM::Width00, DmTypedId<DmLineType>{});
-    letter->setPen(pen);
-    letter->setLayer(nullptr);
-    DmPolyline* pCurPoly = nullptr;
+    std::unique_ptr<DmPolyline> pCurPoly;
     bool enableDraw = false;
     float scale = 1;
     DmVector curPt(0.0, 0.0);
@@ -1557,8 +1547,7 @@ DmCharTemplate* ShxCmdManager::generateShxFont(const QString& ch)
             if (pCurPoly)
             {
                 pCurPoly->update();
-                letter->addEntity(pCurPoly);
-                pCurPoly = nullptr;
+                letter->addStroke(std::move(pCurPoly));
             }
             enableDraw = false;
         }
@@ -1586,7 +1575,7 @@ DmCharTemplate* ShxCmdManager::generateShxFont(const QString& ch)
         {
             if (enableDraw)
             {
-                createPolyIfNull(pCurPoly, letter, curPt);
+                createPolyIfNull(pCurPoly, curPt);
                 curPt.x += scale * cmd->getOffset().front().x;
                 curPt.y += scale * cmd->getOffset().front().y;
                 pCurPoly->appendVertex(curPt);
@@ -1601,7 +1590,7 @@ DmCharTemplate* ShxCmdManager::generateShxFont(const QString& ch)
         {
             if (enableDraw)
             {
-                createPolyIfNull(pCurPoly, letter, curPt);
+                createPolyIfNull(pCurPoly, curPt);
             }
             size_t i = 0;
             std::vector<ShxCmd::Point> pts = cmd->getOffset();
@@ -1636,14 +1625,13 @@ DmCharTemplate* ShxCmdManager::generateShxFont(const QString& ch)
                     if (pCurPoly)  // 保存原来的
                     {
                         pCurPoly->update();
-                        letter->addEntity(pCurPoly);
-                        pCurPoly = nullptr;
+                        letter->addStroke(std::move(pCurPoly));
                     }
                     CircleData circleData(DmVector(centerX, centerY, 0.0), radius);
-                    DmCircle* pCircle = new DmCircle(letter, circleData);
+                    auto pCircle = std::make_unique<DmCircle>(nullptr, circleData);
                     pCircle->setPen(pen);
                     pCircle->setLayer(nullptr);
-                    letter->addEntity(pCircle);
+                    letter->addStroke(std::move(pCircle));
                 }
             }
             else  // 圆弧
@@ -1667,7 +1655,7 @@ DmCharTemplate* ShxCmdManager::generateShxFont(const QString& ch)
                 double endY = centerY + std::sin(b) * radius;
                 if (enableDraw)
                 {
-                    createPolyIfNull(pCurPoly, letter, curPt);
+                    createPolyIfNull(pCurPoly, curPt);
                     curPt.x = endX;
                     curPt.y = endY;
                     pCurPoly->appendVertex(curPt, bulge);
@@ -1687,7 +1675,7 @@ DmCharTemplate* ShxCmdManager::generateShxFont(const QString& ch)
         {
             if (enableDraw)
             {
-                createPolyIfNull(pCurPoly, letter, curPt);
+                createPolyIfNull(pCurPoly, curPt);
                 curPt.x += scale * cmd->getOffset().front().x;
                 curPt.y += scale * cmd->getOffset().front().y;
                 double bulge = cmd->getOffset().front().bulge / ARC_BULGE_DIVISOR;
@@ -1703,7 +1691,7 @@ DmCharTemplate* ShxCmdManager::generateShxFont(const QString& ch)
         {
             if (enableDraw)
             {
-                createPolyIfNull(pCurPoly, letter, curPt);
+                createPolyIfNull(pCurPoly, curPt);
             }
             size_t i = 0;
             std::vector<ShxCmd::Point> pts = cmd->getOffset();
@@ -1725,28 +1713,22 @@ DmCharTemplate* ShxCmdManager::generateShxFont(const QString& ch)
     if (pCurPoly)
     {
         pCurPoly->update();
-        letter->addEntity(pCurPoly);
-        pCurPoly = nullptr;
+        letter->addStroke(std::move(pCurPoly));
     }
 
     if (letter->isEmpty())
     {
-        delete letter;
-        letter = nullptr;
         return nullptr;
     }
-    else
-    {
-        letter->calculateBorders();
-        return letter;
-    }
+    letter->calculateBorders();
+    return letter;
 }
 
-void ShxCmdManager::createPolyIfNull(DmPolyline*& pCurPoly, DmCharTemplate* letter, DmVector firstPt)
+void ShxCmdManager::createPolyIfNull(std::unique_ptr<DmPolyline>& pCurPoly, DmVector firstPt)
 {
-    if (nullptr == pCurPoly)
+    if (!pCurPoly)
     {
-        pCurPoly = new DmPolyline(letter, PolylineData());
+        pCurPoly = std::make_unique<DmPolyline>(nullptr, PolylineData());
         DmPen pen(DmColor::byBlock(), DM::Width00, DmTypedId<DmLineType>{});
         pCurPoly->setPen(pen);
         pCurPoly->setLayer(nullptr);

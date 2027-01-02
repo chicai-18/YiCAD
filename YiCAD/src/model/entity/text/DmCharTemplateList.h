@@ -20,34 +20,37 @@
 
 
 /// @file DmCharTemplateList.h
-/// @brief 文字模板列表类，管理文字模板（DmCharTemplate）
+/// @brief 文字模板列表类，独占管理文字模板（DmCharTemplate）
 
 #ifndef DMCHARTEMPLATELIST_H
 #define DMCHARTEMPLATELIST_H
 
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+
 #include <QString>
 
 class DmCharTemplate;
 class DmFont;
 
-/// @brief 文字模板列表。管理文字模板（DmCharTemplate）的类
+/// @brief 文字模板列表。独占管理文字模板（DmCharTemplate）的类
 class DmCharTemplateList
 {
 public:
     /// @brief 析构函数，释放所有文字模板
     ~DmCharTemplateList();
 
-    /// @brief 添加文字模板
+    /// @brief 移入并接管文字模板所有权
     /// @param name 文字模板名
-    /// @param letter 文字模板指针
-    void add(const QString& name, DmCharTemplate* letter);
+    /// @param letter 文字模板独占指针
+    /// @return 存入后的非拥有观测指针；若 letter 为空则返回 nullptr
+    DmCharTemplate* add(const QString& name, std::unique_ptr<DmCharTemplate> letter);
 
     /// @brief 查找文字模板
     /// @param name 文字模板名
-    /// @return 找到返回模板指针，否则返回nullptr
+    /// @return 找到返回模板指针，否则返回 nullptr
     DmCharTemplate* find(const QString& name) const;
 
     /// @brief 获得所属字体
@@ -83,7 +86,7 @@ private:
         }
     };
 
-    std::unordered_map<std::u16string, DmCharTemplate*, U16Hash, U16Equal> m_fontChars; ///< 管理的文字模板。里面的DmFontChar由析构函数释放
+    std::unordered_map<std::u16string, std::unique_ptr<DmCharTemplate>, U16Hash, U16Equal> m_fontChars; ///< 独占管理的文字模板
     DmFont* m_pFont{nullptr}; ///< 文字模板所属字体
 };
 

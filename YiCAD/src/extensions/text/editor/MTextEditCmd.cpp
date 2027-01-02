@@ -30,15 +30,16 @@
 /// @brief 执行添加字符
 void MTextEdit_AddCharsCmd::execute()
 {
-    m_pPara->insertChars(m_iAddIdx, m_addedChars);
+    m_pPara->insertChars(m_iAddIdx, std::move(m_ownedChars));
+    m_ownedChars.clear();
     ICmd::execute();
 }
 
 /// @brief 撤销添加字符
 void MTextEdit_AddCharsCmd::undo()
 {
-    std::vector<DmChar*> nouse;
-    m_pPara->removeChars(m_iAddIdx, static_cast<int>(m_addedChars.size()), nouse);
+    m_ownedChars.clear();
+    m_pPara->removeChars(m_iAddIdx, m_count, m_ownedChars);
     ICmd::undo();
 }
 
@@ -52,19 +53,13 @@ void MTextEdit_AddCharsCmd::redo()
 /// @brief 清理资源
 void MTextEdit_AddCharsCmd::clear()
 {
-    if (!m_isExecuted)
-    {
-        for (auto e : m_addedChars)
-        {
-            delete e;
-        }
-        m_addedChars.clear();
-    }
+    m_ownedChars.clear();
 }
 
 /// @brief 执行删除字符
 void MTextEdit_RemoveCharsCmd::execute()
 {
+    m_removedChars.clear();
     m_pPara->removeChars(m_iRemoveIdx, m_iRemoveCount, m_removedChars);
     ICmd::execute();
 }
@@ -72,7 +67,7 @@ void MTextEdit_RemoveCharsCmd::execute()
 /// @brief 撤销删除字符
 void MTextEdit_RemoveCharsCmd::undo()
 {
-    m_pPara->insertChars(m_iRemoveIdx, m_removedChars);
+    m_pPara->insertChars(m_iRemoveIdx, std::move(m_removedChars));
     m_removedChars.clear();
     ICmd::undo();
 }
@@ -87,14 +82,7 @@ void MTextEdit_RemoveCharsCmd::redo()
 /// @brief 清理资源
 void MTextEdit_RemoveCharsCmd::clear()
 {
-    if (m_isExecuted)
-    {
-        for (auto e : m_removedChars)
-        {
-            delete e;
-        }
-        m_removedChars.clear();
-    }
+    m_removedChars.clear();
 }
 
 /// @brief 执行跨段落字符转移
@@ -103,12 +91,12 @@ void MTextEdit_MoveCharsCmd::execute()
     m_movedCount = 0;
     if (m_srcPara && m_dstPara && m_count > 0)
     {
-        std::vector<DmChar*> moved;
+        std::vector<std::unique_ptr<DmChar>> moved;
         m_srcPara->removeChars(m_srcIdx, m_count, moved);
         m_movedCount = static_cast<int>(moved.size());
         if (!moved.empty())
         {
-            m_dstPara->insertChars(m_dstIdx, moved);
+            m_dstPara->insertChars(m_dstIdx, std::move(moved));
         }
     }
     ICmd::execute();
@@ -119,11 +107,11 @@ void MTextEdit_MoveCharsCmd::undo()
 {
     if (m_srcPara && m_dstPara && m_movedCount > 0)
     {
-        std::vector<DmChar*> moved;
+        std::vector<std::unique_ptr<DmChar>> moved;
         m_dstPara->removeChars(m_dstIdx, m_movedCount, moved);
         if (!moved.empty())
         {
-            m_srcPara->insertChars(m_srcIdx, moved);
+            m_srcPara->insertChars(m_srcIdx, std::move(moved));
         }
     }
     ICmd::undo();
@@ -166,17 +154,17 @@ void MTextEdit_RemoveParasAndCharsCmd::execute()
             //删除该段落
             if (m_iRemoveCount == paraCharCount)
             {
-                MTextEdit_RemoveParaCmd* cmd = new MTextEdit_RemoveParaCmd(m_pMText, firstParaIdx);
+                auto cmd = std::make_unique<MTextEdit_RemoveParaCmd>(m_pMText, firstParaIdx);
                 cmd->execute();
-                m_cmds.emplace_back(cmd);
+                m_cmds.emplace_back(std::move(cmd));
             }
             //删除部分文字，包括换行
             else
             {
                 //删除本段落后面的文字（包含换行），再将下一段落文字转移到本段落并删除空段落
-                MTextEdit_RemoveCharsCmd* removeCharsCmds = new MTextEdit_RemoveCharsCmd(m_pMText, firstPara, firstLocalIdx, m_iRemoveCount);
+                auto removeCharsCmds = std::make_unique<MTextEdit_RemoveCharsCmd>(m_pMText, firstPara, firstLocalIdx, m_iRemoveCount);
                 removeCharsCmds->execute();
-                m_cmds.emplace_back(removeCharsCmds);
+                m_cmds.emplace_back(std::move(removeCharsCmds));
 
                 DmMTextParagraph* nextPara = m_pMText->paraAt(lastParaIdx + 1);
                 if (nextPara)
@@ -184,23 +172,23 @@ void MTextEdit_RemoveParasAndCharsCmd::execute()
                     const int nextParaCharCount = nextPara->getCharsCount(true);
                     if (nextParaCharCount > 0)
                     {
-                        MTextEdit_MoveCharsCmd* moveCharsCmd = new MTextEdit_MoveCharsCmd(
+                        auto moveCharsCmd = std::make_unique<MTextEdit_MoveCharsCmd>(
                             m_pMText, nextPara, 0, nextParaCharCount, firstPara, firstPara->getCharsCount(true));
                         moveCharsCmd->execute();
-                        m_cmds.emplace_back(moveCharsCmd);
+                        m_cmds.emplace_back(std::move(moveCharsCmd));
                     }
-                    MTextEdit_RemoveParaCmd* cmd = new MTextEdit_RemoveParaCmd(m_pMText, lastParaIdx + 1);
+                    auto cmd = std::make_unique<MTextEdit_RemoveParaCmd>(m_pMText, lastParaIdx + 1);
                     cmd->execute();
-                    m_cmds.emplace_back(cmd);
+                    m_cmds.emplace_back(std::move(cmd));
                 }
             }
         }
         //仅删除段落内文字（不含换行），同MTextEdit_RemoveCharsCmd
         else
         {
-            MTextEdit_RemoveCharsCmd* cmd = new MTextEdit_RemoveCharsCmd(m_pMText, firstPara, firstLocalIdx, m_iRemoveCount);
+            auto cmd = std::make_unique<MTextEdit_RemoveCharsCmd>(m_pMText, firstPara, firstLocalIdx, m_iRemoveCount);
             cmd->execute();
-            m_cmds.emplace_back(cmd);
+            m_cmds.emplace_back(std::move(cmd));
         }
     }
     //跨越段落
@@ -214,21 +202,21 @@ void MTextEdit_RemoveParasAndCharsCmd::execute()
             if (lastChar->isNewLine())
             {
                 int count = lastParaIdx - firstParaIdx + 1;
-                MTextEdit_RemoveParasCmd* cmd = new MTextEdit_RemoveParasCmd(m_pMText, firstParaIdx, count);
+                auto cmd = std::make_unique<MTextEdit_RemoveParasCmd>(m_pMText, firstParaIdx, count);
                 cmd->execute();
-                m_cmds.emplace_back(cmd);
+                m_cmds.emplace_back(std::move(cmd));
             }
             //最后段落剩下字符
             else
             {
                 int count = lastParaIdx - firstParaIdx;
-                MTextEdit_RemoveParasCmd* cmd = new MTextEdit_RemoveParasCmd(m_pMText, firstParaIdx, count);
+                auto cmd = std::make_unique<MTextEdit_RemoveParasCmd>(m_pMText, firstParaIdx, count);
                 cmd->execute();
-                m_cmds.emplace_back(cmd);
+                m_cmds.emplace_back(std::move(cmd));
                 int idx = lastPara->indexOf(lastChar);
-                MTextEdit_RemoveCharsCmd* removeCharsCmd = new MTextEdit_RemoveCharsCmd(m_pMText, lastPara, 0, idx + 1);
+                auto removeCharsCmd = std::make_unique<MTextEdit_RemoveCharsCmd>(m_pMText, lastPara, 0, idx + 1);
                 removeCharsCmd->execute();
-                m_cmds.emplace_back(removeCharsCmd);
+                m_cmds.emplace_back(std::move(removeCharsCmd));
             }
         }
         //从段落内开始（起始段落还剩下字符）
@@ -240,14 +228,14 @@ void MTextEdit_RemoveParasAndCharsCmd::execute()
                 int idx = firstPara->indexOf(firstChar);
                 int totalCount = firstPara->getCharsCount(true);
                 int count = totalCount - idx - 1;
-                MTextEdit_RemoveCharsCmd* removeCharsCmd = new MTextEdit_RemoveCharsCmd(m_pMText, firstPara, idx, count);
+                auto removeCharsCmd = std::make_unique<MTextEdit_RemoveCharsCmd>(m_pMText, firstPara, idx, count);
                 removeCharsCmd->execute();
-                m_cmds.emplace_back(removeCharsCmd);
+                m_cmds.emplace_back(std::move(removeCharsCmd));
 
                 int removeCount = lastParaIdx - firstParaIdx;
-                MTextEdit_RemoveParasCmd* cmd = new MTextEdit_RemoveParasCmd(m_pMText, firstParaIdx + 1, removeCount);
+                auto cmd = std::make_unique<MTextEdit_RemoveParasCmd>(m_pMText, firstParaIdx + 1, removeCount);
                 cmd->execute();
-                m_cmds.emplace_back(cmd);
+                m_cmds.emplace_back(std::move(cmd));
             }
             //起始段落还剩下字符，结束段落剩下字符
             else
@@ -256,17 +244,17 @@ void MTextEdit_RemoveParasAndCharsCmd::execute()
                 int idx = firstPara->indexOf(firstChar);
                 int totalCount = firstPara->getCharsCount(true);
                 int count = totalCount - idx;
-                MTextEdit_RemoveCharsCmd* removeCharsCmd = new MTextEdit_RemoveCharsCmd(m_pMText, firstPara, idx, count);
+                auto removeCharsCmd = std::make_unique<MTextEdit_RemoveCharsCmd>(m_pMText, firstPara, idx, count);
                 removeCharsCmd->execute();
-                m_cmds.emplace_back(removeCharsCmd);
+                m_cmds.emplace_back(std::move(removeCharsCmd));
 
                 // 删除中间段落
                 int removeCount = lastParaIdx - firstParaIdx - 1;
                 if (removeCount > 0)
                 {
-                    MTextEdit_RemoveParasCmd* cmd = new MTextEdit_RemoveParasCmd(m_pMText, firstParaIdx + 1, removeCount);
+                    auto cmd = std::make_unique<MTextEdit_RemoveParasCmd>(m_pMText, firstParaIdx + 1, removeCount);
                     cmd->execute();
-                    m_cmds.emplace_back(cmd);
+                    m_cmds.emplace_back(std::move(cmd));
                 }
 
                 // 转移结束段落剩下的文字（可能包括换行）到起始段落
@@ -275,16 +263,16 @@ void MTextEdit_RemoveParasAndCharsCmd::execute()
                 const int remainCount = lastTotalCount - lastIdx - 1;
                 if (remainCount > 0)
                 {
-                    MTextEdit_MoveCharsCmd* moveCharsCmd = new MTextEdit_MoveCharsCmd(
+                    auto moveCharsCmd = std::make_unique<MTextEdit_MoveCharsCmd>(
                         m_pMText, lastPara, lastIdx + 1, remainCount, firstPara, firstPara->getCharsCount(true));
                     moveCharsCmd->execute();
-                    m_cmds.emplace_back(moveCharsCmd);
+                    m_cmds.emplace_back(std::move(moveCharsCmd));
                 }
 
                 //删除结束段落（仅剩被删文字）
-                MTextEdit_RemoveParasCmd* removeParaCmd = new MTextEdit_RemoveParasCmd(m_pMText, firstParaIdx + 1, 1);
+                auto removeParaCmd = std::make_unique<MTextEdit_RemoveParasCmd>(m_pMText, firstParaIdx + 1, 1);
                 removeParaCmd->execute();
-                m_cmds.emplace_back(removeParaCmd);
+                m_cmds.emplace_back(std::move(removeParaCmd));
             }
         }
     }
@@ -295,9 +283,8 @@ void MTextEdit_RemoveParasAndCharsCmd::execute()
 /// @brief 撤销删除段落和字符
 void MTextEdit_RemoveParasAndCharsCmd::undo()
 {
-    for (auto it = m_cmds.end(); it != m_cmds.begin();)
+    for (auto it = m_cmds.rbegin(); it != m_cmds.rend(); ++it)
     {
-        --it; // 先递减迭代器
         (*it)->undo();
     }
     ICmd::undo();
@@ -306,7 +293,7 @@ void MTextEdit_RemoveParasAndCharsCmd::undo()
 /// @brief 重做删除段落和字符
 void MTextEdit_RemoveParasAndCharsCmd::redo()
 {
-    for (auto cmd : m_cmds)
+    for (auto& cmd : m_cmds)
     {
         cmd->redo();
     }
@@ -316,11 +303,9 @@ void MTextEdit_RemoveParasAndCharsCmd::redo()
 /// @brief 清理资源
 void MTextEdit_RemoveParasAndCharsCmd::clear()
 {
-    for (auto it = m_cmds.end(); it != m_cmds.begin();)
+    for (auto it = m_cmds.rbegin(); it != m_cmds.rend(); ++it)
     {
-        --it; // 先递减迭代器
         (*it)->clear();
-        delete *it;
     }
     m_cmds.clear();
 }
@@ -328,15 +313,14 @@ void MTextEdit_RemoveParasAndCharsCmd::clear()
 /// @brief 执行添加段落
 void MTextEdit_AddParaCmd::execute()
 {
-    m_pMText->insertPara(m_iAddIdx, m_pPara);
+    m_pMText->insertPara(m_iAddIdx, std::move(m_pPara));
     ICmd::execute();
 }
 
 /// @brief 撤销添加段落
 void MTextEdit_AddParaCmd::undo()
 {
-    DmMTextParagraph* para;
-    m_pMText->removePara(m_iAddIdx, para);
+    m_pPara = m_pMText->takePara(m_iAddIdx);
     ICmd::undo();
 }
 
@@ -350,27 +334,20 @@ void MTextEdit_AddParaCmd::redo()
 /// @brief 清理资源
 void MTextEdit_AddParaCmd::clear()
 {
-    if (!m_isExecuted)
-    {
-        if (m_pPara)
-        {
-            delete m_pPara;
-            m_pPara = nullptr;
-        }
-    }
+    m_pPara.reset();
 }
 
 /// @brief 执行删除段落
 void MTextEdit_RemoveParaCmd::execute()
 {
-    m_pMText->removePara(m_iRemoveIdx, m_pPara);
+    m_pPara = m_pMText->takePara(m_iRemoveIdx);
     ICmd::execute();
 }
 
 /// @brief 撤销删除段落
 void MTextEdit_RemoveParaCmd::undo()
 {
-    m_pMText->insertPara(m_iRemoveIdx, m_pPara);
+    m_pMText->insertPara(m_iRemoveIdx, std::move(m_pPara));
     ICmd::undo();
 }
 
@@ -384,28 +361,22 @@ void MTextEdit_RemoveParaCmd::redo()
 /// @brief 清理资源
 void MTextEdit_RemoveParaCmd::clear()
 {
-    if (m_isExecuted)
-    {
-        if (m_pPara)
-        {
-            delete m_pPara;
-            m_pPara = nullptr;
-        }
-    }
+    m_pPara.reset();
 }
 
 /// @brief 执行删除多个段落
 void MTextEdit_RemoveParasCmd::execute()
 {
     m_pParas.clear();
-    m_pMText->removeParas(m_iRemoveIdx, m_iRemoveCount, m_pParas);
+    m_pMText->takeParas(m_iRemoveIdx, m_iRemoveCount, m_pParas);
     ICmd::execute();
 }
 
 /// @brief 撤销删除多个段落
 void MTextEdit_RemoveParasCmd::undo()
 {
-    m_pMText->insertParas(m_iRemoveIdx, m_pParas);
+    m_pMText->insertParas(m_iRemoveIdx, std::move(m_pParas));
+    m_pParas.clear();
     ICmd::undo();
 }
 
@@ -419,28 +390,20 @@ void MTextEdit_RemoveParasCmd::redo()
 /// @brief 清理资源
 void MTextEdit_RemoveParasCmd::clear()
 {
-    if (m_isExecuted)
-    {
-        for (auto para : m_pParas)
-        {
-            delete para;
-        }
-        m_pParas.clear();
-    }
+    m_pParas.clear();
 }
 
 /// @brief 执行添加换行符
 void MTextEdit_AppendNewLineCharCmd::execute()
 {
-    m_pPara->appendLineFeed(m_newLineChar);
+    m_pPara->appendLineFeed(std::move(m_newLineChar));
     ICmd::execute();
 }
 
 /// @brief 撤销添加换行符
 void MTextEdit_AppendNewLineCharCmd::undo()
 {
-    DmChar* nouse;
-    m_pPara->removeLineFeed(nouse);
+    m_newLineChar = m_pPara->takeLineFeed();
     ICmd::undo();
 }
 
@@ -454,27 +417,20 @@ void MTextEdit_AppendNewLineCharCmd::redo()
 /// @brief 清理资源
 void MTextEdit_AppendNewLineCharCmd::clear()
 {
-    if (!m_isExecuted)
-    {
-        if (m_newLineChar)
-        {
-            delete m_newLineChar;
-            m_newLineChar = nullptr;
-        }
-    }
+    m_newLineChar.reset();
 }
 
 /// @brief 执行删除换行符
 void MTextEdit_RemoveNewLineCharCmd::execute()
 {
-    m_pPara->removeLineFeed(m_newLineChar);
+    m_newLineChar = m_pPara->takeLineFeed();
     ICmd::execute();
 }
 
 /// @brief 撤销删除换行符
 void MTextEdit_RemoveNewLineCharCmd::undo()
 {
-    m_pPara->appendLineFeed(m_newLineChar);
+    m_pPara->appendLineFeed(std::move(m_newLineChar));
     ICmd::undo();
 }
 
@@ -488,14 +444,7 @@ void MTextEdit_RemoveNewLineCharCmd::redo()
 /// @brief 清理资源
 void MTextEdit_RemoveNewLineCharCmd::clear()
 {
-    if (m_isExecuted)
-    {
-        if (m_newLineChar)
-        {
-            delete m_newLineChar;
-            m_newLineChar = nullptr;
-        }
-    }
+    m_newLineChar.reset();
 }
 
 /// @brief 构造清空选中区域命令
@@ -566,9 +515,15 @@ void MTextEdit_SetParaAlignmentCmd::clear()
 void MTextEdit_InsertLineFeedCmd::execute()
 {
     QString newLineStr("\n");
-    DmChar* newLineChar = m_editor->createChar(newLineStr, m_preChar, m_postChar);
+    std::unique_ptr<DmChar> newLineChar = m_editor->createChar(newLineStr, m_preChar, m_postChar);
+    if (!newLineChar)
+    {
+        ICmd::execute();
+        return;
+    }
+    const double nlHeight = newLineChar->getNominalHeight();
 
-    DmMTextParagraph* newPara = nullptr;
+    DmMTextParagraph* newParaRaw = nullptr;
     DmMTextParagraph* lastPara = nullptr;
     bool newParaAfter = true;   // 是否在当前段落后面追加段落
     DmChar* preChar = m_preChar;
@@ -591,32 +546,25 @@ void MTextEdit_InsertLineFeedCmd::execute()
             {
                 isLastParaEnd = true;
             }
-            else
-            {
-                isLastParaEnd = false;
-            }
         }
-    }
-    else
-    {
-        isLastParaEnd = false;
     }
     //在最后段落的末尾添加新行
     if (isLastParaEnd)
     {
         //在最后段落添加换行符
         lastPara = m_pMText->paraAt(m_pMText->size() - 1);
-        MTextEdit_AppendNewLineCharCmd* appendNECmd = new MTextEdit_AppendNewLineCharCmd(m_pMText, lastPara, newLineChar);
+        auto appendNECmd = std::make_unique<MTextEdit_AppendNewLineCharCmd>(m_pMText, lastPara, std::move(newLineChar));
         appendNECmd->execute();
-        m_cmds.emplace_back(appendNECmd);
+        m_cmds.emplace_back(std::move(appendNECmd));
 
         //后面追加一个空段落
-        newPara = new DmMTextParagraph(m_pMText);
+        auto newPara = std::make_unique<DmMTextParagraph>(m_pMText);
         newPara->setAlignent(lastPara->getAlignment());
-        newPara->lineAt(0)->setHeight(newLineChar->getNominalHeight());
-        MTextEdit_AddParaCmd* addParaCmd = new MTextEdit_AddParaCmd(m_pMText, newPara, m_pMText->size());
+        newPara->lineAt(0)->setHeight(nlHeight);
+        newParaRaw = newPara.get();
+        auto addParaCmd = std::make_unique<MTextEdit_AddParaCmd>(m_pMText, std::move(newPara), m_pMText->size());
         addParaCmd->execute();
-        m_cmds.emplace_back(addParaCmd);
+        m_cmds.emplace_back(std::move(addParaCmd));
     }
     // 在非最后段落结尾处添加新行
     else if (postChar != nullptr && postChar->isNewLine())
@@ -624,13 +572,13 @@ void MTextEdit_InsertLineFeedCmd::execute()
         //在该段落后面插入新段落
         lastPara = postChar->ownerParagraph();
         int lastParaIdx = m_pMText->findPara(lastPara);
-        double lastHeight = postChar->getNominalHeight();
-        newPara = new DmMTextParagraph(m_pMText);
+        auto newPara = std::make_unique<DmMTextParagraph>(m_pMText);
         newPara->setAlignent(lastPara->getAlignment());
-        newPara->appendLineFeed(newLineChar);
-        MTextEdit_AddParaCmd* addParaCmd = new MTextEdit_AddParaCmd(m_pMText, newPara, lastParaIdx + 1);
+        newPara->appendLineFeed(std::move(newLineChar));
+        newParaRaw = newPara.get();
+        auto addParaCmd = std::make_unique<MTextEdit_AddParaCmd>(m_pMText, std::move(newPara), lastParaIdx + 1);
         addParaCmd->execute();
-        m_cmds.emplace_back(addParaCmd);
+        m_cmds.emplace_back(std::move(addParaCmd));
     }
     // 在段落中间处添加新行
     else
@@ -641,13 +589,13 @@ void MTextEdit_InsertLineFeedCmd::execute()
             //在该段落前面插入空段落
             lastPara = postChar->ownerParagraph();
             int lastParaIdx = m_pMText->findPara(lastPara);
-            //double lastHeight = postChar->getNominalHeight();
-            newPara = new DmMTextParagraph(m_pMText);
+            auto newPara = std::make_unique<DmMTextParagraph>(m_pMText);
             newPara->setAlignent(lastPara->getAlignment());
-            newPara->appendLineFeed(newLineChar);
-            MTextEdit_AddParaCmd* addParaCmd = new MTextEdit_AddParaCmd(m_pMText, newPara, lastParaIdx);
+            newPara->appendLineFeed(std::move(newLineChar));
+            newParaRaw = newPara.get();
+            auto addParaCmd = std::make_unique<MTextEdit_AddParaCmd>(m_pMText, std::move(newPara), lastParaIdx);
             addParaCmd->execute();
-            m_cmds.emplace_back(addParaCmd);
+            m_cmds.emplace_back(std::move(addParaCmd));
             newParaAfter = false;
         }
         //在段落中间处换行
@@ -657,30 +605,30 @@ void MTextEdit_InsertLineFeedCmd::execute()
             lastPara = preChar->ownerParagraph();
             int lastParaIdx = m_pMText->findPara(lastPara);
 
-            newPara = new DmMTextParagraph(m_pMText);
+            auto newPara = std::make_unique<DmMTextParagraph>(m_pMText);
             newPara->setAlignent(lastPara->getAlignment());
-            MTextEdit_AddParaCmd* addParaCmd = new MTextEdit_AddParaCmd(m_pMText, newPara, lastParaIdx);
+            newParaRaw = newPara.get();
+            auto addParaCmd = std::make_unique<MTextEdit_AddParaCmd>(m_pMText, std::move(newPara), lastParaIdx);
             addParaCmd->execute();
-            m_cmds.emplace_back(addParaCmd);
+            m_cmds.emplace_back(std::move(addParaCmd));
 
             const int count = lastPara->indexOf(preChar) + 1;
             if (count > 0)
             {
-                MTextEdit_MoveCharsCmd* moveCharsCmd =
-                    new MTextEdit_MoveCharsCmd(m_pMText, lastPara, 0, count, newPara, 0);
+                auto moveCharsCmd = std::make_unique<MTextEdit_MoveCharsCmd>(
+                    m_pMText, lastPara, 0, count, newParaRaw, 0);
                 moveCharsCmd->execute();
-                m_cmds.emplace_back(moveCharsCmd);
+                m_cmds.emplace_back(std::move(moveCharsCmd));
             }
 
-            MTextEdit_AppendNewLineCharCmd* appendNECmd =
-                new MTextEdit_AppendNewLineCharCmd(m_pMText, newPara, newLineChar);
+            auto appendNECmd = std::make_unique<MTextEdit_AppendNewLineCharCmd>(m_pMText, newParaRaw, std::move(newLineChar));
             appendNECmd->execute();
-            m_cmds.emplace_back(appendNECmd);
+            m_cmds.emplace_back(std::move(appendNECmd));
             newParaAfter = false;
         }
     }
 
-    m_afterPara = newParaAfter ? newPara : lastPara; //形成的后面那个段落
+    m_afterPara = newParaAfter ? newParaRaw : lastPara; //形成的后面那个段落
 
     ICmd::execute();
 }
@@ -688,9 +636,8 @@ void MTextEdit_InsertLineFeedCmd::execute()
 /// @brief 撤销插入换行符
 void MTextEdit_InsertLineFeedCmd::undo()
 {
-    for (auto it = m_cmds.end(); it != m_cmds.begin();)
+    for (auto it = m_cmds.rbegin(); it != m_cmds.rend(); ++it)
     {
-        --it; // 先递减迭代器
         (*it)->undo();
     }
     ICmd::undo();
@@ -699,7 +646,7 @@ void MTextEdit_InsertLineFeedCmd::undo()
 /// @brief 重做插入换行符
 void MTextEdit_InsertLineFeedCmd::redo()
 {
-    for (auto cmd : m_cmds)
+    for (auto& cmd : m_cmds)
     {
         cmd->redo();
     }
@@ -709,11 +656,9 @@ void MTextEdit_InsertLineFeedCmd::redo()
 /// @brief 清理资源
 void MTextEdit_InsertLineFeedCmd::clear()
 {
-    for (auto it = m_cmds.end(); it != m_cmds.begin();)
+    for (auto it = m_cmds.rbegin(); it != m_cmds.rend(); ++it)
     {
-        --it; // 先递减迭代器
         (*it)->clear();
-        delete *it;
     }
     m_cmds.clear();
 }
@@ -745,9 +690,8 @@ void MTextEdit_ContentPasteCmd::execute()
 /// @brief 撤销粘贴内容
 void MTextEdit_ContentPasteCmd::undo()
 {
-    for (auto it = m_cmds.end(); it != m_cmds.begin();)
+    for (auto it = m_cmds.rbegin(); it != m_cmds.rend(); ++it)
     {
-        --it; // 先递减迭代器
         (*it)->undo();
     }
     ICmd::undo();
@@ -756,7 +700,7 @@ void MTextEdit_ContentPasteCmd::undo()
 /// @brief 重做粘贴内容
 void MTextEdit_ContentPasteCmd::redo()
 {
-    for (auto cmd : m_cmds)
+    for (auto& cmd : m_cmds)
     {
         cmd->redo();
     }
@@ -766,11 +710,9 @@ void MTextEdit_ContentPasteCmd::redo()
 /// @brief 清理资源
 void MTextEdit_ContentPasteCmd::clear()
 {
-    for (auto it = m_cmds.end(); it != m_cmds.begin();)
+    for (auto it = m_cmds.rbegin(); it != m_cmds.rend(); ++it)
     {
-        --it; // 先递减迭代器
         (*it)->clear();
-        delete *it;
     }
     m_cmds.clear();
 }
@@ -943,13 +885,13 @@ MTextEdit_ContentPasteCmd::generateEntitiesByOneCmd(const MTextContentCmd *cmd, 
         case MTextContentCmd::CmdType::AddParagraph:
         {
             //参考：MTextEditor::keyPressEvent_Enter()
-            MTextEdit_InsertLineFeedCmd* insertCmd = new MTextEdit_InsertLineFeedCmd(m_pMText, preChar, postChar, m_editor);
+            auto insertCmd = std::make_unique<MTextEdit_InsertLineFeedCmd>(m_pMText, preChar, postChar, m_editor);
             insertCmd->execute();
-            m_cmds.emplace_back(insertCmd);
             DmMTextParagraph* afterPara = insertCmd->getAfterPara();
-            auto firstLine = afterPara->lineAt(0);
+            m_cmds.emplace_back(std::move(insertCmd));
+            auto firstLine = afterPara ? afterPara->lineAt(0) : nullptr;
             preChar = nullptr;
-            postChar = firstLine->charAt(0);
+            postChar = firstLine ? firstLine->charAt(0) : nullptr;
         }
             break;
         case MTextContentCmd::CmdType::AddSlash:
@@ -972,44 +914,44 @@ MTextEdit_ContentPasteCmd::generateEntitiesByOneCmd(const MTextContentCmd *cmd, 
             break;
         case MTextContentCmd::CmdType::ParagraphAlignCenter:
         {
-            MTextEdit_SetParaAlignmentCmd* alignCmd = new MTextEdit_SetParaAlignmentCmd(m_pMText, thePara, DmMTextParagraph::Alignment::Mid);
+            auto alignCmd = std::make_unique<MTextEdit_SetParaAlignmentCmd>(m_pMText, thePara, DmMTextParagraph::Alignment::Mid);
             alignCmd->execute();
-            m_cmds.emplace_back(alignCmd);
+            m_cmds.emplace_back(std::move(alignCmd));
         }
             break;
         case MTextContentCmd::CmdType::ParagraphAlignRight:
         {
-            MTextEdit_SetParaAlignmentCmd* alignCmd = new MTextEdit_SetParaAlignmentCmd(m_pMText, thePara, DmMTextParagraph::Alignment::Right);
+            auto alignCmd = std::make_unique<MTextEdit_SetParaAlignmentCmd>(m_pMText, thePara, DmMTextParagraph::Alignment::Right);
             alignCmd->execute();
-            m_cmds.emplace_back(alignCmd);
+            m_cmds.emplace_back(std::move(alignCmd));
         }
             break;
         case MTextContentCmd::CmdType::ParagraphAlignDistribute:
         {
-            MTextEdit_SetParaAlignmentCmd* alignCmd = new MTextEdit_SetParaAlignmentCmd(m_pMText, thePara, DmMTextParagraph::Alignment::Distribute);
+            auto alignCmd = std::make_unique<MTextEdit_SetParaAlignmentCmd>(m_pMText, thePara, DmMTextParagraph::Alignment::Distribute);
             alignCmd->execute();
-            m_cmds.emplace_back(alignCmd);
+            m_cmds.emplace_back(std::move(alignCmd));
         }
             break;
         case MTextContentCmd::CmdType::ParagraphAlignLeft:
         {
-            MTextEdit_SetParaAlignmentCmd* alignCmd = new MTextEdit_SetParaAlignmentCmd(m_pMText, thePara, DmMTextParagraph::Alignment::Left);
+            auto alignCmd = std::make_unique<MTextEdit_SetParaAlignmentCmd>(m_pMText, thePara, DmMTextParagraph::Alignment::Left);
             alignCmd->execute();
-            m_cmds.emplace_back(alignCmd);
+            m_cmds.emplace_back(std::move(alignCmd));
         }
             break;
         case MTextContentCmd::CmdType::ParagraphAlignDefault:
         {
-            MTextEdit_SetParaAlignmentCmd* alignCmd = new MTextEdit_SetParaAlignmentCmd(m_pMText, thePara, DmMTextParagraph::Alignment::Default);
+            auto alignCmd = std::make_unique<MTextEdit_SetParaAlignmentCmd>(m_pMText, thePara, DmMTextParagraph::Alignment::Default);
             alignCmd->execute();
-            m_cmds.emplace_back(alignCmd);
+            m_cmds.emplace_back(std::move(alignCmd));
         }
             break;
         case MTextContentCmd::CmdType::ParagraphAlignJustify:
         {
-            MTextEdit_SetParaAlignmentCmd* alignCmd = new MTextEdit_SetParaAlignmentCmd(m_pMText, thePara, DmMTextParagraph::Alignment::Justify);
+            auto alignCmd = std::make_unique<MTextEdit_SetParaAlignmentCmd>(m_pMText, thePara, DmMTextParagraph::Alignment::Justify);
             alignCmd->execute();
-            m_cmds.emplace_back(alignCmd);
+            m_cmds.emplace_back(std::move(alignCmd));
         }
             break;
         // 其余暂不处理
@@ -1039,29 +981,28 @@ void MTextEdit_ContentPasteCmd::insertStringEntities(DmMTextParagraph* para, con
                                                      const bool &hasStrikethrough, const bool &hasOverline)
 {
     //创建文字
-    std::vector<DmChar*> chs;
+    std::vector<std::unique_ptr<DmChar>> chs;
     for (auto ch : str)
     {
         QString charStr(ch);
-        DmChar* c = DmMText::createChar(charStr, style, color, height, widthFactor, slashAngle, fontName, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
-        if (nullptr == c)
+        auto c = DmMText::createChar(charStr, style, color, height, widthFactor, slashAngle, fontName, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
+        if (!c)
         {
             continue;
         }
-        //m_pMText->insertChar(preChar, postChar, c);
-        //preChar = c;
-        chs.emplace_back(c);
+        chs.emplace_back(std::move(c));
     }
 
     //添加执行命令
-    if (chs.size() != 0)
+    if (!chs.empty())
     {
-        int idx;
+        int idx = 0;
         para->locateCharIndex(preChar, postChar, idx);
-        MTextEdit_AddCharsCmd* cmd = new MTextEdit_AddCharsCmd(m_pMText, para, chs, idx);
+        DmChar* lastRaw = chs.back().get();
+        auto cmd = std::make_unique<MTextEdit_AddCharsCmd>(m_pMText, para, std::move(chs), idx);
         cmd->execute();
-        m_cmds.emplace_back(cmd);
-        preChar = chs.back();
+        m_cmds.emplace_back(std::move(cmd));
+        preChar = lastRaw;
     }
 }
 
@@ -1115,33 +1056,21 @@ MTextEdit_ChangeStyleCmd::MTextEdit_ChangeStyleCmd(DmMText *mtext, DmTextStyle *
     , m_newTextStyle(textStyle)
 {
     m_originTextStyle = mtext->getTextStyle();
-    //mtext->updateContent();
-    //与updateContent()类似，规避了startModify()
     MTextContentCmdMgr mgr(mtext);
     m_content = mgr.generateContent();
-
-    for (auto para : *mtext)
-    {
-         m_originParas.emplace_back(para);
-    }
 }
 
 /// @brief 执行改变文字样式
 void MTextEdit_ChangeStyleCmd::execute()
 {
-    std::vector<DmMTextParagraph*> nouse;
-    m_mtext->removeParas(0, m_mtext->size(), nouse); //update()会调用clear()，导致释放，这里先解除从属关系
+    m_stashedParas.clear();
+    m_mtext->takeParas(0, m_mtext->size(), m_stashedParas);
 
     auto data = m_mtext->getData();
     data.setTextStyle(m_newTextStyle);
     data.setTextString(m_content);
     m_mtext->setData(data);
-    m_mtext->update(); //TODO :对于有角度的多行文字须验证一下
-
-    for (auto para : *m_mtext)
-    {
-        m_newParas.emplace_back(para);
-    }
+    m_mtext->update();
 
     ICmd::execute();
 }
@@ -1149,42 +1078,29 @@ void MTextEdit_ChangeStyleCmd::execute()
 /// @brief 撤销改变文字样式
 void MTextEdit_ChangeStyleCmd::undo()
 {
-    std::vector<DmMTextParagraph*> nouse;
-    m_mtext->removeParas(0, m_mtext->size(), nouse);
+    std::vector<std::unique_ptr<DmMTextParagraph>> currentParas;
+    m_mtext->takeParas(0, m_mtext->size(), currentParas);
     m_mtext->setTextStyle(m_originTextStyle);
-    m_mtext->insertParas(0, m_originParas);
+    m_mtext->insertParas(0, std::move(m_stashedParas));
+    m_stashedParas = std::move(currentParas);
     ICmd::undo();
 }
 
 /// @brief 重做改变文字样式
 void MTextEdit_ChangeStyleCmd::redo()
 {
-    std::vector<DmMTextParagraph*> nouse;
-    m_mtext->removeParas(0, m_mtext->size(), nouse);
+    std::vector<std::unique_ptr<DmMTextParagraph>> currentParas;
+    m_mtext->takeParas(0, m_mtext->size(), currentParas);
     m_mtext->setTextStyle(m_newTextStyle);
-    m_mtext->insertParas(0, m_newParas);
+    m_mtext->insertParas(0, std::move(m_stashedParas));
+    m_stashedParas = std::move(currentParas);
     ICmd::redo();
 }
 
 /// @brief 清理资源
 void MTextEdit_ChangeStyleCmd::clear()
 {
-    if (m_isExecuted)
-    {
-        for (auto para : m_originParas)
-        {
-            delete para;
-        }
-        m_originParas.clear();
-    }
-    else
-    {
-        for (auto para : m_newParas)
-        {
-            delete para;
-        }
-        m_newParas.clear();
-    }
+    m_stashedParas.clear();
 }
 
 /// @brief 构造缩放字符命令
@@ -1201,7 +1117,7 @@ MTextEdit_ModifyCharCmd::MTextEdit_ModifyCharCmd(DmChar *theChar, DmColor color)
     , m_newData(color)
     , m_subCmdType(SubCmdType::ChangeColor)
 {
-    m_originData = m_char->getPen(false).getColor();
+    m_originData = m_char->color();
 }
 
 /// @brief 构造格式修改命令
@@ -1224,10 +1140,7 @@ void MTextEdit_ModifyCharCmd::execute()
             break;
         case SubCmdType::ChangeColor:
         {
-            DmColor color = std::get<DmColor>(m_newData);
-            DmPen pen = m_char->getPen(false);
-            pen.setColor(color);
-            m_char->setPen(pen);
+            m_char->setColor(std::get<DmColor>(m_newData));
         }
             break;
         case SubCmdType::AddUnderline:
@@ -1278,10 +1191,7 @@ void MTextEdit_ModifyCharCmd::undo()
             break;
         case SubCmdType::ChangeColor:
         {
-            DmColor color = std::get<DmColor>(m_originData);
-            DmPen pen = m_char->getPen(false);
-            pen.setColor(color);
-            m_char->setPen(pen);
+            m_char->setColor(std::get<DmColor>(m_originData));
         }
             break;
         case SubCmdType::AddUnderline:
@@ -1332,10 +1242,10 @@ void MTextEdit_ModifyCharCmd::clear()
 }
 
 /// @brief 构造替换字符命令
-MTextEdit_ReplaceCharCmd::MTextEdit_ReplaceCharCmd(DmMText *pMText, DmChar *originChar, DmChar *newChar)
+MTextEdit_ReplaceCharCmd::MTextEdit_ReplaceCharCmd(DmMText *pMText, DmChar *originChar, std::unique_ptr<DmChar> newChar)
     : m_pMText(pMText)
     , m_originChar(originChar)
-    , m_newChar(newChar)
+    , m_pendingNewChar(std::move(newChar))
 {
     m_para = originChar->ownerParagraph();
     m_index = m_para->indexOf(originChar);
@@ -1344,13 +1254,18 @@ MTextEdit_ReplaceCharCmd::MTextEdit_ReplaceCharCmd(DmMText *pMText, DmChar *orig
 /// @brief 执行替换字符
 void MTextEdit_ReplaceCharCmd::execute()
 {
-    MTextEdit_RemoveCharsCmd* cmd = new MTextEdit_RemoveCharsCmd(m_pMText, m_para, m_index, 1);
+    auto cmd = std::make_unique<MTextEdit_RemoveCharsCmd>(m_pMText, m_para, m_index, 1);
     cmd->execute();
-    m_cmds.emplace_back(cmd);
+    m_cmds.emplace_back(std::move(cmd));
 
-    MTextEdit_AddCharsCmd* addCmd = new MTextEdit_AddCharsCmd(m_pMText, m_para, {m_newChar}, m_index);
+    std::vector<std::unique_ptr<DmChar>> added;
+    if (m_pendingNewChar)
+    {
+        added.emplace_back(std::move(m_pendingNewChar));
+    }
+    auto addCmd = std::make_unique<MTextEdit_AddCharsCmd>(m_pMText, m_para, std::move(added), m_index);
     addCmd->execute();
-    m_cmds.emplace_back(addCmd);
+    m_cmds.emplace_back(std::move(addCmd));
 
     ICmd::execute();
 }
@@ -1358,9 +1273,8 @@ void MTextEdit_ReplaceCharCmd::execute()
 /// @brief 撤销替换字符
 void MTextEdit_ReplaceCharCmd::undo()
 {
-    for (auto it = m_cmds.end(); it != m_cmds.begin();)
+    for (auto it = m_cmds.rbegin(); it != m_cmds.rend(); ++it)
     {
-        --it; // 先递减迭代器
         (*it)->undo();
     }
     ICmd::undo();
@@ -1369,7 +1283,7 @@ void MTextEdit_ReplaceCharCmd::undo()
 /// @brief 重做替换字符
 void MTextEdit_ReplaceCharCmd::redo()
 {
-    for (auto cmd : m_cmds)
+    for (auto& cmd : m_cmds)
     {
         cmd->redo();
     }
@@ -1379,11 +1293,10 @@ void MTextEdit_ReplaceCharCmd::redo()
 /// @brief 清理资源
 void MTextEdit_ReplaceCharCmd::clear()
 {
-    for (auto it = m_cmds.end(); it != m_cmds.begin();)
+    m_pendingNewChar.reset();
+    for (auto it = m_cmds.rbegin(); it != m_cmds.rend(); ++it)
     {
-        --it; // 先递减迭代器
         (*it)->clear();
-        delete *it;
     }
     m_cmds.clear();
 }

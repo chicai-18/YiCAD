@@ -26,6 +26,7 @@
 #define DMMTEXT_H
 
 #include "DmEntity.h"
+#include "DmTextLayoutIter.h"
 #include "MTextData.h"
 #include "DmColor.h"
 
@@ -41,11 +42,17 @@ class DmMText : public DmEntity
 {
     TYPESYSTEM_HEADER();
 public:
+    using iterator = DmUniquePtrIter<DmMTextParagraph>;
+    using const_iterator = DmUniquePtrConstIter<DmMTextParagraph>;
+
     /// @brief 默认构造函数
     DmMText(DmEntity* parent = nullptr);
 
     /// @brief 带数据构造函数
     DmMText(DmEntity* parent, const MTextData& d);
+
+    /// @brief 拷贝构造函数（深拷贝 m_data，不复制段落缓存）
+    DmMText(const DmMText& other);
 
     /// @brief 析构函数
     virtual ~DmMText();
@@ -77,24 +84,15 @@ public:
     /// @brief 通过索引获得字符（换行符包括在内）
     DmChar* getCharByIndex(int idx) const;
 
-    /// @brief 用新字符替换所有文字，同时获得原始字符
-    void replaceByChars(const std::vector<DmChar*>& newChars, std::vector<DmChar*>& originChars);
+    /// @brief 用新字符替换所有文字，同时移出原始字符所有权
+    void replaceByChars(std::vector<std::unique_ptr<DmChar>> newChars, std::vector<std::unique_ptr<DmChar>>& originChars);
 
-    /// @brief 清空但不释放字符
-    void clearWithoutDelChars();
+    /// @brief 转移全部字符的所有权至 chs 并清空段落
+    void takeAllChars(std::vector<std::unique_ptr<DmChar>>& chs);
 
-    /// @brief 获得所有字符，同时将字符父实体设为null
-    void getChars(std::vector<DmChar*>& chs);
-
-    /// @brief 插入多个字符，不能有换行符（用于一次输入多个汉字）
+    /// @brief 移入多个字符，不能有换行符（用于一次输入多个汉字）
     void insertChars(const DmChar* preChar, const DmChar* postChar,
-        const std::vector<DmChar*>& charsToInsert);
-
-    /// @brief 在索引处插入字符
-    void insertChars(int index, const std::vector<DmChar*>& chs);
-
-    /// @brief 从索引开始删除指定个数字符，获得删除的字符
-    void removeChars(int index, int count, std::vector<DmChar*>& originChars);
+        std::vector<std::unique_ptr<DmChar>> charsToInsert);
 
     /// @brief 通过索引定位前后字符
     /// @details 例如："ABC"，光标在A前面索引为0，A后面为1
@@ -110,8 +108,8 @@ public:
     /// @brief 获得指定位置所在段落
     DmMTextParagraph* getParagraph(const DmChar* preChar, const DmChar* postChar);
 
-    /// @brief 在指定位置插入字符
-    void insertChar(const DmChar* preChar, const DmChar* postChar, DmChar* charToInsert);
+    /// @brief 在指定位置移入字符
+    void insertChar(const DmChar* preChar, const DmChar* postChar, std::unique_ptr<DmChar> charToInsert);
 
     /// @brief 更新段落，使每个段落至多有一个换行
     void updateParas();
@@ -123,7 +121,7 @@ public:
     void updateTextPositionByJustification();
 
     /// @brief 新建段落，返回形成的后面那个段落
-    DmMTextParagraph* newParagraph(const DmChar* preChar, const DmChar* postChar, DmChar* newLineChar);
+    DmMTextParagraph* newParagraph(const DmChar* preChar, const DmChar* postChar, std::unique_ptr<DmChar> newLineChar);
 
     /// @brief 退格操作
     void backspace(const DmChar* preChar, const DmChar* postChar,
@@ -196,22 +194,22 @@ public:
     double calculateHeight() const;
 
     /// @brief 创建字符
-    static DmChar* createChar(const QString& charStr, const DmTextStyle* style,
+    static std::unique_ptr<DmChar> createChar(const QString& charStr, const DmTextStyle* style,
         const DmColor& color, const double& height, const double& widthFactor,
         const double& slashAngle, const QString& fontName, const bool& isBold,
         const bool& isItalic, const bool& hasUnderline, const bool& hasStrikethrough,
         const bool& hasOverline);
 
     /// @brief 使用已解析的主字体创建字符，避免逐字符重复检索字体表
-    static DmChar* createCharWithFont(const QString& charStr, const DmTextStyle* style,
+    static std::unique_ptr<DmChar> createCharWithFont(const QString& charStr, const DmTextStyle* style,
         DmFont* primaryFont, const QString& fontName,
         const DmColor& color, const double& height, const double& widthFactor,
         const double& slashAngle, const bool& isBold,
         const bool& isItalic, const bool& hasUnderline, const bool& hasStrikethrough,
         const bool& hasOverline);
 
-    /// @brief 替换字符
-    static void replaceChar(DmChar* originChar, DmChar* replaceChar, const bool& delOrigin);
+    /// @brief 替换字符（接管新字符所有权）
+    static void replaceChar(DmChar* originChar, std::unique_ptr<DmChar> replaceChar);
 
     /// @brief 从样式初始化信息
     static void initInfoFromStyle(const DmTextStyle* style, DmColor& color, double& height,
@@ -280,20 +278,20 @@ public:
     int size() const;
     DmMTextParagraph* first() const;
     DmMTextParagraph* last() const;
-    DmMTextParagraph* paraAt(int index);
-    void addPara(DmMTextParagraph* para);
-    int findPara(DmMTextParagraph* para) const;
-    void insertPara(int index, DmMTextParagraph* para);
-    void insertParas(int index, const std::vector<DmMTextParagraph*>& paras);
-    void removePara(int index, DmMTextParagraph*& para);
-    void removeParas(int index, int count, std::vector<DmMTextParagraph*>& paras);
-    void getParas(int index, int count, std::vector<DmMTextParagraph*>& paras);
+    DmMTextParagraph* paraAt(int index) const;
+    void addPara(std::unique_ptr<DmMTextParagraph> para);
+    int findPara(const DmMTextParagraph* para) const;
+    void insertPara(int index, std::unique_ptr<DmMTextParagraph> para);
+    void insertParas(int index, std::vector<std::unique_ptr<DmMTextParagraph>> paras);
+    std::unique_ptr<DmMTextParagraph> takePara(int index);
+    void takeParas(int index, int count, std::vector<std::unique_ptr<DmMTextParagraph>>& paras);
+    void getParas(int index, int count, std::vector<DmMTextParagraph*>& paras) const;
     void removePara(DmMTextParagraph* para);
     void clear();
-    std::vector<DmMTextParagraph*>::const_iterator begin() const;
-    std::vector<DmMTextParagraph*>::const_iterator end() const;
-    std::vector<DmMTextParagraph*>::iterator begin();
-    std::vector<DmMTextParagraph*>::iterator end();
+    const_iterator begin() const noexcept;
+    const_iterator end() const noexcept;
+    iterator begin() noexcept;
+    iterator end() noexcept;
 
     void calculateBorders() override;
     double getDistanceToPoint(const DmVector& coord, DmEntity** entity = nullptr,
@@ -304,7 +302,6 @@ public:
     DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
     DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr,
         int middlePoints = 1) const override;
-    void setVisible(bool v) override;
 
     /// @brief 更新以生成文字实体
     void update();
@@ -332,7 +329,7 @@ protected:
     /// @brief 文字样式换成目标文档的
     void transferReferences(DmDocumentTransfer& transfer) override;
 
-    std::vector<DmMTextParagraph*> paragraphs; ///< 段落列表
+    std::vector<std::unique_ptr<DmMTextParagraph>> m_paragraphs; ///< 独占持有的段落列表
     std::shared_ptr<MTextData> m_data; ///< 多行文字数据
 };
 

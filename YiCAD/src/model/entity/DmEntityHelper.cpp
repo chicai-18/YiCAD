@@ -173,10 +173,6 @@ std::string DmEntityHelper::getEntityNameByType(DM::EntityType entityType)
         {
             return "Block";
         }
-        case DM::EntityCharTemplate:
-        {
-            return "CharTemplate";
-        }
         case DM::EntityBlockReference:
         {
             return "Insert";

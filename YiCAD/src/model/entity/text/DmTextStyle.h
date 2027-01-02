@@ -96,8 +96,8 @@ public:
     /// @param letter 文字字符串
     /// @param widthFactor 宽度因子
     /// @param getDefaultIfNotFound 如果未找到是否获取默认值
-    /// @return 字符实体
-    DmChar* findOrCreateLetter(QString& letter, const double& widthFactor, const bool& getDefaultIfNotFound);
+    /// @return 独占所有权的字符排版节点
+    std::unique_ptr<DmChar> findOrCreateLetter(QString& letter, const double& widthFactor, const bool& getDefaultIfNotFound);
 
     /// @brief 获得有效的默认高度（不会为0）
     /// @return 默认高度

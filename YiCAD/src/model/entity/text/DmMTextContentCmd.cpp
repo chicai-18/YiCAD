@@ -1039,11 +1039,11 @@ void MTextContentCmdMgr::generateEntitiesByOneCmd(const MTextContentCmd* cmd, bo
         {
             // 参考：MTextEditor::keyPressEvent_Enter()
             QString newLineStr("\n");
-            DmChar* newLineChar = DmMText::createChar(newLineStr, style, color, height, widthFactor, slashAngle, fontName, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
-            auto afterPara = m_pMText->newParagraph(preChar, postChar, newLineChar);
-            auto firstLine = afterPara->lineAt(0);
+            auto newLineChar = DmMText::createChar(newLineStr, style, color, height, widthFactor, slashAngle, fontName, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
+            auto afterPara = m_pMText->newParagraph(preChar, postChar, std::move(newLineChar));
+            auto firstLine = afterPara ? afterPara->lineAt(0) : nullptr;
             preChar = nullptr;
-            postChar = firstLine->charAt(0);
+            postChar = firstLine ? firstLine->charAt(0) : nullptr;
         }
             break;
         case MTextContentCmd::CmdType::AddSlash:
@@ -1142,34 +1142,33 @@ void MTextContentCmdMgr::addStringEntities(const QString& str, const DmTextStyle
     {
         return;
     }
-    DmMTextParagraph* lastPara = static_cast<DmMTextParagraph*>(m_pMText->last());
+    DmMTextParagraph* lastPara = m_pMText->last();
     DmMTextLine* lastLine = lastPara->last();
     for (auto ch : str)
     {
         QString charStr(ch);
-        DmChar* c = DmMText::createCharWithFont(charStr, style, primaryFont, fontName, color, height, widthFactor, slashAngle, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
-        if (nullptr == c)
+        auto c = DmMText::createCharWithFont(charStr, style, primaryFont, fontName, color, height, widthFactor, slashAngle, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
+        if (!c)
         {
             continue;
         }
-        lastLine->addChar(c);
-        c->setOwnerLine(lastLine);
+        lastLine->addChar(std::move(c));
     }
 }
 
 void MTextContentCmdMgr::insertStringEntities(const QString& str, DmChar*& preChar, DmChar*& postChar, const DmTextStyle* style, const DmColor& color, const double& height, const double& widthFactor, const double& slashAngle, const QString& fontName, const bool& isBold, const bool& isItalic, const bool& hasUnderline, const bool& hasStrikethrough, const bool& hasOverline)
 {
-    // 插入文字（TODO: 用insertChars替代）
     for (auto ch : str)
     {
         QString charStr(ch);
-        DmChar* c = DmMText::createChar(charStr, style, color, height, widthFactor, slashAngle, fontName, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
-        if (nullptr == c)
+        auto c = DmMText::createChar(charStr, style, color, height, widthFactor, slashAngle, fontName, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
+        if (!c)
         {
             continue;
         }
-        m_pMText->insertChar(preChar, postChar, c);
-        preChar = c;
+        DmChar* raw = c.get();
+        m_pMText->insertChar(preChar, postChar, std::move(c));
+        preChar = raw;
     }
 }
 
@@ -1202,8 +1201,7 @@ bool MTextContentCmdMgr::isCharMatchTextStyle(const DmChar* c)
     {
         return false;
     }
-    DmPen pen = c->getPen(false);
-    DmColor color = pen.getColor();
+    const DmColor color = c->color();
     if (!color.isByLayer())
     {
         return false;
@@ -1246,9 +1244,8 @@ void MTextContentCmdMgr::parseMTextToCmds(std::vector<std::pair<bool, std::vecto
     bool isFirstPara = true;
     std::vector<MTextContentCmd*> cmds;
     bool lastInBrace = false;
-    for (auto& paraEnt : *m_pMText)
+    for (DmMTextParagraph* para : *m_pMText)
     {
-        DmMTextParagraph* para = static_cast<DmMTextParagraph*>(paraEnt);
         DmMTextParagraph::Alignment curParaAlign = para->getAlignment();
         if (isFirstPara) // 第一个段落格式
         {
@@ -1258,13 +1255,11 @@ void MTextContentCmdMgr::parseMTextToCmds(std::vector<std::pair<bool, std::vecto
                 cmds.emplace_back(cmd);
             }
         }
-        for (auto& lineEnt : *para)
+        for (DmMTextLine* line : *para)
         {
-            DmMTextLine* line = static_cast<DmMTextLine*>(lineEnt);
-            for (auto& charEnt : *line)
+            for (DmChar* c : *line)
             {
                 // 生成转换到当前格式的命令
-                DmChar* c = static_cast<DmChar*>(charEnt);
                 // 匹配文字样式，在花括号外
                 if (isCharMatchTextStyle(c))
                 {
@@ -1467,7 +1462,7 @@ void MTextContentCmdMgr::generateCmdsOfCharFormat(const DmChar* c, const bool& i
     bool cHasUnderline = c->getUnderline() != nullptr;
     bool cHasStrikethrough = c->getStrikethrough() != nullptr;
     bool cHasOverline = c->getOverline() != nullptr;
-    DmColor cColor = c->getPen(false).getColor();
+    const DmColor cColor = c->color();
     generateCmdsOfDataChange(init, cmds, cColor, cHeight, cWidthFactor, cSlashAngle, cHasUnderline, cHasStrikethrough, cHasOverline,
                              color, height, widthFactor, slashAngle, hasUnderline, hasStrikethrough, hasOverline);
 }

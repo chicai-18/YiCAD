@@ -135,6 +135,8 @@ void DmText::swapMemento(IDmMemento& memento)
     }
 }
 
+DmText::DmText() = default;
+
 DmText::DmText(DmEntity* /*parent*/, const TextData& d)
     : DmEntity()
 {
@@ -353,10 +355,13 @@ void DmText::update()
 void DmText::calculateBorders()
 {
     m_bounds.reset();
-    for (auto c : chars)
+    for (auto& c : m_chars)
     {
-        c->calculateBorders();
-        m_bounds.merge(c->boundingBox());
+        if (c)
+        {
+            c->calculateBorders();
+            m_bounds.merge(c->boundingBox());
+        }
     }
 }
 
@@ -367,13 +372,15 @@ double DmText::getDistanceToPoint(const DmVector& coord, DmEntity** entity, DM::
         && coord.x > m_bounds.minPoint().x && coord.y > m_bounds.minPoint().y)
     {
         double minDist = DM_MAXDOUBLE;
-        double curDist = 0.0;
-        for (auto e : chars)
+        for (const auto& e : m_chars)
         {
-            curDist = e->getDistanceToPoint(coord);
-            if (curDist < minDist)
+            if (e)
             {
-                minDist = curDist;
+                const double curDist = e->getDistanceToPoint(coord);
+                if (curDist < minDist)
+                {
+                    minDist = curDist;
+                }
             }
         }
         return minDist;
@@ -405,30 +412,19 @@ DmVector DmText::getNearestMiddle(const DmVector& coord, double* dist, int middl
     return DmVector(false);
 }
 
-void DmText::setVisible(bool v)
-{
-    DmEntity::setVisible(v);
-    for (auto e : chars)
-    {
-        e->setVisible(v);
-    }
-}
-
 void DmText::clear()
 {
-    if (chars.size() != 0)
-    {
-        for (auto c : chars)
-        {
-            delete c;
-        }
-    }
-    chars.clear();
+    m_chars.clear();
 }
 
-void DmText::addChar(DmChar* c)
+void DmText::addChar(std::unique_ptr<DmChar> c)
 {
-    chars.emplace_back(c);
+    if (!c)
+    {
+        return;
+    }
+    c->setOwnerText(this);
+    m_chars.emplace_back(std::move(c));
 }
 
 DmVector DmText::getNearestRef(const DmVector& coord, double* dist) const
@@ -551,9 +547,12 @@ bool DmText::transformBy(const GeMatrix3d& xform)
         && std::fabs(newDir.dot(newPerp)) <= 1.0e-9 * scaleU * scaleV;
     if (isRigid2d)
     {
-        for (auto c : chars)
+        for (auto& c : m_chars)
         {
-            (void)c->transformBy(xform);
+            if (c)
+            {
+                (void)c->transformBy(xform);
+            }
         }
         calculateBorders();
     }
@@ -601,7 +600,7 @@ bool DmText::hasEndpointsWithinWindow(const DmVector& /*v1*/, const DmVector& /*
 
 void DmText::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
 {
-    for (const DmChar* c : chars)
+    for (const auto& c : m_chars)
     {
         if (c)
         {
@@ -635,34 +634,46 @@ void DmText::addEntitiesOfText(const QString& text, DmTextStyle* overrideStyle)
 
 void DmText::moveChars(const DmVector& offset)
 {
-    for (auto c : chars)
+    for (auto& c : m_chars)
     {
-        c->move(offset);
+        if (c)
+        {
+            c->move(offset);
+        }
     }
 }
 
 void DmText::rotateChars(const DmVector& center, const double& angle)
 {
     DmVector angleVector(angle);
-    for (auto c : chars)
+    for (auto& c : m_chars)
     {
-        c->rotate(center, angleVector);
+        if (c)
+        {
+            c->rotate(center, angleVector);
+        }
     }
 }
 
 void DmText::mirrorChars(const DmVector& axisPoint1, const DmVector& axisPoint2)
 {
-    for (auto c : chars)
+    for (auto& c : m_chars)
     {
-        c->mirror(axisPoint1, axisPoint2);
+        if (c)
+        {
+            c->mirror(axisPoint1, axisPoint2);
+        }
     }
 }
 
 void DmText::scaleChars(const DmVector& center, const DmVector& factor)
 {
-    for (auto c : chars)
+    for (auto& c : m_chars)
     {
-        c->scale(center, factor);
+        if (c)
+        {
+            c->scale(center, factor);
+        }
     }
 }
 
@@ -801,7 +812,7 @@ void DmText::createTextVertical(const QString& text, DmTextStyle* pStyle, const 
     DmVector spaceVec(0.0, space);
     double letterSpace = VERTICALLETTERSPACEFACTOR;
 
-    DmPen pen(DmColor::byBlock(), DM::Width00, findContinuousLineTypeId(this));
+    const DmTypedId<DmLineType> lineTypeId = findContinuousLineTypeId(this);
     int i = 0;
     while (i < (int)text.length())
     {
@@ -811,18 +822,18 @@ void DmText::createTextVertical(const QString& text, DmTextStyle* pStyle, const 
         // 生成字符
         if (letterText.trimmed() != "")
         {
-            std::unique_ptr<DmChar> c(pStyle->findOrCreateLetter(letterText, widthFactor, true));
-            if (c.get() == nullptr)
+            std::unique_ptr<DmChar> c = pStyle->findOrCreateLetter(letterText, widthFactor, true);
+            if (!c)
             {
                 continue;
             }
             c->move(letterPos);
-            c->setOwnerText(this);
-            c->setPen(pen);
-            c->update();
+            c->setColor(DmColor::byBlock());
+            c->setLineWeight(DM::Width00);
+            c->setLineTypeId(lineTypeId);
             double letterHeight = c->getHeight();
             c->move(DmVector(0.0, -letterHeight));
-            addChar(c.release());
+            addChar(std::move(c));
             letterPos.y -= letterHeight;
 
             letterPos.y -= VERTICALLETTERSPACEFACTOR;
@@ -930,9 +941,12 @@ void DmText::createTextHorizontal(const QString& text, DmTextStyle* pStyle)
             // 无空格差异时直接利用已生成的字符计算宽度（不含末尾间隔）
             if (!text.contains(QLatin1Char(' ')))
             {
-                for (DmChar* c : chars)
+                for (const auto& c : m_chars)
                 {
-                    totalWidth += c->getWidth() + letterSpace;
+                    if (c)
+                    {
+                        totalWidth += c->getWidth() + letterSpace;
+                    }
                 }
                 width = totalWidth > 0.0 ? (totalWidth - letterSpace) : 0.0;
             }
@@ -1038,7 +1052,7 @@ void DmText::createTextHorizontal(const QString& text, DmTextStyle* pStyle, cons
     DmVector spaceVec(space, 0.0);
     double letterSpace = HORIZONTALLETTERSPACEFACTOR * widthFactor;
 
-    DmPen pen(DmColor::byBlock(), DM::Width00, findContinuousLineTypeId(this));
+    const DmTypedId<DmLineType> lineTypeId = findContinuousLineTypeId(this);
     int i = 0;
     while (i < (int)text.length())
     {
@@ -1048,17 +1062,17 @@ void DmText::createTextHorizontal(const QString& text, DmTextStyle* pStyle, cons
         // 生成字符
         if (letterText.trimmed() != "")
         {
-            std::unique_ptr<DmChar> c(pStyle->findOrCreateLetter(letterText, widthFactor, true));
-            if (c.get() == nullptr)
+            std::unique_ptr<DmChar> c = pStyle->findOrCreateLetter(letterText, widthFactor, true);
+            if (!c)
             {
                 continue;
             }
             c->move(letterPos);
-            c->setOwnerText(this);
-            c->setPen(pen);
-            c->update();
+            c->setColor(DmColor::byBlock());
+            c->setLineWeight(DM::Width00);
+            c->setLineTypeId(lineTypeId);
             double letterWidth = c->getWidth();
-            addChar(c.release());
+            addChar(std::move(c));
             letterPos.x += letterWidth;
             letterPos += DmVector(letterSpace, 0.0);
         }
@@ -1275,5 +1289,11 @@ void DmText::restoreStream(InputStream& rdr)
 
 void DmText::worldDraw(IGiWorldDraw& wd) const
 {
-    DmChar::drawChars(wd, chars);
+    std::vector<const DmChar*> rawChars;
+    rawChars.reserve(m_chars.size());
+    for (const auto& c : m_chars)
+    {
+        rawChars.push_back(c.get());
+    }
+    DmChar::drawChars(wd, rawChars);
 }

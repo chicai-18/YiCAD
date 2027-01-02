@@ -20,23 +20,26 @@
 
 
 /// @file DmCharTemplate.cpp
-/// @brief 文字模板类实现
+/// @brief 字形模板类实现
 
 #include "DmCharTemplate.h"
-#include "DmChar.h"
-#include "DmCircle.h"
-#include "DmArc.h"
-#include "DmPolyline.h"
-#include "DmFont.h"
-#include "DmSpline.h"
-#include "Math2d.h"
-#include "GeometryMethods.h"
-#include "IGiGeometry.h"
-#include "GiTransform.h"
-#include "GeInterop.h"
 
 #include <algorithm>
 #include <cmath>
+
+#include "Datamodel.h"
+#include "DmArc.h"
+#include "DmChar.h"
+#include "DmCircle.h"
+#include "DmColor.h"
+#include "DmEntity.h"
+#include "DmPolyline.h"
+#include "DmTextLayoutIter.h"
+#include "GeInterop.h"
+#include "GiTransform.h"
+#include "IGiGeometry.h"
+#include "IGiSubEntityTraits.h"
+#include "Math2d.h"
 
 namespace
 {
@@ -93,57 +96,29 @@ std::vector<DmVector> buildConvexHull2D(std::vector<DmVector>& pts)
 }
 }  // namespace
 
-// 圆弧分段数
-constexpr int ARC_SEGMENT_COUNT = 12;
-// 三角形顶点数
-constexpr int TRIANGLE_VERTEX_COUNT = 3;
 // 默认宽高比
 constexpr double DEFAULT_WIDTH_HEIGHT_FACTOR = 1.0;
 // 无倾斜角度
 constexpr double NO_SLASH_ANGLE = 0.0;
 
-DmCharTemplate::DmCharTemplate(DmEntity* /*parent*/, const QString& name, DmCharTemplateList* owner)
-    : DmEntity()
-    , m_name(name)
-    , m_dWidthHeightFactor(DEFAULT_WIDTH_HEIGHT_FACTOR)
-    , m_charTemplateList(owner)
-    , m_dAscenderFactor(DEFAULT_WIDTH_HEIGHT_FACTOR)
+DmCharTemplate::DmCharTemplate(const QString& name, DmCharTemplateList* owner)
+    : m_dWidthHeightFactor(DEFAULT_WIDTH_HEIGHT_FACTOR)
     , m_dHeight(0.0)
+    , m_dAscenderFactor(DEFAULT_WIDTH_HEIGHT_FACTOR)
+    , m_charTemplateList(owner)
+    , m_name(name)
 {
-    if (owner != nullptr)
-    {
-        owner->add(name, this);
-    }
 }
 
-DmEntity* DmCharTemplate::clone() const
-{
-    // 不支持克隆
-    return nullptr;
-}
+DmCharTemplate::~DmCharTemplate() = default;
 
-DmCharTemplate::~DmCharTemplate()
+std::unique_ptr<DmChar> DmCharTemplate::generateChar(double widthFactor, double slashAngle)
 {
-    for (auto e : entities)
-    {
-        delete e;
-    }
-    entities.clear();
-}
-
-DM::EntityType DmCharTemplate::getEntityType() const
-{
-    return DM::EntityCharTemplate;
-}
-
-DmChar* DmCharTemplate::generateChar(const double& widthFactor, const double& slashAngle)
-{
-    DmChar* c = new DmChar(this);
+    auto c = std::make_unique<DmChar>(this);
     c->setHeight(getHeight());
     c->setWidth(getWHFactor() * getHeight() * widthFactor);
     c->setWidthFactor(widthFactor);
     c->setSlashAngle(slashAngle);
-    c->setLayer(nullptr);
 
     if (widthFactor != DEFAULT_WIDTH_HEIGHT_FACTOR || slashAngle != NO_SLASH_ANGLE)
     {
@@ -154,12 +129,23 @@ DmChar* DmCharTemplate::generateChar(const double& widthFactor, const double& sl
     return c;
 }
 
+void DmCharTemplate::setAttributes(IGiSubEntityTraits& traits) const
+{
+    traits.setColor(DmColor::byBlock());
+    traits.setLineWeight(DM::Width00);
+    traits.setLineType(DmTypedId<DmLineType>{});
+    traits.setLayer(DmTypedId<DmLayer>{});
+}
+
 void DmCharTemplate::worldDraw(IGiWorldDraw& wd) const
 {
     // 字形几何：各笔画按自己的属性（颜色 ByBlock，即取字形串的颜色）嵌套绘制
-    for (const DmEntity* stroke : entities)
+    for (const auto& stroke : m_strokes)
     {
-        wd.geometry().draw(*stroke);
+        if (stroke)
+        {
+            wd.geometry().draw(*stroke);
+        }
     }
     if (!m_triangles.empty())
     {
@@ -196,7 +182,7 @@ double DmCharTemplate::getHeight() const
     return m_dHeight;
 }
 
-void DmCharTemplate::setHeight(const double height)
+void DmCharTemplate::setHeight(double height)
 {
     m_dHeight = height;
 }
@@ -206,7 +192,7 @@ double DmCharTemplate::getAscenderFactor() const
     return m_dAscenderFactor;
 }
 
-void DmCharTemplate::setAscenderFactor(const double& ascenderFactor)
+void DmCharTemplate::setAscenderFactor(double ascenderFactor)
 {
     m_dAscenderFactor = ascenderFactor;
 }
@@ -226,13 +212,13 @@ QString DmCharTemplate::getName() const
     return m_name;
 }
 
-void DmCharTemplate::addEntity(DmEntity* e)
+void DmCharTemplate::addStroke(std::unique_ptr<DmEntity> stroke)
 {
-    if (!e)
+    if (!stroke)
     {
         return;
     }
-    entities.emplace_back(e);
+    m_strokes.emplace_back(std::move(stroke));
 }
 
 void DmCharTemplate::addTriangles(std::vector<GeTriangle3d> triangles)
@@ -251,9 +237,9 @@ void DmCharTemplate::addTriangles(std::vector<GeTriangle3d> triangles)
     }
 }
 
-bool DmCharTemplate::isEmpty() const
+bool DmCharTemplate::isEmpty() const noexcept
 {
-    return entities.empty() && m_triangles.empty();
+    return m_strokes.empty() && m_triangles.empty();
 }
 
 void DmCharTemplate::calculateBorders()
@@ -271,15 +257,19 @@ void DmCharTemplate::calculateBorders()
         hullPts.push_back(toDmVector(tri.b));
         hullPts.push_back(toDmVector(tri.c));
     }
-    for (auto c : entities)
+    for (const auto& c : m_strokes)
     {
+        if (!c)
+        {
+            continue;
+        }
         c->calculateBorders();
         m_bounds.merge(c->boundingBox());
 
         const DM::EntityType type = c->getEntityType();
         if (type == DM::EntityPolyline)
         {
-            const auto* poly = static_cast<const DmPolyline*>(c);
+            const auto* poly = static_cast<const DmPolyline*>(c.get());
             const auto verts = poly->getDataConstRef().getVertexs();
             hullPts.insert(hullPts.end(), verts.begin(), verts.end());
             for (DmEntity* sub : poly->segments())
@@ -299,7 +289,7 @@ void DmCharTemplate::calculateBorders()
         }
         else if (type == DM::EntityCircle)
         {
-            const auto* circle = static_cast<const DmCircle*>(c);
+            const auto* circle = static_cast<const DmCircle*>(c.get());
             m_boundsCircles.push_back({ circle->getCenter(), circle->getRadius() });
         }
         else
@@ -320,9 +310,36 @@ void DmCharTemplate::calculateBorders()
     m_boundsHull = buildConvexHull2D(hullPts);
 }
 
+DmVector DmCharTemplate::getMin() const
+{
+    if (m_bounds.isEmpty())
+    {
+        return DmVector(DM_MAXDOUBLE, DM_MAXDOUBLE, DM_MAXDOUBLE);
+    }
+    return toDmVector(m_bounds.minPoint());
+}
+
+DmVector DmCharTemplate::getMax() const
+{
+    if (m_bounds.isEmpty())
+    {
+        return DmVector(DM_MINDOUBLE, DM_MINDOUBLE, DM_MINDOUBLE);
+    }
+    return toDmVector(m_bounds.maxPoint());
+}
+
+DmVector DmCharTemplate::getWidthHeight() const
+{
+    if (m_bounds.isEmpty())
+    {
+        return DmVector(0.0, 0.0, 0.0);
+    }
+    return toDmVector(m_bounds.size());
+}
+
 void DmCharTemplate::expandTransformedBounds(const GiTransform& xf, GeBox3d& ioBounds) const
 {
-    if (entities.empty() && m_triangles.empty())
+    if (m_strokes.empty() && m_triangles.empty())
     {
         return;
     }
@@ -386,35 +403,18 @@ void DmCharTemplate::expandTransformedBounds(const GiTransform& xf, GeBox3d& ioB
     }
 }
 
-DmVector DmCharTemplate::getNearestEndpoint(const DmVector& coord, double* dist) const
-{
-    return DmVector(false);
-}
-
-DmVector DmCharTemplate::getNearestPointOnEntity(const DmVector&, bool onEntity, double* dist, DmEntity** entity) const
-{
-    return DmVector(false);
-}
-
-DmVector DmCharTemplate::getNearestCenter(const DmVector& coord, double* dist) const
-{
-    return DmVector(false);
-}
-
-DmVector DmCharTemplate::getNearestMiddle(const DmVector& coord, double* dist, int middlePoints) const
-{
-    return DmVector(false);
-}
-
 bool DmCharTemplate::transformBy(const GeMatrix3d& xform)
 {
-    if (!isValidTransform(xform))
+    if (!isValidTextLayoutTransform(xform))
     {
         return false;
     }
-    for (auto e : entities)
+    for (auto& e : m_strokes)
     {
-        (void)e->transformBy(xform);
+        if (e)
+        {
+            (void)e->transformBy(xform);
+        }
     }
     for (GeTriangle3d& tri : m_triangles)
     {
@@ -427,4 +427,13 @@ bool DmCharTemplate::transformBy(const GeMatrix3d& xform)
     }
     calculateBorders();
     return true;
+}
+
+void DmCharTemplate::scale(const DmVector& center, const DmVector& factor)
+{
+    if (!center.valid || !factor.valid)
+    {
+        return;
+    }
+    (void)transformBy(makeTextLayoutScaleMatrix(center, factor));
 }

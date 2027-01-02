@@ -17,6 +17,9 @@
 #include "DmFont.h"
 #include "DmFontList.h"
 #include "DmMText.h"
+#include "DmMTextLine.h"
+#include "DmMTextParagraph.h"
+#include "DmObject.h"
 #include "DmSolid.h"
 #include "DmText.h"
 #include "DmTextStyleTable.h"
@@ -204,8 +207,8 @@ TEST(GiTextTest, 字形变换把模板笔画映射到字符的笔画上)
         EXPECT_EQ(glyphFont, font);
         EXPECT_EQ(code, U'A');
         // 复制的字符带着变换
-        std::unique_ptr<DmEntity> copy(c->clone());
-        EXPECT_EQ(static_cast<DmChar*>(copy.get())->getGlyphTransform(), c->getGlyphTransform());
+        std::unique_ptr<DmChar> copy = c->clone();
+        EXPECT_EQ(copy->getGlyphTransform(), c->getGlyphTransform());
     }
 }
 
@@ -297,7 +300,7 @@ TEST(GiTextTest, 字符笔画惰性物化保持包围框装饰线克隆与拾取
     EXPECT_LE(minBefore.y, maxBefore.y);
 
     // 克隆后仍保留变换与装饰线，独立于原对象释放
-    std::unique_ptr<DmChar> cloned(static_cast<DmChar*>(ch->clone()));
+    std::unique_ptr<DmChar> cloned = ch->clone();
     ASSERT_NE(cloned, nullptr);
     EXPECT_EQ(cloned->getGlyphTransform(), ch->getGlyphTransform());
     EXPECT_NE(cloned->getUnderline(), nullptr);
@@ -337,4 +340,100 @@ TEST(GiTextTest, 字符笔画惰性物化保持包围框装饰线克隆与拾取
     EXPECT_NEAR(rotMin.y, exactMin.y, 1.0e-9);
     EXPECT_NEAR(rotMax.x, exactMax.x, 1.0e-9);
     EXPECT_NEAR(rotMax.y, exactMax.y, 1.0e-9);
+}
+
+TEST(GiTextTest, 文字排版内部对象脱离DmEntity与DmObject且所有权清晰)
+{
+    static_assert(std::is_base_of_v<IGiDrawable, DmCharTemplate>);
+    static_assert(!std::is_base_of_v<DmEntity, DmCharTemplate>);
+    static_assert(!std::is_base_of_v<DmObject, DmCharTemplate>);
+    static_assert(!std::is_base_of_v<MetaType, DmCharTemplate>);
+
+    static_assert(!std::is_polymorphic_v<DmChar>);
+    static_assert(!std::is_base_of_v<DmEntity, DmChar>);
+    static_assert(!std::is_base_of_v<DmObject, DmChar>);
+    static_assert(!std::is_base_of_v<MetaType, DmChar>);
+    static_assert(!std::is_base_of_v<IGiDrawable, DmChar>);
+
+    static_assert(!std::is_polymorphic_v<DmMTextLine>);
+    static_assert(!std::is_base_of_v<DmEntity, DmMTextLine>);
+    static_assert(!std::is_base_of_v<DmObject, DmMTextLine>);
+    static_assert(!std::is_base_of_v<MetaType, DmMTextLine>);
+    static_assert(!std::is_base_of_v<IGiDrawable, DmMTextLine>);
+
+    static_assert(!std::is_polymorphic_v<DmMTextParagraph>);
+    static_assert(!std::is_base_of_v<DmEntity, DmMTextParagraph>);
+    static_assert(!std::is_base_of_v<DmObject, DmMTextParagraph>);
+    static_assert(!std::is_base_of_v<MetaType, DmMTextParagraph>);
+    static_assert(!std::is_base_of_v<IGiDrawable, DmMTextParagraph>);
+
+    if (!arial())
+    {
+        GTEST_SKIP() << "系统没有 Arial 字体";
+    }
+    DmDocument doc;
+    DmTextStyle* style = doc.getTextStyleTable()->getActive();
+    ASSERT_NE(style, nullptr);
+
+    // 验证多行文字强类型 owner* 链与克隆隔离
+    DmMText mtext(nullptr, MTextData(DmVector(0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+                                     2.5 * 1.6, 50.0, QStringLiteral("AB\\PCD"), style, 0.0));
+    mtext.setDocument(&doc);
+    mtext.update();
+    ASSERT_EQ(mtext.size(), 2);
+
+    DmMTextParagraph* para0 = mtext.paraAt(0);
+    ASSERT_NE(para0, nullptr);
+    DmMTextLine* line0 = para0->lineAt(0);
+    ASSERT_NE(line0, nullptr);
+    DmChar* ch0 = line0->charAt(0);
+    ASSERT_NE(ch0, nullptr);
+    EXPECT_EQ(para0->ownerMText(), &mtext);
+    EXPECT_EQ(para0->ownerDocument(), &doc);
+    EXPECT_EQ(line0->ownerParagraph(), para0);
+    EXPECT_EQ(line0->ownerDocument(), &doc);
+    EXPECT_EQ(ch0->ownerLine(), line0);
+    EXPECT_EQ(ch0->ownerParagraph(), para0);
+    EXPECT_EQ(ch0->ownerText(), nullptr);
+    EXPECT_EQ(ch0->ownerDocument(), &doc);
+
+    // DmCharStyle 值属性读写
+    const DmColor red(255, 0, 0);
+    ch0->setColor(red);
+    ch0->setLineWeight(DM::Width18);
+    EXPECT_EQ(ch0->color(), red);
+    EXPECT_EQ(ch0->lineWeight(), DM::Width18);
+    EXPECT_EQ(ch0->style().color, red);
+    EXPECT_EQ(ch0->style().lineWeight, DM::Width18);
+
+    // 克隆段落与行时，子指针正确回绑到克隆对象且与原对象隔离
+    std::unique_ptr<DmMTextParagraph> clonedPara = para0->clone();
+    ASSERT_NE(clonedPara, nullptr);
+    EXPECT_EQ(clonedPara->ownerMText(), nullptr);
+    ASSERT_GE(clonedPara->size(), 1);
+    DmMTextLine* clonedLine = clonedPara->lineAt(0);
+    ASSERT_NE(clonedLine, nullptr);
+    EXPECT_EQ(clonedLine->ownerParagraph(), clonedPara.get());
+    DmChar* clonedCh = clonedLine->charAt(0);
+    ASSERT_NE(clonedCh, nullptr);
+    EXPECT_EQ(clonedCh->ownerLine(), clonedLine);
+    EXPECT_EQ(clonedCh->ownerParagraph(), clonedPara.get());
+    EXPECT_EQ(clonedCh->color(), red);
+    EXPECT_EQ(clonedCh->lineWeight(), DM::Width18);
+    EXPECT_NE(clonedCh, ch0);
+    EXPECT_NE(clonedLine, line0);
+
+    // 克隆单行文字时，字符独立且 ownerText/ownerDocument 指向新实体
+    DmText text(nullptr, TextData(DmVector(1.0, 2.0), 2.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+                                  QStringLiteral("Hi"), style, 0.0));
+    text.setDocument(&doc);
+    text.update();
+    std::unique_ptr<DmEntity> textCopy(text.clone());
+    ASSERT_NE(textCopy, nullptr);
+    EXPECT_NE(textCopy.get(), &text);
+    std::vector<std::unique_ptr<DmEntity>> origParts;
+    std::vector<std::unique_ptr<DmEntity>> copyParts;
+    text.explode(origParts);
+    textCopy->explode(copyParts);
+    EXPECT_EQ(origParts.size(), copyParts.size());
 }

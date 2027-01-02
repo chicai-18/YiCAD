@@ -25,6 +25,12 @@
 #ifndef DMMTEXTCONTENTCMD_H
 #define DMMTEXTCONTENTCMD_H
 
+#include <utility>
+#include <vector>
+
+#include <QString>
+#include <QStringList>
+
 #include "DmColor.h"
 #include "DmMTextParagraph.h"
 

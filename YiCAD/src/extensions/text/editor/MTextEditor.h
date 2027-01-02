@@ -151,7 +151,7 @@ public:
                             DmChar* endPre, DmChar* endPost);
 
     /// @brief 按前后字符格式创建新字符（例如换行符）
-    DmChar* createChar(QString& charStr, const DmChar* preChar, const DmChar* postChar);
+    std::unique_ptr<DmChar> createChar(QString& charStr, const DmChar* preChar, const DmChar* postChar);
 
     /// @brief 设置编辑框右下角世界坐标
     void setRightBottom(const DmVector& rightBottom);
@@ -188,7 +188,7 @@ private:
     void updateCharFormatToContext(const DmChar* theChar);
     void setCursorByPosition(Position pos);
 
-    DmChar* createChar(QString& charStr);
+    std::unique_ptr<DmChar> createChar(QString& charStr);
     DmVector getCursorCenter() const;
     void locateChar(bool needUndo = false);
     void setEditCursorPos(const DmVector& worldPos, bool init = false);

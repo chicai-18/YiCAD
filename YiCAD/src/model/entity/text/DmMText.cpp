@@ -95,14 +95,13 @@ DmMText::DmMText(DmEntity* /*parent*/, const MTextData& d)
     m_data = std::shared_ptr<MTextData>(new MTextData(d));
 }
 
-DmMText::~DmMText()
+DmMText::DmMText(const DmMText& other)
+    : DmEntity(other)
+    , m_data(other.m_data ? std::make_shared<MTextData>(*other.m_data) : std::make_shared<MTextData>())
 {
-    for (auto para : paragraphs)
-    {
-        delete para;
-    }
-    paragraphs.clear();
 }
+
+DmMText::~DmMText() = default;
 
 DM::EntityType DmMText::getEntityType() const
 {
@@ -116,9 +115,7 @@ MTextData DmMText::getData() const
 
 DmEntity* DmMText::clone() const
 {
-    DmMText* clonedText = new DmMText(*this);
-    clonedText->m_data = std::shared_ptr<MTextData>(new MTextData(*m_data));
-    clonedText->paragraphs.clear(); // 复制的段落属于原来的文字，不能释放
+    auto* clonedText = new DmMText(*this);
     clonedText->update();
     return clonedText;
 }
@@ -155,9 +152,12 @@ bool DmMText::transformBy(const GeMatrix3d& xform)
         return false;
     }
 
-    for (auto para : paragraphs)
+    for (auto& para : m_paragraphs)
     {
-        (void)para->transformBy(xform);
+        if (para)
+        {
+            (void)para->transformBy(xform);
+        }
     }
 
     // 修复旧实现 rotate 误用 m_data->getAngle() 以及 scale 误乘 angle * factor.x 的缺陷
@@ -178,18 +178,24 @@ bool DmMText::transformBy(const GeMatrix3d& xform)
 
 void DmMText::moveEntities(const DmVector& offset)
 {
-    for (auto para : paragraphs)
+    for (auto& para : m_paragraphs)
     {
-        para->move(offset);
+        if (para)
+        {
+            para->move(offset);
+        }
     }
 }
 
 void DmMText::rotateEntities(const DmVector& center, const double& angle)
 {
     DmVector angleVector(angle);
-    for (auto para : paragraphs)
+    for (auto& para : m_paragraphs)
     {
-        para->rotate(center, angleVector);
+        if (para)
+        {
+            para->rotate(center, angleVector);
+        }
     }
 }
 
@@ -204,12 +210,12 @@ int DmMText::getSelectCharCount(const DmChar* preCharBegin, const DmChar* postCh
     {
         return 0;
     }
-    const bool hasTrailingEmptyPara = !paragraphs.empty() && last() && last()->getCharsCount(true) == 0;
+    const bool hasTrailingEmptyPara = !m_paragraphs.empty() && last() && last()->getCharsCount(true) == 0;
     if (index2 < 0 && preCharEnd == nullptr && postCharEnd == nullptr
         && size() >= 2 && hasTrailingEmptyPara)
     {
         int totalChars = 0;
-        for (const auto* para : paragraphs)
+        for (const auto& para : m_paragraphs)
         {
             if (para)
             {
@@ -224,20 +230,25 @@ int DmMText::getSelectCharCount(const DmChar* preCharBegin, const DmChar* postCh
 int DmMText::indexOf(const DmChar* ch) const
 {
     int idx = 0;
-    for (auto para : paragraphs)
+    for (const auto& para : m_paragraphs)
     {
-        for (auto line: *para)
+        if (!para)
         {
-            for (auto c: *line)
+            continue;
+        }
+        for (const DmMTextLine* line : *para)
+        {
+            if (!line)
+            {
+                continue;
+            }
+            for (const DmChar* c : *line)
             {
                 if (c == ch)
                 {
                     return idx;
                 }
-                else
-                {
-                    idx++;
-                }
+                ++idx;
             }
         }
     }
@@ -246,46 +257,59 @@ int DmMText::indexOf(const DmChar* ch) const
 
 DmChar* DmMText::getCharByIndex(int idx) const
 {
-    int currentIdx = 0;
-    for (auto para : paragraphs)
+    if (idx < 0)
     {
-        for (auto line: *para)
+        return nullptr;
+    }
+    int currentIdx = 0;
+    for (const auto& para : m_paragraphs)
+    {
+        if (!para)
         {
-            for (auto ch: *line)
+            continue;
+        }
+        const int lineCount = para->size();
+        for (int li = 0; li < lineCount; ++li)
+        {
+            DmMTextLine* line = para->lineAt(li);
+            if (!line)
             {
-                if (currentIdx == idx)
-                {
-                    return ch;
-                }
-                else
-                {
-                    currentIdx++;
-                }
+                continue;
             }
+            const int charCount = line->size();
+            if (idx < currentIdx + charCount)
+            {
+                return line->charAt(idx - currentIdx);
+            }
+            currentIdx += charCount;
         }
     }
     return nullptr;
 }
 
-void DmMText::replaceByChars(const std::vector<DmChar*>& newChars, std::vector<DmChar*>& originChars)
+void DmMText::replaceByChars(std::vector<std::unique_ptr<DmChar>> newChars, std::vector<std::unique_ptr<DmChar>>& originChars)
 {
-    getChars(originChars);
-    clearWithoutDelChars();
+    takeAllChars(originChars);
 
     // 重新构建段落
     DmMTextParagraph* para = nullptr;
     DmMTextLine* line = nullptr;
-    for (auto ch : newChars)
+    for (auto& ch : newChars)
     {
+        if (!ch)
+        {
+            continue;
+        }
         if (!para)
         {
-            para = new DmMTextParagraph(this);
-            paragraphs.emplace_back(para);
+            auto created = std::make_unique<DmMTextParagraph>(this);
+            para = created.get();
             line = para->first();
+            m_paragraphs.emplace_back(std::move(created));
         }
-        line->addChar(ch);
-        ch->setOwnerLine(line);
-        if (ch->isNewLine())
+        const bool isNl = ch->isNewLine();
+        line->addChar(std::move(ch));
+        if (isNl)
         {
             para = nullptr;
             line = nullptr;
@@ -293,58 +317,34 @@ void DmMText::replaceByChars(const std::vector<DmChar*>& newChars, std::vector<D
     }
 
     // 保证至少一个段落
-    if (paragraphs.size() == 0)
+    if (m_paragraphs.empty())
     {
-        para = new DmMTextParagraph(this);
-        paragraphs.emplace_back(para);
+        m_paragraphs.emplace_back(std::make_unique<DmMTextParagraph>(this));
     }
     updateTextPosition();
 }
 
-void DmMText::clearWithoutDelChars()
+void DmMText::takeAllChars(std::vector<std::unique_ptr<DmChar>>& chs)
 {
-    for (auto para : paragraphs)
+    for (auto& para : m_paragraphs)
     {
-        para->clearWithoutDelChars();
-        delete para;
-    }
-    paragraphs.clear();
-}
-
-void DmMText::getChars(std::vector<DmChar*>& chs)
-{
-    for (auto para : paragraphs)
-    {
-        for (auto line: *para)
+        if (para)
         {
-            for (auto ch: *line)
-            {
-                ch->setOwnerLine(nullptr);
-                chs.emplace_back(ch);
-            }
+            para->takeAllChars(chs);
         }
     }
+    m_paragraphs.clear();
 }
 
 void DmMText::insertChars(const DmChar* preChar, const DmChar* postChar,
-    const std::vector<DmChar*>& charsToInsert)
+    std::vector<std::unique_ptr<DmChar>> charsToInsert)
 {
     DmMTextParagraph* para = getParagraph(preChar, postChar);
-    if (nullptr == para)
+    if (!para)
     {
         return;
     }
-    para->insertChars(preChar, postChar, charsToInsert);
-}
-
-void DmMText::insertChars(int index, const std::vector<DmChar*>& chs)
-{
-    // TODO:  - 此方法实现为空白，需要确认是否需要完善
-}
-
-void DmMText::removeChars(int index, int count, std::vector<DmChar*>& removedChars)
-{
-    // TODO:  - 此方法实现为空白，需要确认是否需要完善
+    para->insertChars(preChar, postChar, std::move(charsToInsert));
 }
 
 void DmMText::locateByIndex(int index, DmChar*& preChar, DmChar*& postChar) const
@@ -392,8 +392,12 @@ void DmMText::locateChar(const DmVector& pos, const bool force, DmChar*& preChar
     DmMTextParagraph* para = nullptr;
 
     // 检索每一段落
-    for (auto paraIter : paragraphs)
+    for (auto& paraIter : m_paragraphs)
     {
+        if (!paraIter)
+        {
+            continue;
+        }
         paraIter->locateChar(pos, false, preChar, postChar, containNewLine);
         if (preChar != nullptr || postChar != nullptr)
         {
@@ -438,42 +442,36 @@ DmMTextParagraph* DmMText::getParagraph(const DmChar* preChar, const DmChar* pos
     return para;
 }
 
-void DmMText::insertChar(const DmChar* preChar, const DmChar* postChar, DmChar* charToInsert)
+void DmMText::insertChar(const DmChar* preChar, const DmChar* postChar, std::unique_ptr<DmChar> charToInsert)
 {
     DmMTextParagraph* para = getParagraph(preChar, postChar);
-    if (nullptr == para)
+    if (!para)
     {
         return;
     }
-    para->insertChar(preChar, postChar, charToInsert);
+    para->insertChar(preChar, postChar, std::move(charToInsert));
 }
 
 void DmMText::updateParas()
 {
-    // 提取文字，清空原始段落
-    std::vector<DmChar*> chs;
-    getChars(chs);
-    clearWithoutDelChars();
-
-    std::vector<DmChar*> nouse; // 将会使空
-    replaceByChars(chs, nouse);
+    // 提取文字，清空原始段落并重建
+    std::vector<std::unique_ptr<DmChar>> chs;
+    takeAllChars(chs);
+    std::vector<std::unique_ptr<DmChar>> nouse;
+    replaceByChars(std::move(chs), nouse);
 }
 
 void DmMText::updateTextPosition()
 {
-    // 找到起始段落索引
-    using size_type = QList<DmEntity*>::size_type;
-    size_type startParaIdx = 0;
-
     // 从起始段落往下更新文字位置（按左上对正），此后的每个段落，每行的高度，文字个数均已确定
-    for (size_type i = startParaIdx; i < paragraphs.size(); i++)
+    for (std::size_t i = 0; i < m_paragraphs.size(); ++i)
     {
-        DmMTextParagraph* para = paraAt(i);
+        DmMTextParagraph* para = m_paragraphs[i].get();
         if (i != 0)
         {
-            DmMTextParagraph* lastPara = paragraphs.at(i - 1);
-            double lastParaHeight = lastPara->getHeight();
-            DmVector leftTop = lastPara->getLeftTop() + DmVector(0.0, -lastParaHeight);
+            const DmMTextParagraph* lastPara = m_paragraphs[i - 1].get();
+            const double lastParaHeight = lastPara->getHeight();
+            const DmVector leftTop = lastPara->getLeftTop() + DmVector(0.0, -lastParaHeight);
             para->setLeftTop(leftTop);
         }
         else
@@ -511,39 +509,49 @@ void DmMText::updateTextPositionByJustification()
 
     // 更新每个段落
     double defWidth = m_data->getDefineWidth();
-    for (auto para : paragraphs)
+    for (auto& para : m_paragraphs)
     {
-        DmVector leftTop = para->getLeftTop();
-        para->setLeftTop(DmVector(leftTop.x, leftTop.y + vOffset));
-        para->updateTextPosition(defWidth);
+        if (para)
+        {
+            const DmVector leftTop = para->getLeftTop();
+            para->setLeftTop(DmVector(leftTop.x, leftTop.y + vOffset));
+            para->updateTextPosition(defWidth);
+        }
     }
 }
 
 DmMTextParagraph* DmMText::newParagraph(const DmChar* preChar, const DmChar* postChar,
-    DmChar* newLineChar)
+    std::unique_ptr<DmChar> newLineChar)
 {
-    DmMTextParagraph* newPara = nullptr;
+    if (!newLineChar)
+    {
+        return nullptr;
+    }
+    DmMTextParagraph* newParaRaw = nullptr;
     DmMTextParagraph* lastPara = nullptr;
     bool newParaAfter = true;
     // 在最后段落的最后一行添加新行
     if (postChar == nullptr)
     {
         lastPara = paraAt(size() - 1);
-        lastPara->appendLineFeed(newLineChar);
-        newPara = new DmMTextParagraph(this);
+        const double nlHeight = newLineChar->getNominalHeight();
+        lastPara->appendLineFeed(std::move(newLineChar));
+        auto newPara = std::make_unique<DmMTextParagraph>(this);
         newPara->setAlignent(lastPara->getAlignment());
-        newPara->lineAt(0)->setHeight(newLineChar->getNominalHeight());
-        addPara(newPara);
+        newPara->lineAt(0)->setHeight(nlHeight);
+        newParaRaw = newPara.get();
+        addPara(std::move(newPara));
     }
     // 在非最后段落结尾处添加新行
     else if (postChar->isNewLine())
     {
         lastPara = postChar->ownerParagraph();
-        int lastParaIdx = findPara(lastPara);
-        newPara = new DmMTextParagraph(this);
+        const int lastParaIdx = findPara(lastPara);
+        auto newPara = std::make_unique<DmMTextParagraph>(this);
         newPara->setAlignent(lastPara->getAlignment());
-        newPara->appendLineFeed(newLineChar);
-        insertPara(lastParaIdx + 1, newPara);
+        newPara->appendLineFeed(std::move(newLineChar));
+        newParaRaw = newPara.get();
+        insertPara(lastParaIdx + 1, std::move(newPara));
     }
     // 在段落中间处添加新行
     else
@@ -552,37 +560,36 @@ DmMTextParagraph* DmMText::newParagraph(const DmChar* preChar, const DmChar* pos
         if (preChar == nullptr)
         {
             lastPara = postChar->ownerParagraph();
-            int lastParaIdx = findPara(lastPara);
-            newPara = new DmMTextParagraph(this);
+            const int lastParaIdx = findPara(lastPara);
+            auto newPara = std::make_unique<DmMTextParagraph>(this);
             newPara->setAlignent(lastPara->getAlignment());
-            newPara->appendLineFeed(newLineChar);
-            insertPara(lastParaIdx, newPara);
+            newPara->appendLineFeed(std::move(newLineChar));
+            newParaRaw = newPara.get();
+            insertPara(lastParaIdx, std::move(newPara));
             newParaAfter = false;
         }
         // 在段落中间处换行
         else
         {
-            // 分割段落
             lastPara = preChar->ownerParagraph();
-            int lastParaIdx = findPara(lastPara);
+            const int lastParaIdx = findPara(lastPara);
 
-            // 移除前段文字到新段落
-            newPara = new DmMTextParagraph(this);
+            auto newPara = std::make_unique<DmMTextParagraph>(this);
             newPara->setAlignent(lastPara->getAlignment());
             DmMTextLine* newLine = newPara->lineAt(0);
-            std::vector<DmChar*> removedChs;
+            std::vector<std::unique_ptr<DmChar>> removedChs;
             lastPara->removeRange(nullptr, const_cast<DmChar*>(postChar), removedChs);
-            for (auto c : removedChs)
+            for (auto& c : removedChs)
             {
-                c->setOwnerLine(newLine);
-                newLine->addChar(c);
+                newLine->addChar(std::move(c));
             }
-            newPara->appendLineFeed(newLineChar);
-            insertPara(lastParaIdx, newPara);
+            newPara->appendLineFeed(std::move(newLineChar));
+            newParaRaw = newPara.get();
+            insertPara(lastParaIdx, std::move(newPara));
             newParaAfter = false;
         }
     }
-    return newParaAfter ? newPara : lastPara;
+    return newParaAfter ? newParaRaw : lastPara;
 }
 
 void DmMText::backspace(const DmChar* preChar, const DmChar* postChar,
@@ -593,23 +600,23 @@ void DmMText::backspace(const DmChar* preChar, const DmChar* postChar,
     // 最后一个空行
     if (nullptr == preChar && nullptr == postChar)
     {
-        if (size() == 1) // 整个文字就只有空行
+        if (size() == 1)  // 整个文字就只有空行
         {
             return;
         }
-        DmMTextParagraph* lastPara = static_cast<DmMTextParagraph*>(last());
+        DmMTextParagraph* lastPara = last();
         DmMTextParagraph* preLastPara = getPreParagraph(lastPara);
-        DmMTextLine* preLastLine = static_cast<DmMTextLine*>(preLastPara->last());
+        DmMTextLine* preLastLine = preLastPara->last();
         newPostChar = nullptr;
-        if (preLastLine->size() == 1) // 前一个段落只有换行（换行符不会独立成一行）
+        if (preLastLine->size() == 1)  // 前一个段落只有换行
         {
-            newPostChar = static_cast<DmChar*>(preLastLine->last());
+            newPostChar = preLastLine->last();
             newPreChar = nullptr;
             return;
         }
         newPreChar = preLastLine->charAt(preLastLine->size() - 2);
         removePara(last());
-        preLastLine->removeChar(preLastLine->last(), true); // 移除前一段换行
+        preLastLine->removeChar(preLastLine->last());  // 移除前一段换行
         return;
     }
     // 一行行首
@@ -617,77 +624,54 @@ void DmMText::backspace(const DmChar* preChar, const DmChar* postChar,
     {
         DmMTextParagraph* curPara = postChar->ownerParagraph();
         DmMTextLine* curLine = postChar->ownerLine();
-        bool isFirstLine = curPara->findLine(curLine) == 0;
-        bool isFirstPara = findPara(curPara) == 0;
-        // 段落的首行
+        const bool isFirstLine = curPara->findLine(curLine) == 0;
+        const bool isFirstPara = findPara(curPara) == 0;
         if (isFirstLine)
         {
-            // 第一个段落
             if (isFirstPara)
             {
                 newPreChar = const_cast<DmChar*>(preChar);
                 newPostChar = const_cast<DmChar*>(postChar);
                 return;
             }
-            else
+            DmMTextParagraph* prePara = getPreParagraph(curPara);
+            DmMTextLine* preLastLine = prePara->last();
+            preLastLine->removeChar(preLastLine->last());  // 移除前一段换行
+            newPreChar = (preLastLine->size() == 0) ? nullptr : preLastLine->last();
+            std::vector<std::unique_ptr<DmChar>> temp;
+            curPara->removeRange(nullptr, nullptr, temp);
+            for (auto& c : temp)
             {
-                // 删除本段落，内容合并到前一段落
-                DmMTextParagraph* prePara = getPreParagraph(curPara);
-                DmMTextLine* preLastLine = prePara->last();
-                preLastLine->removeChar(preLastLine->last(), true); // 移除前一段换行
-                if (preLastLine->size() == 0) // 前一个段落只有换行
-                {
-                    newPreChar = nullptr;
-                }
-                else
-                {
-                    newPreChar = preLastLine->last();
-                }
-                std::vector<DmChar*> temp;
-                curPara->removeRange(nullptr, nullptr, temp);
-                for (auto ent : temp)
-                {
-                    DmChar* c = static_cast<DmChar*>(ent);
-                    c->setOwnerLine(preLastLine);
-                    preLastLine->addChar(c);
-                }
-                removePara(curPara);
-                newPostChar = const_cast<DmChar*>(postChar);
+                preLastLine->addChar(std::move(c));
             }
+            removePara(curPara);
+            newPostChar = const_cast<DmChar*>(postChar);
         }
         else
         {
             DmMTextLine* preLine = curPara->getPreLine(curLine);
-            preLine->removeChar(preLine->last(), true);
+            preLine->removeChar(preLine->last());
             newPreChar = preLine->last();
             newPostChar = nullptr;
         }
         return;
     }
 
-    // 一般位置（preChar不为空（也不可能是换行））
+    // 一般位置
     DmMTextParagraph* curPara = preChar->ownerParagraph();
     DmMTextLine* curLine = preChar->ownerLine();
-    int curLineIdx = curPara->findLine(curLine);
-    int preCharIdx = curLine->findChar(preChar);
-    if (preCharIdx == 0) // 当前行的第一个字符
+    const int curLineIdx = curPara->findLine(curLine);
+    const int preCharIdx = curLine->findChar(preChar);
+    if (preCharIdx == 0)
     {
-        if (curLineIdx == 0) // 当前是第一个行
-        {
-            newPreChar = nullptr;
-        }
-        else
-        {
-            DmMTextLine* lastLine = curPara->lineAt(curLineIdx - 1);
-            newPreChar = static_cast<DmChar*>(lastLine->last());
-        }
+        newPreChar = (curLineIdx == 0) ? nullptr : curPara->lineAt(curLineIdx - 1)->last();
     }
     else
     {
         newPreChar = curLine->charAt(preCharIdx - 1);
     }
-    curLine->removeChar(const_cast<DmChar*>(preChar), true);
-    if (curLine->isEmpty() && curPara->size() != 1) // 当存在多行的时候，本行没有字符了，删除本行
+    curLine->removeChar(const_cast<DmChar*>(preChar));
+    if (curLine->isEmpty() && curPara->size() != 1)
     {
         curPara->removeLine(curLine);
     }
@@ -699,83 +683,69 @@ void DmMText::del(const DmChar* preChar, const DmChar* postChar,
 {
     newPreChar = nullptr;
     newPostChar = nullptr;
-    // 最后的空行
     if (nullptr == preChar && nullptr == postChar)
     {
         return;
     }
-    // 一行的末尾
     if (nullptr == postChar)
     {
         DmMTextParagraph* curPara = preChar->ownerParagraph();
         DmMTextLine* curLine = preChar->ownerLine();
-        bool isLastLine = curPara->findLine(curLine) == curPara->size() - 1;
-        bool isLastPara = findPara(curPara) == size() - 1;
-        // 一个段落的最后一行
+        const bool isLastLine = curPara->findLine(curLine) == curPara->size() - 1;
+        const bool isLastPara = findPara(curPara) == size() - 1;
         if (isLastLine)
         {
-            // 最后一个段落
             if (isLastPara)
             {
                 newPreChar = const_cast<DmChar*>(preChar);
                 newPostChar = const_cast<DmChar*>(postChar);
                 return;
             }
-            else
+            curLine->removeChar(curLine->last());
+            DmMTextParagraph* postPara = getPostParagraph(curPara);
+            std::vector<std::unique_ptr<DmChar>> temp;
+            postPara->removeRange(nullptr, nullptr, temp);
+            DmChar* firstMoved = temp.empty() ? nullptr : temp.front().get();
+            for (auto& c : temp)
             {
-                curLine->removeChar(curLine->last(), true); // 移除换行符
-                DmMTextParagraph* postPara = getPostParagraph(curPara);
-                // 将下一段落的文字移动到当前段落
-                std::vector<DmChar*> temp;
-                postPara->removeRange(nullptr, nullptr, temp);
-                for (auto ent : temp)
-                {
-                    DmChar* c = static_cast<DmChar*>(ent);
-                    c->setOwnerLine(curLine);
-                    curLine->addChar(c);
-                }
-                removePara(postPara); // 移除下一段落
-                newPreChar = const_cast<DmChar*>(preChar);
-                newPostChar = temp.size() != 0 ? temp.front() : nullptr;
+                curLine->addChar(std::move(c));
             }
+            removePara(postPara);
+            newPreChar = const_cast<DmChar*>(preChar);
+            newPostChar = firstMoved;
         }
         else
         {
             DmMTextLine* postLine = curPara->getPostLine(curLine);
-            postLine->removeChar(postLine->first(), true);
+            postLine->removeChar(postLine->first());
             newPreChar = const_cast<DmChar*>(preChar);
-            newPostChar = nullptr; // TODO ：得重排文字后才之后再设置才能准确
+            newPostChar = nullptr;
         }
         return;
     }
 
-    // 非最后段落的末尾
     if (postChar->isNewLine())
     {
         DmMTextParagraph* curPara = postChar->ownerParagraph();
         DmMTextLine* curLine = postChar->ownerLine();
-        curLine->removeChar(curLine->last(), true); // 移除换行符
+        curLine->removeChar(curLine->last());
         DmMTextParagraph* postPara = getPostParagraph(curPara);
-        // 将下一段落的文字移动到当前段落
-        std::vector<DmChar*> temp;
+        std::vector<std::unique_ptr<DmChar>> temp;
         postPara->removeRange(nullptr, nullptr, temp);
-        for (auto ent : temp)
+        DmChar* firstMoved = temp.empty() ? nullptr : temp.front().get();
+        for (auto& c : temp)
         {
-            DmChar* c = static_cast<DmChar*>(ent);
-            c->setOwnerLine(curLine);
-            curLine->addChar(c);
+            curLine->addChar(std::move(c));
         }
-        removePara(postPara); // 移除下一段落
+        removePara(postPara);
         newPreChar = const_cast<DmChar*>(preChar);
-        newPostChar = temp.size() != 0 ? temp.front() : nullptr;
+        newPostChar = firstMoved;
     }
-    // 一般情况（postChar不会是换行或空）
     else
     {
-        DmMTextParagraph* curPara = postChar->ownerParagraph();
         DmMTextLine* curLine = postChar->ownerLine();
-        int postCharIdx = curLine->findChar(postChar);
-        curLine->removeChar(const_cast<DmChar*>(postChar), true); // 移除后一个字符
+        const int postCharIdx = curLine->findChar(postChar);
+        curLine->removeChar(const_cast<DmChar*>(postChar));
         newPreChar = const_cast<DmChar*>(preChar);
         newPostChar = curLine->charAt(postCharIdx);
     }
@@ -1178,14 +1148,14 @@ void DmMText::getOrderedPos(const DmChar* preCharBegin, const DmChar* postCharBe
     postCharEndNew = nullptr;
 
     int totalChars = 0;
-    for (const auto* para : paragraphs)
+    for (const auto& para : m_paragraphs)
     {
         if (para)
         {
             totalChars += para->getCharsCount(true);
         }
     }
-    const bool hasTrailingEmptyPara = !paragraphs.empty() && last() && last()->getCharsCount(true) == 0;
+    const bool hasTrailingEmptyPara = !m_paragraphs.empty() && last() && last()->getCharsCount(true) == 0;
 
     auto gapIndexOf = [this, totalChars, hasTrailingEmptyPara](const DmChar* pre, const DmChar* post) -> int
     {
@@ -1409,22 +1379,19 @@ void DmMText::delSelectedChars(const DmChar* preCharBegin, const DmChar* postCha
         bool end = false;
         bool start = false;
         int paraIdx = 0;
-        while (paraIdx < paragraphs.size())
+        while (paraIdx < static_cast<int>(m_paragraphs.size()))
         {
-            DmEntity* paraEnt = paragraphs.at(paraIdx);
-            DmMTextParagraph* para = static_cast<DmMTextParagraph*>(paraEnt);
+            DmMTextParagraph* para = m_paragraphs[static_cast<std::size_t>(paraIdx)].get();
             paraRemoved = false;
             int lineIdx = 0;
             while (lineIdx < para->size())
             {
-                DmEntity* lineEnt = para->lineAt(lineIdx);
-                DmMTextLine* line = static_cast<DmMTextLine*>(lineEnt);
+                DmMTextLine* line = para->lineAt(lineIdx);
                 lineRemoved = false;
                 int cIdx = 0;
                 while (cIdx < line->size())
                 {
-                    DmEntity* charEnt = line->charAt(cIdx);
-                    DmChar* c = static_cast<DmChar*>(charEnt);
+                    DmChar* c = line->charAt(cIdx);
                     charRemoved = false;
                     if (!start)
                     {
@@ -1482,32 +1449,28 @@ void DmMText::delChar(DmChar* theChar, bool& paraRemoved, bool& lineRemoved)
     // 移除换行符，将下一个段落的文字塞入当前段落
     if (theChar->isNewLine())
     {
-        int charCount = line->size();
-        int lineCount = para->size();
-        // 仅剩换行，删除该段落
+        const int charCount = line->size();
+        const int lineCount = para->size();
         if (lineCount == 1 && charCount == 1)
         {
             removePara(para);
             paraRemoved = true;
             lineRemoved = true;
         }
-        // 本段落还有文字
         else
         {
-            line->removeChar(theChar, true); // 移除换行符
-            // 将下一段落文字塞入本行
+            line->removeChar(theChar);
             DmMTextParagraph* postPara = getPostParagraph(para);
-            for (auto& postParaLineEnt : *postPara)
+            if (postPara)
             {
-                DmMTextLine* postLine = static_cast<DmMTextLine*>(postParaLineEnt);
-                for (auto& ch : *postLine)
+                std::vector<std::unique_ptr<DmChar>> moved;
+                postPara->takeAllChars(moved);
+                for (auto& ch : moved)
                 {
-                    ch->setOwnerLine(line);
-                    line->addChar(ch);
+                    line->addChar(std::move(ch));
                 }
+                removePara(postPara);
             }
-            postPara->clearWithoutDelChars();
-            removePara(postPara);
             paraRemoved = false;
             lineRemoved = false;
         }
@@ -1515,18 +1478,18 @@ void DmMText::delChar(DmChar* theChar, bool& paraRemoved, bool& lineRemoved)
     // 移除一般字符
     else
     {
-        line->removeChar(theChar, true);
+        line->removeChar(theChar);
         paraRemoved = false;
         lineRemoved = false;
         if (line->size() == 0)
         {
-            if (size() > 1 || para->size() > 1) // 当仅剩一个空行时不能删除
+            if (size() > 1 || para->size() > 1)
             {
                 para->removeLine(line);
                 lineRemoved = true;
             }
 
-            if (size() > 1 && para->size() == 0) // 最后一个段落不能删除
+            if (size() > 1 && para->size() == 0)
             {
                 removePara(para);
                 paraRemoved = true;
@@ -1637,11 +1600,15 @@ const MTextData* DmMText::getDataConstPtr() const
 
 double DmMText::calculateHeight() const
 {
-    DmMTextParagraph* lastPara = last();
+    const DmMTextParagraph* lastPara = last();
     double totalHeight = 0.0;
-    for (auto para : paragraphs)
+    for (const auto& para : m_paragraphs)
     {
-        if (para == lastPara)
+        if (!para)
+        {
+            continue;
+        }
+        if (para.get() == lastPara)
         {
             totalHeight += para->getHeightWithoutLastDescenderSpace();
         }
@@ -1653,7 +1620,7 @@ double DmMText::calculateHeight() const
     return totalHeight;
 }
 
-DmChar* DmMText::createChar(const QString& charStr, const DmTextStyle* style,
+std::unique_ptr<DmChar> DmMText::createChar(const QString& charStr, const DmTextStyle* style,
     const DmColor& color, const double& height, const double& widthFactor,
     const double& slashAngle, const QString& fontName, const bool& bold,
     const bool& italic, const bool& hasUnderline, const bool& hasStrikethrough,
@@ -1670,7 +1637,7 @@ DmChar* DmMText::createChar(const QString& charStr, const DmTextStyle* style,
         slashAngle, bold, italic, hasUnderline, hasStrikethrough, hasOverline);
 }
 
-DmChar* DmMText::createCharWithFont(const QString& charStr, const DmTextStyle* style,
+std::unique_ptr<DmChar> DmMText::createCharWithFont(const QString& charStr, const DmTextStyle* style,
     DmFont* primaryFont, const QString& fontName,
     const DmColor& color, const double& height, const double& widthFactor,
     const double& slashAngle, const bool& bold,
@@ -1685,10 +1652,8 @@ DmChar* DmMText::createCharWithFont(const QString& charStr, const DmTextStyle* s
     DmTypedId<DmLineType> lineTypeId = (doc && doc->getLineTypeTable())
         ? doc->getLineTypeTable()->continuousId()
         : DmTypedId<DmLineType>{};
-    DmPen pen(color, DM::Width00, lineTypeId);
-    DmChar* c = nullptr;
     DmFont* font = primaryFont;
-    bool isShx = font->isShxFont();
+    const bool isShx = font->isShxFont();
     DmCharTemplate* templ = font->findLetter(charStr);
     // 字体不匹配文字，用其他字体替代
     if (!templ)
@@ -1722,9 +1687,12 @@ DmChar* DmMText::createCharWithFont(const QString& charStr, const DmTextStyle* s
     {
         return nullptr;
     }
-    c = templ->generateChar(widthFactor, slashAngle);
+    std::unique_ptr<DmChar> c = templ->generateChar(widthFactor, slashAngle);
     c->setBold(bold);
     c->setItalic(italic);
+    c->setColor(color);
+    c->setLineWeight(DM::Width00);
+    c->setLineTypeId(lineTypeId);
     if (hasUnderline)
     {
         c->addUnderline();
@@ -1737,28 +1705,24 @@ DmChar* DmMText::createCharWithFont(const QString& charStr, const DmTextStyle* s
     {
         c->addOverline();
     }
-    c->setPen(pen);
-    c->scale(DmVector(0.0, 0.0), DmVector(height, height)); // 高度
+    c->scale(DmVector(0.0, 0.0), DmVector(height, height));  // 高度
     return c;
 }
 
-void DmMText::replaceChar(DmChar* originChar, DmChar* replaceChar, const bool& delOrigin)
+void DmMText::replaceChar(DmChar* originChar, std::unique_ptr<DmChar> replaceChar)
 {
-    if (nullptr == originChar)
+    if (!originChar || !replaceChar)
     {
         return;
     }
-    if (nullptr == replaceChar)
-    {
-        return;
-    }
-
-    // 删除原始，插入新增
     DmMTextLine* line = originChar->ownerLine();
-    int originIdx = line->findChar(originChar);
-    line->removeChar(originChar, delOrigin);
-    line->insertChar(originIdx, replaceChar);
-    replaceChar->setOwnerLine(line);
+    if (!line)
+    {
+        return;
+    }
+    const int originIdx = line->findChar(originChar);
+    line->removeChar(originChar);
+    line->insertChar(originIdx, std::move(replaceChar));
 }
 
 void DmMText::initInfoFromStyle(const DmTextStyle* style, DmColor& color, double& height,
@@ -1794,7 +1758,7 @@ void DmMText::initInfoFromChar(const DmChar* c, DmColor& color, double& height,
     double& widthFactor, double& slashAngle, QString& fontName, bool& isBold, bool& isItalic,
     bool& hasUnderline, bool& hasStrikethrough, bool& hasOverline)
 {
-    color = c->getPen().getColor();
+    color = c->color();
     height = c->getNominalHeight();
     widthFactor = c->getWidthFactor();
     slashAngle = c->getSlashAngle();
@@ -1814,7 +1778,7 @@ void DmMText::initInfoFromChar(const DmChar* c, DmColor& color, double& height,
 
 void DmMText::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
 {
-    for (const DmMTextParagraph* para : paragraphs)
+    for (const auto& para : m_paragraphs)
     {
         if (para)
         {
@@ -1836,28 +1800,30 @@ void DmMText::init(const DmVector& pos, const double width, const double height,
 void DmMText::init(const double charHeight)
 {
     // 初始为空的时候添加一个段落
-    DmMTextParagraph* para = new DmMTextParagraph(this);
+    auto para = std::make_unique<DmMTextParagraph>(this);
     para->setLeftTop(getPosition());
     DmMTextLine* firstLine = para->lineAt(0);
     firstLine->setHeight(charHeight);
-    addPara(para);
+    addPara(std::move(para));
 }
 
 bool DmMText::isEmptyText() const
 {
-    DmMTextParagraph* para = nullptr;
-    DmMTextLine* line = nullptr;
-    DmChar* ch = nullptr;
-    for (auto& p : paragraphs)
+    for (const auto& para : m_paragraphs)
     {
-        para = p;
-        for (auto& l : *para)
+        if (!para)
         {
-            line = static_cast<DmMTextLine*>(l);
-            for (auto& c : *line)
+            continue;
+        }
+        for (const DmMTextLine* line : *para)
+        {
+            if (!line)
             {
-                ch = static_cast<DmChar*>(c);
-                if (!ch->isSpace() && !ch->isNewLine() && !ch->isTab())
+                continue;
+            }
+            for (const DmChar* ch : *line)
+            {
+                if (ch && !ch->isSpace() && !ch->isNewLine() && !ch->isTab())
                 {
                     return false;
                 }
@@ -1945,8 +1911,12 @@ double DmMText::calculateWidth() const
 {
     double maxWidth = 0.0;
     double temp = 0.0;
-    for (auto para : paragraphs)
+    for (const auto& para : m_paragraphs)
     {
+        if (!para)
+        {
+            continue;
+        }
         temp = para->getWidth();
         if (temp > maxWidth)
         {
@@ -2068,17 +2038,26 @@ void DmMText::update()
     {
         const DmVector pos = m_data->getPosition();
         const DmVector angleVector(angle);
-        for (auto para : paragraphs)
+        for (auto& para : m_paragraphs)
         {
-            para->move(-pos);
+            if (para)
+            {
+                para->move(-pos);
+            }
         }
-        for (auto para : paragraphs)
+        for (auto& para : m_paragraphs)
         {
-            para->rotate(DmVector(0.0, 0.0), angleVector);
+            if (para)
+            {
+                para->rotate(DmVector(0.0, 0.0), angleVector);
+            }
         }
-        for (auto para : paragraphs)
+        for (auto& para : m_paragraphs)
         {
-            para->move(pos);
+            if (para)
+            {
+                para->move(pos);
+            }
         }
     }
 
@@ -2130,150 +2109,166 @@ DmTextStyle* DmMText::getStyle() const
 
 int DmMText::size() const
 {
-    return paragraphs.size();
+    return static_cast<int>(m_paragraphs.size());
 }
 
 DmMTextParagraph* DmMText::first() const
 {
-    if (paragraphs.size() == 0)
-    {
-        return nullptr;
-    }
-    return paragraphs.front();
+    return m_paragraphs.empty() ? nullptr : m_paragraphs.front().get();
 }
 
 DmMTextParagraph* DmMText::last() const
 {
-    if (paragraphs.size() == 0)
-    {
-        return nullptr;
-    }
-    return paragraphs.back();
+    return m_paragraphs.empty() ? nullptr : m_paragraphs.back().get();
 }
 
-DmMTextParagraph* DmMText::paraAt(int index)
+DmMTextParagraph* DmMText::paraAt(int index) const
 {
-    if (paragraphs.size() > index && index >= 0)
+    if (index >= 0 && index < static_cast<int>(m_paragraphs.size()))
     {
-        return paragraphs.at(index);
+        return m_paragraphs[static_cast<std::size_t>(index)].get();
     }
-    else
-    {
-        return nullptr;
-    }
+    return nullptr;
 }
 
-void DmMText::addPara(DmMTextParagraph* para)
-{
-    if (para)
-    {
-        para->setOwnerMText(this);
-        paragraphs.emplace_back(para);
-    }
-}
-
-int DmMText::findPara(DmMTextParagraph* para) const
-{
-    auto it = std::find(paragraphs.begin(), paragraphs.end(), para);
-    if (it == paragraphs.end())
-    {
-        return -1;
-    }
-    else
-    {
-        return it - paragraphs.begin();
-    }
-}
-
-void DmMText::insertPara(int index, DmMTextParagraph* para)
+void DmMText::addPara(std::unique_ptr<DmMTextParagraph> para)
 {
     if (!para)
     {
         return;
     }
     para->setOwnerMText(this);
-    paragraphs.insert(paragraphs.begin() + index, para);
+    m_paragraphs.emplace_back(std::move(para));
 }
 
-void DmMText::insertParas(int index, const std::vector<DmMTextParagraph*>& paras)
+int DmMText::findPara(const DmMTextParagraph* para) const
 {
-    if (paras.size() == 0)
+    auto it = std::find_if(m_paragraphs.begin(), m_paragraphs.end(),
+                           [para](const auto& ptr) { return ptr.get() == para; });
+    return it == m_paragraphs.end() ? -1 : static_cast<int>(it - m_paragraphs.begin());
+}
+
+void DmMText::insertPara(int index, std::unique_ptr<DmMTextParagraph> para)
+{
+    if (!para)
     {
         return;
     }
-    for (DmMTextParagraph* para : paras)
+    const int clamped = std::clamp(index, 0, static_cast<int>(m_paragraphs.size()));
+    para->setOwnerMText(this);
+    m_paragraphs.insert(m_paragraphs.begin() + clamped, std::move(para));
+}
+
+void DmMText::insertParas(int index, std::vector<std::unique_ptr<DmMTextParagraph>> paras)
+{
+    if (paras.empty())
+    {
+        return;
+    }
+    const int clamped = std::clamp(index, 0, static_cast<int>(m_paragraphs.size()));
+    for (auto& para : paras)
     {
         if (para)
         {
             para->setOwnerMText(this);
         }
     }
-    paragraphs.insert(paragraphs.begin() + index, paras.begin(), paras.end());
+    m_paragraphs.insert(m_paragraphs.begin() + clamped,
+                        std::make_move_iterator(paras.begin()),
+                        std::make_move_iterator(paras.end()));
 }
 
-void DmMText::removePara(int index, DmMTextParagraph*& removedPara)
+std::unique_ptr<DmMTextParagraph> DmMText::takePara(int index)
 {
-    removedPara = paragraphs.at(index);
-    paragraphs.erase(paragraphs.begin() + index);
+    if (index < 0 || index >= static_cast<int>(m_paragraphs.size()))
+    {
+        return nullptr;
+    }
+    std::unique_ptr<DmMTextParagraph> removed = std::move(m_paragraphs[static_cast<std::size_t>(index)]);
+    m_paragraphs.erase(m_paragraphs.begin() + index);
+    if (removed)
+    {
+        removed->setOwnerMText(nullptr);
+    }
+    return removed;
 }
 
-void DmMText::removeParas(int index, int count, std::vector<DmMTextParagraph*>& paras)
+void DmMText::takeParas(int index, int count, std::vector<std::unique_ptr<DmMTextParagraph>>& paras)
 {
-    paras.insert(paras.begin(), paragraphs.begin() + index, paragraphs.begin() + index + count);
-    paragraphs.erase(paragraphs.begin() + index, paragraphs.begin() + index + count);
+    if (count <= 0 || index < 0 || index >= static_cast<int>(m_paragraphs.size()))
+    {
+        return;
+    }
+    const int endIdx = std::min(index + count, static_cast<int>(m_paragraphs.size()));
+    for (int i = index; i < endIdx; ++i)
+    {
+        if (m_paragraphs[static_cast<std::size_t>(i)])
+        {
+            m_paragraphs[static_cast<std::size_t>(i)]->setOwnerMText(nullptr);
+        }
+        paras.emplace_back(std::move(m_paragraphs[static_cast<std::size_t>(i)]));
+    }
+    m_paragraphs.erase(m_paragraphs.begin() + index, m_paragraphs.begin() + endIdx);
 }
 
-void DmMText::getParas(int index, int count, std::vector<DmMTextParagraph*>& paras)
+void DmMText::getParas(int index, int count, std::vector<DmMTextParagraph*>& paras) const
 {
-    paras.insert(paras.begin(), paragraphs.begin() + index, paragraphs.begin() + index + count);
+    if (count <= 0 || index < 0 || index >= static_cast<int>(m_paragraphs.size()))
+    {
+        return;
+    }
+    const int endIdx = std::min(index + count, static_cast<int>(m_paragraphs.size()));
+    for (int i = index; i < endIdx; ++i)
+    {
+        paras.emplace_back(m_paragraphs[static_cast<std::size_t>(i)].get());
+    }
 }
 
 void DmMText::removePara(DmMTextParagraph* para)
 {
-    auto it = std::find(paragraphs.begin(), paragraphs.end(), para);
-    if (it != paragraphs.end())
+    auto it = std::find_if(m_paragraphs.begin(), m_paragraphs.end(),
+                           [para](const auto& ptr) { return ptr.get() == para; });
+    if (it != m_paragraphs.end())
     {
-        delete *it;
-        paragraphs.erase(it);
+        m_paragraphs.erase(it);
     }
 }
 
 void DmMText::clear()
 {
-    for (auto para : paragraphs)
-    {
-        delete para;
-    }
-    paragraphs.clear();
+    m_paragraphs.clear();
 }
 
-std::vector<DmMTextParagraph*>::const_iterator DmMText::begin() const
+DmMText::const_iterator DmMText::begin() const noexcept
 {
-    return paragraphs.begin();
+    return const_iterator(m_paragraphs.cbegin());
 }
 
-std::vector<DmMTextParagraph*>::const_iterator DmMText::end() const
+DmMText::const_iterator DmMText::end() const noexcept
 {
-    return paragraphs.end();
+    return const_iterator(m_paragraphs.cend());
 }
 
-std::vector<DmMTextParagraph*>::iterator DmMText::begin()
+DmMText::iterator DmMText::begin() noexcept
 {
-    return paragraphs.begin();
+    return iterator(m_paragraphs.begin());
 }
 
-std::vector<DmMTextParagraph*>::iterator DmMText::end()
+DmMText::iterator DmMText::end() noexcept
 {
-    return paragraphs.end();
+    return iterator(m_paragraphs.end());
 }
 
 void DmMText::calculateBorders()
 {
     m_bounds.reset();
-    for (auto para : paragraphs)
+    for (auto& para : m_paragraphs)
     {
-        para->calculateBorders();
-        m_bounds.merge(para->boundingBox());
+        if (para)
+        {
+            para->calculateBorders();
+            m_bounds.merge(para->boundingBox());
+        }
     }
 }
 
@@ -2285,13 +2280,15 @@ double DmMText::getDistanceToPoint(const DmVector& coord, DmEntity** entity,
         && coord.x > m_bounds.minPoint().x && coord.y > m_bounds.minPoint().y)
     {
         double minDist = DM_MAXDOUBLE;
-        double curDist = 0.0;
-        for (auto e : paragraphs)
+        for (const auto& e : m_paragraphs)
         {
-            curDist = e->getDistanceToPoint(coord);
-            if (curDist < minDist)
+            if (e)
             {
-                minDist = curDist;
+                const double curDist = e->getDistanceToPoint(coord);
+                if (curDist < minDist)
+                {
+                    minDist = curDist;
+                }
             }
         }
         return minDist;
@@ -2319,15 +2316,6 @@ DmVector DmMText::getNearestMiddle(const DmVector& coord, double* dist,
     int middlePoints) const
 {
     return DmVector(false);
-}
-
-void DmMText::setVisible(bool v)
-{
-    DmEntity::setVisible(v);
-    for (auto e : paragraphs)
-    {
-        e->setVisible(v);
-    }
 }
 
 void DmMText::saveStream(OutputStream& str) const
@@ -2440,36 +2428,26 @@ DmMTextParagraph* DmMText::getPrePostParagraph(int paraIdx, bool getPre)
     {
         return nullptr;
     }
-
-    int count = paragraphs.size();
-    if (getPre)
-    {
-        int preIdx = paraIdx - 1;
-        if (preIdx >= 0 && preIdx < count)
-        {
-            return paragraphs.at(preIdx);
-        }
-    }
-    else
-    {
-        int postIdx = paraIdx + 1;
-        if (postIdx >= 0 && postIdx < count)
-        {
-            return paragraphs.at(postIdx);
-        }
-    }
-    return nullptr;
+    const int targetIdx = getPre ? (paraIdx - 1) : (paraIdx + 1);
+    return paraAt(targetIdx);
 }
 
 void DmMText::worldDraw(IGiWorldDraw& wd) const
 {
     // 各段各行的字符连成一串：相邻且属性、字体相同的字符合成一个字形串
-    std::vector<DmChar*> all;
-    for (const DmMTextParagraph* para : paragraphs)
+    std::vector<const DmChar*> all;
+    for (const auto& para : m_paragraphs)
     {
+        if (!para)
+        {
+            continue;
+        }
         for (const DmMTextLine* line : *para)
         {
-            all.insert(all.end(), line->begin(), line->end());
+            if (line)
+            {
+                all.insert(all.end(), line->begin(), line->end());
+            }
         }
     }
     DmChar::drawChars(wd, all);

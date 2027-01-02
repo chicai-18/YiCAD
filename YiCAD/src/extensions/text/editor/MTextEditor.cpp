@@ -608,16 +608,17 @@ void MTextEditor::insertTextAtCursor(const QString& str)
         locateChar();
     }
 
-    std::vector<DmChar*> insertChars;
+    std::vector<std::unique_ptr<DmChar>> insertChars;
     for (const QChar ch : str)
     {
         QString charStr(ch);
-        if (DmChar* c = createChar(charStr))
+        if (auto c = createChar(charStr))
         {
-            insertChars.emplace_back(c);
+            insertChars.emplace_back(std::move(c));
         }
     }
 
+    DmChar* lastC = nullptr;
     if (!insertChars.empty())
     {
         DmMTextParagraph* para = m_pMText->getParagraph(m_cursorPreChar, m_cursorPostChar);
@@ -625,24 +626,20 @@ void MTextEditor::insertTextAtCursor(const QString& str)
         {
             int idx = 0;
             para->locateCharIndex(m_cursorPreChar, m_cursorPostChar, idx);
-            auto* addCharsCmd = new MTextEdit_AddCharsCmd(m_pMText, para, insertChars, idx);
+            lastC = insertChars.back().get();
+            auto* addCharsCmd = new MTextEdit_AddCharsCmd(m_pMText, para, std::move(insertChars), idx);
             m_cmdManager.addAndExecuteCmd(addCharsCmd);
         }
         else
         {
-            for (DmChar* c : insertChars)
-            {
-                delete c;
-            }
             insertChars.clear();
         }
     }
 
     m_pMText->updateTextPosition();
 
-    if (!insertChars.empty())
+    if (lastC)
     {
-        DmChar* lastC = insertChars.back();
         const double nominalHeight = lastC->getNominalHeight();
         m_currentCursorPos = lastC->getPosition() + DmVector(lastC->getWidth() + nominalHeight * CHARGAPFACTOR, 0.0);
         locateChar(true);
@@ -856,7 +853,7 @@ void MTextEditor::updateCharFormatToContext(const DmChar* theChar)
     m_pContext->setHasUnderline(theChar->getUnderline() != nullptr);
     m_pContext->setHasStrikethrough(theChar->getStrikethrough() != nullptr);
     m_pContext->setCurCharHeight(nominalHeight);
-    m_pContext->setCurColor(theChar->getPen(false).getColor());
+    m_pContext->setCurColor(theChar->color());
     m_pContext->setOblique(theChar->getSlashAngle());
     m_pContext->setWidthFactor(theChar->getWidthFactor());
     m_pContext->setParaAlignment(para->getAlignment());
@@ -891,7 +888,7 @@ void MTextEditor::setCursorByPosition(Position pos)
     }
 }
 
-DmChar* MTextEditor::createChar(QString& charStr)
+std::unique_ptr<DmChar> MTextEditor::createChar(QString& charStr)
 {
     const double height = m_pContext->getCurCharHeight();
     const DmTextStyle* style = m_pContext->getCurTextStyle();
@@ -908,7 +905,7 @@ DmChar* MTextEditor::createChar(QString& charStr)
                                isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
 }
 
-DmChar* MTextEditor::createChar(QString& charStr, const DmChar* preChar, const DmChar* postChar)
+std::unique_ptr<DmChar> MTextEditor::createChar(QString& charStr, const DmChar* preChar, const DmChar* postChar)
 {
     const DmChar* theChar = preChar ? preChar : postChar;
     if (!theChar)
@@ -917,7 +914,7 @@ DmChar* MTextEditor::createChar(QString& charStr, const DmChar* preChar, const D
     }
     const double height = theChar->getHeight();
     const DmTextStyle* style = m_pContext->getCurTextStyle();
-    const DmColor color = theChar->getPen().getColor();
+    const DmColor color = theChar->color();
     const QString fontName = m_pContext->getCurFontFamilyName();
     const bool isBold = theChar->isBold();
     const bool isItalic = theChar->isItalic();
@@ -1354,10 +1351,11 @@ void MTextEditor::matchChar(std::unordered_map<DmChar*, DmChar*>& originReplaced
 {
     if (charShouldBeReplacedInMatching(originChar, widthFactor, slashAngle, fontName, bold, italic))
     {
-        DmChar* c = DmMText::createChar(originChar->getName(), style, color, height, widthFactor, slashAngle,
-                                        fontName, bold, italic, hasUnderline, hasStrikethrough, hasOverline);
-        m_cmdManager.addAndExecuteCmd(new MTextEdit_ReplaceCharCmd(m_pMText, originChar, c));
-        originReplacedMap.insert(std::make_pair(originChar, c));
+        auto c = DmMText::createChar(originChar->getName(), style, color, height, widthFactor, slashAngle,
+                                     fontName, bold, italic, hasUnderline, hasStrikethrough, hasOverline);
+        DmChar* rawNew = c.get();
+        m_cmdManager.addAndExecuteCmd(new MTextEdit_ReplaceCharCmd(m_pMText, originChar, std::move(c)));
+        originReplacedMap.insert(std::make_pair(originChar, rawNew));
         return;
     }
 
@@ -1366,7 +1364,7 @@ void MTextEditor::matchChar(std::unordered_map<DmChar*, DmChar*>& originReplaced
     {
         m_cmdManager.addAndExecuteCmd(new MTextEdit_ModifyCharCmd(originChar, height / originHeight));
     }
-    const DmColor originColor = originChar->getPen(false).getColor();
+    const DmColor originColor = originChar->color();
     if (originColor != color)
     {
         m_cmdManager.addAndExecuteCmd(new MTextEdit_ModifyCharCmd(originChar, color));

@@ -178,7 +178,7 @@ DmCharTemplate* DmTextStyle::findLetterTemplate(QString& letter, bool getDefault
     return nullptr;
 }
 
-DmChar* DmTextStyle::findOrCreateLetter(QString& letter, const double& widthFactor, const bool& getDefaultIfNotFound)
+std::unique_ptr<DmChar> DmTextStyle::findOrCreateLetter(QString& letter, const double& widthFactor, const bool& getDefaultIfNotFound)
 {
     DmCharTemplate* charTemplate = findLetterTemplate(letter, getDefaultIfNotFound);
     if (charTemplate != nullptr)
