@@ -151,6 +151,7 @@ struct GsCompiled
     double curveTolerance = 0.0;           ///< 离散的曲线（样条、椭圆）用的最大弦高容差（本单元长度）；没有为 0
     double defaultCurveTolerance = 0.0;    ///< 不给节点容差时会用的最大弦高容差（缩小回去时据此恢复默认）
     bool hasNurbs = false;                 ///< 有样条（重新离散要在后台做；椭圆的离散便宜，直接重编）
+    float maxGlyphHeight = 0.0f;           ///< 本单元内 Outline Slug 字形的最大视在字高（本单元长度）
 
     void clear();
     bool empty() const;
@@ -218,6 +219,24 @@ public:
     /// @brief 字形在字形坐标里的横向范围（小字的细条用）
     /// @return 字形没有几何时返回 false
     virtual bool glyphExtent(const IGiDrawable& glyph, double& minX, double& maxX) = 0;
+
+    /// @brief 查询或缓存一个 Outline 字体的 Slug 字形条目（线程安全）
+    /// @param font 字体接口（GiFontKind::Outline）
+    /// @param code Unicode 码点
+    /// @param outGlyphId 输出字形在 GlyphTable 中的下标
+    /// @param outMinX 输出 em 空间最小 X
+    /// @param outMaxX 输出 em 空间最大 X
+    /// @return 有效且非空返回 true
+    virtual bool slugGlyph(const IGiFont& font, char32_t code, std::uint32_t& outGlyphId,
+                           double& outMinX, double& outMaxX)
+    {
+        (void)font;
+        (void)code;
+        (void)outGlyphId;
+        (void)outMinX;
+        (void)outMaxX;
+        return false;
+    }
 };
 
 /// @brief GI 编译器，见文件说明。一次编译一个单元，可以反复使用
@@ -356,9 +375,17 @@ private:
     /// @param patternScale 图案长度到本单元长度的比例；spacing 线距（本单元长度）
     void addHatchLine(const GePoint3d& a, const GePoint3d& b, const std::vector<double>& dashes, double phase,
                       double patternScale, double spacing);
+    /// @brief 字形在 em 空间的横向范围（小字细条复用）
+    struct GlyphExtent
+    {
+        bool valid = false;
+        double minX = 0.0;
+        double maxX = 0.0;
+    };
+
     /// @brief 字形串的细条：沿基线跨整个字形串，字高小于阈值时代替字形（第 4.3.10 节）
-    /// @param glyphs 各字形的几何（与 run.glyphs 一一对应，查不到的为空）
-    void addTextBar(const GiGlyphRun& run, const std::vector<const IGiDrawable*>& glyphs);
+    /// @param extents 各字形的横向范围（与 run.glyphs 一一对应）
+    void addTextBarExtents(const GiGlyphRun& run, const std::vector<GlyphExtent>& extents);
     void addQuad(const GePoint3d& a, const GePoint3d& b, const GePoint3d& c, const GePoint3d& d, std::uint32_t prim);
 
     GsCompileContext& m_context;

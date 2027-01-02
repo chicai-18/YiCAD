@@ -16,6 +16,11 @@
     ],
     "Image": [
       { "binding": 0, "type": "combinedTextureSampler", "stages": ["fragment"] }
+    ],
+    "GlyphCache": [
+      { "binding": 0, "type": "texelBuffer", "stages": ["vertex"] },
+      { "binding": 1, "type": "storageBuffer", "stages": ["fragment"] },
+      { "binding": 2, "type": "storageBuffer", "stages": ["fragment"] }
     ]
   },
   "programs": {
@@ -27,6 +32,7 @@
     "gs_fill": { "vertex": "gs_fill.vert", "fragment": "gs_fill.frag", "bindGroups": ["Frame", "Model", "Geometry"] },
     "gs_point": { "vertex": "gs_point.vert", "fragment": "gs_fill.frag", "bindGroups": ["Frame", "Model", "Geometry"] },
     "gs_image": { "vertex": "gs_image.vert", "fragment": "gs_image.frag", "bindGroups": ["Frame", "Model", "Geometry", "Image"] },
+    "gs_glyph": { "vertex": "gs_glyph.vert", "fragment": "gs_glyph.frag", "bindGroups": ["Frame", "Model", "Geometry", "GlyphCache"] },
     "gs_grid": { "vertex": "gs_screen.vert", "fragment": "gs_grid.frag", "bindGroups": ["Frame"] },
     "gs_blit": { "vertex": "gs_screen.vert", "fragment": "gs_blit.frag", "bindGroups": ["Frame", null, null, "Image"] },
     "gs_overlay": { "vertex": "gs_overlay.vert", "fragment": "gs_overlay.frag", "bindGroups": ["Frame"] }

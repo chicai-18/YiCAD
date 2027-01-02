@@ -30,6 +30,7 @@
 
 #include "DmSettings.h"
 #include "GLRhiDevice.h"
+#include "GsGlyphCache.h"
 #include "GsShaders.h"
 #include "GsTypes.h"
 #include "RhiShaderLibrary.h"
@@ -107,6 +108,7 @@ const GsShaders::Program& programInfo(GsProgram program)
     case GsProgram::Fill: return GsShaders::gs_fill;
     case GsProgram::Point: return GsShaders::gs_point;
     case GsProgram::Image: return GsShaders::gs_image;
+    case GsProgram::Glyph: return GsShaders::gs_glyph;
     case GsProgram::Grid: return GsShaders::gs_grid;
     case GsProgram::Blit: return GsShaders::gs_blit;
     case GsProgram::Overlay: return GsShaders::gs_overlay;
@@ -124,6 +126,7 @@ const std::span<const RhiBindGroupLayoutEntry> layoutEntries(GsLayout layout)
     case GsLayout::Model: return GsShaders::Model;
     case GsLayout::Geometry: return GsShaders::Geometry;
     case GsLayout::Image: return GsShaders::Image;
+    case GsLayout::GlyphCache: return GsShaders::GlyphCache;
     case GsLayout::Count: break;
     }
     return {};
@@ -231,6 +234,7 @@ std::shared_ptr<GsDevice> GsDevice::acquire()
 
 GsDevice::~GsDevice()
 {
+    m_glyphCache.reset();
     m_images.clear();
     m_pipelines.clear();
     m_programs = {};
@@ -364,6 +368,7 @@ bool GsDevice::initialize()
     blit.minFilter = RhiFilter::Nearest;
     blit.magFilter = RhiFilter::Nearest;
     m_blitSampler = m_rhi->createSampler(blit);
+    m_glyphCache = std::make_unique<GsGlyphCache>();
     return m_imageSampler && m_blitSampler;
 }
 
@@ -402,6 +407,14 @@ const RhiPipelinePtr& GsDevice::pipeline(GsProgram program, GsPipelineVariant va
         desc.depthStencil.depthTestEnabled = true;
         desc.depthStencil.depthWriteEnabled = true;
         desc.depthStencil.depthCompare = RhiCompareOp::LessOrEqual;
+        break;
+    case GsPipelineVariant::SceneBlend:
+        desc.depthStencil.depthTestEnabled = true;
+        desc.depthStencil.depthWriteEnabled = false;
+        desc.depthStencil.depthCompare = RhiCompareOp::LessOrEqual;
+        color.blendEnabled = true;
+        color.color = {RhiBlendFactor::SrcAlpha, RhiBlendFactor::OneMinusSrcAlpha, RhiBlendOp::Add};
+        color.alpha = {RhiBlendFactor::One, RhiBlendFactor::OneMinusSrcAlpha, RhiBlendOp::Add};
         break;
     case GsPipelineVariant::Overlay:
         break;

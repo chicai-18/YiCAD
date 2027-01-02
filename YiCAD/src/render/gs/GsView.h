@@ -186,10 +186,14 @@ private:
     void drawSmallArcs(RhiCommandList& commands, const DrawRange& range, const RhiBuffer& indirect, std::size_t start,
                        const GsModel& model, const RhiBindGroup& frame, const RhiVertexBufferBinding& binding,
                        std::uint32_t samples, bool scene);
+    /// @brief 画 Slug 二次贝塞尔字形（场景用 SceneBlend，叠加/高亮/预览用 Blend）
+    void drawGlyphs(RhiCommandList& commands, const GsDrawList& list, const DrawRange& range, const RhiBuffer& indirect,
+                    std::size_t indirectBase, const GsModel& model, const RhiBindGroup& frame,
+                    const RhiBuffer& instances, std::uint32_t samples, bool scene);
     /// @brief 画 list 的 range 一段（间接参数在 indirect 里从 indirectBase 起按管线类依次排、最后是小圆弧）
     void drawList(RhiCommandList& commands, const GsDrawList& list, const DrawRange& range, const RhiBuffer& indirect,
                   std::size_t indirectBase, const GsModel& model, const RhiBindGroup& frame, const RhiBuffer& instances,
-                  std::uint32_t samples, bool scene, bool hairlines);
+                  std::uint32_t samples, bool scene, bool hairlines, bool includeGlyphs = true);
 
     std::shared_ptr<GsDevice> m_device;
     std::shared_ptr<GsModel> m_model;

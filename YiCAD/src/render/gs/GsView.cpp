@@ -27,6 +27,7 @@
 
 #include "DmBlock.h"
 #include "GsDevice.h"
+#include "GsGlyphCache.h"
 #include "ScopedTimer.h"
 
 namespace
@@ -79,6 +80,7 @@ GsProgram programOf(GsClass c)
     case GsClass::Point: return GsProgram::Point;
     case GsClass::Image: return GsProgram::Image;
     case GsClass::InfiniteLine: return GsProgram::InfiniteLine;
+    case GsClass::Glyph: return GsProgram::Glyph;
     case GsClass::Count: break;
     }
     return GsProgram::Segment;
@@ -440,9 +442,41 @@ GsView::DrawRange GsView::chunkRange(const GsDrawList& list, std::size_t first, 
     return r;
 }
 
+void GsView::drawGlyphs(RhiCommandList& commands, const GsDrawList& list, const DrawRange& range,
+                        const RhiBuffer& indirect, std::size_t indirectBase, const GsModel& model,
+                        const RhiBindGroup& frame, const RhiBuffer& instances, std::uint32_t samples, bool scene)
+{
+    constexpr std::size_t kGlyphIndex = static_cast<std::size_t>(GsClass::Glyph);
+    const std::uint32_t count = range.end[kGlyphIndex] - range.begin[kGlyphIndex];
+    const RhiBindGroup* cacheGroup = m_device->glyphCache().bindGroup();
+    if (count == 0 || !model.geometryGroup(GsClass::Glyph) || !cacheGroup)
+    {
+        return;
+    }
+    std::size_t glyphStart = indirectBase;
+    for (std::size_t i = 0; i < kGlyphIndex; ++i)
+    {
+        glyphStart += list.commands[i].size();
+    }
+    const GsPipelineVariant variant = scene ? GsPipelineVariant::SceneBlend : GsPipelineVariant::Blend;
+    const RhiPipelinePtr& pipeline = m_device->pipeline(GsProgram::Glyph, variant, samples);
+    if (!pipeline)
+    {
+        return;
+    }
+    const RhiVertexBufferBinding binding{&instances, 0};
+    commands.setPipeline(*pipeline);
+    commands.setBindGroup(0, frame);
+    commands.setBindGroup(1, *model.modelGroup());
+    commands.setBindGroup(2, *model.geometryGroup(GsClass::Glyph));
+    commands.setBindGroup(3, *cacheGroup);
+    commands.setVertexBuffers(0, std::span<const RhiVertexBufferBinding>(&binding, 1));
+    commands.drawIndirect(indirect, (glyphStart + range.begin[kGlyphIndex]) * sizeof(RhiDrawIndirectArgs), count);
+}
+
 void GsView::drawList(RhiCommandList& commands, const GsDrawList& list, const DrawRange& range, const RhiBuffer& indirect,
                       std::size_t indirectBase, const GsModel& model, const RhiBindGroup& frame,
-                      const RhiBuffer& instances, std::uint32_t samples, bool scene, bool hairlines)
+                      const RhiBuffer& instances, std::uint32_t samples, bool scene, bool hairlines, bool includeGlyphs)
 {
     const GsPipelineVariant variant = scene ? GsPipelineVariant::Scene : GsPipelineVariant::Overlay;
     // 间接参数在缓冲里按管线类依次排列，最后是小圆弧（与 render() 填写的顺序相同）
@@ -507,6 +541,10 @@ void GsView::drawList(RhiCommandList& commands, const GsDrawList& list, const Dr
     if (!smallArcsDrawn)
     {
         drawSmallArcs(commands, range, indirect, smallArcStart, model, frame, binding, samples, scene);
+    }
+    if (includeGlyphs)
+    {
+        drawGlyphs(commands, list, range, indirect, indirectBase, model, frame, instances, samples, scene);
     }
 }
 
@@ -991,6 +1029,9 @@ bool GsView::renderFrame(RhiSurface* surface, std::uint32_t width, std::uint32_t
         return false;
     }
 
+    // 2.5 渲染线程统一同步进程共享的 Slug 字形缓存（须在 beginFrame / beginOffscreenFrame 之前执行）
+    m_device->glyphCache().sync(rhi, m_device->layout(GsLayout::GlyphCache));
+
     // 3. 录制
     RhiCommandList& commands = surface ? rhi.beginFrame(*surface) : rhi.beginOffscreenFrame();
     m_frameTimed = false;
@@ -1077,7 +1118,7 @@ bool GsView::renderFrame(RhiSurface* surface, std::uint32_t width, std::uint32_t
             if (instances)
             {
                 drawList(commands, m_sceneList, range, *m_sceneIndirect, 0, *m_model, *sceneGroup, *instances, samples, true,
-                         m_sceneHairlines);
+                         m_sceneHairlines, false);
                 // 选中的线：按四边形加宽、换色，深度前移，画在细线之上（第一批就画，选中的不等）
                 const RhiPipelinePtr& quads = m_device->pipeline(GsProgram::Segment, GsPipelineVariant::Scene, samples);
                 const RhiBindGroup* segments = m_model->geometryGroup(GsClass::Segment);
@@ -1092,6 +1133,9 @@ bool GsView::renderFrame(RhiSurface* surface, std::uint32_t width, std::uint32_t
                     commands.drawIndirect(*m_sceneIndirect, m_emphasisBase * sizeof(RhiDrawIndirectArgs),
                                           static_cast<std::uint32_t>(m_emphasisCount));
                 }
+                // Slug 字形排在全部不透明几何与选中加宽线之后，避免选中加宽线误盖字形
+                drawGlyphs(commands, m_sceneList, range, *m_sceneIndirect, 0, *m_model, *sceneGroup, *instances, samples,
+                           true);
             }
         }
         commands.endRenderPass();

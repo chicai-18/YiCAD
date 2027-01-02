@@ -172,6 +172,7 @@ void GsCompiled::clear()
     curveTolerance = 0.0;
     defaultCurveTolerance = 0.0;
     hasNurbs = false;
+    maxGlyphHeight = 0.0f;
 }
 
 bool GsCompiled::empty() const
@@ -699,23 +700,62 @@ void GsCompiler::glyphRun(const GiGlyphRun& run)
     {
         return;
     }
+    std::vector<GlyphExtent> extents(run.glyphs.size());
+    if (run.font->fontKind() == GiFontKind::Outline)
+    {
+        const std::uint32_t prim = fillPrim(kGsPrimFlagFill);
+        auto& records = m_out->records[static_cast<std::size_t>(GsClass::Glyph)];
+        const GiTransform& frameXf = frame().transform;
+        for (std::size_t i = 0; i < run.glyphs.size(); ++i)
+        {
+            const GiGlyph& g = run.glyphs[i];
+            std::uint32_t glyphId = 0u;
+            double minX = 0.0;
+            double maxX = 0.0;
+            if (!m_context.slugGlyph(*run.font, g.code, glyphId, minX, maxX))
+            {
+                continue;
+            }
+            const GiTransform composed = frameXf * g.transform;
+            records.push_back(GsTexel{static_cast<float>(composed.a()), static_cast<float>(composed.b()),
+                                      static_cast<float>(composed.c()), static_cast<float>(composed.d())});
+            records.push_back(GsTexel{static_cast<float>(composed.tx() - m_origin.x),
+                                      static_cast<float>(composed.ty() - m_origin.y),
+                                      bitsToFloat(glyphId), bitsToFloat(prim)});
+            const double baseLen = std::hypot(composed.a(), composed.b());
+            if (baseLen > 0.0)
+            {
+                const float visualHeight = static_cast<float>(std::fabs(composed.determinant()) / baseLen);
+                m_out->maxGlyphHeight = std::max(m_out->maxGlyphHeight, visualHeight);
+            }
+            extents[i] = {true, minX, maxX};
+        }
+        addTextBarExtents(run, extents);
+        return;
+    }
+
     // 每个字形如同一次 drawShared：字形里的 ByBlock 取字形串当时的属性，字形几何全文档共用一份
     const GsAttributes parent = attributes();
-    std::vector<const IGiDrawable*> glyphs(run.glyphs.size(), nullptr);
     for (std::size_t i = 0; i < run.glyphs.size(); ++i)
     {
         const GiGlyph& g = run.glyphs[i];
-        glyphs[i] = m_context.glyph(*run.font, g.code);
-        if (!glyphs[i])
+        const IGiDrawable* glyph = m_context.glyph(*run.font, g.code);
+        if (!glyph)
         {
             continue;
         }
-        m_out->shared.push_back({glyphs[i], frame().transform * g.transform, parent, lineTypeScale(), true});
+        double minX = 0.0;
+        double maxX = 0.0;
+        if (m_context.glyphExtent(*glyph, minX, maxX))
+        {
+            extents[i] = {true, minX, maxX};
+        }
+        m_out->shared.push_back({glyph, frame().transform * g.transform, parent, lineTypeScale(), true});
     }
-    addTextBar(run, glyphs);
+    addTextBarExtents(run, extents);
 }
 
-void GsCompiler::addTextBar(const GiGlyphRun& run, const std::vector<const IGiDrawable*>& glyphs)
+void GsCompiler::addTextBarExtents(const GiGlyphRun& run, const std::vector<GlyphExtent>& extents)
 {
     if (run.glyphs.empty())
     {
@@ -732,18 +772,17 @@ void GsCompiler::addTextBar(const GiGlyphRun& run, const std::vector<const IGiDr
     double low = 0.0;
     double high = 0.0;
     bool any = false;
-    for (std::size_t i = 0; i < run.glyphs.size(); ++i)
+    for (std::size_t i = 0; i < run.glyphs.size() && i < extents.size(); ++i)
     {
-        const GiGlyph& g = run.glyphs[i];
-        const IGiDrawable* glyph = glyphs[i];
-        double minX = 0.0;
-        double maxX = 0.0;
-        if (!glyph || !m_context.glyphExtent(*glyph, minX, maxX))
+        const GlyphExtent& ext = extents[i];
+        if (!ext.valid)
         {
             continue;
         }
+        const GiGlyph& g = run.glyphs[i];
         const GiTransform toFirst = inverse * (frame().transform * g.transform);
-        for (const GePoint3d& corner : {GePoint3d(minX, 0.0), GePoint3d(maxX, 0.0), GePoint3d(minX, 1.0), GePoint3d(maxX, 1.0)})
+        for (const GePoint3d& corner : {GePoint3d(ext.minX, 0.0), GePoint3d(ext.maxX, 0.0),
+                                        GePoint3d(ext.minX, 1.0), GePoint3d(ext.maxX, 1.0)})
         {
             const double x = toFirst.apply(corner).x;
             low = any ? std::min(low, x) : x;

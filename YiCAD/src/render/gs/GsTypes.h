@@ -35,6 +35,7 @@ enum class GsClass : std::uint8_t
     Point,         ///< 点：每个点 6 个顶点
     Image,         ///< 图片：每张 6 个顶点，各自绑纹理
     InfiniteLine,  ///< 射线与构造线：每条 6 个顶点，不进分块
+    Glyph,         ///< Slug 解析曲线字形：每个字形 6 个顶点（1 Quad）
     Count
 };
 
@@ -51,6 +52,7 @@ constexpr std::uint32_t gsVerticesPerRecord(GsClass c)
     case GsClass::Point: return 6;
     case GsClass::Image: return 6;
     case GsClass::InfiniteLine: return 6;
+    case GsClass::Glyph: return 6;
     case GsClass::Count: break;
     }
     return 0;
@@ -67,6 +69,7 @@ constexpr std::uint32_t gsTexelsPerRecord(GsClass c)
     case GsClass::Point: return 1;
     case GsClass::Image: return 2;
     case GsClass::InfiniteLine: return 2;
+    case GsClass::Glyph: return 2;
     case GsClass::Count: break;
     }
     return 0;

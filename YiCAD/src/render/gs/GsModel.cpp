@@ -44,6 +44,7 @@
 #include "DmLineTypeTable.h"
 #include "EntityTable.h"
 #include "GsDevice.h"
+#include "GsGlyphCache.h"
 #include "GsParallel.h"
 #include "IGiFont.h"
 #include "ISelectionSource.h"
@@ -380,6 +381,7 @@ struct GsModel::Cell
     };
     std::vector<LodCommand> lodCommands;
     float maxArcRadius = 0.0f;             ///< 顶层几何里圆弧的最大半径（分块坐标，未乘整体变换）
+    float maxGlyphHeight = 0.0f;           ///< 顶层几何里 Outline Slug 字形的最大视在字高（未乘整体变换）
     double maxCurveTolerance = 0.0;        ///< 节点里离散曲线的最大弦高容差（重新离散时据此跳过整个分块）
     std::vector<GsInfiniteLine> infinite;  ///< 世界坐标，图元记录为绝对序号
     /// @brief 实例记录的来源，整体变换改了据此重写实例记录
@@ -412,6 +414,7 @@ struct GsModel::Shared
     bool dirty = true;
     bool glyph = false;                        ///< 字形（字形串用到它）：实例记录带字高（第 4.3.10 节）
     float maxArcRadius = 0.0f;                 ///< 圆弧记录的最大半径（定义坐标）
+    float maxGlyphHeight = 0.0f;               ///< Outline Slug 字形的最大视在字高（定义坐标）
     bool hasExtent = false;                    ///< 有几何；minX、maxX 是定义坐标里的横向范围（小字的细条用）
     double minX = 0.0;
     double maxX = 0.0;
@@ -455,6 +458,15 @@ public:
         minX = shared.minX;
         maxX = shared.maxX;
         return shared.hasExtent;
+    }
+    bool slugGlyph(const IGiFont& font, char32_t code, std::uint32_t& outGlyphId,
+                   double& outMinX, double& outMaxX) override
+    {
+        if (!m_model.m_device)
+        {
+            return false;
+        }
+        return m_model.m_device->glyphCache().acquire(font, code, outGlyphId, outMinX, outMaxX);
     }
 
     void beginSweep() { m_nurbs.beginSweep(); }
@@ -527,6 +539,38 @@ public:
         maxX = shared.maxX;
         return shared.hasExtent;
     }
+    bool slugGlyph(const IGiFont& font, char32_t code, std::uint32_t& outGlyphId,
+                   double& outMinX, double& outMaxX) override
+    {
+        if (!m_model.m_device)
+        {
+            return false;
+        }
+        const GsGlyphKey key{font.fontCacheId(), code};
+        auto it = m_slugGlyphs.find(key);
+        if (it != m_slugGlyphs.end())
+        {
+            if (!it->second.valid)
+            {
+                return false;
+            }
+            outGlyphId = it->second.glyphId;
+            outMinX = it->second.minX;
+            outMaxX = it->second.maxX;
+            return true;
+        }
+        CachedSlugGlyph entry;
+        entry.valid = m_model.m_device->glyphCache().acquire(font, code, entry.glyphId, entry.minX, entry.maxX);
+        m_slugGlyphs.emplace(key, entry);
+        if (!entry.valid)
+        {
+            return false;
+        }
+        outGlyphId = entry.glyphId;
+        outMinX = entry.minX;
+        outMaxX = entry.maxX;
+        return true;
+    }
 
     /// @brief 共享几何（已编译）；glyph 为真时标记为字形（实例记录带字高）
     Shared& sharedOf(const IGiDrawable& drawable, bool glyph)
@@ -544,10 +588,19 @@ public:
     }
 
 private:
+    struct CachedSlugGlyph
+    {
+        bool valid = false;
+        std::uint32_t glyphId = 0;
+        double minX = 0.0;
+        double maxX = 0.0;
+    };
+
     GsModel& m_model;
     std::unordered_map<DmTypedId<DmLayer>, std::uint16_t> m_layers;
     std::unordered_map<DmTypedId<DmLineType>, std::uint16_t> m_lineTypes;
     std::unordered_map<const IGiDrawable*, Shared*> m_shared;
+    std::unordered_map<GsGlyphKey, CachedSlugGlyph, GsGlyphKeyHash> m_slugGlyphs;
 };
 
 /// @brief 一个分块的编译结果（buildCell 写、commitCell 读）
@@ -565,6 +618,7 @@ struct GsModel::CellBuild
     GePoint3d minCorner;
     GePoint3d maxCorner;
     float maxArcRadius = 0.0f;                   ///< 顶层几何里圆弧的最大半径
+    float maxGlyphHeight = 0.0f;                 ///< 顶层几何里 Outline Slug 字形的最大视在字高
     std::vector<std::pair<Node*, std::vector<Shared*>>> oldUses;  ///< 各节点原先用到的共享几何（更新依赖索引）
     double maxCurveTolerance = 0.0;              ///< 节点里离散曲线的最大弦高容差
 };
@@ -1510,6 +1564,7 @@ void GsModel::compileShared(Shared& shared)
 
     shared.primRecords = out.prims;
     shared.children = out.shared;
+    shared.maxGlyphHeight = out.maxGlyphHeight;
     // 横向范围（定义坐标）：记录里的点加回原点；圆弧取圆心左右各一个半径
     shared.hasExtent = false;
     auto extend = [&shared](double low, double high) {
@@ -1857,9 +1912,17 @@ void GsModel::buildCell(const Cell& cell, CellBuild& b, GsCompiler& compiler, Wo
     // 每个共享几何的实例：按节点顺序排，同一节点的实例连续
     std::map<Shared*, std::vector<std::pair<Node*, Cell::InstanceSource>>> leavesByShared;
 
+    // 同分块内顶层节点按绘图次序升序排列，保证 GsClass::Glyph 合批为 1 条间接命令后仍严格遵守绘图次序（D7）
+    std::vector<Node*> orderedNodes = cell.nodes;
+    std::sort(orderedNodes.begin(), orderedNodes.end(), [this](const Node* a, const Node* b) {
+        const std::uint32_t orderA = m_states[a->slot].order;
+        const std::uint32_t orderB = m_states[b->slot].order;
+        return orderA != orderB ? (orderA < orderB) : (a < b);
+    });
+
     GsCompiled out;
     std::vector<Leaf> leaves;
-    for (Node* node : cell.nodes)
+    for (Node* node : orderedNodes)
     {
         out.clear();
         GiStreamDrawable drawable(node->stream);
@@ -1868,6 +1931,7 @@ void GsModel::buildCell(const Cell& cell, CellBuild& b, GsCompiler& compiler, Wo
         node->defaultCurveTolerance = out.defaultCurveTolerance;
         node->hasNurbs = out.hasNurbs;
         b.maxCurveTolerance = std::max(b.maxCurveTolerance, out.curveTolerance);
+        b.maxGlyphHeight = std::max(b.maxGlyphHeight, out.maxGlyphHeight);
 
         const std::uint32_t primBase = static_cast<std::uint32_t>(b.prims.size());
         const auto& arcs = out.records[static_cast<std::size_t>(GsClass::Arc)];
@@ -2039,6 +2103,7 @@ void GsModel::commitCell(Cell& cell, CellBuild& b)
     cell.images = std::move(b.images);
     cell.infinite = std::move(b.infinite);
     cell.maxArcRadius = b.maxArcRadius;
+    cell.maxGlyphHeight = b.maxGlyphHeight;
     cell.maxCurveTolerance = b.maxCurveTolerance;
 
     // 依赖索引只增删变化的部分：常用字形的引用者有几万个，每次重编都先删后插会在大集合上做几千次哈希操作
@@ -2151,11 +2216,14 @@ void GsModel::buildCommands(Cell& cell, const std::vector<GsInstanceRecord>& ins
             cell.commands[static_cast<std::size_t>(c)].push_back(args);
         }
     };
-    const float topArcRadius = instances.empty() ? cell.maxArcRadius
-                                                 : static_cast<float>(cell.maxArcRadius * sigmaMax(instances.front()));
+    const double topSigma = instances.empty() ? 1.0 : sigmaMax(instances.front());
+    const float topArcRadius = static_cast<float>(cell.maxArcRadius * topSigma);
+    const float topGlyphHeight = static_cast<float>(cell.maxGlyphHeight * topSigma);
     for (std::size_t i = 0; i < kGsClassCount; ++i)
     {
-        add(static_cast<GsClass>(i), cell.ranges[i], 1, cell.instances.offset, 0.0f, topArcRadius);
+        const GsClass c = static_cast<GsClass>(i);
+        const float textHeight = c == GsClass::Glyph ? topGlyphHeight : 0.0f;
+        add(c, cell.ranges[i], 1, cell.instances.offset, textHeight, topArcRadius);
     }
     for (const GsInstanceGroup& g : cell.groups)
     {
@@ -2171,11 +2239,15 @@ void GsModel::buildCommands(Cell& cell, const std::vector<GsInstanceRecord>& ins
                 sigma = std::max(sigma, sigmaMax(instances[index]));
             }
         }
-        // 不是字形时不按字高跳过（textHeight 为 0）
+        // 不是字形时不按字高跳过（textHeight 为 0）；块内含 Slug 字形时按其最大视在字高参与 LOD
         const float groupText = shared->glyph ? std::max(textHeight, std::numeric_limits<float>::min()) : 0.0f;
         for (std::size_t i = 0; i < kGsClassCount; ++i)
         {
-            add(static_cast<GsClass>(i), shared->ranges[i], g.count, g.firstInstance, groupText,
+            const GsClass c = static_cast<GsClass>(i);
+            const float classText = (c == GsClass::Glyph && shared->maxGlyphHeight > 0.0f)
+                ? static_cast<float>(shared->maxGlyphHeight * sigma)
+                : groupText;
+            add(c, shared->ranges[i], g.count, g.firstInstance, classText,
                 static_cast<float>(shared->maxArcRadius * sigma));
         }
     }
@@ -3207,15 +3279,24 @@ void GsModel::collectVisible(const GePoint3d& minCorner, const GePoint3d& maxCor
         return (a->quad ? a->quad->depth : -1) < (b->quad ? b->quad->depth : -1);
     });
 
+    // Pass 1：不透明图元分块（先粗后细），确保全部不透明深度完整写入后再绘制尾部 Glyph 分块（决策 D8）
     for (const Cell* cell : visible)
     {
         for (std::size_t i = 0; i < kGsClassCount; ++i)
         {
+            if (static_cast<GsClass>(i) == GsClass::Glyph)
+            {
+                continue;
+            }
             const auto& commands = cell->commands[i];
             out.commands[i].insert(out.commands[i].end(), commands.begin(), commands.end());
         }
         for (const Cell::LodCommand& c : cell->lodCommands)
         {
+            if (c.cls == GsClass::Glyph)
+            {
+                continue;
+            }
             if (c.textHeight > 0.0f && c.textHeight < lod.textHeight)
             {
                 continue;  // 整组字形都小于阈值：着色器里也会全部折叠，由字形串的细条代替
@@ -3237,6 +3318,31 @@ void GsModel::collectVisible(const GePoint3d& minCorner, const GePoint3d& maxCor
             }
         }
         mark();
+    }
+
+    // Pass 2：Slug 字形分块排在全部不透明分块尾部
+    constexpr std::size_t kGlyphIndex = static_cast<std::size_t>(GsClass::Glyph);
+    for (const Cell* cell : visible)
+    {
+        const std::size_t before = out.commands[kGlyphIndex].size();
+        const auto& glyphCommands = cell->commands[kGlyphIndex];
+        out.commands[kGlyphIndex].insert(out.commands[kGlyphIndex].end(), glyphCommands.begin(), glyphCommands.end());
+        for (const Cell::LodCommand& c : cell->lodCommands)
+        {
+            if (c.cls != GsClass::Glyph)
+            {
+                continue;
+            }
+            if (c.textHeight > 0.0f && c.textHeight < lod.textHeight)
+            {
+                continue;
+            }
+            out.commands[kGlyphIndex].push_back(c.args);
+        }
+        if (out.commands[kGlyphIndex].size() > before)
+        {
+            mark();
+        }
     }
 }
 
@@ -3322,6 +3428,10 @@ void GsModel::collectBlock(const DmBlock* block, const GiTransform& transform, G
     if (!block)
     {
         return;
+    }
+    if (!m_device)
+    {
+        m_device = GsDevice::current();
     }
     Shared& root = sharedFor(*block);
     std::vector<Leaf> leaves;

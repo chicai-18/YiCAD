@@ -34,6 +34,8 @@
 
 #include "RhiDevice.h"
 
+class GsGlyphCache;
+
 /// @brief 着色器程序
 enum class GsProgram : std::uint8_t
 {
@@ -45,6 +47,7 @@ enum class GsProgram : std::uint8_t
     Fill,
     Point,
     Image,
+    Glyph,         ///< Slug 二次贝塞尔解析曲线字形
     Grid,
     Blit,
     Overlay,
@@ -54,10 +57,11 @@ enum class GsProgram : std::uint8_t
 /// @brief 管线的变体：同一程序在不同通道里的状态
 enum class GsPipelineVariant : std::uint8_t
 {
-    Scene,     ///< 场景通道：深度测试与写入（绘图次序）
-    Overlay,   ///< 叠加通道里的几何（高亮、预览、块缩略图）：不测深度
-    Blend,     ///< 网格与叠加层的动态批次：不测深度，alpha 混合
-    Opaque,    ///< 场景底图贴图：不测深度，不混合
+    Scene,      ///< 场景通道：深度测试与写入（绘图次序）
+    SceneBlend, ///< 场景透明混合通道（Slug 字形）：深度测试不写深度，alpha 混合
+    Overlay,    ///< 叠加通道里的几何（高亮、预览、块缩略图）：不测深度
+    Blend,      ///< 网格与叠加层的动态批次：不测深度，alpha 混合
+    Opaque,     ///< 场景底图贴图：不测深度，不混合
 };
 
 /// @brief RHI 后端
@@ -82,6 +86,7 @@ enum class GsLayout : std::uint8_t
     Model,
     Geometry,
     Image,
+    GlyphCache,
     Count
 };
 
@@ -137,6 +142,10 @@ public:
     /// @brief 场景底图贴图的采样器（最近点）
     const RhiSamplerPtr& blitSampler() const { return m_blitSampler; }
 
+    /// @brief 进程共享的 Slug 字形 GPU 缓存
+    GsGlyphCache& glyphCache() { return *m_glyphCache; }
+    const GsGlyphCache& glyphCache() const { return *m_glyphCache; }
+
     /// @brief 图片纹理：按来源缓存，全进程共享；没有时调 load 解码、生成 mipmap 并上传。用的人都放掉后释放
     RhiTexturePtr imageTexture(const QString& key, const std::function<QImage()>& load);
 
@@ -168,6 +177,7 @@ private:
     RhiSamplerPtr m_imageSampler;
     RhiSamplerPtr m_blitSampler;
     std::unordered_map<QString, std::weak_ptr<RhiTexture>> m_images;
+    std::unique_ptr<GsGlyphCache> m_glyphCache;
     std::uint64_t m_imageLoads = 0;
 };
 
