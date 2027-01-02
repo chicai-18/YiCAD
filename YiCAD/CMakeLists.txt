@@ -66,14 +66,16 @@ endfunction()
 #                       Reader/Writer/Archive）、压缩、编码、Uuid、Datamodel（DM 命名空间
 #                       的枚举与常量）、TSingleton
 #   src/base/debug/     日志与计时门面（YiCadLog/ScopedTimer/Debug），被全仓包含
-#   src/base/geometry/  向量、矩形、Math2d、方程求解、凸包、KD 树、R 树
+#   src/base/geometry/     向量、矩形、Math2d、方程求解、凸包、KD 树、R 树
+#   src/base/geometry/ge/  3D 纯数学几何内核 Ge*（无虚表、零 bool valid）
 #
 # 序列化机制不依赖任何实体类型，DmObject 自身也要用到，所以在本层而不在
 # model/io/。Math2d 的表达式求值要用 muParser 与 QString，本层本就需要 Qt Core。
 yicad_collect_sources(BASE
     src/base/core
     src/base/debug
-    src/base/geometry)
+    src/base/geometry
+    src/base/geometry/ge)
 
 # 对应 YiCadModel（只依赖 YiCadBase，不得包含渲染、命令机制与界面）。
 #   src/model/document/     文档与全局对象（DmDocument/DmSystem/DmSettings/DmClipboard 等）
@@ -393,7 +395,8 @@ set_target_properties(YiCadBase PROPERTIES FOLDER "YiCAD" QT_NO_UNICODE_DEFINES 
 target_include_directories(YiCadBase PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src/base/core
     ${CMAKE_CURRENT_SOURCE_DIR}/src/base/debug
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/base/geometry)
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/base/geometry
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/base/geometry/ge)
 
 # 公共编译定义与选项在最底层设置一次，经 PUBLIC 依赖链自动传播到
 # 上层库 -> 可执行目标/测试目标，不必在每一层重复声明。
