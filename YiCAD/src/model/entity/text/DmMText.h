@@ -315,11 +315,9 @@ public:
     /// @brief 在指定位置插入内容
     DmChar* insertContentAtPos(const DmChar* preChar, const DmChar* postChar, const QString& content);
 
-    // persistent helper
-    virtual void saveStream(OutputStream& wrt) const override;
-    virtual void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;
-    virtual void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    virtual void restoreStream(InputStream& rdr) override;
+    void filerOut(IDmFiler& filer) const override;
+    void filerIn(IDmFiler& filer) override;
+    void postLoadFinalize() override;
 
 private:
     DmMTextParagraph* getPrePostParagraph(DmMTextParagraph* para, bool getPre);

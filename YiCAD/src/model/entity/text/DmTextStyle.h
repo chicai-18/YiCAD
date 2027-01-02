@@ -34,10 +34,7 @@ class DmCharTemplate;
 class DmTextStyleTable;
 class DmEntityGroup;
 class DmChar;
-class Writer;
-class Reader;
-class OutputStream;
-class InputStream;
+class IDmFiler;
 
 /// @brief 文字样式数据结构
 class DmTextStyleData
@@ -133,11 +130,8 @@ public:
     /// @brief 与文字样式备忘录原位交换状态
     void swapMemento(IDmMemento& memento) override;
 
-    // persistent helper
-    virtual void saveStream(OutputStream& wrt) const override;
-    virtual void restoreStream(InputStream& rdr, const std::vector<PAIR>& revs) override;
-    virtual void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    virtual void restoreStream(InputStream& rdr) override;
+    void filerOut(IDmFiler& filer) const override;
+    void filerIn(IDmFiler& filer) override;
 
 protected:
     std::shared_ptr<DmTextStyleData> m_data;    ///< 文字样式数据

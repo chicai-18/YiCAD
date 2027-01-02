@@ -159,10 +159,9 @@ public:
     bool transformBy(const GeMatrix3d& xform) override;
     void moveRef(const DmVector& ref, const DmVector& offset) override;
 
-    // 持久化辅助接口
-    virtual void saveStream(OutputStream& wrt) const override;
-    virtual void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;
-    virtual void restoreStreamWithRev(InputStream& rdr, int rev) override;
+    void filerOut(IDmFiler& filer) const override;
+    void filerIn(IDmFiler& filer) override;
+    void postLoadFinalize() override;
 
 protected:
     /// @brief 块定义与属性换成目标文档的；其余子实体在 update() 时按目标文档里的块重新展开

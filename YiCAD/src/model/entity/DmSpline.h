@@ -262,11 +262,9 @@ public:
     /// @brief 测试用。在距离控制点最近点生成黄色直线，在按次数均匀分段处生成红色直线
     static std::vector<DmLine*> test(DmSpline* spline);
 
-	// persistent helper
-	virtual void saveStream(OutputStream& wrt) const override;
-	virtual void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;
-	virtual void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    virtual void restoreStream(InputStream& rdr) override;
+    void filerOut(IDmFiler& filer) const override;
+    void filerIn(IDmFiler& filer) override;
+    void postLoadFinalize() override;
 
 protected:
 	SplineData			data;

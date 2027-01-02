@@ -24,9 +24,9 @@
 
 #include "DmColor.h"
 #include "GeInterop.h"
+#include "IDmFiler.h"
 #include "IGiGeometry.h"
 #include "IGiSubEntityTraits.h"
-#include "Stream.h"
 
 TYPESYSTEM_SOURCE_NAMED(SamplePipeEntity, DmCustomEntity, "ext.sample.Pipe", 1)
 
@@ -175,30 +175,31 @@ void SamplePipeEntity::moveRef(const DmVector& ref, const DmVector& offset)
     update();
 }
 
-void SamplePipeEntity::saveData(OutputStream& out) const
+void SamplePipeEntity::saveData(IDmFiler& filer) const
 {
-    out << static_cast<std::uint32_t>(m_vertices.size());
+    filer.writeUInt32(static_cast<std::uint32_t>(m_vertices.size()));
     for (const DmVector& v : m_vertices)
     {
-        out << v.x << v.y;
+        filer.writeDouble(v.x);
+        filer.writeDouble(v.y);
     }
-    out << m_diameter;
+    filer.writeDouble(m_diameter);
 }
 
-bool SamplePipeEntity::restoreData(InputStream& in, std::uint32_t version)
+bool SamplePipeEntity::restoreData(IDmFiler& filer, std::uint32_t version)
 {
     if (version > kVersion)
     {
         // 比程序新的数据读不了：宿主改建代理，数据原样保留
         return false;
     }
-    std::uint32_t count = 0;
-    in >> count;
+    const std::uint32_t count = filer.readUInt32();
     m_vertices.assign(count, DmVector(0.0, 0.0));
     for (DmVector& v : m_vertices)
     {
-        in >> v.x >> v.y;
+        v.x = filer.readDouble();
+        v.y = filer.readDouble();
     }
-    in >> m_diameter;
+    m_diameter = filer.readDouble();
     return true;
 }

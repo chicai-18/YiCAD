@@ -35,6 +35,7 @@
 #include "DmSettings.h"
 #include "Debug.h"
 #include "Math2d.h"
+#include "IDmFiler.h"
 #include "IGiGeometry.h"
 #include <cassert>
 
@@ -485,65 +486,48 @@ bool DmImage::transformBy(const GeMatrix3d& xform)
     return true;
 }
 
-void DmImage::saveStream(OutputStream& wrt) const
+void DmImage::filerOut(IDmFiler& filer) const
 {
-    DmEntity::saveStream(wrt);
-
-    DmVector ip = data.getInsertionPoint();
-    wrt << (double)ip.x << (double)ip.y;
-    DmVector uv = data.getUVector();
-    wrt << (double)uv.x << (double)uv.y;
-    DmVector vv = data.getVVector();
-    wrt << (double)vv.x << (double)vv.y;
-    DmVector sz = data.getSize();
-    wrt << (double)sz.x << (double)sz.y;
-    std::string path = data.getPath();
-    wrt << path;
-    wrt << (int)data.getBrightness();
-    wrt << (int)data.getContrast();
-    wrt << (int)data.getFade();
-    DmVector sc = data.getScale();
-    wrt << (double)sc.x << (double)sc.y;
+    DmEntity::filerOut(filer);
+    filer.writePoint3d(data.insertionPoint());
+    filer.writeVector3d(data.uVector());
+    filer.writeVector3d(data.vVector());
+    filer.writeVector3d(data.size());
+    filer.writeString(data.getPath());
+    filer.writeInt32(data.getBrightness());
+    filer.writeInt32(data.getContrast());
+    filer.writeInt32(data.getFade());
+    filer.writeVector3d(data.scale());
+    filer.writeVector3d(data.normal());
+    filer.writeDouble(data.elevation());
 }
 
-void DmImage::restoreStream(InputStream& reader, const std::vector<PAIR>& /*revs*/)
+void DmImage::filerIn(IDmFiler& filer)
 {
-    restoreStream(reader);
-}
-
-void DmImage::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-    if (rev == 0)
-    {
-    }
-}
-
-void DmImage::restoreStream(InputStream& reader)
-{
-    DmEntity::restoreStream(reader);
-
-    double pt_x, pt_y;
-    reader >> (double&)pt_x >> (double&)pt_y;
-    data.setInsertionPoint(DmVector(pt_x, pt_y));
-    reader >> (double&)pt_x >> (double&)pt_y;
-    data.setUVector(DmVector(pt_x, pt_y));
-    reader >> (double&)pt_x >> (double&)pt_y;
-    data.setVVector(DmVector(pt_x, pt_y));
-    reader >> (double&)pt_x >> (double&)pt_y;
-    data.setSize(DmVector(pt_x, pt_y));
-    std::string path;
-    reader >> path;
+    DmEntity::filerIn(filer);
+    data.setInsertionPoint(filer.readPoint3d());
+    data.setUVector(filer.readVector3d());
+    data.setVVector(filer.readVector3d());
+    data.setSize(filer.readVector3d());
+    const std::string path = filer.readString();
     if (!path.empty())
     {
         data.setPath(path);
     }
-    int val;
-    reader >> (int&)val; data.setBrightness(val);
-    reader >> (int&)val; data.setContrast(val);
-    reader >> (int&)val; data.setFade(val);
-    reader >> (double&)pt_x >> (double&)pt_y;
-    data.setScale(DmVector(pt_x, pt_y));
+    data.setBrightness(filer.readInt32());
+    data.setContrast(filer.readInt32());
+    data.setFade(filer.readInt32());
+    data.setScale(filer.readVector3d());
+    data.setNormal(filer.readVector3d());
+    data.setElevation(filer.readDouble());
+    if (!filer.deferPostLoad())
+    {
+        postLoadFinalize();
+    }
+}
 
+void DmImage::postLoadFinalize()
+{
     update();
     calculateBorders();
 }

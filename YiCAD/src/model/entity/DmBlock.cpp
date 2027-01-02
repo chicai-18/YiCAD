@@ -42,8 +42,9 @@
 #include "DmAttributeDefinition.h"
 #include "DmAttribute.h"
 #include "DmDimLinear.h"
-#include "DmEntityHelper.h"
 #include "DmMemento.h"
+#include "GeInterop.h"
+#include "IDmFiler.h"
 #include "IGiGeometry.h"
 #include <cassert>
 
@@ -367,140 +368,55 @@ std::list<DmAttributeDefinition*> DmBlock::getAttributeDefinitions() const
     return attrDefs;
 }
 
-void DmBlock::saveStream(OutputStream& wrt) const
+void DmBlock::filerOut(IDmFiler& filer) const
 {
-    DmObject::saveStream(wrt);
+    DmSymbolTableRecord::filerOut(filer);
+    filer.writePoint3d(toGePoint3d(data.basePoint));
+    filer.writeQString(data.pathName);
+    filer.writeQString(data.modifyDate);
+    filer.writeBool(data.isMidify);
+    filer.writeBool(data.frozen);
+    filer.writeBool(data.visibleInBlockList);
+    filer.writeBool(data.selectedInBlockList);
+    filer.writeUInt32(static_cast<std::uint32_t>(data.kind));
+    filer.writeSoftPointerId(data.layoutId);
 
-    auto name = getName().toStdString();
-    auto basePoint = getBasePoint();
-    auto frozen = isFrozen();
-    wrt << name << (double)basePoint.x << (double)basePoint.y;
-
-    // 个数只计写出的实体：原先写的是全部实体的个数，块里有不写出的类型（图片、三角形）时读盘会错位
-    uint32_t savedCount = 0;
-    for (auto ent : m_entityTable)
+    std::vector<DmObjectId> entIds;
+    for (const DmEntity* ent : m_entityTable)
     {
-        if (isSaveEntType(ent->getEntityType()))
+        if (ent && !ent->isErased())
         {
-            ++savedCount;
+            entIds.push_back(ent->getId());
         }
     }
-    wrt << savedCount;
-    for (auto ent : m_entityTable)
+    filer.writeUInt32(static_cast<std::uint32_t>(entIds.size()));
+    for (DmObjectId eid : entIds)
     {
-        if (isSaveEntType(ent->getEntityType()))
-        {
-            auto strType = DmEntityHelper::getEntityNameByType(ent->getEntityType());
-            wrt << strType;
-            if (ent->getEntityType() == DM::EntityCustom)
-            {
-                // 自定义实体（含代理）：类名、代理权限、数据与代理图形，同实体表里的写法
-                DmCustomEntity::writeRecord(wrt, *static_cast<const DmCustomEntity*>(ent));
-            }
-            else
-            {
-                ent->saveStream(wrt);
-            }
-        }
+        filer.writeHardOwnershipId(eid);
     }
 }
 
-void DmBlock::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmBlock::filerIn(IDmFiler& filer)
 {
-    DmObject::restoreStream(reader, revs);
+    DmSymbolTableRecord::filerIn(filer);
+    data.basePoint = toDmVector(filer.readPoint3d());
+    data.pathName = filer.readQString();
+    data.modifyDate = filer.readQString();
+    data.isMidify = filer.readBool();
+    data.frozen = filer.readBool();
+    data.visibleInBlockList = filer.readBool();
+    data.selectedInBlockList = filer.readBool();
+    data.kind = static_cast<DmBlockKind>(filer.readUInt32());
+    data.layoutId = filer.readSoftPointerTypedId<DmLayout>();
 
-    int fileRev = getRevisionId("DmBlock", revs);
-    if (revId > fileRev)
+    const std::uint32_t entCount = filer.readUInt32();
+    m_pendingEntityIds.clear();
+    m_pendingEntityIds.reserve(entCount);
+    for (std::uint32_t i = 0; i < entCount; ++i)
     {
-        // 老文件格式
-        restoreStreamWithRev(reader, fileRev);
+        m_pendingEntityIds.push_back(filer.readHardOwnershipId());
     }
-    else
-    {
-        std::string name;
-        DmVector basePoint;
-        bool frozen = false;
-        uint32_t entSize = 0;
-        reader >> (std::string&)name >> (double&)basePoint.x >> (double&)basePoint.y >> (uint32_t&)entSize;
-
-        setName(QString::fromStdString(name));
-        setBasePoint(basePoint);
-        data.frozen = frozen;
-
-        m_entityTable.clear_direct();
-        for (uint32_t i = 0; i < entSize; ++i)
-        {
-            getEntity(reader, revs);
-        }
-    }
-}
-
-void DmBlock::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-    if (rev == 0)
-    {
-    }
-    else // 发生较大版本变更，例如 DmBlock 的父类发生变化
-    {
-        // 第一步：逐项读取旧版本数据
-    }
-}
-
-void DmBlock::getEntity(InputStream& rdr, const std::vector<PAIR>& revs)
-{
-    std::string strType;
-    rdr >> strType;
-    if (strType == DmEntityHelper::getEntityNameByType(DM::EntityCustom))
-    {
-        // 类没有注册时读成代理实体
-        if (DmCustomEntity* custom = DmCustomEntity::readRecord(rdr, getDocument(), revs))
-        {
-            m_entityTable.add_direct(custom);
-        }
-        return;
-    }
-    DmEntity* pEntity = DmEntityHelper::createEntityByName(strType);
-
-    if (pEntity)
-    {
-        pEntity->setDocument(getDocument());
-        pEntity->restoreStream(rdr, revs);
-        m_entityTable.add_direct(pEntity);
-    }
-}
-
-bool DmBlock::isSaveEntType(const DM::EntityType type) const
-{
-    switch (type)
-    {
-    case DM::EntityLine:
-    case DM::EntityCircle:
-    case DM::EntityPoint:
-    case DM::EntityPolyline:
-    case DM::EntityArc:
-    case DM::EntityEllipse:
-    case DM::EntitySolid:
-    case DM::EntitySpline:
-    case DM::EntityRay:
-    case DM::EntityXline:
-    case DM::EntityBlockReference:
-    case DM::EntityAttribute:
-    case DM::EntityAttributeDefinition:
-    case DM::EntityText:
-    case DM::EntityDimAligned:
-    case DM::EntityDimLinear:
-    case DM::EntityDimRadial:
-    case DM::EntityDimDiametric:
-    case DM::EntityDimAngular:
-    case DM::EntityDimLeader:
-    case DM::EntityMText:
-    case DM::EntityHatch:
-    case DM::EntityCustom:
-    //case DM::EntityImage:
-        return true;
-    default:
-        return false;
-    }
+    notifyOwnerNameChanged();
 }
 
 void DmBlock::worldDraw(IGiWorldDraw& wd) const

@@ -41,6 +41,7 @@
 #include "DmMemento.h"
 #include "DmVector.h"
 #include "GeInterop.h"
+#include "IDmFiler.h"
 #include "IGiSubEntityTraits.h"
 #include "Information.h"
 
@@ -571,114 +572,20 @@ DmVector DmEntity::getNearestRef(const DmVector& coord, double* dist) const
     return s.getClosest(coord, dist);
 }
 
-void DmEntity::saveStream(OutputStream& wrt) const
+void DmEntity::filerOut(IDmFiler& filer) const
 {
-    DmObject::saveStream(wrt);
-    auto d_layer = getLayer(false);
-    if (d_layer == NULL)
-    {
-        bool bhaveLayer = false;
-        wrt << (bool)bhaveLayer;
-    }
-    else
-    {
-        bool bhaveLayer = true;
-        wrt << (bool)bhaveLayer;
-        std::string layerName = d_layer->getName().toStdString();
-        wrt << (std::string)layerName;
-    }
-
-    auto pen = getPen(false);
-    bool byBlock = pen.getColor().isByBlock();
-    bool byLayer = pen.getColor().isByLayer();
-    int color_r = pen.getColor().red();
-    int color_g = pen.getColor().green();
-    int color_b = pen.getColor().blue();
-    DmLineType* lt = pen.getLineType();
-    auto lineTypeName = lt ? lt->getLineTypeName().toStdString() : LineType::Continuous.toStdString();
-    int lineWidth = (int)pen.getWidth();
-
-    wrt << (bool)byBlock << (bool)byLayer << (int)color_r << (int)color_g << (int)color_b << (std::string)lineTypeName << (int)lineWidth;
-    wrt << (double)m_lineTypeScale;
-    wrt << (bool)m_visible;
+    DmObject::filerOut(filer);
+    filer.writeHardPointerId(m_layerId);
+    filer.writePen(pen);
+    filer.writeDouble(m_lineTypeScale);
+    filer.writeBool(m_visible);
 }
 
-void DmEntity::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmEntity::filerIn(IDmFiler& filer)
 {
-    int fileRev = getRevisionId("DmEntity", revs);
-    if (revId > fileRev)
-    {
-        DmObject::restoreStream(reader, revs);
-        // 老文件格式
-        restoreStreamWithRev(reader, fileRev);
-    }
-    else
-    {
-        restoreStream(reader);
-    }
-}
-
-void DmEntity::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-    if (rev == 0)
-    {
-        // legacy rev 0 format
-    }
-    else //big change, e.g. change supper class of DmEntity
-    {
-        //step1.
-        // read all legacy data one by one
-    }
-}
-
-void DmEntity::restoreStream(InputStream& reader)
-{
-    DmObject::restoreStream(reader);
-    // 为了支持跨平台，必须采用(uint32_t&)layerId，其他类型数据同理
-    bool bhaveLayer = false;
-    reader >> (bool&)bhaveLayer;
-    DmDocument* doc = getDocument();
-    if (bhaveLayer)
-    {
-        std::string layerName;
-        reader >> (std::string&)layerName;
-
-        DmLayer* pLayer = nullptr;
-        if (doc)
-        {
-            pLayer = doc->getLayerTable()->find(QString::fromStdString(layerName));
-        }
-        this->setLayer(pLayer);
-    }
-    else
-    {
-        this->setLayer(nullptr);
-    }
-
-    bool byBlock = false, byLayer = false;
-    int color_r = 0, color_g = 0, color_b = 0;
-    std::string lineTypeName;
-    int lineWidth = 0;
-
-    reader >> (bool&)byBlock >> (bool&)byLayer >> (int&)color_r >> (int&)color_g >> (int&)color_b >> (std::string&)lineTypeName >> (int&)lineWidth;
-
-    DmColor color = DmColor(color_r, color_g, color_b);
-    if (byLayer)
-    {
-        color = DmColor::byLayer();
-    }
-    else if (byBlock)
-    {
-        color = DmColor::byBlock();
-    }
-    DmTypedId<DmLineType> lineTypeId;
-    if (doc && doc->getLineTypeTable())
-    {
-        DmLineType* found = doc->getLineTypeTable()->find(QString::fromStdString(lineTypeName));
-        lineTypeId = found ? DmTypedId<DmLineType>(found->getId()) : doc->getLineTypeTable()->continuousId();
-    }
-    auto pen = DmPen(color, (DM::LineWidth)lineWidth, lineTypeId);
-    this->setPen(std::move(pen));
-    reader >> (double&)m_lineTypeScale;
-    reader >> (bool&)m_visible;
+    DmObject::filerIn(filer);
+    m_layerId = filer.readHardPointerTypedId<DmLayer>();
+    pen = filer.readPen();
+    m_lineTypeScale = filer.readDouble();
+    m_visible = filer.readBool();
 }

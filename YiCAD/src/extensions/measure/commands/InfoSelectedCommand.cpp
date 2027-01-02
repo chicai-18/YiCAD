@@ -26,7 +26,7 @@
 #include <QCoreApplication>
 
 #include "MeasureCommands.h"
-#include "DmEntityHelper.h"
+#include "DmCustomEntity.h"
 #include "DmLayer.h"
 #include "DmSpline.h"
 #include "HostUiService.h"
@@ -70,7 +70,14 @@ private:
     {
         // 基本信息
         info.append(tr("Type: "));
-        info.append(QString::fromStdString(DmEntityHelper::getEntityNameByType(e->getEntityType())));
+        if (e->getEntityType() == DM::EntityCustom)
+        {
+            info.append(static_cast<const DmCustomEntity*>(e)->className());
+        }
+        else
+        {
+            info.append(QString::fromUtf8(e->getTypeId().getName()));
+        }
         info.append("\n");
         info.append(tr("ID: "));
         info.append(QString::fromStdString(e->getId().handle().toHexString()));

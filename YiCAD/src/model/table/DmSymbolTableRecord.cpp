@@ -20,6 +20,7 @@
 
 #include "DmSymbolTableRecord.h"
 #include "DmSymbolTable.h"
+#include "IDmFiler.h"
 
 TYPESYSTEM_SOURCE_ABSTRACT(DmSymbolTableRecord, DmObject, 0)
 
@@ -66,4 +67,18 @@ void DmSymbolTableRecord::notifyOwnerNameChanged()
     {
         tbl->onRecordNameChanged(this);
     }
+}
+
+void DmSymbolTableRecord::filerOut(IDmFiler& filer) const
+{
+    DmObject::filerOut(filer);
+    filer.writeQString(name());
+    filer.writeBool(m_reserved);
+}
+
+void DmSymbolTableRecord::filerIn(IDmFiler& filer)
+{
+    DmObject::filerIn(filer);
+    setName(filer.readQString());
+    m_reserved = filer.readBool();
 }

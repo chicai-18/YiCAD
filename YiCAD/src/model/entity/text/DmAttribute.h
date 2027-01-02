@@ -58,10 +58,8 @@ public:
 	/// @brief 与块属性备忘录原位交换状态并重建字符
 	void swapMemento(IDmMemento& memento) override;
 
-	// persistent helper
-	virtual void saveStream(OutputStream& wrt) const override;
-	virtual void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;
-	virtual void restoreStreamWithRev(InputStream& rdr, int rev) override;
+	void filerOut(IDmFiler& filer) const override;
+	void filerIn(IDmFiler& filer) override;
 
 private:
 	AttributeData data;

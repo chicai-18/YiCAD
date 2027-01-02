@@ -15,6 +15,7 @@
 #include "Base64.h"
 #include "Tools.h"
 #include "Uuid.h"
+#include "XmlUtil.h"
 
 namespace
 {
@@ -191,4 +192,29 @@ TEST(PersistenceUuid, setValue与getValue往返)
     id.setValue(generated);
 
     EXPECT_EQ(id.getValue(), generated);
+}
+
+TEST(XmlUtilTest, xmlEncodeAttribute转义XML特殊字符)
+{
+    const std::string encoded = XmlUtil::xmlEncodeAttribute("<tag attr=\"v\" & 'x'>");
+    EXPECT_EQ(encoded, "&lt;tag attr=&quot;v&quot; &amp; &apos;x&apos;&gt;");
+    EXPECT_EQ(XmlUtil::xmlEncodeAttribute("plain_123"), "plain_123");
+}
+
+TEST(XmlUtilTest, base64字符串与字节切片往返)
+{
+    const std::string text = "YiCAD 中文 123\x00\xFF";
+    const std::string withNull = std::string("YiCAD 中文 123", 16) + std::string(1, '\0') + std::string(1, '\x7F');
+    EXPECT_EQ(XmlUtil::base64Decode(XmlUtil::base64Encode(withNull)), withNull);
+
+    const std::vector<std::byte> raw = {std::byte{0x00}, std::byte{0x01}, std::byte{0x7F}, std::byte{0x80}, std::byte{0xFF}};
+    const std::string encoded = XmlUtil::base64Encode(raw);
+    const std::string decoded = XmlUtil::base64Decode(encoded);
+    ASSERT_EQ(decoded.size(), raw.size());
+    for (std::size_t i = 0; i < raw.size(); ++i)
+    {
+        EXPECT_EQ(static_cast<std::byte>(decoded[i]), raw[i]);
+    }
+    EXPECT_TRUE(XmlUtil::base64Encode(std::string_view{}).empty());
+    EXPECT_TRUE(XmlUtil::base64Decode("").empty());
 }

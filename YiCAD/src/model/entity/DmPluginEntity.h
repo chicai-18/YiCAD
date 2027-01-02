@@ -103,7 +103,7 @@ public:
 
 /// @brief 插件实体（第 4.8.3 节）：宿主用这一个类表示所有插件实体
 /// @details 持有类、一段不透明的数据字节（插件自己定义编码）、GI 流（兼作代理图形）与包围框。撤销与重做就是换回
-///          另一份字节（saveStream/restoreStream），存盘写类名、数据版本、字节与代理图形，读盘不需要插件在场（第 7 阶段的记录）。
+///          另一份字节（备忘录），存盘写类名、数据版本、字节与代理图形，读盘不需要插件在场（第 7 阶段的记录）。
 ///
 ///          线程：worldDraw 不声明线程安全的类，在数据变化（update）时于当前线程调一次插件、记成 GI 流，之后的 worldDraw
 ///          只重放它，图形系统在工作线程上并行重放也不会碰到插件；声明线程安全的类不缓存，worldDraw 直接调插件。
@@ -171,12 +171,11 @@ public:
     /// @brief 炸开：插件提供时用插件的，否则或插件失败时用默认实现（按 GI 流做成基本实体）
     void explode(std::vector<std::unique_ptr<DmEntity>>& out) const override;
 
-    /// @brief 数据由宿主按字节保管（saveDataBytes/restoreDataBytes），这两个不用
-    void saveData(OutputStream& out) const override;
-    bool restoreData(InputStream& in, std::uint32_t version) override;
+    /// @brief 数据由宿主按字节保管（dataBytes/restoreDataBytes），这两个供统一归档器或直接调用使用
+    void saveData(IDmFiler& filer) const override;
+    bool restoreData(IDmFiler& filer, std::uint32_t version) override;
 
 protected:
-    void saveDataBytes(OutputStream& out) const override;
     /// @brief 读回数据：版本比类新时读不了（改建代理）；比类旧时经插件的 upgrade 升级，插件没提供时也读不了
     bool restoreDataBytes(const std::string& bytes, std::uint32_t version) override;
     /// @brief 代理时记下的累计变换：一次交给插件的 transform

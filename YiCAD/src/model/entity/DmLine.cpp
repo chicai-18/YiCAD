@@ -31,7 +31,7 @@
 #include "DmCircle.h"
 #include "DmRect.h"
 
-#include "Stream.h"
+#include "IDmFiler.h"
 #include "DmMemento.h"
 #include "IGiGeometry.h"
 #include <cassert>
@@ -406,57 +406,26 @@ void DmLine::moveRef(const DmVector& ref, const DmVector& offset)
     }
 }
 
-// persistent helper
-void DmLine::saveStream(OutputStream& str) const
+void DmLine::filerOut(IDmFiler& filer) const
 {
-    DmCurve::saveStream(str);
-
-    auto st = getStartpoint();
-    auto ed = getEndpoint();
-
-    str << (double)st.x << (double)st.y
-        << (double)ed.x << (double)ed.y;
+    DmCurve::filerOut(filer);
+    filer.writePoint3d(data.startPoint());
+    filer.writePoint3d(data.endPoint());
 }
 
-void DmLine::restoreStream(InputStream& str,
-    const std::vector<PAIR>& revs)
+void DmLine::filerIn(IDmFiler& filer)
 {
-    int fileRev = getRevisionId("DmLine", revs);
-    if (revId > fileRev)
+    DmCurve::filerIn(filer);
+    data.setStartPoint(filer.readPoint3d());
+    data.setEndPoint(filer.readPoint3d());
+    if (!filer.deferPostLoad())
     {
-        DmCurve::restoreStream(str, revs);
-        // 老文件格式
-        restoreStreamWithRev(str, fileRev);
-    }
-    else
-    {
-        restoreStream(str);
+        postLoadFinalize();
     }
 }
 
-void DmLine::restoreStreamWithRev(InputStream& rdr, int rev)
+void DmLine::postLoadFinalize()
 {
-    if (0 == rev)
-    {
-        // 基本版本，无需额外处理
-    }
-    else // big change, e.g. change super class of DmLine
-    {
-        // step1.
-        // read all legacy data one by one
-    }
-}
-
-void DmLine::restoreStream(InputStream& rdr)
-{
-    DmCurve::restoreStream(rdr);
-    DmVector st(true);
-    DmVector ed(true);
-    rdr >> (double&)st.x >> (double&)st.y
-        >> (double&)ed.x >> (double&)ed.y;
-
-    setStartpoint(st);
-    setEndpoint(ed);
     calculateBorders();
 }
 

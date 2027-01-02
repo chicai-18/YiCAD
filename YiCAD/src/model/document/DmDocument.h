@@ -189,6 +189,18 @@ public:
     /// @brief 供导入前清空调用：清除非保留布局与字典，重建默认 Model / Layout1 映射
     void resetLayoutsAndDictionariesForImport();
 
+    /// @brief 供 YCD2 导入前清空全部 7 张表与文档根状态（按依赖逆序释放，含线型表）
+    void clearForImport();
+
+    /// @brief 供导入后或失败恢复调用：补齐缺失的保留线型、空间块、默认字典/布局、图层、样式与箭头块
+    /// @details 若文件已指定当前激活布局/样式/图层，则保留原激活项不覆盖
+    void addMissingDefaults();
+
+    /// @brief 读盘挂载后恢复根字典 NOD、ACAD_LAYOUT 子字典与当前激活布局强类型 ID
+    void restoreRootDictionaryAndLayoutIds(DmTypedId<DmDictionary> nodId,
+                                           DmTypedId<DmDictionary> layoutDictId,
+                                           DmTypedId<DmLayout> activeLayoutId);
+
     /// @brief 搜索包围框与指定区域有重叠的实体
     /// @param min 区域最小点
     /// @param max 区域最大点

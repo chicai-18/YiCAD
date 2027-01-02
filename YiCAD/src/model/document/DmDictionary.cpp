@@ -26,6 +26,7 @@
 #include "DmChangeSet.h"
 #include "DmDocument.h"
 #include "DmMemento.h"
+#include "IDmFiler.h"
 
 TYPESYSTEM_SOURCE(DmDictionary, DmObject, 0)
 
@@ -156,62 +157,31 @@ void DmDictionary::swapMemento(IDmMemento& memento)
     notifyChanged();
 }
 
-void DmDictionary::saveStream(OutputStream& wrt) const
+void DmDictionary::filerOut(IDmFiler& filer) const
 {
-    DmObject::saveStream(wrt);
-    wrt << static_cast<std::uint64_t>(m_ownerDictId.handle().value);
-    wrt << static_cast<std::uint32_t>(m_entries.size());
+    DmObject::filerOut(filer);
+    filer.writeBool(m_reserved);
+    filer.writeSoftPointerId(m_ownerDictId);
+    filer.writeUInt32(static_cast<std::uint32_t>(m_entries.size()));
     for (const auto& [key, id] : m_entries)
     {
-        wrt << key.toStdString() << static_cast<std::uint64_t>(id.handle().value);
+        filer.writeQString(key);
+        filer.writeSoftOwnershipId(id);
     }
 }
 
-void DmDictionary::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmDictionary::filerIn(IDmFiler& filer)
 {
-    const int fileRev = getRevisionId("DmDictionary", revs);
-    if (revId > fileRev)
-    {
-        DmObject::restoreStream(reader, revs);
-        restoreStreamWithRev(reader, fileRev);
-    }
-    else
-    {
-        restoreStream(reader);
-    }
-}
-
-void DmDictionary::restoreStreamWithRev(InputStream& /*rdr*/, int /*rev*/)
-{
-}
-
-void DmDictionary::restoreStream(InputStream& rdr)
-{
-    DmObject::restoreStream(rdr);
-    std::uint64_t ownerHandle = 0;
-    std::uint32_t count = 0;
-    rdr >> ownerHandle >> count;
-    if (m_pDocument && ownerHandle != 0)
-    {
-        m_ownerDictId = m_pDocument->handleTable().getOrCreateStub(m_pDocument, DmHandle{ownerHandle});
-    }
-    else
-    {
-        m_ownerDictId = DmObjectId{};
-    }
-
+    DmObject::filerIn(filer);
+    m_reserved = filer.readBool();
+    m_ownerDictId = filer.readSoftPointerId();
+    const std::uint32_t count = filer.readUInt32();
     m_entries.clear();
     for (std::uint32_t i = 0; i < count; ++i)
     {
-        std::string key;
-        std::uint64_t entryHandle = 0;
-        rdr >> key >> entryHandle;
-        DmObjectId id;
-        if (m_pDocument && entryHandle != 0)
-        {
-            id = m_pDocument->handleTable().getOrCreateStub(m_pDocument, DmHandle{entryHandle});
-        }
-        m_entries.insert_or_assign(QString::fromStdString(key), id);
+        QString key = filer.readQString();
+        const DmObjectId id = filer.readSoftOwnershipId();
+        m_entries.insert_or_assign(std::move(key), id);
     }
 }
 

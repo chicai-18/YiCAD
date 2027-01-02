@@ -183,20 +183,20 @@ public:
     /// @brief 与块定义元数据备忘录原位交换（保持块内实体地址与表内容不变）
     void swapMemento(IDmMemento& memento) override;
 
-    // 持久化辅助接口
-    virtual void saveStream(OutputStream& wrt) const override;
-    virtual void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;
-    virtual void restoreStreamWithRev(InputStream& rdr, int rev) override;
+    void filerOut(IDmFiler& filer) const override;
+    void filerIn(IDmFiler& filer) override;
 
-private:
-    void getEntity(InputStream& rdr, const std::vector<PAIR>& revs);
-    bool isSaveEntType(const DM::EntityType type) const; // 判断该类型实体是否保存
+    /// @brief 取出读盘阶段暂存的所属实体 ID 列表（供 OcdBinaryFiler Phase 3 挂载）
+    std::vector<DmObjectId> takePendingEntityIds() { return std::move(m_pendingEntityIds); }
+    /// @brief 只读访问读盘阶段暂存的所属实体 ID 列表
+    const std::vector<DmObjectId>& pendingEntityIds() const noexcept { return m_pendingEntityIds; }
 
 protected:
     DmBlockData data;
 
 private:
-    EntityTable         m_entityTable;                  ///< 图块的实体集
+    EntityTable              m_entityTable;      ///< 图块的实体集
+    std::vector<DmObjectId>  m_pendingEntityIds; ///< 读盘阶段暂存的块内实体 ID 列表
 
 };
 

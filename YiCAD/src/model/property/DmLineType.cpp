@@ -24,6 +24,7 @@
 
 #include "DmLineType.h"
 #include "DmMemento.h"
+#include "IDmFiler.h"
 
 #include <cassert>
 
@@ -196,74 +197,28 @@ void DmLineType::setLineTypePattern(std::vector<double> _pattern)
     data.m_LineTypePattern = _pattern;
 }
 
-void DmLineType::saveStream(OutputStream& wrt) const
+void DmLineType::filerOut(IDmFiler& filer) const
 {
-    DmObject::saveStream(wrt);
-    wrt << (std::string)data.m_LineTypeName.toStdString()
-        << (std::string)data.m_LineTypeOutward.toStdString()
-        << (std::string)data.m_LineTypeDesp.toStdString();
-    wrt << (int)data.m_LineTypePattern.size();
-    for (int i = 0; i < (int)data.m_LineTypePattern.size(); i++)
+    DmSymbolTableRecord::filerOut(filer);
+    filer.writeQString(data.m_LineTypeOutward);
+    filer.writeQString(data.m_LineTypeDesp);
+    filer.writeUInt32(static_cast<std::uint32_t>(data.m_LineTypePattern.size()));
+    for (double v : data.m_LineTypePattern)
     {
-        wrt << (double)data.m_LineTypePattern.at(i);
+        filer.writeDouble(v);
     }
 }
 
-void DmLineType::restoreStream(InputStream& reader,
-    const std::vector<PAIR>& revs)
+void DmLineType::filerIn(IDmFiler& filer)
 {
-    int fileRev = getRevisionId("DmObject", revs);
-    if (revId > fileRev)
-    {
-        DmObject::restoreStream(reader, revs);
-        // 老文件格式
-        restoreStreamWithRev(reader, fileRev);
-    }
-    else
-    {
-        restoreStream(reader);
-    }
-}
-
-void DmLineType::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-    if (0 == rev)
-    {
-        // 基本版本，无需额外处理
-    }
-    else // big change, e.g. change super class of DmEntity
-    {
-        // step1.
-        // read all legacy data one by one
-    }
-}
-
-void DmLineType::restoreStream(InputStream& rdr)
-{
-    DmObject::restoreStream(rdr);
-    std::string name;
-    std::string outward;
-    std::string desr;
-    rdr >> (std::string&)name >> (std::string&)outward >> (std::string&)desr;
-    data.m_LineTypeName = QString::fromStdString(name);
-    data.m_LineTypeOutward = QString::fromStdString(outward);
-    data.m_LineTypeDesp = QString::fromStdString(desr);
-    notifyOwnerNameChanged();
-
-    int size = 0;
-    rdr >> (int&)size;
+    DmSymbolTableRecord::filerIn(filer);
+    data.m_LineTypeOutward = filer.readQString();
+    data.m_LineTypeDesp = filer.readQString();
+    const std::uint32_t size = filer.readUInt32();
     data.m_LineTypePattern.resize(size);
-    if (size > 0)
+    for (std::uint32_t i = 0; i < size; ++i)
     {
-        double val = 0.0;
-        for (int i = 0; i < size; i++)
-        {
-            rdr >> (double&)val;
-            data.m_LineTypePattern.at(i) = val;
-        }
+        data.m_LineTypePattern[i] = filer.readDouble();
     }
-    else
-    {
-        // 无模式数据
-    }
+    notifyOwnerNameChanged();
 }

@@ -33,7 +33,7 @@
 #include "Debug.h"
 #include "DmRect.h"
 
-#include "Stream.h"
+#include "IDmFiler.h"
 #include "DmMemento.h"
 #include "IGiGeometry.h"
 #include <cassert>
@@ -902,59 +902,34 @@ Quadratic DmArc::getQuadratic() const
     return ret;
 }
 
-void DmArc::saveStream(OutputStream& wrt) const
+void DmArc::filerOut(IDmFiler& filer) const
 {
-    DmCurve::saveStream(wrt);
-
-    auto ce = getCenter();
-    auto ra = getRadius();
-    auto start = getStartAngle();
-    auto end = getEndAngle();
-    auto normal = getNormal();
-
-    wrt << (double)ce.x << (double)ce.y << (double)ra << (double)start << (double)end << (double)normal.x << (double)normal.y << (double)normal.z;
+    DmCurve::filerOut(filer);
+    filer.writePoint3d(data.center());
+    filer.writeDouble(data.radius());
+    filer.writeDouble(data.startAngle());
+    filer.writeDouble(data.endAngle());
+    filer.writeVector3d(data.normal());
+    filer.writeDouble(data.elevation());
 }
 
-void DmArc::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmArc::filerIn(IDmFiler& filer)
 {
-    int fileRev = getRevisionId("DmArc", revs);
-    if (revId > fileRev)
+    DmCurve::filerIn(filer);
+    data.setCenter(filer.readPoint3d());
+    data.setRadius(filer.readDouble());
+    data.setStartAngle(filer.readDouble());
+    data.setEndAngle(filer.readDouble());
+    data.setNormal(filer.readVector3d());
+    data.setElevation(filer.readDouble());
+    if (!filer.deferPostLoad())
     {
-        DmCurve::restoreStream(reader, revs);
-        // 老文件格式
-        restoreStreamWithRev(reader, fileRev);
-    }
-    else
-    {
-        restoreStream(reader);
-    }
-}
-
-void DmArc::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-    if (rev == 0)
-    {
-    }
-    else //big change, e.g. change supper class of DmArc
-    {
-        //step1.
-        // read all legacy data one by one
+        postLoadFinalize();
     }
 }
 
-void DmArc::restoreStream(InputStream& rdr)
+void DmArc::postLoadFinalize()
 {
-    DmCurve::restoreStream(rdr);
-
-    DmVector ce(true), normal(true);
-    double ra = 0., start = 0., end = 0.;
-    rdr >> (double&)ce.x >> (double&)ce.y >> (double&)ra >> (double&)start >> (double&)end >> (double&)normal.x >> (double&)normal.y >> (double&)normal.z;
-
-    setCenter(ce);
-    setRadius(ra);
-    setStartAngle(start);
-    setEndAngle(end);
-    setNormal(normal);
     calculateBorders();
 }
 

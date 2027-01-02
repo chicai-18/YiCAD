@@ -325,11 +325,9 @@ public:
     bool switchMajorMinor(void);  // switch major minor axes to keep major the longer ellipse radius
     void correctAngles();         // make sure angleLength() is not more than 2*M_PI
 
-    // persistent helper
-    virtual void saveStream(OutputStream& wrt) const override;
-    virtual void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;
-    virtual void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    virtual void restoreStream(InputStream& rdr) override;
+    void filerOut(IDmFiler& filer) const override;
+    void filerIn(IDmFiler& filer) override;
+    void postLoadFinalize() override;
 
 protected:
     EllipseData data; ///< 椭圆数据

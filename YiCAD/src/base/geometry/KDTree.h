@@ -22,6 +22,7 @@
 #ifndef _BJ_KD_TREE_H
 #define _BJ_KD_TREE_H
 
+#include <iostream>
 #include <vector>
 #include <memory>
 #include <numeric>

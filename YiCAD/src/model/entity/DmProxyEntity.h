@@ -75,9 +75,13 @@ public:
     /// @brief 允许变换时记下累计的变换，否则保持不变并返回 false（命令应先经 allows() 查）
     bool transformBy(const GeMatrix3d& xform) override;
 
-    /// @brief 数据字节读不了：代理只是原样保管，restoreDataBytes 已接管
-    void saveData(OutputStream& out) const override;
-    bool restoreData(InputStream& in, std::uint32_t version) override;
+    /// @brief 写出代理保管的原实体数据字节
+    void saveData(IDmFiler& filer) const override;
+    /// @brief 读回原实体数据字节并更新版本
+    bool restoreData(IDmFiler& filer, std::uint32_t version) override;
+
+    /// @brief 后处理：若处于延迟加载，先解码代理图形再应用累计变换并更新包围框
+    void postLoadFinalize() override;
 
     /// @brief entity 是否允许 operation：不是代理的实体总是允许，代理按它的代理权限
     static bool allows(const DmEntity* entity, DmProxyFlags operation);
@@ -88,7 +92,7 @@ public:
                                                 int* skipped = nullptr);
 
 protected:
-    void saveDataBytes(OutputStream& out) const override;
+    void onFilerInProxyMeta(DmProxyFlags flags, std::vector<std::byte> graphicsBytes, bool deferPostLoad) override;
     bool restoreDataBytes(const std::string& bytes, std::uint32_t version) override;
     void applyStoredTransform(const GiTransform& transform) override;
     GiTransform storedTransform() const override { return m_transform; }
@@ -99,6 +103,8 @@ protected:
 private:
     /// @brief 允许变换时把 step 合成进累计的变换
     void accumulate(const GiTransform& step);
+    /// @brief 将暂存的代理图形字节解码至 m_graphics
+    void decodePendingGraphics();
 
     QString m_className;                                ///< 原实体的类名
     std::uint32_t m_version = 0;                        ///< 原实体写出时的数据版本
@@ -106,6 +112,8 @@ private:
     DmProxyFlags m_proxyFlags = DmProxyFlags::None;     ///< 代理权限
     GiStream m_graphics;                                ///< 代理图形
     GiTransform m_transform;                            ///< 累计的变换
+    std::vector<std::byte> m_pendingGraphicsBytes;      ///< 延迟解码的代理图形字节
+    bool m_hasPendingGraphics = false;                  ///< 是否有待解码的代理图形
 };
 
 #endif // DMPROXYENTITY_H

@@ -288,7 +288,184 @@ void DmDocument::initDefaultDictionariesAndLayouts()
     }
     layoutDict->setAt(DmLayout::kDefaultPaperLayoutName, paperLayout->getId());
 
-    m_layoutTable->activate_direct(modelLayout);
+    if (!m_layoutTable->getActive())
+    {
+        m_layoutTable->activate_direct(modelLayout);
+    }
+}
+
+void DmDocument::clearForImport()
+{
+    if (m_undoManager)
+    {
+        m_undoManager->resetWithoutDestroy();
+    }
+    m_editBlocks.clear();
+    m_namedObjectsDictId = DmTypedId<DmDictionary>{};
+    m_layoutDictId = DmTypedId<DmDictionary>{};
+    m_activeLayoutId = DmTypedId<DmLayout>{};
+    m_activePen = DmPen{};
+    m_variableDict.clear();
+
+    if (m_layoutTable)
+    {
+        m_layoutTable->clear_direct();
+    }
+    if (m_dictTable)
+    {
+        m_dictTable->clear_direct();
+    }
+    if (m_blockTable)
+    {
+        m_blockTable->clear_direct();
+    }
+    if (m_dimStyleTable)
+    {
+        m_dimStyleTable->clear_direct();
+    }
+    if (m_textStyleTable)
+    {
+        m_textStyleTable->clear_direct();
+    }
+    if (m_layerTable)
+    {
+        m_layerTable->clear_direct();
+    }
+    if (m_LineTypeTable)
+    {
+        m_LineTypeTable->clear_direct();
+    }
+}
+
+void DmDocument::addMissingDefaults()
+{
+    if (m_LineTypeTable)
+    {
+        m_LineTypeTable->ensureReservedRecords();
+    }
+    if (m_blockTable)
+    {
+        m_blockTable->ensureSpaceBlocks();
+    }
+    if (m_dictTable && m_layoutTable && m_blockTable)
+    {
+        DmDictionary* nod = m_namedObjectsDictId.get();
+        if (!nod)
+        {
+            nod = new DmDictionary();
+            nod->setDocument(this);
+            nod->setReserved(true);
+            m_dictTable->add_direct(nod);
+            m_namedObjectsDictId = DmTypedId<DmDictionary>(nod->getId());
+        }
+        DmDictionary* layoutDict = m_layoutDictId.get();
+        if (!layoutDict)
+        {
+            layoutDict = new DmDictionary();
+            layoutDict->setDocument(this);
+            layoutDict->setReserved(true);
+            layoutDict->setOwnerDictionaryId(nod->getId());
+            m_dictTable->add_direct(layoutDict);
+            m_layoutDictId = DmTypedId<DmDictionary>(layoutDict->getId());
+        }
+        nod->setAt(DmDictionary::kAcadLayoutKey, layoutDict->getId());
+
+        DmLayout* modelLayout = nullptr;
+        for (DmLayout* l : *m_layoutTable)
+        {
+            if (l && l->isModelLayout())
+            {
+                modelLayout = l;
+                break;
+            }
+        }
+        if (!modelLayout)
+        {
+            modelLayout = m_layoutTable->find(DmLayout::kModelLayoutName);
+        }
+        if (!modelLayout)
+        {
+            DmLayoutData modelData;
+            modelData.name = DmLayout::kModelLayoutName;
+            modelData.blockId = m_blockTable->modelSpaceId();
+            modelData.tabOrder = 0;
+            modelData.isModelLayout = true;
+            modelLayout = new DmLayout(modelData);
+            modelLayout->setDocument(this);
+            modelLayout->setReserved(true);
+            m_layoutTable->add_direct(modelLayout);
+        }
+        if (DmBlock* msBlock = m_blockTable->modelSpaceBlock())
+        {
+            msBlock->setLayoutId(DmTypedId<DmLayout>(modelLayout->getId()));
+        }
+        layoutDict->setAt(modelLayout->name(), modelLayout->getId());
+
+        DmLayout* paperLayout = nullptr;
+        if (DmBlock* psBlock = m_blockTable->paperSpaceBlock())
+        {
+            paperLayout = psBlock->layoutId().get();
+            if (!paperLayout)
+            {
+                for (DmLayout* l : *m_layoutTable)
+                {
+                    if (l && l->blockId() == m_blockTable->paperSpaceId())
+                    {
+                        paperLayout = l;
+                        break;
+                    }
+                }
+            }
+            if (!paperLayout)
+            {
+                DmLayoutData paperData;
+                paperData.name = m_layoutTable->find(DmLayout::kDefaultPaperLayoutName)
+                                     ? QStringLiteral("Layout1_Recovered")
+                                     : DmLayout::kDefaultPaperLayoutName;
+                paperData.blockId = m_blockTable->paperSpaceId();
+                paperData.tabOrder = 1;
+                paperData.isModelLayout = false;
+                paperLayout = new DmLayout(paperData);
+                paperLayout->setDocument(this);
+                paperLayout->setReserved(true);
+                m_layoutTable->add_direct(paperLayout);
+            }
+            psBlock->setLayoutId(DmTypedId<DmLayout>(paperLayout->getId()));
+            layoutDict->setAt(paperLayout->name(), paperLayout->getId());
+        }
+
+        if (!m_layoutTable->getActive())
+        {
+            m_layoutTable->activate_direct(modelLayout);
+        }
+        m_activeLayoutId = m_layoutTable->activeId();
+    }
+
+    if (m_layerTable)
+    {
+        m_layerTable->addMissingDefaults();
+    }
+    if (m_textStyleTable)
+    {
+        m_textStyleTable->addMissingDefaults();
+    }
+    if (m_dimStyleTable)
+    {
+        m_dimStyleTable->addMissingDefaults();
+    }
+    if (m_LineTypeTable && m_activePen.lineTypeId().isNull())
+    {
+        m_activePen.setLineTypeId(m_LineTypeTable->byLayerId());
+    }
+}
+
+void DmDocument::restoreRootDictionaryAndLayoutIds(DmTypedId<DmDictionary> nodId,
+                                                   DmTypedId<DmDictionary> layoutDictId,
+                                                   DmTypedId<DmLayout> activeLayoutId)
+{
+    m_namedObjectsDictId = nodId;
+    m_layoutDictId = layoutDictId;
+    m_activeLayoutId = activeLayoutId;
 }
 
 EntityTable* DmDocument::modelSpace()

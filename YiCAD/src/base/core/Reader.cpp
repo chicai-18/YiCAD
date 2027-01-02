@@ -28,7 +28,6 @@
 #include "Reader.h"
 #include "Archive.h"
 #include "Base64.h"
-#include "Persistence.h"
 #include "Stream.h"
 #include <Tools.h>
 
@@ -149,7 +148,7 @@ bool XMLReader::hasAttribute (const char* AttrName) const
 // ---------------------------------------------------------------------------
 //  DOM traversal helpers
 //
-//  调用方（FilterOcdIO 与各 Meta*Container）按 FreeCAD 基于 SAX 的 XMLReader 的语义编写：
+//  调用方按 FreeCAD 基于 SAX 的 XMLReader 的语义编写：
 //  读取器依次产生"开始、开始即结束、结束"三种元素事件，readElement/readEndElement 在事件流上
 //  向后找。这里在 pugixml 的 DOM 上逐个产生同样的事件：
 //  - 有元素子节点的元素先产生 StartElement，最后一个子元素之后产生它的 EndElement；
@@ -311,89 +310,6 @@ void XMLReader::readBinFile(const char* filename)
 
     to << PersistentTools::base64_decode(cdata);
     to.close();
-}
-
-void XMLReader::readFiles(ArchiveReader &archive) const
-{
-    // It's possible that not all objects inside the document could be created, e.g. if a module
-    // is missing that would know these object types. So, there may be data files inside the zip
-    // file that cannot be read. We simply ignore these files.
-    // On the other hand, however, it could happen that a file should be read that is not part of
-    // the zip file. This happens e.g. if a document is written without GUI up but is read with GUI
-    // up. In this case the associated GUI document asks for its file which is not part of the ZIP
-    // file, then.
-    // In either case it's guaranteed that the order of the files is kept.
-    if (!archive.nextEntry()) {
-        // There is no further file at all. This can happen if the
-        // project file was created without GUI
-        return;
-    }
-    std::vector<FileEntry>::const_iterator it = FileList.begin();
-    while (archive.entryValid() && it != FileList.end()) {
-        std::vector<FileEntry>::const_iterator jt = it;
-        // Check if the current entry is registered, otherwise check the next registered files as soon as
-        // both file names match
-        while (jt != FileList.end() && archive.entryName() != jt->FileName)
-            ++jt;
-        // If this condition is true both file names match and we can read-in the data, otherwise
-        // no file name for the current entry in the zip was registered.
-        if (jt != FileList.end()) {
-            try {
-                Reader reader(archive.stream(), jt->FileName, FileVersion);
-                InputStream str(archive.stream());
-                jt->Object->restoreStream(str);
-                if (reader.getLocalReader())
-                    reader.getLocalReader()->readFiles(archive);
-            }
-            catch(...) {
-                // For any exception we just continue with the next file.
-                // It doesn't matter if the last reader has read more or
-                // less data than the file size would allow.
-                // All what we need to do is to notify the user about the
-                // failure.
-                std::string msg = "Reading failed from embedded file: "+ archive.entryToString() +"\n";
-
-                throw OneException(msg.c_str());
-            }
-            // Go to the next registered file name
-            it = jt + 1;
-        }
-
-        // In either case we must go to the next entry
-        if (!archive.nextEntry()) {
-            // there is no further entry
-            break;
-        }
-    }
-}
-
-const char *XMLReader::addFile(const char* Name, Persistence *Object)
-{
-    FileEntry temp;
-    temp.FileName = Name;
-    temp.Object = Object;
-
-    FileList.push_back(temp);
-    FileNames.push_back( temp.FileName );
-
-    return Name;
-}
-
-const std::vector<std::string>& XMLReader::getFilenames() const
-{
-    return FileNames;
-}
-
-bool XMLReader::isRegistered(Persistence *Object) const
-{
-    if (Object) {
-        for (std::vector<FileEntry>::const_iterator it = FileList.begin(); it != FileList.end(); ++it) {
-            if (it->Object == Object)
-                return true;
-        }
-    }
-
-    return false;
 }
 
 void XMLReader::addName(const char*, const char*)

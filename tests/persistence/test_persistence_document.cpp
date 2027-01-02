@@ -84,6 +84,8 @@
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
 #include "DmVector.h"
+#include "DmDictionary.h"
+#include "DmLayout.h"
 #include "DmXline.h"
 #include "EllipseData.h"
 #include "EntityTable.h"
@@ -224,7 +226,7 @@ TEST_F(OcdDocumentWrite, 样本文档构造完整)
     EXPECT_EQ(block->getAttributeDefinitions().size(), 1u);
 }
 
-TEST_F(OcdDocumentWrite, 压缩包依次是文档与各类实体文件)
+TEST_F(OcdDocumentWrite, 压缩包为单个YCD2二进制封包条目)
 {
     DmDocument doc;
     ASSERT_NO_FATAL_FAILURE(build(doc));
@@ -232,154 +234,32 @@ TEST_F(OcdDocumentWrite, 压缩包依次是文档与各类实体文件)
     ASSERT_NO_FATAL_FAILURE(exportTo(doc, file));
 
     const std::vector<ArchiveEntry> entries = readArchive(file);
-    std::vector<std::string> names;
-    std::map<std::string, size_t> sizes;
-    for (const ArchiveEntry& e : entries)
-    {
-        names.push_back(e.name);
-        sizes[e.name] = e.data.size();
-    }
-    // 顺序即 FilterOcdIO::saveXML 调各容器 addFile 的顺序；读回时 XMLReader::readFiles 按此顺序匹配
-    const std::vector<std::string> expected = {
-        "Document.xml",        "TextStyles.bin",     "DimensionStyles.bin",
-        "Blocks.bin",          "Lines.bin",          "Circles.bin",
-        "Arcs.bin",            "Points.bin",         "Ellipses.bin",
-        "Solids.bin",          "Rays.bin",
-        "Xlines.bin",          "Polylines.bin",      "Splines.bin",
-        "BlockReferences.bin", "Texts.bin",          "MTexts.bin",
-        "AttributeDefinitions.bin", "Attributes.bin", "DimLinears.bin",
-        "DimAligneds.bin",     "DimAngulars.bin",    "DimRadials.bin",
-        "DimDiametrics.bin",   "DimLeaders.bin",     "Hatchs.bin",
-        "CustomEntities.bin",
-    };
-    EXPECT_EQ(names, expected);
-
-    // 有实体的类型各有数据；属性定义在块里、属性值随块引用存，顶层的这两个文件为空
-    for (const char* name : {"TextStyles.bin", "DimensionStyles.bin", "Blocks.bin", "Lines.bin", "Points.bin",
-                             "Rays.bin", "Xlines.bin", "BlockReferences.bin", "MTexts.bin", "DimRadials.bin",
-                             "Hatchs.bin"})
-    {
-        EXPECT_GT(sizes[name], 0u) << name;
-    }
-    EXPECT_EQ(sizes["Triangles.bin"], 0u);
-    EXPECT_EQ(sizes["CustomEntities.bin"], 0u) << "样本文档里没有自定义实体";
-    EXPECT_EQ(sizes["AttributeDefinitions.bin"], 0u);
-    EXPECT_EQ(sizes["Attributes.bin"], 0u);
+    ASSERT_EQ(entries.size(), 1u);
+    EXPECT_EQ(entries.front().name, "document.bin");
+    const std::string& bytes = entries.front().data;
+    ASSERT_GE(bytes.size(), 8u);
+    EXPECT_EQ(bytes.substr(0, 4), "YCD2");
+    const std::uint32_t formatVer = static_cast<std::uint8_t>(bytes[4])
+                                    | (static_cast<std::uint32_t>(static_cast<std::uint8_t>(bytes[5])) << 8)
+                                    | (static_cast<std::uint32_t>(static_cast<std::uint8_t>(bytes[6])) << 16)
+                                    | (static_cast<std::uint32_t>(static_cast<std::uint8_t>(bytes[7])) << 24);
+    EXPECT_EQ(formatVer, 2u);
 }
 
-TEST_F(OcdDocumentWrite, 文档XML记录各表与各类实体的数量)
+TEST_F(OcdDocumentWrite, 同文档重复写出封包字节完全一致)
 {
     DmDocument doc;
     ASSERT_NO_FATAL_FAILURE(build(doc));
-    const QString file = path(QStringLiteral("xml.ycd"));
-    ASSERT_NO_FATAL_FAILURE(exportTo(doc, file));
+    const QString file1 = path(QStringLiteral("det1.ycd"));
+    const QString file2 = path(QStringLiteral("det2.ycd"));
+    ASSERT_NO_FATAL_FAILURE(exportTo(doc, file1));
+    ASSERT_NO_FATAL_FAILURE(exportTo(doc, file2));
 
-    const std::vector<ArchiveEntry> entries = readArchive(file);
-    ASSERT_FALSE(entries.empty());
-    ASSERT_EQ(entries.front().name, "Document.xml");
-
-    // 用 Qt 的解析器独立读一遍，不依赖被测的 XMLReader
-    QXmlStreamReader xml(QByteArray::fromStdString(entries.front().data));
-    std::map<QString, int> counts;
-    QString root;
-    QString activeTextStyle;
-    QString activeDimStyle;
-    QString activeLayer;
-    QSet<QString> layerNames;
-    QStringList lineTypes;
-    const QSet<QString> countedElements = {
-        QStringLiteral("LineTypes"),       QStringLiteral("Layers"),        QStringLiteral("TextStyles"),
-        QStringLiteral("DimensionStyles"), QStringLiteral("Blocks"),        QStringLiteral("Entities"),
-        QStringLiteral("Lines"),           QStringLiteral("Circles"),       QStringLiteral("Arcs"),
-        QStringLiteral("Points"),          QStringLiteral("Ellipses"),      QStringLiteral("Solids"),
-        QStringLiteral("Triangles"),       QStringLiteral("Rays"),          QStringLiteral("Xlines"),
-        QStringLiteral("Polylines"),       QStringLiteral("Splines"),       QStringLiteral("BlockReferences"),
-        QStringLiteral("Texts"),           QStringLiteral("MTexts"),        QStringLiteral("AttributeDefinitions"),
-        QStringLiteral("Attributes"),      QStringLiteral("DimLinears"),    QStringLiteral("DimAligneds"),
-        QStringLiteral("DimAngulars"),     QStringLiteral("DimRadials"),    QStringLiteral("DimDiametrics"),
-        QStringLiteral("DimLeaders"),      QStringLiteral("Hatchs"),
-    };
-    while (!xml.atEnd())
-    {
-        if (xml.readNext() != QXmlStreamReader::StartElement)
-        {
-            continue;
-        }
-        const QString name = xml.name().toString();
-        const QXmlStreamAttributes attrs = xml.attributes();
-        if (root.isEmpty())
-        {
-            root = name;
-        }
-        if (countedElements.contains(name))
-        {
-            counts[name] = attrs.value(QStringLiteral("Count")).toInt();
-        }
-        if (name == QStringLiteral("TextStyles"))
-        {
-            activeTextStyle = attrs.value(QStringLiteral("active")).toString();
-        }
-        else if (name == QStringLiteral("DimensionStyles"))
-        {
-            activeDimStyle = attrs.value(QStringLiteral("active")).toString();
-        }
-        else if (name == QStringLiteral("Layer"))
-        {
-            // 图层名按 base64 写（MetaLayersContainer::saveXML 经 Persistence::encode）
-            const QString layerName =
-                QString::fromUtf8(QByteArray::fromBase64(attrs.value(QStringLiteral("name")).toLatin1()));
-            layerNames.insert(layerName);
-            if (attrs.value(QStringLiteral("active")) == QStringLiteral("1"))
-            {
-                activeLayer = layerName;
-            }
-        }
-        else if (name == QStringLiteral("LineType") && attrs.hasAttribute(QStringLiteral("active")))
-        {
-            lineTypes.append(attrs.value(QStringLiteral("name")).toString());
-        }
-    }
-    ASSERT_FALSE(xml.hasError()) << xml.errorString().toStdString();
-
-    EXPECT_EQ(root, QStringLiteral("EntityContainer"));
-    EXPECT_EQ(lineTypes, (QStringList{QStringLiteral("ByLayer"), QStringLiteral("ByBlock"),
-                                      QStringLiteral("Continuous"), kLineTypeName}));
-    EXPECT_EQ(layerNames, (QSet<QString>{QStringLiteral("0"), kLayerOutline, kLayerHidden}));
-    EXPECT_EQ(activeLayer, kLayerOutline);
-    EXPECT_EQ(activeTextStyle, kTextStyleName);
-    EXPECT_EQ(activeDimStyle, kDimStyleName);
-
-    const std::map<QString, int> expected = {
-        {QStringLiteral("LineTypes"), 4},
-        {QStringLiteral("Layers"), 3},
-        {QStringLiteral("TextStyles"), 2},       // Standard + 工程字
-        {QStringLiteral("DimensionStyles"), 2},  // ISO-25 + 机械
-        {QStringLiteral("Blocks"), kArrowBlocks + 1},
-        {QStringLiteral("Entities"), 20},
-        {QStringLiteral("Lines"), 1},
-        {QStringLiteral("Circles"), 1},
-        {QStringLiteral("Arcs"), 1},
-        {QStringLiteral("Points"), 1},
-        {QStringLiteral("Ellipses"), 1},
-        {QStringLiteral("Solids"), 1},
-        {QStringLiteral("Rays"), 1},
-        {QStringLiteral("Xlines"), 1},
-        {QStringLiteral("Polylines"), 1},
-        {QStringLiteral("Splines"), 1},
-        {QStringLiteral("BlockReferences"), 1},
-        {QStringLiteral("Texts"), 1},
-        {QStringLiteral("MTexts"), 1},
-        {QStringLiteral("AttributeDefinitions"), 0},
-        {QStringLiteral("Attributes"), 0},
-        {QStringLiteral("DimLinears"), 1},
-        {QStringLiteral("DimAligneds"), 1},
-        {QStringLiteral("DimAngulars"), 1},
-        {QStringLiteral("DimRadials"), 1},
-        {QStringLiteral("DimDiametrics"), 1},
-        {QStringLiteral("DimLeaders"), 1},
-        {QStringLiteral("Hatchs"), 1},
-    };
-    EXPECT_EQ(counts, expected);
+    const auto entries1 = readArchive(file1);
+    const auto entries2 = readArchive(file2);
+    ASSERT_EQ(entries1.size(), 1u);
+    ASSERT_EQ(entries2.size(), 1u);
+    EXPECT_EQ(entries1.front().data, entries2.front().data);
 }
 
 TEST_F(OcdDocumentWrite, 覆盖已有文件时旧文件改名为编号备份)
@@ -859,7 +739,7 @@ TEST_F(OcdDocumentRoundTrip, 线型数据不变)
     DmLineType* lineType = restored.getLineTypeTable()->find(kLineTypeName);
     ASSERT_NE(lineType, nullptr);
     EXPECT_EQ(lineType->getLineTypeData(), (std::vector<double>{0.5, -0.25, 0.0, -0.25}));
-    // 固定线型只保留一份：读入时已存在则跳过（MetaLineTypes.cpp）
+    // 固定线型保留唯一一份
     EXPECT_EQ(countLineTypes(restored.getLineTypeTable(), QStringLiteral("ByLayer")), 1);
     EXPECT_EQ(countLineTypes(restored.getLineTypeTable(), QStringLiteral("Continuous")), 1);
 }
@@ -1095,8 +975,73 @@ TEST_F(OcdDocumentRoundTrip, 读进已有内容的文档时以文件为准)
     EXPECT_EQ(line->getLayer(false), doc.getLayerTable()->find(QStringLiteral("唯一")));
     ASSERT_NE(doc.getLayerTable()->getActive(), nullptr);
     EXPECT_EQ(doc.getLayerTable()->getActive()->getName(), QStringLiteral("0"));
-    // 线型表读入前不清空（固定线型读入时已存在则跳过），第一次读入的自定义线型留着
-    EXPECT_NE(doc.getLineTypeTable()->find(kLineTypeName), nullptr);
+    // YCD2 clearForImport() 会清空全部 7 张表（含线型表），旧文档里的自定义线型不再残留
+    EXPECT_EQ(doc.getLineTypeTable()->find(kLineTypeName), nullptr);
+    EXPECT_EQ(doc.getLineTypeTable()->count(), 3u);
+}
+
+TEST_F(OcdDocumentRoundTrip, 多布局命名字典图纸空间实体与扩展数据往返)
+{
+    DmDocument original;
+    ASSERT_NO_FATAL_FAILURE(build(original));
+
+    // 添加自定义布局与图纸空间块
+    auto* extraBlock = new DmBlock(&original, DmBlockData(QStringLiteral("*Paper_Space0"), DmVector(0.0, 0.0), false));
+    extraBlock->setKind(DmBlockKind::PaperSpace);
+    ASSERT_TRUE(original.getBlockTable()->add_direct(extraBlock));
+
+    DmLayoutData layoutData;
+    layoutData.name = QStringLiteral("图纸A3");
+    layoutData.blockId = DmTypedId<DmBlock>(extraBlock->getId());
+    layoutData.tabOrder = 2;
+    layoutData.isModelLayout = false;
+    auto* extraLayout = new DmLayout(layoutData);
+    extraLayout->setDocument(&original);
+    extraLayout->setUserDefVar(QStringLiteral("paper"), QStringLiteral("A3"));
+    ASSERT_TRUE(original.getLayoutTable()->add_direct(extraLayout));
+    extraBlock->setLayoutId(DmTypedId<DmLayout>(extraLayout->getId()));
+    original.layoutDictionary()->setAt(extraLayout->name(), extraLayout->getId());
+    original.getLayoutTable()->activate_direct(extraLayout);
+
+    // 命名对象字典下挂自定义字典条目
+    auto* customDict = new DmDictionary();
+    customDict->setDocument(&original);
+    customDict->setOwnerDictionaryId(original.namedObjectsDictionaryId().untyped());
+    customDict->setUserDefVar(QStringLiteral("tag"), QStringLiteral("meta"));
+    ASSERT_TRUE(original.getDictionaryTable()->add_direct(customDict));
+    original.namedObjectsDictionary()->setAt(QStringLiteral("MY_EXT_DICT"), customDict->getId());
+
+    // 在图纸空间加一条带扩展数据的线段
+    auto* psLine = new DmLine(DmVector(1.0, 2.0), DmVector(100.0, 200.0));
+    psLine->setDocument(&original);
+    psLine->setUserDefVar(QStringLiteral("sheet"), QStringLiteral("01"));
+    ASSERT_TRUE(original.paperSpace()->add_direct(psLine));
+
+    const QString file = path(QStringLiteral("layouts_nod.ycd"));
+    ASSERT_NO_FATAL_FAILURE(exportTo(original, file));
+
+    DmDocument restored;
+    ASSERT_NO_FATAL_FAILURE(importFrom(restored, file));
+
+    ASSERT_NE(restored.getLayoutTable()->getActive(), nullptr);
+    EXPECT_EQ(restored.getLayoutTable()->getActive()->name(), QStringLiteral("图纸A3"));
+    DmLayout* rLayout = restored.findLayout(QStringLiteral("图纸A3"));
+    ASSERT_NE(rLayout, nullptr);
+    EXPECT_EQ(rLayout->getUserDefVar(QStringLiteral("paper")), QStringLiteral("A3"));
+    EXPECT_EQ(rLayout->tabOrder(), 2);
+    EXPECT_EQ(restored.layoutDictionary()->getAt(QStringLiteral("图纸A3")), rLayout->getId());
+
+    const DmObjectId rDictId = restored.namedObjectsDictionary()->getAt(QStringLiteral("MY_EXT_DICT"));
+    auto* rDict = rDictId.resolve<DmDictionary>();
+    ASSERT_NE(rDict, nullptr);
+    EXPECT_EQ(rDict->getUserDefVar(QStringLiteral("tag")), QStringLiteral("meta"));
+    EXPECT_EQ(rDict->ownerDictionaryId(), restored.namedObjectsDictionaryId().untyped());
+
+    ASSERT_NE(restored.paperSpace(), nullptr);
+    auto* rPsLine = first<DmLine>(*restored.paperSpace(), DM::EntityLine);
+    ASSERT_NE(rPsLine, nullptr);
+    expectVectorNear(rPsLine->getEndpoint(), DmVector(100.0, 200.0));
+    EXPECT_EQ(rPsLine->getUserDefVar(QStringLiteral("sheet")), QStringLiteral("01"));
 }
 
 // ---------------------------------------------------------------------------

@@ -27,7 +27,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "DmEntityHelper.h"
+#include "IDmFiler.h"
 #include "DmLine.h"
 #include "Information.h"
 #include "DmLine.h"
@@ -785,95 +785,125 @@ DmVector DmRegion::getNearestMiddle(const DmVector & coord, double* dist /*= nul
     return DmVector(false);
 }
 
-void DmRegion::saveStream(OutputStream& wrt) const
+void DmRegion::filerOut(IDmFiler& filer) const
 {
-    DmEntity::saveStream(wrt);
+    DmEntity::filerOut(filer);
+    filer.writeVector3d(data.normal());
+    filer.writeDouble(data.elevation());
 
-    auto boundary = data.getBoundary();
-    wrt << (uint32_t)boundary->size();
-    for(auto e:*boundary)
+    auto writeGroup = [&filer](const DmEntityGroupPtr& group)
     {
-        wrt << (std::string)DmEntityHelper::getEntityNameByType(e->getEntityType());
-        e->saveStream(wrt);
-    }
-
-    auto holes = data.getHoles();
-    wrt << (uint32_t)holes.size();
-    for(auto h:holes)
-    {
-        wrt << (uint32_t)h->size();
-        for(auto e: *h)
+        if (!group)
         {
-            wrt << (std::string)DmEntityHelper::getEntityNameByType(e->getEntityType());
-            e->saveStream(wrt);
+            filer.writeUInt32(0);
+            return;
         }
+        std::uint32_t validCount = 0;
+        for (const DmEntity* e : *group)
+        {
+            if (e)
+            {
+                ++validCount;
+            }
+        }
+        filer.writeUInt32(validCount);
+        for (const DmEntity* e : *group)
+        {
+            if (!e)
+            {
+                continue;
+            }
+            filer.writeString(e->getTypeId().getName());
+            e->filerOut(filer);
+        }
+    };
+
+    writeGroup(data.getBoundary());
+
+    const auto holes = data.getHoles();
+    filer.writeUInt32(static_cast<std::uint32_t>(holes.size()));
+    for (const auto& hole : holes)
+    {
+        writeGroup(hole);
     }
 }
 
-void DmRegion::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmRegion::filerIn(IDmFiler& filer)
 {
-    int fileRev = getRevisionId("DmRegion", revs);
-    if (revId > fileRev)
-    {
-        DmEntity::restoreStream(reader, revs);
-        // 老文件格式
-        restoreStreamWithRev(reader, fileRev);
-    }
-    else
-    {
-        restoreStream(reader);
-    }
-}
+    DmEntity::filerIn(filer);
+    const GeVector3d norm = filer.readVector3d();
+    const double elev = filer.readDouble();
 
-void DmRegion::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-    if (rev == 0)
+    DmDocument* doc = filer.document() ? filer.document() : getDocument();
+    auto readGroup = [&filer, doc]() -> DmEntityGroupPtr
     {
-    }
-    else //big change, e.g. change supper class of DmPolyline
-    {
-        //step1.
-        // read all legacy data one by one
-    }
-}
+        const std::uint32_t count = filer.readUInt32();
+        DmEntityGroupPtr group = std::make_shared<DmEntityGroup>(true);
+        for (std::uint32_t i = 0; i < count; ++i)
+        {
+            const std::string typeName = filer.readString();
+            const Type type = Type::fromName(typeName.c_str());
+            if (type.isBad() || !type.isDerivedFrom(DmEntity::getClassTypeId()))
+            {
+                break;
+            }
+            void* raw = const_cast<Type&>(type).createInstance();
+            DmEntity* e = static_cast<DmEntity*>(raw);
+            if (!e)
+            {
+                break;
+            }
+            if (doc)
+            {
+                e->setDocument(doc);
+            }
+            e->filerIn(filer);
+            group->addEntity(e);
+        }
+        return group;
+    };
 
-void DmRegion::restoreStream(InputStream& rdr)
-{
-    DmEntity::restoreStream(rdr);
-
-    uint32_t bSize;
-    rdr>>(uint32_t&)bSize;
-    DmEntityGroupPtr boundary = std::make_shared<DmEntityGroup>(true);
-    for (uint32_t i = 0; i < bSize; i++)
-    {
-        std::string type;
-        rdr >> (std::string&)type;
-        DmEntity* e = DmEntityHelper::createEntityByName(type);
-        e->restoreStream(rdr);
-        boundary->addEntity(e);
-    }
-
-    uint32_t holeSize;
+    DmEntityGroupPtr boundary = readGroup();
+    const std::uint32_t holeCount = filer.readUInt32();
     std::vector<DmEntityGroupPtr> holes;
-    rdr >> (uint32_t&)holeSize;
-    for (uint32_t i = 0; i < holeSize; i++)
+    holes.reserve(holeCount);
+    for (std::uint32_t i = 0; i < holeCount; ++i)
     {
-        DmEntityGroupPtr hole = std::make_shared<DmEntityGroup>(true);
-        uint32_t eSize;
-        rdr >> (uint32_t&)eSize;
-        for (uint32_t j = 0; j < eSize; j++)
-        {
-            std::string type;
-            rdr >> (std::string&)type;
-            DmEntity* e = DmEntityHelper::createEntityByName(type);
-            e->restoreStream(rdr);
-            hole->addEntity(e);
-        }
-        holes.emplace_back(hole);
+        holes.emplace_back(readGroup());
     }
 
     RegionData d(boundary, holes);
+    d.setNormal(norm);
+    d.setElevation(elev);
     data = d;
+
+    if (!filer.deferPostLoad())
+    {
+        postLoadFinalize();
+    }
+}
+
+void DmRegion::postLoadFinalize()
+{
+    auto finalizeGroup = [](const DmEntityGroupPtr& group)
+    {
+        if (!group)
+        {
+            return;
+        }
+        for (DmEntity* e : *group)
+        {
+            if (e)
+            {
+                e->postLoadFinalize();
+            }
+        }
+    };
+    finalizeGroup(data.getBoundary());
+    for (const auto& hole : data.getHoles())
+    {
+        finalizeGroup(hole);
+    }
     update();
 }
 

@@ -70,7 +70,7 @@ TEST(XMLReaderTest, 结束元素停在本元素的结束处而不是后面的同
 
 TEST(XMLReaderTest, 跳过整个元素后读到它的下一个兄弟)
 {
-    // MetaLineTypesContainer 跳过固定线型就是这样：读到开始，直接 readEndElement
+    // 读到开始元素后直接 readEndElement，跳过整个子元素树
     XmlText xml("<Root><Item n=\"skip\"><Desp/><Data Count=\"2\"><x/><x/></Data></Item>"
                 "<Item n=\"keep\"><Desp/></Item></Root>");
     XMLReader& reader = xml.reader;

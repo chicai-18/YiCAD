@@ -23,6 +23,7 @@
 /// @brief DmAttributeDefinition 块属性定义类的实现
 
 #include "DmAttributeDefinition.h"
+#include "IDmFiler.h"
 #include "DmMemento.h"
 #include "DmTextStyle.h"
 #include "Debug.h"
@@ -137,51 +138,20 @@ void DmAttributeDefinition::setPrompt(const QString& prompt)
 	data.setPrompt(prompt);
 }
 
-void DmAttributeDefinition::saveStream(OutputStream& wrt) const
+void DmAttributeDefinition::filerOut(IDmFiler& filer) const
 {
-	DmText::saveStream(wrt);
-
-	auto tag = data.getTag().toStdString();
-	auto prompt = data.getPrompt().toStdString();
-
-	wrt << (std::string)tag << (std::string)prompt;
+	DmText::filerOut(filer);
+	filer.writeQString(data.getTag());
+	filer.writeQString(data.getPrompt());
 }
 
-void DmAttributeDefinition::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmAttributeDefinition::filerIn(IDmFiler& filer)
 {
-	int fileRev = getRevisionId("DmAttributeDefinition", revs);
-	if (revId > fileRev)
+	DmText::filerIn(filer);
+	data.setTag(filer.readQString());
+	data.setPrompt(filer.readQString());
+	if (!filer.deferPostLoad())
 	{
-        DmText::restoreStream(reader, revs);
-		// 老文件格式
-		restoreStreamWithRev(reader, fileRev);
+		postLoadFinalize();
 	}
-	else
-	{
-        restoreStream(reader);
-	}
-}
-
-void DmAttributeDefinition::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-	if (rev == 0)
-	{
-	}
-	else //big change, e.g. change supper class of DmAttributeDefinition
-	{
-		//step1.
-		// read all legacy data one by one
-	}
-}
-
-void DmAttributeDefinition::restoreStream(InputStream& rdr)
-{
-    DmText::restoreStream(rdr);
-
-    std::string tag;
-    std::string prompt;
-    rdr >> (std::string&)tag >> (std::string&)prompt;
-    data.setTag(QString::fromStdString(tag));
-    data.setPrompt(QString::fromStdString(prompt));
-    update();
 }

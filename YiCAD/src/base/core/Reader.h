@@ -39,15 +39,9 @@
 #endif
 
 class ArchiveReader;
-class Persistence;
 
 /** The XML reader class
- * This is an important helper class for the store and retrieval system
- * of objects. These classes mainly inherit the Persitance
- * base class and implement the Restore() method.
- * The reader gets mainly initialized by the Document on retrieving a
- * document out of a file. From there subsequently the Restore() method will
- * by called on all object stored.
+ * 基于 pugixml 的 DOM 封装为 SAX 风格元素事件读取接口。
  *  \par
  * A simple example is the Restore:
  *  \code
@@ -128,15 +122,8 @@ public:
     const char* getAttribute(const char* AttrName) const;
     //@}
 
-    /** @name additional file reading */
+    /** @name 名称映射 */
     //@{
-    /// add a read request of a persistent object
-    const char *addFile(const char* Name, Persistence *Object);
-    /// process the requested file reads from an archive
-    void readFiles(ArchiveReader &archive) const;
-    /// get all registered file names
-    const std::vector<std::string>& getFilenames() const;
-    bool isRegistered(Persistence *Object) const;
     virtual void addName(const char*, const char*);
     virtual const char* getName(const char*) const;
     virtual bool doNameMapping() const;
@@ -160,11 +147,6 @@ public:
     bool testStatus(ReaderStatus pos) const;
     /// set the status bits
     void setStatus(ReaderStatus pos, bool on);
-    struct FileEntry {
-        std::string FileName;
-        Persistence *Object;
-    };
-    std::vector<FileEntry> FileList;
 
 protected:
     /// @brief 产生下一个元素事件（开始、开始即结束或结束），更新 cursor、ReadType、LocalName 与 Level
@@ -203,8 +185,6 @@ protected:
     std::string _File;
     bool _valid;
     bool _verbose;
-
-    std::vector<std::string> FileNames;
 
     std::bitset<32> StatusBits;
 };

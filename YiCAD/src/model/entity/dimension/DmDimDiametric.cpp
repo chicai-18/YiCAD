@@ -24,6 +24,7 @@
 
 #include<iostream>
 #include "DmDimDiametric.h"
+#include "IDmFiler.h"
 #include "DmMText.h"
 #include "DmSolid.h"
 #include "DmEntityGroup.h"
@@ -229,56 +230,37 @@ void DmDimDiametric::moveRef(const DmVector& ref, const DmVector& offset)
 	}
 }
 
-void DmDimDiametric::saveStream(OutputStream& wrt) const
+void DmDimDiametric::filerOut(IDmFiler& filer) const
 {
-	DmDimension::saveStream(wrt);
+	DmDimension::filerOut(filer);
 
-	DmVector diameter1Point = data.definitionPoint;
-	DmVector diameter2Point = edata.endPoint;
-	double leaderLength = edata.leader;
-
-	wrt << (double)diameter1Point.x << (double)diameter1Point.y << (double)diameter2Point.x << (double)diameter2Point.y << (double)leaderLength;
+	filer.writeBool(edata.endPoint.valid);
+	if (edata.endPoint.valid)
+	{
+		filer.writePoint3d(GePoint3d(edata.endPoint.x, edata.endPoint.y, edata.endPoint.z));
+	}
+	filer.writeDouble(edata.leader);
 }
 
-void DmDimDiametric::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmDimDiametric::filerIn(IDmFiler& filer)
 {
-	int fileRev = getRevisionId("DmDimDiametric", revs);
-	if (revId > fileRev)
+	DmDimension::filerIn(filer);
+
+	if (filer.readBool())
 	{
-        DmDimension::restoreStream(reader, revs);
-		// 老文件格式
-		restoreStreamWithRev(reader, fileRev);
+		const GePoint3d p = filer.readPoint3d();
+		edata.endPoint = DmVector(p.x, p.y, p.z);
 	}
 	else
 	{
-        restoreStream(reader);
+		edata.endPoint = DmVector(false);
 	}
-}
+	edata.leader = filer.readDouble();
 
-void DmDimDiametric::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-	if (rev == 0)
+	if (!filer.deferPostLoad())
 	{
+		postLoadFinalize();
 	}
-	else //big change, e.g. change supper class of DmDimDiametric
-	{
-		//step1.
-		// read all legacy data one by one
-	}
-}
-
-void DmDimDiametric::restoreStream(InputStream& rdr)
-{
-    DmDimension::restoreStream(rdr);
-
-    DmVector diameter1Point(true), diameter2Point(true);
-    double leaderLength;
-    rdr >> (double&)diameter1Point.x >> (double&)diameter1Point.y >> (double&)diameter2Point.x >> (double&)diameter2Point.y >> (double&)leaderLength;
-
-    data.definitionPoint = diameter1Point;
-    edata.endPoint = diameter2Point;
-    edata.leader = leaderLength;
-    update();
 }
 
 void DmDimDiametric::updateInnerDim(DmEntityGroup* pText, const DmVector& textSize)

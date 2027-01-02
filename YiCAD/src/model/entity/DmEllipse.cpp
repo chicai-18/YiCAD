@@ -51,7 +51,7 @@
 using std::isnormal;
 #endif
 
-#include "Stream.h"
+#include "IDmFiler.h"
 #include "IGiGeometry.h"
 
 TYPESYSTEM_SOURCE(DmEllipse, DmCurve, 0)
@@ -1617,65 +1617,38 @@ void DmEllipse::getPoints(std::vector<DmVector>& pts, bool reverse /*= false*/)
     }
 }
 
-void DmEllipse::saveStream(OutputStream& wrt) const
+void DmEllipse::filerOut(IDmFiler& filer) const
 {
-    DmCurve::saveStream(wrt);
-
-    auto center = getCenter();
-    auto startParam = getStartParam();
-    auto endParam = getEndParam();
-    auto majorP = getMajorP();
-    auto ratio = getRatio();
-    auto normal = getNormal();
-    auto closed = isClosed();
-
-    wrt << (double)center.x << (double)center.y << (bool)closed << (double)startParam << (double)endParam << (double)majorP.x << (double)majorP.y << (double)ratio << (double)normal.x << (double)normal.y << (double)normal.z;
+    DmCurve::filerOut(filer);
+    filer.writePoint3d(data.center());
+    filer.writeVector3d(data.majorVector());
+    filer.writeDouble(data.ratio());
+    filer.writeBool(data.isClosed());
+    filer.writeDouble(data.startParam());
+    filer.writeDouble(data.endParam());
+    filer.writeVector3d(data.normal());
+    filer.writeDouble(data.elevation());
 }
 
-void DmEllipse::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmEllipse::filerIn(IDmFiler& filer)
 {
-    int fileRev = getRevisionId("DmEllipse", revs);
-    if (revId > fileRev)
+    DmCurve::filerIn(filer);
+    data.setCenter(filer.readPoint3d());
+    data.setMajorVector(filer.readVector3d());
+    data.setRatio(filer.readDouble());
+    data.setClosed(filer.readBool());
+    data.setStartParam(filer.readDouble());
+    data.setEndParam(filer.readDouble());
+    data.setNormal(filer.readVector3d());
+    data.setElevation(filer.readDouble());
+    if (!filer.deferPostLoad())
     {
-        DmCurve::restoreStream(reader, revs);
-        // 老文件格式
-        restoreStreamWithRev(reader, fileRev);
-    }
-    else
-    {
-        restoreStream(reader);
-    }
-}
-
-void DmEllipse::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-    if (rev == 0)
-    {
-        // legacy rev 0 format
-    }
-    else //big change, e.g. change supper class of DmEllipse
-    {
-        //step1.
-        // read all legacy data one by one
+        postLoadFinalize();
     }
 }
 
-void DmEllipse::restoreStream(InputStream& rdr)
+void DmEllipse::postLoadFinalize()
 {
-    DmCurve::restoreStream(rdr);
-
-    DmVector center(true), majorP(true), normal(true);
-    double startParam = 0.0, endParam = 0.0, ratio = 0.0;
-    bool closed = true;
-    rdr >> (double&)center.x >> (double&)center.y >> (bool&)closed >> (double&)startParam >> (double&)endParam >> (double&)majorP.x >> (double&)majorP.y >> (double&)ratio >> (double&)normal.x >> (double&)normal.y >> (double&)normal.z;
-
-    setCenter(center);
-    setStartParam(startParam);
-    setEndParam(endParam);
-    setClosed(closed);
-    setMajorP(majorP);
-    setNormal(normal);
-    setRatio(ratio);
     calculateBorders();
 }
 

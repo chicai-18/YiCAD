@@ -41,6 +41,7 @@
 #include "DmDocument.h"
 #include "DmHandle.h"
 #include "DmHandleTable.h"
+#include "OcdBinaryFiler.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
 #include "DmLeader.h"
@@ -267,20 +268,22 @@ TEST(ObjectIdTest, 对象基类二进制流按64位句柄往返)
     ASSERT_TRUE(srcHandle.isValid());
 
     std::stringstream buffer(std::ios::in | std::ios::out | std::ios::binary);
-    {
-        OutputStream out(buffer);
-        srcLine->DmObject::saveStream(out);
-    }
+    OcdBinaryFiler::writeObjectRecord(buffer, *srcLine);
     buffer.seekg(0, std::ios::beg);
 
     DmDocument dstDoc;
     auto* dstLine = new DmLine();
     dstLine->setDocument(&dstDoc);
+    OcdObjectRecord rec;
+    ASSERT_TRUE(OcdBinaryFiler::readRawObjectRecord(buffer, rec));
+    EXPECT_EQ(rec.handle, srcHandle.value);
+    EXPECT_EQ(rec.typeName, "DmLine");
     {
-        InputStream in(buffer);
-        dstLine->DmObject::restoreStream(in);
-        EXPECT_TRUE(in.end());
+        OcdBinaryFiler payloadFiler(rec.payload, &dstDoc, rec.classVersion, OcdBinaryFiler::kFormatVersion, false);
+        dstLine->filerIn(payloadFiler);
+        EXPECT_TRUE(payloadFiler.atEnd());
     }
+    dstDoc.handleTable().bindHandle(&dstDoc, DmHandle{rec.handle}, dstLine);
     EXPECT_EQ(dstLine->getId().handle(), srcHandle);
     EXPECT_NE(dstLine->getId(), srcLine->getId());
     EXPECT_EQ(dstDoc.findObject(srcHandle), dstLine);

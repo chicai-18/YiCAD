@@ -119,10 +119,8 @@ public:
     std::unique_ptr<IDmMemento> captureMemento() const override;
     void swapMemento(IDmMemento& memento) override;
 
-    void saveStream(OutputStream& wrt) const override;
-    void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;
-    void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    void restoreStream(InputStream& rdr) override;
+    void filerOut(IDmFiler& filer) const override;
+    void filerIn(IDmFiler& filer) override;
 
 private:
     void notifyChanged();

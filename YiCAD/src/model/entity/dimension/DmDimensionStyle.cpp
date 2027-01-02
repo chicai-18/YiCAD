@@ -37,6 +37,7 @@
 #include "DmDimensionStyleTable.h"
 #include "DmDocument.h"
 #include "DmMemento.h"
+#include "IDmFiler.h"
 #include <cassert>
 
 DIM_FUNCS_IMPLEMENT(DmDimensionStyleData)
@@ -468,270 +469,140 @@ DM::ArrowType DmDimensionStyle::stringToArrow(const std::string& arrowName)
 	}
 }
 
-void DmDimensionStyle::saveStream(OutputStream& wrt) const
+void DmDimensionStyle::filerOutDimVars(IDmFiler& filer,
+                                       const DmDimensionStyleLineData& line,
+                                       const DmDimensionStyleArrowData& arrow,
+                                       const DmDimensionStyleTextData& text,
+                                       const DmDimensionStyleUnitData& unit)
 {
-	DmObject::saveStream(wrt);
+    // 线
+    filer.writeColor(line.dimLineColor);
+    filer.writeInt32(static_cast<std::int32_t>(line.dimLineWidth));
+    filer.writeHardPointerId(line.dimLineTypeId);
+    filer.writeBool(line.hideDimLine1);
+    filer.writeBool(line.hideDimLine2);
+    filer.writeColor(line.boundLineColor);
+    filer.writeInt32(static_cast<std::int32_t>(line.boundLineWidth));
+    filer.writeHardPointerId(line.boundLineTypeId);
+    filer.writeBool(line.hideBoundLine1);
+    filer.writeBool(line.hideBoundLine2);
+    filer.writeDouble(line.extendDimLine);
+    filer.writeDouble(line.startPtOffset);
+    filer.writeBool(line.isFixedBoundLineLength);
+    filer.writeDouble(line.fixedBoundLineLength);
 
-	std::string name = m_styleData.name.toStdString();
+    // 箭头
+    filer.writeInt32(static_cast<std::int32_t>(arrow.firstArrow));
+    filer.writeInt32(static_cast<std::int32_t>(arrow.secondArrow));
+    filer.writeInt32(static_cast<std::int32_t>(arrow.leaderArrow));
+    filer.writeDouble(arrow.arrowSize);
 
-	//线
-	DmColor clrd = m_styleData.dimLineColor();
-	int clrdIdx, clrdR, clrdG, clrdB;
-	DmColor::toCAD(clrd, clrdIdx, clrdR, clrdG, clrdB);
-	int Dimclrd = clrdIdx;
-	int Dimclrd_r = clrdR;
-	int Dimclrd_g = clrdG;
-	int Dimclrd_b = clrdB;
-	int Dimlwd = (int)m_styleData.dimLineWidth();
-	bool Dimsd1 = m_styleData.hideDimLine1();
-	bool Dimsd2 = m_styleData.hideDimLine2();
+    // 文字
+    filer.writeHardPointerId(text.textStyleId);
+    filer.writeColor(text.textColor);
+    filer.writeColor(text.textFillColor);
+    filer.writeDouble(text.textHeight);
+    filer.writeDouble(text.fractionHeightScale);
+    filer.writeBool(text.isDrawTextBoundary);
+    filer.writeInt32(static_cast<std::int32_t>(text.textVerticalPos));
+    filer.writeInt32(static_cast<std::int32_t>(text.textHorizontalPos));
+    filer.writeInt32(static_cast<std::int32_t>(text.viewDirection));
+    filer.writeDouble(text.offsetFromDimLine);
 
-	DmColor clre = m_styleData.boundLineColor();
-	int clreIdx, clreR, clreG, clreB;
-	DmColor::toCAD(clre, clreIdx, clreR, clreG, clreB);
-	int Dimclre = clreIdx;
-	int Dimclre_r = clreR;
-	int Dimclre_g = clreG;
-	int Dimclre_b = clreB;
-	int Dimlwe = (int)m_styleData.boundLineWidth();
-	bool Dimse1 = m_styleData.hideBoundLine1();
-	bool Dimse2 = m_styleData.hideBoundLine2();
-	double Dimexe = m_styleData.extendDimLine();
-	double Dimexo = m_styleData.startPtOffset();
-	bool Dimfxlon = m_styleData.isFixedBoundLineLength();
-	double Dimfxl = m_styleData.fixedBoundLineLength();
-
-	std::map<DM::ArrowType, std::string> map{
-		{DM::ArrowType::ClosedFilled, ""},
-		{DM::ArrowType::Closed, "_CLOSED"},
-		{DM::ArrowType::ClosedBlank, "_CLOSEDBLANK"},
-		{DM::ArrowType::Dot, "_DOT"},
-		{DM::ArrowType::ArchitecturalTick, "_ARCHTICK"},
-		{DM::ArrowType::Oblique, "_OBLIQUE"},
-		{DM::ArrowType::Open, "_OPEN"},
-		{DM::ArrowType::OriginIndicator, "_ORIGIN"},
-		{DM::ArrowType::OriginIndicator2, "_ORIGIN2"},
-		{DM::ArrowType::RightAngle, "_OPEN90"},
-		{DM::ArrowType::Open30, "_OPEN30"},
-		{DM::ArrowType::DotSmall, "_DOTSMALL"},
-		{DM::ArrowType::DotBlank, "_DOTBLANK"},
-		{DM::ArrowType::DotSmallBlank, "_SMALL"},
-		{DM::ArrowType::Box, "_BOXBLANK"},
-		{DM::ArrowType::BoxFilled, "_BOXFILLED"},
-		{DM::ArrowType::DatumTriangle, "_DATUMBLANK"},
-		{DM::ArrowType::DatumTriangleFilled, "_DATUMFILLED"},
-		{DM::ArrowType::Integral, "_INTEGRAL"},
-		{DM::ArrowType::None, "_NONE"},
-	};
-
-	//箭头
-	// out
-	std::string Dimblk1;
-	auto blk1 = map.find(m_styleData.firstArrow());
-	if (blk1 != map.end())
-		Dimblk1 = blk1->second;
-	else
-		Dimblk1 = "";
-
-	std::string Dimblk2;
-	auto blk2 = map.find(m_styleData.secondArrow());
-	if (blk2 != map.end())
-		Dimblk2 = blk2->second;
-	else
-		Dimblk2 = "";
-
-	std::string Dimldrblk;
-	auto blk = map.find(m_styleData.leaderArrow());
-	if (blk != map.end())
-		Dimldrblk = blk->second;
-	else
-		Dimldrblk = "";
-
-	double Dimasz = m_styleData.arrowSize();
-
-	//文字
-	DmTextStyle* ts = m_styleData.textStyle();
-	std::string Dimtxsty = ts ? ts->getName().toStdString() : std::string();
-
-	DmColor clrt = m_styleData.textColor();
-	int clrtIdx, clrtR, clrtG, clrtB;
-	DmColor::toCAD(clrt, clrtIdx, clrtR, clrtG, clrtB);
-	int Dimclrt = clrtIdx;
-	int Dimclrt_r = clrtR;
-	int Dimclrt_g = clrtG;
-	int Dimclrt_b = clrtB;
-	double Dimtxt = m_styleData.textHeight();
-	double Dimtfac = m_styleData.fractionHeightScale();
-	bool DrawBox = m_styleData.isDrawTextBoundary();
-	int Dimtad = static_cast<int>(m_styleData.textVerticalPos());
-	int Dimjust = static_cast<int>(m_styleData.textHorizontalPos());
-
-	bool viewDir = m_styleData.viewDirection() == DmDimensionStyleTextData::ViewDirection::LeftToRight ? false : true;
-	bool Dimtxtdirection = viewDir;
-	double Dimgap = m_styleData.offsetFromDimLine();
-
-	//单位
-	int Dimlunit = static_cast<int>(m_styleData.unitFormat()) + 1;
-	int Dimdec = static_cast<int>(m_styleData.precision());
-	int Dimfrac = static_cast<int>(m_styleData.fractionFormat());
-
-	int c = '.';    //句点
-	if (m_styleData.decimalSaparator() == DmDimensionStyleUnitData::DecimalSaparator::Comma)//逗点
-	{
-		c = ',';
-	}
-	else  if (m_styleData.decimalSaparator() == DmDimensionStyleUnitData::DecimalSaparator::Space) //空格
-	{
-		c = ' ';
-	}
-
-	int Dimdsep = c;
-	double Dimrnd = m_styleData.roundOff();
-	std::string Dimpost = m_styleData.postfix().toStdString();
-	std::string Dimprefix = m_styleData.prefix().toStdString();
-	double Dimlfac = m_styleData.mesureUnitFactor();
-	bool ResetPrefix = m_styleData.resetPrefix();
-	bool ResetPostfix = m_styleData.resetPostfix();
-	int Dimaunit = static_cast<int>(m_styleData.angleUnitFormat());
-	int Dimadec = static_cast<int>(m_styleData.anglePrecision());
-	bool ResetAnglePrefix = m_styleData.resetAnglePrefix();
-	bool ResetAnglePostfix = m_styleData.resetAnglePostfix();
-	
-	wrt << (std::string)name << (int)Dimclrd << (int)Dimclrd_r << (int)Dimclrd_g << (int)Dimclrd_b << (int)Dimlwd << (bool)Dimsd1 << (bool)Dimsd2 << (int)Dimclre << (int)Dimclre_r << (int)Dimclre_g << (int)Dimclre_b << (int)Dimlwe << (bool)Dimse1 << (bool)Dimse2 << (double)Dimexe <<
-		(double)Dimexo << (bool)Dimfxlon << (double)Dimfxl << (std::string)Dimblk1 << (std::string)Dimblk2 << (std::string)Dimldrblk << (double)Dimasz << (std::string)Dimtxsty << (int)Dimclrt << (int)Dimclrt_r << (int)Dimclrt_g << (int)Dimclrt_b << (double)Dimtxt << (double)Dimtfac << (bool)DrawBox <<
-		(int)Dimtad << (int)Dimjust << (bool)Dimtxtdirection << (double)Dimgap << (int)Dimlunit << (int)Dimdec << (int)Dimfrac << (int)Dimdsep << (double)Dimrnd << (std::string)Dimpost << (std::string)Dimprefix << (double)Dimlfac << (bool)ResetPrefix << (bool)ResetPostfix <<
-		(int)Dimaunit << (int)Dimadec << (bool)ResetAnglePrefix << (bool)ResetAnglePostfix;
+    // 单位
+    filer.writeInt32(static_cast<std::int32_t>(unit.unitFormat));
+    filer.writeInt32(static_cast<std::int32_t>(unit.precision));
+    filer.writeInt32(static_cast<std::int32_t>(unit.fractionFormat));
+    filer.writeInt32(static_cast<std::int32_t>(unit.decimalSaparator));
+    filer.writeDouble(unit.roundOff);
+    filer.writeQString(unit.prefix);
+    filer.writeQString(unit.postfix);
+    filer.writeDouble(unit.mesureUnitFactor);
+    filer.writeBool(unit.resetPrefix);
+    filer.writeBool(unit.resetPostfix);
+    filer.writeInt32(static_cast<std::int32_t>(unit.angleUnitFormat));
+    filer.writeInt32(static_cast<std::int32_t>(unit.anglePrecision));
+    filer.writeBool(unit.resetAnglePrefix);
+    filer.writeBool(unit.resetAnglePostfix);
 }
 
-void DmDimensionStyle::restoreStream(InputStream& rdr, const std::vector<PAIR>& revs)
+void DmDimensionStyle::filerInDimVars(IDmFiler& filer,
+                                      DmDimensionStyleLineData& line,
+                                      DmDimensionStyleArrowData& arrow,
+                                      DmDimensionStyleTextData& text,
+                                      DmDimensionStyleUnitData& unit)
 {
-	int fileRev = getRevisionId("DmDimensionStyle", revs);
-	if (revId > fileRev)
-	{
-        DmObject::restoreStream(rdr, revs);
-		// 老文件格式
-		restoreStreamWithRev(rdr, fileRev);
-	}
-	else
-	{
-        restoreStream(rdr);
-	}
+    // 线
+    line.dimLineColor = filer.readColor();
+    line.dimLineWidth = static_cast<DM::LineWidth>(filer.readInt32());
+    line.dimLineTypeId = filer.readHardPointerTypedId<DmLineType>();
+    line.hideDimLine1 = filer.readBool();
+    line.hideDimLine2 = filer.readBool();
+    line.boundLineColor = filer.readColor();
+    line.boundLineWidth = static_cast<DM::LineWidth>(filer.readInt32());
+    line.boundLineTypeId = filer.readHardPointerTypedId<DmLineType>();
+    line.hideBoundLine1 = filer.readBool();
+    line.hideBoundLine2 = filer.readBool();
+    line.extendDimLine = filer.readDouble();
+    line.startPtOffset = filer.readDouble();
+    line.isFixedBoundLineLength = filer.readBool();
+    line.fixedBoundLineLength = filer.readDouble();
+
+    // 箭头
+    arrow.firstArrow = static_cast<DM::ArrowType>(filer.readInt32());
+    arrow.secondArrow = static_cast<DM::ArrowType>(filer.readInt32());
+    arrow.leaderArrow = static_cast<DM::ArrowType>(filer.readInt32());
+    arrow.arrowSize = filer.readDouble();
+
+    // 文字
+    text.textStyleId = filer.readHardPointerTypedId<DmTextStyle>();
+    text.textColor = filer.readColor();
+    text.textFillColor = filer.readColor();
+    text.textHeight = filer.readDouble();
+    text.fractionHeightScale = filer.readDouble();
+    text.isDrawTextBoundary = filer.readBool();
+    text.textVerticalPos = static_cast<DmDimensionStyleTextData::TextVerticalPos>(filer.readInt32());
+    text.textHorizontalPos = static_cast<DmDimensionStyleTextData::TextHorizontalPos>(filer.readInt32());
+    text.viewDirection = static_cast<DmDimensionStyleTextData::ViewDirection>(filer.readInt32());
+    text.offsetFromDimLine = filer.readDouble();
+
+    // 单位
+    unit.unitFormat = static_cast<DmDimensionStyleUnitData::UnitFormat>(filer.readInt32());
+    unit.precision = static_cast<DmDimensionStyleUnitData::Precision>(filer.readInt32());
+    unit.fractionFormat = static_cast<DmDimensionStyleUnitData::FractionFormat>(filer.readInt32());
+    unit.decimalSaparator = static_cast<DmDimensionStyleUnitData::DecimalSaparator>(filer.readInt32());
+    unit.roundOff = filer.readDouble();
+    unit.prefix = filer.readQString();
+    unit.postfix = filer.readQString();
+    unit.mesureUnitFactor = filer.readDouble();
+    unit.resetPrefix = filer.readBool();
+    unit.resetPostfix = filer.readBool();
+    unit.angleUnitFormat = static_cast<DmDimensionStyleUnitData::AngleUnitFormat>(filer.readInt32());
+    unit.anglePrecision = static_cast<DmDimensionStyleUnitData::Precision>(filer.readInt32());
+    unit.resetAnglePrefix = filer.readBool();
+    unit.resetAnglePostfix = filer.readBool();
 }
 
-void DmDimensionStyle::restoreStreamWithRev(InputStream& rdr, int rev)
+void DmDimensionStyle::filerOut(IDmFiler& filer) const
 {
-	if (rev == 0)
-	{
-	}
-	else //big change, e.g. change supper class of DmDimensionStyle
-	{
-		//step1.
-		// read all legacy data one by one
-	}
+    DmSymbolTableRecord::filerOut(filer);
+    filerOutDimVars(filer,
+                    m_styleData.lineDataConstRef(),
+                    m_styleData.arrowDataConstRef(),
+                    m_styleData.textDataConstRef(),
+                    m_styleData.unitDataConstRef());
 }
 
-void DmDimensionStyle::restoreStream(InputStream& rdr)
+void DmDimensionStyle::filerIn(IDmFiler& filer)
 {
-    DmObject::restoreStream(rdr);
-
-    std::string name;
-    int Dimclrd, Dimclrd_r, Dimclrd_g, Dimclrd_b, Dimlwd;
-    bool Dimsd1, Dimsd2;
-    int Dimclre, Dimclre_r, Dimclre_g, Dimclre_b, Dimlwe;
-    bool Dimse1, Dimse2;
-    double Dimexe, Dimexo;
-    bool Dimfxlon;
-    double Dimfxl;
-    std::string Dimblk1, Dimblk2, Dimldrblk;
-    double Dimasz;
-    std::string Dimtxsty;
-    int Dimclrt, Dimclrt_r, Dimclrt_g, Dimclrt_b;
-    double Dimtxt, Dimtfac;
-    bool DrawBox;
-    int Dimtad, Dimjust;
-    bool Dimtxtdirection;
-    double Dimgap;
-    int Dimlunit, Dimdec, Dimfrac, Dimdsep;
-    double Dimrnd;
-    std::string Dimpost, Dimprefix;
-    double Dimlfac;
-    bool ResetPrefix, ResetPostfix;
-    int Dimaunit, Dimadec;
-    bool ResetAnglePrefix, ResetAnglePostfix;
-
-    rdr >> (std::string&)name >> (int&)Dimclrd >> (int&)Dimclrd_r >> (int&)Dimclrd_g >> (int&)Dimclrd_b >> (int&)Dimlwd >> (bool&)Dimsd1 >> (bool&)Dimsd2 >> (int&)Dimclre >> (int&)Dimclre_r >> (int&)Dimclre_g >> (int&)Dimclre_b >> (int&)Dimlwe >> (bool&)Dimse1 >> (bool&)Dimse2 >> (double&)Dimexe >>
-        (double&)Dimexo >> (bool&)Dimfxlon >> (double&)Dimfxl >> (std::string&)Dimblk1 >> (std::string&)Dimblk2 >> (std::string&)Dimldrblk >> (double&)Dimasz >> (std::string&)Dimtxsty >> (int&)Dimclrt >> (int&)Dimclrt_r >> (int&)Dimclrt_g >> (int&)Dimclrt_b >> (double&)Dimtxt >> (double&)Dimtfac >> (bool&)DrawBox >>
-        (int&)Dimtad >> (int&)Dimjust >> Dimtxtdirection >> (double&)Dimgap >> (int&)Dimlunit >> (int&)Dimdec >> (int&)Dimfrac >> (int&)Dimdsep >> (double&)Dimrnd >> (std::string&)Dimpost >> (std::string&)Dimprefix >> (double&)Dimlfac >> (bool&)ResetPrefix >> (bool&)ResetPostfix >>
-        (int&)Dimaunit >> (int&)Dimadec >> (bool&)ResetAnglePrefix >> (bool&)ResetAnglePostfix;
-
-    DmDimensionStyleData data = DmDimensionStyleData();
-    data.name = QString::fromStdString(name);
-    //线
-    data.setDimLineColor(DmColor::fromCAD(Dimclrd, Dimclrd_r, Dimclrd_g, Dimclrd_b));
-    data.setDimLineWidth(static_cast<DM::LineWidth>(Dimlwd));
-    data.setHideDimLine1(Dimsd1);
-    data.setHideDimLine2(Dimsd2);
-    data.setBoundLineColor(DmColor::fromCAD(Dimclre, Dimclre_r, Dimclre_g, Dimclre_b));
-    data.setBoundLineWidth(static_cast<DM::LineWidth>(Dimlwe));
-    data.setHideBoundLine1(Dimse1);
-    data.setHideBoundLine2(Dimse2);
-    data.setStartPtOffset(Dimexo);
-    data.setExtendDimLine(Dimexe);
-    data.setIsFixedBoundLineLength(Dimfxlon);
-    data.setFixedBoundLineLength(Dimfxl);
-
-    //箭头
-    auto strDimblk1 = QString::fromStdString(Dimblk1);
-    data.setFirstArrow(stringToArrow(strDimblk1.toStdString()));
-    auto strDimblk2 = QString::fromStdString(Dimblk2);
-    data.setSecondArrow(stringToArrow(strDimblk2.toStdString()));
-    auto strDimldrblk = QString::fromStdString(Dimldrblk);
-    data.setLeaderArrow(stringToArrow(strDimldrblk.toStdString()));
-    data.setArrowSize(Dimasz);
-
-    //文字
-    if (m_pDocument)
-    {
-        DmTextStyle* txtStyle = m_pDocument->getTextStyleTable()->find(QString::fromStdString(Dimtxsty));
-        data.setTextStyle(txtStyle);
-    }
-    data.setTextColor(DmColor::fromCAD(Dimclrt, Dimclrt_r, Dimclrt_g, Dimclrt_b));
-    data.setTextHeight(Dimtxt);
-    data.setFractionHeightScale(Dimtfac);
-    data.setIsDrawTextBoundary(DrawBox);
-    data.setTextVerticalPos(static_cast<DmDimensionStyleTextData::TextVerticalPos>(Dimtad));
-    data.setTextHorizontalPos(static_cast<DmDimensionStyleTextData::TextHorizontalPos>(Dimjust));
-    data.setViewDirection(Dimtxtdirection == false ? DmDimensionStyleTextData::ViewDirection::LeftToRight : DmDimensionStyleTextData::ViewDirection::RightToLeft);
-    data.setOffsetFromDimLine(Dimgap);
-
-    //单位
-    data.setUnitFormat(static_cast<DmDimensionStyleUnitData::UnitFormat>(Dimlunit - 1));
-    data.setPrecision(static_cast<DmDimensionStyleUnitData::Precision>(Dimdec));
-    data.setFractionFormat(static_cast<DmDimensionStyleUnitData::FractionFormat>(Dimfrac));
-    int c = Dimdsep;
-    if (c == ',')//逗点
-    {
-        data.setDecimalSaparator(DmDimensionStyleUnitData::DecimalSaparator::Comma);
-    }
-    else  if (c == ' ') //空格
-    {
-        data.setDecimalSaparator(DmDimensionStyleUnitData::DecimalSaparator::Space);
-    }
-    else
-    {
-        //其他全当句点
-        data.setDecimalSaparator(DmDimensionStyleUnitData::DecimalSaparator::Dot);
-    }
-    data.setRoundOff(Dimrnd);
-    data.setPrefix(QString::fromStdString(Dimprefix));
-    data.setPostfix(QString::fromStdString(Dimpost));
-    data.setMesureUnitFactor(Dimlfac);
-    data.setResetPrefix(ResetPrefix);
-    data.setResetPostfix(ResetPostfix);
-    data.setAngleUnitFormat(static_cast<DmDimensionStyleUnitData::AngleUnitFormat>(Dimaunit));
-    data.setAnglePrecision(static_cast<DmDimensionStyleUnitData::Precision>(Dimadec));
-    data.setResetAnglePrefix(ResetAnglePrefix);
-    data.setResetAnglePostfix(ResetAnglePostfix);
+    DmSymbolTableRecord::filerIn(filer);
+    DmDimensionStyleData data;
+    data.name = m_styleData.name;
+    filerInDimVars(filer,
+                   data.lineDataRef(),
+                   data.arrowDataRef(),
+                   data.textDataRef(),
+                   data.unitDataRef());
     this->updateData(data);
 }
 

@@ -226,11 +226,8 @@ public:
     /// @brief 将复合实体分解为独立实体并追加到 out，所有权归调用方；叶实体默认不输出任何内容
     virtual void explode(std::vector<std::unique_ptr<DmEntity>>& out) const;
 
-    // persistent helper
-    virtual void saveStream(OutputStream& wrt) const override;
-    virtual void restoreStream(InputStream& rdr, const std::vector<PAIR>& revs) override;
-    virtual void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    virtual void restoreStream(InputStream& rdr) override;
+    void filerOut(IDmFiler& filer) const override;
+    void filerIn(IDmFiler& filer) override;
 
 protected:
     /// @brief 捕获 DmEntity 公共属性快照（图层、画笔、线型比例、标志位、扩展属性）

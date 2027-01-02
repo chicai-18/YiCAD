@@ -25,6 +25,7 @@
 #include<iostream>
 #include<cmath>
 #include "DmDimLinear.h"
+#include "IDmFiler.h"
 #include "DmLine.h"
 #include "GeInterop.h"
 #include "GeLinear3d.h"
@@ -293,58 +294,44 @@ void DmDimLinear::moveRef(const DmVector& ref, const DmVector& offset)
 	}
 }
 
-void DmDimLinear::saveStream(OutputStream& wrt) const
+void DmDimLinear::filerOut(IDmFiler& filer) const
 {
-	DmDimension::saveStream(wrt);
+	DmDimension::filerOut(filer);
 
-	double angle = getAngle();
-	DmVector line1Point = getExtensionPoint1();
-	DmVector line2Point = getExtensionPoint2();
-	DmVector midLinePoint = getDefinitionPoint();
+	auto writeOptPoint = [&filer](const DmVector& pt)
+	{
+		filer.writeBool(pt.valid);
+		if (pt.valid)
+		{
+			filer.writePoint3d(GePoint3d(pt.x, pt.y, pt.z));
+		}
+	};
 
-	wrt << (double)angle << (double)line1Point.x << (double)line1Point.y << (double)line2Point.x << (double)line2Point.y << (double)midLinePoint.x << (double)midLinePoint.y;
+	writeOptPoint(edata.extensionPoint1);
+	writeOptPoint(edata.extensionPoint2);
 }
 
-void DmDimLinear::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmDimLinear::filerIn(IDmFiler& filer)
 {
-	int fileRev = getRevisionId("DmDimLinear", revs);
-	if (revId > fileRev)
-	{
-        DmDimension::restoreStream(reader, revs);
-		// 老文件格式
-		restoreStreamWithRev(reader, fileRev);
-	}
-	else
-	{
-        restoreStream(reader);
-	}
-}
+	DmDimension::filerIn(filer);
 
-void DmDimLinear::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-	if (rev == 0)
+	auto readOptPoint = [&filer]() -> DmVector
 	{
-	}
-	else //big change, e.g. change supper class of DmDimLinear
+		if (!filer.readBool())
+		{
+			return DmVector(false);
+		}
+		const GePoint3d p = filer.readPoint3d();
+		return DmVector(p.x, p.y, p.z);
+	};
+
+	edata.extensionPoint1 = readOptPoint();
+	edata.extensionPoint2 = readOptPoint();
+
+	if (!filer.deferPostLoad())
 	{
-		//step1.
-		// read all legacy data one by one
+		postLoadFinalize();
 	}
-}
-
-void DmDimLinear::restoreStream(InputStream& rdr)
-{
-    DmDimension::restoreStream(rdr);
-
-    double angle;
-    DmVector line1Point(true), line2Point(true), midLinePoint(true);
-    rdr >> (double&)angle >> (double&)line1Point.x >> (double&)line1Point.y >> (double&)line2Point.x >> (double&)line2Point.y >> (double&)midLinePoint.x >> (double&)midLinePoint.y;
-
-    setAngle(angle);
-    data.definitionPoint = midLinePoint;
-    edata.extensionPoint1 = line1Point;
-    edata.extensionPoint2 = line2Point;
-    update();
 }
 
 void DmDimLinear::getBoundaryLineInfos(DmVector& dimLineStartPt, DmVector& dimLineEndPt, DmVector& boundaryLineDir1, DmVector& boundaryLineDir2,

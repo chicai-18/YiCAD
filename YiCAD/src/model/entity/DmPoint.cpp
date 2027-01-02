@@ -29,7 +29,7 @@
 
 #include "DmCircle.h"
 
-#include "Stream.h"
+#include "IDmFiler.h"
 #include "DmMemento.h"
 #include "IGiGeometry.h"
 #include <cassert>
@@ -202,51 +202,24 @@ bool DmPoint::transformBy(const GeMatrix3d& xform)
     return true;
 }
 
-void DmPoint::saveStream(OutputStream& wrt) const
+void DmPoint::filerOut(IDmFiler& filer) const
 {
-    DmEntity::saveStream(wrt);
-
-    auto p = getPos();
-
-    wrt << (double)p.x << (double)p.y;
+    DmEntity::filerOut(filer);
+    filer.writePoint3d(data.position());
 }
 
-void DmPoint::restoreStream(InputStream& reader,
-                            const std::vector<PAIR>& revs)
+void DmPoint::filerIn(IDmFiler& filer)
 {
-    int fileRev = getRevisionId("DmPoint", revs);
-    if (revId > fileRev)
+    DmEntity::filerIn(filer);
+    data.setPosition(filer.readPoint3d());
+    if (!filer.deferPostLoad())
     {
-        DmEntity::restoreStream(reader, revs);
-        // 老文件格式
-        restoreStreamWithRev(reader, fileRev);
-    }
-    else
-    {
-        restoreStream(reader);
+        postLoadFinalize();
     }
 }
 
-void DmPoint::restoreStreamWithRev(InputStream& rdr, int rev)
+void DmPoint::postLoadFinalize()
 {
-    if (rev == 0)
-    {
-    }
-    else // big change, e.g. change supper class of DmPoint
-    {
-        // step1.
-        // read all legacy data one by one
-    }
-}
-
-void DmPoint::restoreStream(InputStream& rdr)
-{
-    DmEntity::restoreStream(rdr);
-
-    DmVector p(true);
-    rdr >> (double&)p.x >> (double&)p.y;
-
-    setPos(p);
     calculateBorders();
 }
 

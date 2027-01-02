@@ -29,7 +29,9 @@
 #include "DmLayerTable.h"
 #include "DmLineType.h"
 #include "DmLineTypeTable.h"
+#include "DmObject.h"
 #include "DmPen.h"
+#include "DmReferenceFiler.h"
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
 
@@ -182,6 +184,47 @@ DmTypedId<DmBlock> DmDocumentTransfer::blockId(DmTypedId<DmBlock> sourceId)
         table->add(copy);
     }
     return DmTypedId<DmBlock>(copy->getId());
+}
+
+void DmDocumentTransfer::preRegisterDependencies(const DmObject& source)
+{
+    const DmReferenceFiler refs = DmReferenceFiler::collect(source);
+    auto registerIds = [&](const std::vector<DmObjectId>& ids)
+    {
+        for (DmObjectId id : ids)
+        {
+            DmObject* obj = id.resolve<DmObject>();
+            if (!obj || obj->isErased())
+            {
+                continue;
+            }
+            if (yicad_dynamic_cast<DmLayer>(obj))
+            {
+                (void)layerId(DmTypedId<DmLayer>(id));
+            }
+            else if (yicad_dynamic_cast<DmLineType>(obj))
+            {
+                (void)lineTypeId(DmTypedId<DmLineType>(id));
+            }
+            else if (yicad_dynamic_cast<DmTextStyle>(obj))
+            {
+                (void)textStyleId(DmTypedId<DmTextStyle>(id));
+            }
+            else if (yicad_dynamic_cast<DmDimensionStyle>(obj))
+            {
+                (void)dimStyleId(DmTypedId<DmDimensionStyle>(id));
+            }
+            else if (yicad_dynamic_cast<DmBlock>(obj))
+            {
+                (void)blockId(DmTypedId<DmBlock>(id));
+            }
+        }
+    };
+
+    registerIds(refs.hardPointers());
+    registerIds(refs.softPointers());
+    registerIds(refs.hardOwnerships());
+    registerIds(refs.softOwnerships());
 }
 
 DmLayer* DmDocumentTransfer::layer(DmLayer* source)

@@ -33,6 +33,7 @@ class DmDimensionStyle;
 class DmDocument;
 class DmLayer;
 class DmLineType;
+class DmObject;
 class DmTextStyle;
 
 /// @brief 实体改归目标文档时解析引用的表项
@@ -68,6 +69,9 @@ public:
 
     /// @brief 块定义强类型 ID 在目标文档里的对应 ID；复制时块内图元逐个改归，嵌套的块随之复制
     DmTypedId<DmBlock> blockId(DmTypedId<DmBlock> sourceId);
+
+    /// @brief 通过 DmReferenceFiler 收集源对象全部依赖并预先在目标文档按需登记
+    void preRegisterDependencies(const DmObject& source);
 
     /// @brief 图层在目标文档里对应的图层；复制时图层画笔的线型一并解析
     /// @return 来源为空时返回空

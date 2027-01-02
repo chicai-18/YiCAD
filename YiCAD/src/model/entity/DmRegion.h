@@ -83,11 +83,9 @@ public:
     DmVector getNearestCenter(const DmVector & coord, double* dist = nullptr) const override;
     DmVector getNearestMiddle(const DmVector & coord, double* dist = nullptr, int middlePoints = 1) const override;
 
-    // persistent helper
-    virtual void saveStream(OutputStream& wrt) const override;
-    virtual void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;
-    virtual void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    virtual void restoreStream(InputStream& rdr) override;
+    void filerOut(IDmFiler& filer) const override;
+    void filerIn(IDmFiler& filer) override;
+    void postLoadFinalize() override;
 
 protected:
     /// @brief 外边界与孔洞随之改归目标文档

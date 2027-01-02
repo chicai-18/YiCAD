@@ -36,6 +36,7 @@
 #include "DmSettings.h"
 #include "DmText.h"
 #include "DmMemento.h"
+#include "IDmFiler.h"
 #include <cassert>
 #include <ostream>
 
@@ -252,119 +253,105 @@ void DmTextStyle::getPreview(DmEntityGroup* previewContainer) const
     previewContainer->addEntity(text);
 }
 
-void DmTextStyle::saveStream(OutputStream& wrt) const
+void DmTextStyle::filerOut(IDmFiler& filer) const
 {
-    DmObject::saveStream(wrt);
+    DmSymbolTableRecord::filerOut(filer);
 
-    DmTextStyleData data = this->getData();
-    std::string strName = data.name.toStdString();
-    std::string strBigFontName = "";
-    std::string strSysFontFileName = "";
-    std::string strSysFontName = "";
-    bool sysFontBold = false;
-    bool sysFontItalic = false;
+    const DmTextStyleData data = this->getData();
+    QString bigFontFileName;
+    QString asciiFontFileName;
+    QString sysFontFileName;
+    QString sysFontName;
+    bool sysFontBold = data.isSysFontBold;
+    bool sysFontItalic = data.isSysFontItalic;
+
     if (data.pBigFont != nullptr)
     {
-        strBigFontName = data.pBigFont->getFileName().toStdString();
+        bigFontFileName = data.pBigFont->getFileName();
     }
-
     if (data.pAsciiFont != nullptr)
     {
-        // todo : 默认的txt.shx无法写出
-        strSysFontFileName = data.pAsciiFont->getFileName().toStdString();
+        asciiFontFileName = data.pAsciiFont->getFileName();
     }
     if (data.pSysFont != nullptr)
     {
-        strSysFontFileName = data.pSysFont->getFileName().toStdString();
-        strSysFontName = data.sysFontFamily.toStdString();
-        sysFontBold = data.isSysFontBold;
-        sysFontItalic = data.isSysFontItalic;
+        sysFontFileName = data.pSysFont->getFileName();
+        sysFontName = data.sysFontFamily;
     }
 
-    // 如果有不存在的字体，写入
     if (!data.invalidAsciiFont.isEmpty())
     {
-        strSysFontFileName = data.invalidAsciiFont.toStdString();
+        asciiFontFileName = data.invalidAsciiFont;
     }
     if (!data.invalidBigFont.isEmpty())
     {
-        strBigFontName = data.invalidBigFont.toStdString();
+        bigFontFileName = data.invalidBigFont;
     }
     if (!data.invalidSysFontFamily.isEmpty())
     {
-        strSysFontFileName = data.invalidSysFontFamily.toStdString();
-        strSysFontName = data.sysFontFamily.toStdString();
+        sysFontFileName = data.invalidSysFontFamily;
+        sysFontName = data.sysFontFamily;
     }
-    bool isBackward = data.isReverseDirection;
-    bool isUpsidedown = data.isUpsideDown;
-    bool isVertical = data.isVertical;
-    double obliquingAngle = data.slashAngle;
-    double textSize = data.defaultHeight;
-    double widthFactor = data.widhFactor;
 
-    wrt << (std::string)strName << (std::string)strBigFontName << (std::string)strSysFontFileName << (std::string)strSysFontName << (bool)sysFontBold << (bool)sysFontItalic << (bool)isBackward << (bool)isUpsidedown << (bool)isVertical << (double)obliquingAngle << (double)textSize << (double)widthFactor;
+    filer.writeBool(data.isSystemFont);
+    filer.writeBool(data.isUseBigfont);
+    filer.writeQString(asciiFontFileName);
+    filer.writeQString(bigFontFileName);
+    filer.writeQString(sysFontFileName);
+    filer.writeQString(sysFontName);
+    filer.writeBool(sysFontBold);
+    filer.writeBool(sysFontItalic);
+    filer.writeBool(data.isReverseDirection);
+    filer.writeBool(data.isUpsideDown);
+    filer.writeBool(data.isVertical);
+    filer.writeDouble(data.slashAngle);
+    filer.writeDouble(data.defaultHeight);
+    filer.writeDouble(data.widhFactor);
 }
 
-void DmTextStyle::restoreStream(InputStream& rdr, const std::vector<PAIR>& revs)
+void DmTextStyle::filerIn(IDmFiler& filer)
 {
-    int fileRev = getRevisionId("DmTextStyle", revs);
-    if (revId > fileRev)
+    if (!m_data)
     {
-        DmObject::restoreStream(rdr, revs);
-        // 老文件格式
-        restoreStreamWithRev(rdr, fileRev);
+        m_data = std::make_shared<DmTextStyleData>();
     }
-    else
-    {
-        restoreStream(rdr);
-    }
-}
+    DmSymbolTableRecord::filerIn(filer);
 
-void DmTextStyle::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-    if (rev == 0)
-    {
-        // TODO:  - rev==0时无操作，需要确认是否应该实现
-    }
-    else // big change, e.g. change supper class of DmTextStyle
-    {
-        // step1.
-        // read all legacy data one by one
-        // TODO:  - 需要实现旧版本数据读取逻辑
-    }
-}
-
-void DmTextStyle::restoreStream(InputStream& rdr)
-{
-    DmObject::restoreStream(rdr);
-
-    std::string strName;
-    std::string strBigFontName;
-    std::string strSysFontFileName;
-    std::string strSysFontName;
-    bool sysFontBold = false;
-    bool sysFontItalic = false;
-    bool isBackward = false;
-    bool isUpsidedown = false;
-    bool isVertical = false;
-    double obliquingAngle = 0.0;
-    double textSize = 0.0;
-    double widthFactor = 1.0;
-
-    rdr >> (std::string&)strName >> (std::string&)strBigFontName >> (std::string&)strSysFontFileName >> (std::string&)strSysFontName >> (bool&)sysFontBold >> (bool&)sysFontItalic >> (bool&)isBackward >> (bool&)isUpsidedown >> (bool&)isVertical >> (double&)obliquingAngle >> (double&)textSize >> (double&)widthFactor;
+    const bool isSystemFont = filer.readBool();
+    const bool isUseBigfont = filer.readBool();
+    QString asciiFontFileName = filer.readQString();
+    QString bigFontName = filer.readQString();
+    QString sysFontFileName = filer.readQString();
+    QString fontName = filer.readQString();
+    const bool sysFontBold = filer.readBool();
+    const bool sysFontItalic = filer.readBool();
+    const bool isBackward = filer.readBool();
+    const bool isUpsidedown = filer.readBool();
+    const bool isVertical = filer.readBool();
+    const double obliquingAngle = filer.readDouble();
+    const double textSize = filer.readDouble();
+    const double widthFactor = filer.readDouble();
 
     DmTextStyleData styleData = getData();
-    styleData.name = QString::fromStdString(strName);
-    styleData.pAsciiFont = nullptr; // 默认有一个字体，置空
-    QString bigFontName = QString::fromStdString(strBigFontName);
+    styleData.pAsciiFont = nullptr;
+    styleData.pBigFont = nullptr;
+    styleData.pSysFont = nullptr;
+    styleData.invalidAsciiFont.clear();
+    styleData.invalidBigFont.clear();
+    styleData.invalidSysFontFamily.clear();
+    styleData.isSystemFont = isSystemFont;
+    styleData.isUseBigfont = isUseBigfont;
+    styleData.isSysFontBold = sysFontBold;
+    styleData.isSysFontItalic = sysFontItalic;
+    styleData.sysFontFamily = fontName;
+
     if (!bigFontName.isEmpty())
     {
-        if (!bigFontName.toLower().endsWith(SHX_POST)) // 大字体GBCBIG没有后缀
+        if (!bigFontName.toLower().endsWith(SHX_POST))
         {
             bigFontName.append(SHX_POST);
         }
-        DmFont* pBigFont = DMFONTLIST->requestFont(bigFontName, false);
-        if (pBigFont)
+        if (DmFont* pBigFont = DMFONTLIST->requestFont(bigFontName, false))
         {
             styleData.pBigFont = pBigFont;
         }
@@ -372,65 +359,45 @@ void DmTextStyle::restoreStream(InputStream& rdr)
         {
             styleData.invalidBigFont = bigFontName;
         }
-        styleData.isUseBigfont = true;
-        styleData.isSystemFont = false;
-    }
-    else
-    {
-        styleData.isUseBigfont = false;
     }
 
-    QString fontName = QString::fromStdString(strSysFontName);
-    if (!fontName.isEmpty())
+    if (isSystemFont && !fontName.isEmpty())
     {
-        QString fontLower = fontName.toLower();
-        // 对于宋体，getSysFontName()返回SimSun。对于仿宋getSysFontName()返回"仿宋"。AutoCAD是啥奇葩操作
-        static std::map<QString, QString> covertMap{ {"simsun", QString::fromLocal8Bit("宋体")},
-                                                     {"simhei", QString::fromLocal8Bit("黑体")},
-                                                     {"nsimsun", QString::fromLocal8Bit("新宋体")} };
-        auto it = covertMap.find(fontLower);
-        if (covertMap.end() != it)
+        const QString fontLower = fontName.toLower();
+        static const std::map<QString, QString> kConvertMap{
+            {QStringLiteral("simsun"), QStringLiteral("宋体")},
+            {QStringLiteral("simhei"), QStringLiteral("黑体")},
+            {QStringLiteral("nsimsun"), QStringLiteral("新宋体")}
+        };
+        const auto it = kConvertMap.find(fontLower);
+        if (it != kConvertMap.end())
         {
             fontName = it->second;
-        }
-        bool isSysBold = sysFontBold;
-        bool isSysItalic = sysFontItalic;
-        DmFont* pFont = DMFONTLIST->requestSysFont(fontName, isSysBold, isSysItalic);
-        if (pFont)
-        {
             styleData.sysFontFamily = fontName;
+        }
+        if (DmFont* pFont = DMFONTLIST->requestSysFont(fontName, sysFontBold, sysFontItalic))
+        {
             styleData.pSysFont = pFont;
         }
         else
         {
-            styleData.invalidSysFontFamily = fontName;
+            styleData.invalidSysFontFamily = sysFontFileName.isEmpty() ? fontName : sysFontFileName;
         }
-        styleData.isSystemFont = true;
     }
-    else
+    else if (!asciiFontFileName.isEmpty())
     {
-        QString fontFileName = QString::fromStdString(strSysFontFileName);
-        if (!fontFileName.isEmpty())
+        if (!asciiFontFileName.toLower().endsWith(SHX_POST))
         {
-            if (!fontFileName.endsWith(SHX_POST))
-            {
-                fontFileName += SHX_POST;
-            }
-            DmFont* asciiFont = DMFONTLIST->requestFont(fontFileName);
-            if (asciiFont)
-            {
-                styleData.pAsciiFont = asciiFont;
-            }
-            else
-            {
-                styleData.invalidAsciiFont = fontFileName;
-            }
+            asciiFontFileName += SHX_POST;
+        }
+        if (DmFont* asciiFont = DMFONTLIST->requestFont(asciiFontFileName))
+        {
+            styleData.pAsciiFont = asciiFont;
         }
         else
         {
-            styleData.invalidAsciiFont = fontFileName;
+            styleData.invalidAsciiFont = asciiFontFileName;
         }
-        styleData.isSystemFont = false;
     }
 
     styleData.isReverseDirection = isBackward;

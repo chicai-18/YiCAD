@@ -26,6 +26,7 @@
 #include "DmBlock.h"
 #include "DmBlockReference.h"
 #include "DmDocument.h"
+#include "DmReferenceFiler.h"
 #include "DmEntity.h"
 #include "EntityTable.h"
 #include "Transaction.h"
@@ -174,23 +175,24 @@ bool UIBlockDelete::hasReferences(const QString& blockName) const
     }
 
     const DmBlock* targetBlock = m_pBlockTable ? m_pBlockTable->find(blockName) : nullptr;
+    if (!targetBlock)
+    {
+        return false;
+    }
+    const DmObjectId targetId = targetBlock->getId();
     bool referenced = false;
     m_pDocument->forEachEntityTable([&](const EntityTable& entTable)
     {
-        if (referenced || (targetBlock && entTable.ownerBlock() == targetBlock))
+        if (referenced || entTable.ownerBlock() == targetBlock)
         {
             return;
         }
-        for (auto e : entTable)
+        for (const DmEntity* e : entTable)
         {
-            if (e && e->getEntityType() == DM::EntityBlockReference)
+            if (e && !e->isErased() && DmReferenceFiler::references(*e, targetId))
             {
-                const auto* ref = static_cast<const DmBlockReference*>(e);
-                if (ref->getName() == blockName && !ref->isErased())
-                {
-                    referenced = true;
-                    return;
-                }
+                referenced = true;
+                return;
             }
         }
     });

@@ -25,6 +25,7 @@
 #include <iostream>
 #include <cmath>
 #include "DmDimRadial.h"
+#include "IDmFiler.h"
 #include "DmLine.h"
 #include "DmMText.h"
 #include "DmSolid.h"
@@ -211,56 +212,37 @@ void DmDimRadial::moveRef(const DmVector& ref, const DmVector& offset)
 	}
 }
 
-void DmDimRadial::saveStream(OutputStream& wrt) const
+void DmDimRadial::filerOut(IDmFiler& filer) const
 {
-	DmDimension::saveStream(wrt);
+	DmDimension::filerOut(filer);
 
-	DmVector centerPt =  data.definitionPoint;
-	DmVector diameterPt = edata.endPoint;
-	double leaderLength = edata.leader;
-
-	wrt << (double)centerPt.x << (double)centerPt.y << (double)diameterPt.x << (double)diameterPt.y << (double)leaderLength;
+	filer.writeBool(edata.endPoint.valid);
+	if (edata.endPoint.valid)
+	{
+		filer.writePoint3d(GePoint3d(edata.endPoint.x, edata.endPoint.y, edata.endPoint.z));
+	}
+	filer.writeDouble(edata.leader);
 }
 
-void DmDimRadial::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmDimRadial::filerIn(IDmFiler& filer)
 {
-	int fileRev = getRevisionId("DmDimRadial", revs);
-	if (revId > fileRev)
+	DmDimension::filerIn(filer);
+
+	if (filer.readBool())
 	{
-        DmDimension::restoreStream(reader, revs);
-		// 老文件格式
-		restoreStreamWithRev(reader, fileRev);
+		const GePoint3d p = filer.readPoint3d();
+		edata.endPoint = DmVector(p.x, p.y, p.z);
 	}
 	else
 	{
-        restoreStream(reader);
+		edata.endPoint = DmVector(false);
 	}
-}
+	edata.leader = filer.readDouble();
 
-void DmDimRadial::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-	if (rev == 0)
+	if (!filer.deferPostLoad())
 	{
+		postLoadFinalize();
 	}
-	else //big change, e.g. change supper class of DmDimRadial
-	{
-		//step1.
-		// read all legacy data one by one
-	}
-}
-
-void DmDimRadial::restoreStream(InputStream& rdr)
-{
-    DmDimension::restoreStream(rdr);
-
-    DmVector centerPt(true), diameterPt(true);
-    double leaderLength = edata.leader;
-    rdr >> (double&)centerPt.x >> (double&)centerPt.y >> (double&)diameterPt.x >> (double&)diameterPt.y >> (double&)leaderLength;
-
-    data.definitionPoint = centerPt;
-    edata.endPoint = diameterPt;
-    edata.leader = leaderLength;
-    update();
 }
 
 void DmDimRadial::updateInnerDim(DmEntityGroup* pText, const DmVector& textSize)

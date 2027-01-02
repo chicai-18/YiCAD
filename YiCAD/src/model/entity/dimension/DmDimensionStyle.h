@@ -42,10 +42,7 @@ class DmDimension;
 class DmDocument;
 class DmDimensionStyleTable;
 struct DmDimensionData;
-class Writer;
-class Reader;
-class OutputStream;
-class InputStream;
+class IDmFiler;
 
 class DmDimensionStyleData
 {
@@ -106,11 +103,22 @@ public:
 	/// @brief 与标注样式备忘录原位交换状态
 	void swapMemento(IDmMemento& memento) override;
 
-	// persistent helper
-	virtual void saveStream(OutputStream& wrt) const override;
-	virtual void restoreStream(InputStream& rdr, const std::vector<PAIR>& revs) override;
-	virtual void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    virtual void restoreStream(InputStream& rdr) override;
+    /// @brief 写出标注变量组（供 DmDimensionStyle / DmDimension / DmLeader 复用）
+    static void filerOutDimVars(IDmFiler& filer,
+                                const DmDimensionStyleLineData& line,
+                                const DmDimensionStyleArrowData& arrow,
+                                const DmDimensionStyleTextData& text,
+                                const DmDimensionStyleUnitData& unit);
+
+    /// @brief 读回标注变量组（供 DmDimensionStyle / DmDimension / DmLeader 复用）
+    static void filerInDimVars(IDmFiler& filer,
+                               DmDimensionStyleLineData& line,
+                               DmDimensionStyleArrowData& arrow,
+                               DmDimensionStyleTextData& text,
+                               DmDimensionStyleUnitData& unit);
+
+    void filerOut(IDmFiler& filer) const override;
+    void filerIn(IDmFiler& filer) override;
 
 private:
 	static void getTextForLinear(const DmDimensionStyleData& styleData, const double value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup);

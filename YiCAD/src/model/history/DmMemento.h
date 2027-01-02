@@ -34,7 +34,7 @@
 
 class DmLayer;
 
-/// @brief 纯内存对象状态备忘录基类（Undo/Redo 专用，不走 saveStream）
+/// @brief 纯内存对象状态备忘录基类（Undo/Redo 专用，不走序列化归档）
 struct IDmMemento
 {
     virtual ~IDmMemento() = default;

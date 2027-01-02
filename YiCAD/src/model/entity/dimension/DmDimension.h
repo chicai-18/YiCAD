@@ -168,11 +168,9 @@ public:
 
 	DM::ArrowType stringToArrow(const std::string& arrowName);
 
-	// persistent helper
-	virtual void saveStream(OutputStream& wrt) const override;
-	virtual void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;
-	virtual void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    virtual void restoreStream(InputStream& rdr) override;
+	void filerOut(IDmFiler& filer) const override;
+	void filerIn(IDmFiler& filer) override;
+	void postLoadFinalize() override;
 
 protected:
 	/// @brief 变换标注基类公共数据（定义点、文字中心、角度、OCS 法向与高程）

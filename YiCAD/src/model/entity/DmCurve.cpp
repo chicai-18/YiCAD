@@ -19,6 +19,7 @@
 /// @brief 参数化 3D 曲线抽象基类默认实现
 
 #include "DmCurve.h"
+#include "IDmFiler.h"
 
 #include <cmath>
 #include <iterator>
@@ -351,31 +352,12 @@ GePlane DmCurve::planeForLinear(const GePoint3d& origin, const GeVector3d& dir) 
     return GePlane(origin, xAxis);
 }
 
-void DmCurve::saveStream(OutputStream& wrt) const
+void DmCurve::filerOut(IDmFiler& filer) const
 {
-    DmEntity::saveStream(wrt);
+    DmEntity::filerOut(filer);
 }
 
-void DmCurve::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmCurve::filerIn(IDmFiler& filer)
 {
-    const int fileRev = getRevisionId("DmCurve", revs);
-    if (revId > fileRev)
-    {
-        DmEntity::restoreStream(reader, revs);
-        restoreStreamWithRev(reader, fileRev);
-    }
-    else
-    {
-        restoreStream(reader);
-    }
-}
-
-void DmCurve::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-    DmEntity::restoreStreamWithRev(rdr, rev);
-}
-
-void DmCurve::restoreStream(InputStream& rdr)
-{
-    DmEntity::restoreStream(rdr);
+    DmEntity::filerIn(filer);
 }

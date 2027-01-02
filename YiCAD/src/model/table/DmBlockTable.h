@@ -50,6 +50,9 @@ public:
     /// @brief 确保内置保留空间块 *Model_Space 与 *Paper_Space 存在且标记正确（幂等）
     void ensureSpaceBlocks();
 
+    /// @brief 读盘挂载后绑定已加载的内置空间块缓存指针与强类型 ID
+    void bindSpaceBlocks(DmBlock* modelSpace, DmBlock* paperSpace);
+
     /// @brief 供导入前清空调用：仅保留 isReserved() 的内置空间块（*Model_Space / *Paper_Space），清除用户块、箭头块与用户布局空间块
     void clearForImport_direct();
 

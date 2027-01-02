@@ -28,6 +28,7 @@
 #include <iostream>
 #include <cmath>
 
+#include "IDmFiler.h"
 #include "DmArc.h"
 #include "DmCircle.h"
 #include "DmEllipse.h"
@@ -859,153 +860,115 @@ void DmBlockReference::moveRef(const DmVector& ref, const DmVector& offset)
     move(offset);
 }
 
-void DmBlockReference::saveStream(OutputStream& wrt) const
+void DmBlockReference::filerOut(IDmFiler& filer) const
 {
-    DmEntity::saveStream(wrt);
+    DmEntity::filerOut(filer);
 
-    auto name = data.name.toStdString();
-    auto insertionPoint = data.insertionPoint;
-    auto scaleFactor = data.scaleFactor;
-    DmVector sp = data.spacing;
-    double angle = data.angle;
-
-    // 属性
-    std::list<DmAttribute*> attrs = getAttributes();
-
-    wrt << name << (double)insertionPoint.x << (double)insertionPoint.y << (double)scaleFactor.x << (double)scaleFactor.y << (double)sp.x << (double)sp.y << (double)angle << (uint32_t)attrs.size();
-
-    for (auto& att : attrs)
+    DmTypedId<DmBlock> blkId = m_blockId;
+    if (blkId.isNull())
     {
-        auto text_noConst = att->getData();
+        if (DmBlock* blk = getBlockForInsert())
+        {
+            blkId = DmTypedId<DmBlock>(blk->getId());
+        }
+    }
+    filer.writeHardPointerId(blkId);
+    filer.writeQString(data.name);
+    filer.writePoint3d(GePoint3d(data.insertionPoint.x, data.insertionPoint.y, data.insertionPoint.z));
+    filer.writeVector3d(GeVector3d(data.scaleFactor.x, data.scaleFactor.y, data.scaleFactor.z));
+    filer.writeDouble(data.angle);
+    filer.writeInt32(data.cols);
+    filer.writeInt32(data.rows);
+    filer.writeVector3d(GeVector3d(data.spacing.x, data.spacing.y, data.spacing.z));
+    filer.writeQString(data.path);
+    filer.writeVector3d(data.normal);
+    filer.writeDouble(data.elevation);
 
-        DmVector position = text_noConst.getPosition();
-        double height = text_noConst.getTextHeight();
-        double angle = text_noConst.getAngle() * 180 / M_PI;
-        DmTextStyle* ts = text_noConst.getTextStyle();
-        std::string style = ts ? ts->getName().toStdString() : std::string();
-        int textHorzMode = (int)text_noConst.getTextHorzMode();
-        int textVertMode = (int)text_noConst.getTextVertMode();
-        bool isMirrorInX = text_noConst.getUpsideDown();
-        bool isMirrorInY = text_noConst.getReverseDirection();
-        double widthFactor = text_noConst.getWidthFactor();
-        double oblique = text_noConst.getSlashAngle();
-        DmVector alignment = text_noConst.getAlignment();
-        std::string textString = text_noConst.getTextString().toStdString();
-        std::string tag = att->getTag().toStdString();
-        DmLayer* attLayer = att->getLayer();
-        std::string layerName = attLayer ? attLayer->getName().toStdString() : std::string();
-
-        wrt << (double)position.x << (double)position.y << (double)height << (double)angle << style << (int)textHorzMode << (int)textVertMode << (bool)isMirrorInX << (bool)isMirrorInY << (double)widthFactor << (double)oblique << (double)alignment.x << (double)alignment.y << textString << tag << layerName;
+    const std::list<DmAttribute*> attrs = getAttributes();
+    filer.writeUInt32(static_cast<std::uint32_t>(attrs.size()));
+    for (DmAttribute* att : attrs)
+    {
+        att->filerOut(filer);
     }
 }
 
-void DmBlockReference::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmBlockReference::filerIn(IDmFiler& filer)
 {
-    DmEntity::restoreStream(reader, revs);
+    DmEntity::filerIn(filer);
 
-    int fileRev = getRevisionId("DmBlockReference", revs);
-    if (revId > fileRev)
+    m_blockId = filer.readHardPointerTypedId<DmBlock>();
+    data.name = filer.readQString();
+    const GePoint3d ins = filer.readPoint3d();
+    data.insertionPoint = DmVector(ins.x, ins.y, ins.z);
+    const GeVector3d sc = filer.readVector3d();
+    data.scaleFactor = DmVector(sc.x, sc.y, sc.z);
+    data.angle = filer.readDouble();
+    data.cols = filer.readInt32();
+    data.rows = filer.readInt32();
+    const GeVector3d sp = filer.readVector3d();
+    data.spacing = DmVector(sp.x, sp.y, sp.z);
+    data.path = filer.readQString();
+    data.normal = filer.readVector3d();
+    if (data.normal.lengthSq() < 1.0e-24)
     {
-        // 老文件格式
-        restoreStreamWithRev(reader, fileRev);
+        data.normal = GeVector3d::kZAxis;
     }
     else
     {
-        std::string name;
-        DmVector insertionPoint(true), scaleFactor(true), sp(true);
-        double angle = 0.0;
-        uint32_t attrCount = 0;
+        data.normal = data.normal.normalized();
+    }
+    data.elevation = filer.readDouble();
+    data.blockSource = getDocument() ? getDocument()->getBlockTable() : nullptr;
 
-        reader >> (std::string&)name >> (double&)insertionPoint.x >> (double&)insertionPoint.y >> (double&)scaleFactor.x >> (double&)scaleFactor.y >> (double&)sp.x >> (double&)sp.y >> (double&)angle >> (uint32_t&)attrCount;
+    const auto existingAttrs = getAttributes();
+    for (DmAttribute* attr : existingAttrs)
+    {
+        m_subEntities.removeOne(attr);
+        delete attr;
+    }
 
-        auto blockReference = getDocument()->getBlockTable()->find(QString::fromStdString(name));
-        data.blockSource = getDocument()->getBlockTable();
-        setRows(1);
-        setCols(1);
-        setName(QString::fromStdString(name));
-        if (blockReference)
+    const std::uint32_t attrCount = filer.readUInt32();
+    std::list<DmAttribute*> attrs;
+    DmDocument* doc = filer.document() ? filer.document() : getDocument();
+    for (std::uint32_t i = 0; i < attrCount; ++i)
+    {
+        auto* att = new DmAttribute();
+        if (doc)
         {
-            setBlock(blockReference);
+            att->setDocument(doc);
         }
-        setInsertionPoint(insertionPoint);
-        setScale(scaleFactor);
-        setSpacing(sp);
-        setAngle(angle);
+        att->setOwnerInsert(this);
+        att->filerIn(filer);
+        attrs.emplace_back(att);
+    }
+    addAttributes(attrs);
 
-        auto existingAttrs = getAttributes();
-        for (auto attr : existingAttrs)
-        {
-            m_subEntities.removeOne(attr);
-            delete attr;
-        }
-
-        auto attrs = std::list<DmAttribute*>();
-        for (uint32_t i = 0; i < attrCount; i++)
-        {
-            DmVector position(true);
-            double height = 0.0;
-            double angle = 0.0;
-            std::string style;
-            int textHorzMode = 0;
-            int textVertMode = 0;
-            bool isMirrorInX = false;
-            bool isMirrorInY = false;
-            double widthFactor = 0.0;
-            double oblique = 0.0;
-            DmVector alignment(true);
-            std::string textString;
-            std::string tag;
-            std::string layerName;
-
-            reader >> (double&)position.x >> (double&)position.y >> (double&)height >> (double&)angle >> (std::string&)style >> (int&)textHorzMode >> (int&)textVertMode >> (bool&)isMirrorInX >> (bool&)isMirrorInY >> (double&)widthFactor >> (double&)oblique >> (double&)alignment.x >> (double&)alignment.y >> (std::string&)textString >> (std::string&)tag >> (std::string&)layerName;
-
-            AttributeData attData = AttributeData(QString::fromStdString(tag));
-            TextData textData;
-            textData.setPosition(position);
-            textData.setTextHeight(height);
-            textData.setAngle(angle);
-            QString sty = QString::fromStdString(style);
-            DmTextStyleTable* textStyleTable = getDocument()->getTextStyleTable();
-            QString textStr = QString::fromStdString(textString);
-            // 使用当前图纸的默认文字样式
-            if (sty.isEmpty())
-            {
-                sty = DEFAULT_TEXTSTYLE_NAME;
-            }
-            DmTextStyle* pStyle = textStyleTable->find(sty);
-            textData.setTextStyle(pStyle);
-            textData.setTextHorzMode((ETextHorzMode)textHorzMode);
-            textData.setTextVertMode((ETextVertMode)textVertMode);
-            textData.setUpsideDown(isMirrorInX);
-            textData.setReverseDirection(isMirrorInY);
-            textData.setWidthFactor(widthFactor);
-            textData.setSlashAngle(oblique);
-            textData.setAlignment(alignment);
-            textData.setTextString(QString::fromStdString(textString));
-            textData.setUpdateMode(EUpdateMode::NoUpdate);
-
-            DmAttribute* att = new DmAttribute(nullptr, textData, attData);
-            att->setOwnerInsert(this);
-
-            auto qStrLyaerName = QString::fromStdString(layerName);
-            auto attLayer = getDocument()->getLayerTable()->find(qStrLyaerName);
-            att->setLayer(attLayer);
-            att->update();
-            attrs.emplace_back(att);
-        }
-        addAttributes(attrs);
-        update();
+    if (!filer.deferPostLoad())
+    {
+        postLoadFinalize();
     }
 }
 
-void DmBlockReference::restoreStreamWithRev(InputStream& rdr, int rev)
+void DmBlockReference::postLoadFinalize()
 {
-    if (rev == 0)
+    if (DmDocument* doc = getDocument())
     {
+        data.blockSource = doc->getBlockTable();
     }
-    else // 发生较大版本变更，例如 DmBlockReference 的父类发生变化
+    for (DmAttribute* attr : getAttributes())
     {
-        // 第一步：逐项读取旧版本数据
+        if (attr)
+        {
+            attr->postLoadFinalize();
+        }
+    }
+    if (getDocument())
+    {
+        update();
+    }
+    else
+    {
+        forcedCalculateBorders();
     }
 }
 

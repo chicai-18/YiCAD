@@ -26,6 +26,7 @@
 #include <QMessageBox>
 #include "DmTextStyleTable.h"
 #include "DmDocument.h"
+#include "DmReferenceFiler.h"
 #include "DmAttribute.h"
 #include "DmBlockReference.h"
 #include "DmText.h"
@@ -272,8 +273,13 @@ QAction* UITextStyleListBox::getActionDelete() const
 
 bool UITextStyleListBox::canRemoveTextStyle(DmTextStyle* style)
 {
+    if (!style || !m_pDocument)
+    {
+        return false;
+    }
+    const DmObjectId styleId = style->getId();
     bool found = false;
-    // 全空间检索文字、属性定义、多行文字及块参照属性是否使用该文字样式
+    // 全空间通过统一引用收集器检查实体（含块参照内嵌属性）是否引用该文字样式
     m_pDocument->forEachEntityTable([&](const EntityTable& entTable)
     {
         if (found)
@@ -282,54 +288,20 @@ bool UITextStyleListBox::canRemoveTextStyle(DmTextStyle* style)
         }
         for (const DmEntity* entity : entTable)
         {
-            if (!entity || entity->isErased())
+            if (entity && !entity->isErased() && DmReferenceFiler::references(*entity, styleId))
             {
-                continue;
-            }
-            const DM::EntityType type = entity->getEntityType();
-            if (type == DM::EntityText || type == DM::EntityAttribute || type == DM::EntityAttributeDefinition)
-            {
-                const auto* text = static_cast<const DmText*>(entity);
-                if (style == text->getStyle())
-                {
-                    found = true;
-                    break;
-                }
-            }
-            else if (type == DM::EntityMText)
-            {
-                const auto* mtext = static_cast<const DmMText*>(entity);
-                if (style == mtext->getStyle())
-                {
-                    found = true;
-                    break;
-                }
-            }
-            else if (type == DM::EntityBlockReference)
-            {
-                const auto* ref = static_cast<const DmBlockReference*>(entity);
-                for (const DmAttribute* attr : ref->getAttributes())
-                {
-                    if (attr && !attr->isErased() && attr->getStyle() == style)
-                    {
-                        found = true;
-                        break;
-                    }
-                }
-                if (found)
-                {
-                    break;
-                }
+                found = true;
+                return;
             }
         }
     });
 
-    //检索标注样式是否使用
-    if (!found)
+    // 通过统一引用收集器检查标注样式是否引用该文字样式
+    if (!found && m_pDocument->getDimStyleTable())
     {
-        for (auto& dimstyle : *m_pDocument->getDimStyleTable())
+        for (const DmDimensionStyle* dimstyle : *m_pDocument->getDimStyleTable())
         {
-            if (dimstyle->getDataRef().textStyle() == style)
+            if (dimstyle && !dimstyle->isErased() && DmReferenceFiler::references(*dimstyle, styleId))
             {
                 found = true;
                 break;

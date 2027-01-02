@@ -24,6 +24,7 @@
 
 #include "TextConsts.h"
 #include "DmMText.h"
+#include "IDmFiler.h"
 #include "DmMTextParagraph.h"
 #include "DmMTextLine.h"
 #include "DmChar.h"
@@ -2318,98 +2319,66 @@ DmVector DmMText::getNearestMiddle(const DmVector& coord, double* dist,
     return DmVector(false);
 }
 
-void DmMText::saveStream(OutputStream& str) const
+void DmMText::filerOut(IDmFiler& filer) const
 {
-    DmEntity::saveStream(str);
+    DmEntity::filerOut(filer);
 
-    std::string content = m_data->getTextString().toStdString();
-    DmTextStyle* ts = m_data->getTextStyle();
-    std::string style = ts ? ts->getName().toStdString() : std::string();
-    double angle = m_data->getAngle();
-    DmVector pos = m_data->getPosition();
-    int hMode = (int)m_data->getTextHorzMode();
-    int vMode = (int)m_data->getTextVertMode();
-    double lineSpacingFactor = m_data->getLineSpacingFactor();
-    double lineSpace = m_data->getLineSpace();
-    double charHeight = m_data->getCharHeight();
-    int justification = (int)m_data->getJustification();
-    double defWidth = m_data->getDefineWidth();
-    double defHeight = m_data->getDefineHeight();
-    int updateMode = (int)m_data->getUpdateMode();
-    str << (std::string)content << (std::string)style << (double)angle << (double)pos.x
-        << (double)pos.y << (int)hMode << (int)vMode << (double)lineSpacingFactor
-        << (double)lineSpace << (double)charHeight << (int)justification << (double)defWidth
-        << (double)defHeight << (int)updateMode;
+    const MTextData d = m_data ? *m_data : MTextData();
+    filer.writeQString(d.getTextString());
+    filer.writeHardPointerId(d.textStyleId());
+    filer.writeDouble(d.getAngle());
+    filer.writePoint3d(d.position());
+    filer.writeVector3d(d.normal());
+    filer.writeDouble(d.elevation());
+    filer.writeInt32(static_cast<std::int32_t>(d.getTextHorzMode()));
+    filer.writeInt32(static_cast<std::int32_t>(d.getTextVertMode()));
+    filer.writeDouble(d.getLineSpacingFactor());
+    filer.writeDouble(d.getLineSpace());
+    filer.writeDouble(d.getCharHeight());
+    filer.writeInt32(static_cast<std::int32_t>(d.getJustification()));
+    filer.writeDouble(d.getDefineWidth());
+    filer.writeDouble(d.getDefineHeight());
+    filer.writeInt32(static_cast<std::int32_t>(d.getUpdateMode()));
 }
 
-void DmMText::restoreStream(InputStream& str, const std::vector<PAIR>& revs)
+void DmMText::filerIn(IDmFiler& filer)
 {
-    int fileRev = getRevisionId("DmMText", revs);
-    if (revId > fileRev)
+    DmEntity::filerIn(filer);
+
+    m_data = std::make_shared<MTextData>();
+    m_data->setTextString(filer.readQString());
+    m_data->setTextStyleId(filer.readHardPointerTypedId<DmTextStyle>());
+    m_data->setAngle(filer.readDouble());
+    m_data->setPosition(filer.readPoint3d());
+    m_data->setNormal(filer.readVector3d());
+    m_data->setElevation(filer.readDouble());
+    m_data->setTextHorzMode(static_cast<EMTextHorzMode>(filer.readInt32()));
+    m_data->setTextVertMode(static_cast<EMTextVertMode>(filer.readInt32()));
+    m_data->setLineSpacingFactor(filer.readDouble());
+    m_data->setLineSpace(filer.readDouble());
+    m_data->setCharHeight(filer.readDouble());
+    m_data->setJustification(static_cast<EMTextMode>(filer.readInt32()));
+    m_data->setDefineWidth(filer.readDouble());
+    m_data->setDefineHeight(filer.readDouble());
+    m_data->setUpdateMode(static_cast<EUpdateMode>(filer.readInt32()));
+
+    if (!filer.deferPostLoad())
     {
-        DmEntity::restoreStream(str, revs);
-        // 老文件格式
-        restoreStreamWithRev(str, fileRev);
+        postLoadFinalize();
+    }
+}
+
+void DmMText::postLoadFinalize()
+{
+    if (m_data && m_data->getTextStyle())
+    {
+        update();
     }
     else
     {
-        restoreStream(str);
+        clear();
+        resetBorders();
     }
-}
-
-void DmMText::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-    if (rev == 0)
-    {
-        // TODO:  - rev==0时无操作，需要确认是否应该实现
-    }
-    else // big change, e.g. change supper class of DmText
-    {
-        // step1.
-        // read all legacy data one by one
-        // TODO:  - 需要实现旧版本数据读取逻辑
-    }
-}
-
-void DmMText::restoreStream(InputStream& rdr)
-{
-    DmEntity::restoreStream(rdr);
-
-    std::string content;
-    std::string style;
-    double angle = 0.0;
-    DmVector pos(true);
-    int hMode = 0;
-    int vMode = 0;
-    double lineSpacingFactor = 1.0;
-    double lineSpace = 0.0;
-    double charHeight = 0.0;
-    int justification = 0;
-    double defWidth = 0.0;
-    double defHeight = 0.0;
-    int updateMode = 0;
-    rdr >> (std::string&)content >> (std::string&)style >> (double&)angle >> (double&)pos.x
-        >> (double&)pos.y >> (int&)hMode >> (int&)vMode >> (double&)lineSpacingFactor
-        >> (double&)lineSpace >> (double&)charHeight >> (int&)justification >> (double&)defWidth
-        >> (double&)defHeight >> (int&)updateMode;
-
-    DmTextStyleTable* textStyleTable = getDocument()->getTextStyleTable();
-    m_data.reset(new MTextData());
-    m_data->setTextString(QString::fromStdString(content));
-    DmTextStyle* pStyle = textStyleTable->find(QString::fromStdString(style));
-    m_data->setTextStyle(pStyle);
-    m_data->setAngle(angle);
-    m_data->setPosition(pos);
-    m_data->setTextHorzMode((EMTextHorzMode)hMode);
-    m_data->setTextVertMode((EMTextVertMode)vMode);
-    m_data->setLineSpacingFactor(lineSpacingFactor);
-    m_data->setLineSpace(lineSpace);
-    m_data->setCharHeight(charHeight);
-    m_data->setJustification(EMTextMode(justification));
-    m_data->setDefineWidth(defWidth);
-    m_data->setDefineHeight(defHeight);
-    m_data->setUpdateMode((EUpdateMode)updateMode);
-    update();
 }
 
 DmMTextParagraph* DmMText::getPrePostParagraph(DmMTextParagraph* para, bool getPre)

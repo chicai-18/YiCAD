@@ -55,10 +55,16 @@ class DmLineTypeTable : public DmSymbolTable<DmLineType>
 {
 public:
     DmLineTypeTable() = default;
-    ~DmLineTypeTable() override = default;
+    ~DmLineTypeTable() override;
 
     void setDocument(DmDocument* pDoc) override;
     DmTableKind tableKind() const override { return DmTableKind::LineType; }
+
+    /// @brief 确保保留记录（ByLayer、ByBlock、Continuous）存在且标记正确（幂等）
+    void ensureReservedRecords();
+
+    /// @brief 读盘挂载后绑定已加载的保留线型记录指针与强类型 ID
+    void bindReservedRecords(DmLineType* byLayer, DmLineType* byBlock, DmLineType* continuous);
 
     /// @brief 保留的 ByLayer 记录（同 ODA 的 OdDbLinetypeTable::getLinetypeByLayerId()）；setDocument 之前为空
     DmLineType* getLineTypeByLayer() const { return m_byLayer; }

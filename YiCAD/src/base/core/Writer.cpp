@@ -31,7 +31,6 @@
 #if defined(_WIN32) && defined(ZIPIOS_UTF8)
 #include <FileInfo.h>
 #endif
-#include "Persistence.h"
 #include "Stream.h"
 #include "Tools.h"
 
@@ -158,59 +157,6 @@ std::vector<std::string> Writer::getErrors() const
     return Errors;
 }
 
-std::string Writer::addFile(const char* Name,const Persistence *Object)
-{
-    // always check isForceXML() before requesting a file!
-    assert(isForceXML()==false);
-
-    FileEntry temp;
-    temp.FileName = getUniqueFileName(Name);
-    temp.Object = Object;
-
-    FileList.push_back(temp);
-
-    FileNames.push_back( temp.FileName );
-
-    // return the unique file name
-    return temp.FileName;
-}
-
-std::string Writer::getUniqueFileName(const char *Name)
-{
-    // name in use?
-    std::string CleanName = (Name ? Name : "");
-    std::vector<std::string>::const_iterator pos;
-    pos = find(FileNames.begin(),FileNames.end(),CleanName);
-
-    if (pos == FileNames.end()) {
-        // if not, name is OK
-        return CleanName;
-    }
-    else {
-        std::vector<std::string> names;
-        names.reserve(FileNames.size());
-        FileInfo fi(CleanName);
-        CleanName = fi.fileNamePure();
-        std::string ext = fi.extension();
-        for (pos = FileNames.begin();pos != FileNames.end();++pos) {
-            fi.setFile(*pos);
-            std::string FileName = fi.fileNamePure();
-            if (fi.extension() == ext)
-                names.push_back(FileName);
-        }
-        std::stringstream str;
-        str << Tools::getUniqueName(CleanName, names);
-        if (!ext.empty())
-            str << "." << ext;
-        return str.str();
-    }
-}
-
-const std::vector<std::string>& Writer::getFilenames() const
-{
-    return FileNames;
-}
-
 void Writer::incInd()
 {
     if (indent < 1020) {
@@ -245,20 +191,6 @@ ZipWriter::ZipWriter(const char* FileName)
 ZipWriter::ZipWriter(std::ostream& os)
   : archive(std::make_unique<MinizipNgArchiveWriter>(os))
 {
-}
-
-void ZipWriter::writeFiles()
-{
-    // use a while loop because it is possible that while
-    // processing the files new ones can be added
-    size_t index = 0;
-    while (index < FileList.size()) {
-        FileEntry entry = FileList[index];
-        archive->putNextEntry(entry.FileName);
-        OutputStream str(archive->stream());
-        entry.Object->saveStream(str);
-        index++;
-    }
 }
 
 ZipWriter::~ZipWriter()
@@ -311,39 +243,4 @@ void FileWriter::putNextEntry(const char* file)
 {
     std::string fileName = DirName + "/" + file;
     this->FileStream.open(fileName.c_str(), std::ios::out | std::ios::binary);
-}
-
-bool FileWriter::shouldWrite(const std::string& , const Persistence *) const
-{
-    return true;
-}
-
-void FileWriter::writeFiles()
-{
-    // use a while loop because it is possible that while
-    // processing the files new ones can be added
-    size_t index = 0;
-    this->FileStream.close();
-    while (index < FileList.size()) {
-        FileEntry entry = FileList[index];
-
-        if (shouldWrite(entry.FileName, entry.Object)) {
-            std::string filePath = entry.FileName;
-            std::string::size_type pos = 0;
-            while ((pos = filePath.find('/', pos)) != std::string::npos) {
-                std::string dirName = DirName + "/" + filePath.substr(0, pos);
-                pos++;
-                FileInfo fi(dirName);
-                fi.createDirectory();
-            }
-
-            std::string fileName = DirName + "/" + entry.FileName;
-            this->FileStream.open(fileName.c_str(), std::ios::out | std::ios::binary);
-			OutputStream str(Stream());
-            entry.Object->saveStream(str);
-            this->FileStream.close();
-        }
-
-        index++;
-    }
 }

@@ -75,6 +75,34 @@ void DmBlockTable::ensureSpaceBlocks()
     ensureOne(kPaperSpaceName, DmBlockKind::PaperSpace, m_paperSpaceBlock, m_paperSpaceId);
 }
 
+void DmBlockTable::bindSpaceBlocks(DmBlock* modelSpace, DmBlock* paperSpace)
+{
+    if (!modelSpace)
+    {
+        modelSpace = find(kModelSpaceName);
+    }
+    if (!paperSpace)
+    {
+        paperSpace = find(kPaperSpaceName);
+    }
+    m_modelSpaceBlock = modelSpace;
+    m_modelSpaceId = modelSpace ? DmTypedId<DmBlock>(modelSpace->getId()) : DmTypedId<DmBlock>{};
+    m_paperSpaceBlock = paperSpace;
+    m_paperSpaceId = paperSpace ? DmTypedId<DmBlock>(paperSpace->getId()) : DmTypedId<DmBlock>{};
+    if (m_modelSpaceBlock)
+    {
+        m_modelSpaceBlock->setKind(DmBlockKind::ModelSpace);
+        m_modelSpaceBlock->setReserved(true);
+        m_modelSpaceBlock->visibleInBlockList(false);
+    }
+    if (m_paperSpaceBlock)
+    {
+        m_paperSpaceBlock->setKind(DmBlockKind::PaperSpace);
+        m_paperSpaceBlock->setReserved(true);
+        m_paperSpaceBlock->visibleInBlockList(false);
+    }
+}
+
 void DmBlockTable::clearForImport_direct()
 {
     std::vector<DmBlock*> kept;

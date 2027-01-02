@@ -68,11 +68,8 @@ public:
 	/// @brief 与半径标注备忘录原位交换状态
 	void swapMemento(IDmMemento& memento) override;
 
-	// persistent helper
-	virtual void saveStream(OutputStream& wrt) const override;
-	virtual void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;
-	virtual void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    virtual void restoreStream(InputStream& rdr) override;
+	void filerOut(IDmFiler& filer) const override;
+	void filerIn(IDmFiler& filer) override;
 
 private:
 	/// @brief 绘制内部标注（除标注界线）

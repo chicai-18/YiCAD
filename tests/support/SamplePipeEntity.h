@@ -58,8 +58,8 @@ public:
     DmVectorSolutions getRefPoints() const override;
     void moveRef(const DmVector& ref, const DmVector& offset) override;
 
-    void saveData(OutputStream& out) const override;
-    bool restoreData(InputStream& in, std::uint32_t version) override;
+    void saveData(IDmFiler& filer) const override;
+    bool restoreData(IDmFiler& filer, std::uint32_t version) override;
 
     /// @brief 改管径的夹点
     DmVector diameterGrip() const;

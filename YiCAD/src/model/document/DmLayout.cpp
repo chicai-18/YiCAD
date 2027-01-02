@@ -27,6 +27,7 @@
 #include "DmChangeSet.h"
 #include "DmDocument.h"
 #include "DmMemento.h"
+#include "IDmFiler.h"
 
 TYPESYSTEM_SOURCE(DmLayout, DmObject, 0)
 
@@ -158,72 +159,42 @@ void DmLayout::swapMemento(IDmMemento& memento)
     notifyChanged();
 }
 
-void DmLayout::saveStream(OutputStream& wrt) const
+void DmLayout::filerOut(IDmFiler& filer) const
 {
-    DmObject::saveStream(wrt);
-    wrt << m_data.name.toStdString()
-        << static_cast<std::uint64_t>(m_data.blockId.handle().value)
-        << m_data.tabOrder
-        << m_data.isModelLayout
-        << m_data.mediaName.toStdString()
-        << m_data.paperWidth
-        << m_data.paperHeight
-        << m_data.marginLeft
-        << m_data.marginBottom
-        << m_data.marginRight
-        << m_data.marginTop
-        << m_data.limMin.x << m_data.limMin.y << m_data.limMin.z
-        << m_data.limMax.x << m_data.limMax.y << m_data.limMax.z;
+    DmObject::filerOut(filer);
+    filer.writeBool(m_reserved);
+    filer.writeQString(m_data.name);
+    filer.writeSoftPointerId(m_data.blockId);
+    filer.writeInt32(m_data.tabOrder);
+    filer.writeBool(m_data.isModelLayout);
+    filer.writeQString(m_data.mediaName);
+    filer.writeDouble(m_data.paperWidth);
+    filer.writeDouble(m_data.paperHeight);
+    filer.writeDouble(m_data.marginLeft);
+    filer.writeDouble(m_data.marginBottom);
+    filer.writeDouble(m_data.marginRight);
+    filer.writeDouble(m_data.marginTop);
+    filer.writePoint3d(m_data.limMin);
+    filer.writePoint3d(m_data.limMax);
 }
 
-void DmLayout::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmLayout::filerIn(IDmFiler& filer)
 {
-    const int fileRev = getRevisionId("DmLayout", revs);
-    if (revId > fileRev)
-    {
-        DmObject::restoreStream(reader, revs);
-        restoreStreamWithRev(reader, fileRev);
-    }
-    else
-    {
-        restoreStream(reader);
-    }
-}
-
-void DmLayout::restoreStreamWithRev(InputStream& /*rdr*/, int /*rev*/)
-{
-}
-
-void DmLayout::restoreStream(InputStream& rdr)
-{
-    DmObject::restoreStream(rdr);
-    std::string name;
-    std::uint64_t blockHandle = 0;
-    std::string mediaName;
-    rdr >> name
-        >> blockHandle
-        >> m_data.tabOrder
-        >> m_data.isModelLayout
-        >> mediaName
-        >> m_data.paperWidth
-        >> m_data.paperHeight
-        >> m_data.marginLeft
-        >> m_data.marginBottom
-        >> m_data.marginRight
-        >> m_data.marginTop
-        >> m_data.limMin.x >> m_data.limMin.y >> m_data.limMin.z
-        >> m_data.limMax.x >> m_data.limMax.y >> m_data.limMax.z;
-    m_data.name = QString::fromStdString(name);
-    m_data.mediaName = QString::fromStdString(mediaName);
-    if (m_pDocument && blockHandle != 0)
-    {
-        m_data.blockId = DmTypedId<DmBlock>(
-            m_pDocument->handleTable().getOrCreateStub(m_pDocument, DmHandle{blockHandle}));
-    }
-    else
-    {
-        m_data.blockId = DmTypedId<DmBlock>{};
-    }
+    DmObject::filerIn(filer);
+    m_reserved = filer.readBool();
+    m_data.name = filer.readQString();
+    m_data.blockId = filer.readSoftPointerTypedId<DmBlock>();
+    m_data.tabOrder = filer.readInt32();
+    m_data.isModelLayout = filer.readBool();
+    m_data.mediaName = filer.readQString();
+    m_data.paperWidth = filer.readDouble();
+    m_data.paperHeight = filer.readDouble();
+    m_data.marginLeft = filer.readDouble();
+    m_data.marginBottom = filer.readDouble();
+    m_data.marginRight = filer.readDouble();
+    m_data.marginTop = filer.readDouble();
+    m_data.limMin = filer.readPoint3d();
+    m_data.limMax = filer.readPoint3d();
 }
 
 // ---------------------------------------------------------------------------

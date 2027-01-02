@@ -142,10 +142,9 @@ public:
 
     void calculateBorders() override;
 
-    void saveStream(OutputStream& wrt) const override;
-    void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;
-    void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    void restoreStream(InputStream& rdr) override;
+    void filerOut(IDmFiler& filer) const override;
+    void filerIn(IDmFiler& filer) override;
+    void postLoadFinalize() override;
 
     /// @brief 获取已解码的图像只读指针（可能为空）
     const QImage* image() const { return m_img.get(); }

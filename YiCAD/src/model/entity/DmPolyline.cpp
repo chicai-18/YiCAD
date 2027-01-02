@@ -35,6 +35,7 @@
 #include "DmSolid.h"
 #include "GeometryMethods.h"
 #include "DmMemento.h"
+#include "IDmFiler.h"
 #include "IGiGeometry.h"
 
 TYPESYSTEM_SOURCE(DmPolyline, DmCurve, 0);
@@ -922,104 +923,80 @@ void DmPolyline::getSegmentInfoAt(int i, double& bulge, DmVector& pt1,
     }
 }
 
-void DmPolyline::saveStream(OutputStream& wrt) const
+void DmPolyline::filerOut(IDmFiler& filer) const
 {
-    DmCurve::saveStream(wrt);
+    DmCurve::filerOut(filer);
+    filer.writeBool(data.getIsClosed());
+    filer.writeVector3d(data.normal());
+    filer.writeDouble(data.elevation());
 
-    bool isClosedFlag = data.getIsClosed();
-    std::vector<DmVector> vecVertexs = data.getVertexs();
-    std::vector<double> vecLineWeights = data.getLineWeights();
-    std::vector<double> vecBulges = data.getBulges();
-
-    wrt << (bool)isClosedFlag << (uint32_t)vecVertexs.size();
-
-    for (auto& pt : vecVertexs)
+    const auto& verts = data.vertices();
+    filer.writeUInt32(static_cast<std::uint32_t>(verts.size()));
+    for (const GePoint3d& pt : verts)
     {
-        wrt << (double)pt.x << (double)pt.y;
+        filer.writePoint3d(pt);
     }
 
-    wrt << (uint32_t)vecLineWeights.size();
-    for (auto& vecLineWeight : vecLineWeights)
+    const std::vector<double> weights = data.getLineWeights();
+    filer.writeUInt32(static_cast<std::uint32_t>(weights.size()));
+    for (double w : weights)
     {
-        wrt << (double)vecLineWeight;
+        filer.writeDouble(w);
     }
 
-    wrt << (uint32_t)vecBulges.size();
-    for (auto& vecBulge : vecBulges)
+    const auto& bulges = data.bulges();
+    filer.writeUInt32(static_cast<std::uint32_t>(bulges.size()));
+    for (double b : bulges)
     {
-        wrt << (double)vecBulge;
+        filer.writeDouble(b);
     }
 }
 
-void DmPolyline::restoreStream(InputStream& reader,
-                               const std::vector<PAIR>& revs)
+void DmPolyline::filerIn(IDmFiler& filer)
 {
-    int fileRev = getRevisionId("DmPolyline", revs);
-    if (revId > fileRev)
-    {
-        DmCurve::restoreStream(reader, revs);
-        // 老文件格式
-        restoreStreamWithRev(reader, fileRev);
-    }
-    else
-    {
-        restoreStream(reader);
-    }
-}
+    DmCurve::filerIn(filer);
+    const bool isClosedFlag = filer.readBool();
+    const GeVector3d normal = filer.readVector3d();
+    const double elevation = filer.readDouble();
 
-void DmPolyline::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-    if (rev == 0)
+    const std::uint32_t numVerts = filer.readUInt32();
+    std::vector<GePoint3d> verts;
+    verts.reserve(numVerts);
+    for (std::uint32_t i = 0; i < numVerts; ++i)
     {
-    }
-    else // big change, e.g. change supper class of DmPolyline
-    {
-        // step1.
-        // read all legacy data one by one
-    }
-}
-
-void DmPolyline::restoreStream(InputStream& reader)
-{
-    DmCurve::restoreStream(reader);
-
-    bool isClosedFlag = false;
-    auto vecVertexs = std::vector<DmVector>();
-    auto vecLineWeights = std::vector<double>();
-    auto vecBulges = std::vector<double>();
-    reader >> (bool&)isClosedFlag;
-
-    uint32_t numVectex = 0;
-    reader >> (uint32_t&)numVectex;
-    for (uint32_t i = 0; i < numVectex; i++)
-    {
-        DmVector pt(true);
-        reader >> (double&)pt.x >> (double&)pt.y;
-        vecVertexs.emplace_back(std::move(pt));
+        verts.push_back(filer.readPoint3d());
     }
 
-    uint32_t numLineWeight = 0;
-    reader >> (uint32_t&)numLineWeight;
-    for (uint32_t i = 0; i < numLineWeight; i++)
+    const std::uint32_t numWeights = filer.readUInt32();
+    std::vector<double> weights;
+    weights.reserve(numWeights);
+    for (std::uint32_t i = 0; i < numWeights; ++i)
     {
-        double lineWeight = 0.0;
-        reader >> (double&)lineWeight;
-        vecLineWeights.emplace_back(std::move(lineWeight));
+        weights.push_back(filer.readDouble());
     }
 
-    uint32_t numBulges = 0;
-    reader >> (uint32_t&)numBulges;
-    for (uint32_t i = 0; i < numBulges; i++)
+    const std::uint32_t numBulges = filer.readUInt32();
+    std::vector<double> bulges;
+    bulges.reserve(numBulges);
+    for (std::uint32_t i = 0; i < numBulges; ++i)
     {
-        double bulge = 0.0;
-        reader >> (double&)bulge;
-        vecBulges.emplace_back(std::move(bulge));
+        bulges.push_back(filer.readDouble());
     }
 
-    data.setVertexs(vecVertexs);
-    data.setBulges(vecBulges);
-    data.setLineWeights(vecLineWeights);
+    data.setVertices(std::move(verts));
+    data.setLineWeights(weights);
+    data.setBulges(bulges);
     data.setIsClosed(isClosedFlag);
+    data.setNormal(normal);
+    data.setElevation(elevation);
+    if (!filer.deferPostLoad())
+    {
+        postLoadFinalize();
+    }
+}
+
+void DmPolyline::postLoadFinalize()
+{
     update();
 }
 

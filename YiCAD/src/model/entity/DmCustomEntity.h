@@ -99,19 +99,19 @@ public:
     virtual bool isProxy() const { return false; }
 
     /// @brief 写出派生类自己的数据（公共属性由宿主写）
-    virtual void saveData(OutputStream& out) const = 0;
+    virtual void saveData(IDmFiler& filer) const = 0;
 
     /// @brief 读回 saveData 写出的数据
     /// @param version 写出时的数据版本
     /// @return false：读不了（例如版本比程序新），宿主改建代理实体、数据原样保留（对应 ODA 的 eMakeMeProxy）
-    virtual bool restoreData(InputStream& in, std::uint32_t version) = 0;
+    virtual bool restoreData(IDmFiler& filer, std::uint32_t version) = 0;
 
     /// @brief 数据字节（不含版本，版本见 classVersion()）：插件接口按它把自定义实体交给 DXF 等外部格式
     /// @details 默认是 saveData 写出的字节；代理与插件实体是它们保管的那段字节
     virtual std::string dataBytes() const;
 
     /// @brief 换成 version 版的一段数据字节，再按 accumulated（代理累计的变换）改动并 update()
-    /// @details 与读盘（readRecord）走同一条路：DXF 导入等从外部格式建自定义实体时用
+    /// @details 与读盘（filerIn）走同一条路：DXF 导入等从外部格式建自定义实体时用
     /// @return false：读不了，实体不变（调用方改建代理）
     bool assignDataBytes(const std::string& bytes, std::uint32_t version, const GiTransform& accumulated = GiTransform());
 
@@ -160,26 +160,20 @@ public:
     /// @details 代理被变换过（允许变换的代理只记下累计的变换），扩展回来、读成原实体时，宿主用它补上这个变换
     bool transformBy(const GiTransform& transform);
 
-    // persistent helper：公共属性、数据版本、数据字节、累计变换（代理才有，原实体恒为恒等）
-    void saveStream(OutputStream& wrt) const override;
-    void restoreStream(InputStream& rdr, const std::vector<PAIR>& revs) override;
-    void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    void restoreStream(InputStream& rdr) override;
+    /// @brief 统一对象写出：公共属性、引用收集短路、代理权限、数据版本、数据字节、累计变换与代理图形
+    void filerOut(IDmFiler& filer) const override;
+    /// @brief 统一对象读回：支持整文档延迟后处理（deferPostLoad）
+    void filerIn(IDmFiler& filer) override;
+    /// @brief 应用暂存的累计变换并调用 update()
+    void postLoadFinalize() override;
 
-    /// @brief 上一次 restoreStream 是否因 restoreData 返回 false 而没读成
+    /// @brief 上一次 filerIn 是否因 restoreData 返回 false 而没读成
     bool restoreFailed() const { return m_restoreFailed; }
 
-    /// @brief 写一条存盘记录：类名、代理权限、saveStream 的字节、代理图形
-    /// @details 原生格式的自定义实体容器与块定义里的自定义实体都用它（MetaCustomEntities、DmBlock）
-    static void writeRecord(OutputStream& out, const DmCustomEntity& entity);
-    /// @brief 读一条 writeRecord 写的记录：类注册了且读得了就建原实体，否则建代理实体
-    /// @param document 实体所属文档；代理图形的引用按它找回
-    /// @param revs 文件里 DmObject 到 DmCustomEntity 各层的版本
-    static DmCustomEntity* readRecord(InputStream& in, DmDocument* document, const std::vector<PAIR>& revs);
-
 protected:
-    /// @brief 数据字节与版本：代理实体原样保管它们，见 DmProxyEntity
-    virtual void saveDataBytes(OutputStream& out) const;
+    /// @brief 读回时供代理实体接管元数据与代理图形字节（默认空实现）
+    virtual void onFilerInProxyMeta(DmProxyFlags flags, std::vector<std::byte> graphicsBytes, bool deferPostLoad);
+
     /// @brief 读回数据字节；默认交给 restoreData
     /// @return false：restoreData 读不了
     virtual bool restoreDataBytes(const std::string& bytes, std::uint32_t version);
@@ -195,6 +189,8 @@ private:
     mutable std::uint64_t m_queryRevision = ~std::uint64_t(0); ///< m_queryEntities 生成时的修订号
     mutable bool m_hasQueryEntities = false;                    ///< m_queryEntities 是否已生成
     bool m_restoreFailed = false;                               ///< 见 restoreFailed()
+    GiTransform m_pendingTransform;                             ///< 延迟后处理期间暂存的累计变换
+    bool m_hasPendingTransform = false;                         ///< 是否有待应用的累计变换
 };
 
 #endif // DMCUSTOMENTITY_H

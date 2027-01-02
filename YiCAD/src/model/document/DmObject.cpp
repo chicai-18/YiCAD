@@ -26,11 +26,11 @@
 #include "DmDocument.h"
 #include "DmMemento.h"
 #include "DmUndoManager.h"
+#include "IDmFiler.h"
 #include "TableBase.h"
 #include <cassert>
-#include <sstream>
 
-TYPESYSTEM_SOURCE_ABSTRACT(DmObject, Persistence, 0)
+TYPESYSTEM_SOURCE_ABSTRACT(DmObject, MetaType, 0)
 
 namespace
 {
@@ -46,7 +46,7 @@ struct DmObjectMemento final : IDmMemento
 }  // namespace
 
 DmObject::DmObject(const DmObject& other)
-    : Persistence(other)
+    : MetaType(other)
     , m_objectId()
     , m_pDocument(other.m_pDocument)
     , m_ownerTable(nullptr)
@@ -60,7 +60,7 @@ DmObject& DmObject::operator=(const DmObject& other)
 {
     if (this != &other)
     {
-        Persistence::operator=(other);
+        MetaType::operator=(other);
         m_objectId = other.m_objectId;
         m_pDocument = other.m_pDocument;
         m_bIsErased = other.m_bIsErased;
@@ -182,47 +182,24 @@ void DmObject::delUserDefVar(QString key)
     m_varList.erase(key);
 }
 
-void DmObject::saveStream(OutputStream& wrt) const
+void DmObject::filerOut(IDmFiler& filer) const
 {
-    wrt << static_cast<std::uint64_t>(m_objectId.handle().value);
-}
-
-void DmObject::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
-{
-    int fileRev = getRevisionId("DmObject", revs);
-    if (revId > fileRev)
+    filer.writeUInt32(static_cast<std::uint32_t>(m_varList.size()));
+    for (const auto& [key, val] : m_varList)
     {
-        // 老文件格式
-        restoreStreamWithRev(reader, fileRev);
-    }
-    else
-    {
-        restoreStream(reader);
+        filer.writeQString(key);
+        filer.writeQString(val);
     }
 }
 
-void DmObject::restoreStreamWithRev(InputStream& rdr, int rev)
+void DmObject::filerIn(IDmFiler& filer)
 {
-    if (rev == 0)
+    const std::uint32_t count = filer.readUInt32();
+    m_varList.clear();
+    for (std::uint32_t i = 0; i < count; ++i)
     {
-    }
-    else // big change, e.g. change supper class of DmEntity
-    {
-        // step1.
-        // read all legacy data one by one
-    }
-}
-
-void DmObject::restoreStream(InputStream& rdr)
-{
-    std::uint64_t handleVal = 0;
-    rdr >> handleVal;
-    if (m_pDocument && handleVal != 0)
-    {
-        m_pDocument->handleTable().bindHandle(m_pDocument, DmHandle{handleVal}, this);
-    }
-    else
-    {
-        m_objectId = DmObjectId{};
+        QString key = filer.readQString();
+        QString val = filer.readQString();
+        m_varList.insert_or_assign(std::move(key), std::move(val));
     }
 }

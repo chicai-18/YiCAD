@@ -34,6 +34,7 @@
 #include "GeLinear3d.h"
 #include "DmUnits.h"
 #include "DmDimension.h"
+#include "IDmFiler.h"
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
 #include "DmEntityGroup.h"
@@ -561,353 +562,90 @@ DM::ArrowType DmDimension::stringToArrow(const std::string& arrowName)
 	}
 }
 
-void DmDimension::saveStream(OutputStream& wrt) const
+void DmDimension::filerOut(IDmFiler& filer) const
 {
-	DmEntity::saveStream(wrt);
+	DmEntity::filerOut(filer);
 
-	int attachmentPoint = 1;
-	if (getHAlign() == EMTextHorzMode::kTextLeft)
+	auto writeOptPoint = [&filer](const DmVector& pt)
 	{
-		attachmentPoint = 1;
-	}
-	else if (getHAlign() == EMTextHorzMode::kTextCenter)
-	{
-		attachmentPoint = 2;
-	}
-	else if (getHAlign() == EMTextHorzMode::kTextRight)
-	{
-		attachmentPoint = 3;
-	}
-
-	if (getVAlign() == EMTextVertMode::kTextTop)
-	{
-		attachmentPoint += 0;
-	}
-	else if (getVAlign() == EMTextVertMode::kTextVertMid)
-	{
-		attachmentPoint += 3;
-	}
-	else if (getVAlign() == EMTextVertMode::kTextBottom)
-	{
-		attachmentPoint += 6;
-	}
-
-	DmVector textPt = getMiddleOfText();
-	DmDimensionStyle* stylePtr = getStyle();
-	std::string dimStyle = stylePtr ? stylePtr->getName().toStdString() : std::string();
-	int textAlignMode = attachmentPoint;
-	int textLineStyle = 1;	//kAtLeast
-	std::string textString = getLabel().toStdString();
-	double textLineFactor = getLineSpacingFactor();
-
-	//线
-	DmColor clrd = data.dimLineColor();
-	int clrdIdx, clrdR, clrdG, clrdB;
-	DmColor::toCAD(clrd, clrdIdx, clrdR, clrdG, clrdB);
-	int Dimclrd = clrdIdx;
-	int Dimclrd_r = clrdR;
-	int Dimclrd_g = clrdG;
-	int Dimclrd_b = clrdB;
-	int Dimlwd = (int)data.dimLineWidth();
-	bool Dimsd1 = data.hideDimLine1();
-	bool Dimsd2 = data.hideDimLine2();
-
-	DmColor clre = data.boundLineColor();
-	int clreIdx, clreR, clreG, clreB;
-	DmColor::toCAD(clre, clreIdx, clreR, clreG, clreB);
-	int Dimclre = clreIdx;
-	int Dimclre_r = clreR;
-	int Dimclre_g = clreG;
-	int Dimclre_b = clreB;
-	int Dimlwe = (int)data.boundLineWidth();
-	bool Dimse1 = data.hideBoundLine1();
-	bool Dimse2 = data.hideBoundLine2();
-	double Dimexe = data.extendDimLine();
-	double Dimexo = data.startPtOffset();
-	bool Dimfxlon = data.isFixedBoundLineLength();
-	double Dimfxl = data.fixedBoundLineLength();
-
-	std::map<DM::ArrowType, std::string> map{
-		{DM::ArrowType::ClosedFilled, ""},
-		{DM::ArrowType::Closed, "_CLOSED"},
-		{DM::ArrowType::ClosedBlank, "_CLOSEDBLANK"},
-		{DM::ArrowType::Dot, "_DOT"},
-		{DM::ArrowType::ArchitecturalTick, "_ARCHTICK"},
-		{DM::ArrowType::Oblique, "_OBLIQUE"},
-		{DM::ArrowType::Open, "_OPEN"},
-		{DM::ArrowType::OriginIndicator, "_ORIGIN"},
-		{DM::ArrowType::OriginIndicator2, "_ORIGIN2"},
-		{DM::ArrowType::RightAngle, "_OPEN90"},
-		{DM::ArrowType::Open30, "_OPEN30"},
-		{DM::ArrowType::DotSmall, "_DOTSMALL"},
-		{DM::ArrowType::DotBlank, "_DOTBLANK"},
-		{DM::ArrowType::DotSmallBlank, "_SMALL"},
-		{DM::ArrowType::Box, "_BOXBLANK"},
-		{DM::ArrowType::BoxFilled, "_BOXFILLED"},
-		{DM::ArrowType::DatumTriangle, "_DATUMBLANK"},
-		{DM::ArrowType::DatumTriangleFilled, "_DATUMFILLED"},
-		{DM::ArrowType::Integral, "_INTEGRAL"},
-		{DM::ArrowType::None, "_NONE"},
+		filer.writeBool(pt.valid);
+		if (pt.valid)
+		{
+			filer.writePoint3d(GePoint3d(pt.x, pt.y, pt.z));
+		}
 	};
 
-	//箭头
-	// out
-	std::string Dimblk1;
-	auto blk1 = map.find(data.firstArrow());
-	if (blk1 != map.end())
-		Dimblk1 = blk1->second;
-	else
-		Dimblk1 = "";
+	writeOptPoint(data.definitionPoint);
+	filer.writeInt32(static_cast<std::int32_t>(data.valign));
+	filer.writeInt32(static_cast<std::int32_t>(data.halign));
+	filer.writeDouble(data.lineSpacingFactor);
+	filer.writeQString(data.text);
+	filer.writeDouble(data.angle);
+	writeOptPoint(data.textCenter);
+	filer.writeHardPointerId(data.dimStyleId);
+	filer.writeVector3d(data.normal);
+	filer.writeDouble(data.elevation);
 
-	std::string Dimblk2;
-	auto blk2 = map.find(data.secondArrow());
-	if (blk2 != map.end())
-		Dimblk2 = blk2->second;
-	else
-		Dimblk2 = "";
-
-	std::string Dimldrblk;
-	auto blk = map.find(data.leaderArrow());
-	if (blk != map.end())
-		Dimldrblk = blk->second;
-	else
-		Dimldrblk = "";
-
-	double Dimasz = data.arrowSize();
-
-	//文字
-	DmTextStyle* txsty = data.textStyle();
-	std::string Dimtxsty = txsty ? txsty->getName().toStdString() : std::string();
-
-	DmColor clrt = data.textColor();
-	int clrtIdx, clrtR, clrtG, clrtB;
-	DmColor::toCAD(clrt, clrtIdx, clrtR, clrtG, clrtB);
-	int Dimclrt = clrtIdx;
-	int Dimclrt_r = clrtR;
-	int Dimclrt_g = clrtG;
-	int Dimclrt_b = clrtB;
-	double Dimtxt = data.textHeight();
-	double Dimtfac = data.fractionHeightScale();
-	bool DrawBox = data.isDrawTextBoundary();
-	int Dimtad = static_cast<int>(data.textVerticalPos());
-	int Dimjust = static_cast<int>(data.textHorizontalPos());
-	
-	bool viewDir = data.viewDirection() == DmDimensionStyleTextData::ViewDirection::LeftToRight ? false : true;
-	bool Dimtxtdirection = viewDir;
-	double Dimgap = data.offsetFromDimLine();
-
-	//单位
-	int Dimlunit = static_cast<int>(data.unitFormat()) + 1;
-	int Dimdec = static_cast<int>(data.precision());
-	int Dimfrac = static_cast<int>(data.fractionFormat());
-
-	int c = '.';    //句点
-	if (data.decimalSaparator() == DmDimensionStyleUnitData::DecimalSaparator::Comma)//逗点
-	{
-		c = ',';
-	}
-	else  if (data.decimalSaparator() == DmDimensionStyleUnitData::DecimalSaparator::Space) //空格
-	{
-		c = ' ';
-	}
-
-	int Dimdsep = c;
-	double Dimrnd = data.roundOff();
-	std::string Dimpost = data.postfix().toStdString();
-	std::string Dimprefix = data.prefix().toStdString();
-	double Dimlfac = data.mesureUnitFactor();
-	bool ResetPrefix = data.resetPrefix();
-	bool ResetPostfix = data.resetPostfix();
-	int Dimaunit = static_cast<int>(data.angleUnitFormat());
-	int Dimadec = static_cast<int>(data.anglePrecision());
-	bool ResetAnglePrefix = data.resetAnglePrefix();
-	bool ResetAnglePostfix = data.resetAnglePostfix();
-
-	wrt << (double)textPt.x << (double)textPt.y << (std::string)dimStyle << (int)textAlignMode << (int)textLineStyle << (std::string)textString << (double)textLineFactor << (int)Dimclrd << (int)Dimclrd_r << (int)Dimclrd_g << (int)Dimclrd_b << (int)Dimlwd << (bool)Dimsd1 <<
-		(bool)Dimsd2 << (int)Dimclre << (int)Dimclre_r << (int)Dimclre_g << (int)Dimclre_b << (int)Dimlwe << (bool)Dimse1 << (bool)Dimse2 << (double)Dimexe << (double)Dimexo << (bool)Dimfxlon << (double)Dimfxl << (std::string)Dimblk1 << (std::string)Dimblk2 << (std::string)Dimldrblk << (double)Dimasz <<
-		(std::string)Dimtxsty << (int)Dimclrt << (int)Dimclrt_r << (int)Dimclrt_g << (int)Dimclrt_b << (double)Dimtxt << (double)Dimtfac << (bool)DrawBox << (int)Dimtad << (int)Dimjust << (bool)Dimtxtdirection << (double)Dimgap << (int)Dimlunit << (int)Dimdec << (int)Dimfrac <<
-		(int)Dimdsep << (double)Dimrnd << (std::string)Dimpost << (std::string)Dimprefix << (double)Dimlfac << (bool)ResetPrefix << (bool)ResetPostfix << (int)Dimaunit << (int)Dimadec << (bool)ResetAnglePrefix << (bool)ResetAnglePostfix;
+	DmDimensionStyle::filerOutDimVars(
+		filer,
+		data.lineDataConstRef(),
+		data.arrowDataConstRef(),
+		data.textDataConstRef(),
+		data.unitDataConstRef());
 }
 
-void DmDimension::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmDimension::filerIn(IDmFiler& filer)
 {
-	int fileRev = getRevisionId("DmDimension", revs);
-	if (revId > fileRev)
+	DmEntity::filerIn(filer);
+
+	auto readOptPoint = [&filer]() -> DmVector
 	{
-        DmEntity::restoreStream(reader, revs);
-		// 老文件格式
-		restoreStreamWithRev(reader, fileRev);
-	}
-	else
+		if (!filer.readBool())
+		{
+			return DmVector(false);
+		}
+		const GePoint3d p = filer.readPoint3d();
+		return DmVector(p.x, p.y, p.z);
+	};
+
+	data.definitionPoint = readOptPoint();
+	data.valign = static_cast<EMTextVertMode>(filer.readInt32());
+	data.halign = static_cast<EMTextHorzMode>(filer.readInt32());
+	data.lineSpacingFactor = filer.readDouble();
+	data.text = filer.readQString();
+	data.angle = filer.readDouble();
+	data.textCenter = readOptPoint();
+	data.dimStyleId = filer.readHardPointerTypedId<DmDimensionStyle>();
+	setNormal(filer.readVector3d());
+	data.elevation = filer.readDouble();
+
+	DmDimensionStyle::filerInDimVars(
+		filer,
+		data.lineDataRef(),
+		data.arrowDataRef(),
+		data.textDataRef(),
+		data.unitDataRef());
+
+	if (!filer.deferPostLoad() && getTypeId() == DmDimension::getClassTypeId())
 	{
-        restoreStream(reader);
+		postLoadFinalize();
 	}
 }
 
-void DmDimension::restoreStreamWithRev(InputStream& rdr, int rev)
+void DmDimension::postLoadFinalize()
 {
-	if (rev == 0)
+	if (DmDocument* doc = getDocument())
 	{
+		if (DmLineTypeTable* table = doc->getLineTypeTable())
+		{
+			data.lineDataRef().fillUnsetLineTypes(table->getLineTypeByLayer());
+		}
+		update();
 	}
-	else //big change, e.g. change supper class of DmDimension
+	else
 	{
-		//step1.
-		// read all legacy data one by one
+		calculateBorders();
 	}
-}
-
-void DmDimension::restoreStream(InputStream& rdr)
-{
-    DmEntity::restoreStream(rdr);
-
-    DmVector textPt(true);
-    std::string dimStyle;
-    int textAlignMode;
-    int textLineStyle;
-    std::string textString;
-    double textLineFactor;
-
-    int Dimclrd, Dimclrd_r, Dimclrd_g, Dimclrd_b, Dimlwd;
-    bool Dimsd1, Dimsd2;
-    int Dimclre, Dimclre_r, Dimclre_g, Dimclre_b, Dimlwe;
-    bool Dimse1, Dimse2;
-    double Dimexe, Dimexo;
-    bool Dimfxlon;
-    double Dimfxl;
-    std::string Dimblk1, Dimblk2, Dimldrblk;
-    double Dimasz;
-    std::string Dimtxsty;
-    int Dimclrt, Dimclrt_r, Dimclrt_g, Dimclrt_b;
-    double Dimtxt, Dimtfac;
-    bool DrawBox;
-    int Dimtad, Dimjust;
-    bool Dimtxtdirection;
-    double Dimgap;
-    int Dimlunit, Dimdec, Dimfrac, Dimdsep;
-    double Dimrnd;
-    std::string Dimpost, Dimprefix;
-    double Dimlfac;
-    bool ResetPrefix, ResetPostfix;
-    int Dimaunit, Dimadec;
-    bool ResetAnglePrefix, ResetAnglePostfix;
-
-    rdr >> (double&)textPt.x >> (double&)textPt.y >> (std::string&)dimStyle >> (int&)textAlignMode >> (int&)textLineStyle >> (std::string&)textString >> (double&)textLineFactor >> (int&)Dimclrd >> (int&)Dimclrd_r >> (int&)Dimclrd_g >> (int&)Dimclrd_b >> (int&)Dimlwd >>
-           (bool&)Dimsd1 >> (bool&)Dimsd2 >> (int&)Dimclre >> (int&)Dimclre_r >> (int&)Dimclre_g >> (int&)Dimclre_b >> (int&)Dimlwe >> (bool&)Dimse1 >> (bool&)Dimse2 >> (double&)Dimexe >> (double&)Dimexo >> (bool&)Dimfxlon >> (double&)Dimfxl >> (std::string&)Dimblk1 >> (std::string&)Dimblk2 >> (std::string&)Dimldrblk >>
-           (double&)Dimasz >> Dimtxsty >> (int&)Dimclrt >> (int&)Dimclrt_r >> (int&)Dimclrt_g >> (int&)Dimclrt_b >> (double&)Dimtxt >> (double&)Dimtfac >> (bool&)DrawBox >> (int&)Dimtad >> (int&)Dimjust >> (bool&)Dimtxtdirection >> (double&)Dimgap >> (int&)Dimlunit >> (int&)Dimdec >>
-           (int&)Dimfrac >> (int&)Dimdsep >> (double&)Dimrnd >> (std::string&)Dimpost >> (std::string&)Dimprefix >> (double&)Dimlfac >> (bool&)ResetPrefix >> (bool&)ResetPostfix >> (int&)Dimaunit >> (int&)Dimadec >> (bool&)ResetAnglePrefix >> (bool&)ResetAnglePostfix;
-
-    DmVector defP(0, 0); // 父类型获取不到此坐标,在实际调用时赋值
-    DmVector midP = textPt;
-    EMTextVertMode valign;
-    EMTextHorzMode halign;
-    QString sty = QString::fromStdString(dimStyle);
-
-    if (fabs(midP.x) < 1.0e-6 && fabs(midP.y) < 1.0e-6)
-    {
-        midP = DmVector(false);
-    }
-
-    int alignMode = textAlignMode;
-    if (alignMode <= 3)
-    {
-        valign = EMTextVertMode::kTextTop;
-    }
-    else if (alignMode <= 6)
-    {
-        valign = EMTextVertMode::kTextVertMid;
-    }
-    else
-    {
-        valign = EMTextVertMode::kTextBottom;
-    }
-
-    if (alignMode % 3 == 1)
-    {
-        halign = EMTextHorzMode::kTextLeft;
-    }
-    else if (alignMode % 3 == 2)
-    {
-        halign = EMTextHorzMode::kTextCenter;
-    }
-    else
-    {
-        halign = EMTextHorzMode::kTextRight;
-    }
-    QString strText = QString::fromStdString(textString);
-
-    DmDimensionStyle* pStyle = getDocument()->getDimStyleTable()->find(sty);
-    data.setDimStyle(pStyle);
-    data.definitionPoint = defP;
-    data.textCenter = midP;
-    data.valign = valign;
-    data.halign = halign;
-    data.lineSpacingFactor = textLineFactor;
-    data.text = strText;
-    data.angle = 0;
-
-    //线
-    data.setDimLineColor(DmColor::fromCAD(Dimclrd, Dimclrd_r, Dimclrd_g, Dimclrd_b));
-    data.setDimLineWidth(static_cast<DM::LineWidth>(Dimlwd));
-    data.setHideDimLine1(Dimsd1);
-    data.setHideDimLine2(Dimsd2);
-    data.setBoundLineColor(DmColor::fromCAD(Dimclre, Dimclre_r, Dimclre_g, Dimclre_b));
-    data.setBoundLineWidth(static_cast<DM::LineWidth>(Dimlwe));
-    data.setHideBoundLine1(Dimse1);
-    data.setHideBoundLine2(Dimse2);
-    data.setStartPtOffset(Dimexo);
-    data.setExtendDimLine(Dimexe);
-    data.setIsFixedBoundLineLength(Dimfxlon);
-    data.setFixedBoundLineLength(Dimfxl);
-
-    //箭头
-    auto strDimblk1 = QString::fromStdString(Dimblk1);
-    data.setFirstArrow(stringToArrow(strDimblk1.toStdString()));
-    auto strDimblk2 = QString::fromStdString(Dimblk2);
-    data.setSecondArrow(stringToArrow(strDimblk2.toStdString()));
-    auto strDimldrblk = QString::fromStdString(Dimldrblk);
-    data.setLeaderArrow(stringToArrow(strDimldrblk.toStdString()));
-    data.setArrowSize(Dimasz);
-
-    //文字
-    DmTextStyle* txtStyle = getDocument()->getTextStyleTable()->find(QString::fromStdString(Dimtxsty));
-    data.setTextStyle(txtStyle);
-    data.setTextColor(DmColor::fromCAD(Dimclrt, Dimclrt_r, Dimclrt_g, Dimclrt_b));
-    data.setTextHeight(Dimtxt);
-    data.setFractionHeightScale(Dimtfac);
-    data.setIsDrawTextBoundary(DrawBox);
-    data.setTextVerticalPos(static_cast<DmDimensionStyleTextData::TextVerticalPos>(Dimtad));
-    data.setTextHorizontalPos(static_cast<DmDimensionStyleTextData::TextHorizontalPos>(Dimjust));
-    data.setViewDirection(Dimtxtdirection == false ? DmDimensionStyleTextData::ViewDirection::LeftToRight : DmDimensionStyleTextData::ViewDirection::RightToLeft);
-    data.setOffsetFromDimLine(Dimgap);
-
-    //单位
-    data.setUnitFormat(static_cast<DmDimensionStyleUnitData::UnitFormat>(Dimlunit - 1));
-    data.setPrecision(static_cast<DmDimensionStyleUnitData::Precision>(Dimdec));
-    data.setFractionFormat(static_cast<DmDimensionStyleUnitData::FractionFormat>(Dimfrac));
-    int c = Dimdsep;
-    if (c == ',')//逗点
-    {
-        data.setDecimalSaparator(DmDimensionStyleUnitData::DecimalSaparator::Comma);
-    }
-    else  if (c == ' ') //空格
-    {
-        data.setDecimalSaparator(DmDimensionStyleUnitData::DecimalSaparator::Space);
-    }
-    else
-    {
-        //其他全当句点
-        data.setDecimalSaparator(DmDimensionStyleUnitData::DecimalSaparator::Dot);
-    }
-    data.setRoundOff(Dimrnd);
-    data.setPrefix(QString::fromStdString(Dimprefix));
-    data.setPostfix(QString::fromStdString(Dimpost));
-    data.setMesureUnitFactor(Dimlfac);
-    data.setResetPrefix(ResetPrefix);
-    data.setResetPostfix(ResetPostfix);
-    data.setAngleUnitFormat(static_cast<DmDimensionStyleUnitData::AngleUnitFormat>(Dimaunit));
-    data.setAnglePrecision(static_cast<DmDimensionStyleUnitData::Precision>(Dimadec));
-    data.setResetAnglePrefix(ResetAnglePrefix);
-    data.setResetAnglePostfix(ResetAnglePostfix);
 }
 
 bool DmDimension::clipLine(const DmLine* line, const DmVector& clipTextBasePt, const DmVector& textDir, const double clipTextWidth)

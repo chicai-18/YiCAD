@@ -21,6 +21,7 @@
 #include "UIDimStyleListBox.h"
 #include "DmDimensionStyleTable.h"
 #include "DmDocument.h"
+#include "DmReferenceFiler.h"
 #include "UIDlgDimensionStyle.h"
 #include "UIDlgDimensionStyleNew.h"
 #include <QMenu>
@@ -105,35 +106,25 @@ int UIDimStyleListBox::indexOf(DmDimensionStyle* t)
 
 bool UIDimStyleListBox::canRemoveDimStyle(DmDimensionStyle* style)
 {
-    // 全空间检查是否存在采用该标注样式的标注或引线（模型空间 + 所有未删除块定义）
+    if (!style || !m_pDocument)
+    {
+        return false;
+    }
+    const DmObjectId styleId = style->getId();
+    // 全空间通过统一引用收集器检查是否存在引用该标注样式的实体
     bool found = false;
-    m_pDocument->forEachEntityTable([&](EntityTable& entTable)
+    m_pDocument->forEachEntityTable([&](const EntityTable& entTable)
     {
         if (found)
         {
             return;
         }
-        for (DmEntity* entity : entTable)
+        for (const DmEntity* entity : entTable)
         {
-            if (!entity || entity->isErased())
+            if (entity && !entity->isErased() && DmReferenceFiler::references(*entity, styleId))
             {
-                continue;
-            }
-            if (auto* dim = dynamic_cast<DmDimension*>(entity))
-            {
-                if (dim->getStyle() == style)
-                {
-                    found = true;
-                    break;
-                }
-            }
-            else if (auto* leader = dynamic_cast<DmLeader*>(entity))
-            {
-                if (leader->dimStyle() == style)
-                {
-                    found = true;
-                    break;
-                }
+                found = true;
+                return;
             }
         }
     });

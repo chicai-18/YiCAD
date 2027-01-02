@@ -26,7 +26,7 @@
 #include "DmRect.h"
 #include <cmath>
 
-#include "Stream.h"
+#include "IDmFiler.h"
 #include "DmMemento.h"
 #include "IGiGeometry.h"
 #include <cassert>
@@ -307,55 +307,26 @@ Quadratic DmRay::getQuadratic() const
     return Quadratic(ce);
 }
 
-void DmRay::saveStream(OutputStream& wrt) const
+void DmRay::filerOut(IDmFiler& filer) const
 {
-    DmCurve::saveStream(wrt);
-
-    auto base = data.getBasePoint();
-    auto dir = data.getDirection();
-
-    wrt << (double)base.x << (double)base.y
-        << (double)dir.x << (double)dir.y;
+    DmCurve::filerOut(filer);
+    filer.writePoint3d(data.basePoint());
+    filer.writeVector3d(data.direction());
 }
 
-void DmRay::restoreStream(InputStream& reader,
-                          const std::vector<PAIR>& revs)
+void DmRay::filerIn(IDmFiler& filer)
 {
-    int fileRev = getRevisionId("DmRay", revs);
-    if (revId > fileRev)
+    DmCurve::filerIn(filer);
+    data.setBasePoint(filer.readPoint3d());
+    data.setDirection(filer.readVector3d());
+    if (!filer.deferPostLoad())
     {
-        DmCurve::restoreStream(reader, revs);
-        // 老文件格式
-        restoreStreamWithRev(reader, fileRev);
-    }
-    else
-    {
-        restoreStream(reader);
+        postLoadFinalize();
     }
 }
 
-void DmRay::restoreStreamWithRev(InputStream& rdr, int rev)
+void DmRay::postLoadFinalize()
 {
-    if (rev == 0)
-    {
-    }
-    else // big change, e.g. change supper class of DmRay
-    {
-        // step1.
-        // read all legacy data one by one
-    }
-}
-
-void DmRay::restoreStream(InputStream& rdr)
-{
-    DmCurve::restoreStream(rdr);
-
-    DmVector base(true), dir(true);
-    rdr >> (double&)base.x >> (double&)base.y
-        >> (double&)dir.x >> (double&)dir.y;
-
-    setBasePoint(base);
-    setDirection(dir);
     calculateBorders();
 }
 

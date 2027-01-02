@@ -157,10 +157,9 @@ public:
     DmVector getNearestMiddle(const DmVector& coord, double* dist = nullptr,
         int middlePoints = 1) const override;
 
-    virtual void saveStream(OutputStream& wrt) const override;
-    virtual void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;
-    virtual void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    virtual void restoreStream(InputStream& rdr) override;
+    void filerOut(IDmFiler& filer) const override;
+    void filerIn(IDmFiler& filer) override;
+    void postLoadFinalize() override;
 
 protected:
     /// @brief 边界随之改归目标文档；填充生成的实体在 update() 时重新生成

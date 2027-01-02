@@ -23,6 +23,7 @@
 /// @brief DmLeader 引线标注类的实现
 
 #include "DmLeader.h"
+#include "IDmFiler.h"
 
 #include<iostream>
 
@@ -491,95 +492,89 @@ DM::ArrowType DmLeader::stringToArrow(const std::string& arrowName)
 	}
 }
 
-void DmLeader::saveStream(OutputStream& wrt) const
+void DmLeader::filerOut(IDmFiler& filer) const
 {
-	DmEntity::saveStream(wrt);
+	DmEntity::filerOut(filer);
 
-	DmDimensionStyle* stylePtr = data.dimStyle();
-	std::string dimStyleName = stylePtr ? stylePtr->getName().toStdString() : std::string();
+	filer.writeHardPointerId(data.dimStyleId);
+	filer.writeVector3d(data.normal);
+	filer.writeDouble(data.elevation);
+	DmDimensionStyle::filerOutDimVars(
+		filer,
+		data.lineDataConstRef(),
+		data.arrowDataConstRef(),
+		data.textDataConstRef(),
+		data.unitDataConstRef());
 
-	// 替代属性
-	std::string Dimldrblk = arrowToString(data.leaderArrow());
-	double Dimasz = data.arrowSize();
-	DmColor clrd = data.dimLineColor();
-	int Dimclrd, Dimclrd_r, Dimclrd_g, Dimclrd_b;
-	DmColor::toCAD(clrd, Dimclrd, Dimclrd_r, Dimclrd_g, Dimclrd_b);
-	int Dimlwd = static_cast<int>(data.dimLineWidth());
-	double Dimgap = data.offsetFromDimLine();
-	int Dimtad = static_cast<int>(data.textVerticalPos());
-
-	wrt << (std::string)dimStyleName << (std::string)Dimldrblk << (double)Dimasz << (int)Dimclrd << (int)Dimclrd_r << (int)Dimclrd_g << (int)Dimclrd_b << (int)Dimlwd << (double)Dimgap << (int)Dimtad;
-
-	uint32_t num = data.vertextes.size();
-	wrt << (uint32_t)num;
-	for (auto& pt : data.vertextes)
+	filer.writeUInt32(static_cast<std::uint32_t>(data.vertextes.size()));
+	for (const auto& pt : data.vertextes)
 	{
-		wrt << (double)pt.x << (double)pt.y;
+		filer.writeBool(pt.valid);
+		if (pt.valid)
+		{
+			filer.writePoint3d(GePoint3d(pt.x, pt.y, pt.z));
+		}
 	}
 }
 
-void DmLeader::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmLeader::filerIn(IDmFiler& filer)
 {
-	int fileRev = getRevisionId("DmLeader", revs);
-	if (revId > fileRev)
+	DmEntity::filerIn(filer);
+
+	data.dimStyleId = filer.readHardPointerTypedId<DmDimensionStyle>();
+	setNormal(filer.readVector3d());
+	data.elevation = filer.readDouble();
+	DmDimensionStyle::filerInDimVars(
+		filer,
+		data.lineDataRef(),
+		data.arrowDataRef(),
+		data.textDataRef(),
+		data.unitDataRef());
+
+	const std::uint32_t count = filer.readUInt32();
+	data.vertextes.clear();
+	data.vertextes.reserve(count);
+	for (std::uint32_t i = 0; i < count; ++i)
 	{
-        DmEntity::restoreStream(reader, revs);
-		// 老文件格式
-		restoreStreamWithRev(reader, fileRev);
+		if (filer.readBool())
+		{
+			const GePoint3d p = filer.readPoint3d();
+			data.vertextes.emplace_back(p.x, p.y, p.z);
+		}
+		else
+		{
+			data.vertextes.emplace_back(false);
+		}
+	}
+	empty = data.vertextes.empty();
+
+	if (!filer.deferPostLoad())
+	{
+		postLoadFinalize();
+	}
+}
+
+void DmLeader::postLoadFinalize()
+{
+	if (DmDocument* doc = getDocument())
+	{
+		if (DmLineTypeTable* table = doc->getLineTypeTable())
+		{
+			data.lineDataRef().fillUnsetLineTypes(table->getLineTypeByLayer());
+		}
+		if (data.vertextes.size() >= 2)
+		{
+			update();
+		}
+		else
+		{
+			calculateBorders();
+		}
 	}
 	else
 	{
-        restoreStream(reader);
+		calculateBorders();
 	}
-}
-
-void DmLeader::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-	if (rev == 0)
-	{
-	}
-	else //big change, e.g. change supper class of DmLeader
-	{
-		//step1.
-		// read all legacy data one by one
-	}
-}
-
-void DmLeader::restoreStream(InputStream& rdr)
-{
-    DmEntity::restoreStream(rdr);
-
-    std::string dimStyleName;
-    // 替代属性
-    std::string Dimldrblk;
-    double Dimasz;
-    int Dimclrd, Dimclrd_r, Dimclrd_g, Dimclrd_b;
-    int Dimlwd;
-    double Dimgap;
-    int Dimtad;
-
-    rdr >> (std::string&)dimStyleName >> (std::string&)Dimldrblk >> (double&)Dimasz >> (int&)Dimclrd >> (int&)Dimclrd_r >> (int&)Dimclrd_g >> (int&)Dimclrd_b >> (int&)Dimlwd >> (double&)Dimgap >> (int&)Dimtad;
-
-    data.setDimStyle(getDocument()->getDimStyleTable()->find(QString::fromStdString(dimStyleName)));
-    data.setLeaderArrow(stringToArrow(Dimldrblk));
-    data.setArrowSize(Dimasz);
-    data.setDimLineColor(DmColor::fromCAD(Dimclrd, Dimclrd_r, Dimclrd_g, Dimclrd_b));
-    data.setDimLineWidth(static_cast<DM::LineWidth>(Dimlwd));
-    data.setOffsetFromDimLine(Dimgap);
-    data.setTextVerticalPos(static_cast<DmDimensionStyleTextData::TextVerticalPos>(Dimtad));
-
-    uint32_t count;
-    rdr >> (uint32_t&)count;
-    std::vector<DmVector> pts = std::vector<DmVector>();
-    for (int i = 0; i < count; ++i)
-    {
-        DmVector pt(true);
-        rdr >> (double&)pt.x >> (double&)pt.y;
-        pts.emplace_back(pt);
-    }
-
-    data.vertextes = pts;
-    update();
 }
 
 //DmLeaderData::DmLeaderData(bool arrowHeadFlag)

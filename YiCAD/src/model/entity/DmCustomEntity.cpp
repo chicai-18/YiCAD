@@ -21,6 +21,8 @@
 #include "DmCustomEntity.h"
 
 #include <cmath>
+#include <cstring>
+#include <span>
 #include <sstream>
 
 #include "DmCustomEntityRegistry.h"
@@ -29,7 +31,9 @@
 #include "DmMemento.h"
 #include "DmProxyEntity.h"
 #include "GiStream.h"
+#include "IDmFiler.h"
 #include "Information.h"
+#include "OcdBinaryFiler.h"
 #include "Stream.h"
 #include <cassert>
 
@@ -105,31 +109,6 @@ public:
     std::string imageName(const QImage*) const override { return {}; }
     const QImage* findImage(const std::string&) const override { return nullptr; }
 };
-
-/// @brief 写一段带长度的字节（Stream 的字符串以换行结尾，装不了任意字节）
-void writeBytes(OutputStream& out, const std::string& bytes)
-{
-    out << static_cast<std::uint64_t>(bytes.size());
-    for (char c : bytes)
-    {
-        out << static_cast<std::uint8_t>(c);
-    }
-}
-
-/// @brief 读 writeBytes 写的一段字节
-std::string readBytes(InputStream& in)
-{
-    std::uint64_t size = 0;
-    in >> size;
-    std::string bytes(static_cast<std::size_t>(size), '\0');
-    for (char& c : bytes)
-    {
-        std::uint8_t value = 0;
-        in >> value;
-        c = static_cast<char>(value);
-    }
-    return bytes;
-}
 }  // namespace
 
 DmCustomEntity::DmCustomEntity(DmEntity* /*parent*/)
@@ -333,77 +312,119 @@ bool DmCustomEntity::transformBy(const GiTransform& transform)
     return ok;
 }
 
-void DmCustomEntity::saveStream(OutputStream& wrt) const
+void DmCustomEntity::onFilerInProxyMeta(DmProxyFlags /*flags*/,
+                                        std::vector<std::byte> /*graphicsBytes*/,
+                                        bool /*deferPostLoad*/)
 {
-    DmEntity::saveStream(wrt);
-    saveDataBytes(wrt);
+}
+
+void DmCustomEntity::filerOut(IDmFiler& filer) const
+{
+    DmEntity::filerOut(filer);
+    if (filer.isCollectingReferences())
+    {
+        if (!isProxy())
+        {
+            saveData(filer);
+        }
+        return;
+    }
+
+    filer.writeUInt32(static_cast<std::uint32_t>(proxyFlags()));
+    filer.writeUInt32(classVersion());
+
+    const std::string bytes = dataBytes();
+    filer.writeBytes(std::span<const std::byte>(
+        reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()));
+
     const GiTransform t = storedTransform();
-    wrt << t.a() << t.b() << t.c() << t.d() << t.tx() << t.ty();
-}
+    filer.writeDouble(t.a());
+    filer.writeDouble(t.b());
+    filer.writeDouble(t.c());
+    filer.writeDouble(t.d());
+    filer.writeDouble(t.tx());
+    filer.writeDouble(t.ty());
 
-void DmCustomEntity::restoreStream(InputStream& rdr, const std::vector<PAIR>& revs)
-{
-    const int fileRev = getRevisionId("DmCustomEntity", revs);
-    if (revId > fileRev)
+    std::ostringstream graphics;
     {
-        DmEntity::restoreStream(rdr, revs);
-        restoreStreamWithRev(rdr, fileRev);
+        OutputStream graphicsStream(graphics);
+        const GiStream stream = proxyGraphics();
+        if (DmDocument* doc = getDocument())
+        {
+            stream.write(graphicsStream, DmGiReferenceCodec(*doc));
+        }
+        else
+        {
+            stream.write(graphicsStream, NullReferenceCodec());
+        }
     }
-    else
-    {
-        restoreStream(rdr);
-    }
+    const std::string graphicsStr = graphics.str();
+    filer.writeBytes(std::span<const std::byte>(
+        reinterpret_cast<const std::byte*>(graphicsStr.data()), graphicsStr.size()));
 }
 
-void DmCustomEntity::restoreStreamWithRev(InputStream& /*rdr*/, int /*rev*/)
-{
-    // 第 0 版，没有旧格式
-}
-
-void DmCustomEntity::restoreStream(InputStream& rdr)
+void DmCustomEntity::filerIn(IDmFiler& filer)
 {
     m_restoreFailed = false;
-    DmEntity::restoreStream(rdr);
-    std::uint32_t version = 0;
-    rdr >> version;
-    const std::string bytes = readBytes(rdr);
-    double a = 1.0, b = 0.0, c = 0.0, d = 1.0, tx = 0.0, ty = 0.0;
-    rdr >> a >> b >> c >> d >> tx >> ty;
-    if (!restoreDataBytes(bytes, version))
+    m_hasPendingTransform = false;
+    DmEntity::filerIn(filer);
+
+    const auto flags = static_cast<DmProxyFlags>(filer.readUInt32());
+    const std::uint32_t dataVersion = filer.readUInt32();
+    const std::vector<std::byte> rawData = filer.readBytes();
+    const double a = filer.readDouble();
+    const double b = filer.readDouble();
+    const double c = filer.readDouble();
+    const double d = filer.readDouble();
+    const double tx = filer.readDouble();
+    const double ty = filer.readDouble();
+    std::vector<std::byte> rawGraphics = filer.readBytes();
+
+    onFilerInProxyMeta(flags, std::move(rawGraphics), filer.deferPostLoad());
+
+    std::string bytes(rawData.size(), '\0');
+    if (!rawData.empty())
+    {
+        std::memcpy(bytes.data(), rawData.data(), rawData.size());
+    }
+    if (!restoreDataBytes(bytes, dataVersion))
     {
         m_restoreFailed = true;
         return;
     }
-    applyStoredTransform(GiTransform(a, b, c, d, tx, ty));
-    update();
+
+    m_pendingTransform = GiTransform(a, b, c, d, tx, ty);
+    m_hasPendingTransform = true;
+    if (!filer.deferPostLoad())
+    {
+        postLoadFinalize();
+    }
 }
 
-void DmCustomEntity::saveDataBytes(OutputStream& out) const
+void DmCustomEntity::postLoadFinalize()
 {
-    std::ostringstream oss;
+    if (m_hasPendingTransform)
     {
-        OutputStream data(oss);
-        saveData(data);
+        const GiTransform tf = m_pendingTransform;
+        m_hasPendingTransform = false;
+        applyStoredTransform(tf);
     }
-    out << classVersion();
-    writeBytes(out, oss.str());
+    update();
 }
 
 bool DmCustomEntity::restoreDataBytes(const std::string& bytes, std::uint32_t version)
 {
-    std::istringstream iss(bytes);
-    InputStream data(iss);
-    return restoreData(data, version);
+    const std::span<const std::byte> dataSpan(
+        reinterpret_cast<const std::byte*>(bytes.data()), bytes.size());
+    OcdBinaryFiler dataFiler(dataSpan, getDocument(), version, OcdBinaryFiler::kFormatVersion, false);
+    return restoreData(dataFiler, version);
 }
 
 std::string DmCustomEntity::dataBytes() const
 {
-    std::ostringstream oss;
-    {
-        OutputStream data(oss);
-        saveData(data);
-    }
-    return oss.str();
+    OcdBinaryFiler memFiler(getDocument(), classVersion(), OcdBinaryFiler::kFormatVersion);
+    saveData(memFiler);
+    return memFiler.takeString();
 }
 
 bool DmCustomEntity::assignDataBytes(const std::string& bytes, std::uint32_t version, const GiTransform& accumulated)
@@ -426,89 +447,4 @@ void DmCustomEntity::applyStoredTransform(const GiTransform& transform)
 GiTransform DmCustomEntity::storedTransform() const
 {
     return GiTransform();
-}
-
-void DmCustomEntity::writeRecord(OutputStream& out, const DmCustomEntity& entity)
-{
-    out << entity.className().toStdString();
-    out << static_cast<std::uint32_t>(entity.proxyFlags());
-
-    std::ostringstream payload;
-    {
-        OutputStream payloadStream(payload);
-        entity.saveStream(payloadStream);
-    }
-    writeBytes(out, payload.str());
-
-    // 代理图形也带长度：读回时版本不认识只丢掉图形，不会错位
-    std::ostringstream graphics;
-    {
-        OutputStream graphicsStream(graphics);
-        const GiStream stream = entity.proxyGraphics();
-        if (DmDocument* document = entity.getDocument())
-        {
-            stream.write(graphicsStream, DmGiReferenceCodec(*document));
-        }
-        else
-        {
-            stream.write(graphicsStream, NullReferenceCodec());
-        }
-    }
-    writeBytes(out, graphics.str());
-}
-
-DmCustomEntity* DmCustomEntity::readRecord(InputStream& in, DmDocument* document, const std::vector<PAIR>& revs)
-{
-    std::string name;
-    std::uint32_t flags = 0;
-    in >> name >> flags;
-    const std::string payload = readBytes(in);
-    const std::string graphicsBytes = readBytes(in);
-    const QString className = QString::fromStdString(name);
-
-    if (DmCustomEntity* entity = DmCustomEntityRegistry::instance().create(className))
-    {
-        if (document)
-        {
-            entity->setDocument(document);
-        }
-        std::istringstream iss(payload);
-        InputStream payloadStream(iss);
-        entity->restoreStream(payloadStream, revs);
-        if (!entity->restoreFailed())
-        {
-            return entity;
-        }
-        // 解除 Stub 绑定但保留句柄映射，以便随后的代理实体无缝复用同一前向 Stub
-        if (document && !entity->getId().isNull())
-        {
-            document->handleTable().unbindObject(entity->getId(), entity);
-        }
-        delete entity;
-    }
-
-    // 类没有注册，或这个版本的数据读不了：建代理实体，字节原样保留
-    auto* proxy = new DmProxyEntity(className, static_cast<DmProxyFlags>(flags));
-    if (document)
-    {
-        proxy->setDocument(document);
-    }
-    GiStream graphics;
-    {
-        std::istringstream iss(graphicsBytes);
-        InputStream graphicsStream(iss);
-        if (document)
-        {
-            graphics.read(graphicsStream, DmGiReferenceCodec(*document));
-        }
-        else
-        {
-            graphics.read(graphicsStream, NullReferenceCodec());
-        }
-    }
-    proxy->setProxyGraphics(graphics);
-    std::istringstream iss(payload);
-    InputStream payloadStream(iss);
-    proxy->restoreStream(payloadStream, revs);
-    return proxy;
 }

@@ -25,6 +25,7 @@
 #include <iostream>
 #include <cmath>
 #include "DmDimAligned.h"
+#include "IDmFiler.h"
 #include "DmLine.h"
 
 #include "DmDocument.h"
@@ -210,64 +211,44 @@ void DmDimAligned::updateDim(bool autoText /*= false*/)
 	calculateBorders();
 }
 
-void DmDimAligned::saveStream(OutputStream& wrt) const
+void DmDimAligned::filerOut(IDmFiler& filer) const
 {
-	DmDimension::saveStream(wrt);
+	DmDimension::filerOut(filer);
 
-	double angle = data.angle;
-	DmVector line1Point = getExtensionPoint1();
-	DmVector line2Point = getExtensionPoint2();
-	DmVector midLinePoint = getDefinitionPoint();
-	std::string strText = getLabel().toStdString();
-	//double oblique = data.getOblique(); // 文字倾斜 暂不支持
+	auto writeOptPoint = [&filer](const DmVector& pt)
+	{
+		filer.writeBool(pt.valid);
+		if (pt.valid)
+		{
+			filer.writePoint3d(GePoint3d(pt.x, pt.y, pt.z));
+		}
+	};
 
-	wrt << (double)angle << (double)line1Point.x << (double)line1Point.y << (double)line2Point.x << (double)line2Point.y << (double)midLinePoint.x << (double)midLinePoint.y << (std::string)strText;
+	writeOptPoint(edata.extensionPoint1);
+	writeOptPoint(edata.extensionPoint2);
 }
 
-void DmDimAligned::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmDimAligned::filerIn(IDmFiler& filer)
 {
-	int fileRev = getRevisionId("DmDimAligned", revs);
-	if (revId > fileRev)
+	DmDimension::filerIn(filer);
+
+	auto readOptPoint = [&filer]() -> DmVector
 	{
-        DmDimension::restoreStream(reader, revs);
-		// 老文件格式
-		restoreStreamWithRev(reader, fileRev);
-	}
-	else
+		if (!filer.readBool())
+		{
+			return DmVector(false);
+		}
+		const GePoint3d p = filer.readPoint3d();
+		return DmVector(p.x, p.y, p.z);
+	};
+
+	edata.extensionPoint1 = readOptPoint();
+	edata.extensionPoint2 = readOptPoint();
+
+	if (!filer.deferPostLoad())
 	{
-        restoreStream(reader);
+		postLoadFinalize();
 	}
-}
-
-void DmDimAligned::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-	if (rev == 0)
-	{
-	}
-	else //big change, e.g. change supper class of DmDimAligned
-	{
-		//step1.
-		// read all legacy data one by one
-	}
-}
-
-void DmDimAligned::restoreStream(InputStream& rdr)
-{
-    DmDimension::restoreStream(rdr);
-
-    double angle;
-    DmVector line1Point(true), line2Point(true), midLinePoint(true);
-    std::string strText;
-
-    rdr >> (double&)angle >> (double&)line1Point.x >> (double&)line1Point.y >> (double&)line2Point.x >> (double&)line2Point.y >> (double&)midLinePoint.x >> (double&)midLinePoint.y >> (std::string&)strText;
-
-    data.angle = angle;
-    data.definitionPoint = midLinePoint;
-    edata.extensionPoint1 = line1Point;
-    edata.extensionPoint2 = line2Point;
-    setLabel(QString::fromStdString(strText));
-	update();
-    //edata.oblique = oblique;
 }
 
 bool DmDimAligned::hasEndpointsWithinWindow(const DmVector& v1, const DmVector& v2)

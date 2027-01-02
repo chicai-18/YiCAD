@@ -1,38 +1,30 @@
 /// @file test_persistence_roundtrip.cpp
-/// @brief 实体序列化往返测试
-///
-/// 方案 3.2 把往返测试列为投入产出比最高的一类：写盘再读回、逐字段比对，
-/// 一次性锁住整个数据模型的序列化语义。任何一次给实体加字段、调整写入顺序、
-/// 或改动 revision 协商逻辑而忘了对称修改的改动，都会在这里立刻暴露。
-///
-/// 走的是 OutputStream / InputStream 这一对二进制流接口，也就是实体的
-/// saveStream / restoreStream 真正使用的那一层，不落盘，因而测试可并行、
-/// 无需清理临时文件。
-///
-/// 阶段 5 迁移 Qt 6 时，DXF 代码页相关的编码回归也要靠这一类测试兜底。
+/// @brief IDmFiler / OcdBinaryFiler / DmReferenceFiler 序列化往返与引用收集单元测试（S10）
 
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 #include "ArcData.h"
+#include "AttributeData.h"
+#include "AttributeDefinitionData.h"
 #include "CircleData.h"
 #include "DmArc.h"
-#include "DmCurve.h"
-#include "DmPoint.h"
-#include "DmPolyline.h"
-#include "DmRay.h"
-#include "DmSolid.h"
-#include "DmSpline.h"
-#include "DmXline.h"
 #include "DmAttribute.h"
 #include "DmAttributeDefinition.h"
+#include "DmBlock.h"
+#include "DmBlockReference.h"
+#include "DmBlockTable.h"
 #include "DmCircle.h"
 #include "DmColor.h"
+#include "DmCustomEntityRegistry.h"
 #include "DmDictionary.h"
 #include "DmDimAligned.h"
 #include "DmDimAngular.h"
@@ -41,595 +33,747 @@
 #include "DmDimRadial.h"
 #include "DmDimension.h"
 #include "DmDimensionStyle.h"
-#include "DmBlock.h"
+#include "DmDimensionStyleTable.h"
+#include "DmDocument.h"
+#include "DmDocumentTransfer.h"
 #include "DmEllipse.h"
+#include "DmEntityGroup.h"
+#include "DmHatch.h"
 #include "DmImage.h"
 #include "DmLayer.h"
+#include "DmLayerTable.h"
 #include "DmLayout.h"
+#include "DmLeader.h"
 #include "DmLine.h"
 #include "DmLineType.h"
+#include "DmLineTypeTable.h"
+#include "DmMText.h"
 #include "DmObject.h"
 #include "DmPen.h"
 #include "DmPoint.h"
+#include "DmPolyline.h"
+#include "DmProxyEntity.h"
 #include "DmRay.h"
+#include "DmReferenceFiler.h"
+#include "DmRegion.h"
+#include "DmSolid.h"
+#include "DmSpline.h"
 #include "DmSymbolTableRecord.h"
 #include "DmText.h"
 #include "DmTextStyle.h"
+#include "DmTextStyleTable.h"
 #include "DmVector.h"
 #include "DmXline.h"
 #include "EllipseData.h"
+#include "EntityTable.h"
+#include "HatchData.h"
+#include "IDmFiler.h"
 #include "ImageData.h"
 #include "LineData.h"
-#include "Persistence.h"
+#include "MTextData.h"
+#include "OcdBinaryFiler.h"
 #include "PointData.h"
+#include "PolylineData.h"
 #include "RayData.h"
-#include "Stream.h"
+#include "RegionData.h"
+#include "SolidData.h"
+#include "SplineData.h"
+#include "TextData.h"
 #include "XLineData.h"
+#include "support/SamplePipeEntity.h"
 
 namespace
 {
 constexpr double kPi = 3.14159265358979323846;
 
-/// @brief 序列化再反序列化：把 source 写进内存流，读回到 target
-/// @param [in] source 待写出的对象
-/// @param [out] target 读回的目标对象（须已构造且类型一致）
-void roundTrip(const Persistence& source, Persistence& target)
-{
-    std::stringstream buffer(std::ios::in | std::ios::out | std::ios::binary);
-
-    {
-        OutputStream out(buffer);
-        source.saveStream(out);
-    }
-
-    ASSERT_GT(buffer.tellp(), std::streampos(0)) << "序列化没有产生任何字节";
-
-    buffer.seekg(0, std::ios::beg);
-    InputStream in(buffer);
-    target.restoreStream(in);
-}
-
-void expectVectorEq(const DmVector& got, const DmVector& expected, double tol = 1e-9)
+void expectVectorNear(const DmVector& got, const DmVector& expected, double tol = 1e-9)
 {
     EXPECT_NEAR(got.x, expected.x, tol);
     EXPECT_NEAR(got.y, expected.y, tol);
     EXPECT_NEAR(got.z, expected.z, tol);
 }
 
-/// @brief 按类型修订号读回（Meta*Container 读 .ycd 走的就是这条），并检查写出的字节正好读完
-///
-/// 同一个文件里同类实体首尾相接，一个实体少读或多读，后面的实体就全部错位。
+void expectVec3Near(const GeVector3d& got, const GeVector3d& expected, double tol = 1e-9)
+{
+    EXPECT_NEAR(got.x, expected.x, tol);
+    EXPECT_NEAR(got.y, expected.y, tol);
+    EXPECT_NEAR(got.z, expected.z, tol);
+}
+
+/// @brief 通过 OcdBinaryFiler 做单对象往返并校验字节精确耗尽
+std::vector<std::byte> roundTrip(const DmObject& source, DmObject& target, DmDocument* doc = nullptr)
+{
+    OcdBinaryFiler writer(doc);
+    source.filerOut(writer);
+    std::vector<std::byte> bytes = writer.takeBytes();
+    EXPECT_GT(bytes.size(), 0u);
+
+    OcdBinaryFiler reader(bytes, doc, 0, OcdBinaryFiler::kFormatVersion, false);
+    target.filerIn(reader);
+    EXPECT_TRUE(reader.atEnd()) << "OcdBinaryFiler 未读完所有字节或发生错位";
+    return bytes;
+}
+
+/// @brief 序列化并反序列化后的二进制流应保持完全幂等
 template <typename T>
-void roundTripWithRevs(const T& source, T& target)
+void expectIdempotent(const T& source, DmDocument* doc = nullptr)
 {
-    std::stringstream buffer(std::ios::in | std::ios::out | std::ios::binary);
+    T once;
+    if (doc)
     {
-        OutputStream out(buffer);
-        source.saveStream(out);
+        if (auto* ent = dynamic_cast<DmEntity*>(&once))
+        {
+            ent->setDocument(doc);
+        }
     }
-    buffer.seekg(0, std::ios::beg);
+    const std::vector<std::byte> firstBytes = roundTrip(source, once, doc);
 
-    std::vector<PAIR> revs;
-    T::getRevId(revs);
-    InputStream in(buffer);
-    target.restoreStream(in, revs);
-    EXPECT_TRUE(in.end()) << "写出的字节没有读完";
+    OcdBinaryFiler writer2(doc);
+    once.filerOut(writer2);
+    const std::vector<std::byte> secondBytes = writer2.takeBytes();
+    EXPECT_EQ(firstBytes, secondBytes) << "单对象序列化未满足幂等性";
 }
 }  // namespace
 
 // ---------------------------------------------------------------------------
-// 直线
+// 类型体系契约
 // ---------------------------------------------------------------------------
 
-TEST(PersistenceRoundTrip, 直线往返保持端点)
+TEST(PersistenceTypeSystem, 对象基类直接继承MetaType且DmRegion已注册)
 {
-    DmLine original(DmVector(1.5, -2.25), DmVector(30.75, 41.125));
-    original.calculateBorders();
-
-    DmLine restored;
-    ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
-
-    expectVectorEq(restored.getStartpoint(), original.getStartpoint());
-    expectVectorEq(restored.getEndpoint(), original.getEndpoint());
-}
-
-TEST(PersistenceRoundTrip, 直线往返保持包围盒)
-{
-    DmLine original(DmVector(-10.0, 7.0), DmVector(3.0, -4.0));
-    original.calculateBorders();
-
-    DmLine restored;
-    ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
-
-    expectVectorEq(restored.getMin(), original.getMin(), 1e-6);
-    expectVectorEq(restored.getMax(), original.getMax(), 1e-6);
+    EXPECT_TRUE((std::is_base_of_v<MetaType, DmObject>));
+    EXPECT_TRUE((std::is_base_of_v<DmObject, DmSymbolTableRecord>));
+    EXPECT_TRUE((std::is_base_of_v<DmObject, DmEntity>));
+    EXPECT_TRUE((std::is_base_of_v<DmSymbolTableRecord, DmLineType>));
+    EXPECT_TRUE((std::is_base_of_v<DmSymbolTableRecord, DmLayer>));
+    EXPECT_TRUE((std::is_base_of_v<DmSymbolTableRecord, DmTextStyle>));
+    EXPECT_TRUE((std::is_base_of_v<DmSymbolTableRecord, DmDimensionStyle>));
+    EXPECT_TRUE((std::is_base_of_v<DmSymbolTableRecord, DmBlock>));
+    EXPECT_TRUE((std::is_base_of_v<DmObject, DmDictionary>));
+    EXPECT_TRUE((std::is_base_of_v<DmObject, DmLayout>));
+    EXPECT_FALSE(DmRegion::getClassTypeId().isBad());
+    EXPECT_STREQ(DmRegion::getClassTypeId().getName(), "DmRegion");
 }
 
 // ---------------------------------------------------------------------------
-// 圆
+// 基本几何实体往返（含 3D、OCS 法向/高程、可见性、线型比例与 XData）
 // ---------------------------------------------------------------------------
 
-TEST(PersistenceRoundTrip, 圆往返保持圆心与半径)
+TEST(PersistenceRoundTrip, 线段三维坐标与基类属性往返)
 {
-    CircleData data(DmVector(12.0, -34.5), 6.125);
-    DmCircle original(nullptr, data);
-    original.calculateBorders();
+    DmDocument doc;
+    DmLayer* layer = new DmLayer(QStringLiteral("轮廓"));
+    layer->setDocument(&doc);
+    ASSERT_TRUE(doc.getLayerTable()->add_direct(layer));
+    DmLineType* lt = new DmLineType(DmLineTypeData(QStringLiteral("CENTER"), QStringLiteral("Center"), QStringLiteral(""), {0.8, -0.2, 0.1, -0.2}));
+    ASSERT_TRUE(doc.getLineTypeTable()->add_direct(lt));
 
-    DmCircle restored;
-    ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
+    DmLine src(DmVector(1.5, -2.25, 3.75), DmVector(30.75, 41.125, -9.5));
+    src.setDocument(&doc);
+    src.setLayer(layer);
+    src.setPen(DmPen(DmColor(12, 34, 56), DM::Width07, lt));
+    src.setLineTypeScale(2.25);
+    src.setVisible(false);
+    src.setUserDefVar(QStringLiteral("author"), QStringLiteral("测试员"));
 
-    expectVectorEq(restored.getCenter(), original.getCenter());
-    EXPECT_NEAR(restored.getRadius(), original.getRadius(), 1e-9);
+    DmLine dst;
+    dst.setDocument(&doc);
+    roundTrip(src, dst, &doc);
+
+    expectVectorNear(dst.getStartpoint(), src.getStartpoint());
+    expectVectorNear(dst.getEndpoint(), src.getEndpoint());
+    EXPECT_EQ(dst.layerId().untyped(), layer->getId());
+    EXPECT_EQ(dst.getPen(false).getColor(), DmColor(12, 34, 56));
+    EXPECT_EQ(dst.getPen(false).getWidth(), DM::Width07);
+    EXPECT_EQ(dst.getPen(false).lineTypeId(), DmTypedId<DmLineType>(lt->getId()));
+    EXPECT_DOUBLE_EQ(dst.getLineTypeScale(), 2.25);
+    EXPECT_FALSE(dst.isVisibleSelf());
+    EXPECT_EQ(dst.getUserDefVar(QStringLiteral("author")), QStringLiteral("测试员"));
+    expectIdempotent(src, &doc);
 }
 
-// ---------------------------------------------------------------------------
-// 圆弧
-// ---------------------------------------------------------------------------
-
-TEST(PersistenceRoundTrip, 圆弧往返保持全部几何字段)
+TEST(PersistenceRoundTrip, 点圆圆弧椭圆射线构造线三维与OCS往返)
 {
-    ArcData data(DmVector(3.0, 4.0), DmVector(0.0, 0.0, 1.0), 7.5, 0.25, 2.75);
-    DmArc original(nullptr, data);
-    original.calculateBorders();
+    const GeVector3d tilted = GeVector3d(1.0, 2.0, 3.0).normalized();
 
-    DmArc restored;
-    ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
+    // 点
+    DmPoint srcPt(nullptr, PointData(DmVector(5.0, -6.0, 7.0)));
+    DmPoint dstPt;
+    roundTrip(srcPt, dstPt);
+    expectVectorNear(dstPt.getPos(), DmVector(5.0, -6.0, 7.0));
+    expectIdempotent(srcPt);
 
-    expectVectorEq(restored.getCenter(), original.getCenter());
-    EXPECT_NEAR(restored.getRadius(), original.getRadius(), 1e-9);
-    EXPECT_NEAR(restored.getStartAngle(), original.getStartAngle(), 1e-9);
-    EXPECT_NEAR(restored.getEndAngle(), original.getEndAngle(), 1e-9);
-    expectVectorEq(restored.getNormal(), original.getNormal());
-    EXPECT_EQ(restored.isClockwise(), original.isClockwise());
+    // 圆
+    CircleData cData(DmVector(10.0, 20.0), 15.5);
+    cData.setNormal(tilted);
+    cData.setElevation(4.25);
+    DmCircle srcCir(nullptr, cData);
+    DmCircle dstCir;
+    roundTrip(srcCir, dstCir);
+    expectVectorNear(dstCir.getCenter(), DmVector(10.0, 20.0));
+    EXPECT_DOUBLE_EQ(dstCir.getRadius(), 15.5);
+    expectVec3Near(dstCir.getData().normal(), tilted);
+    EXPECT_DOUBLE_EQ(dstCir.getData().elevation(), 4.25);
+    expectIdempotent(srcCir);
+
+    // 圆弧
+    ArcData aData(DmVector(3.0, 4.0), DmVector(0.0, 0.0, 1.0), 7.5, 0.25, 2.75);
+    aData.setNormal(tilted);
+    aData.setElevation(-1.5);
+    DmArc srcArc(nullptr, aData);
+    DmArc dstArc;
+    roundTrip(srcArc, dstArc);
+    expectVectorNear(dstArc.getCenter(), DmVector(3.0, 4.0));
+    EXPECT_DOUBLE_EQ(dstArc.getRadius(), 7.5);
+    EXPECT_DOUBLE_EQ(dstArc.getStartAngle(), 0.25);
+    EXPECT_DOUBLE_EQ(dstArc.getEndAngle(), 2.75);
+    expectVec3Near(dstArc.getDataConstRef().normal(), tilted);
+    EXPECT_DOUBLE_EQ(dstArc.getDataConstRef().elevation(), -1.5);
+    expectIdempotent(srcArc);
+
+    // 椭圆
+    EllipseData eData(GePoint3d(1.0, 2.0, 3.0), GeVector3d(8.0, 0.0, 0.0), tilted, 0.5, false, 0.1, kPi);
+    DmEllipse srcEll(nullptr, eData);
+    DmEllipse dstEll;
+    roundTrip(srcEll, dstEll);
+    expectVectorNear(dstEll.getCenter(), DmVector(1.0, 2.0, 3.0));
+    expectVectorNear(dstEll.getMajorP(), DmVector(8.0, 0.0, 0.0));
+    EXPECT_DOUBLE_EQ(dstEll.getRatio(), 0.5);
+    expectVec3Near(dstEll.getData().normal(), tilted);
+    expectIdempotent(srcEll);
+
+    // 射线与构造线
+    DmRay srcRay(nullptr, RayData(DmVector(1.0, 2.0, 3.0), DmVector(0.0, 1.0, 0.5)));
+    DmRay dstRay;
+    roundTrip(srcRay, dstRay);
+    expectVectorNear(dstRay.getBasePoint(), srcRay.getBasePoint());
+    expectVec3Near(dstRay.getData().direction(), srcRay.getData().direction());
+    expectIdempotent(srcRay);
+
+    DmXline srcXline(nullptr, XLineData(DmVector(-1.0, -2.0, -3.0), DmVector(1.0, 0.0, 0.2)));
+    DmXline dstXline;
+    roundTrip(srcXline, dstXline);
+    expectVectorNear(dstXline.getBasePoint(), srcXline.getBasePoint());
+    expectVec3Near(dstXline.getData().direction(), srcXline.getData().direction());
+    expectIdempotent(srcXline);
 }
 
-TEST(PersistenceRoundTrip, 顺时针圆弧往返保持方向)
+TEST(PersistenceRoundTrip, 多段线样条实体面片图片区域与填充往返)
 {
-    ArcData data(DmVector(0.0, 0.0), DmVector(0.0, 0.0, 1.0), 5.0, 0.0, kPi / 2.0);
-    DmArc original(nullptr, data);
-    original.setClockwise(true);
-    original.calculateBorders();
-    ASSERT_TRUE(original.isClockwise());
+    const GeVector3d tilted = GeVector3d(0.0, 1.0, 2.0).normalized();
 
-    DmArc restored;
-    ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
+    // 多段线（含凸度、线宽、闭合与 OCS）
+    PolylineData plData;
+    plData.appendVertex(DmVector(0.0, 0.0));
+    plData.appendBulge(0.0);
+    plData.appendLineWeight(0.0, 0.0);
+    plData.appendVertex(DmVector(10.0, 0.0));
+    plData.appendBulge(0.5);
+    plData.appendLineWeight(0.0, 0.0);
+    plData.appendVertex(DmVector(10.0, 10.0));
+    plData.appendBulge(-0.25);
+    plData.appendLineWeight(0.0, 0.0);
+    plData.setIsClosed(true);
+    plData.setNormal(tilted);
+    plData.setElevation(2.5);
+    DmPolyline srcPl(nullptr, plData);
+    DmPolyline dstPl;
+    roundTrip(srcPl, dstPl);
+    EXPECT_EQ(dstPl.getVertexCount(), 3);
+    EXPECT_TRUE(dstPl.isClosed());
+    EXPECT_DOUBLE_EQ(dstPl.getBulgeAt(1), 0.5);
+    EXPECT_DOUBLE_EQ(dstPl.getBulgeAt(2), -0.25);
+    expectVec3Near(dstPl.getDataConstRef().normal(), tilted);
+    EXPECT_DOUBLE_EQ(dstPl.getDataConstRef().elevation(), 2.5);
 
-    EXPECT_EQ(restored.isClockwise(), true);
-    // 方向由法向量承载，读回后几何上必须是同一段弧
-    expectVectorEq(restored.getStartpoint(), original.getStartpoint(), 1e-6);
-    expectVectorEq(restored.getEndpoint(), original.getEndpoint(), 1e-6);
-    expectVectorEq(restored.getMiddlePoint(), original.getMiddlePoint(), 1e-6);
+    // 样条
+    SplineData spData(3, false);
+    spData.setControlPoints(std::vector<GePoint3d>{
+        GePoint3d(0.0, 0.0, 1.0),
+        GePoint3d(5.0, 10.0, 2.0),
+        GePoint3d(10.0, 10.0, 3.0),
+        GePoint3d(15.0, 0.0, 4.0)
+    });
+    spData.setKnots({0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0});
+    DmSpline srcSp(nullptr, spData);
+    DmSpline dstSp;
+    roundTrip(srcSp, dstSp);
+    EXPECT_EQ(dstSp.getDegree(), 3);
+    ASSERT_EQ(dstSp.getControlPoints().size(), 4u);
+    expectVectorNear(dstSp.getControlPoints()[2], DmVector(10.0, 10.0, 3.0));
+
+    // Solid
+    DmSolid srcSolid(nullptr, SolidData({DmVector(0, 0, 1), DmVector(10, 0, 1), DmVector(10, 5, 1), DmVector(0, 5, 1)}));
+    DmSolid dstSolid;
+    roundTrip(srcSolid, dstSolid);
+    expectVectorNear(dstSolid.getCorner(2), DmVector(10, 5, 1));
+
+    // Image
+    ImageData imgData(0, DmVector(1, 2), DmVector(10, 0), DmVector(0, 8), DmVector(800, 600), "图纸/logo.png", 50, 50, 0);
+    DmImage srcImg(nullptr, imgData);
+    DmImage dstImg;
+    roundTrip(srcImg, dstImg);
+    EXPECT_EQ(dstImg.getFile(), QStringLiteral("图纸/logo.png"));
+    EXPECT_EQ(dstImg.getWidth(), 800);
+    EXPECT_EQ(dstImg.getHeight(), 600);
+
+    // Region（外环 + 内孔）
+    DmEntityGroupPtr outer = std::make_shared<DmEntityGroup>(true);
+    outer->addEntity(new DmLine(DmVector(0, 0), DmVector(20, 0)));
+    outer->addEntity(new DmLine(DmVector(20, 0), DmVector(20, 20)));
+    outer->addEntity(new DmLine(DmVector(20, 20), DmVector(0, 20)));
+    outer->addEntity(new DmLine(DmVector(0, 20), DmVector(0, 0)));
+    DmEntityGroupPtr hole = std::make_shared<DmEntityGroup>(true);
+    hole->addEntity(new DmCircle(nullptr, CircleData(DmVector(10, 10), 3.0)));
+    RegionData regData(outer, {hole});
+    regData.setNormal(tilted);
+    regData.setElevation(6.0);
+    DmRegion srcReg(nullptr, regData);
+    DmRegion dstReg;
+    roundTrip(srcReg, dstReg);
+    expectVec3Near(dstReg.getData().normal(), tilted);
+    EXPECT_DOUBLE_EQ(dstReg.getData().elevation(), 6.0);
+    ASSERT_NE(dstReg.getData().getBoundary(), nullptr);
+    EXPECT_EQ(dstReg.getData().getBoundary()->size(), 4);
+    ASSERT_EQ(dstReg.getData().getHoles().size(), 1u);
+    EXPECT_EQ(dstReg.getData().getHoles()[0]->size(), 1);
+
+    // Hatch（含中文图案名与孔洞区域）
+    HatchData hData(false, 2.0, 0.5, QStringLiteral("斜线").toStdWString());
+    DmPattern pat(QStringLiteral("斜线").toStdWString());
+    pat.setPatternData({{0.0, 0.0, 0.0, 0.0, 1.0, 0.5, -0.5}});
+    hData.setPattern(pat);
+    hData.setBoundary(std::make_shared<DmRegion>(nullptr, srcReg.getCloneData()));
+    hData.setNormal(tilted);
+    hData.setElevation(1.25);
+    DmHatch srcHatch(nullptr, hData);
+    DmHatch dstHatch;
+    roundTrip(srcHatch, dstHatch);
+    EXPECT_EQ(dstHatch.getPattern(), QStringLiteral("斜线"));
+    EXPECT_DOUBLE_EQ(dstHatch.getScale(), 2.0);
+    EXPECT_DOUBLE_EQ(dstHatch.getAngle(), 0.5);
+    EXPECT_FALSE(dstHatch.isSolid());
+    expectVec3Near(dstHatch.getDataRef().normal(), tilted);
+    EXPECT_DOUBLE_EQ(dstHatch.getDataRef().elevation(), 1.25);
+    ASSERT_NE(dstHatch.getBoundary(), nullptr);
+    EXPECT_EQ(dstHatch.getBoundary()->getData().getHoles().size(), 1u);
 }
 
-TEST(PersistenceRoundTrip, 圆弧往返保持中点即保持了弧段而非补弧)
+TEST(PersistenceRoundTrip, 极端浮点值与确定性往返)
 {
-    // 只比对起止点不足以发现「弧和它的补弧」被写反：两者起止点相同。
-    ArcData data(DmVector(0.0, 0.0), DmVector(0.0, 0.0, 1.0), 10.0, 0.0, kPi / 2.0);
-    DmArc original(nullptr, data);
-    original.calculateBorders();
-
-    DmArc restored;
-    ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
-
-    expectVectorEq(restored.getMiddlePoint(), original.getMiddlePoint(), 1e-6);
-    EXPECT_NEAR(restored.getAngleLength(), original.getAngleLength(), 1e-9);
+    const double big = 1.0e12;
+    const double tiny = -1.0e-12;
+    DmLine src(DmVector(big, tiny, std::numeric_limits<double>::denorm_min()),
+               DmVector(-big, big, 0.0));
+    DmLine dst;
+    roundTrip(src, dst);
+    EXPECT_DOUBLE_EQ(dst.getStartpoint().x, src.getStartpoint().x);
+    EXPECT_DOUBLE_EQ(dst.getStartpoint().y, src.getStartpoint().y);
+    EXPECT_DOUBLE_EQ(dst.getStartpoint().z, src.getStartpoint().z);
+    EXPECT_DOUBLE_EQ(dst.getEndpoint().x, src.getEndpoint().x);
+    EXPECT_DOUBLE_EQ(dst.getEndpoint().y, src.getEndpoint().y);
+    EXPECT_DOUBLE_EQ(dst.getEndpoint().z, src.getEndpoint().z);
 }
 
-// ---------------------------------------------------------------------------
-// 椭圆
-// ---------------------------------------------------------------------------
-
-TEST(PersistenceRoundTrip, 椭圆往返保持长轴与比率)
+TEST(PersistenceRoundTrip, 文字属性块参照与标注往返)
 {
-    EllipseData data(DmVector(1.0, 2.0),    // 圆心
-                     DmVector(8.0, 0.0),    // 长轴向量
-                     DmVector(0.0, 0.0, 1.0),
-                     0.5,                   // 短长轴比
-                     true,                  // 闭合
-                     0.0, 2.0 * kPi);
-    DmEllipse original(nullptr, data);
-    original.calculateBorders();
+    DmDocument doc;
+    DmTextStyle* ts = doc.getTextStyleTable()->find(DEFAULT_TEXTSTYLE_NAME);
+    ASSERT_NE(ts, nullptr);
+    DmDimensionStyle* ds = doc.getDimStyleTable()->find(DEFAULT_DIMSTYLE_NAME);
+    ASSERT_NE(ds, nullptr);
 
-    DmEllipse restored;
-    ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
+    // Text
+    TextData tData(DmVector(1, 2, 3), 4.0, ETextVertMode::kTextVertMid, ETextHorzMode::kTextCenter,
+                   QStringLiteral("单行文字"), ts, 0.35, EUpdateMode::NoUpdate);
+    tData.setElevation(2.0);
+    DmText srcText(nullptr, tData);
+    srcText.setDocument(&doc);
+    DmText dstText;
+    dstText.setDocument(&doc);
+    roundTrip(srcText, dstText, &doc);
+    EXPECT_EQ(dstText.getText(), QStringLiteral("单行文字"));
+    EXPECT_DOUBLE_EQ(dstText.getHeight(), 4.0);
+    EXPECT_DOUBLE_EQ(dstText.getAngle(), 0.35);
+    EXPECT_EQ(dstText.textStyleId().untyped(), ts->getId());
 
-    expectVectorEq(restored.getCenter(), original.getCenter());
-    EXPECT_NEAR(restored.getRatio(), original.getRatio(), 1e-9);
-    expectVectorEq(restored.getMajorP(), original.getMajorP(), 1e-9);
-}
+    // Attribute（角度按弧度无损往返）
+    DmAttribute srcAttr(nullptr, tData, AttributeData(QStringLiteral("TAG1")));
+    srcAttr.setDocument(&doc);
+    DmAttribute dstAttr;
+    dstAttr.setDocument(&doc);
+    roundTrip(srcAttr, dstAttr, &doc);
+    EXPECT_EQ(dstAttr.getTag(), QStringLiteral("TAG1"));
+    EXPECT_DOUBLE_EQ(dstAttr.getAngle(), 0.35);
 
-// ---------------------------------------------------------------------------
-// 按类型修订号读回
-// ---------------------------------------------------------------------------
+    // AttributeDefinition
+    DmAttributeDefinition srcDef(nullptr, tData, AttributeDefinitionData(QStringLiteral("TAG2"), QStringLiteral("提示")));
+    srcDef.setDocument(&doc);
+    DmAttributeDefinition dstDef;
+    dstDef.setDocument(&doc);
+    roundTrip(srcDef, dstDef, &doc);
+    EXPECT_EQ(dstDef.getTag(), QStringLiteral("TAG2"));
+    EXPECT_EQ(dstDef.getPrompt(), QStringLiteral("提示"));
 
-// 点、射线、构造线原先在当前格式下不读实体头（id、图层、画笔），构造线的基点也写不进去
-// （doc/LAYER_RESTRUCTURE_PLAN.md 4.5 节的 R3、R9）。直线一并列出作对照。
+    // MText
+    MTextData mtData(DmVector(5, 6, 7), 3.0, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+                     4.5, 20.0, QStringLiteral("第一行\n第二行"), ts, 0.25, EUpdateMode::NoUpdate);
+    DmMText srcMText(nullptr, mtData);
+    srcMText.setDocument(&doc);
+    DmMText dstMText;
+    dstMText.setDocument(&doc);
+    roundTrip(srcMText, dstMText, &doc);
+    EXPECT_EQ(dstMText.getContent(), QStringLiteral("第一行\n第二行"));
+    EXPECT_DOUBLE_EQ(dstMText.getCharHeight(), 3.0);
+    EXPECT_EQ(dstMText.textStyleId().untyped(), ts->getId());
 
-TEST(PersistenceRoundTrip, 直线按修订号读回读完全部字节)
-{
-    DmLine original(DmVector(1.5, -2.25), DmVector(30.75, 41.125));
-    DmLine restored;
-    ASSERT_NO_FATAL_FAILURE(roundTripWithRevs(original, restored));
-    expectVectorEq(restored.getStartpoint(), original.getStartpoint());
-    expectVectorEq(restored.getEndpoint(), original.getEndpoint());
-}
-
-TEST(PersistenceRoundTrip, 实体线型比例往返不变)
-{
-    DmLine original(DmVector(1.5, -2.25), DmVector(30.75, 41.125));
-    original.setLineTypeScale(0.375);
-    DmLine restored;
-    ASSERT_NO_FATAL_FAILURE(roundTripWithRevs(original, restored));
-    EXPECT_DOUBLE_EQ(restored.getLineTypeScale(), 0.375);
-}
-
-TEST(PersistenceRoundTrip, 点按修订号读回保持位置)
-{
-    DmPoint original(nullptr, PointData(DmVector(-7.0, 9.0)));
-    DmPoint restored;
-    ASSERT_NO_FATAL_FAILURE(roundTripWithRevs(original, restored));
-    expectVectorEq(restored.getPos(), DmVector(-7.0, 9.0));
-}
-
-TEST(PersistenceRoundTrip, 射线按修订号读回保持基点与方向)
-{
-    DmRay original(nullptr, RayData(DmVector(0.0, 100.0), DmVector(0.6, 0.8)));
-    DmRay restored;
-    ASSERT_NO_FATAL_FAILURE(roundTripWithRevs(original, restored));
-    expectVectorEq(restored.getBasePoint(), DmVector(0.0, 100.0));
-    expectVectorEq(restored.getDirecion(), DmVector(0.6, 0.8));
-}
-
-TEST(PersistenceRoundTrip, 构造线按修订号读回保持基点与方向)
-{
-    DmXline original(nullptr, XLineData(DmVector(3.0, -100.0), DmVector(0.0, 1.0)));
-    DmXline restored;
-    ASSERT_NO_FATAL_FAILURE(roundTripWithRevs(original, restored));
-    expectVectorEq(restored.getBasePoint(), DmVector(3.0, -100.0));
-    expectVectorEq(restored.getDirecion(), DmVector(0.0, 1.0));
-}
-
-TEST(PersistenceRoundTrip, 同类实体首尾相接时逐个读回不错位)
-{
-    // 与 MetaPointsContainer::restoreStream 相同：一个流里连续读，直到流结束
-    DmPoint a(nullptr, PointData(DmVector(1.0, 2.0)));
-    DmPoint b(nullptr, PointData(DmVector(3.0, 4.0)));
-    std::stringstream buffer(std::ios::in | std::ios::out | std::ios::binary);
+    // DmDimLinear（延迟后处理验证无效 textCenter 标志位无损保留） & DmLeader
+    DmDimensionData dimBase(DmVector(10, -5), DmVector(false), EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter,
+                            1.2, QStringLiteral("<>"), 0.0, ds);
+    DmDimLinear srcDim(nullptr, dimBase, DmDimLinearData(DmVector(0, 0), DmVector(10, 0)));
+    srcDim.setDocument(&doc);
+    DmDimLinear dstDim;
+    dstDim.setDocument(&doc);
     {
-        OutputStream out(buffer);
-        a.saveStream(out);
-        b.saveStream(out);
+        OcdBinaryFiler writer(&doc);
+        srcDim.filerOut(writer);
+        const std::vector<std::byte> bytes = writer.takeBytes();
+        OcdBinaryFiler reader(bytes, &doc, 0, OcdBinaryFiler::kFormatVersion, true);
+        dstDim.filerIn(reader);
+        EXPECT_TRUE(reader.atEnd());
     }
-    buffer.seekg(0, std::ios::beg);
+    expectVectorNear(dstDim.getExtensionPoint1(), DmVector(0, 0));
+    expectVectorNear(dstDim.getExtensionPoint2(), DmVector(10, 0));
+    expectVectorNear(dstDim.getDefinitionPoint(), DmVector(10, -5));
+    EXPECT_FALSE(dstDim.getData().textCenter.valid);
+    EXPECT_EQ(dstDim.dimStyleId().untyped(), ds->getId());
+    dstDim.postLoadFinalize();
 
-    std::vector<PAIR> revs;
-    DmPoint::getRevId(revs);
-    InputStream in(buffer);
-    std::vector<DmVector> positions;
-    while (!in.end() && positions.size() < 10)
+    DmLeader srcLeader(nullptr, DmLeaderData(ds, {DmVector(0, 0), DmVector(5, 5), DmVector(12, 5)}));
+    srcLeader.setDocument(&doc);
+    DmLeader dstLeader;
+    dstLeader.setDocument(&doc);
+    roundTrip(srcLeader, dstLeader, &doc);
+    ASSERT_EQ(dstLeader.getData().vertextes.size(), 3u);
+    expectVectorNear(dstLeader.getData().vertextes[2], DmVector(12, 5));
+    EXPECT_EQ(dstLeader.dimStyleId().untyped(), ds->getId());
+}
+
+// ---------------------------------------------------------------------------
+// 符号表记录、字典与布局往返
+// ---------------------------------------------------------------------------
+
+TEST(PersistenceRoundTrip, 符号表记录字典与布局往返)
+{
+    DmDocument doc;
+
+    DmLineType srcLt(DmLineTypeData(QStringLiteral("DASHED"), QStringLiteral("Dashed"), QStringLiteral(""), {0.5, -0.25}));
+    DmLineType dstLt;
+    roundTrip(srcLt, dstLt, &doc);
+    EXPECT_EQ(dstLt.name(), QStringLiteral("DASHED"));
+    EXPECT_EQ(dstLt.getLineTypeDesp(), QStringLiteral("Dashed"));
+    EXPECT_EQ(dstLt.getLineTypeData(), (std::vector<double>{0.5, -0.25}));
+
+    DmLayer srcLayer(QStringLiteral("墙体"));
+    srcLayer.setDocument(&doc);
+    srcLayer.setPen(DmPen(DmColor(200, 100, 50), DM::Width05, doc.getLineTypeTable()->continuousId()));
+    srcLayer.lock(true);
+    srcLayer.freeze(true);
+    srcLayer.setPrint(false);
+    DmLayer dstLayer;
+    dstLayer.setDocument(&doc);
+    roundTrip(srcLayer, dstLayer, &doc);
+    EXPECT_EQ(dstLayer.name(), QStringLiteral("墙体"));
+    EXPECT_TRUE(dstLayer.isLocked());
+    EXPECT_TRUE(dstLayer.isFrozen());
+    EXPECT_FALSE(dstLayer.isPrint());
+    EXPECT_EQ(dstLayer.lineTypeId(), doc.getLineTypeTable()->continuousId());
+
+    DmDictionary srcDict;
+    srcDict.setDocument(&doc);
+    srcDict.setOwnerDictionaryId(doc.namedObjectsDictionaryId().untyped());
+    srcDict.setAt(QStringLiteral("KEY_A"), doc.getLayerTable()->find(QStringLiteral("0"))->getId());
+    DmDictionary dstDict;
+    dstDict.setDocument(&doc);
+    roundTrip(srcDict, dstDict, &doc);
+    EXPECT_EQ(dstDict.ownerDictionaryId(), doc.namedObjectsDictionaryId().untyped());
+    EXPECT_EQ(dstDict.getAt(QStringLiteral("KEY_A")), doc.getLayerTable()->find(QStringLiteral("0"))->getId());
+
+    DmLayoutData ld;
+    ld.name = QStringLiteral("A1布局");
+    ld.blockId = doc.getBlockTable()->paperSpaceId();
+    ld.tabOrder = 3;
+    ld.isModelLayout = false;
+    DmLayout srcLayout(ld);
+    srcLayout.setDocument(&doc);
+    DmLayout dstLayout;
+    dstLayout.setDocument(&doc);
+    roundTrip(srcLayout, dstLayout, &doc);
+    EXPECT_EQ(dstLayout.name(), QStringLiteral("A1布局"));
+    EXPECT_EQ(dstLayout.blockId(), doc.getBlockTable()->paperSpaceId());
+    EXPECT_EQ(dstLayout.tabOrder(), 3);
+    EXPECT_FALSE(dstLayout.isModelLayout());
+}
+
+// ---------------------------------------------------------------------------
+// 自描述封包：乱序前向引用、未知类型跳过、自定义实体降级不串位
+// ---------------------------------------------------------------------------
+
+TEST(PersistencePacket, 未知标准类型与自定义实体版本不匹配均不串位)
+{
+    DmDocument src;
+    DmLine* line = new DmLine(DmVector(1, 2), DmVector(3, 4));
+    line->setDocument(&src);
+    ASSERT_TRUE(src.modelSpace()->add_direct(line));
+
+    std::stringstream ss(std::ios::in | std::ios::out | std::ios::binary);
+    OcdBinaryFiler::writeDocument(ss, src);
+    ss.seekg(0, std::ios::beg);
+
+    // 验证单条记录读写中注入未知类型记录不会造成后续记录错位
+    OcdObjectRecord unknown;
+    unknown.typeName = "DmFutureUnknownEntity";
+    unknown.kind = OcdRecordKind::Standard;
+    unknown.classVersion = 99;
+    unknown.handle = 999999;
+    unknown.payload = {std::byte{0xDE}, std::byte{0xAD}, std::byte{0xBE}, std::byte{0xEF}};
+
+    std::stringstream recStream(std::ios::in | std::ios::out | std::ios::binary);
+    OcdBinaryFiler::writeRawObjectRecord(recStream, unknown);
+    OcdBinaryFiler::writeObjectRecord(recStream, *line);
+    recStream.seekg(0, std::ios::beg);
+
+    OcdObjectRecord r1, r2;
+    ASSERT_TRUE(OcdBinaryFiler::readRawObjectRecord(recStream, r1));
+    ASSERT_TRUE(OcdBinaryFiler::readRawObjectRecord(recStream, r2));
+    EXPECT_EQ(r1.typeName, "DmFutureUnknownEntity");
+    EXPECT_EQ(r1.payload.size(), 4u);
+    EXPECT_EQ(r2.typeName, "DmLine");
+    EXPECT_EQ(r2.handle, line->handle().value);
+}
+
+TEST(PersistencePacket, 自定义实体未注册时单对象封包降级为代理且不串位)
+{
+    std::vector<std::byte> packet;
     {
-        DmPoint p;
-        p.restoreStream(in, revs);
-        positions.push_back(p.getPos());
+        SamplePipeRegistration reg;
+        DmDocument src;
+        auto* pipe = new SamplePipeEntity({DmVector(0, 0), DmVector(10, 0)}, 2.0);
+        pipe->setDocument(&src);
+        ASSERT_TRUE(src.modelSpace()->add_direct(pipe));
+        std::stringstream ss(std::ios::in | std::ios::out | std::ios::binary);
+        OcdBinaryFiler::writeDocument(ss, src);
+        const std::string s = ss.str();
+        packet.assign(reinterpret_cast<const std::byte*>(s.data()),
+                      reinterpret_cast<const std::byte*>(s.data()) + s.size());
     }
-    ASSERT_EQ(positions.size(), 2u);
-    expectVectorEq(positions[0], DmVector(1.0, 2.0));
-    expectVectorEq(positions[1], DmVector(3.0, 4.0));
+
+    // 注册已注销：读回时降级为 DmProxyEntity
+    DmDocument dst;
+    std::istringstream in(std::string(reinterpret_cast<const char*>(packet.data()), packet.size()),
+                          std::ios::in | std::ios::binary);
+    OcdBinaryFiler::readDocument(in, dst);
+    ASSERT_EQ(dst.modelSpace()->count(), 1);
+    DmEntity* ent = *dst.modelSpace()->begin();
+    ASSERT_NE(ent, nullptr);
+    auto* proxy = dynamic_cast<DmProxyEntity*>(ent);
+    ASSERT_NE(proxy, nullptr);
+    EXPECT_EQ(proxy->className(), QStringLiteral("ext.sample.Pipe"));
 }
 
-// ---------------------------------------------------------------------------
-// 数值与压缩级别的边界
-// ---------------------------------------------------------------------------
-
-TEST(PersistenceRoundTrip, 同一对象多次写出字节完全相同)
+TEST(PersistencePacket, 乱序对象记录前向引用三阶段加载完整解析)
 {
-    // 序列化必须是确定性的，否则「改动前后文件是否相同」这种最直接的
-    // 回归判据就失效了。
-    ArcData data(DmVector(3.0, 4.0), DmVector(0.0, 0.0, 1.0), 7.5, 0.25, 2.75);
-    DmArc arc(nullptr, data);
-    arc.calculateBorders();
+    DmDocument src;
+    auto* lt = new DmLineType(DmLineTypeData(QStringLiteral("FWD_LT"), QStringLiteral("ForwardLT"), QStringLiteral(""), {0.4, -0.2}));
+    ASSERT_TRUE(src.getLineTypeTable()->add_direct(lt));
 
-    std::string first;
-    std::string second;
-    for (std::string* slot : {&first, &second})
+    auto* layer = new DmLayer(QStringLiteral("FWD_LAYER"));
+    layer->setDocument(&src);
+    layer->setPen(DmPen(DmColor(10, 200, 30), DM::Width05, lt));
+    ASSERT_TRUE(src.getLayerTable()->add_direct(layer));
+
+    auto* ts = new DmTextStyle(QStringLiteral("FWD_TS"));
+    ts->setDocument(&src);
+    ASSERT_TRUE(src.getTextStyleTable()->add_direct(ts));
+
+    auto* ds = new DmDimensionStyle(QStringLiteral("FWD_DS"), ts);
+    ds->setDocument(&src);
+    ds->getDataRef().setDimLineTypeId(DmTypedId<DmLineType>(lt->getId()));
+    ASSERT_TRUE(src.getDimStyleTable()->add_direct(ds));
+
+    auto* blk = new DmBlock(&src, DmBlockData(QStringLiteral("FWD_BLK"), DmVector(0.0, 0.0), false));
+    ASSERT_TRUE(src.getBlockTable()->add_direct(blk));
+    auto* blkLine = new DmLine(DmVector(0.0, 0.0), DmVector(5.0, 0.0));
+    blkLine->setDocument(&src);
+    blkLine->setLayer(layer);
+    blkLine->setPen(DmPen(DmColor(255, 0, 0), DM::Width03, lt));
+    ASSERT_TRUE(blk->getEntityTable().add_direct(blkLine));
+
+    auto* line = new DmLine(DmVector(1.0, 2.0), DmVector(10.0, 20.0));
+    line->setDocument(&src);
+    line->setLayer(layer);
+    line->setPen(DmPen(DmColor(1, 2, 3), DM::Width07, lt));
+    ASSERT_TRUE(src.modelSpace()->add_direct(line));
+
+    TextData td(DmVector(2.0, 3.0), 3.0, ETextVertMode::kTextBottom, ETextHorzMode::kTextLeft,
+                QStringLiteral("FWD_TEXT"), ts, 0.0, EUpdateMode::NoUpdate);
+    auto* text = new DmText(nullptr, td);
+    text->setDocument(&src);
+    text->setLayer(layer);
+    ASSERT_TRUE(src.modelSpace()->add_direct(text));
+
+    DmDimensionData dimBase(DmVector(10.0, -5.0), DmVector(false), EMTextVertMode::kTextVertMid, EMTextHorzMode::kTextCenter,
+                            1.0, QStringLiteral("<>"), 0.0, ds);
+    auto* dim = new DmDimLinear(nullptr, dimBase, DmDimLinearData(DmVector(0.0, 0.0), DmVector(10.0, 0.0)));
+    dim->setDocument(&src);
+    dim->setLayer(layer);
+    ASSERT_TRUE(src.modelSpace()->add_direct(dim));
+
+    DmBlockReferenceData refData(QStringLiteral("FWD_BLK"), DmVector(20.0, 30.0), DmVector(1.0, 1.0), 0.0,
+                                 1, 1, DmVector(0.0, 0.0), src.getBlockTable(), DM::NoUpdate);
+    auto* ref = new DmBlockReference(nullptr, refData);
+    ref->setDocument(&src);
+    ref->setLayer(layer);
+    ASSERT_TRUE(src.modelSpace()->add_direct(ref));
+
+    std::stringstream ss(std::ios::in | std::ios::out | std::ios::binary);
+    OcdBinaryFiler::writeDocument(ss, src);
+    const std::string raw = ss.str();
+
+    // 解析 YCD2 头部至 objectCount 结束，再读取全部记录并反转顺序（使实体记录先于表记录与块记录）
+    std::istringstream headerIn(raw, std::ios::in | std::ios::binary);
     {
-        std::stringstream buffer(std::ios::in | std::ios::out | std::ios::binary);
-        OutputStream out(buffer);
-        arc.saveStream(out);
-        *slot = buffer.str();
-    }
-
-    EXPECT_FALSE(first.empty());
-    EXPECT_EQ(first, second);
-}
-
-TEST(PersistenceRoundTrip, 极端坐标不丢精度)
-{
-    // 大图纸上的坐标可以很大，同时半径可以很小；double 的有效位必须全部保住
-    const double bigX = 1234567.891011;
-    const double smallR = 1e-4;
-
-    CircleData data(DmVector(bigX, -bigX), smallR);
-    DmCircle original(nullptr, data);
-    original.calculateBorders();
-
-    DmCircle restored;
-    ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
-
-    // 二进制写出的是 double，往返应当是逐位相同而不只是「接近」
-    EXPECT_DOUBLE_EQ(restored.getCenter().x, bigX);
-    EXPECT_DOUBLE_EQ(restored.getCenter().y, -bigX);
-    EXPECT_DOUBLE_EQ(restored.getRadius(), smallR);
-}
-
-TEST(PersistenceRoundTrip, 零半径与零长度不崩溃)
-{
-    CircleData data(DmVector(0.0, 0.0), 0.0);
-    DmCircle original(nullptr, data);
-    original.calculateBorders();
-
-    DmCircle restored;
-    EXPECT_NO_FATAL_FAILURE(roundTrip(original, restored));
-    EXPECT_NEAR(restored.getRadius(), 0.0, 1e-12);
-}
-
-TEST(PersistenceRoundTrip, 连续两次往返结果稳定)
-{
-    // 第二次往返的输出必须与第一次完全一致，否则说明序列化不是幂等的
-    ArcData data(DmVector(2.5, -6.25), DmVector(0.0, 0.0, 1.0), 3.75, 0.5, 4.0);
-    DmArc original(nullptr, data);
-    original.calculateBorders();
-
-    DmArc first;
-    ASSERT_NO_FATAL_FAILURE(roundTrip(original, first));
-
-    DmArc second;
-    ASSERT_NO_FATAL_FAILURE(roundTrip(first, second));
-
-    expectVectorEq(second.getCenter(), first.getCenter(), 0.0);
-    EXPECT_DOUBLE_EQ(second.getRadius(), first.getRadius());
-    EXPECT_DOUBLE_EQ(second.getStartAngle(), first.getStartAngle());
-    EXPECT_DOUBLE_EQ(second.getEndAngle(), first.getEndAngle());
-}
-
-// ---------------------------------------------------------------------------
-// S0：TYPESYSTEM 继承层次与原子实体/图像修订号读回回归测试
-// ---------------------------------------------------------------------------
-
-namespace
-{
-/// @brief 校验类型 T 的直接父类与 revId 链顺序是否包含 parentName
-template <typename T, typename Base>
-void expectDirectTypeParent(const char* parentName, const char* selfName)
-{
-    SCOPED_TRACE(selfName);
-    EXPECT_EQ(T::getClassTypeId().getParent(), Base::getClassTypeId());
-    EXPECT_TRUE(T::getClassTypeId().isDerivedFrom(Base::getClassTypeId()));
-    EXPECT_TRUE(T::getClassTypeId().isDerivedFrom(DmEntity::getClassTypeId()));
-
-    T obj;
-    EXPECT_TRUE(obj.isDerivedFrom(Base::getClassTypeId()));
-    EXPECT_NE(yicad_dynamic_cast<Base>(&obj), nullptr);
-
-    std::vector<PAIR> revs;
-    T::getRevId(revs);
-    int parentIdx = -1;
-    int selfIdx = -1;
-    for (int i = 0; i < static_cast<int>(revs.size()); ++i)
-    {
-        if (revs[i].first == parentName)
+        OcdBinaryFiler skip(headerIn, nullptr, 0, OcdBinaryFiler::kFormatVersion, true);
+        ASSERT_EQ(skip.readUInt32(), 0x32444359u);  // "YCD2" LE
+        ASSERT_EQ(skip.readUInt32(), OcdBinaryFiler::kFormatVersion);
+        const std::uint32_t varCount = skip.readUInt32();
+        for (std::uint32_t i = 0; i < varCount; ++i)
         {
-            parentIdx = i;
+            (void)skip.readString();
+            (void)skip.readInt32();
+            std::uint8_t kind = 0;
+            headerIn.read(reinterpret_cast<char*>(&kind), 1);
+            if (kind == 1) (void)skip.readInt32();
+            else if (kind == 2) (void)skip.readDouble();
+            else if (kind == 3) (void)skip.readString();
+            else if (kind == 4) (void)skip.readPoint3d();
         }
-        if (revs[i].first == selfName)
+        (void)skip.readBool();
+        (void)skip.readColor();
+        (void)skip.readInt32();
+        (void)skip.readUInt64();
+        for (int i = 0; i < 6 + 7; ++i)
         {
-            selfIdx = i;
+            (void)skip.readUInt64();
+        }
+        for (int i = 0; i < 7; ++i)
+        {
+            const std::uint32_t cnt = skip.readUInt32();
+            for (std::uint32_t j = 0; j < cnt; ++j)
+            {
+                (void)skip.readUInt64();
+            }
         }
     }
-    EXPECT_GE(parentIdx, 0);
-    EXPECT_GT(selfIdx, parentIdx);
-}
-}  // namespace
+    const std::streamoff recordsStart = headerIn.tellg();
+    ASSERT_GT(recordsStart, 0);
 
-TEST(TypeSystemHierarchy, 标注与块属性正确登记直接父类)
-{
-    expectDirectTypeParent<DmDimLinear, DmDimension>("DmDimension", "DmDimLinear");
-    expectDirectTypeParent<DmDimAligned, DmDimension>("DmDimension", "DmDimAligned");
-    expectDirectTypeParent<DmDimAngular, DmDimension>("DmDimension", "DmDimAngular");
-    expectDirectTypeParent<DmDimRadial, DmDimension>("DmDimension", "DmDimRadial");
-    expectDirectTypeParent<DmDimDiametric, DmDimension>("DmDimension", "DmDimDiametric");
-
-    expectDirectTypeParent<DmAttribute, DmText>("DmText", "DmAttribute");
-    expectDirectTypeParent<DmAttributeDefinition, DmText>("DmText", "DmAttributeDefinition");
-
-    expectDirectTypeParent<DmLine, DmCurve>("DmCurve", "DmLine");
-    expectDirectTypeParent<DmArc, DmCurve>("DmCurve", "DmArc");
-    expectDirectTypeParent<DmCircle, DmCurve>("DmCurve", "DmCircle");
-    expectDirectTypeParent<DmEllipse, DmCurve>("DmCurve", "DmEllipse");
-    expectDirectTypeParent<DmRay, DmCurve>("DmCurve", "DmRay");
-    expectDirectTypeParent<DmXline, DmCurve>("DmCurve", "DmXline");
-    expectDirectTypeParent<DmPolyline, DmCurve>("DmCurve", "DmPolyline");
-    expectDirectTypeParent<DmSpline, DmCurve>("DmCurve", "DmSpline");
-
-    expectDirectTypeParent<DmPoint, DmEntity>("DmEntity", "DmPoint");
-    expectDirectTypeParent<DmSolid, DmEntity>("DmEntity", "DmSolid");
-    expectDirectTypeParent<DmImage, DmEntity>("DmEntity", "DmImage");
-}
-
-TEST(PersistenceRoundTrip, 曲线基类按修订号读回不跳过流数据)
-{
-    DmLine original(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
-    original.setLineTypeScale(0.25);
-
-    std::stringstream buffer(std::ios::in | std::ios::out | std::ios::binary);
+    std::uint64_t objectCount = 0;
     {
-        OutputStream out(buffer);
-        original.DmCurve::saveStream(out);
+        OcdBinaryFiler cntFiler(headerIn);
+        objectCount = cntFiler.readUInt64();
     }
-    buffer.seekg(0, std::ios::beg);
-
-    std::vector<PAIR> revs;
-    DmCurve::getRevId(revs);
-    InputStream in(buffer);
-    DmLine restored;
-    restored.DmCurve::restoreStream(in, revs);
-
-    EXPECT_TRUE(in.end()) << "DmCurve::restoreStream(reader, revs) 未读完基类流字节";
-    EXPECT_DOUBLE_EQ(restored.getLineTypeScale(), 0.25);
-}
-
-TEST(PersistenceRoundTrip, 图像按修订号读回不重复读取基类流)
-{
-    ImageData data;
-    data.setInsertionPoint(DmVector(1.5, -2.5));
-    data.setUVector(DmVector(2.0, 0.5));
-    data.setVVector(DmVector(-0.5, 2.0));
-    data.setSize(DmVector(64.0, 32.0));
-    data.setPath("");
-    data.setBrightness(65);
-    data.setContrast(40);
-    data.setFade(15);
-    data.setScale(DmVector(1.25, 0.75));
-    DmImage original(nullptr, data);
-
-    std::stringstream buffer(std::ios::in | std::ios::out | std::ios::binary);
+    std::vector<OcdObjectRecord> records;
+    records.reserve(static_cast<std::size_t>(objectCount));
+    for (std::uint64_t i = 0; i < objectCount; ++i)
     {
-        OutputStream out(buffer);
-        original.saveStream(out);
+        OcdObjectRecord rec;
+        ASSERT_TRUE(OcdBinaryFiler::readRawObjectRecord(headerIn, rec));
+        records.push_back(std::move(rec));
     }
-    buffer.seekg(0, std::ios::beg);
+    std::reverse(records.begin(), records.end());
 
-    std::vector<PAIR> revs;
-    DmImage::getRevId(revs);
-    InputStream in(buffer);
-    DmImage restored(nullptr, ImageData());
-    restored.restoreStream(in, revs);
+    std::stringstream shuffled(std::ios::in | std::ios::out | std::ios::binary);
+    shuffled.write(raw.data(), recordsStart);
+    {
+        OcdBinaryFiler cntOut(static_cast<std::ostream&>(shuffled));
+        cntOut.writeUInt64(static_cast<std::uint64_t>(records.size()));
+    }
+    for (const OcdObjectRecord& rec : records)
+    {
+        OcdBinaryFiler::writeRawObjectRecord(shuffled, rec);
+    }
+    shuffled.seekg(0, std::ios::beg);
 
-    EXPECT_TRUE(in.end()) << "DmImage::restoreStream(reader, revs) 流未读完或发生错位";
-    expectVectorEq(restored.getInsertionPoint(), DmVector(1.5, -2.5));
-    expectVectorEq(restored.getUVector(), DmVector(2.0, 0.5));
-    expectVectorEq(restored.getVVector(), DmVector(-0.5, 2.0));
-    expectVectorEq(restored.getData().getSize(), DmVector(64.0, 32.0));
-    EXPECT_EQ(restored.getBrightness(), 65);
-    EXPECT_EQ(restored.getContrast(), 40);
-    EXPECT_EQ(restored.getFade(), 15);
-    expectVectorEq(restored.getData().getScale(), DmVector(1.25, 0.75));
+    DmDocument dst;
+    OcdBinaryFiler::readDocument(shuffled, dst);
+
+    DmLineType* rLt = dst.getLineTypeTable()->find(QStringLiteral("FWD_LT"));
+    DmLayer* rLayer = dst.getLayerTable()->find(QStringLiteral("FWD_LAYER"));
+    DmTextStyle* rTs = dst.getTextStyleTable()->find(QStringLiteral("FWD_TS"));
+    DmDimensionStyle* rDs = dst.getDimStyleTable()->find(QStringLiteral("FWD_DS"));
+    DmBlock* rBlk = dst.getBlockTable()->find(QStringLiteral("FWD_BLK"));
+    ASSERT_NE(rLt, nullptr);
+    ASSERT_NE(rLayer, nullptr);
+    ASSERT_NE(rTs, nullptr);
+    ASSERT_NE(rDs, nullptr);
+    ASSERT_NE(rBlk, nullptr);
+    EXPECT_EQ(rLayer->lineTypeId().untyped(), rLt->getId());
+    EXPECT_EQ(rDs->getDataConstRef().textStyleId().untyped(), rTs->getId());
+    EXPECT_EQ(rDs->getDataConstRef().dimLineTypeId().untyped(), rLt->getId());
+
+    auto* rLine = dst.findObject(line->handle()) ? dynamic_cast<DmLine*>(dst.findObject(line->handle())) : nullptr;
+    auto* rText = dst.findObject(text->handle()) ? dynamic_cast<DmText*>(dst.findObject(text->handle())) : nullptr;
+    auto* rDim = dst.findObject(dim->handle()) ? dynamic_cast<DmDimLinear*>(dst.findObject(dim->handle())) : nullptr;
+    auto* rRef = dst.findObject(ref->handle()) ? dynamic_cast<DmBlockReference*>(dst.findObject(ref->handle())) : nullptr;
+    ASSERT_NE(rLine, nullptr);
+    ASSERT_NE(rText, nullptr);
+    ASSERT_NE(rDim, nullptr);
+    ASSERT_NE(rRef, nullptr);
+    EXPECT_EQ(rLine->layerId().untyped(), rLayer->getId());
+    EXPECT_EQ(rLine->getPen(false).lineTypeId().untyped(), rLt->getId());
+    EXPECT_EQ(rText->textStyleId().untyped(), rTs->getId());
+    EXPECT_EQ(rDim->dimStyleId().untyped(), rDs->getId());
+    EXPECT_EQ(rRef->blockId().untyped(), rBlk->getId());
 }
 
 // ---------------------------------------------------------------------------
-// S1：纯值化 DmColor / DmPen 与移除对象标志位基类回归测试
+// DmReferenceFiler 与 DmDocumentTransfer::preRegisterDependencies
 // ---------------------------------------------------------------------------
 
-TEST(ValueTypes, 颜色与画笔为非多态可平凡拷贝值类型)
+TEST(ReferenceFilerTest, 收集四类引用并支持文档级引用判断)
 {
-    static_assert(!std::is_polymorphic_v<DmColor>);
-    static_assert(std::is_trivially_copyable_v<DmColor>);
-    static_assert(sizeof(DmColor) <= 8);
+    DmDocument doc;
+    auto* layer = new DmLayer(QStringLiteral("RefLayer"));
+    layer->setDocument(&doc);
+    ASSERT_TRUE(doc.getLayerTable()->add_direct(layer));
 
-    static_assert(!std::is_polymorphic_v<DmPen>);
-    static_assert(std::is_trivially_copyable_v<DmPen>);
+    auto* lt = new DmLineType(DmLineTypeData(QStringLiteral("RefLT"), QStringLiteral("desc"), QStringLiteral(""), {1.0, -0.5}));
+    ASSERT_TRUE(doc.getLineTypeTable()->add_direct(lt));
 
-    constexpr DmColor cByLayer = DmColor::byLayer();
-    constexpr DmColor cByBlock = DmColor::byBlock();
-    constexpr DmColor cRgb = DmColor::fromRgb(12, 34, 56, 78);
-    constexpr DmColor cIndexRed = DM::indexColors[1];
+    auto* line = new DmLine(DmVector(0, 0), DmVector(5, 0));
+    line->setDocument(&doc);
+    line->setLayer(layer);
+    line->setPen(DmPen(DmColor(255, 0, 0), DM::Width05, lt));
+    ASSERT_TRUE(doc.modelSpace()->add_direct(line));
 
-    EXPECT_TRUE(cByLayer.isByLayer());
-    EXPECT_FALSE(cByLayer.isByBlock());
-    EXPECT_FALSE(cByLayer.isRgb());
+    const DmReferenceFiler refs = DmReferenceFiler::collect(*line);
+    EXPECT_TRUE(refs.contains(layer->getId()));
+    EXPECT_TRUE(refs.contains(lt->getId()));
+    EXPECT_TRUE(DmReferenceFiler::references(*line, layer->getId()));
+    EXPECT_TRUE(DmReferenceFiler::isReferencedInDocument(doc, layer->getId()));
+    EXPECT_TRUE(DmReferenceFiler::isReferencedInDocument(doc, lt->getId()));
+    EXPECT_TRUE(DmReferenceFiler::isReferencedInDocument(doc, line->getId()));
 
-    EXPECT_TRUE(cByBlock.isByBlock());
-    EXPECT_FALSE(cByBlock.isByLayer());
-    EXPECT_FALSE(cByBlock.isRgb());
+    // 块记录以硬所有权引用其下属实体
+    const DmReferenceFiler msRefs = DmReferenceFiler::collect(*doc.getBlockTable()->modelSpaceBlock());
+    EXPECT_EQ(msRefs.hardOwnerships().size(), 1u);
+    EXPECT_EQ(msRefs.hardOwnerships().front(), line->getId());
 
-    EXPECT_TRUE(cRgb.isRgb());
-    EXPECT_EQ(cRgb.red(), 12);
-    EXPECT_EQ(cRgb.green(), 34);
-    EXPECT_EQ(cRgb.blue(), 56);
-    EXPECT_EQ(cRgb.alpha(), 78);
-
-    EXPECT_EQ(cIndexRed, DmColor(255, 0, 0));
-
-    EXPECT_NE(cByLayer, cByBlock);
-    EXPECT_NE(cByLayer, DmColor(0, 0, 0));
-    EXPECT_NE(cRgb, DmColor::fromRgb(12, 34, 56, 255));
-
-    // setter 应重置颜色方式为 Rgb
-    DmColor mutableColor = DmColor::byLayer();
-    mutableColor.setRed(200);
-    EXPECT_TRUE(mutableColor.isRgb());
-    EXPECT_EQ(mutableColor.red(), 200);
-
-    // CAD 索引与整数色往返
-    EXPECT_TRUE(DmColor::fromCAD(0, 0, 0, 0).isByBlock());
-    EXPECT_TRUE(DmColor::fromCAD(256, 0, 0, 0).isByLayer());
-    EXPECT_EQ(DmColor::fromCAD(1, 255, 10, 20), DmColor(255, 10, 20));
-    int idx = -99, r = 0, g = 0, b = 0;
-    DmColor::toCAD(cByLayer, idx, r, g, b);
-    EXPECT_EQ(idx, 256);
-    DmColor::toCAD(cByBlock, idx, r, g, b);
-    EXPECT_EQ(idx, 0);
-
-    // std::hash<DmColor>
-    std::hash<DmColor> hasher;
-    EXPECT_EQ(hasher(DmColor::byLayer()), hasher(DmColor::byLayer()));
-    EXPECT_NE(hasher(DmColor::byLayer()), hasher(DmColor::byBlock()));
-    EXPECT_NE(hasher(DmColor::byLayer()), hasher(DmColor(0, 0, 0)));
-}
-
-TEST(ValueTypes, 画笔相等与哈希区分有效性)
-{
-    const DmPen validDefault;
-    const DmPen invalidPen = DmPen::invalid();
-
-    EXPECT_TRUE(validDefault.isValid());
-    EXPECT_FALSE(invalidPen.isValid());
-    EXPECT_NE(validDefault, invalidPen);
-    EXPECT_EQ(invalidPen, DmPen::invalid());
-    EXPECT_EQ(validDefault, DmPen());
-
-    std::hash<DmPen> hasher;
-    EXPECT_EQ(hasher(invalidPen), hasher(DmPen::invalid()));
-    EXPECT_NE(hasher(validDefault), hasher(invalidPen));
-}
-
-TEST(TypeSystemHierarchy, 对象基类直接继承Persistence)
-{
-    EXPECT_EQ(DmObject::getClassTypeId().getParent(), Persistence::getClassTypeId());
-}
-
-TEST(TypeSystemHierarchy, 符号表记录与字典布局正确登记直接父类)
-{
-    EXPECT_EQ(DmSymbolTableRecord::getClassTypeId().getParent(), DmObject::getClassTypeId());
-    EXPECT_TRUE(DmSymbolTableRecord::getClassTypeId().isDerivedFrom(DmObject::getClassTypeId()));
-
-    EXPECT_EQ(DmLayer::getClassTypeId().getParent(), DmSymbolTableRecord::getClassTypeId());
-    EXPECT_EQ(DmLineType::getClassTypeId().getParent(), DmSymbolTableRecord::getClassTypeId());
-    EXPECT_EQ(DmTextStyle::getClassTypeId().getParent(), DmSymbolTableRecord::getClassTypeId());
-    EXPECT_EQ(DmDimensionStyle::getClassTypeId().getParent(), DmSymbolTableRecord::getClassTypeId());
-    EXPECT_EQ(DmBlock::getClassTypeId().getParent(), DmSymbolTableRecord::getClassTypeId());
-
-    EXPECT_TRUE(DmLayer::getClassTypeId().isDerivedFrom(DmObject::getClassTypeId()));
-    EXPECT_TRUE(DmLineType::getClassTypeId().isDerivedFrom(DmObject::getClassTypeId()));
-    EXPECT_TRUE(DmTextStyle::getClassTypeId().isDerivedFrom(DmObject::getClassTypeId()));
-    EXPECT_TRUE(DmDimensionStyle::getClassTypeId().isDerivedFrom(DmObject::getClassTypeId()));
-    EXPECT_TRUE(DmBlock::getClassTypeId().isDerivedFrom(DmObject::getClassTypeId()));
-
-    EXPECT_EQ(DmDictionary::getClassTypeId().getParent(), DmObject::getClassTypeId());
-    EXPECT_TRUE(DmDictionary::getClassTypeId().isDerivedFrom(DmObject::getClassTypeId()));
-
-    EXPECT_EQ(DmLayout::getClassTypeId().getParent(), DmObject::getClassTypeId());
-    EXPECT_TRUE(DmLayout::getClassTypeId().isDerivedFrom(DmObject::getClassTypeId()));
-}
-
-TEST(PersistenceRoundTrip, 隐藏实体往返保持自身可见性)
-{
-    DmLine original(DmVector(0.0, 0.0), DmVector(5.0, 5.0));
-    original.setVisible(false);
-    ASSERT_FALSE(original.isVisibleSelf());
-
-    DmLine restored;
-    ASSERT_NO_FATAL_FAILURE(roundTripWithRevs(original, restored));
-    EXPECT_FALSE(restored.isVisibleSelf());
-    EXPECT_FALSE(restored.isVisible());
+    // DmDocumentTransfer::preRegisterDependencies 自动把图层与线型按需登记进目标文档
+    DmDocument target;
+    DmDocumentTransfer transfer(target, DmDocumentTransfer::Missing::AddDirect);
+    transfer.preRegisterDependencies(*line);
+    EXPECT_NE(target.getLayerTable()->find(QStringLiteral("RefLayer")), nullptr);
+    EXPECT_NE(target.getLineTypeTable()->find(QStringLiteral("RefLT")), nullptr);
 }

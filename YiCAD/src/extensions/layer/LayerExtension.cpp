@@ -42,6 +42,7 @@
 #include "DmColor.h"
 #include "DmDocument.h"
 #include "DmLayer.h"
+#include "DmReferenceFiler.h"
 #include "DmLayerTable.h"
 #include "DmPen.h"
 #include "DmSystem.h"
@@ -341,15 +342,16 @@ private:
             return false;
         }
         bool inUse = false;
+        const DmObjectId layerId = layer->getId();
         doc->forEachEntityTable([&](const EntityTable& table)
         {
             if (inUse)
             {
                 return;
             }
-            for (DmEntity* entity : table)
+            for (const DmEntity* entity : table)
             {
-                if (entity->getLayer() == layer)
+                if (entity && !entity->isErased() && DmReferenceFiler::references(*entity, layerId))
                 {
                     inUse = true;
                     return;

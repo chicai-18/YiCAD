@@ -43,7 +43,7 @@
 #include "DmEllipse.h"
 #include "DmHatch.h"
 #include "DmSolid.h"
-#include "DmEntityHelper.h"
+#include "IDmFiler.h"
 #include "ConstrainedDelaunayTriangulation.h"
 #include "DmDocument.h"
 #include "GeometryMethods.h"
@@ -647,105 +647,109 @@ DmVector DmHatch::getNearestMiddle(const DmVector& coord,
     return DmVector(false);
 }
 
-void DmHatch::saveStream(OutputStream& wrt) const
+void DmHatch::filerOut(IDmFiler& filer) const
 {
-    DmEntity::saveStream(wrt);
+    DmEntity::filerOut(filer);
 
-    auto name = getPattern().toStdString();
-    auto angle = getAngle();
-    auto scale = getScale();
-    bool isSolid = data.isSolid();
-    wrt << name << (double)angle << (double)scale << (bool)isSolid;
+    filer.writeQString(getPattern());
+    filer.writeDouble(getAngle());
+    filer.writeDouble(getScale());
+    filer.writeBool(data.isSolid());
+    filer.writeVector3d(data.normal());
+    filer.writeDouble(data.elevation());
 
-    // pattern
-    auto pattern = data.getPattern().getPatternData();
-    auto patternsize = pattern.size();
-    wrt << (uint32_t)patternsize;
-    for (auto patline : pattern)
+    // 图案定义行数据
+    const auto pattern = data.getPattern().getPatternData();
+    filer.writeUInt32(static_cast<std::uint32_t>(pattern.size()));
+    for (const auto& patline : pattern)
     {
-        auto patlinesize = patline.size();
-        wrt << (uint32_t)patlinesize;
-        for (int i = 0; i < patlinesize; i++)
+        filer.writeUInt32(static_cast<std::uint32_t>(patline.size()));
+        for (double dat : patline)
         {
-            double dat = patline[i];
-            wrt << (double)dat;
+            filer.writeDouble(dat);
         }
     }
 
-    // 边界
-    data.getBoundary()->saveStream(wrt);
-}
-
-void DmHatch::restoreStream(InputStream& reader,
-    const std::vector<PAIR>& revs)
-{
-    int fileRev = getRevisionId("DmHatch", revs);
-    if (revId > fileRev)
+    // 边界区域（可能为空）
+    DmRegionPtr boundary = data.getBoundary();
+    filer.writeBool(boundary != nullptr);
+    if (boundary)
     {
-        DmEntity::restoreStream(reader, revs);
-        // 老文件格式
-        restoreStreamWithRev(reader, fileRev);
-    }
-    else
-    {
-        restoreStream(reader);
+        boundary->filerOut(filer);
     }
 }
 
-void DmHatch::restoreStreamWithRev(InputStream& rdr, int rev)
+void DmHatch::filerIn(IDmFiler& filer)
 {
-    if (0 == rev)
-    {
-        // 基本版本，无需额外处理
-    }
-    else // big change, e.g. change super class of DmCircle
-    {
-        // step1.
-        // read all legacy data one by one
-    }
-}
+    DmEntity::filerIn(filer);
 
-void DmHatch::restoreStream(InputStream& reader)
-{
-    DmEntity::restoreStream(reader);
+    const QString name = filer.readQString();
+    const double angle = filer.readDouble();
+    const double scale = filer.readDouble();
+    const bool isSolid = filer.readBool();
+    const GeVector3d norm = filer.readVector3d();
+    const double elev = filer.readDouble();
 
-    std::string name;
-    double angle = 0.0;
-    double scale = 0.0;
-    bool isSolid = false;
-    reader >> (std::string&)name >> (double&)angle
-           >> (double&)scale >> (bool&)isSolid;
-    setPattern(QString::fromStdString(name));
+    setPattern(name);
     setAngle(angle);
     setScale(scale);
     data.setIsSolid(isSolid);
+    data.setNormal(norm);
+    data.setElevation(elev);
 
-    // pattern
-    std::vector<std::vector<double>> patdata =
-        std::vector<std::vector<double>>{};
-    uint32_t patternsize = 0;
-    reader >> (uint32_t&)patternsize;
-    for (int i = 0; i < patternsize; i++)
+    const std::uint32_t patternSize = filer.readUInt32();
+    std::vector<std::vector<double>> patdata;
+    patdata.reserve(patternSize);
+    for (std::uint32_t i = 0; i < patternSize; ++i)
     {
-        std::vector<double> patline = std::vector<double>{};
-        uint32_t patlinesize = 0;
-        reader >> (uint32_t&)patlinesize;
-        for (int j = 0; j < patlinesize; j++)
+        const std::uint32_t patlineSize = filer.readUInt32();
+        std::vector<double> patline;
+        patline.reserve(patlineSize);
+        for (std::uint32_t j = 0; j < patlineSize; ++j)
         {
-            double dat = 0.0;
-            reader >> (double&)dat;
-            patline.emplace_back(dat);
+            patline.emplace_back(filer.readDouble());
         }
-        patdata.emplace_back(patline);
+        patdata.emplace_back(std::move(patline));
     }
 
-    std::wstring wname(name.begin(), name.end());
-    DmPattern pattern(wname);
+    DmPattern pattern(name.toStdWString());
     pattern.setPatternData(patdata);
     data.setPattern(pattern);
 
-    // 边界
-    data.getBoundary()->restoreStream(reader);
+    const bool hasBoundary = filer.readBool();
+    if (hasBoundary)
+    {
+        DmRegionPtr boundary = std::make_shared<DmRegion>();
+        DmDocument* doc = filer.document() ? filer.document() : getDocument();
+        if (doc)
+        {
+            boundary->setDocument(doc);
+        }
+        boundary->filerIn(filer);
+        data.setBoundary(boundary);
+    }
+    else
+    {
+        data.setBoundary(nullptr);
+    }
+
+    if (!filer.deferPostLoad())
+    {
+        postLoadFinalize();
+    }
+}
+
+void DmHatch::postLoadFinalize()
+{
+    if (DmRegionPtr boundary = data.getBoundary())
+    {
+        boundary->postLoadFinalize();
+        update();
+    }
+    else
+    {
+        calculateBorders();
+    }
 }
 
 void DmHatch::worldDraw(IGiWorldDraw& wd) const

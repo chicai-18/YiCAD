@@ -26,6 +26,7 @@
 #include "DmDocument.h"
 #include "DmLineTypeTable.h"
 #include "DmMemento.h"
+#include "IDmFiler.h"
 
 #include <cassert>
 #include <iostream>
@@ -195,94 +196,25 @@ void DmLayer::setData(const DmLayerData& d)
     notifyOwnerNameChanged();
 }
 
-void DmLayer::saveStream(OutputStream& wrt) const
+void DmLayer::filerOut(IDmFiler& filer) const
 {
-    DmObject::saveStream(wrt);
-
-    std::string layerName = getName().toStdString();
-    wrt << (std::string)layerName
-        << (bool)m_data->frozen
-        << (bool)m_data->locked
-        << (bool)m_data->print;
-    const DmColor& c = m_data->pen.getColor();
-    wrt << static_cast<std::uint8_t>(c.method()) << c.red() << c.green() << c.blue() << c.alpha();
-    DmLineType* lt = m_data->pen.getLineType();
-    std::string lineTypeName = lt ? lt->getLineTypeName().toStdString() : LineType::Continuous.toStdString();
-    int lineWidth = (int)m_data->pen.getWidth();
-    wrt << (std::string)lineTypeName << lineWidth;
+    DmSymbolTableRecord::filerOut(filer);
+    filer.writeBool(m_data ? m_data->frozen : false);
+    filer.writeBool(m_data ? m_data->locked : false);
+    filer.writeBool(m_data ? m_data->print : true);
+    filer.writePen(m_data ? m_data->pen : DmPen{});
 }
 
-void DmLayer::restoreStream(InputStream& reader,
-    const std::vector<PAIR>& revs)
+void DmLayer::filerIn(IDmFiler& filer)
 {
-    int fileRev = getRevisionId("DmLayer", revs);
-    if (revId > fileRev)
+    if (!m_data)
     {
-        DmObject::restoreStream(reader, revs);
-        // 老文件格式
-        restoreStreamWithRev(reader, fileRev);
+        m_data = std::make_shared<DmLayerData>();
     }
-    else
-    {
-        restoreStream(reader);
-    }
-}
-
-void DmLayer::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-    if (0 == rev)
-    {
-        // 基本版本，无需额外处理
-    }
-    else // big change, e.g. change super class of DmEntity
-    {
-        // step1.
-        // read all legacy data one by one
-    }
-}
-
-void DmLayer::restoreStream(InputStream& rdr)
-{
-    DmObject::restoreStream(rdr);
-
-    std::string lineTypeName;
-    std::string layerName;
-    int lineWidth = 0;
-    bool frozen = false;
-    bool locked = false;
-    bool print = false;
-    rdr >> (std::string&)layerName
-        >> (bool&)frozen
-        >> (bool&)locked
-        >> (bool&)print;
-    (*m_data).name = QString::fromStdString(layerName);
-    (*m_data).frozen = frozen;
-    (*m_data).locked = locked;
-    (*m_data).print = print;
+    DmSymbolTableRecord::filerIn(filer);
+    m_data->frozen = filer.readBool();
+    m_data->locked = filer.readBool();
+    m_data->print = filer.readBool();
+    m_data->pen = filer.readPen();
     notifyOwnerNameChanged();
-    std::uint8_t colorMethod = 0;
-    std::uint8_t colorR = 0;
-    std::uint8_t colorG = 0;
-    std::uint8_t colorB = 0;
-    std::uint8_t colorA = 255;
-    rdr >> colorMethod >> colorR >> colorG >> colorB >> colorA;
-    DmColor color = DmColor::fromRgb(colorR, colorG, colorB, colorA);
-    if (static_cast<DmColorMethod>(colorMethod) == DmColorMethod::ByLayer)
-    {
-        color = DmColor::byLayer();
-    }
-    else if (static_cast<DmColorMethod>(colorMethod) == DmColorMethod::ByBlock)
-    {
-        color = DmColor::byBlock();
-    }
-    rdr >> (std::string&)lineTypeName >> (int&)lineWidth;
-    DmDocument* doc = getDocument();
-    DmTypedId<DmLineType> lineTypeId;
-    if (doc && doc->getLineTypeTable())
-    {
-        DmLineType* found = doc->getLineTypeTable()->find(QString::fromStdString(lineTypeName));
-        lineTypeId = found ? DmTypedId<DmLineType>(found->getId()) : doc->getLineTypeTable()->continuousId();
-    }
-    auto pen = DmPen(color, (DM::LineWidth)lineWidth, lineTypeId);
-    this->setPen(std::move(pen));
 }

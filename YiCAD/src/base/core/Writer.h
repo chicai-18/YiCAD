@@ -35,8 +35,6 @@
 #include <vector>
 #include <cassert>
 
-class Persistence;
-
 /** The Writer class
  * This is an important helper class for the store and retrieval system
  * of persistent objects 
@@ -60,37 +58,7 @@ public:
     /// insert a binary file BASE64 coded as CDATA section in the XML file
     void insertBinFile(const char* FileName);
 
-    /** @name additional file writing */
-    //@{
-    /// add a write request of a persistent object
-    std::string addFile(const char* Name, const Persistence *Object);
-    /// process the requested file storing
-    virtual void writeFiles()=0;
-    /// get all registered file names
-    const std::vector<std::string>& getFilenames() const;
-    /// Set mode
-    void setMode(const std::string& mode);
-    /// Set modes
-    void setModes(const std::set<std::string>& modes);
-    /// Get mode
-    bool getMode(const std::string& mode) const;
-    /// Get modes
-    std::set<std::string> getModes() const;
-    /// Clear mode
-    void clearMode(const std::string& mode);
-    /// Clear modes
-    void clearModes();
-    //@}
-
-    /** @name Error handling */
-    //@{
-    void addError(const std::string&);
-    bool hasErrors() const;
-    void clearErrors();
-    std::vector<std::string> getErrors() const;
-    //@}
-
-    /** @name pretty formatting for XML */
+    /// @name XML 缩进格式化
     //@{
     /// get the current indentation
     const char* ind() const {return indBuf;}
@@ -100,19 +68,27 @@ public:
     void decInd();
     //@}
 
+    void setMode(const std::string& mode);
+    void setModes(const std::set<std::string>& modes);
+    bool getMode(const std::string& mode) const;
+    std::set<std::string> getModes() const;
+    void clearMode(const std::string& mode);
+    void clearModes();
+
+    /** @name Error handling */
+    //@{
+    void addError(const std::string&);
+    bool hasErrors() const;
+    void clearErrors();
+    std::vector<std::string> getErrors() const;
+    //@}
+
     virtual std::ostream &Stream()=0;
 
     /// name for underlying file saves
     std::string ObjectName;
 
 protected:
-    std::string getUniqueFileName(const char *Name);
-    struct FileEntry {
-        std::string FileName;
-        const Persistence *Object;
-    };
-    std::vector<FileEntry> FileList;
-    std::vector<std::string> FileNames;
     std::vector<std::string> Errors;
     std::set<std::string> Modes;
 
@@ -141,8 +117,6 @@ public:
     ZipWriter(std::ostream&);
     virtual ~ZipWriter();
 
-    virtual void writeFiles();
-
     virtual std::ostream &Stream();
 
     void setComment(const char* str);
@@ -164,16 +138,9 @@ public:
     virtual ~FileWriter();
 
     void putNextEntry(const char* file);
-    virtual void writeFiles();
 
     virtual std::ostream &Stream(){return FileStream;}
     void close() {FileStream.close();}
-    /*!
-     This method can be re-implemented in sub-classes to avoid
-     to write out certain objects. The default implementation
-     always returns true.
-     */
-    virtual bool shouldWrite(const std::string& name, const Persistence *Object) const;
 
 protected:
     std::string DirName;

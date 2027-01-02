@@ -66,6 +66,7 @@
 #include "DmLeader.h"
 #include "DmImage.h"
 #include "DmHatch.h"
+#include "DmRegion.h"
 #include "DmPolyline.h"
 #include "DmBlock.h"
 #include "DmDictionary.h"
@@ -294,7 +295,6 @@ void DmSystem::init(const QString& appName, const QString& appVersion, const QSt
 
 	Type::initialize();
 	MetaType::initialize();
-	Persistence::initialize();
 	DmObject::initialize();
 	DmSymbolTableRecord::initialize();
 	DmLayer::initialize();
@@ -449,6 +449,7 @@ void DmSystem::entityInitialize()
 	DmPolyline::initialize();
 	DmBlockReference::initialize();
 	DmHatch::initialize();
+	DmRegion::initialize();
 	DmText::initialize();
 	DmMText::initialize();
 	DmAttribute::initialize();

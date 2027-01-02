@@ -33,7 +33,7 @@
 #include "Quadratic.h"
 #include "Debug.h"
 
-#include "Stream.h"
+#include "IDmFiler.h"
 #include "DmMemento.h"
 #include "IGiGeometry.h"
 #include <cassert>
@@ -717,54 +717,30 @@ Quadratic DmCircle::getQuadratic() const
     return ret;
 }
 
-void DmCircle::saveStream(OutputStream& wrt) const
+void DmCircle::filerOut(IDmFiler& filer) const
 {
-    DmCurve::saveStream(wrt);
-
-    auto ce = getCenter();
-    auto ra = getRadius();
-
-    wrt << (double)ce.x << (double)ce.y << (double)ra;
+    DmCurve::filerOut(filer);
+    filer.writePoint3d(data.center());
+    filer.writeDouble(data.radius());
+    filer.writeVector3d(data.normal());
+    filer.writeDouble(data.elevation());
 }
 
-void DmCircle::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmCircle::filerIn(IDmFiler& filer)
 {
-    int fileRev = getRevisionId("DmCircle", revs);
-    if (revId > fileRev)
+    DmCurve::filerIn(filer);
+    data.setCenter(filer.readPoint3d());
+    data.setRadius(filer.readDouble());
+    data.setNormal(filer.readVector3d());
+    data.setElevation(filer.readDouble());
+    if (!filer.deferPostLoad())
     {
-        DmCurve::restoreStream(reader, revs);
-        // 老文件格式
-        restoreStreamWithRev(reader, fileRev);
-    }
-    else
-    {
-        restoreStream(reader);
+        postLoadFinalize();
     }
 }
 
-void DmCircle::restoreStreamWithRev(InputStream& rdr, int rev)
+void DmCircle::postLoadFinalize()
 {
-    if (rev == 0)
-    {
-        // legacy rev 0 format
-    }
-    else //big change, e.g. change supper class of DmCircle
-    {
-        //step1.
-        // read all legacy data one by one
-    }
-}
-
-void DmCircle::restoreStream(InputStream& rdr)
-{
-    DmCurve::restoreStream(rdr);
-
-    DmVector ce(true);
-    double ra = 0.;
-    rdr >> (double&)ce.x >> (double&)ce.y >> (double&)ra;
-
-    setCenter(ce);
-    setRadius(ra);
     calculateBorders();
 }
 

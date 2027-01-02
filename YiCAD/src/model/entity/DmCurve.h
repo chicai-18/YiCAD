@@ -163,10 +163,8 @@ public:
     DmVector getNearestEndpoint(const DmVector& coord, double* dist = nullptr) const override;
     DmVector getNearestCenter(const DmVector& coord, double* dist = nullptr) const override;
 
-    void saveStream(OutputStream& wrt) const override;
-    void restoreStream(InputStream& rdr, const std::vector<PAIR>& revs) override;
-    void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    void restoreStream(InputStream& rdr) override;
+    void filerOut(IDmFiler& filer) const override;
+    void filerIn(IDmFiler& filer) override;
 
 protected:
     /// @brief 校验单点打断公共前置条件（点有效、支持单点打断、不在端点处、在曲线上）

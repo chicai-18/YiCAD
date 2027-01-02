@@ -20,10 +20,13 @@
 
 #include "DmPluginEntity.h"
 
+#include <cstring>
+#include <span>
+
 #include "DmMemento.h"
 #include "GeInterop.h"
+#include "IDmFiler.h"
 #include "IGiDrawable.h"
-#include "Stream.h"
 #include <cassert>
 
 TYPESYSTEM_SOURCE(DmPluginEntity, DmCustomEntity, 0)
@@ -390,35 +393,21 @@ void DmPluginEntity::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
     DmCustomEntity::explode(out);
 }
 
-void DmPluginEntity::saveData(OutputStream& out) const
+void DmPluginEntity::saveData(IDmFiler& filer) const
 {
-    for (char c : m_data)
-    {
-        out << static_cast<std::uint8_t>(c);
-    }
+    filer.writeBytes(std::span<const std::byte>(
+        reinterpret_cast<const std::byte*>(m_data.data()), m_data.size()));
 }
 
-bool DmPluginEntity::restoreData(InputStream& in, std::uint32_t version)
+bool DmPluginEntity::restoreData(IDmFiler& filer, std::uint32_t version)
 {
-    std::string bytes;
-    while (!in.end())
+    const std::vector<std::byte> raw = filer.readBytes();
+    std::string bytes(raw.size(), '\0');
+    if (!raw.empty())
     {
-        std::uint8_t value = 0;
-        in >> value;
-        bytes.push_back(static_cast<char>(value));
+        std::memcpy(bytes.data(), raw.data(), raw.size());
     }
     return restoreDataBytes(bytes, version);
-}
-
-void DmPluginEntity::saveDataBytes(OutputStream& out) const
-{
-    // 与 DmCustomEntity::saveDataBytes 的格式相同：数据版本、带长度的字节
-    out << classVersion();
-    out << static_cast<std::uint64_t>(m_data.size());
-    for (char c : m_data)
-    {
-        out << static_cast<std::uint8_t>(c);
-    }
 }
 
 bool DmPluginEntity::restoreDataBytes(const std::string& bytes, std::uint32_t version)
@@ -450,7 +439,7 @@ bool DmPluginEntity::restoreDataBytes(const std::string& bytes, std::uint32_t ve
 
 void DmPluginEntity::applyStoredTransform(const GiTransform& transform)
 {
-    // 代理被变换过：一次交给插件；之后 restoreStream 会 update()。实例缓存还是换数据之前的，不给插件
+    // 代理被变换过：一次交给插件；之后 postLoadFinalize 会 update()。实例缓存还是换数据之前的，不给插件
     std::string out;
     if (!transform.isIdentity() && callable() && m_class->transform(m_data, nullptr, transform, out))
     {

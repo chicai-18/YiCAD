@@ -20,11 +20,18 @@
 
 #include "DmProxyEntity.h"
 
+#include <cstring>
+#include <span>
+#include <sstream>
+
 #include "DmBlock.h"
+#include "DmDocument.h"
 #include "DmDocumentTransfer.h"
+#include "DmGiReferenceCodec.h"
 #include "DmLayer.h"
 #include "DmLineType.h"
 #include "DmMemento.h"
+#include "IDmFiler.h"
 #include "IGiGeometry.h"
 #include "Stream.h"
 #include <cassert>
@@ -33,6 +40,21 @@ TYPESYSTEM_SOURCE(DmProxyEntity, DmCustomEntity, 0)
 
 namespace
 {
+/// @brief 没有文档时读代理图形用：引用都换不出名字
+class NullReferenceCodec final : public IGiReferenceCodec
+{
+public:
+    std::string layerName(DmTypedId<DmLayer>) const override { return {}; }
+    DmTypedId<DmLayer> findLayer(const std::string&) const override { return {}; }
+    std::string lineTypeName(DmTypedId<DmLineType>) const override { return {}; }
+    DmTypedId<DmLineType> findLineType(const std::string&) const override { return {}; }
+    std::string drawableName(const IGiDrawable*) const override { return {}; }
+    const IGiDrawable* findDrawable(const std::string&) const override { return nullptr; }
+    std::string fontName(const IGiFont*) const override { return {}; }
+    const IGiFont* findFont(const std::string&) const override { return nullptr; }
+    std::string imageName(const QImage*) const override { return {}; }
+    const QImage* findImage(const std::string&) const override { return nullptr; }
+};
 struct DmProxyEntityMemento final : IDmMemento
 {
     DmEntityBaseState base;
@@ -132,35 +154,68 @@ bool DmProxyEntity::transformBy(const GeMatrix3d& xform)
     return true;
 }
 
-void DmProxyEntity::saveData(OutputStream& out) const
+void DmProxyEntity::saveData(IDmFiler& filer) const
 {
-    for (char c : m_data)
-    {
-        out << static_cast<std::uint8_t>(c);
-    }
+    filer.writeBytes(std::span<const std::byte>(
+        reinterpret_cast<const std::byte*>(m_data.data()), m_data.size()));
 }
 
-bool DmProxyEntity::restoreData(InputStream& in, std::uint32_t version)
+bool DmProxyEntity::restoreData(IDmFiler& filer, std::uint32_t version)
 {
-    m_data.clear();
-    while (!in.end())
+    const std::vector<std::byte> raw = filer.readBytes();
+    m_data.resize(raw.size());
+    if (!raw.empty())
     {
-        std::uint8_t value = 0;
-        in >> value;
-        m_data.push_back(static_cast<char>(value));
+        std::memcpy(m_data.data(), raw.data(), raw.size());
     }
     m_version = version;
     return true;
 }
 
-void DmProxyEntity::saveDataBytes(OutputStream& out) const
+void DmProxyEntity::onFilerInProxyMeta(DmProxyFlags flags,
+                                       std::vector<std::byte> graphicsBytes,
+                                       bool deferPostLoad)
 {
-    out << m_version;
-    out << static_cast<std::uint64_t>(m_data.size());
-    for (char c : m_data)
+    m_proxyFlags = flags;
+    m_pendingGraphicsBytes = std::move(graphicsBytes);
+    m_hasPendingGraphics = true;
+    if (!deferPostLoad)
     {
-        out << static_cast<std::uint8_t>(c);
+        decodePendingGraphics();
     }
+}
+
+void DmProxyEntity::decodePendingGraphics()
+{
+    if (!m_hasPendingGraphics)
+    {
+        return;
+    }
+    m_hasPendingGraphics = false;
+    GiStream graphics;
+    if (!m_pendingGraphicsBytes.empty())
+    {
+        std::string buf(m_pendingGraphicsBytes.size(), '\0');
+        std::memcpy(buf.data(), m_pendingGraphicsBytes.data(), m_pendingGraphicsBytes.size());
+        std::istringstream iss(buf, std::ios::in | std::ios::binary);
+        InputStream graphicsStream(iss);
+        if (DmDocument* doc = getDocument())
+        {
+            graphics.read(graphicsStream, DmGiReferenceCodec(*doc));
+        }
+        else
+        {
+            graphics.read(graphicsStream, NullReferenceCodec());
+        }
+    }
+    m_pendingGraphicsBytes.clear();
+    m_graphics = std::move(graphics);
+}
+
+void DmProxyEntity::postLoadFinalize()
+{
+    decodePendingGraphics();
+    DmCustomEntity::postLoadFinalize();
 }
 
 bool DmProxyEntity::restoreDataBytes(const std::string& bytes, std::uint32_t version)

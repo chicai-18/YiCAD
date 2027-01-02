@@ -1,7 +1,7 @@
 /// @file yicad_test_main.cpp
 /// @brief 全部测试二进制共用的入口
 ///
-/// YiCAD 的类型系统（MetaType / Persistence 的 TYPESYSTEM 注册）是在
+/// YiCAD 的类型系统（MetaType 的 TYPESYSTEM 注册）是在
 /// DmSystem::init 里建立的，持久化的读回依赖它；DmSettings 又依赖
 /// QCoreApplication 的组织名与应用名。测试因此不能直接用
 /// GTest::gtest_main，而要先把这条最小启动链跑一遍。
@@ -62,7 +62,7 @@ int main(int argc, char* argv[])
                      QCoreApplication::applicationName());
 
     // 注册全部实体类型；持久化读回时按类型名查表构造，缺了这一步
-    // restoreStream 会找不到类型。
+    // OcdBinaryFiler 会找不到类型。
     DMSYSTEM->init(QCoreApplication::applicationName(),
                    QCoreApplication::applicationVersion(),
                    "YiCAD",

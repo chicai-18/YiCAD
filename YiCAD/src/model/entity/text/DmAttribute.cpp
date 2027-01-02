@@ -23,6 +23,7 @@
 /// @brief DmAttribute 块属性实体类的实现
 
 #include "DmAttribute.h"
+#include "IDmFiler.h"
 #include "DmMemento.h"
 #include "DmTextStyle.h"
 #include <cassert>
@@ -117,43 +118,18 @@ void DmAttribute::setTag(const QString& tag)
 	data.setTag(tag);
 }
 
-void DmAttribute::saveStream(OutputStream& wrt) const
+void DmAttribute::filerOut(IDmFiler& filer) const
 {
-	DmText::saveStream(wrt);
-
-	auto tag = data.getTag().toStdString();
-
-	wrt << (std::string)tag;
+	DmText::filerOut(filer);
+	filer.writeQString(data.getTag());
 }
 
-void DmAttribute::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmAttribute::filerIn(IDmFiler& filer)
 {
-	DmText::restoreStream(reader, revs);
-
-	int fileRev = getRevisionId("DmAttribute", revs);
-	if (revId > fileRev)
+	DmText::filerIn(filer);
+	data.setTag(filer.readQString());
+	if (!filer.deferPostLoad())
 	{
-		// 老文件格式
-		restoreStreamWithRev(reader, fileRev);
-	}
-	else
-	{
-		std::string tag;
-		reader >> (std::string&)tag;
-
-		data.setTag(QString::fromStdString(tag));
-		update();
-	}
-}
-
-void DmAttribute::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-	if (rev == 0)
-	{
-	}
-	else //big change, e.g. change supper class of DmAttribute
-	{
-		//step1.
-		// read all legacy data one by one
+		postLoadFinalize();
 	}
 }

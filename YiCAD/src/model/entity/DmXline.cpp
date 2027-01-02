@@ -28,6 +28,7 @@
 #include "GeometryMethods.h"
 #include "Math2d.h"
 #include "DmMemento.h"
+#include "IDmFiler.h"
 #include "IGiGeometry.h"
 #include <cassert>
 
@@ -237,54 +238,27 @@ Quadratic DmXline::getQuadratic() const
 	return Quadratic(ce);
 }
 
-void DmXline::saveStream(OutputStream& wrt) const
+void DmXline::filerOut(IDmFiler& filer) const
 {
-	DmCurve::saveStream(wrt);
-
-	auto base = data.getBasePoint();
-	auto dir = data.getDirection();
-
-	wrt << (double)base.x << (double)base.y << (double)dir.x << (double)dir.y;
+    DmCurve::filerOut(filer);
+    filer.writePoint3d(data.basePoint());
+    filer.writeVector3d(data.direction());
 }
 
-void DmXline::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmXline::filerIn(IDmFiler& filer)
 {
-	int fileRev = getRevisionId("DmXline", revs);
-	if (revId > fileRev)
-	{
-		DmCurve::restoreStream(reader, revs);
-		// 老文件格式
-		restoreStreamWithRev(reader, fileRev);
-	}
-	else
-	{
-		restoreStream(reader);
-	}
+    DmCurve::filerIn(filer);
+    data.setBasePoint(filer.readPoint3d());
+    data.setDirection(filer.readVector3d());
+    if (!filer.deferPostLoad())
+    {
+        postLoadFinalize();
+    }
 }
 
-void DmXline::restoreStreamWithRev(InputStream& rdr, int rev)
+void DmXline::postLoadFinalize()
 {
-	if (rev == 0)
-	{
-	}
-	else //big change, e.g. change supper class of DmXline
-	{
-		//step1.
-		// read all legacy data one by one
-
-	}
-}
-
-void DmXline::restoreStream(InputStream& rdr)
-{
-	DmCurve::restoreStream(rdr);
-
-	DmVector base(true), dir(true);
-	rdr >> (double&)base.x >> (double&)base.y >> (double&)dir.x >> (double&)dir.y;
-
-	setBasePoint(base);
-	setDirection(dir);
-	calculateBorders();
+    calculateBorders();
 }
 
 void DmXline::worldDraw(IGiWorldDraw& wd) const

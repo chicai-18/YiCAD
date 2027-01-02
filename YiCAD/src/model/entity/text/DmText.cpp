@@ -26,6 +26,7 @@
 #include <cmath>
 #include "DmFont.h"
 #include "DmText.h"
+#include "IDmFiler.h"
 
 #include "DmFontList.h"
 #include "DmBlockReference.h"
@@ -1200,91 +1201,66 @@ void DmText::handlePercentChar(const QChar& ch, const QString& text, const DmVec
     }
 }
 
-void DmText::saveStream(OutputStream& wrt) const
+void DmText::filerOut(IDmFiler& filer) const
 {
-    DmEntity::saveStream(wrt);
+    DmEntity::filerOut(filer);
 
-    DmVector position = m_data->getPosition();
-    double height = m_data->getTextHeight();
-    double angle = m_data->getAngle();
-    DmTextStyle* ts = m_data->getTextStyle();
-    std::string style = ts ? ts->getName().toStdString() : std::string();
-    int textHorzMode = (int)m_data->getTextHorzMode();
-    int textVertMode = (int)m_data->getTextVertMode();
-    bool isMirrorInX = m_data->getUpsideDown();
-    bool isMirrorInY = m_data->getReverseDirection();
-    double widthFactor = m_data->getWidthFactor();
-    double oblique = m_data->getSlashAngle();
-    DmVector alignment = m_data->getAlignment();
-    std::string textString = m_data->getTextString().toStdString();
-
-    wrt << (double)position.x << (double)position.y << (double)height << (double)angle << (std::string)style << (int)textHorzMode << (int)textVertMode << (bool)isMirrorInX << (bool)isMirrorInY << (double)widthFactor << (double)oblique << (double)alignment.x << (double)alignment.y << (std::string)textString;
+    const TextData d = m_data ? *m_data : TextData();
+    filer.writePoint3d(d.position());
+    filer.writePoint3d(d.alignment());
+    filer.writeVector3d(d.normal());
+    filer.writeDouble(d.elevation());
+    filer.writeDouble(d.getTextHeight());
+    filer.writeDouble(d.getAngle());
+    filer.writeHardPointerId(d.textStyleId());
+    filer.writeInt32(static_cast<std::int32_t>(d.getTextHorzMode()));
+    filer.writeInt32(static_cast<std::int32_t>(d.getTextVertMode()));
+    filer.writeBool(d.getUpsideDown());
+    filer.writeBool(d.getReverseDirection());
+    filer.writeDouble(d.getWidthFactor());
+    filer.writeDouble(d.getSlashAngle());
+    filer.writeQString(d.getTextString());
+    filer.writeInt32(static_cast<std::int32_t>(d.getUpdateMode()));
 }
 
-void DmText::restoreStream(InputStream& rdr, const std::vector<PAIR>& revs)
+void DmText::filerIn(IDmFiler& filer)
 {
-    int fileRev = getRevisionId("DmText", revs);
-    if (revId > fileRev)
+    DmEntity::filerIn(filer);
+
+    m_data = std::make_shared<TextData>();
+    m_data->setPosition(filer.readPoint3d());
+    m_data->setAlignment(filer.readPoint3d());
+    m_data->setNormal(filer.readVector3d());
+    m_data->setElevation(filer.readDouble());
+    m_data->setTextHeight(filer.readDouble());
+    m_data->setAngle(filer.readDouble());
+    m_data->setTextStyleId(filer.readHardPointerTypedId<DmTextStyle>());
+    m_data->setTextHorzMode(static_cast<ETextHorzMode>(filer.readInt32()));
+    m_data->setTextVertMode(static_cast<ETextVertMode>(filer.readInt32()));
+    m_data->setUpsideDown(filer.readBool());
+    m_data->setReverseDirection(filer.readBool());
+    m_data->setWidthFactor(filer.readDouble());
+    m_data->setSlashAngle(filer.readDouble());
+    m_data->setTextString(filer.readQString());
+    m_data->setUpdateMode(static_cast<EUpdateMode>(filer.readInt32()));
+
+    if (!filer.deferPostLoad() && getTypeId() == DmText::getClassTypeId())
     {
-        DmEntity::restoreStream(rdr, revs);
-        // 老文件格式
-        restoreStreamWithRev(rdr, fileRev);
+        postLoadFinalize();
+    }
+}
+
+void DmText::postLoadFinalize()
+{
+    if (m_data && m_data->getTextStyle())
+    {
+        update();
     }
     else
     {
-        restoreStream(rdr);
+        clear();
+        resetBorders();
     }
-}
-
-void DmText::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-    if (rev == 0)
-    {
-        // TODO:  - rev==0时无操作，需要确认是否应该实现
-    }
-    else // big change, e.g. change supper class of DmText
-    {
-        // step1.
-        // read all legacy data one by one
-        // TODO:  - 需要实现旧版本数据读取逻辑
-    }
-}
-
-void DmText::restoreStream(InputStream& rdr)
-{
-    DmEntity::restoreStream(rdr);
-
-    DmVector position(true);
-    double height = 0.0;
-    double angle = 0.0;
-    std::string style;
-    int textHorzMode = 0;
-    int textVertMode = 0;
-    bool isMirrorInX = false;
-    bool isMirrorInY = false;
-    double widthFactor = 1.0;
-    double oblique = 0.0;
-    DmVector alignment(true);
-    std::string textString;
-
-    rdr >> (double&)position.x >> (double&)position.y >> (double&)height >> (double&)angle >> (std::string&)style >> (int&)textHorzMode >> (int&)textVertMode >> (bool&)isMirrorInX >> (bool&)isMirrorInY >> (double&)widthFactor >> (double&)oblique >> (double&)alignment.x >> (double&)alignment.y >> (std::string&)textString;
-
-    DmTextStyleTable* textStyleTable = getDocument()->getTextStyleTable();
-    DmTextStyle* pStyle = textStyleTable->find(QString::fromStdString(style));
-    m_data.reset(new TextData());
-    m_data->setPosition(position);
-    m_data->setTextHeight(height);
-    m_data->setAngle(angle);
-    m_data->setTextStyle(pStyle);
-    m_data->setTextHorzMode((ETextHorzMode)textHorzMode);
-    m_data->setTextVertMode((ETextVertMode)textVertMode);
-    m_data->setUpsideDown(isMirrorInX);
-    m_data->setReverseDirection(isMirrorInY);
-    m_data->setWidthFactor(widthFactor);
-    m_data->setSlashAngle(oblique);
-    m_data->setAlignment(alignment);
-    m_data->setTextString(QString::fromStdString(textString));
-    update();
 }
 
 void DmText::worldDraw(IGiWorldDraw& wd) const

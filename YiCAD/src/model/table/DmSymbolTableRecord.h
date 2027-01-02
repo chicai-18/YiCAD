@@ -61,6 +61,9 @@ public:
     /// @return 重命名成功（或与原名相同）返回 true，否则返回 false
     virtual bool setNameValidated(const QString& newName);
 
+    void filerOut(IDmFiler& filer) const override;
+    void filerIn(IDmFiler& filer) override;
+
 protected:
     /// @brief 通知所属符号表重建按名查找索引
     void notifyOwnerNameChanged();

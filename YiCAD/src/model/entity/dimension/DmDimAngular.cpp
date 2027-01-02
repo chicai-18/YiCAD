@@ -25,6 +25,7 @@
 #include<iostream>
 #include<cmath>
 #include "DmDimAngular.h"
+#include "IDmFiler.h"
 #include "Math2d.h"
 
 #include "DmArc.h"
@@ -767,57 +768,48 @@ void DmDimAngular::moveRef(const DmVector& ref, const DmVector& offset)
 	}
 }
 
-void DmDimAngular::saveStream(OutputStream& wrt) const
+void DmDimAngular::filerOut(IDmFiler& filer) const
 {
-	DmDimension::saveStream(wrt);
+	DmDimension::filerOut(filer);
 
-	DmVector xLine1Start = edata.line1StartPt;
-	DmVector xLine1End = edata.line1EndPt;
-	DmVector xLine2Start = edata.line2StartPt;
-	DmVector xLine2End = edata.line2EndPt;
-	DmVector xPtOnArc = edata.ptOnArc;
+	auto writeOptPoint = [&filer](const DmVector& pt)
+	{
+		filer.writeBool(pt.valid);
+		if (pt.valid)
+		{
+			filer.writePoint3d(GePoint3d(pt.x, pt.y, pt.z));
+		}
+	};
 
-	wrt << (double)xLine1Start.x << (double)xLine1Start.y << (double)xLine1End.x << (double)xLine1End.y << (double)xLine2Start.x << (double)xLine2Start.y << (double)xLine2End.x << (double)xLine2End.y << (double)xPtOnArc.x << (double)xPtOnArc.y;
+	writeOptPoint(edata.line1StartPt);
+	writeOptPoint(edata.line1EndPt);
+	writeOptPoint(edata.line2StartPt);
+	writeOptPoint(edata.line2EndPt);
+	writeOptPoint(edata.ptOnArc);
 }
 
-void DmDimAngular::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmDimAngular::filerIn(IDmFiler& filer)
 {
-	int fileRev = getRevisionId("DmDimAngular", revs);
-	if (revId > fileRev)
-	{
-        DmDimension::restoreStream(reader, revs);
-		// 老文件格式
-		restoreStreamWithRev(reader, fileRev);
-	}
-	else
-	{
-        restoreStream(reader);
-	}
-}
+	DmDimension::filerIn(filer);
 
-void DmDimAngular::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-	if (rev == 0)
+	auto readOptPoint = [&filer]() -> DmVector
 	{
-	}
-	else //big change, e.g. change supper class of DmDimAngular
+		if (!filer.readBool())
+		{
+			return DmVector(false);
+		}
+		const GePoint3d p = filer.readPoint3d();
+		return DmVector(p.x, p.y, p.z);
+	};
+
+	edata.line1StartPt = readOptPoint();
+	edata.line1EndPt = readOptPoint();
+	edata.line2StartPt = readOptPoint();
+	edata.line2EndPt = readOptPoint();
+	edata.ptOnArc = readOptPoint();
+
+	if (!filer.deferPostLoad())
 	{
-		//step1.
-		// read all legacy data one by one
+		postLoadFinalize();
 	}
-}
-
-void DmDimAngular::restoreStream(InputStream& rdr)
-{
-    DmDimension::restoreStream(rdr);
-
-    DmVector xLine1Start(true), xLine1End(true), xLine2Start(true), xLine2End(true), xPtOnArc(true);
-    rdr >> (double&)xLine1Start.x >> (double&)xLine1Start.y >> (double&)xLine1End.x >> (double&)xLine1End.y >> (double&)xLine2Start.x >> (double&)xLine2Start.y >> (double&)xLine2End.x >> (double&)xLine2End.y >> (double&)xPtOnArc.x >> (double&)xPtOnArc.y;
-
-    edata.line1StartPt = xLine1Start;
-    edata.line1EndPt = xLine1End;
-    edata.line2StartPt = xLine2Start;
-    edata.line2EndPt = xLine2End;
-    edata.ptOnArc = xPtOnArc;
-    update();
 }

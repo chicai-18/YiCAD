@@ -25,7 +25,7 @@
 #ifndef DMOBJECT_H
 #define DMOBJECT_H
 
-#include "Persistence.h"
+#include "MetaType.h"
 #include "DmObjectId.h"
 #include <cstdint>
 #include <map>
@@ -34,12 +34,13 @@
 #include <QString>
 
 class DmDocument;
+class IDmFiler;
 class IDmObjectTable;
 struct IDmMemento;
 struct DmObjectBaseState;
 
-/// @brief CAD 对象基类，封装标识、删除标记和持久化
-class DmObject : public Persistence
+/// @brief CAD 对象基类，封装标识、删除标记和统一归档接口
+class DmObject : public MetaType
 {
     TYPESYSTEM_HEADER();
 
@@ -88,7 +89,7 @@ public:
         bumpRevision();
     }
 
-    /// @brief 捕获当前对象的内存状态快照（Undo/Redo 专用，不走 saveStream）
+    /// @brief 捕获当前对象的内存状态快照（Undo/Redo 专用，不走序列化归档）
     /// @return 堆分配的备忘录对象
     virtual std::unique_ptr<IDmMemento> captureMemento() const;
 
@@ -126,11 +127,16 @@ public:
     /// @brief 删除指定键的扩展属性
     void delUserDefVar(QString key);
 
-    // persistent helper
-    virtual void saveStream(OutputStream& wrt) const override;
-    virtual void restoreStream(InputStream& reader, const std::vector<PAIR>& revs) override;
-    virtual void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    virtual void restoreStream(InputStream& rdr) override;
+    /// @brief 序列化对象数据到归档器（同时服务于存盘与引用收集）
+    /// @param filer 目标归档器
+    virtual void filerOut(IDmFiler& filer) const;
+
+    /// @brief 从归档器反序列化对象数据
+    /// @param filer 来源归档器
+    virtual void filerIn(IDmFiler& filer);
+
+    /// @brief 整文档读盘挂载完所有表后执行的后处理钩子（如重算包围盒、update、解码代理图形）
+    virtual void postLoadFinalize() {}
 
 protected:
     /// @brief 捕获 DmObject 基类公共状态

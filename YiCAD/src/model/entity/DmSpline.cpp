@@ -43,6 +43,7 @@
 #include "ConvexHull.h"
 #include "DmMemento.h"
 #include "GeInterop.h"
+#include "IDmFiler.h"
 #include <cassert>
 #include <Eigen/Dense>
 
@@ -2917,107 +2918,80 @@ void DmSpline::setControlPts(const std::vector<DmVector>& pts)
     data.setControlPoints(pts);
 }
 
-void DmSpline::saveStream(OutputStream& wrt) const
+void DmSpline::filerOut(IDmFiler& filer) const
 {
-	DmCurve::saveStream(wrt);
+    DmCurve::filerOut(filer);
+    filer.writeInt32(static_cast<std::int32_t>(data.getSplineType()));
+    filer.writeInt32(static_cast<std::int32_t>(data.getDegree()));
+    filer.writeBool(data.getIsClosed());
 
-    bool isFit = isByFit(); //曲线类型（控制点/拟合点）
-	int iDegree = data.getDegree(); // 阶数
-	bool isClosed = data.getIsClosed(); // 是否闭合
-	std::vector<DmVector> vecControlPoints = data.getControlPoints(); // 控制点集合
-	std::vector<double> vecKnots = data.getKnots(); // 节点数据
-    std::vector<DmVector> vecFitPoints = data.getFitPoints(); //拟合点
-
-	wrt << (bool)isFit << (int)iDegree << (bool)isClosed << (uint32_t)vecControlPoints.size() << (uint32_t)vecFitPoints.size();
-
-	for (auto& pt : vecControlPoints)
-	{
-		wrt << (double)pt.x << (double)pt.y;
-	}
-    for (auto& pt : vecFitPoints)
+    const auto& ctrlPts = data.controlPoints();
+    filer.writeUInt32(static_cast<std::uint32_t>(ctrlPts.size()));
+    for (const GePoint3d& pt : ctrlPts)
     {
-        wrt << (double)pt.x << (double)pt.y;
+        filer.writePoint3d(pt);
     }
 
-	wrt << (uint32_t)vecKnots.size();
-	for (auto& knot : vecKnots)
-	{
-		wrt << (double)knot;
-	}
+    const auto& fitPts = data.fitPoints();
+    filer.writeUInt32(static_cast<std::uint32_t>(fitPts.size()));
+    for (const GePoint3d& pt : fitPts)
+    {
+        filer.writePoint3d(pt);
+    }
+
+    const auto knots = data.getKnots();
+    filer.writeUInt32(static_cast<std::uint32_t>(knots.size()));
+    for (double k : knots)
+    {
+        filer.writeDouble(k);
+    }
 }
 
-void DmSpline::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
+void DmSpline::filerIn(IDmFiler& filer)
 {
-	int fileRev = getRevisionId("DmSpline", revs);
-	if (revId > fileRev)
-	{
-        DmCurve::restoreStream(reader, revs);
-		// 老文件格式
-		restoreStreamWithRev(reader, fileRev);
-	}
-	else
-	{
-        restoreStream(reader);
-	}
+    DmCurve::filerIn(filer);
+    const auto splineType = static_cast<ESplineType>(filer.readInt32());
+    const int degree = filer.readInt32();
+    const bool closed = filer.readBool();
+
+    const std::uint32_t numCtrl = filer.readUInt32();
+    std::vector<GePoint3d> ctrlPts;
+    ctrlPts.reserve(numCtrl);
+    for (std::uint32_t i = 0; i < numCtrl; ++i)
+    {
+        ctrlPts.push_back(filer.readPoint3d());
+    }
+
+    const std::uint32_t numFit = filer.readUInt32();
+    std::vector<GePoint3d> fitPts;
+    fitPts.reserve(numFit);
+    for (std::uint32_t i = 0; i < numFit; ++i)
+    {
+        fitPts.push_back(filer.readPoint3d());
+    }
+
+    const std::uint32_t numKnots = filer.readUInt32();
+    std::vector<double> knots;
+    knots.reserve(numKnots);
+    for (std::uint32_t i = 0; i < numKnots; ++i)
+    {
+        knots.push_back(filer.readDouble());
+    }
+
+    data.setSplineType(splineType);
+    data.setDegree(degree);
+    data.setIsClosed(closed);
+    data.setControlPoints(ctrlPts);
+    data.setFitPoints(fitPts);
+    data.setKnots(knots);
+    if (!filer.deferPostLoad())
+    {
+        postLoadFinalize();
+    }
 }
 
-void DmSpline::restoreStreamWithRev(InputStream& rdr, int rev)
+void DmSpline::postLoadFinalize()
 {
-	if (rev == 0)
-	{
-	}
-	else //big change, e.g. change supper class of DmSpline
-	{
-		//step1.
-		// read all legacy data one by one
-	}
-}
-
-void DmSpline::restoreStream(InputStream& reader)
-{
-    DmCurve::restoreStream(reader);
-
-    bool isFit;
-    int iDegree;
-    bool isClosed;
-    auto vecControlPoints = std::vector<DmVector>();
-    auto vecFitPoints = std::vector<DmVector>();
-    auto vecKnots = std::vector<double>();
-
-    reader >> (bool&)isFit >> (int&)iDegree >> (bool&)isClosed;
-
-    uint32_t numControlPoint;
-    uint32_t numFitPoint;
-    reader >> (uint32_t&)numControlPoint >> (uint32_t&)numFitPoint;
-    for (uint32_t i = 0; i < numControlPoint; i++)
-    {
-        DmVector pt(true);
-        reader >> (double&)pt.x >> (double&)pt.y;
-        vecControlPoints.emplace_back(std::move(pt));
-    }
-    for (uint32_t i = 0; i < numFitPoint; i++)
-    {
-        DmVector pt(true);
-        reader >> (double&)pt.x >> (double&)pt.y;
-        vecFitPoints.emplace_back(std::move(pt));
-    }
-
-    uint32_t numKnots;
-    reader >> (uint32_t&)numKnots;
-    for (uint32_t i = 0; i < numKnots; i++)
-    {
-        double knot;
-        reader >> (double&)knot;
-        vecKnots.emplace_back(std::move(knot));
-    }
-
-    setByFit(isFit);
-    data.setDegree(iDegree);
-    data.setIsClosed(isClosed);
-    data.setControlPoints(vecControlPoints);
-    data.setFitPoints(vecFitPoints);
-    data.setKnots(vecKnots);
-
     update();
 }
 

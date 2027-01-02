@@ -32,7 +32,7 @@
 #include "GeometryMethods.h"
 #include "Debug.h"
 
-#include "Stream.h"
+#include "IDmFiler.h"
 #include "DmMemento.h"
 #include "IGiGeometry.h"
 #include <cassert>
@@ -446,62 +446,41 @@ void DmSolid::getArcInfo(const DmVector& pt1, const DmVector& pt2, const double 
 	endAngle = center.angleTo(pt1);
 }
 
-void DmSolid::saveStream(OutputStream& wrt) const
+void DmSolid::filerOut(IDmFiler& filer) const
 {
-	DmEntity::saveStream(wrt);
-
-	auto corners = data.getCorners();
-	wrt << (uint32_t)corners.size();
-	for (auto& corner : corners)
-	{
-		wrt << (double)corner.x << (double)corner.y;
-	}
-}
-
-void DmSolid::restoreStream(InputStream& reader, const std::vector<PAIR>& revs)
-{
-	int fileRev = getRevisionId("DmSolid", revs);
-	if (revId > fileRev)
-	{
-        DmEntity::restoreStream(reader, revs);
-		// 老文件格式
-		restoreStreamWithRev(reader, fileRev);
-	}
-	else
-	{
-        restoreStream(reader);
-	}
-}
-
-void DmSolid::restoreStreamWithRev(InputStream& rdr, int rev)
-{
-	if (rev == 0)
-	{
-	}
-	else //big change, e.g. change supper class of DmSolid
-	{
-		//step1.
-		// read all legacy data one by one
-
-	}
-}
-
-void DmSolid::restoreStream(InputStream& reader)
-{
-    DmEntity::restoreStream(reader);
-
-    auto corners = std::vector<DmVector>();
-    uint32_t numCorner;
-    reader >> (uint32_t&)numCorner;
-    for (uint32_t i = 0; i < numCorner; i++)
+    DmEntity::filerOut(filer);
+    filer.writeVector3d(data.normal());
+    filer.writeDouble(data.elevation());
+    const auto& corners = data.corners();
+    filer.writeUInt32(static_cast<std::uint32_t>(corners.size()));
+    for (const GePoint3d& corner : corners)
     {
-        double pt_x, pt_y;
-        reader >> (double&)pt_x >> (double&)pt_y;
-        corners.emplace_back(DmVector(pt_x, pt_y));
+        filer.writePoint3d(corner);
     }
+}
 
+void DmSolid::filerIn(IDmFiler& filer)
+{
+    DmEntity::filerIn(filer);
+    data.setNormal(filer.readVector3d());
+    data.setElevation(filer.readDouble());
+    const std::uint32_t numCorners = filer.readUInt32();
+    std::vector<GePoint3d> corners;
+    corners.reserve(numCorners);
+    for (std::uint32_t i = 0; i < numCorners; ++i)
+    {
+        corners.push_back(filer.readPoint3d());
+    }
     data.setCorners(corners);
+    if (!filer.deferPostLoad())
+    {
+        postLoadFinalize();
+    }
+}
 
+void DmSolid::postLoadFinalize()
+{
+    calculateBorders();
 }
 
 void DmSolid::worldDraw(IGiWorldDraw& wd) const

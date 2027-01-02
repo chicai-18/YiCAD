@@ -62,7 +62,7 @@ function(yicad_collect_sources partition)
 endfunction()
 
 # 对应 YiCadBase（最底层，只依赖第三方库）。
-#   src/base/core/      类型系统（Type/MetaType）、序列化机制（Persistence/Stream/
+#   src/base/core/      类型系统（Type/MetaType）、序列化基础工具（Stream/
 #                       Reader/Writer/Archive）、压缩、编码、Uuid、Datamodel（DM 命名空间
 #                       的枚举与常量）、TSingleton
 #   src/base/debug/     日志与计时门面（YiCadLog/ScopedTimer/Debug），被全仓包含
@@ -88,10 +88,9 @@ yicad_collect_sources(BASE
 #   src/model/graphics/     GI：实体向图形系统描述几何的接口（IGiDrawable/IGiGeometry/
 #                           IGiSubEntityTraits/IGiFont）、Gi* 值类型、GI 流 GiStream
 #                           （doc/RENDER_PLAN.md 第 4.2 节）；不含任何图形 API 类型
-#   src/model/io/           原生格式 FilterOcdIO、格式注册表 FilterRegistry、覆盖写时的
-#                           编号备份、迁移基类；meta/ 是各类型的
-#                           Meta* 容器。原是独立的 YiCadPersistence 库，它本来就只依赖
-#                           Model 与 Base，分层重组 S2 并入本库
+#   src/model/io/           统一归档接口 IDmFiler、OcdBinaryFiler、DmReferenceFiler、
+#                           原生格式 FilterOcdIO、格式注册表 FilterRegistry、覆盖写时的
+#                           编号备份、迁移基类与 XmlUtil。
 #
 # Model 不认识视图与宿主：文档经 DmDocumentListener 通知画布（分层重组 S3），读写文件经
 # model/io/ 的格式注册表，存盘策略与宿主服务接口在 application/（S4）。原先的过渡目录
@@ -108,8 +107,7 @@ yicad_collect_sources(MODEL
     src/model/history
     src/model/algorithm
     src/model/graphics
-    src/model/io
-    src/model/io/meta)
+    src/model/io)
 
 # 对应 YiCadRender。
 #   src/render/rhi/      RHI 接口（Rhi*，doc/RENDER_PLAN.md 第 4.7 节）：按 Vulkan 的形状设计的 GPU 抽象，
@@ -459,8 +457,7 @@ target_include_directories(YiCadModel PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src/model/history
     ${CMAKE_CURRENT_SOURCE_DIR}/src/model/algorithm
     ${CMAKE_CURRENT_SOURCE_DIR}/src/model/graphics
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/model/io
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/model/io/meta)
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/model/io)
 
 target_link_libraries(YiCadModel PUBLIC YiCadBase)
 

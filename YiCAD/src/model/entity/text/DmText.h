@@ -186,11 +186,9 @@ public:
     /// @brief 与单行文字备忘录原位交换状态并重建字符
     void swapMemento(IDmMemento& memento) override;
 
-    // persistent helper
-    virtual void saveStream(OutputStream& wrt) const override;
-    virtual void restoreStream(InputStream& rdr, const std::vector<PAIR>& revs) override;
-    virtual void restoreStreamWithRev(InputStream& rdr, int rev) override;
-    virtual void restoreStream(InputStream& rdr) override;
+    void filerOut(IDmFiler& filer) const override;
+    void filerIn(IDmFiler& filer) override;
+    void postLoadFinalize() override;
 
 protected:
     /// @brief 捕获文字公共数据（供 DmText 及子类备忘录复用）
