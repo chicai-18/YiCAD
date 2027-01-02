@@ -53,6 +53,7 @@ yicad_add_test(interaction
         test_baseline_runtime.cpp
         test_custom_entity.cpp
         test_plugin_entity.cpp
+        test_font_locator.cpp
         ../support/SamplePipeEntity.cpp
         ../support/SampleEntityExtension.cpp
     # 用例用到壳层：UICommandBinder（test_command_binder）、

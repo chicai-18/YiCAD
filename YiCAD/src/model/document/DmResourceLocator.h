@@ -21,7 +21,11 @@
 #ifndef DMRESOURCELOCATOR_H
 #define DMRESOURCELOCATOR_H
 
+#include <vector>
+
 #include <QStringList>
+
+#include "DmFontTypes.h"
 
 /// @brief 宿主注入的字体与填充图案资源枚举接口
 class IDmResourceLocator
@@ -31,6 +35,9 @@ public:
 
     /// @brief 返回可用字体文件路径列表（SHX / TTF / TTC）
     virtual QStringList fontFiles() = 0;
+
+    /// @brief 枚举轻量字体描述符（零 FT_New_Face；默认从 fontFiles() 构造基础描述符）
+    virtual std::vector<DmFontDescriptor> enumerateFonts();
 
     /// @brief 返回可用填充图案文件路径列表（.pat）
     virtual QStringList patternFiles() = 0;
@@ -50,6 +57,9 @@ public:
 
     /// @brief 获取全部字体文件路径；未注入提供者时安全返回空列表
     static QStringList fontFiles();
+
+    /// @brief 枚举全部可用字体描述符；未注入提供者时安全返回空列表
+    static std::vector<DmFontDescriptor> enumerateFonts();
 
     /// @brief 获取全部填充图案文件路径；未注入提供者时安全返回空列表
     static QStringList patternFiles();

@@ -26,6 +26,7 @@
 #include <QStandardPaths>
 #include <QTranslator>
 
+#include "DmFontManager.h"
 #include "DmSettings.h"
 #include "DmTypeRegistry.h"
 #include "FontLocator.h"
@@ -71,6 +72,8 @@ void AppRuntimeService::init(const QString& appName,
 
 void AppRuntimeService::shutdown()
 {
+    DmFontManager::instance().shutdown();
+
     if (DmResourceLocator::provider() == this)
     {
         DmResourceLocator::setProvider(nullptr);
@@ -87,6 +90,8 @@ void AppRuntimeService::shutdown()
 
     m_fontFiles.clear();
     m_fontFilesCached = false;
+    m_fontDescriptors.clear();
+    m_fontDescriptorsCached = false;
     m_translationLang.clear();
     m_initialized = false;
 }
@@ -134,10 +139,22 @@ QStringList AppRuntimeService::fontFiles()
     return m_fontFiles;
 }
 
+std::vector<DmFontDescriptor> AppRuntimeService::enumerateFonts()
+{
+    if (!m_fontDescriptorsCached)
+    {
+        m_fontDescriptors = FontLocator::enumerateFontDescriptors(directoryList(QStringLiteral("fonts")));
+        m_fontDescriptorsCached = true;
+    }
+    return m_fontDescriptors;
+}
+
 void AppRuntimeService::invalidateFontCache() noexcept
 {
     m_fontFiles.clear();
     m_fontFilesCached = false;
+    m_fontDescriptors.clear();
+    m_fontDescriptorsCached = false;
 }
 
 QStringList AppRuntimeService::patternFiles()

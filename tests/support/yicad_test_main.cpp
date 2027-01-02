@@ -18,6 +18,7 @@
 #include <QString>
 #include <QSurfaceFormat>
 
+#include "DmFontManager.h"
 #include "DmResourceLocator.h"
 #include "DmSettings.h"
 #include "DmTypeRegistry.h"
@@ -159,6 +160,7 @@ int main(int argc, char* argv[])
 #ifdef YICAD_TEST_HAS_APP_RUNTIME
     AppRuntimeService::instance().shutdown();
 #else
+    DmFontManager::instance().shutdown();
     DmResourceLocator::setProvider(nullptr);
 #endif
     return exitCode;

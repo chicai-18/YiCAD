@@ -21,7 +21,11 @@
 #ifndef FONTLOCATOR_H
 #define FONTLOCATOR_H
 
+#include <vector>
+
 #include <QStringList>
+
+#include "DmFontTypes.h"
 
 /// @brief 负责枚举操作系统字体文件（Windows 使用 DirectWrite，其他平台扫描 FontsLocation）与 SHX 字体
 class FontLocator
@@ -35,6 +39,15 @@ public:
     /// @param shxDirs SHX 字体搜索目录列表
     /// @return 字体文件路径列表（SHX 在前，系统字体在后）
     static QStringList collectFontFiles(const QStringList& shxDirs);
+
+    /// @brief 枚举操作系统已安装的系统字体描述符（Windows 使用 DirectWrite，零 FT_New_Face）
+    /// @return 含族名、本地化族名、粗斜体、TTC faceIndex 与绝对路径的描述符列表
+    static std::vector<DmFontDescriptor> enumerateSystemFontDescriptors();
+
+    /// @brief 收集 SHX 描述符（仅读头 <= 64 字节）并与系统字体描述符集合并
+    /// @param shxDirs SHX 字体搜索目录列表
+    /// @return 去重后的字体描述符列表（SHX 在前，系统字体在后）
+    static std::vector<DmFontDescriptor> enumerateFontDescriptors(const QStringList& shxDirs);
 };
 
 #endif // FONTLOCATOR_H

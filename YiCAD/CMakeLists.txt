@@ -82,6 +82,7 @@ yicad_collect_sources(BASE
 #   src/model/property/     颜色、画笔、图层、线型、填充图案
 #   src/model/entity/       实体与实体工具类；dimension/ 标注，text/ 文字
 #   src/model/entity_data/  实体的数据结构 *Data；dimension/、text/ 同上
+#   src/model/font/         新字体子系统（DmFontManager/DmShxParser/DmShxFont/DmTrueTypeFont/DmGlyph）
 #   src/model/table/        符号表、实体表、空间索引
 #   src/model/history/      撤销重做（DmUndoManager/DmUndoOp/DmMemento/DmTransaction 与兼容头 Transaction.h）
 #   src/model/algorithm/    求交、面积、闭合区域、三角剖分、曲线裁剪
@@ -103,6 +104,7 @@ yicad_collect_sources(MODEL
     src/model/entity/text
     src/model/entity_data
     src/model/entity_data/text
+    src/model/font
     src/model/table
     src/model/history
     src/model/algorithm
@@ -453,6 +455,7 @@ target_include_directories(YiCadModel PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src/model/entity/text
     ${CMAKE_CURRENT_SOURCE_DIR}/src/model/entity_data
     ${CMAKE_CURRENT_SOURCE_DIR}/src/model/entity_data/text
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/model/font
     ${CMAKE_CURRENT_SOURCE_DIR}/src/model/table
     ${CMAKE_CURRENT_SOURCE_DIR}/src/model/history
     ${CMAKE_CURRENT_SOURCE_DIR}/src/model/algorithm

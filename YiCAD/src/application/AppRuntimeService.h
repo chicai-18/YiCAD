@@ -69,7 +69,9 @@ public:
 
     /// @brief 获取全部可用字体文件路径（SHX / TTF / TTC，惰性缓存）
     QStringList fontFiles() override;
-    /// @brief 失效字体文件缓存，使下次访问重新扫描
+    /// @brief 枚举全部可用字体描述符（零 FT_New_Face，惰性缓存）
+    std::vector<DmFontDescriptor> enumerateFonts() override;
+    /// @brief 失效字体文件与描述符缓存，使下次访问重新扫描
     void invalidateFontCache() noexcept;
 
     /// @brief 获取全部填充图案文件路径（.pat）
@@ -117,6 +119,8 @@ private:
 
     QStringList         m_fontFiles;
     bool                m_fontFilesCached = false;
+    std::vector<DmFontDescriptor> m_fontDescriptors;
+    bool                m_fontDescriptorsCached = false;
     bool                m_initialized = false;
 
     QTranslator*        m_pTranslatorQt = nullptr;

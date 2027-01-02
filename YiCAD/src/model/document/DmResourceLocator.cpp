@@ -20,10 +20,71 @@
 
 #include "DmResourceLocator.h"
 
+#include <QFileInfo>
+#include <QSet>
+
+#include "DmShxParser.h"
+
 namespace
 {
 IDmResourceLocator* g_provider = nullptr;
 } // namespace
+
+std::vector<DmFontDescriptor> IDmResourceLocator::enumerateFonts()
+{
+    std::vector<DmFontDescriptor> result;
+    QSet<QString> seen;
+
+    const QStringList files = fontFiles();
+    result.reserve(static_cast<std::size_t>(files.size()));
+
+    for (const QString& path : files)
+    {
+        const QFileInfo fi(path);
+        const QString absPath = fi.absoluteFilePath();
+        const QString lowerPath = absPath.toLower();
+        if (seen.contains(lowerPath))
+        {
+            continue;
+        }
+        seen.insert(lowerPath);
+
+        DmFontDescriptor desc;
+        desc.filePath = absPath;
+        desc.fileName = fi.fileName();
+        desc.faceIndex = 0;
+
+        if (lowerPath.endsWith(QLatin1String(".shx")))
+        {
+            const DmFontKind shxKind = DmShxParser::probeShxFile(absPath);
+            if (shxKind == DmFontKind::Invalid)
+            {
+                continue;
+            }
+            desc.kind = shxKind;
+            desc.familyName = fi.fileName();
+            desc.localizedFamilyName = fi.fileName();
+            desc.styleName = QStringLiteral("Regular");
+            desc.valid = true;
+        }
+        else if (lowerPath.endsWith(QLatin1String(".ttf"))
+                 || lowerPath.endsWith(QLatin1String(".ttc"))
+                 || lowerPath.endsWith(QLatin1String(".otf")))
+        {
+            desc.kind = DmFontKind::TrueType;
+            desc.familyName = fi.completeBaseName();
+            desc.localizedFamilyName = desc.familyName;
+            desc.styleName = QStringLiteral("Regular");
+            desc.valid = true;
+        }
+        else
+        {
+            continue;
+        }
+        result.push_back(std::move(desc));
+    }
+    return result;
+}
 
 void DmResourceLocator::setProvider(IDmResourceLocator* locator) noexcept
 {
@@ -38,6 +99,11 @@ IDmResourceLocator* DmResourceLocator::provider() noexcept
 QStringList DmResourceLocator::fontFiles()
 {
     return g_provider ? g_provider->fontFiles() : QStringList{};
+}
+
+std::vector<DmFontDescriptor> DmResourceLocator::enumerateFonts()
+{
+    return g_provider ? g_provider->enumerateFonts() : std::vector<DmFontDescriptor>{};
 }
 
 QStringList DmResourceLocator::patternFiles()
