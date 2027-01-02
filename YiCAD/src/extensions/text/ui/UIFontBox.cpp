@@ -22,9 +22,6 @@
 
 #include <QDebug>
 
-#include "DmFont.h"
-#include "DmFontList.h"
-
 #include "Debug.h"
 
 // Default Constructor. You must call init manually if you choose to use this constructor.

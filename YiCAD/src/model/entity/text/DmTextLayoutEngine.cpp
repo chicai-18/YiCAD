@@ -27,8 +27,8 @@
 #include <vector>
 
 #include <QChar>
+#include <QList>
 
-#include "DmFont.h"
 #include "DmFontManager.h"
 #include "DmGlyph.h"
 #include "DmMTextParser.h"
@@ -336,21 +336,6 @@ void emitLineDecorations(const std::vector<DmLayoutGlyph>& glyphs,
     flushDecoration(over, kOverlineFactor, textTransform, out);
     flushDecoration(strike, kStrikethroughFactor, textTransform, out);
     flushDecoration(under, kUnderlineFactor, textTransform, out);
-}
-
-/// @brief 通过旧 DmTextStyleData 的字体名在 DmFontManager 中解析新 IDmFont*（S3 过渡桥接）
-IDmFont* bridgeOldFont(DmFontManager& fm, const DmFont* oldFont)
-{
-    if (!oldFont)
-    {
-        return nullptr;
-    }
-    const QString fileName = oldFont->getFileName();
-    if (fileName.isEmpty())
-    {
-        return nullptr;
-    }
-    return fm.requestFontByFile(fileName, 0, false);
 }
 
 /// @brief 单行待排字形中间项
@@ -727,31 +712,11 @@ DmTextLayoutStyle DmTextLayoutEngine::resolveStyle(const DmTextStyle* style, DmF
     out.bold = d->isSysFontBold;
     out.italic = d->isSysFontItalic;
     out.defaultHeight = d->defaultHeight > 0.0 ? d->defaultHeight : DEFAULT_TEXT_HEIGHT;
-    out.widthFactor = clampWidthFactor(d->widhFactor);
+    out.widthFactor = clampWidthFactor(d->widthFactor);
     out.slashAngle = clampSlashAngle(d->slashAngle);
 
-    if (d->isSystemFont)
-    {
-        if (!d->sysFontFamily.isEmpty())
-        {
-            out.primaryFont = fm.requestSystemFont(d->sysFontFamily, d->isSysFontBold, d->isSysFontItalic, true);
-        }
-        if (!out.primaryFont && d->pSysFont)
-        {
-            out.primaryFont = bridgeOldFont(fm, d->pSysFont);
-        }
-    }
-    else
-    {
-        if (d->pAsciiFont)
-        {
-            out.primaryFont = bridgeOldFont(fm, d->pAsciiFont);
-        }
-        if (d->isUseBigfont && d->pBigFont)
-        {
-            out.bigFont = bridgeOldFont(fm, d->pBigFont);
-        }
-    }
+    out.primaryFont = style->resolvePrimaryFont(&fm);
+    out.bigFont = style->resolveBigFont(&fm);
 
     return out;
 }

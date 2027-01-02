@@ -805,7 +805,7 @@ TEST_F(OcdDocumentRoundTrip, 文字样式与标注样式表内容不变)
     DmTextStyle* textStyle = restored.getTextStyleTable()->find(kTextStyleName);
     ASSERT_NE(textStyle, nullptr);
     EXPECT_NEAR(textStyle->getData().defaultHeight, 3.5, kTol);
-    EXPECT_NEAR(textStyle->getData().widhFactor, 0.7, kTol);
+    EXPECT_NEAR(textStyle->getData().widthFactor, 0.7, kTol);
     ASSERT_NE(restored.getTextStyleTable()->getActive(), nullptr);
     EXPECT_EQ(restored.getTextStyleTable()->getActive()->getName(), kTextStyleName);
 

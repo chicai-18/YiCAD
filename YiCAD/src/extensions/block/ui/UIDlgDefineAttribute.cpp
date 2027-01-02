@@ -136,7 +136,7 @@ void UIDlgDefineAttribute::updateAttributeDefinition()
         m_pAttrDef->setHeight(leHeight->text().toDouble());
         m_pAttrDef->setUpsideDown(style->getDataConstPtr()->isUpsideDown);
         m_pAttrDef->setReverseDirection(style->getDataConstPtr()->isReverseDirection);
-        m_pAttrDef->setWidthFactor(style->getDataConstPtr()->widhFactor);
+        m_pAttrDef->setWidthFactor(style->getDataConstPtr()->widthFactor);
         m_pAttrDef->setSlashAngle(style->getDataConstPtr()->slashAngle);
 
         m_pAttrDef->setTag(leTag->text());

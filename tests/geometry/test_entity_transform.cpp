@@ -410,6 +410,86 @@ TEST(EntityTransform, 文字与多行文字变换与缺陷修复验证)
     EXPECT_TRUE(text.transformBy(GeMatrix3d::mirroring(GePoint3d(0.0, 0.0, 0.0), GePoint3d(0.0, 1.0, 0.0))));
     EXPECT_TRUE(Math2d::isAngleReadable(text.getAngle()));
 
+    // 非等比缩放（水平文字）：高度不变、宽度因子翻倍、倾斜角仍为 0
+    {
+        TextData sData(GePoint3d(0.0, 0.0, 0.0), 4.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+                       QStringLiteral("AB"), style, 0.0);
+        DmText st(nullptr, sData);
+        st.setDocument(&doc);
+        st.update();
+        ASSERT_TRUE(st.transformBy(GeMatrix3d::scaling(2.0, 1.0, 1.0)));
+        EXPECT_NEAR(st.getHeight(), 4.0, kTol);
+        EXPECT_NEAR(st.getWidthFactor(), 2.0, kTol);
+        EXPECT_NEAR(st.getSlashAngle(), 0.0, kTol);
+        EXPECT_NEAR(st.getAngle(), 0.0, kTol);
+    }
+
+    // 非等比缩放（旋转 45° 文字）：QR 分解还原出的 (angle, height, widthFactor, slashAngle) 与矩阵乘法一致
+    {
+        const double h0 = 3.0;
+        const double wf0 = 0.8;
+        const double sh0 = 0.2;
+        const double a0 = kGeHalfPi * 0.5;
+        TextData rData(GePoint3d(1.0, 2.0, 0.0), h0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+                       QStringLiteral("AB"), style, a0);
+        rData.setWidthFactor(wf0);
+        rData.setSlashAngle(sh0);
+        DmText rt(nullptr, rData);
+        rt.setDocument(&doc);
+        rt.update();
+        const GeMatrix3d sx = GeMatrix3d::scaling(2.0, 1.0, 1.0);
+        ASSERT_TRUE(rt.transformBy(sx));
+
+        // 原始局部线性列向量经 sx 变换
+        const double ca0 = std::cos(a0);
+        const double sa0 = std::sin(a0);
+        const double l0c0x = ca0 * h0 * wf0;
+        const double l0c0y = sa0 * h0 * wf0;
+        const double l0c1x = ca0 * h0 * std::tan(sh0) - sa0 * h0;
+        const double l0c1y = sa0 * h0 * std::tan(sh0) + ca0 * h0;
+        const double expC0x = 2.0 * l0c0x;
+        const double expC0y = 1.0 * l0c0y;
+        const double expC1x = 2.0 * l0c1x;
+        const double expC1y = 1.0 * l0c1y;
+
+        const double ca1 = std::cos(rt.getAngle());
+        const double sa1 = std::sin(rt.getAngle());
+        const double h1 = rt.getHeight();
+        const double wf1 = rt.getWidthFactor();
+        const double sh1 = rt.getSlashAngle();
+        EXPECT_NEAR(ca1 * h1 * wf1, expC0x, 1.0e-8);
+        EXPECT_NEAR(sa1 * h1 * wf1, expC0y, 1.0e-8);
+        EXPECT_NEAR(ca1 * h1 * std::tan(sh1) - sa1 * h1, expC1x, 1.0e-8);
+        EXPECT_NEAR(sa1 * h1 * std::tan(sh1) + ca1 * h1, expC1y, 1.0e-8);
+    }
+
+    // 纯水平切变：高度与宽度因子不变，slashAngle = atan(0.5)
+    {
+        TextData shData(GePoint3d(0.0, 0.0, 0.0), 5.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+                        QStringLiteral("AB"), style, 0.0);
+        DmText sht(nullptr, shData);
+        sht.setDocument(&doc);
+        sht.update();
+        GeMatrix3d shear;
+        shear.entry[0][1] = 0.5;
+        ASSERT_TRUE(sht.transformBy(shear));
+        EXPECT_NEAR(sht.getHeight(), 5.0, kTol);
+        EXPECT_NEAR(sht.getWidthFactor(), 1.0, kTol);
+        EXPECT_NEAR(sht.getSlashAngle(), std::atan(0.5), 1.0e-9);
+    }
+
+    // 带缩放镜像：仍保持角度可读（D14）
+    {
+        TextData mData(GePoint3d(0.0, 0.0, 0.0), 3.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+                       QStringLiteral("AB"), style, 0.3);
+        DmText mt(nullptr, mData);
+        mt.setDocument(&doc);
+        mt.update();
+        const GeMatrix3d scaledMirror = GeMatrix3d::scaling(2.0) * GeMatrix3d::mirroring(GePoint3d::kOrigin, GePoint3d(0.0, 1.0, 0.0));
+        ASSERT_TRUE(mt.transformBy(scaledMirror));
+        EXPECT_TRUE(Math2d::isAngleReadable(mt.getAngle()));
+    }
+
     // MText 旋转与缩放不再受旧 Bug 影响
     MTextData mtd(GePoint3d(10.0, 0.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                   3.5, 20.0, QStringLiteral("Hello"), style, 0.0);

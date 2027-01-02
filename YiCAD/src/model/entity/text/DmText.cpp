@@ -9,64 +9,28 @@
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * YiCAD is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
  * You should have received a copy of the GNU General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
 
 /// @file DmText.cpp
-/// @brief 单行文字实体类实现，管理单行文字的字符
+/// @brief 单行文字实体类实现（基于纯值 TextData 与扁平只读 DmTextLayout）
 
-#include <iostream>
-#include <cmath>
-#include "DmFont.h"
 #include "DmText.h"
-#include "IDmFiler.h"
 
-#include "DmFontList.h"
-#include "DmBlockReference.h"
-#include "Math2d.h"
-#include "Debug.h"
-#include "DmTextStyle.h"
-#include "DmTextStyleTable.h"
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+
 #include "DmDocument.h"
 #include "DmDocumentTransfer.h"
-#include "DmCharTemplate.h"
-#include "DmChar.h"
+#include "DmLineTypeTable.h"
 #include "DmMemento.h"
-#include <cassert>
-
-/// @brief 水平空格因子
-constexpr double HORIZONTALSPACEFACTOR = 0.8;
-
-/// @brief 水平字符间隔因子
-constexpr double HORIZONTALLETTERSPACEFACTOR = 0.1;
-
-/// @brief 垂直空格因子
-constexpr double VERTICALSPACEFACTOR = 1.0;
-
-/// @brief 垂直字符间隔因子
-constexpr double VERTICALLETTERSPACEFACTOR = 0.2;
-
-/// @brief 文字宽高比的假设值
-constexpr double ASSUMED_TEXT_ASPECT_RATIO = 0.5;
-
-/// @brief Y方向三分之一的常量
-constexpr double ONE_THIRD_Y = 1.0 / 3.0;
-
-/// @brief 直径符号Unicode编号
-constexpr auto DIAMETER_UNICODE = "%%248";
-
-/// @brief 正负号Unicode编号
-constexpr auto PLUSMINUS_UNICODE = "%%177";
-
-/// @brief 度符号Unicode编号
-constexpr auto DEGREE_UNICODE = "%%176";
+#include "DmTextLayoutEngine.h"
+#include "DmTextStyle.h"
+#include "IDmFiler.h"
+#include "Math2d.h"
 
 TYPESYSTEM_SOURCE(DmText, DmEntity, 0);
 
@@ -74,17 +38,48 @@ namespace
 {
 using DmTextMemento = DmDataMemento<DmEntityBaseState, TextData>;
 
-/// @brief 查找所属文档的 Continuous 线型强类型 ID
-DmTypedId<DmLineType> findContinuousLineTypeId(const DmEntity* entity)
+constexpr double kPi = 3.1415926535897932384626433832795;
+constexpr double kMaxSlashAngleRad = 85.0 * kPi / 180.0;
+constexpr double kMinWidthFactor = 1.0e-4;
+
+/// @brief 查找所属文档的 Continuous 线型强类型 ID（脱离文档的标注文字回退查样式所属文档）
+DmTypedId<DmLineType> findContinuousLineTypeId(const DmEntity* entity, const DmTextStyle* style)
 {
-    if (entity)
-    {
-        if (DmDocument* doc = entity->getDocument())
+    auto tryDoc = [](DmDocument* doc) -> DmTypedId<DmLineType> {
+        if (doc)
         {
             if (DmLineTypeTable* table = doc->getLineTypeTable())
             {
                 return table->continuousId();
             }
+        }
+        return DmTypedId<DmLineType>{};
+    };
+
+    if (entity)
+    {
+        if (const DmTypedId<DmLineType> id = tryDoc(entity->getDocument()); !id.isNull())
+        {
+            return id;
+        }
+    }
+    if (style)
+    {
+        if (const DmTypedId<DmLineType> id = tryDoc(style->getDocument()); !id.isNull())
+        {
+            return id;
+        }
+        if (const DmTypedId<DmLineType> id = tryDoc(style->getId().document()); !id.isNull())
+        {
+            return id;
+        }
+    }
+    if (entity)
+    {
+        const DmTypedId<DmLineType> penLt = entity->getPen(false).lineTypeId();
+        if (!penLt.isNull() && !DmLineTypeTable::isByLayer(penLt) && !DmLineTypeTable::isByBlock(penLt))
+        {
+            return penLt;
         }
     }
     return DmTypedId<DmLineType>{};
@@ -93,16 +88,12 @@ DmTypedId<DmLineType> findContinuousLineTypeId(const DmEntity* entity)
 
 void DmText::captureTextState(TextData& outData) const
 {
-    outData = m_data ? *m_data : TextData();
+    outData = m_data;
 }
 
 void DmText::swapTextState(TextData& stateData)
 {
-    if (!m_data)
-    {
-        m_data = std::make_shared<TextData>();
-    }
-    std::swap(*m_data, stateData);
+    std::swap(m_data, stateData);
 }
 
 std::unique_ptr<IDmMemento> DmText::captureMemento() const
@@ -123,7 +114,7 @@ void DmText::swapMemento(IDmMemento& memento)
     }
     swapEntityBase(m->base);
     swapTextState(m->data);
-    if (m_data && m_data->getTextStyle())
+    if (m_data.getTextStyle())
     {
         update();
     }
@@ -139,208 +130,196 @@ DmText::DmText() = default;
 
 DmText::DmText(DmEntity* /*parent*/, const TextData& d)
     : DmEntity()
+    , m_data(d)
 {
-    usedTextHeight = 0.0;
-    usedTextWidth = 0.0;
-    m_data = std::shared_ptr<TextData>(new TextData(d));
-    setText(m_data->getTextString());
 }
 
 DmText::DmText(const DmText& text)
     : DmEntity(text)
+    , m_data(text.m_data)
+    , m_layout(text.m_layout)
 {
-    clear();
-    usedTextHeight = text.usedTextHeight;
-    usedTextWidth = text.usedTextWidth;
-    m_data = std::shared_ptr<TextData>(new TextData(*(text.m_data)));
 }
 
-DmText::~DmText()
-{
-    clear();
-}
+DmText::~DmText() = default;
 
 DmEntity* DmText::clone() const
 {
-    DmText* clonedText = new DmText(*this);
+    auto* clonedText = new DmText(*this);
     clonedText->update();
     return clonedText;
 }
 
 void DmText::setText(const QString& t)
 {
-    m_data->setTextString(t);
+    m_data.setTextString(t);
 }
 
 QString DmText::getText() const
 {
-    return m_data->getTextString();
+    return m_data.getTextString();
 }
 
 void DmText::setTextStyleId(DmTypedId<DmTextStyle> styleId)
 {
-    m_data->setTextStyleId(styleId);
+    m_data.setTextStyleId(styleId);
 }
 
 DmTypedId<DmTextStyle> DmText::textStyleId() const noexcept
 {
-    return m_data ? m_data->textStyleId() : DmTypedId<DmTextStyle>{};
+    return m_data.textStyleId();
 }
 
 DmTextStyle* DmText::textStyle() const
 {
-    return m_data ? m_data->getTextStyle() : nullptr;
+    return m_data.getTextStyle();
 }
 
 void DmText::setStyle(DmTextStyle* style)
 {
-    m_data->setTextStyle(style);
+    m_data.setTextStyle(style);
 }
 
 void DmText::transferReferences(DmDocumentTransfer& transfer)
 {
-    m_data->setTextStyleId(transfer.textStyleId(m_data->textStyleId()));
+    m_data.setTextStyleId(transfer.textStyleId(m_data.textStyleId()));
 }
 
 void DmText::updateWithStyle(DmTextStyle* style)
 {
     bumpRevision();
     clear();
-    if (!m_data)
-    {
-        resetBorders();
-        return;
-    }
-    addEntitiesOfText(m_data->getTextString(), style);
+    addEntitiesOfText(m_data.getTextString(), style);
 }
 
 DmTextStyle* DmText::getStyle() const
 {
-    return m_data->getTextStyle();
+    return m_data.getTextStyle();
 }
 
 void DmText::setAngle(double a)
 {
-    m_data->setAngle(a);
+    m_data.setAngle(a);
 }
 
 double DmText::getAngle() const
 {
-    return m_data->getAngle();
+    return m_data.getAngle();
 }
 
 bool DmText::getUpsideDown() const
 {
-    return m_data->getUpsideDown();
+    return m_data.getUpsideDown();
 }
 
 void DmText::setUpsideDown(const bool& upsideDown)
 {
-    m_data->setUpsideDown(upsideDown);
+    m_data.setUpsideDown(upsideDown);
 }
 
 bool DmText::getReverseDirection() const
 {
-    return m_data->getReverseDirection();
+    return m_data.getReverseDirection();
 }
 
 void DmText::setReverseDirection(const bool& reverseDirection)
 {
-    m_data->setReverseDirection(reverseDirection);
+    m_data.setReverseDirection(reverseDirection);
 }
 
 double DmText::getWidthFactor() const
 {
-    return m_data->getWidthFactor();
+    return m_data.getWidthFactor();
 }
 
 void DmText::setWidthFactor(const double& widthFactor)
 {
-    m_data->setWidthFactor(widthFactor);
+    m_data.setWidthFactor(widthFactor);
 }
 
 double DmText::getSlashAngle() const
 {
-    return m_data->getSlashAngle();
+    return m_data.getSlashAngle();
 }
 
 void DmText::setSlashAngle(const double& slashAngle)
 {
-    m_data->setSlashAngle(slashAngle);
+    m_data.setSlashAngle(slashAngle);
 }
 
 double DmText::getUsedTextWidth() const
 {
-    return usedTextWidth;
+    return m_layout.usedWidth();
 }
 
 double DmText::getUsedTextHeight() const
 {
-    return usedTextHeight;
+    return m_layout.usedHeight();
 }
 
 ETextVertMode DmText::getVAlign() const
 {
-    return m_data->getTextVertMode();
+    return m_data.getTextVertMode();
 }
 
 void DmText::setVAlign(ETextVertMode va)
 {
-    m_data->setTextVertMode(va);
+    m_data.setTextVertMode(va);
 }
 
 ETextHorzMode DmText::getHAlign() const
 {
-    return m_data->getTextHorzMode();
+    return m_data.getTextHorzMode();
 }
 
 void DmText::setHAlign(ETextHorzMode ha)
 {
-    m_data->setTextHorzMode(ha);
+    m_data.setTextHorzMode(ha);
 }
 
 GePoint3d DmText::getPosition() const
 {
-    return m_data->position();
+    return m_data.position();
 }
 
 GePoint3d DmText::getAlignment() const
 {
-    return m_data->alignment();
+    return m_data.alignment();
 }
 
 void DmText::setAlignment(const GePoint3d& pt)
 {
-    m_data->setAlignment(pt);
+    m_data.setAlignment(pt);
 }
 
 double DmText::getHeight() const
 {
-    return m_data->getTextHeight();
+    return m_data.getTextHeight();
 }
 
 void DmText::setHeight(double h)
 {
-    m_data->setTextHeight(h);
+    m_data.setTextHeight(h);
 }
 
 TextData DmText::getData() const
 {
-    return *m_data;
+    return m_data;
 }
 
 const TextData* DmText::getDataConstPtr() const
 {
-    return m_data.get();
+    return &m_data;
 }
 
 void DmText::update()
 {
     bumpRevision();
     clear();
-    QString text = m_data->getTextString();
+    const QString text = m_data.getTextString();
     if (text.isEmpty())
     {
+        resetBorders();
         return;
     }
 
@@ -349,43 +328,22 @@ void DmText::update()
 
 void DmText::calculateBorders()
 {
-    m_bounds.reset();
-    for (auto& c : m_chars)
-    {
-        if (c)
-        {
-            c->calculateBorders();
-            m_bounds.merge(c->boundingBox());
-        }
-    }
+    m_bounds = m_layout.bounds();
 }
 
-double DmText::getDistanceToPoint(const GePoint3d& coord, DmEntity** entity, DM::ResolveLevel level) const
+double DmText::getDistanceToPoint(const GePoint3d& coord, DmEntity** entity, DM::ResolveLevel /*level*/) const
 {
-    if (!m_bounds.isEmpty()
-        && coord.x < m_bounds.maxPoint().x && coord.y < m_bounds.maxPoint().y
-        && coord.x > m_bounds.minPoint().x && coord.y > m_bounds.minPoint().y)
+    const double dist = m_layout.distanceToPoint(coord);
+    if (entity && dist < DM_MAXDOUBLE)
     {
-        double minDist = DM_MAXDOUBLE;
-        for (const auto& e : m_chars)
-        {
-            if (e)
-            {
-                const double curDist = e->getDistanceToPoint(coord);
-                if (curDist < minDist)
-                {
-                    minDist = curDist;
-                }
-            }
-        }
-        return minDist;
+        *entity = const_cast<DmText*>(this);
     }
-    return DM_MAXDOUBLE;
+    return dist;
 }
 
 std::optional<GePoint3d> DmText::getNearestEndpoint(const GePoint3d& coord, double* dist) const
 {
-    const GePoint3d pos = m_data->position();
+    const GePoint3d pos = m_data.position();
     if (dist)
     {
         *dist = pos.distanceTo(coord);
@@ -393,7 +351,7 @@ std::optional<GePoint3d> DmText::getNearestEndpoint(const GePoint3d& coord, doub
     return pos;
 }
 
-std::optional<GePoint3d> DmText::getNearestPointOnEntity(const GePoint3d& /*coord*/, bool onEntity, double* dist, DmEntity** entity) const
+std::optional<GePoint3d> DmText::getNearestPointOnEntity(const GePoint3d& /*coord*/, bool /*onEntity*/, double* dist, DmEntity** /*entity*/) const
 {
     if (dist)
     {
@@ -402,7 +360,7 @@ std::optional<GePoint3d> DmText::getNearestPointOnEntity(const GePoint3d& /*coor
     return std::nullopt;
 }
 
-std::optional<GePoint3d> DmText::getNearestCenter(const GePoint3d& coord, double* dist) const
+std::optional<GePoint3d> DmText::getNearestCenter(const GePoint3d& /*coord*/, double* dist) const
 {
     if (dist)
     {
@@ -411,7 +369,7 @@ std::optional<GePoint3d> DmText::getNearestCenter(const GePoint3d& coord, double
     return std::nullopt;
 }
 
-std::optional<GePoint3d> DmText::getNearestMiddle(const GePoint3d& coord, double* dist, int middlePoints) const
+std::optional<GePoint3d> DmText::getNearestMiddle(const GePoint3d& /*coord*/, double* dist, int /*middlePoints*/) const
 {
     if (dist)
     {
@@ -422,17 +380,7 @@ std::optional<GePoint3d> DmText::getNearestMiddle(const GePoint3d& coord, double
 
 void DmText::clear()
 {
-    m_chars.clear();
-}
-
-void DmText::addChar(std::unique_ptr<DmChar> c)
-{
-    if (!c)
-    {
-        return;
-    }
-    c->setOwnerText(this);
-    m_chars.emplace_back(std::move(c));
+    m_layout.clear();
 }
 
 std::optional<GePoint3d> DmText::getNearestRef(const GePoint3d& coord, double* dist) const
@@ -442,15 +390,12 @@ std::optional<GePoint3d> DmText::getNearestRef(const GePoint3d& coord, double* d
 
 GeVectorSolutions DmText::getRefPoints() const
 {
-    if (m_data->getTextMode() == ETextMode::kTextLeft)
+    if (m_data.getTextMode() == ETextMode::kTextLeft)
     {
         // 左对齐的对齐点始终为0，不予显示
-        return GeVectorSolutions({ m_data->position() });
+        return GeVectorSolutions({ m_data.position() });
     }
-    else
-    {
-        return GeVectorSolutions({ m_data->alignment(), m_data->position() });
-    }
+    return GeVectorSolutions({ m_data.alignment(), m_data.position() });
 }
 
 bool DmText::transformBy(const GeMatrix3d& xform)
@@ -460,15 +405,15 @@ bool DmText::transformBy(const GeMatrix3d& xform)
         return false;
     }
 
-    const GeVector3d oldNormal = m_data->normal();
+    const GeVector3d oldNormal = m_data.normal();
     GeVector3d ocsX;
     GeVector3d ocsY;
     GeVector3d ocsZ;
     GeVector3d::arbitraryAxisBasis(oldNormal, ocsX, ocsY, ocsZ);
 
-    const GePoint3d oldPos = m_data->position();
+    const GePoint3d oldPos = m_data.position();
     GeVector3d newNormal = oldNormal;
-    double newElevation = m_data->elevation();
+    double newElevation = m_data.elevation();
     transformOcsPlane(xform, newNormal, newElevation, &oldPos);
 
     GeVector3d newOcsX;
@@ -476,40 +421,49 @@ bool DmText::transformBy(const GeMatrix3d& xform)
     GeVector3d newOcsZ;
     GeVector3d::arbitraryAxisBasis(newNormal, newOcsX, newOcsY, newOcsZ);
 
-    const double oldAngle = m_data->getAngle();
+    const double oldAngle = m_data.getAngle();
     const GeVector3d oldDir = ocsX * std::cos(oldAngle) + ocsY * std::sin(oldAngle);
     const GeVector3d oldPerp = ocsX * (-std::sin(oldAngle)) + ocsY * std::cos(oldAngle);
     const GeVector3d newDir = xform.transformVector(oldDir);
     const GeVector3d newPerp = xform.transformVector(oldPerp);
-    const double scaleU = newDir.length();
-    const double scaleV = newPerp.length();
-    if (scaleU <= GeTol::defaultTol().equalVector || scaleV <= GeTol::defaultTol().equalVector)
+
+    const double ux = newDir.dot(newOcsX);
+    const double uy = newDir.dot(newOcsY);
+    const double vx = newPerp.dot(newOcsX);
+    const double vy = newPerp.dot(newOcsY);
+    const double r00 = std::hypot(ux, uy);
+    const double scaleV = std::hypot(vx, vy);
+    const double det2d = ux * vy - uy * vx;
+
+    if (r00 <= GeTol::defaultTol().equalVector
+        || scaleV <= GeTol::defaultTol().equalVector
+        || std::fabs(det2d) <= 1.0e-12 * r00 * scaleV)
     {
         return false;
     }
 
-    const bool flipped = newDir.cross(newPerp).dot(newNormal) < 0.0;
-    const double newAngleRaw = std::atan2(newDir.dot(newOcsY), newDir.dot(newOcsX));
+    const double newAngleRaw = std::atan2(uy, ux);
 
-    if (flipped)
+    // 镜像分支（det < 0）：遵循 MIRRTEXT=0 保持文字角度可读（D14）
+    if (det2d < 0.0)
     {
         const bool readable = Math2d::isAngleReadable(oldAngle);
         bool corr = false;
         const double finalAngle = Math2d::makeAngleReadable(geNormalizeAngle(newAngleRaw), readable, &corr);
-        m_data->setAngle(finalAngle);
+        m_data.setAngle(finalAngle);
 
         if (corr)
         {
-            m_data->setAlignment(xform.transformPoint(m_data->alignment()));
-            m_data->setPosition(xform.transformPoint(oldPos));
-            if (m_data->getTextHorzMode() == ETextHorzMode::kTextLeft)
+            m_data.setAlignment(xform.transformPoint(m_data.alignment()));
+            m_data.setPosition(xform.transformPoint(oldPos));
+            if (m_data.getTextHorzMode() == ETextHorzMode::kTextLeft)
             {
-                m_data->setTextHorzMode(ETextHorzMode::kTextRight);
+                m_data.setTextHorzMode(ETextHorzMode::kTextRight);
             }
-            else if (m_data->getTextHorzMode() == ETextHorzMode::kTextRight)
+            else if (m_data.getTextHorzMode() == ETextHorzMode::kTextRight)
             {
-                m_data->setTextHorzMode(ETextHorzMode::kTextLeft);
-                m_data->setAlignment(GePoint3d::kOrigin);
+                m_data.setTextHorzMode(ETextHorzMode::kTextLeft);
+                m_data.setAlignment(GePoint3d::kOrigin);
             }
         }
         else
@@ -519,84 +473,104 @@ bool DmText::transformBy(const GeMatrix3d& xform)
             minP.transformBy(xform);
             const GeVector3d imgX = xform.transformVector(ocsX);
             const double mirrAngle = std::atan2(imgX.dot(newOcsY), imgX.dot(newOcsX));
-            if (m_data->getTextMode() != ETextMode::kTextLeft)
+            if (m_data.getTextMode() != ETextMode::kTextLeft)
             {
                 GePoint3d aligned = getAlignment() + (minP - oldMin);
                 aligned.rotateBy(mirrAngle, GeVector3d::kZAxis, minP);
-                m_data->setAlignment(aligned);
+                m_data.setAlignment(aligned);
             }
             GePoint3d movedPos = getPosition() + (minP - oldMin);
             movedPos.rotateBy(mirrAngle, GeVector3d::kZAxis, minP);
-            m_data->setPosition(movedPos);
+            m_data.setPosition(movedPos);
         }
 
-        if (std::fabs(scaleU - 1.0) > 1.0e-12)
+        if (std::fabs(r00 - 1.0) > 1.0e-12)
         {
-            m_data->setTextHeight(m_data->getTextHeight() * scaleU);
+            m_data.setTextHeight(m_data.getTextHeight() * r00);
         }
-        m_data->setNormal(newNormal);
-        m_data->setElevation(newElevation);
+        m_data.setNormal(newNormal);
+        m_data.setElevation(newElevation);
         update();
         return true;
     }
 
-    if (m_data->getTextMode() != ETextMode::kTextLeft)
+    // 保向分支（det > 0）：更新位置、角度与 OCS，并对非等比缩放/切变做 2x2 QR 分解
+    if (m_data.getTextMode() != ETextMode::kTextLeft)
     {
-        m_data->setAlignment(xform.transformPoint(m_data->alignment()));
+        m_data.setAlignment(xform.transformPoint(m_data.alignment()));
     }
-    m_data->setPosition(xform.transformPoint(oldPos));
-    m_data->setAngle(Math2d::correctAngle(newAngleRaw));
-    m_data->setNormal(newNormal);
-    m_data->setElevation(newElevation);
+    m_data.setPosition(xform.transformPoint(oldPos));
+    m_data.setAngle(Math2d::correctAngle(newAngleRaw));
+    m_data.setNormal(newNormal);
+    m_data.setElevation(newElevation);
+
+    const double uHatX = ux / r00;
+    const double uHatY = uy / r00;
+    const double r01 = vx * uHatX + vy * uHatY;
+    const double r11 = det2d / r00;
 
     const bool isRigid2d = oldNormal.isEqualTo(newNormal)
-        && std::fabs(scaleU - 1.0) <= 1.0e-12
-        && std::fabs(scaleV - 1.0) <= 1.0e-12
-        && std::fabs(newDir.dot(newPerp)) <= 1.0e-9 * scaleU * scaleV;
+        && std::fabs(r00 - 1.0) <= 1.0e-12
+        && std::fabs(r11 - 1.0) <= 1.0e-12
+        && std::fabs(r01) <= 1.0e-9;
     if (isRigid2d)
     {
-        for (auto& c : m_chars)
-        {
-            if (c)
-            {
-                (void)c->transformBy(xform);
-            }
-        }
+        (void)m_layout.transformBy(xform);
         calculateBorders();
+        bumpRevision();
+        return true;
+    }
+
+    const double oldH = m_data.getTextHeight();
+    const double oldWf = m_data.getWidthFactor();
+    const double oldSlash = m_data.getSlashAngle();
+    const double flipSign = (m_data.getReverseDirection() ^ m_data.getUpsideDown()) ? -1.0 : 1.0;
+
+    const double l00 = r00 * oldH * oldWf;
+    const double l01 = r00 * oldH * std::tan(oldSlash) + flipSign * r01 * oldH;
+    const double l11 = r11 * oldH;
+
+    const double newH = std::fabs(l11);
+    const double newWf = l00 / l11;
+    const double newSlash = std::atan(l01 / l11);
+
+    if (std::isfinite(newH) && newH > 1.0e-12
+        && std::isfinite(newWf) && newWf > kMinWidthFactor
+        && std::isfinite(newSlash) && std::fabs(newSlash) <= kMaxSlashAngleRad)
+    {
+        m_data.setTextHeight(newH);
+        m_data.setWidthFactor(newWf);
+        m_data.setSlashAngle(newSlash);
     }
     else
     {
-        m_data->setTextHeight(m_data->getTextHeight() * scaleU);
-        update();
+        m_data.setTextHeight(std::max(1.0e-12, oldH * r11));
     }
+
+    update();
     return true;
 }
 
 void DmText::moveRef(const GePoint3d& ref, const GeVector3d& offset)
 {
-    ETextMode alignMode = m_data->getTextMode();
-    // 对齐及布满的拖拽关键点效果
+    const ETextMode alignMode = m_data.getTextMode();
     if (alignMode == ETextMode::kTextAligned || alignMode == ETextMode::kTextFit)
     {
-        const GePoint3d alignPt = m_data->alignment();
-        const GePoint3d pos = m_data->position();
+        const GePoint3d alignPt = m_data.alignment();
+        const GePoint3d pos = m_data.position();
         if (pos.distanceTo(ref) < 1e-4)
         {
-            m_data->setPosition(pos + offset);
+            m_data.setPosition(pos + offset);
             update();
         }
         else if (alignPt.distanceTo(ref) < 1e-4)
         {
-            m_data->setAlignment(alignPt + offset);
+            m_data.setAlignment(alignPt + offset);
             update();
         }
     }
     else
     {
-        // 不是对齐及布满的情况，拖动关键点均是移动。
-        // 说明：DmEntityGroup::moveRef 是递归对所有子实体调用 moveRef，最基本的实体 moveRef 是拖动一个端点，会产生变形效果，
-        // 比如，对于 DmSolid 拖拽产生不同的填充三角形，对于 DmLine 拖拽使一个端点变化。
-        // 所以正确的做法是调用 move()，而不是 DmEntityGroup::moveRef()
         move(offset);
     }
 }
@@ -608,653 +582,98 @@ bool DmText::hasEndpointsWithinWindow(const GePoint3d& /*v1*/, const GePoint3d& 
 
 void DmText::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
 {
-    for (const auto& c : m_chars)
-    {
-        if (c)
-        {
-            c->explode(out);
-        }
-    }
+    m_layout.explodeStrokes(out);
 }
 
 void DmText::addEntitiesOfText(const QString& text, DmTextStyle* overrideStyle)
 {
-    usedTextWidth = 0.0;
-    usedTextHeight = 0.0;
+    m_layout.clear();
 
     DmTextStyle* pStyle = overrideStyle ? overrideStyle : getStyle();
-    if (!pStyle)
+    if (!pStyle || text.isEmpty())
     {
         resetBorders();
         return;
     }
-    DmTextStyleData styleData = pStyle->getData();
 
-    if (styleData.isVertical)
+    TextData layoutData = m_data;
+    if (layoutData.getTextString() != text)
     {
-        createTextVertical(text, pStyle);
+        layoutData.setTextString(text);
     }
-    else
-    {
-        createTextHorizontal(text, pStyle);
-    }
-}
 
-void DmText::moveChars(const GeVector3d& offset)
-{
-    for (auto& c : m_chars)
+    m_layout = DmTextLayoutEngine::layoutSingleLine(
+        layoutData, pStyle, findContinuousLineTypeId(this, pStyle));
+
+    const ETextMode alignMode = m_data.getTextMode();
+    const bool isVertical = pStyle->getDataConstPtr() && pStyle->getDataConstPtr()->isVertical;
+    if (alignMode == ETextMode::kTextLeft)
     {
-        if (c)
+        m_data.setAlignment(GePoint3d::kOrigin);
+    }
+    else if (alignMode == ETextMode::kTextFit)
+    {
+        m_data.setWidthFactor(m_layout.effectiveWidthFactor());
+        m_data.setAngle(m_layout.effectiveAngle());
+        if (isVertical)
         {
-            c->move(offset);
-        }
-    }
-}
-
-void DmText::rotateChars(const GePoint3d& center, const double& angle)
-{
-    const GeVector3d angleVector = GeVector3d::polar(1.0, angle);
-    for (auto& c : m_chars)
-    {
-        if (c)
-        {
-            c->rotate(center, angleVector);
+            m_data.setTextHeight(m_layout.effectiveHeight());
         }
     }
-}
-
-void DmText::mirrorChars(const GePoint3d& axisPoint1, const GePoint3d& axisPoint2)
-{
-    for (auto& c : m_chars)
+    else if (alignMode == ETextMode::kTextAligned)
     {
-        if (c)
-        {
-            c->mirror(axisPoint1, axisPoint2);
-        }
+        m_data.setTextHeight(m_layout.effectiveHeight());
+        m_data.setAngle(m_layout.effectiveAngle());
     }
-}
-
-void DmText::scaleChars(const GePoint3d& center, const GeVector3d& factor)
-{
-    for (auto& c : m_chars)
+    else if (m_layout.hasComputedPosition())
     {
-        if (c)
-        {
-            c->scale(center, factor);
-        }
+        m_data.setPosition(m_layout.computedPosition());
     }
-}
 
-void DmText::createTextVertical(const QString& text, DmTextStyle* pStyle)
-{
-    double widthFactor = m_data->getWidthFactor();
-    ETextMode alignMode = m_data->getTextMode();
-    constexpr double vSize = 1.0; // 所有文字块"A"基线以上不留白高度是1.0
-    // 计算原始文字高度
-    double height = getTextHeightVertical(text, pStyle);
-    double trueHeight = height * m_data->getTextHeight();
-    // 布满，对齐的特殊处理
-    if (alignMode == ETextMode::kTextFit || alignMode == ETextMode::kTextAligned)
-    {
-        const GeVector3d vec = m_data->alignment() - m_data->position();
-        const double dist = vec.length2d();
-        double scale = dist / trueHeight;
-        // 布满
-        if (alignMode == ETextMode::kTextFit)
-        {
-            double newWidthFactor = widthFactor / scale;
-            createTextVertical(text, pStyle, newWidthFactor);
-            m_data->setWidthFactor(newWidthFactor);
-            double newHeight = m_data->getTextHeight() * scale;
-            m_data->setTextHeight(newHeight);
-        }
-        // 对齐
-        else if (alignMode == ETextMode::kTextAligned)
-        {
-            double newHeight = m_data->getTextHeight() * scale;
-            createTextVertical(text, pStyle, widthFactor);
-            m_data->setTextHeight(newHeight);
-        }
-        m_data->setAngle(Math2d::correctAngle(vec.angle2d() + M_PI_2)); // 初始文字是竖直的
-        const GeVector3d textSize = getWidthHeight();
-        (void)textSize;
-        if (m_data->getUpsideDown() ^ m_data->getReverseDirection()) // 颠倒或反向有一个为true，则镜像
-        {
-            const GePoint3d basePt = GePoint3d::kOrigin;
-            mirrorChars(basePt, basePt + GeVector3d(0.0, 1.0, 0.0));
-        }
-        // Scale:
-        const double scaleFactor = m_data->getTextHeight() / vSize;
-        scaleChars(GePoint3d::kOrigin, GeVector3d(scaleFactor, scaleFactor, 1.0));
-        // Update actual text size (before rotating, after scaling!):
-        usedTextWidth = m_data->getTextHeight() * ASSUMED_TEXT_ASPECT_RATIO; // 假设宽高比为0.5
-        usedTextHeight = trueHeight;
-        // Rotate:
-        rotateChars(GePoint3d::kOrigin, m_data->getAngle());
-        moveChars(m_data->position().asVector());
-    }
-    // 其他对齐方式
-    else
-    {
-        createTextVertical(text, pStyle, widthFactor);
-        const GeVector3d textSize = getWidthHeight();
-        GeVector3d offset = GeVector3d::kZero;
-        switch (m_data->getTextVertMode())
-        {
-        case ETextVertMode::kTextTop:
-            offset += GeVector3d(0.0, 0.0, 0.0);
-            break;
-        case ETextVertMode::kTextVertMid:
-            offset += GeVector3d(0.0, textSize.y / 2.0, 0.0);
-            break;
-
-        case ETextVertMode::kTextBottom:
-        case ETextVertMode::kTextBase:
-            offset += GeVector3d(0.0, textSize.y, 0.0);
-            break;
-
-        default:
-            break;
-        }
-
-        // Horizontal Align:
-        switch (m_data->getTextHorzMode())
-        {
-        case ETextHorzMode::kTextMid: // 中间（前面ETextVertMode::kTextBase移动多了）
-            offset += GeVector3d(0.0, -textSize.y / 2.0, 0.0);
-            offset += GeVector3d(-textSize.x / 2.0, 0.0, 0.0);
-            break;
-        case ETextHorzMode::kTextCenter:
-        {
-            offset += GeVector3d(-textSize.x / 2.0, 0.0, 0.0);
-            break;
-        }
-        case ETextHorzMode::kTextRight:
-            offset += GeVector3d(-textSize.x, 0.0, 0.0);
-            break;
-
-        default:
-            break;
-        }
-        moveChars(offset);
-        GePoint3d pos = GePoint3d::fromVector(offset); // 待设置的位置点
-        if (m_data->getUpsideDown())
-        {
-            mirrorChars(GePoint3d::kOrigin, GePoint3d(1.0, 0.0, 0.0));
-            pos.mirror2d(GePoint3d::kOrigin, GePoint3d(1.0, 0.0, 0.0));
-        }
-        if (m_data->getReverseDirection())
-        {
-            mirrorChars(GePoint3d::kOrigin, GePoint3d(0.0, 1.0, 0.0));
-            pos.mirror2d(GePoint3d::kOrigin, GePoint3d(0.0, 1.0, 0.0));
-        }
-        // Scale:
-        const double scaleFactor = m_data->getTextHeight() / vSize;
-        const GeVector3d scaleVec(scaleFactor, scaleFactor, 1.0);
-        scaleChars(GePoint3d::kOrigin, scaleVec);
-        pos.scaleBy(scaleFactor, GePoint3d::kOrigin);
-        // Update actual text size (before rotating, after scaling!):
-        usedTextWidth = m_data->getTextHeight() * ASSUMED_TEXT_ASPECT_RATIO; // 假设宽高比为0.5
-        usedTextHeight = trueHeight;
-        // Rotate:
-        rotateChars(GePoint3d::kOrigin, m_data->getAngle());
-        pos.rotateBy(m_data->getAngle(), GeVector3d::kZAxis, GePoint3d::kOrigin);
-        // 左对齐的对齐点坐标全为0，文字位置由Position确定
-        if (alignMode == ETextMode::kTextLeft)
-        {
-            moveChars(m_data->position().asVector());
-            m_data->setAlignment(GePoint3d::kOrigin);
-        }
-        // 其他情况Position按对齐点确定
-        else
-        {
-            moveChars(m_data->alignment().asVector());
-            pos += m_data->alignment().asVector();
-            m_data->setPosition(pos);
-        }
-    }
     calculateBorders();
-}
-
-void DmText::createTextVertical(const QString& text, DmTextStyle* pStyle, const double& widthFactor)
-{
-    GePoint3d letterPos = GePoint3d::kOrigin;
-    double space = VERTICALSPACEFACTOR;
-    const GeVector3d spaceVec(0.0, space, 0.0);
-
-    const DmTypedId<DmLineType> lineTypeId = findContinuousLineTypeId(this);
-    int i = 0;
-    while (i < (int)text.length())
-    {
-        QChar ch = text.at(i);
-        QString letterText(ch);
-        handlePercentChar(ch, text, spaceVec, letterText, letterPos, i);
-        // 生成字符
-        if (letterText.trimmed() != "")
-        {
-            std::unique_ptr<DmChar> c = pStyle->findOrCreateLetter(letterText, widthFactor, true);
-            if (!c)
-            {
-                continue;
-            }
-            c->move(letterPos.asVector());
-            c->setColor(DmColor::byBlock());
-            c->setLineWeight(DM::Width00);
-            c->setLineTypeId(lineTypeId);
-            double letterHeight = c->getHeight();
-            c->move(GeVector3d(0.0, -letterHeight, 0.0));
-            addChar(std::move(c));
-            letterPos.y -= letterHeight;
-
-            letterPos.y -= VERTICALLETTERSPACEFACTOR;
-        }
-    }
-    calculateBorders();
-}
-
-double DmText::getTextHeightVertical(const QString& text, DmTextStyle* pStyle)
-{
-    const GeVector3d spaceVec(0.0, VERTICALSPACEFACTOR, 0.0);
-    GePoint3d letterPos = GePoint3d::kOrigin;
-
-    int i = 0;
-    while (i < (int)text.length())
-    {
-        QChar ch = text.at(i);
-        QString letterText(ch);
-        handlePercentChar(ch, text, spaceVec, letterText, letterPos, i);
-        // 直接查模板算高度，避免创建并销毁临时 DmChar
-        if (letterText.trimmed() != "")
-        {
-            DmCharTemplate* templ = pStyle->findLetterTemplate(letterText, true);
-            if (templ == nullptr)
-            {
-                continue;
-            }
-            letterPos.y -= templ->getHeight();
-            letterPos.y -= VERTICALLETTERSPACEFACTOR;
-        }
-    }
-    if (letterPos.y < 0)
-    {
-        // 去掉最后多加的字符间隔
-        double dist = letterPos.y + VERTICALLETTERSPACEFACTOR;
-        return abs(dist);
-    }
-    else
-    {
-        return 0.0;
-    }
-}
-
-void DmText::createTextHorizontal(const QString& text, DmTextStyle* pStyle)
-{
-    double widthFactor = m_data->getWidthFactor();
-    ETextMode alignMode = m_data->getTextMode();
-    constexpr double vSize = 1.0; // 所有文字块"A"基线以上不留白高度是1.0
-    double width = 0.0;
-    // 布满，对齐的特殊处理
-    if (alignMode == ETextMode::kTextFit || alignMode == ETextMode::kTextAligned)
-    {
-        // 计算原始文字宽度
-        width = getTextWidthHorizontal(text, pStyle, widthFactor);
-        double trueWidth = width * m_data->getTextHeight(); // 前面的文字没有经过放缩，高度为1.0左右，乘文字高度才为真实文字宽度;
-        // 按照宽度设置宽度系数
-        const GeVector3d vec = m_data->alignment() - m_data->position();
-        const double dist = vec.length2d();
-        double scale = dist / trueWidth;
-        // 布满
-        if (alignMode == ETextMode::kTextFit)
-        {
-            double newWidthFactor = widthFactor * scale;
-            createTextHorizontal(text, pStyle, newWidthFactor);
-            m_data->setWidthFactor(newWidthFactor);
-        }
-        // 对齐
-        else if (alignMode == ETextMode::kTextAligned)
-        {
-            double newHeight = m_data->getTextHeight() * scale;
-            createTextHorizontal(text, pStyle, widthFactor);
-            m_data->setTextHeight(newHeight);
-        }
-        m_data->setAngle(vec.angle2d());
-        const GeVector3d textSize = getWidthHeight();
-        (void)textSize;
-        if (m_data->getUpsideDown() ^ m_data->getReverseDirection()) // 颠倒或反向有一个为true，则镜像
-        {
-            const GePoint3d basePt = GePoint3d::kOrigin;
-            mirrorChars(basePt, basePt + GeVector3d(1.0, 0.0, 0.0));
-        }
-        // Scale:
-        const double scaleFactor = m_data->getTextHeight() / vSize;
-        scaleChars(GePoint3d::kOrigin, GeVector3d(scaleFactor, scaleFactor, 1.0));
-        // Update actual text size (before rotating, after scaling!):
-        usedTextWidth = trueWidth;
-        usedTextHeight = m_data->getTextHeight();
-        // Rotate:
-        if (std::abs(m_data->getAngle()) > DM_TOLERANCE)
-        {
-            rotateChars(GePoint3d::kOrigin, m_data->getAngle());
-        }
-        moveChars(m_data->position().asVector());
-    }
-    // 其他对齐方式：单遍建字，若对齐需要原始宽度则按旧宽度口径同步累计
-    else
-    {
-        createTextHorizontal(text, pStyle, widthFactor);
-        const bool needWidth =
-            m_data->getTextHorzMode() == ETextHorzMode::kTextMid ||
-            m_data->getTextHorzMode() == ETextHorzMode::kTextCenter ||
-            m_data->getTextHorzMode() == ETextHorzMode::kTextRight;
-        if (widthFactor == 1.0)
-        {
-            double letterSpace = HORIZONTALLETTERSPACEFACTOR * widthFactor;
-            double totalWidth = 0.0;
-            // 无空格差异时直接利用已生成的字符计算宽度（不含末尾间隔）
-            if (!text.contains(QLatin1Char(' ')))
-            {
-                for (const auto& c : m_chars)
-                {
-                    if (c)
-                    {
-                        totalWidth += c->getWidth() + letterSpace;
-                    }
-                }
-                width = totalWidth > 0.0 ? (totalWidth - letterSpace) : 0.0;
-            }
-            else
-            {
-                width = getTextWidthHorizontal(text, pStyle, widthFactor);
-            }
-        }
-        else if (needWidth || !text.isEmpty())
-        {
-            width = getTextWidthHorizontal(text, pStyle, widthFactor);
-        }
-        double trueWidth = width * m_data->getTextHeight();
-        const GeVector3d textSize = getWidthHeight();
-        GeVector3d offset = GeVector3d::kZero;
-        switch (m_data->getTextVertMode())
-        {
-        case ETextVertMode::kTextTop:
-            offset += GeVector3d(0.0, -vSize, 0.0);
-            break;
-        case ETextVertMode::kTextVertMid:
-            offset += GeVector3d(0.0, -textSize.y / 2.0, 0.0);
-            break;
-
-        case ETextVertMode::kTextBottom:
-            offset += GeVector3d(0.0, ONE_THIRD_Y, 0.0);
-            break;
-
-        case ETextVertMode::kTextBase:
-            offset += GeVector3d(0.0, 0.0, 0.0);
-            break;
-
-        default:
-            break;
-        }
-
-        // Horizontal Align:
-        switch (m_data->getTextHorzMode())
-        {
-        case ETextHorzMode::kTextMid: // 中间
-            offset += GeVector3d(-width / 2.0, 0.0, 0.0);
-            offset += GeVector3d(0.0, -textSize.y / 2.0, 0.0); // 中间的Y在此处理
-            break;
-        case ETextHorzMode::kTextCenter:
-            offset += GeVector3d(-width / 2.0, 0.0, 0.0);
-            break;
-        case ETextHorzMode::kTextRight:
-            offset += GeVector3d(-width, 0.0, 0.0);
-            break;
-        case ETextHorzMode::kTextLeft:
-        default:
-            break;
-        }
-        if (offset.x != 0.0 || offset.y != 0.0)
-        {
-            moveChars(offset);
-        }
-        GePoint3d pos = GePoint3d::fromVector(offset); // 待设置的位置点
-        if (m_data->getUpsideDown())
-        {
-            mirrorChars(GePoint3d::kOrigin, GePoint3d(1.0, 0.0, 0.0));
-            pos.mirror2d(GePoint3d::kOrigin, GePoint3d(1.0, 0.0, 0.0));
-        }
-        if (m_data->getReverseDirection())
-        {
-            mirrorChars(GePoint3d::kOrigin, GePoint3d(0.0, 1.0, 0.0));
-            pos.mirror2d(GePoint3d::kOrigin, GePoint3d(0.0, 1.0, 0.0));
-        }
-        // Scale:
-        const double scaleFactor = m_data->getTextHeight() / vSize;
-        const GeVector3d scaleVec(scaleFactor, scaleFactor, 1.0);
-        scaleChars(GePoint3d::kOrigin, scaleVec);
-        pos.scaleBy(scaleFactor, GePoint3d::kOrigin);
-        // Update actual text size (before rotating, after scaling!):
-        usedTextWidth = trueWidth;
-        usedTextHeight = m_data->getTextHeight();
-        // Rotate:
-        if (std::abs(m_data->getAngle()) > DM_TOLERANCE)
-        {
-            rotateChars(GePoint3d::kOrigin, m_data->getAngle());
-            pos.rotateBy(m_data->getAngle(), GeVector3d::kZAxis, GePoint3d::kOrigin);
-        }
-        // 左对齐的对齐点坐标全为0，文字位置由Position确定
-        if (alignMode == ETextMode::kTextLeft)
-        {
-            moveChars(m_data->position().asVector());
-            m_data->setAlignment(GePoint3d::kOrigin);
-        }
-        // 其他情况Position按对齐点确定
-        else
-        {
-            moveChars(m_data->alignment().asVector());
-            pos += m_data->alignment().asVector();
-            m_data->setPosition(pos);
-        }
-    }
-    calculateBorders();
-}
-
-void DmText::createTextHorizontal(const QString& text, DmTextStyle* pStyle, const double& widthFactor)
-{
-    GePoint3d letterPos = GePoint3d::kOrigin;
-    double space = HORIZONTALSPACEFACTOR * widthFactor;
-    const GeVector3d spaceVec(space, 0.0, 0.0);
-    double letterSpace = HORIZONTALLETTERSPACEFACTOR * widthFactor;
-
-    const DmTypedId<DmLineType> lineTypeId = findContinuousLineTypeId(this);
-    int i = 0;
-    while (i < (int)text.length())
-    {
-        QChar ch = text.at(i);
-        QString letterText(ch);
-        handlePercentChar(ch, text, spaceVec, letterText, letterPos, i);
-        // 生成字符
-        if (letterText.trimmed() != "")
-        {
-            std::unique_ptr<DmChar> c = pStyle->findOrCreateLetter(letterText, widthFactor, true);
-            if (!c)
-            {
-                continue;
-            }
-            c->move(letterPos.asVector());
-            c->setColor(DmColor::byBlock());
-            c->setLineWeight(DM::Width00);
-            c->setLineTypeId(lineTypeId);
-            double letterWidth = c->getWidth();
-            addChar(std::move(c));
-            letterPos.x += letterWidth;
-            letterPos += GeVector3d(letterSpace, 0.0, 0.0);
-        }
-    }
-    calculateBorders();
-}
-
-double DmText::getTextWidthHorizontal(const QString& text, DmTextStyle* pStyle, const double& widthFactor)
-{
-    const GeVector3d spaceVec(HORIZONTALSPACEFACTOR, 0.0, 0.0);
-    double letterSpace = HORIZONTALLETTERSPACEFACTOR * widthFactor;
-    GePoint3d letterPos = GePoint3d::kOrigin;
-
-    int i = 0;
-    while (i < (int)text.length())
-    {
-        QChar ch = text.at(i);
-        QString letterText(ch);
-        handlePercentChar(ch, text, spaceVec, letterText, letterPos, i);
-        // 直接查模板算宽度，避免创建并销毁临时 DmChar
-        if (letterText.trimmed() != "")
-        {
-            DmCharTemplate* templ = pStyle->findLetterTemplate(letterText, true);
-            if (templ == nullptr)
-            {
-                continue;
-            }
-            double letterWidth = templ->getWHFactor() * templ->getHeight() * widthFactor;
-            letterPos.x += letterWidth;
-            letterPos += GeVector3d(letterSpace, 0.0, 0.0);
-        }
-    }
-    if (letterPos.x > 0)
-    {
-        // 去掉最后多加的字符间隔
-        double dist = letterPos.x - letterSpace;
-        return dist;
-    }
-    else
-    {
-        return 0.0;
-    }
-}
-
-void DmText::handlePercentChar(const QChar& ch, const QString& text, const GeVector3d& spaceVec, QString& letterText, GePoint3d& letterPos, int& currentIdx)
-{
-    if (ch == '%')
-    {
-        bool find = false;
-        int k = currentIdx + 2;
-        // 匹配特殊字符
-        if (k < text.length())
-        {
-            QString tempStr = text.mid(currentIdx, 3);
-            if (tempStr == "%%c" || tempStr == "%%C")
-            {
-                letterText = DIAMETER_UNICODE; // 直径，数值为unicode编号
-                find = true;
-            }
-            else if (tempStr == "%%p" || tempStr == "%%P")
-            {
-                letterText = PLUSMINUS_UNICODE; // 正负号，数值为unicode编号
-                find = true;
-            }
-            else if (tempStr == "%%d" || tempStr == "%%D")
-            {
-                letterText = DEGREE_UNICODE; // 度，数值为unicode编号
-                find = true;
-            }
-            if (find)
-            {
-                currentIdx += 3;
-            }
-            else
-            {
-                // 匹配编码
-                if (k < text.length() && text.at(currentIdx + 1) == '%' && text.at(currentIdx + 2).isDigit())
-                {
-                    // 可能要连续取字符
-                    int numStartIdx = k;
-                    for (; k < text.length(); k++)
-                    {
-                        QChar tempCh = text.at(k);
-                        if (!tempCh.isDigit())
-                        {
-                            if (tempCh.unicode() == 0x20) // 丢弃一个空格
-                            {
-                                k++;
-                            }
-                            break;
-                        }
-                    }
-                    if (k < text.length()) // 提前结束（后面有空格或非数字字符）
-                    {
-                        letterText = text.mid(currentIdx, k - currentIdx);
-                        currentIdx = k;
-                    }
-                    else
-                    {
-                        // 直到结尾都是数字
-                        letterText = text.mid(currentIdx);
-                        currentIdx = text.length();
-                    }
-                }
-                else
-                {
-                    // 无匹配，直接打印%字符
-                    currentIdx++;
-                }
-            }
-        }
-        else
-        {
-            // 长度不够，直接打印%字符
-            currentIdx++;
-        }
-    }
-    else
-    {
-        currentIdx++;
-        if (ch.unicode() == 0x20)
-        {
-            letterPos += spaceVec;
-        }
-    }
 }
 
 void DmText::filerOut(IDmFiler& filer) const
 {
     DmEntity::filerOut(filer);
 
-    const TextData d = m_data ? *m_data : TextData();
-    filer.writePoint3d(d.position());
-    filer.writePoint3d(d.alignment());
-    filer.writeVector3d(d.normal());
-    filer.writeDouble(d.elevation());
-    filer.writeDouble(d.getTextHeight());
-    filer.writeDouble(d.getAngle());
-    filer.writeHardPointerId(d.textStyleId());
-    filer.writeInt32(static_cast<std::int32_t>(d.getTextHorzMode()));
-    filer.writeInt32(static_cast<std::int32_t>(d.getTextVertMode()));
-    filer.writeBool(d.getUpsideDown());
-    filer.writeBool(d.getReverseDirection());
-    filer.writeDouble(d.getWidthFactor());
-    filer.writeDouble(d.getSlashAngle());
-    filer.writeQString(d.getTextString());
-    filer.writeInt32(static_cast<std::int32_t>(d.getUpdateMode()));
+    filer.writePoint3d(m_data.position());
+    filer.writePoint3d(m_data.alignment());
+    filer.writeVector3d(m_data.normal());
+    filer.writeDouble(m_data.elevation());
+    filer.writeDouble(m_data.getTextHeight());
+    filer.writeDouble(m_data.getAngle());
+    filer.writeHardPointerId(m_data.textStyleId());
+    filer.writeInt32(static_cast<std::int32_t>(m_data.getTextHorzMode()));
+    filer.writeInt32(static_cast<std::int32_t>(m_data.getTextVertMode()));
+    filer.writeBool(m_data.getUpsideDown());
+    filer.writeBool(m_data.getReverseDirection());
+    filer.writeDouble(m_data.getWidthFactor());
+    filer.writeDouble(m_data.getSlashAngle());
+    filer.writeQString(m_data.getTextString());
+    filer.writeInt32(static_cast<std::int32_t>(m_data.getUpdateMode()));
 }
 
 void DmText::filerIn(IDmFiler& filer)
 {
     DmEntity::filerIn(filer);
 
-    m_data = std::make_shared<TextData>();
-    m_data->setPosition(filer.readPoint3d());
-    m_data->setAlignment(filer.readPoint3d());
-    m_data->setNormal(filer.readVector3d());
-    m_data->setElevation(filer.readDouble());
-    m_data->setTextHeight(filer.readDouble());
-    m_data->setAngle(filer.readDouble());
-    m_data->setTextStyleId(filer.readHardPointerTypedId<DmTextStyle>());
-    m_data->setTextHorzMode(static_cast<ETextHorzMode>(filer.readInt32()));
-    m_data->setTextVertMode(static_cast<ETextVertMode>(filer.readInt32()));
-    m_data->setUpsideDown(filer.readBool());
-    m_data->setReverseDirection(filer.readBool());
-    m_data->setWidthFactor(filer.readDouble());
-    m_data->setSlashAngle(filer.readDouble());
-    m_data->setTextString(filer.readQString());
-    m_data->setUpdateMode(static_cast<EUpdateMode>(filer.readInt32()));
+    m_data = TextData{};
+    m_data.setPosition(filer.readPoint3d());
+    m_data.setAlignment(filer.readPoint3d());
+    m_data.setNormal(filer.readVector3d());
+    m_data.setElevation(filer.readDouble());
+    m_data.setTextHeight(filer.readDouble());
+    m_data.setAngle(filer.readDouble());
+    m_data.setTextStyleId(filer.readHardPointerTypedId<DmTextStyle>());
+    m_data.setTextHorzMode(static_cast<ETextHorzMode>(filer.readInt32()));
+    m_data.setTextVertMode(static_cast<ETextVertMode>(filer.readInt32()));
+    m_data.setUpsideDown(filer.readBool());
+    m_data.setReverseDirection(filer.readBool());
+    m_data.setWidthFactor(filer.readDouble());
+    m_data.setSlashAngle(filer.readDouble());
+    m_data.setTextString(filer.readQString());
+    m_data.setUpdateMode(static_cast<EUpdateMode>(filer.readInt32()));
 
     if (!filer.deferPostLoad() && getTypeId() == DmText::getClassTypeId())
     {
@@ -1264,7 +683,7 @@ void DmText::filerIn(IDmFiler& filer)
 
 void DmText::postLoadFinalize()
 {
-    if (m_data && m_data->getTextStyle())
+    if (m_data.getTextStyle())
     {
         update();
     }
@@ -1277,11 +696,5 @@ void DmText::postLoadFinalize()
 
 void DmText::worldDraw(IGiWorldDraw& wd) const
 {
-    std::vector<const DmChar*> rawChars;
-    rawChars.reserve(m_chars.size());
-    for (const auto& c : m_chars)
-    {
-        rawChars.push_back(c.get());
-    }
-    DmChar::drawChars(wd, rawChars);
+    m_layout.draw(wd);
 }

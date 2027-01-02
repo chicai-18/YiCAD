@@ -12,6 +12,7 @@
 #include "DmLineType.h"
 #include "DmLineTypeTable.h"
 #include "DmText.h"
+#include "DmTextLayoutEngine.h"
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
 #include "GiNurbs.h"
@@ -461,9 +462,10 @@ YiCadResult YICAD_PLUGIN_CALL text(YiCadGiContextHandle ctx, YiCadStringView val
         data.setAlignment(toGePoint3d(placement->alignmentPoint));
         data.setWidthFactor(placement->widthFactor);
         data.setSlashAngle(placement->obliqueAngle);
-        DmText layout(nullptr, data);
-        layout.update();
-        layout.worldDraw(c.wd());
+        const DmTypedId<DmLineType> continuousId = (document != nullptr && document->getLineTypeTable() != nullptr)
+            ? document->getLineTypeTable()->continuousId()
+            : DmTypedId<DmLineType>{};
+        DmTextLayoutEngine::layoutSingleLine(data, style, continuousId).draw(c.wd());
         return true;
     });
 }

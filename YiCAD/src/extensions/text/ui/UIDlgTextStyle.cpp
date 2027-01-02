@@ -20,18 +20,47 @@
 
 #include "UIDlgTextStyle.h"
 
+#include <algorithm>
+#include <set>
 #include <QPushButton>
 #include <QTextStream>
 #include <QFileDialog>
 #include <QAction>
 #include "DmSettings.h"
-#include "DmFont.h"
+#include "DmFontManager.h"
 #include "DmEntityGroup.h"
 #include "DmDocument.h"
+#include "IDmFont.h"
 #include "Math2d.h"
-#include "DmFontList.h"
 #include <QMessageBox>
 #include "Transaction.h"
+
+namespace
+{
+/// @brief 获取系统字体样式（常规/斜体/粗体/粗斜体）的本地化显示名称
+QString sysFontStyleDisplayName(bool isBold, bool isItalic)
+{
+    if (isBold && isItalic)
+    {
+        return QObject::tr("Bold Italic");
+    }
+    if (isBold)
+    {
+        return QObject::tr("Bold");
+    }
+    if (isItalic)
+    {
+        return QObject::tr("Italic");
+    }
+    return QObject::tr("Regular");
+}
+
+/// @brief 获取系统字体描述符在下拉框中的展示族名（优先本地化族名）
+QString displayFamilyNameOf(const DmFontDescriptor& desc)
+{
+    return !desc.localizedFamilyName.isEmpty() ? desc.localizedFamilyName : desc.familyName;
+}
+}  // namespace
 
 // CheckBox 勾选状态对应的 stateChanged 值
 constexpr int CHECKBOX_STATE_CHECKED = 2;
@@ -88,8 +117,8 @@ UIDlgTextStyle::UIDlgTextStyle(QWidget* parent, bool modal, Qt::WindowFlags fl)
     connect(ui->cboFont, SIGNAL(fontChanged(QString)), this, SLOT(slotCboFontChanged(QString)));
     connect(ui->cboBigFont, SIGNAL(fontChanged(QString)), this, SLOT(slotCboBigFontChanged(QString)));
 
-    // 初始化字体列表。读取所有字体文件的头
-    DMFONTLIST->readAllFontFiles();
+    // 惰性初始化字体管理器（Windows DirectWrite 零 FT_New_Face 枚举）
+    DmFontManager::instance().initialize();
 }
 
 /// @brief 销毁对象并释放资源
@@ -187,19 +216,26 @@ void UIDlgTextStyle::slotCboFontChanged(QString text)
         }
     }
 
-    if (text.endsWith(SHX_POST))
+    if (text.endsWith(SHX_POST, Qt::CaseInsensitive))
     {
+        data.asciiFontFileName.clear();
+        data.invalidAsciiFont.clear();
         if (selectInvalid)
         {
-            data.pAsciiFont = nullptr;
+            data.invalidAsciiFont = text;
+        }
+        else if (IDmFont* font = DmFontManager::instance().requestFontByFile(text, 0, false))
+        {
+            data.asciiFontFileName = font->descriptor().fileName;
         }
         else
         {
-            DmFont* font = DMFONTLIST->requestFont(text);
-            data.pAsciiFont = font;
+            data.invalidAsciiFont = text;
         }
         data.isSystemFont = false;
-        data.pSysFont = nullptr;
+        data.sysFontFileName.clear();
+        data.sysFontFaceIndex = 0;
+        data.invalidSysFontFamily.clear();
         *m_data = data;
         ui->chkUseBigFont->setChecked(false);
         ui->chkUseBigFont->setEnabled(true);
@@ -213,10 +249,14 @@ void UIDlgTextStyle::slotCboFontChanged(QString text)
     else
     {
         data.isSystemFont = true;
-        data.pAsciiFont = nullptr;
+        data.asciiFontFileName.clear();
+        data.invalidAsciiFont.clear();
+        data.sysFontFileName.clear();
+        data.sysFontFaceIndex = 0;
+        data.invalidSysFontFamily.clear();
         if (selectInvalid)
         {
-            data.pSysFont = nullptr;
+            data.invalidSysFontFamily = text;
             ui->cboBigFont->clearFonts();
             ui->cboBigFont->setEnabled(false);
         }
@@ -248,54 +288,67 @@ void UIDlgTextStyle::slotCboBigFontChanged(QString text)
         return;
     }
     bool selectInvalid = false;
-    if (m_pTempTextStyle->isValid())
+    if (!m_pTempTextStyle->isValid())
     {
         // 无效的大字体
-        if (m_data->invalidBigFont == text)
+        if (!m_data->invalidBigFont.isEmpty() && m_data->invalidBigFont == text)
         {
             m_data->isUseBigfont = true;
-            m_data->pBigFont = nullptr;
+            m_data->bigFontFileName.clear();
             selectInvalid = true;
         }
     }
     if (!selectInvalid)
     {
         // 有效的大字体或"字体样式"
-        if (text.endsWith(SHX_POST))
+        if (text.endsWith(SHX_POST, Qt::CaseInsensitive))
         {
             // 大字体
             m_data->isUseBigfont = true;
-            m_data->pBigFont = DMFONTLIST->requestFont(text);
+            m_data->invalidBigFont.clear();
+            if (IDmFont* bigFont = DmFontManager::instance().requestFontByFile(text, 0, false))
+            {
+                m_data->bigFontFileName = bigFont->descriptor().fileName;
+            }
+            else
+            {
+                m_data->bigFontFileName.clear();
+                m_data->invalidBigFont = text;
+            }
         }
         else
         {
             // 系统字体的"字体样式"
-            if (text == DMFONTLIST->getSysFontStyleName(false, false))
+            if (text == sysFontStyleDisplayName(false, false))
             {
                 m_data->isSysFontBold = false;
                 m_data->isSysFontItalic = false;
             }
-            else if (text == DMFONTLIST->getSysFontStyleName(true, false))
+            else if (text == sysFontStyleDisplayName(true, false))
             {
                 m_data->isSysFontBold = true;
                 m_data->isSysFontItalic = false;
             }
-            else if (text == DMFONTLIST->getSysFontStyleName(false, true))
+            else if (text == sysFontStyleDisplayName(false, true))
             {
                 m_data->isSysFontBold = false;
                 m_data->isSysFontItalic = true;
             }
-            else if (text == DMFONTLIST->getSysFontStyleName(true, true))
+            else if (text == sysFontStyleDisplayName(true, true))
             {
                 m_data->isSysFontBold = true;
                 m_data->isSysFontItalic = true;
             }
-            m_data->pSysFont = DMFONTLIST->requestSysFont(m_data->sysFontFamily, m_data->isSysFontBold, m_data->isSysFontItalic);
-            if (m_data->pSysFont == nullptr)
+            IDmFont* sysFont = DmFontManager::instance().requestSystemFont(
+                m_data->sysFontFamily, m_data->isSysFontBold, m_data->isSysFontItalic, true);
+            if (sysFont == nullptr)
             {
                 QMessageBox::critical(this, QObject::tr("Tips"), tr("Font:%1 not exist!").arg(m_data->sysFontFamily));
                 return;
             }
+            m_data->sysFontFileName = sysFont->descriptor().fileName;
+            m_data->sysFontFaceIndex = sysFont->descriptor().faceIndex;
+            m_data->invalidSysFontFamily.clear();
         }
     }
     m_pTempTextStyle->setData(*m_data);
@@ -326,7 +379,8 @@ void UIDlgTextStyle::slotChkUseBigFontActived(int idx)
         ui->cboBigFont->clearFonts();
         ui->cboBigFont->setEnabled(false);
         m_data->isUseBigfont = false;
-        m_data->pBigFont = nullptr;
+        m_data->bigFontFileName.clear();
+        m_data->invalidBigFont.clear();
     }
     m_pTempTextStyle->setData(*m_data);
     m_isChanged = true;
@@ -401,7 +455,7 @@ void UIDlgTextStyle::slotTxtDefaultChanged(QString text)
 void UIDlgTextStyle::slotTxtWidthFactorChanged(QString text)
 {
     double d = text.toDouble();
-    m_data->widhFactor = d;
+    m_data->widthFactor = d;
     m_pTempTextStyle->setData(*m_data);
     if (!m_bIsUpdatingToUI)
     {
@@ -467,21 +521,21 @@ void UIDlgTextStyle::initBigFontWidget()
 {
     std::vector<std::pair<FontIconType, QString>> bigFonts;
     ui->cboBigFont->clearFonts();
-    for (auto const& font : *DMFONTLIST)
+    for (const DmFontDescriptor& desc : DmFontManager::instance().availableFonts())
     {
-        if (font->getFontType() == FontType::ShxBigFont)
+        if (desc.valid && desc.kind == DmFontKind::ShxBigFont)
         {
-            bigFonts.emplace_back(std::make_pair(FontIconType::Shx, font->getFileName()));
+            bigFonts.emplace_back(FontIconType::Shx, desc.fileName);
         }
     }
     if (!m_data->invalidBigFont.isEmpty())
     {
-        bigFonts.emplace_back(std::make_pair(FontIconType::NotExist, m_data->invalidBigFont));
-        std::sort(bigFonts.begin(), bigFonts.end(), [](const std::pair<FontIconType, QString>& item1, const std::pair<FontIconType, QString>& item2)
-        {
-            return item1.second < item2.second;
-        });
+        bigFonts.emplace_back(FontIconType::NotExist, m_data->invalidBigFont);
     }
+    std::sort(bigFonts.begin(), bigFonts.end(), [](const std::pair<FontIconType, QString>& item1, const std::pair<FontIconType, QString>& item2)
+    {
+        return item1.second.compare(item2.second, Qt::CaseInsensitive) < 0;
+    });
     ui->cboBigFont->addFonts(bigFonts);
 }
 
@@ -503,49 +557,53 @@ void UIDlgTextStyle::initFirstFontBox()
     std::vector<std::pair<FontIconType, QString>> sysFonts;
     std::vector<std::pair<FontIconType, QString>> allFonts;
 
-    // 先添加shx字体
-    for (auto const& font : *DMFONTLIST)
+    // 先添加 shx 字体，再按唯一展示族名添加系统字体
+    std::set<QString> seenFamiliesLower;
+    for (const DmFontDescriptor& desc : DmFontManager::instance().availableFonts())
     {
-        if (font->getFontType() == FontType::ShxBigFont)
+        if (!desc.valid)
         {
             continue;
         }
-        if (font->getFontType() == FontType::ShxASCII || font->getFontType() == FontType::ShxUnifont)
+        if (desc.kind == DmFontKind::ShxAscii || desc.kind == DmFontKind::ShxUnifont)
         {
-            shxFonts.emplace_back(std::make_pair(FontIconType::Shx, font->getFileName()));
+            shxFonts.emplace_back(FontIconType::Shx, desc.fileName);
+        }
+        else if (desc.kind == DmFontKind::TrueType)
+        {
+            const QString family = displayFamilyNameOf(desc);
+            if (family.isEmpty())
+            {
+                continue;
+            }
+            const QString lower = family.toLower();
+            if (seenFamiliesLower.insert(lower).second)
+            {
+                sysFonts.emplace_back(FontIconType::SystemFont, family);
+            }
         }
     }
 
-    // 再添加系统字体族
-    for (auto kv : DMFONTLIST->getSysFontsMapConstRef())
-    {
-        QString family = kv.first;
-        sysFonts.emplace_back(std::make_pair(FontIconType::SystemFont, family));
-    }
-
-    // 如果有不存在字体，标记它
-    QString invalidFont;
-    bool isInvalidSys = false;
-    DmTextStyle* pSelectedStyle = ui->lswTextStyles->selectedStyle();
     auto sortFunc = [](const std::pair<FontIconType, QString>& item1, const std::pair<FontIconType, QString>& item2)
     {
-        return item1.second < item2.second;
+        return item1.second.compare(item2.second, Qt::CaseInsensitive) < 0;
     };
+    std::sort(shxFonts.begin(), shxFonts.end(), sortFunc);
+    std::sort(sysFonts.begin(), sysFonts.end(), sortFunc);
+
+    // 如果有不存在字体，标记它
+    DmTextStyle* pSelectedStyle = ui->lswTextStyles->selectedStyle();
     if (!pSelectedStyle->isValid())
     {
         auto data = pSelectedStyle->getData();
         if (!data.invalidAsciiFont.isEmpty())
         {
-            invalidFont = data.invalidAsciiFont;
-            isInvalidSys = false;
-            shxFonts.emplace_back(std::make_pair(FontIconType::NotExist, invalidFont));
+            shxFonts.emplace_back(FontIconType::NotExist, data.invalidAsciiFont);
             std::sort(shxFonts.begin(), shxFonts.end(), sortFunc);
         }
         else if (!data.invalidSysFontFamily.isEmpty())
         {
-            invalidFont = data.invalidSysFontFamily;
-            isInvalidSys = true;
-            sysFonts.emplace_back(std::make_pair(FontIconType::NotExist, invalidFont));
+            sysFonts.emplace_back(FontIconType::NotExist, data.invalidSysFontFamily);
             std::sort(sysFonts.begin(), sysFonts.end(), sortFunc);
         }
     }
@@ -569,13 +627,22 @@ void UIDlgTextStyle::updateUI()
     if (m_data->isSystemFont)
     {
         ui->lbBigFont->setText(tr("Font style:"));
-        if (m_data->pSysFont != nullptr)
+        if (m_data->invalidSysFontFamily.isEmpty())
         {
-            ui->cboFont->setCurrentText(m_data->sysFontFamily);
-            addCboSysFontStyleItems(m_data->sysFontFamily);
+            QString selectFamily = m_data->sysFontFamily;
+            if (IDmFont* resolved = m_pTempTextStyle->resolveSystemFont())
+            {
+                const QString displayName = displayFamilyNameOf(resolved->descriptor());
+                if (ui->cboFont->findText(displayName) >= 0)
+                {
+                    selectFamily = displayName;
+                }
+            }
+            ui->cboFont->setCurrentText(selectFamily);
+            addCboSysFontStyleItems(selectFamily);
             updateCboSysFontStyle(*m_data);
         }
-        else if (!m_data->invalidSysFontFamily.isEmpty())
+        else
         {
             ui->cboFont->setCurrentText(m_data->invalidSysFontFamily);
             ui->cboBigFont->clearFonts();
@@ -588,9 +655,9 @@ void UIDlgTextStyle::updateUI()
     {
         ui->lbBigFont->setText(tr("Big font:"));
         ui->cboBigFont->setEnabled(true);
-        if (m_data->pAsciiFont != nullptr)
+        if (!m_data->asciiFontFileName.isEmpty())
         {
-            ui->cboFont->setCurrentText(m_data->pAsciiFont->getFileName());
+            ui->cboFont->setCurrentText(m_data->asciiFontFileName);
         }
         else if (!m_data->invalidAsciiFont.isEmpty())
         {
@@ -599,9 +666,9 @@ void UIDlgTextStyle::updateUI()
         ui->chkUseBigFont->setEnabled(true);
         ui->chkUseBigFont->setChecked(true);
         initBigFontWidget();
-        if (m_data->pBigFont != nullptr)
+        if (!m_data->bigFontFileName.isEmpty())
         {
-            ui->cboBigFont->setCurrentText(m_data->pBigFont->getFileName());
+            ui->cboBigFont->setCurrentText(m_data->bigFontFileName);
         }
         else if (!m_data->invalidBigFont.isEmpty())
         {
@@ -611,9 +678,9 @@ void UIDlgTextStyle::updateUI()
     else
     {
         ui->lbBigFont->setText(tr("Big font:"));
-        if (m_data->pAsciiFont != nullptr)
+        if (!m_data->asciiFontFileName.isEmpty())
         {
-            ui->cboFont->setCurrentText(m_data->pAsciiFont->getFileName());
+            ui->cboFont->setCurrentText(m_data->asciiFontFileName);
         }
         else if (!m_data->invalidAsciiFont.isEmpty())
         {
@@ -635,7 +702,7 @@ void UIDlgTextStyle::updateUI()
     ui->chkReverse->setChecked(m_data->isReverseDirection);
     ui->leDefaultHeight->setText(QString("%0").arg(m_data->defaultHeight));
     ui->leObliqueAngle->setText(QString("%0").arg(Math2d::rad2deg(m_data->slashAngle)));
-    ui->leWidthFactor->setText(QString("%0").arg(m_data->widhFactor));
+    ui->leWidthFactor->setText(QString("%0").arg(m_data->widthFactor));
     ui->lblCurTextStyle->setText(ui->lswTextStyles->activeStyle()->getName());
     updatePreview();
     m_bIsUpdatingToUI = false;
@@ -643,45 +710,47 @@ void UIDlgTextStyle::updateUI()
 
 void UIDlgTextStyle::addCboSysFontStyleItems(const QString& sysFontFamily)
 {
-    auto& map = DMFONTLIST->getSysFontsMapConstRef();
-    auto it = map.find(sysFontFamily);
-    QStringList types;
-    if (it == map.cend())
+    bool familyExists = false;
+    for (const DmFontDescriptor& desc : DmFontManager::instance().availableFonts())
     {
-        types.append(DMFONTLIST->getSysFontStyleName(false, false));
+        if (!desc.valid || desc.kind != DmFontKind::TrueType)
+        {
+            continue;
+        }
+        if (desc.familyName.compare(sysFontFamily, Qt::CaseInsensitive) == 0
+            || desc.localizedFamilyName.compare(sysFontFamily, Qt::CaseInsensitive) == 0)
+        {
+            familyExists = true;
+            break;
+        }
+    }
+
+    QStringList types;
+    if (!familyExists)
+    {
+        types.append(sysFontStyleDisplayName(false, false));
     }
     else
     {
-        if (it->second.at(0))
-        {
-            types.append(DMFONTLIST->getSysFontStyleName(false, false));
-        }
-        if (it->second.at(1))
-        {
-            types.append(DMFONTLIST->getSysFontStyleName(false, true));
-        }
-        if (it->second.at(2))
-        {
-            types.append(DMFONTLIST->getSysFontStyleName(true, false));
-        }
-        if (it->second.at(3))
-        {
-            types.append(DMFONTLIST->getSysFontStyleName(true, true));
-        }
+        // D6 支持真实矢量合成粗体/斜体，系统族存在时提供完整四项样式
+        types.append(sysFontStyleDisplayName(false, false));
+        types.append(sysFontStyleDisplayName(false, true));
+        types.append(sysFontStyleDisplayName(true, false));
+        types.append(sysFontStyleDisplayName(true, true));
     }
     ui->cboBigFont->setEnabled(true);
     ui->cboBigFont->clearFonts();
     std::vector<std::pair<FontIconType, QString>> fonts;
-    for (auto type : types)
+    for (const QString& type : types)
     {
-        fonts.emplace_back(std::make_pair(FontIconType::None, type));
+        fonts.emplace_back(FontIconType::None, type);
     }
     ui->cboBigFont->addFonts(fonts);
 }
 
 void UIDlgTextStyle::updateCboSysFontStyle(const DmTextStyleData& data)
 {
-    QString type = DMFONTLIST->getSysFontStyleName(data.isSysFontBold, data.isSysFontItalic);
+    const QString type = sysFontStyleDisplayName(data.isSysFontBold, data.isSysFontItalic);
     int count = ui->cboBigFont->count();
     QStringList types;
     for (int i = 0; i < count; i++)

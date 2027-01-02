@@ -42,6 +42,7 @@
 #include "DmSolid.h"
 #include "DmSpline.h"
 #include "DmXline.h"
+#include "GiGlyphOutline.h"
 #include "GiNurbs.h"
 #include "GiTransform.h"
 #include "HatchPatternClipper.h"
@@ -56,6 +57,28 @@ constexpr double kBulgeTolerance = 1.0e-12;            ///< 凸度小于它按�
 constexpr double kFullSweep = 2.0 * M_PI - 1.0e-12;    ///< 扫角不小于它按整圆、整椭圆
 /// @brief 嵌套绘制、块的层数上限：插件实体可以画块，块里又有这个插件实体时不至于无限递归
 constexpr std::size_t kMaxNesting = 64;
+/// @brief 轮廓字形炸开为闭合折线时的平坦度容差（em 空间）与最大细分深度
+constexpr double kOutlineFlatnessEm = 0.002;
+constexpr int kOutlineMaxDepth = 6;
+
+/// @brief 递归平坦度细分二次贝塞尔轮廓（输出点不含起点 p0）
+void flattenQuadBezier(const GePoint3d& p0, const GePoint3d& p1, const GePoint3d& p2,
+                       double flatnessSq, int depth, std::vector<GePoint3d>& outPts)
+{
+    const double dx = p0.x - 2.0 * p1.x + p2.x;
+    const double dy = p0.y - 2.0 * p1.y + p2.y;
+    const double errSq = 0.0625 * (dx * dx + dy * dy);
+    if (errSq <= flatnessSq || depth >= kOutlineMaxDepth)
+    {
+        outPts.push_back(p2);
+        return;
+    }
+    const GePoint3d p01(0.5 * (p0.x + p1.x), 0.5 * (p0.y + p1.y), 0.0);
+    const GePoint3d p12(0.5 * (p1.x + p2.x), 0.5 * (p1.y + p2.y), 0.0);
+    const GePoint3d mid(0.5 * (p01.x + p12.x), 0.5 * (p01.y + p12.y), 0.0);
+    flattenQuadBezier(p0, p01, mid, flatnessSq, depth + 1, outPts);
+    flattenQuadBezier(mid, p12, p2, flatnessSq, depth + 1, outPts);
+}
 
 double dot(const GeVector3d& a, const GeVector3d& b)
 {
@@ -545,6 +568,61 @@ void ExplodeDraw::glyphRun(const GiGlyphRun& run)
     }
     // 每个字形如同一次 drawShared：字形里的 ByBlock 取字形串当时的属性
     const Attributes parent = resolve(frame());
+    if (run.font->fontKind() == GiFontKind::Outline)
+    {
+        // 轮廓字体（TTF/OTF）炸开为闭合折线轮廓，绝不生成海量碎 DmSolid（决策 D13）
+        const double flatnessSq = kOutlineFlatnessEm * kOutlineFlatnessEm;
+        for (const GiGlyph& g : run.glyphs)
+        {
+            const GiGlyphOutline* outline = run.font->glyphOutline(g.code);
+            if (!outline || outline->empty())
+            {
+                continue;
+            }
+            pushFrame(frame().transform * g.transform, &parent, true);
+            const GiTransform& xf = frame().transform;
+            for (const GiQuadContour& contour : outline->contours)
+            {
+                if (contour.curves.empty())
+                {
+                    continue;
+                }
+                std::vector<GePoint3d> emPts;
+                emPts.reserve(contour.curves.size() * 2);
+                emPts.push_back(contour.curves.front().p0);
+                for (const GiQuadBezier& c : contour.curves)
+                {
+                    flattenQuadBezier(c.p0, c.p1, c.p2, flatnessSq, 0, emPts);
+                }
+
+                std::vector<GePoint3d> worldPts;
+                worldPts.reserve(emPts.size());
+                for (const GePoint3d& p : emPts)
+                {
+                    const GePoint3d wp = xf.apply(p);
+                    if (worldPts.empty() || worldPts.back().distance2dSqTo(wp) > 1.0e-18)
+                    {
+                        worldPts.push_back(wp);
+                    }
+                }
+                if (worldPts.size() >= 2 && worldPts.back().distance2dSqTo(worldPts.front()) <= 1.0e-18)
+                {
+                    worldPts.pop_back();
+                }
+                if (worldPts.size() < 2)
+                {
+                    continue;
+                }
+
+                std::vector<double> bulges(worldPts.size(), 0.0);
+                std::vector<double> lineWeights(worldPts.size() * 2, 0.0);
+                addEntityWith(new DmPolyline(nullptr, PolylineData(worldPts, bulges, lineWeights, true)), parent);
+            }
+            m_frames.pop_back();
+        }
+        return;
+    }
+
     for (const GiGlyph& g : run.glyphs)
     {
         const IGiDrawable* glyph = run.font->glyph(g.code);

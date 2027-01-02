@@ -36,6 +36,7 @@
 #include "DmBlockTable.h"
 #include "DmCircle.h"
 #include "DmFontList.h"
+#include "DmFontManager.h"
 #include "DmHatch.h"
 #include "DmMText.h"
 #include "DmPattern.h"
@@ -559,10 +560,10 @@ TEST(SpatialQueryTest, 交叉框选正确命中实心填充图案填充块参照
     EXPECT_TRUE(hasHit(table->entitiesCrossingRect(GePoint3d(204.0, -2.0, 0.0), GePoint3d(206.0, 2.0, 0.0)), ref));
     EXPECT_FALSE(hasHit(table->entitiesCrossingRect(GePoint3d(204.0, 5.0, 0.0), GePoint3d(206.0, 8.0, 0.0)), ref));
 
-    // 4. 文字与多行文字（若系统有 Arial 字体）
-    if (DMFONTLIST->requestFont(QStringLiteral("arial.ttf"), false))
+    // 4. 文字（新字体子系统 + DmGiExplode 闭合轮廓）与多行文字（若系统有 Arial 字体）
+    auto* style = doc.getTextStyleTable()->getActive();
+    if (DmFontManager::instance().requestFontByFile(QStringLiteral("arial.ttf"), 0, false))
     {
-        auto* style = doc.getTextStyleTable()->getActive();
         auto* text = new DmText(nullptr, TextData(GePoint3d(300.0, 0.0, 0.0), 10.0,
                                                   ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
                                                   QStringLiteral("AB"), style, 0.0));
@@ -576,7 +577,9 @@ TEST(SpatialQueryTest, 交叉框选正确命中实心填充图案填充块参照
         EXPECT_TRUE(hasHit(table->entitiesCrossingRect(GePoint3d(tMin.x - 1.0, tMidY - 1.0, 0.0),
                                                        GePoint3d(tMin.x + (tMax.x - tMin.x) * 0.4, tMidY + 1.0, 0.0)), text));
         EXPECT_FALSE(hasHit(table->entitiesCrossingRect(GePoint3d(300.0, 50.0, 0.0), GePoint3d(320.0, 70.0, 0.0)), text));
-
+    }
+    if (DMFONTLIST->requestFont(QStringLiteral("arial.ttf"), false))
+    {
         auto* mtext = new DmMText(nullptr, MTextData(GePoint3d(400.0, 20.0, 0.0), 10.0,
                                                      EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                                                      16.0, 100.0, QStringLiteral("XY"), style, 0.0));

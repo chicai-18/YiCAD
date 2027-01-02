@@ -21,8 +21,8 @@
 #include "DmTextStyleTable.h"
 
 #include "DmChangeSet.h"
-#include "DmFont.h"
-#include "DmFontList.h"
+#include "DmFontManager.h"
+#include "IDmFont.h"
 #include "TextConsts.h"
 
 std::unique_ptr<DmTextStyle> DmTextStyleTable::g_defaultStyle;
@@ -71,30 +71,62 @@ void DmTextStyleTable::initDefaultStyle()
     {
         return;
     }
-    g_defaultStyleInit = true;
-    DmTextStyleData styleData;
-    styleData.pSysFont = DMFONTLIST->requestSysFont(
-        DEFAULT_FONT_FAMILY_NAME, DEFAULT_FONT_FAMILY_BOLD, DEFAULT_FONT_FAMILY_ITALIC);
-    if (styleData.pSysFont == nullptr)
+
+    DmFontManager& fm = DmFontManager::instance();
+    IDmFont* font = fm.requestSystemFont(
+        DEFAULT_FONT_FAMILY_NAME, DEFAULT_FONT_FAMILY_BOLD, DEFAULT_FONT_FAMILY_ITALIC, true);
+    if (!font)
+    {
+        font = fm.requestFontByFile(QStringLiteral("arial.ttf"), 0, true);
+    }
+    if (!font)
+    {
+        const auto& available = fm.availableFonts();
+        for (const DmFontDescriptor& desc : available)
+        {
+            if (desc.valid && desc.kind != DmFontKind::Invalid)
+            {
+                font = fm.requestFontByFile(desc.filePath.isEmpty() ? desc.fileName : desc.filePath,
+                                            desc.faceIndex, false);
+                if (font)
+                {
+                    break;
+                }
+            }
+        }
+    }
+    if (!font)
     {
         return;
     }
+
+    DmTextStyleData styleData;
+    styleData.name = QStringLiteral("defaultTextStyle");
     styleData.defaultHeight = DEFAULT_TEXT_HEIGHT;
     styleData.isReverseDirection = false;
-    styleData.isSystemFont = false;
     styleData.isUpsideDown = false;
     styleData.isUseBigfont = false;
     styleData.isVertical = false;
-    styleData.name = QStringLiteral("defaultTextStyle");
-    styleData.pBigFont = nullptr;
-    styleData.pSysFont = nullptr;
     styleData.slashAngle = DEFAULT_SLASH_ANGLE;
-    styleData.sysFontFamily = DEFAULT_FONT_FAMILY_NAME;
-    styleData.isSysFontBold = DEFAULT_FONT_FAMILY_BOLD;
-    styleData.isSysFontItalic = DEFAULT_FONT_FAMILY_ITALIC;
-    styleData.widhFactor = DEFAULT_WIDTH_FACTOR;
+    styleData.widthFactor = DEFAULT_WIDTH_FACTOR;
+
+    if (font->isSystemFont())
+    {
+        styleData.isSystemFont = true;
+        styleData.sysFontFamily = font->descriptor().familyName;
+        styleData.sysFontFileName = font->descriptor().fileName;
+        styleData.sysFontFaceIndex = font->descriptor().faceIndex;
+        styleData.isSysFontBold = DEFAULT_FONT_FAMILY_BOLD;
+        styleData.isSysFontItalic = DEFAULT_FONT_FAMILY_ITALIC;
+    }
+    else
+    {
+        styleData.isSystemFont = false;
+        styleData.asciiFontFileName = font->descriptor().fileName;
+    }
 
     g_defaultStyle = std::make_unique<DmTextStyle>(styleData);
+    g_defaultStyleInit = true;
 }
 
 bool DmTextStyleTable::isDefaultStyleInit()

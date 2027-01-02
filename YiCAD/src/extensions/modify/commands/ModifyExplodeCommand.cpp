@@ -238,7 +238,7 @@ bool ModifyExplodeCommand::explodeMTextIntoLetters(DmMText* text, std::vector<Dm
         for (DmTextStyle* style : *textStyleTable)
         {
             auto styleData = style->getDataConstPtr();
-            if (f == styleData->pAsciiFont || f == styleData->pBigFont || f == styleData->pSysFont)
+            if (f == style->legacyAsciiFont() || f == style->legacyBigFont() || f == style->legacySysFont())
             {
                 theStyle = style;
                 break;
@@ -263,27 +263,27 @@ bool ModifyExplodeCommand::explodeMTextIntoLetters(DmMText* text, std::vector<Dm
                 newData.isSystemFont = true;
                 newData.isUseBigfont = false;
                 newData.sysFontFamily = DMFONTLIST->getFontFamilyName(f, newData.isSysFontBold, newData.isSysFontItalic);
-                newData.pAsciiFont = nullptr;
-                newData.pBigFont = nullptr;
-                newData.pSysFont = f;
+                newData.sysFontFileName = f->getFileName();
+                newData.asciiFontFileName.clear();
+                newData.bigFontFileName.clear();
             }
             else if (f->getFontType() == FontType::ShxBigFont)
             {
                 newData.isSystemFont = false;
                 newData.isUseBigfont = true;
                 newData.sysFontFamily = "";
-                newData.pAsciiFont = asciiFonts.front();
-                newData.pBigFont = f;
-                newData.pSysFont = nullptr;
+                newData.sysFontFileName.clear();
+                newData.asciiFontFileName = asciiFonts.empty() ? QString() : asciiFonts.front()->getFileName();
+                newData.bigFontFileName = f->getFileName();
             }
             else if (f->getFontType() == FontType::ShxASCII || f->getFontType() == FontType::ShxUnifont)
             {
                 newData.isSystemFont = false;
                 newData.isUseBigfont = false;
                 newData.sysFontFamily = "";
-                newData.pAsciiFont = f;
-                newData.pBigFont = nullptr;
-                newData.pSysFont = nullptr;
+                newData.sysFontFileName.clear();
+                newData.asciiFontFileName = f->getFileName();
+                newData.bigFontFileName.clear();
             }
             else
             {
@@ -291,9 +291,9 @@ bool ModifyExplodeCommand::explodeMTextIntoLetters(DmMText* text, std::vector<Dm
                 newData.isSystemFont = false;
                 newData.isUseBigfont = false;
                 newData.sysFontFamily = "";
-                newData.pAsciiFont = nullptr;
-                newData.pBigFont = nullptr;
-                newData.pSysFont = nullptr;
+                newData.sysFontFileName.clear();
+                newData.asciiFontFileName.clear();
+                newData.bigFontFileName.clear();
             }
             newStyle->setData(newData);
             textStyleTable->add(newStyle);

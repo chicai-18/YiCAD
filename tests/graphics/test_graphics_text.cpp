@@ -16,14 +16,17 @@
 #include "DmDocument.h"
 #include "DmFont.h"
 #include "DmFontList.h"
+#include "DmFontManager.h"
 #include "DmMText.h"
 #include "DmMTextLine.h"
 #include "DmMTextParagraph.h"
 #include "DmObject.h"
+#include "DmPolyline.h"
 #include "DmSolid.h"
 #include "DmText.h"
 #include "DmTextStyleTable.h"
 #include "GiTextDump.h"
+#include "IDmFont.h"
 #include "IGiFont.h"
 #include "IGiGeometry.h"
 #include "IGiSubEntityTraits.h"
@@ -214,7 +217,7 @@ TEST(GiTextTest, 字形变换把模板笔画映射到字符的笔画上)
 
 TEST(GiTextTest, 单行文字是一个字形串)
 {
-    if (!arial())
+    if (!DmFontManager::instance().requestFontByFile(QStringLiteral("arial.ttf"), 0, false))
     {
         GTEST_SKIP() << "系统没有 Arial 字体";
     }
@@ -238,25 +241,98 @@ TEST(GiTextTest, 单行文字是一个字形串)
         << dump;
     GlyphCollector collector;
     text.worldDraw(collector);
-    EXPECT_EQ(collector.runs.size(), 1u);
+    ASSERT_EQ(collector.runs.size(), 1u);
     EXPECT_EQ(codesOf(collector.runs), QStringLiteral("ABC"));
-    expectGlyphsMatchStrokes(text);
+    ASSERT_NE(collector.runs[0].font, nullptr);
+    EXPECT_EQ(collector.runs[0].font->fontKind(), GiFontKind::Outline);
+    for (const GiGlyph& g : collector.runs[0].glyphs)
+    {
+        EXPECT_NE(collector.runs[0].font->glyphOutline(g.code), nullptr);
+    }
+
+    // 炸开 TrueType 单行文字仅输出闭合轮廓 DmPolyline，零 DmSolid（决策 D13）
+    std::vector<std::unique_ptr<DmEntity>> exploded;
+    text.explode(exploded);
+    ASSERT_FALSE(exploded.empty());
+    GeBox3d explodedBounds;
+    int solidCount = 0;
+    int polylineCount = 0;
+    for (const auto& part : exploded)
+    {
+        ASSERT_NE(part, nullptr);
+        if (part->getTypeId() == DmSolid::getClassTypeId())
+        {
+            ++solidCount;
+        }
+        else if (part->getTypeId() == DmPolyline::getClassTypeId())
+        {
+            ++polylineCount;
+            EXPECT_TRUE(static_cast<const DmPolyline*>(part.get())->isClosed());
+        }
+        explodedBounds.merge(part->boundingBox());
+    }
+    EXPECT_EQ(solidCount, 0);
+    EXPECT_GT(polylineCount, 0);
+    EXPECT_NEAR(explodedBounds.minPoint().x, text.getMin().x, 1.0e-2);
+    EXPECT_NEAR(explodedBounds.minPoint().y, text.getMin().y, 1.0e-2);
+    EXPECT_NEAR(explodedBounds.maxPoint().x, text.getMax().x, 1.0e-2);
+    EXPECT_NEAR(explodedBounds.maxPoint().y, text.getMax().y, 1.0e-2);
+
+    // 零分配精确拾取：命中笔画内部返回 0，远离文字返回正有限距离或 DM_MAXDOUBLE
+    const GePoint3d strokeSample = static_cast<const DmPolyline*>(exploded.front().get())->getVertexAt(0);
+    EXPECT_LE(text.getDistanceToPoint(strokeSample), 1.0e-3);
+    EXPECT_GT(text.getDistanceToPoint(text.getMax() + GeVector3d(10.0, 10.0, 0.0)), 1.0);
 }
 
 TEST(GiTextTest, 单行文字的宽度系数与倾斜角经字形变换表达)
 {
-    if (!arial())
+    if (!DmFontManager::instance().requestFontByFile(QStringLiteral("arial.ttf"), 0, false))
     {
         GTEST_SKIP() << "系统没有 Arial 字体";
     }
+    constexpr double kHeight = 1.5;
+    constexpr double kAngle = -35.0 * kDeg;
+    constexpr double kWidthFactor = 0.6;
+    constexpr double kSlash = 12.0 * kDeg;
+
     DmDocument doc;
-    DmText text(nullptr, TextData(GePoint3d::kOrigin, 1.5, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
-                                  QStringLiteral("Wx"), doc.getTextStyleTable()->getActive(), -35.0 * kDeg));
+    DmText text(nullptr, TextData(GePoint3d::kOrigin, kHeight, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
+                                  QStringLiteral("Wx"), doc.getTextStyleTable()->getActive(), kAngle));
     text.setDocument(&doc);
-    text.setWidthFactor(0.6);
-    text.setSlashAngle(12.0 * kDeg);
+    text.setWidthFactor(kWidthFactor);
+    text.setSlashAngle(kSlash);
     text.update();
-    expectGlyphsMatchStrokes(text);
+
+    GlyphCollector collector;
+    text.worldDraw(collector);
+    ASSERT_EQ(collector.runs.size(), 1u);
+    ASSERT_EQ(collector.runs[0].glyphs.size(), 2u);
+
+    // 校验 D5 合成线性矩阵：R(kAngle) * [[H*wf, H*tan(slash)], [0, H]]
+    const double ca = std::cos(kAngle);
+    const double sa = std::sin(kAngle);
+    const double sh = std::tan(kSlash);
+    const double expA = ca * (kHeight * kWidthFactor);
+    const double expB = sa * (kHeight * kWidthFactor);
+    const double expC = ca * (kHeight * sh) - sa * kHeight;
+    const double expD = sa * (kHeight * sh) + ca * kHeight;
+    for (const GiGlyph& g : collector.runs[0].glyphs)
+    {
+        EXPECT_NEAR(g.transform.a(), expA, 1.0e-12);
+        EXPECT_NEAR(g.transform.b(), expB, 1.0e-12);
+        EXPECT_NEAR(g.transform.c(), expC, 1.0e-12);
+        EXPECT_NEAR(g.transform.d(), expD, 1.0e-12);
+    }
+
+    // 炸开结果不含 DmSolid，且全部为闭合轮廓 DmPolyline
+    std::vector<std::unique_ptr<DmEntity>> exploded;
+    text.explode(exploded);
+    ASSERT_FALSE(exploded.empty());
+    for (const auto& part : exploded)
+    {
+        EXPECT_EQ(part->getTypeId(), DmPolyline::getClassTypeId());
+        EXPECT_TRUE(static_cast<const DmPolyline*>(part.get())->isClosed());
+    }
 }
 
 TEST(GiTextTest, 多行文字各段的字符连成字形串)

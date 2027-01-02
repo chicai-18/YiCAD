@@ -30,11 +30,11 @@
 #include "DmSymbolTableRecord.h"
 
 class DmFont;
-class DmCharTemplate;
+class DmFontManager;
 class DmTextStyleTable;
 class DmEntityGroup;
-class DmChar;
 class IDmFiler;
+class IDmFont;
 
 /// @brief 文字样式数据结构
 class DmTextStyleData
@@ -43,22 +43,23 @@ public:
     QString name{""};                       ///< 样式名
     bool isUseBigfont{false};               ///< 是否使用大字体（仅针对shx字体）
     bool isSystemFont{false};               ///< 是否为系统字体
-    DmFont* pSysFont{nullptr};              ///< 系统字体
-    DmFont* pAsciiFont{nullptr};            ///< ASCII字体
-    DmFont* pBigFont{nullptr};              ///< 大字体
-    QString sysFontFamily{ "" };            ///< 系统字体族名
-    bool isSysFontBold{ false };            ///< 系统字体是否为粗体
-    bool isSysFontItalic{ false };          ///< 系统字体是否为斜体
+    QString sysFontFamily{""};              ///< 系统字体族名（支持英文或本地化族名）
+    QString sysFontFileName{""};            ///< 系统字体文件名（如 arial.ttf / simsun.ttc）
+    int sysFontFaceIndex{0};                ///< TTC 子字体索引（TTF/OTF 为 0）
+    QString asciiFontFileName{""};          ///< SHX ASCII/Unifont 字体文件名（如 txt.shx）
+    QString bigFontFileName{""};            ///< SHX 大字体文件名（如 gbcbig.shx）
+    bool isSysFontBold{false};              ///< 系统字体是否为粗体
+    bool isSysFontItalic{false};            ///< 系统字体是否为斜体
     double defaultHeight{0.0};              ///< 默认高度
     bool isUpsideDown{false};               ///< 是否颠倒
     bool isReverseDirection{false};         ///< 是否反向
     bool isVertical{false};                 ///< 是否垂直
-    double widhFactor{1.0};                ///< 宽度因子
-    double slashAngle{0.0};                ///< 倾斜角度（弧度）
+    double widthFactor{1.0};                ///< 宽度因子
+    double slashAngle{0.0};                 ///< 倾斜角度（弧度）
 
-    QString invalidSysFontFamily{ "" };     ///< 不存在的系统字体族名
-    QString invalidAsciiFont{ "" };         ///< 不存在的shx字体名
-    QString invalidBigFont{ "" };           ///< 不存在的大字体名
+    QString invalidSysFontFamily{""};       ///< 不存在的系统字体族名或文件名
+    QString invalidAsciiFont{""};           ///< 不存在的 shx 字体名
+    QString invalidBigFont{""};             ///< 不存在的大字体名
 };
 
 /// @brief 文字样式类
@@ -83,18 +84,32 @@ public:
     /// @brief 克隆
     DmTextStyle* clone() const;
 
-    /// @brief 查找指定文字对应的字形模板（不生成字符实例）
-    /// @param letter 文字字符串（找不到时可能被替换为 "?"）
-    /// @param getDefaultIfNotFound 如果未找到是否使用默认字体回退
-    /// @return 字形模板指针，找不到返回 nullptr
-    DmCharTemplate* findLetterTemplate(QString& letter, bool getDefaultIfNotFound);
+    /// @brief 惰性解析主字体（系统字体或 SHX ASCII/Unifont 字体）
+    IDmFont* resolvePrimaryFont(DmFontManager* fontManager = nullptr) const;
 
-    /// @brief 获得指定文字（如果不存在则创建）
-    /// @param letter 文字字符串
-    /// @param widthFactor 宽度因子
-    /// @param getDefaultIfNotFound 如果未找到是否获取默认值
-    /// @return 独占所有权的字符排版节点
-    std::unique_ptr<DmChar> findOrCreateLetter(QString& letter, const double& widthFactor, const bool& getDefaultIfNotFound);
+    /// @brief 惰性解析系统字体（TrueType / OpenType）
+    IDmFont* resolveSystemFont(DmFontManager* fontManager = nullptr) const;
+
+    /// @brief 惰性解析 SHX ASCII/Unifont 字体
+    IDmFont* resolveAsciiFont(DmFontManager* fontManager = nullptr) const;
+
+    /// @brief 惰性解析 SHX 大字体
+    IDmFont* resolveBigFont(DmFontManager* fontManager = nullptr) const;
+
+    /// @brief 获取主字体文件名（有效则返回文件名，无效则保留原始缺失名）
+    QString resolvedPrimaryFontFileName(DmFontManager* fontManager = nullptr) const;
+
+    /// @brief 获取大字体文件名（有效则返回文件名，无效则保留原始缺失名）
+    QString resolvedBigFontFileName() const;
+
+    /// @brief S4->S5 过渡期桥接：为尚未迁移的旧 DmMText/编辑器按需获取旧 DmFont*（系统字体）
+    DmFont* legacySysFont() const;
+
+    /// @brief S4->S5 过渡期桥接：为尚未迁移的旧 DmMText/编辑器按需获取旧 DmFont*（SHX ASCII 字体）
+    DmFont* legacyAsciiFont() const;
+
+    /// @brief S4->S5 过渡期桥接：为尚未迁移的旧 DmMText/编辑器按需获取旧 DmFont*（SHX 大字体）
+    DmFont* legacyBigFont() const;
 
     /// @brief 获得有效的默认高度（不会为0）
     /// @return 默认高度

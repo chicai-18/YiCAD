@@ -1184,7 +1184,7 @@ bool MTextContentCmdMgr::isCharMatchTextStyle(const DmChar* c)
     DmTextStyle* style = data->getTextStyle();
     auto styleData = style->getDataConstPtr();
     double charHeight = data->getCharHeight();
-    double widthFactor = styleData->widhFactor;
+    double widthFactor = styleData->widthFactor;
     double slashAngle = styleData->slashAngle;
     bool heightMatch = std::abs(charHeight - c->getNominalHeight()) < DISTANCE_TOLRANCE;
     if (!heightMatch)
@@ -1214,7 +1214,7 @@ bool MTextContentCmdMgr::isCharMatchTextStyle(const DmChar* c)
         DmFont* font = owner->getFont();
         if (font != nullptr)
         {
-            if (font == styleData->pAsciiFont || font == styleData->pBigFont || font == styleData->pSysFont)
+            if (font == style->legacyAsciiFont() || font == style->legacyBigFont() || font == style->legacySysFont())
             {
                 return true;
             }

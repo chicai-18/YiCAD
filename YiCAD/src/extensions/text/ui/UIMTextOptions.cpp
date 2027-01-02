@@ -245,7 +245,7 @@ void UIMTextOptions::slotStyleChanged()
 	}
 	else
 	{
-		cbFont->setCurrentText(dataPtr->pAsciiFont->getFileName());
+		cbFont->setCurrentText(dataPtr->asciiFontFileName);
 		btnBold->setEnabled(false);
 		btnItalic->setEnabled(false);
 		context->setIsBold(false);

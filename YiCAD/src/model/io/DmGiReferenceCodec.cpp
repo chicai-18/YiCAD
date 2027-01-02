@@ -24,11 +24,14 @@
 #include "DmBlockTable.h"
 #include "DmDocument.h"
 #include "DmFont.h"
-#include "DmFontList.h"
+#include "DmFontManager.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
 #include "DmLineType.h"
 #include "DmLineTypeTable.h"
+#include "IDmFont.h"
+
+#include <cstdlib>
 
 DmGiReferenceCodec::DmGiReferenceCodec(DmDocument& document)
     : m_document(document)
@@ -72,14 +75,51 @@ const IGiDrawable* DmGiReferenceCodec::findDrawable(const std::string& name) con
 
 std::string DmGiReferenceCodec::fontName(const IGiFont* font) const
 {
-    const auto* dmFont = dynamic_cast<const DmFont*>(font);
-    return dmFont ? dmFont->getFileName().toStdString() : std::string();
+    if (const auto* newFont = dynamic_cast<const IDmFont*>(font))
+    {
+        const DmFontDescriptor& desc = newFont->descriptor();
+        if (desc.fileName.isEmpty())
+        {
+            return std::string();
+        }
+        std::string encoded = desc.fileName.toStdString();
+        if (desc.faceIndex > 0)
+        {
+            encoded.push_back('#');
+            encoded += std::to_string(desc.faceIndex);
+        }
+        return encoded;
+    }
+    // 兼容尚未在 S5 迁移的旧 DmMText 所引用的 DmFont
+    if (const auto* legacyFont = dynamic_cast<const DmFont*>(font))
+    {
+        return legacyFont->getFileName().toStdString();
+    }
+    return std::string();
 }
 
 const IGiFont* DmGiReferenceCodec::findFont(const std::string& name) const
 {
+    if (name.empty())
+    {
+        return nullptr;
+    }
+    std::string fileName = name;
+    int faceIndex = 0;
+    const std::size_t hashPos = name.rfind('#');
+    if (hashPos != std::string::npos && hashPos + 1 < name.size())
+    {
+        const std::string idxText = name.substr(hashPos + 1);
+        char* endPtr = nullptr;
+        const long parsed = std::strtol(idxText.c_str(), &endPtr, 10);
+        if (endPtr == idxText.c_str() + idxText.size() && parsed >= 0)
+        {
+            fileName = name.substr(0, hashPos);
+            faceIndex = static_cast<int>(parsed);
+        }
+    }
     // 找不到时不退回缺省字体：读回为空，这串字形不画，而不是换一种字体画
-    return DmFontList::instance()->requestFont(QString::fromStdString(name), false);
+    return DmFontManager::instance().requestFontByFile(QString::fromStdString(fileName), faceIndex, false);
 }
 
 std::string DmGiReferenceCodec::imageName(const QImage* /*image*/) const

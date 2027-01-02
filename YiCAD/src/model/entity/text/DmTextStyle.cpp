@@ -24,12 +24,7 @@
 
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
-#include "DmFont.h"
-#include "DmCharTemplate.h"
-#include "DmChar.h"
-#include "DmPolyline.h"
-#include "DmCircle.h"
-#include "DmEllipse.h"
+#include "DmFontManager.h"
 #include "DmFontList.h"
 #include "DmEntityGroup.h"
 #include "DmDocument.h"
@@ -37,6 +32,7 @@
 #include "DmText.h"
 #include "DmMemento.h"
 #include "IDmFiler.h"
+#include "IDmFont.h"
 #include <cassert>
 #include <ostream>
 
@@ -101,15 +97,19 @@ DmTextStyle::DmTextStyle(const QString& name)
     m_data->isUseBigfont = false;
     m_data->isVertical = false;
     m_data->name = name;
-    m_data->pAsciiFont = nullptr;
-    m_data->pBigFont = nullptr;
-    m_data->pSysFont = DMFONTLIST->requestSysFont(DEFAULT_FONT_FAMILY_NAME, DEFAULT_FONT_FAMILY_BOLD, DEFAULT_FONT_FAMILY_ITALIC);
     m_data->slashAngle = DEFAULT_SLASH_ANGLE;
     m_data->sysFontFamily = DEFAULT_FONT_FAMILY_NAME;
-    m_data->isSysFontBold = false;
-    m_data->isSysFontItalic = false;
-    m_data->widhFactor = DEFAULT_WIDTH_FACTOR;
-    if (!m_data->pSysFont)
+    m_data->isSysFontBold = DEFAULT_FONT_FAMILY_BOLD;
+    m_data->isSysFontItalic = DEFAULT_FONT_FAMILY_ITALIC;
+    m_data->widthFactor = DEFAULT_WIDTH_FACTOR;
+
+    if (IDmFont* font = DmFontManager::instance().requestSystemFont(
+            DEFAULT_FONT_FAMILY_NAME, DEFAULT_FONT_FAMILY_BOLD, DEFAULT_FONT_FAMILY_ITALIC, true))
+    {
+        m_data->sysFontFileName = font->descriptor().fileName;
+        m_data->sysFontFaceIndex = font->descriptor().faceIndex;
+    }
+    else
     {
         m_data->invalidSysFontFamily = DEFAULT_FONT_FAMILY_NAME;
     }
@@ -122,71 +122,140 @@ DmTextStyle* DmTextStyle::clone() const
     return cloned;
 }
 
-DmCharTemplate* DmTextStyle::findLetterTemplate(QString& letter, bool getDefaultIfNotFound)
+IDmFont* DmTextStyle::resolvePrimaryFont(DmFontManager* fontManager) const
 {
-    DmCharTemplate* charTemplate = nullptr;
-    // 根据文字样式的字体查找文字模板
-    if (m_data->isSystemFont)
+    if (!m_data)
     {
-        if (m_data->pSysFont != nullptr)
-        {
-            charTemplate = m_data->pSysFont->findLetter(letter);
-        }
+        return nullptr;
     }
-    else
-    {
-        if (m_data->pAsciiFont != nullptr)
-        {
-            charTemplate = m_data->pAsciiFont->findLetter(letter);
-            if (m_data->isUseBigfont && charTemplate == nullptr)
-            {
-                if (m_data->pBigFont != nullptr)
-                {
-                    charTemplate = m_data->pBigFont->findLetter(letter);
-                }
-            }
-        }
-    }
+    return m_data->isSystemFont ? resolveSystemFont(fontManager) : resolveAsciiFont(fontManager);
+}
 
-    if (charTemplate != nullptr)
+IDmFont* DmTextStyle::resolveSystemFont(DmFontManager* fontManager) const
+{
+    if (!m_data || !m_data->isSystemFont || !m_data->invalidSysFontFamily.isEmpty())
     {
-        return charTemplate;
+        return nullptr;
     }
-
-    // 上面的方法没有获得文字，查找配置的字体文件
-    if (getDefaultIfNotFound)
+    DmFontManager& fm = fontManager ? *fontManager : DmFontManager::instance();
+    if (!m_data->sysFontFamily.isEmpty())
     {
-        QString fontName = DmFont::getPredefineFontNameOfLetter(letter);
-        if (fontName.isEmpty()) // 没有配置该语言的文字，一般不会发生，生成问号
+        if (IDmFont* font = fm.requestSystemFont(
+                m_data->sysFontFamily, m_data->isSysFontBold, m_data->isSysFontItalic, true))
         {
-            auto defStyle = DmTextStyleTable::getDefaultStyle();
-            if (defStyle != nullptr)
-            {
-                letter = QChar(0x003F); // "?"字符
-                return defStyle->findLetterTemplate(letter, false);
-            }
-        }
-        else
-        {
-            DmFont* font = DMFONTLIST->requestFont(fontName);
-            if (font != nullptr)
-            {
-                return font->findLetter(letter);
-            }
+            return font;
         }
     }
-
+    if (!m_data->sysFontFileName.isEmpty())
+    {
+        return fm.requestFontByFile(m_data->sysFontFileName, m_data->sysFontFaceIndex, false);
+    }
     return nullptr;
 }
 
-std::unique_ptr<DmChar> DmTextStyle::findOrCreateLetter(QString& letter, const double& widthFactor, const bool& getDefaultIfNotFound)
+IDmFont* DmTextStyle::resolveAsciiFont(DmFontManager* fontManager) const
 {
-    DmCharTemplate* charTemplate = findLetterTemplate(letter, getDefaultIfNotFound);
-    if (charTemplate != nullptr)
+    if (!m_data || m_data->isSystemFont || !m_data->invalidAsciiFont.isEmpty() || m_data->asciiFontFileName.isEmpty())
     {
-        return charTemplate->generateChar(widthFactor, getDataConstPtr()->slashAngle);
+        return nullptr;
+    }
+    DmFontManager& fm = fontManager ? *fontManager : DmFontManager::instance();
+    return fm.requestFontByFile(m_data->asciiFontFileName, 0, false);
+}
+
+IDmFont* DmTextStyle::resolveBigFont(DmFontManager* fontManager) const
+{
+    if (!m_data || m_data->isSystemFont || !m_data->isUseBigfont
+        || !m_data->invalidBigFont.isEmpty() || m_data->bigFontFileName.isEmpty())
+    {
+        return nullptr;
+    }
+    DmFontManager& fm = fontManager ? *fontManager : DmFontManager::instance();
+    return fm.requestFontByFile(m_data->bigFontFileName, 0, false);
+}
+
+QString DmTextStyle::resolvedPrimaryFontFileName(DmFontManager* fontManager) const
+{
+    if (!m_data)
+    {
+        return QString();
+    }
+    if (m_data->isSystemFont)
+    {
+        if (!m_data->invalidSysFontFamily.isEmpty())
+        {
+            return m_data->invalidSysFontFamily;
+        }
+        if (!m_data->sysFontFileName.isEmpty())
+        {
+            return m_data->sysFontFileName;
+        }
+        if (IDmFont* font = resolveSystemFont(fontManager))
+        {
+            return font->descriptor().fileName;
+        }
+        return QString();
+    }
+    return !m_data->invalidAsciiFont.isEmpty() ? m_data->invalidAsciiFont : m_data->asciiFontFileName;
+}
+
+QString DmTextStyle::resolvedBigFontFileName() const
+{
+    if (!m_data)
+    {
+        return QString();
+    }
+    return !m_data->invalidBigFont.isEmpty() ? m_data->invalidBigFont : m_data->bigFontFileName;
+}
+
+DmFont* DmTextStyle::legacySysFont() const
+{
+    if (!m_data || !m_data->isSystemFont || !m_data->invalidSysFontFamily.isEmpty())
+    {
+        return nullptr;
+    }
+    if (!m_data->sysFontFileName.isEmpty())
+    {
+        if (DmFont* font = DMFONTLIST->requestFont(m_data->sysFontFileName, false))
+        {
+            return font;
+        }
+    }
+    if (IDmFont* resolved = resolveSystemFont())
+    {
+        const QString fileName = resolved->descriptor().fileName;
+        if (!fileName.isEmpty())
+        {
+            if (DmFont* font = DMFONTLIST->requestFont(fileName, false))
+            {
+                return font;
+            }
+        }
+    }
+    if (!m_data->sysFontFamily.isEmpty())
+    {
+        return DMFONTLIST->requestSysFont(m_data->sysFontFamily, m_data->isSysFontBold, m_data->isSysFontItalic);
     }
     return nullptr;
+}
+
+DmFont* DmTextStyle::legacyAsciiFont() const
+{
+    if (!m_data || m_data->isSystemFont || !m_data->invalidAsciiFont.isEmpty() || m_data->asciiFontFileName.isEmpty())
+    {
+        return nullptr;
+    }
+    return DMFONTLIST->requestFont(m_data->asciiFontFileName, false);
+}
+
+DmFont* DmTextStyle::legacyBigFont() const
+{
+    if (!m_data || m_data->isSystemFont || !m_data->isUseBigfont
+        || !m_data->invalidBigFont.isEmpty() || m_data->bigFontFileName.isEmpty())
+    {
+        return nullptr;
+    }
+    return DMFONTLIST->requestFont(m_data->bigFontFileName, false);
 }
 
 double DmTextStyle::getValidDefaultHeight() const
@@ -243,10 +312,10 @@ bool DmTextStyle::isValid() const
 void DmTextStyle::getPreview(DmEntityGroup* previewContainer) const
 {
     previewContainer->clear();
-    TextData data(GePoint3d::kOrigin, 1.0, ETextVertMode::kTextVertMid, ETextHorzMode::kTextCenter, QString::fromLocal8Bit("abc测试"), const_cast<DmTextStyle*>(this), 0.0);
+    TextData data(GePoint3d::kOrigin, 1.0, ETextVertMode::kTextVertMid, ETextHorzMode::kTextCenter, QStringLiteral("abc测试"), const_cast<DmTextStyle*>(this), 0.0);
     data.setUpsideDown(m_data->isUpsideDown);
     data.setReverseDirection(m_data->isReverseDirection);
-    data.setWidthFactor(m_data->widhFactor);
+    data.setWidthFactor(m_data->widthFactor);
     data.setSlashAngle(m_data->slashAngle);
     DmText* text = new DmText(nullptr, data);
     text->updateWithStyle(const_cast<DmTextStyle*>(this));
@@ -258,25 +327,19 @@ void DmTextStyle::filerOut(IDmFiler& filer) const
     DmSymbolTableRecord::filerOut(filer);
 
     const DmTextStyleData data = this->getData();
-    QString bigFontFileName;
-    QString asciiFontFileName;
-    QString sysFontFileName;
-    QString sysFontName;
-    bool sysFontBold = data.isSysFontBold;
-    bool sysFontItalic = data.isSysFontItalic;
+    QString bigFontFileName = data.bigFontFileName;
+    QString asciiFontFileName = data.asciiFontFileName;
+    QString sysFontFileName = data.isSystemFont ? data.sysFontFileName : QString();
+    QString sysFontName = data.isSystemFont ? data.sysFontFamily : QString();
+    const bool sysFontBold = data.isSysFontBold;
+    const bool sysFontItalic = data.isSysFontItalic;
 
-    if (data.pBigFont != nullptr)
+    if (data.isSystemFont && sysFontFileName.isEmpty() && data.invalidSysFontFamily.isEmpty())
     {
-        bigFontFileName = data.pBigFont->getFileName();
-    }
-    if (data.pAsciiFont != nullptr)
-    {
-        asciiFontFileName = data.pAsciiFont->getFileName();
-    }
-    if (data.pSysFont != nullptr)
-    {
-        sysFontFileName = data.pSysFont->getFileName();
-        sysFontName = data.sysFontFamily;
+        if (IDmFont* resolved = resolveSystemFont())
+        {
+            sysFontFileName = resolved->descriptor().fileName;
+        }
     }
 
     if (!data.invalidAsciiFont.isEmpty())
@@ -306,7 +369,7 @@ void DmTextStyle::filerOut(IDmFiler& filer) const
     filer.writeBool(data.isVertical);
     filer.writeDouble(data.slashAngle);
     filer.writeDouble(data.defaultHeight);
-    filer.writeDouble(data.widhFactor);
+    filer.writeDouble(data.widthFactor);
 }
 
 void DmTextStyle::filerIn(IDmFiler& filer)
@@ -333,9 +396,10 @@ void DmTextStyle::filerIn(IDmFiler& filer)
     const double widthFactor = filer.readDouble();
 
     DmTextStyleData styleData = getData();
-    styleData.pAsciiFont = nullptr;
-    styleData.pBigFont = nullptr;
-    styleData.pSysFont = nullptr;
+    styleData.sysFontFileName.clear();
+    styleData.sysFontFaceIndex = 0;
+    styleData.asciiFontFileName.clear();
+    styleData.bigFontFileName.clear();
     styleData.invalidAsciiFont.clear();
     styleData.invalidBigFont.clear();
     styleData.invalidSysFontFamily.clear();
@@ -345,15 +409,17 @@ void DmTextStyle::filerIn(IDmFiler& filer)
     styleData.isSysFontItalic = sysFontItalic;
     styleData.sysFontFamily = fontName;
 
+    DmFontManager& fm = DmFontManager::instance();
+
     if (!bigFontName.isEmpty())
     {
         if (!bigFontName.toLower().endsWith(SHX_POST))
         {
             bigFontName.append(SHX_POST);
         }
-        if (DmFont* pBigFont = DMFONTLIST->requestFont(bigFontName, false))
+        if (IDmFont* pBigFont = fm.requestFontByFile(bigFontName, 0, false))
         {
-            styleData.pBigFont = pBigFont;
+            styleData.bigFontFileName = pBigFont->descriptor().fileName;
         }
         else
         {
@@ -361,23 +427,25 @@ void DmTextStyle::filerIn(IDmFiler& filer)
         }
     }
 
-    if (isSystemFont && !fontName.isEmpty())
+    if (isSystemFont && (!fontName.isEmpty() || !sysFontFileName.isEmpty()))
     {
-        const QString fontLower = fontName.toLower();
-        static const std::map<QString, QString> kConvertMap{
-            {QStringLiteral("simsun"), QStringLiteral("宋体")},
-            {QStringLiteral("simhei"), QStringLiteral("黑体")},
-            {QStringLiteral("nsimsun"), QStringLiteral("新宋体")}
-        };
-        const auto it = kConvertMap.find(fontLower);
-        if (it != kConvertMap.end())
+        IDmFont* pFont = nullptr;
+        if (!fontName.isEmpty())
         {
-            fontName = it->second;
-            styleData.sysFontFamily = fontName;
+            pFont = fm.requestSystemFont(fontName, sysFontBold, sysFontItalic, true);
         }
-        if (DmFont* pFont = DMFONTLIST->requestSysFont(fontName, sysFontBold, sysFontItalic))
+        if (!pFont && !sysFontFileName.isEmpty())
         {
-            styleData.pSysFont = pFont;
+            pFont = fm.requestFontByFile(sysFontFileName, 0, false);
+        }
+        if (pFont)
+        {
+            styleData.sysFontFileName = pFont->descriptor().fileName;
+            styleData.sysFontFaceIndex = pFont->descriptor().faceIndex;
+            if (styleData.sysFontFamily.isEmpty())
+            {
+                styleData.sysFontFamily = pFont->descriptor().familyName;
+            }
         }
         else
         {
@@ -390,9 +458,9 @@ void DmTextStyle::filerIn(IDmFiler& filer)
         {
             asciiFontFileName += SHX_POST;
         }
-        if (DmFont* asciiFont = DMFONTLIST->requestFont(asciiFontFileName))
+        if (IDmFont* asciiFont = fm.requestFontByFile(asciiFontFileName, 0, false))
         {
-            styleData.pAsciiFont = asciiFont;
+            styleData.asciiFontFileName = asciiFont->descriptor().fileName;
         }
         else
         {
@@ -405,7 +473,7 @@ void DmTextStyle::filerIn(IDmFiler& filer)
     styleData.isVertical = isVertical;
     styleData.slashAngle = obliquingAngle;
     styleData.defaultHeight = textSize;
-    styleData.widhFactor = widthFactor;
+    styleData.widthFactor = widthFactor;
     this->setData(styleData);
 }
 

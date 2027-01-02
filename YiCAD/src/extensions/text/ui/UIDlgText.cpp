@@ -25,7 +25,6 @@
 #include <QFileDialog>
 #include <QMessageBox>
 #include "DmSettings.h"
-#include "DmFont.h"
 #include "DmDocument.h"
 #include "Math2d.h"
 #include "Transaction.h"
@@ -181,7 +180,7 @@ void UIDlgText::updateText()
         m_pText->setHeight(leHeight->text().toDouble());
         m_pText->setUpsideDown(style->getDataConstPtr()->isUpsideDown);
         m_pText->setReverseDirection(style->getDataConstPtr()->isReverseDirection);
-        m_pText->setWidthFactor(style->getDataConstPtr()->widhFactor);
+        m_pText->setWidthFactor(style->getDataConstPtr()->widthFactor);
         m_pText->setSlashAngle(style->getDataConstPtr()->slashAngle);
 
         m_pText->setText(leText->text());

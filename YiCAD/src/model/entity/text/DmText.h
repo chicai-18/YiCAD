@@ -26,11 +26,10 @@
 #define DMTEXT_H
 
 #include "DmEntity.h"
+#include "DmTextLayout.h"
 #include "TextData.h"
 
-class DmTextStyleData;
-class DmCharTemplate;
-class DmChar;
+class DmTextStyle;
 
 /// @brief 单行文字实体类
 class DmText : public DmEntity
@@ -49,10 +48,13 @@ public:
     DmText(const DmText& text);
 
     /// @brief 析构函数
-    ~DmText();
+    ~DmText() override;
 
     /// @brief 克隆
     DmEntity* clone() const override;
+
+    /// @brief 获得只读排版缓存
+    const DmTextLayout& layout() const noexcept { return m_layout; }
 
 
     /// @brief 获得文字数据
@@ -162,11 +164,8 @@ public:
     std::optional<GePoint3d> getNearestCenter(const GePoint3d& coord, double* dist = nullptr) const override;
     std::optional<GePoint3d> getNearestMiddle(const GePoint3d& coord, double* dist = nullptr, int middlePoints = 1) const override;
 
-    /// @brief 清空字符
+    /// @brief 清空排版缓存
     void clear();
-
-    /// @brief 移入并添加字符
-    void addChar(std::unique_ptr<DmChar> c);
 
     bool transformBy(const GeMatrix3d& xform) override;
     virtual void moveRef(const GePoint3d& ref, const GeVector3d& offset) override;
@@ -198,51 +197,12 @@ protected:
     /// @brief 文字样式换成目标文档的
     void transferReferences(DmDocumentTransfer& transfer) override;
 
-    /// @brief 根据文字内容添加实体
+    /// @brief 根据文字内容重新排版
     void addEntitiesOfText(const QString& text, DmTextStyle* overrideStyle = nullptr);
 
-    /// @brief 移动所有字符
-    void moveChars(const GeVector3d& offset);
-
-    /// @brief 旋转所有字符
-    void rotateChars(const GePoint3d& center, const double& angle);
-
-    /// @brief 镜像所有字符
-    void mirrorChars(const GePoint3d& axisPoint1, const GePoint3d& axisPoint2);
-
-    /// @brief 缩放所有字符
-    void scaleChars(const GePoint3d& center, const GeVector3d& factor);
-
-private:
-    /// @brief 根据对齐方式生成水平文字
-    void createTextHorizontal(const QString& text, DmTextStyle* pStyle);
-
-    /// @brief 按指定宽度系数生成水平文字。文字待放缩
-    void createTextHorizontal(const QString& text, DmTextStyle* pStyle, const double& widthFactor);
-
-    /// @brief 计算水平放置的文字宽度。"A"字母实际高度为1.0——以此为基准，不是真实的高度
-    double getTextWidthHorizontal(const QString& text, DmTextStyle* pStyle, const double& widthFactor);
-
-    /// @brief 生成垂直文字
-    void createTextVertical(const QString& text, DmTextStyle* pStyle);
-
-    /// @brief 按指定宽度系数生成垂直文字
-    void createTextVertical(const QString& text, DmTextStyle* pStyles, const double& widthFactor);
-
-    /// @brief 计算垂直放置的文字高度。"A"字母实际高度为1.0——以此为基准，不是真实的高度
-    double getTextHeightVertical(const QString& text, DmTextStyle* pStyle);
-
-    /// @brief 在创建文字过程中，处理%%特殊字符
-    void handlePercentChar(const QChar& ch, const QString& text, const GeVector3d& spaceVec, QString& letterText, GePoint3d& letterPos, int& currentIdx);
-
 protected:
-    std::shared_ptr<TextData>            m_data;    ///< 文字数据
-    std::vector<std::unique_ptr<DmChar>> m_chars;   ///< 独占持有的字符排版节点列表
-
-    // Text width used by the current contents of this text entity.
-    // This property is updated by the update method.
-    double usedTextWidth{0.0};                      ///< 已使用的文字宽度
-    double usedTextHeight{0.0};                     ///< 已使用的文字高度
+    TextData     m_data;    ///< 单行文字数据（值成员）
+    DmTextLayout m_layout;  ///< 扁平只读排版缓存（含包围盒、使用宽高、零分配拾取）
 };
 
 #endif

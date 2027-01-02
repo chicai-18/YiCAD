@@ -175,7 +175,7 @@ inline void buildSample(DmDocument& doc)
     auto* textStyle = new DmTextStyle(*standardText, kTextStyleName);
     DmTextStyleData textStyleData = textStyle->getData();
     textStyleData.defaultHeight = 3.5;
-    textStyleData.widhFactor = 0.7;
+    textStyleData.widthFactor = 0.7;
     textStyle->setData(textStyleData);
     textStyle->setDocument(&doc);
     ASSERT_TRUE(doc.getTextStyleTable()->add_direct(textStyle));

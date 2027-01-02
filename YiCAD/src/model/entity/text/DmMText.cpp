@@ -1654,8 +1654,8 @@ std::unique_ptr<DmChar> DmMText::createCharWithFont(const QString& charStr, cons
     if (!templ)
     {
         // 如果UI选择的是文字样式的shx字体，文字样式有大字体，用大字体再找一遍
-        DmFont* asciiFont = style->getDataConstPtr()->pAsciiFont;
-        DmFont* bigFont = style->getDataConstPtr()->pBigFont;
+        DmFont* asciiFont = style->legacyAsciiFont();
+        DmFont* bigFont = style->legacyBigFont();
         if (isShx && bigFont != nullptr && asciiFont != nullptr && asciiFont->getFileName() == fontName)
         {
             font = bigFont;
@@ -1727,7 +1727,7 @@ void DmMText::initInfoFromStyle(const DmTextStyle* style, DmColor& color, double
     auto styleData = style->getDataConstPtr();
     color = DmColor::byLayer(); // 默认随层，在autocad中，起始字符随层没有"\\C256"命令
     height = styleData->defaultHeight;
-    widthFactor = styleData->widhFactor;
+    widthFactor = styleData->widthFactor;
     slashAngle = styleData->slashAngle;
     isBold = false;
     isItalic = false;
@@ -1742,9 +1742,9 @@ void DmMText::initInfoFromStyle(const DmTextStyle* style, DmColor& color, double
     }
     else
     {
-        if (styleData->pAsciiFont)
+        if (!styleData->asciiFontFileName.isEmpty())
         {
-            fontName = styleData->pAsciiFont->getFileName();
+            fontName = styleData->asciiFontFileName;
         }
     }
 }

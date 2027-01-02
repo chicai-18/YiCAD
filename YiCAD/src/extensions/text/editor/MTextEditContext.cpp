@@ -87,15 +87,15 @@ void MTextEditContext::init(DmDocument* pDocument)
 		setCurFontFamilyName(styleData->sysFontFamily);
 		setIsBold(styleData->isSysFontBold);
 		setIsItalic(styleData->isSysFontItalic);
-		m_curFont = styleData->pSysFont;
+		m_curFont = style->legacySysFont();
 		isSysFont = true;
 	}
-	else if (!styleData->isSystemFont && styleData->invalidAsciiFont.isEmpty())
+	else if (!styleData->isSystemFont && styleData->invalidAsciiFont.isEmpty() && !styleData->asciiFontFileName.isEmpty())
 	{
-		setCurFontFamilyName(styleData->pAsciiFont->getFileName());
+		setCurFontFamilyName(styleData->asciiFontFileName);
 		setIsBold(false);
 		setIsItalic(false);
-		m_curFont = styleData->pAsciiFont;
+		m_curFont = style->legacyAsciiFont();
 		isSysFont = false;
 	}
 	// 文字样式存在无效字体，采用默认的
@@ -113,7 +113,7 @@ void MTextEditContext::init(DmDocument* pDocument)
 	setHasStrikethrough(false);
 	setHasUnderline(false);
 	setOblique(styleData->slashAngle);
-	setWidthFactor(styleData->widhFactor);
+	setWidthFactor(styleData->widthFactor);
 }
 
 /// @brief 获取当前文字样式

@@ -826,23 +826,33 @@ TEST(MementoTest, 表记录5类往返且块定义隔离实体表)
         EXPECT_NEAR(lt->getLineTypeData()[0], 0.0, kTol);
     }
 
-    // DmTextStyle（保留字体指针缓存）
+    // DmTextStyle（纯值描述符 + 惰性解析字体）
     {
         auto* ts = new DmTextStyle(QStringLiteral("TS1"));
         ts->setDocument(&doc);
         doc.getTextStyleTable()->add_direct(ts);
-        DmFont* origSysFont = ts->getDataConstPtr()->pSysFont;
+        const QString origFile = ts->getDataConstPtr()->sysFontFileName;
+        const IDmFont* origResolved = ts->resolvePrimaryFont();
         auto m = ts->captureMemento();
         DmTextStyleData d = ts->getData();
         d.name = QStringLiteral("TS2");
         d.defaultHeight = 9.0;
+        d.widthFactor = 1.5;
         ts->setData(d);
         ts->swapMemento(*m);
         EXPECT_EQ(ts->getName(), QStringLiteral("TS1"));
-        EXPECT_EQ(ts->getDataConstPtr()->pSysFont, origSysFont);
+        EXPECT_EQ(ts->getDataConstPtr()->sysFontFileName, origFile);
+        EXPECT_EQ(ts->resolvePrimaryFont(), origResolved);
         ts->swapMemento(*m);
         EXPECT_EQ(ts->getName(), QStringLiteral("TS2"));
         EXPECT_NEAR(ts->getDataConstPtr()->defaultHeight, 9.0, kTol);
+        EXPECT_NEAR(ts->getDataConstPtr()->widthFactor, 1.5, kTol);
+
+        // 回归 B6：默认兜底样式必须有效且能解析出字体
+        DmTextStyle* fallbackStyle = DmTextStyleTable::getDefaultStyle();
+        ASSERT_NE(fallbackStyle, nullptr);
+        EXPECT_TRUE(fallbackStyle->isValid());
+        EXPECT_NE(fallbackStyle->resolvePrimaryFont(), nullptr);
     }
 
     // DmDimensionStyle

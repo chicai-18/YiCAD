@@ -69,7 +69,7 @@ void DmAttributeDefinition::swapMemento(IDmMemento& memento)
 	swapEntityBase(m->base);
 	swapTextState(m->textData);
 	std::swap(data, m->attrDefData);
-	if (m_data && m_data->getTextStyle())
+	if (m_data.getTextStyle())
 	{
 		update();
 	}

@@ -25,8 +25,8 @@
 #include "DmDocument.h"
 #include "DmEllipse.h"
 #include "DmEntity.h"
-#include "DmFont.h"
-#include "DmFontList.h"
+#include "DmFontManager.h"
+#include "IDmFont.h"
 #include "DmLayer.h"
 #include "DmLeader.h"
 #include "DmLayerTable.h"
@@ -1495,16 +1495,14 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readResourceData(
             data->handle = value->handle().value;
             data->name = readString(source.name,
                 instance->m_readStringsScratch[0]);
-            const auto font = source.pAsciiFont != nullptr
-                ? source.pAsciiFont->getFileName() : source.invalidAsciiFont;
-            const auto bigFont = source.pBigFont != nullptr
-                ? source.pBigFont->getFileName() : source.invalidBigFont;
+            const auto font = value->resolvedPrimaryFontFileName();
+            const auto bigFont = value->resolvedBigFontFileName();
             data->fontFile = readString(font,
                 instance->m_readStringsScratch[1]);
             data->bigFontFile = readString(bigFont,
                 instance->m_readStringsScratch[2]);
             data->fixedHeight = source.defaultHeight;
-            data->widthFactor = source.widhFactor;
+            data->widthFactor = source.widthFactor;
             data->obliqueAngle = source.slashAngle;
             data->generationFlags =
                 (source.isReverseDirection ? YICAD_TEXT_GENERATION_BACKWARD : 0) |
@@ -3083,7 +3081,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createTextStyle(
         DmTextStyleData desired;
         desired.name = name;
         desired.defaultHeight = input->fixedHeight;
-        desired.widhFactor = input->widthFactor;
+        desired.widthFactor = input->widthFactor;
         desired.slashAngle = input->obliqueAngle;
         desired.isReverseDirection =
             (input->generationFlags & YICAD_TEXT_GENERATION_BACKWARD) != 0;
@@ -3092,12 +3090,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createTextStyle(
         desired.isVertical =
             (input->generationFlags & YICAD_TEXT_GENERATION_VERTICAL) != 0;
 
-        auto requestImportFont = [](QString& fileName) {
-            auto* font = DMFONTLIST->requestFont(fileName, false);
+        DmFontManager& fm = DmFontManager::instance();
+        auto requestImportFont = [&fm](QString& fileName) -> IDmFont* {
+            IDmFont* font = fm.requestFontByFile(fileName, 0, false);
             if (font == nullptr && QFileInfo(fileName).suffix().isEmpty())
             {
-                const QString shxFileName = fileName + ".shx";
-                font = DMFONTLIST->requestFont(shxFileName, false);
+                const QString shxFileName = fileName + QStringLiteral(".shx");
+                font = fm.requestFontByFile(shxFileName, 0, false);
                 if (font != nullptr)
                 {
                     fileName = shxFileName;
@@ -3106,19 +3105,28 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createTextStyle(
             return font;
         };
 
-        auto* font = requestImportFont(fontFile);
-        if (font != nullptr && font->getFontType() == FontType::System)
+        IDmFont* font = requestImportFont(fontFile);
+        if (font == nullptr && bigFontFile.isEmpty() && !fontFile.isEmpty())
+        {
+            font = fm.requestSystemFont(fontFile, false, false, true);
+        }
+        if (font != nullptr && font->isSystemFont())
         {
             desired.isSystemFont = true;
-            desired.pSysFont = font;
-            desired.sysFontFamily = DMFONTLIST->getFontFamilyName(
-                font, desired.isSysFontBold, desired.isSysFontItalic);
+            desired.sysFontFamily = font->descriptor().familyName;
+            desired.sysFontFileName = font->descriptor().fileName;
+            desired.sysFontFaceIndex = font->descriptor().faceIndex;
+            desired.isSysFontBold = font->descriptor().bold;
+            desired.isSysFontItalic = font->descriptor().italic;
         }
         else
         {
             desired.isSystemFont = false;
-            desired.pAsciiFont = font;
-            if (font == nullptr)
+            if (font != nullptr)
+            {
+                desired.asciiFontFileName = font->descriptor().fileName;
+            }
+            else
             {
                 desired.invalidAsciiFont = fontFile;
             }
@@ -3127,8 +3135,11 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createTextStyle(
         {
             desired.isSystemFont = false;
             desired.isUseBigfont = true;
-            desired.pBigFont = requestImportFont(bigFontFile);
-            if (desired.pBigFont == nullptr)
+            if (IDmFont* bigFont = requestImportFont(bigFontFile))
+            {
+                desired.bigFontFileName = bigFont->descriptor().fileName;
+            }
+            else
             {
                 desired.invalidBigFont = bigFontFile;
             }
@@ -3137,13 +3148,12 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createTextStyle(
         auto fontName = [](const DmTextStyleData& data) {
             if (!data.invalidSysFontFamily.isEmpty()) return data.invalidSysFontFamily;
             if (!data.invalidAsciiFont.isEmpty()) return data.invalidAsciiFont;
-            if (data.pSysFont != nullptr) return data.pSysFont->getFileName();
-            if (data.pAsciiFont != nullptr) return data.pAsciiFont->getFileName();
-            return QString();
+            if (data.isSystemFont) return data.sysFontFileName;
+            return data.asciiFontFileName;
         };
         auto bigFontName = [](const DmTextStyleData& data) {
             if (!data.invalidBigFont.isEmpty()) return data.invalidBigFont;
-            return data.pBigFont == nullptr ? QString() : data.pBigFont->getFileName();
+            return data.bigFontFileName;
         };
 
         auto* table = session->document->getTextStyleTable();
@@ -3153,7 +3163,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createTextStyle(
             return fontName(current) == fontName(desired) &&
                 bigFontName(current) == bigFontName(desired) &&
                 current.defaultHeight == desired.defaultHeight &&
-                current.widhFactor == desired.widhFactor &&
+                current.widthFactor == desired.widthFactor &&
                 current.slashAngle == desired.slashAngle &&
                 current.isReverseDirection == desired.isReverseDirection &&
                 current.isUpsideDown == desired.isUpsideDown &&

@@ -11,13 +11,19 @@
 #include "DmBlock.h"
 #include "DmColor.h"
 #include "DmDocument.h"
+#include "DmFontManager.h"
+#include "DmGiExplode.h"
+#include "DmGiReferenceCodec.h"
 #include "DmLayer.h"
 #include "DmLayerTable.h"
 #include "DmLineType.h"
 #include "DmLineTypeTable.h"
+#include "DmPolyline.h"
+#include "DmSolid.h"
 #include "GiNurbs.h"
 #include "GiStream.h"
 #include "GiTextDump.h"
+#include "IDmFont.h"
 #include "IGiFont.h"
 #include "IGiGeometry.h"
 #include "IGiSubEntityTraits.h"
@@ -410,4 +416,77 @@ TEST_F(GiStreamFixture, v4三维坐标与三维变换往返保持Z分量)
     EXPECT_TRUE(cap.rayDir.isEqualTo(GeVector3d(0.0, 1.0, -2.0)));
     EXPECT_DOUBLE_EQ(cap.xf.toGeMatrix3d().entry[2][3], 3.5);
     EXPECT_NEAR(cap.xf.toGeMatrix3d().entry[2][1], 1.0, 1.0e-12);
+}
+
+TEST(DmGiReferenceCodecTest, 字体名支持TTC子族索引编码往返且缺失不回退)
+{
+    DmDocument doc;
+    DmGiReferenceCodec codec(doc);
+
+    EXPECT_EQ(codec.findFont("definitely_missing_font_xyz.ttf"), nullptr);
+
+    IDmFont* arial = DmFontManager::instance().requestFontByFile(QStringLiteral("arial.ttf"), 0, false);
+    if (arial)
+    {
+        const std::string encoded = codec.fontName(arial);
+        EXPECT_EQ(QString::fromStdString(encoded).toLower(), QStringLiteral("arial.ttf"));
+        EXPECT_EQ(codec.findFont(encoded), arial);
+    }
+
+    IDmFont* nsimsun = DmFontManager::instance().requestFontByFile(QStringLiteral("simsun.ttc"), 1, false);
+    if (nsimsun)
+    {
+        const std::string encoded = codec.fontName(nsimsun);
+        EXPECT_EQ(QString::fromStdString(encoded).toLower(), QStringLiteral("simsun.ttc#1"));
+        EXPECT_EQ(codec.findFont(encoded), nsimsun);
+    }
+}
+
+TEST(DmGiExplodeTextTest, Outline字体字形串炸开为闭合折线且零DmSolid)
+{
+    IDmFont* arial = DmFontManager::instance().requestFontByFile(QStringLiteral("arial.ttf"), 0, false);
+    if (!arial)
+    {
+        GTEST_SKIP() << "系统没有 Arial 字体";
+    }
+    ASSERT_EQ(arial->fontKind(), GiFontKind::Outline);
+
+    struct OutlineRunDrawable final : public IGiDrawable
+    {
+        const IDmFont* font = nullptr;
+        void worldDraw(IGiWorldDraw& wd) const override
+        {
+            GiGlyphRun run;
+            run.font = font;
+            run.glyphs = {
+                GiGlyph{U'O', GiTransform::scaling(GeVector3d(2.0, 2.0, 1.0))},
+                GiGlyph{U'A', GiTransform::translation(GeVector3d(3.0, 0.0, 0.0))}
+            };
+            wd.geometry().glyphRun(run);
+        }
+    };
+
+    DmDocument doc;
+    OutlineRunDrawable drawable;
+    drawable.font = arial;
+    const auto items = DmGiExplode::run(drawable, &doc, DmGiExplode::Purpose::Explode);
+    ASSERT_FALSE(items.empty());
+    int solidCount = 0;
+    int polyCount = 0;
+    for (const DmGiExplode::Item& item : items)
+    {
+        ASSERT_NE(item.entity, nullptr);
+        EXPECT_TRUE(item.fromGlyph);
+        if (item.entity->getTypeId() == DmSolid::getClassTypeId())
+        {
+            ++solidCount;
+        }
+        else if (item.entity->getTypeId() == DmPolyline::getClassTypeId())
+        {
+            ++polyCount;
+            EXPECT_TRUE(static_cast<const DmPolyline*>(item.entity.get())->isClosed());
+        }
+    }
+    EXPECT_EQ(solidCount, 0);
+    EXPECT_GE(polyCount, 4); // 'O' 2 环 + 'A' 2 环
 }

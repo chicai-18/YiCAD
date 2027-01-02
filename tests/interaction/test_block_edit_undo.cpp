@@ -1001,7 +1001,7 @@ TEST_F(BlockEditUndoFixture, 跨空间样式依赖刷新在模型空间与块定
     doc.modelSpace()->add_direct(blkRef);
 
     // 1. 修改 TextStyle -> 传播 -> Undo -> Redo
-    const double origWidthFactor = propTs->getDataConstPtr()->widhFactor;
+    const double origWidthFactor = propTs->getDataConstPtr()->widthFactor;
     auto checkAllTextRevisions = [&](const std::function<void()>& act)
     {
         const auto rBlkText = blkText->revision();
@@ -1031,14 +1031,14 @@ TEST_F(BlockEditUndoFixture, 跨空间样式依赖刷新在模型空间与块定
         tx.start();
         tx.modify(propTs);
         DmTextStyleData d = propTs->getData();
-        d.widhFactor = origWidthFactor + 0.5;
+        d.widthFactor = origWidthFactor + 0.5;
         propTs->setData(d);
         tx.commit();
     });
     checkAllTextRevisions([&]() { doc.undo(); });
-    EXPECT_NEAR(propTs->getDataConstPtr()->widhFactor, origWidthFactor, kTol);
+    EXPECT_NEAR(propTs->getDataConstPtr()->widthFactor, origWidthFactor, kTol);
     checkAllTextRevisions([&]() { doc.redo(); });
-    EXPECT_NEAR(propTs->getDataConstPtr()->widhFactor, origWidthFactor + 0.5, kTol);
+    EXPECT_NEAR(propTs->getDataConstPtr()->widthFactor, origWidthFactor + 0.5, kTol);
 
     // 2. 修改 DimStyle -> 传播 -> Undo -> Redo
     const double origArrowSize = propDs->getDataConstRef().arrowSize();
