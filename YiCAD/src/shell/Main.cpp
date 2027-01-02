@@ -39,7 +39,8 @@
 #include "DmTextStyleTable.h"
 #include "DmPatternList.h"
 #include "DmSettings.h"
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
+#include "DmTypeRegistry.h"
 #include "DmLineTypeTable.h"
 
 #include "ApplicationWindow.h"
@@ -97,7 +98,7 @@ int App_Run(int argc, char* argv[])
     DMSETTINGS->init(
         app.organizationName(), app.applicationName());  // 初始应用程序设置
 
-    DMSYSTEM->init(app.applicationName(),
+    AppRuntimeService::instance().init(app.applicationName(),
                    app.applicationVersion(),
                    XSTR(APPDIR),
                    prgDir);  // 初始化系统路径
@@ -106,7 +107,7 @@ int App_Run(int argc, char* argv[])
     QString lang = "zh_CN";  // settings.value("Language", "zh_CN").toString();
     QSettings settings;
     settings.endGroup();
-    DMSYSTEM->loadTranslation(lang);  // 加载语言包
+    AppRuntimeService::instance().loadTranslation(lang);  // 加载语言包
 
     // 图形后端（RENDER_PLAN.md 第 5 节 9.3 步）：按设置项（系统设置里改，重启后生效；环境变量 YICAD_GRAPHICS_BACKEND 优先），
     // 自动时先试 Vulkan，建不成退回 OpenGL。设备在这里建好并一直持有到退出，全部画布共用

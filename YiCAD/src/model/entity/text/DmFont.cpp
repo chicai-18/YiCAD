@@ -26,6 +26,8 @@
 #include "TextConsts.h"
 #include <iostream>
 #include <fstream>
+#include <QFile>
+#include <QFileInfo>
 #include <QStringDecoder>
 #include <QTextStream>
 
@@ -45,7 +47,7 @@
 #include "DmLine.h"
 #include "DmPolyline.h"
 #include "DmCharTemplate.h"
-#include "DmSystem.h"
+#include "DmResourceLocator.h"
 #include "DmPoint.h"
 #include "Math2d.h"
 #include "ConstrainedDelaunayTriangulation.h"
@@ -277,7 +279,7 @@ bool DmFont::loadPrefix()
     QString fileLower = m_strFileName.toLower();
     if (fileLower.contains(SHX_POST) || fileLower.contains(TTF_POST) || fileLower.contains(TTC_POST))
     {
-        QStringList fonts = DMSYSTEM->getFontFiles();
+        QStringList fonts = DmResourceLocator::fontFiles();
         QFileInfo file;
         for (QStringList::Iterator it = fonts.begin(); it != fonts.end(); it++)
         {

@@ -50,8 +50,6 @@ public:
 
 	virtual DmEntity* clone() const;
 
-	/// @return DM::EntityDimLinear
-	virtual DM::EntityType getEntityType() const;
 
 	DmDimLinearData getEData() const;
 

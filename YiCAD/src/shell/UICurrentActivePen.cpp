@@ -165,7 +165,7 @@ void UICurrentActivePen::slotSelectChanged()
 	for (auto e : allowedForProxies(selection->entities(), operation))
 	{
         entityTable->startModify(e);
-        const bool proxy = e->getEntityType() == DM::EntityCustom && static_cast<DmCustomEntity*>(e)->isProxy();
+        const bool proxy = e->isDerivedFrom(DmCustomEntity::getClassTypeId()) && static_cast<DmCustomEntity*>(e)->isProxy();
         if (proxy)
         {
             DmPen own = e->getPen(false);

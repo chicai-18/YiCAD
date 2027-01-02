@@ -94,11 +94,6 @@ DmEntity* DmSolid::clone() const
 	return s;
 }
 
-DM::EntityType DmSolid::getEntityType() const
-{
-	return DM::EntitySolid;
-}
-
 SolidData const& DmSolid::getData() const
 {
 	return data;

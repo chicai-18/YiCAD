@@ -27,6 +27,7 @@
 #include "IDmFiler.h"
 
 #include <cassert>
+#include <QStringList>
 
 TYPESYSTEM_SOURCE(DmLineType, DmSymbolTableRecord, 0)
 

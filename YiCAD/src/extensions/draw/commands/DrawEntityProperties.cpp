@@ -58,12 +58,11 @@ void editWith(QWidget* parent, DmEntity* entity, void (Dialog::*set)(Entity&), v
 }
 }  // namespace
 
-const std::vector<DM::EntityType>& DrawCommands::propertyEntityTypes()
+std::vector<Type> DrawCommands::propertyEntityTypes()
 {
-    static const std::vector<DM::EntityType> types = {DM::EntityPoint,   DM::EntityLine,    DM::EntityArc,
-                                                      DM::EntityCircle,  DM::EntityEllipse, DM::EntitySpline,
-                                                      DM::EntityPolyline, DM::EntityImage};
-    return types;
+    return {DmPoint::getClassTypeId(),    DmLine::getClassTypeId(),     DmArc::getClassTypeId(),
+            DmCircle::getClassTypeId(),   DmEllipse::getClassTypeId(),  DmSpline::getClassTypeId(),
+            DmPolyline::getClassTypeId(), DmImage::getClassTypeId()};
 }
 
 InstantCommand DrawCommands::properties()
@@ -76,35 +75,39 @@ InstantCommand DrawCommands::properties()
             return;
         }
         QWidget* parent = UIDialogRunner::parentOf(ctx.view);
-        switch (entity->getEntityType())
+        const Type type = entity->getTypeId();
+        if (type == DmPoint::getClassTypeId())
         {
-        case DM::EntityPoint:
             editWith(parent, entity, &UIDlgPoint::setPoint, &UIDlgPoint::updatePoint);
-            break;
-        case DM::EntityLine:
+        }
+        else if (type == DmLine::getClassTypeId())
+        {
             editWith(parent, entity, &UIDlgLine::setLine, &UIDlgLine::updateLine);
-            break;
-        case DM::EntityArc:
+        }
+        else if (type == DmArc::getClassTypeId())
+        {
             editWith(parent, entity, &UIDlgArc::setArc, &UIDlgArc::updateArc);
-            break;
-        case DM::EntityCircle:
+        }
+        else if (type == DmCircle::getClassTypeId())
+        {
             editWith(parent, entity, &UIDlgCircle::setCircle, &UIDlgCircle::updateCircle);
-            break;
-        case DM::EntityEllipse:
+        }
+        else if (type == DmEllipse::getClassTypeId())
+        {
             editWith(parent, entity, &UIDlgEllipse::setEllipse, &UIDlgEllipse::updateEllipse);
-            break;
-        case DM::EntitySpline:
+        }
+        else if (type == DmSpline::getClassTypeId())
+        {
             // 原先样条的属性对话框不设父窗口
             editWith(nullptr, entity, &UIDlgSpline::setSpline, &UIDlgSpline::updateSpline);
-            break;
-        case DM::EntityPolyline:
+        }
+        else if (type == DmPolyline::getClassTypeId())
+        {
             editWith(parent, entity, &UIDlgPolyline::setPolyline, &UIDlgPolyline::updatePolyline);
-            break;
-        case DM::EntityImage:
+        }
+        else if (type == DmImage::getClassTypeId())
+        {
             editWith(parent, entity, &UIDlgImage::setImage, &UIDlgImage::updateImage);
-            break;
-        default:
-            break;
         }
     };
 }

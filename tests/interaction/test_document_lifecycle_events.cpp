@@ -422,7 +422,7 @@ TEST(DocumentLifecycleCoordinatorTest, 保存否决与自动保存及未注册�
     // 1. 返回 false 否决另存为：不写盘、不发 Saved、恢复原文件名与格式
     EXPECT_FALSE(app.fileService().saveAs(targetFile, kOcdFormat, true));
     EXPECT_TRUE(app.fileService().wasLastSaveCancelled());
-    EXPECT_TRUE(app.document().getFilename().isEmpty());
+    EXPECT_TRUE(app.fileService().filename().isEmpty());
     EXPECT_FALSE(QFileInfo::exists(targetFile));
     EXPECT_TRUE(log.saved.empty());
 

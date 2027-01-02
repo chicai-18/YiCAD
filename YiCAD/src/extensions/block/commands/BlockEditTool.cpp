@@ -382,7 +382,7 @@ ViewToolResult BlockEditTool::keyReleaseEvent(QKeyEvent* e)
     return ViewToolResult::Handled;
 }
 
-ViewToolResult BlockEditTool::coordinateEvent(const DmVector&)
+ViewToolResult BlockEditTool::coordinateEvent(const GePoint3d&)
 {
     return ViewToolResult::Handled;
 }

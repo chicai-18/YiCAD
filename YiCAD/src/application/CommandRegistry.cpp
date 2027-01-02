@@ -135,9 +135,9 @@ bool CommandRegistry::unregisterCommand(const QString& id)
     return true;
 }
 
-bool CommandRegistry::registerEntityEditor(DM::EntityType type, const QString& commandId)
+bool CommandRegistry::registerEntityEditor(Type type, const QString& commandId)
 {
-    if (kind(commandId) != CommandKind::Exclusive || m_entityEditors.count(type) != 0)
+    if (type.isBad() || kind(commandId) != CommandKind::Exclusive || m_entityEditors.count(type) != 0)
     {
         return false;
     }
@@ -145,16 +145,16 @@ bool CommandRegistry::registerEntityEditor(DM::EntityType type, const QString& c
     return true;
 }
 
-QString CommandRegistry::entityEditor(DM::EntityType type) const
+QString CommandRegistry::entityEditor(Type type) const
 {
     auto it = m_entityEditors.find(type);
     return it == m_entityEditors.end() ? QString() : it->second;
 }
 
-bool CommandRegistry::registerPropertyEditor(DM::EntityType type, const QString& commandId)
+bool CommandRegistry::registerPropertyEditor(Type type, const QString& commandId)
 {
     const CommandKind commandKind = kind(commandId);
-    if ((commandKind != CommandKind::Instant && commandKind != CommandKind::Exclusive) ||
+    if (type.isBad() || (commandKind != CommandKind::Instant && commandKind != CommandKind::Exclusive) ||
         m_propertyEditors.count(type) != 0)
     {
         return false;
@@ -163,7 +163,7 @@ bool CommandRegistry::registerPropertyEditor(DM::EntityType type, const QString&
     return true;
 }
 
-QString CommandRegistry::propertyEditor(DM::EntityType type) const
+QString CommandRegistry::propertyEditor(Type type) const
 {
     auto it = m_propertyEditors.find(type);
     return it == m_propertyEditors.end() ? QString() : it->second;
@@ -194,22 +194,22 @@ bool CommandRegistry::registerPropertyEditor(const QString& className, const QSt
 
 QString CommandRegistry::entityEditor(const DmEntity& entity) const
 {
-    if (entity.getEntityType() == DM::EntityCustom)
+    if (const auto* custom = yicad_dynamic_cast<const DmCustomEntity>(&entity))
     {
-        auto it = m_customEntityEditors.find(static_cast<const DmCustomEntity&>(entity).className());
+        auto it = m_customEntityEditors.find(custom->className());
         return it == m_customEntityEditors.end() ? QString() : it->second;
     }
-    return entityEditor(entity.getEntityType());
+    return entityEditor(entity.getTypeId());
 }
 
 QString CommandRegistry::propertyEditor(const DmEntity& entity) const
 {
-    if (entity.getEntityType() == DM::EntityCustom)
+    if (const auto* custom = yicad_dynamic_cast<const DmCustomEntity>(&entity))
     {
-        auto it = m_customPropertyEditors.find(static_cast<const DmCustomEntity&>(entity).className());
+        auto it = m_customPropertyEditors.find(custom->className());
         return it == m_customPropertyEditors.end() ? QString() : it->second;
     }
-    return propertyEditor(entity.getEntityType());
+    return propertyEditor(entity.getTypeId());
 }
 
 bool CommandRegistry::hasCommand(const QString& id) const

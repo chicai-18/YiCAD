@@ -124,11 +124,11 @@ bool writeText(const QString& path, const std::string& text)
 
 /// @brief 实体表里第一个指定类型的实体
 template <typename T>
-T* firstOf(EntityTable& table, DM::EntityType type)
+T* firstOf(EntityTable& table, Type type)
 {
     for (DmEntity* e : table)
     {
-        if (e->getEntityType() == type)
+        if (e->getTypeId() == type)
         {
             return static_cast<T*>(e);
         }
@@ -155,7 +155,7 @@ struct DxfLinetypeImport : ::testing::Test
 
 TEST_F(DxfLinetypeImport, BYLAYER线型导入为线型表里的随层记录)
 {
-    auto* line = firstOf<DmLine>(*document.modelSpace(), DM::EntityLine);
+    auto* line = firstOf<DmLine>(*document.modelSpace(), DmLine::getClassTypeId());
     ASSERT_NE(line, nullptr);
     EXPECT_EQ(line->getPen(false).getLineType(), document.getLineTypeTable()->find(LineType::ByLayer));
 }
@@ -164,7 +164,7 @@ TEST_F(DxfLinetypeImport, 块里BYBLOCK线型导入为线型表里的随块记�
 {
     DmBlock* block = document.getBlockTable()->find(QStringLiteral("B"));
     ASSERT_NE(block, nullptr);
-    auto* line = firstOf<DmLine>(block->getEntityTable(), DM::EntityLine);
+    auto* line = firstOf<DmLine>(block->getEntityTable(), DmLine::getClassTypeId());
     ASSERT_NE(line, nullptr);
     DmLineType* lineType = line->getPen(false).getLineType();
     ASSERT_NE(lineType, nullptr);
@@ -174,7 +174,7 @@ TEST_F(DxfLinetypeImport, 块里BYBLOCK线型导入为线型表里的随块记�
 
 TEST_F(DxfLinetypeImport, 块里随块线型的实体取块参照的线型)
 {
-    auto* insert = firstOf<DmBlockReference>(*document.modelSpace(), DM::EntityBlockReference);
+    auto* insert = firstOf<DmBlockReference>(*document.modelSpace(), DmBlockReference::getClassTypeId());
     ASSERT_NE(insert, nullptr);
     const auto& subs = insert->getEntityList();
     ASSERT_FALSE(subs.empty());
@@ -186,13 +186,13 @@ TEST_F(DxfLinetypeImport, 块里随块线型的实体取块参照的线型)
 TEST_F(DxfLinetypeImport, 实体线型比例经组码48导出后读回不变)
 {
     // R12 的源图纸没有组码 48（R13 起才有），读入后为缺省值 1；导出为 AC1027，块参照、块里的实体都写出组码 48
-    auto* line = firstOf<DmLine>(*document.modelSpace(), DM::EntityLine);
-    auto* insert = firstOf<DmBlockReference>(*document.modelSpace(), DM::EntityBlockReference);
+    auto* line = firstOf<DmLine>(*document.modelSpace(), DmLine::getClassTypeId());
+    auto* insert = firstOf<DmBlockReference>(*document.modelSpace(), DmBlockReference::getClassTypeId());
     DmBlock* block = document.getBlockTable()->find(QStringLiteral("B"));
     ASSERT_NE(line, nullptr);
     ASSERT_NE(insert, nullptr);
     ASSERT_NE(block, nullptr);
-    auto* inner = firstOf<DmLine>(block->getEntityTable(), DM::EntityLine);
+    auto* inner = firstOf<DmLine>(block->getEntityTable(), DmLine::getClassTypeId());
     ASSERT_NE(inner, nullptr);
     EXPECT_DOUBLE_EQ(line->getLineTypeScale(), 1.0);
     line->setLineTypeScale(0.5);
@@ -203,13 +203,13 @@ TEST_F(DxfLinetypeImport, 实体线型比例经组码48导出后读回不变)
     ASSERT_TRUE(runtime.exportFile(document, exported));
     DmDocument reread;
     ASSERT_TRUE(runtime.importFile(reread, exported));
-    auto* rereadLine = firstOf<DmLine>(*reread.modelSpace(), DM::EntityLine);
-    auto* rereadInsert = firstOf<DmBlockReference>(*reread.modelSpace(), DM::EntityBlockReference);
+    auto* rereadLine = firstOf<DmLine>(*reread.modelSpace(), DmLine::getClassTypeId());
+    auto* rereadInsert = firstOf<DmBlockReference>(*reread.modelSpace(), DmBlockReference::getClassTypeId());
     DmBlock* rereadBlock = reread.getBlockTable()->find(QStringLiteral("B"));
     ASSERT_NE(rereadLine, nullptr);
     ASSERT_NE(rereadInsert, nullptr);
     ASSERT_NE(rereadBlock, nullptr);
-    auto* rereadInner = firstOf<DmLine>(rereadBlock->getEntityTable(), DM::EntityLine);
+    auto* rereadInner = firstOf<DmLine>(rereadBlock->getEntityTable(), DmLine::getClassTypeId());
     ASSERT_NE(rereadInner, nullptr);
     EXPECT_DOUBLE_EQ(rereadLine->getLineTypeScale(), 0.5);
     EXPECT_DOUBLE_EQ(rereadInsert->getLineTypeScale(), 3.0);

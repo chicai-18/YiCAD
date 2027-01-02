@@ -1781,7 +1781,7 @@ YiCadEntityIteratorHandle YICAD_PLUGIN_CALL HostApi::readEntities(
         for (auto* entity : block->getEntityTable())
         {
             // 自定义实体（插件的、扩展的与代理）原样交出，插件按类名、数据与代理图形写出
-            if (entity->getEntityType() == DM::EntityCustom || exportable(entity))
+            if (entity->isDerivedFrom(DmCustomEntity::getClassTypeId()) || exportable(entity))
             {
                 record->readEntities.push_back(entity);
             }
@@ -1815,7 +1815,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityNext(
     iterator->currentIndex = iterator->nextIndex++;
     iterator->hasCurrent = true;
     auto* entity = iterator->readEntities[iterator->currentIndex];
-    if (entity->getEntityType() == DM::EntityCustom) *type = YICAD_ENTITY_CUSTOM;
+    if (entity->isDerivedFrom(DmCustomEntity::getClassTypeId())) *type = YICAD_ENTITY_CUSTOM;
     else if (dynamic_cast<DmAttributeDefinition*>(entity)) *type = YICAD_ENTITY_ATTRIBUTE_DEFINITION;
     else if (dynamic_cast<DmAttribute*>(entity)) *type = YICAD_ENTITY_ATTRIBUTE;
     else if (dynamic_cast<DmPoint*>(entity)) *type = YICAD_ENTITY_POINT;
@@ -1881,7 +1881,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
             data.textStyle = readHandle(source->getStyle());
         };
 
-        if (entity->getEntityType() == DM::EntityCustom)
+        if (entity->isDerivedFrom(DmCustomEntity::getClassTypeId()))
         {
             const auto* custom = static_cast<const DmCustomEntity*>(entity);
             auto* data = static_cast<YiCadCustomEntityData*>(output);
@@ -3869,8 +3869,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLine(
         return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_ARGUMENT,
             "线段结构为空或被截短");
     }
-    const auto segmentLength = toDmVector(input->startPoint).distanceTo(
-        toDmVector(input->endPoint));
+    const auto segmentLength = toGePoint3d(input->startPoint).distanceTo(
+        toGePoint3d(input->endPoint));
     if (!finitePoint(input->startPoint) || !finitePoint(input->endPoint) ||
         !std::isfinite(segmentLength) || segmentLength <= DM_TOLERANCE)
     {
@@ -3914,8 +3914,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createRay(
     if (input == nullptr ||
         !validStructPrefix(input->structSize, YICAD_RAY_DATA_MIN_SIZE) ||
         !finitePoint(input->basePoint) || !finitePoint(input->direction) ||
-        !std::isfinite(toDmVector(input->direction).magnitude()) ||
-        toDmVector(input->direction).magnitude() <= DM_TOLERANCE)
+        !std::isfinite(toGeVector3d(input->direction).length()) ||
+        toGeVector3d(input->direction).length() <= DM_TOLERANCE)
     {
         return instance == nullptr ? YICAD_IMPORT_ERROR_INVALID_ARGUMENT
             : instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
@@ -3957,8 +3957,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createXLine(
     if (input == nullptr ||
         !validStructPrefix(input->structSize, YICAD_XLINE_DATA_MIN_SIZE) ||
         !finitePoint(input->basePoint) || !finitePoint(input->direction) ||
-        !std::isfinite(toDmVector(input->direction).magnitude()) ||
-        toDmVector(input->direction).magnitude() <= DM_TOLERANCE)
+        !std::isfinite(toGeVector3d(input->direction).length()) ||
+        toGeVector3d(input->direction).length() <= DM_TOLERANCE)
     {
         return instance == nullptr ? YICAD_IMPORT_ERROR_INVALID_ARGUMENT
             : instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
@@ -4590,7 +4590,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createMText(
         !copyStringView(input->contents, contents) || contents.isEmpty() ||
         !finitePoint(input->insertionPoint) ||
         !finitePoint(input->direction) ||
-        toDmVector(input->direction).magnitude() <= DM_TOLERANCE ||
+        toGeVector3d(input->direction).length() <= DM_TOLERANCE ||
         !std::isfinite(input->characterHeight) ||
         input->characterHeight <= DM_TOLERANCE ||
         !std::isfinite(input->rectangleWidth) ||
@@ -5244,7 +5244,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimension(
 
     auto nonZeroSegment = [](const YiCadPoint3d& first,
                              const YiCadPoint3d& second) {
-        return toDmVector(first).distanceTo(toDmVector(second)) > DM_TOLERANCE;
+        return toGePoint3d(first).distanceTo(toGePoint3d(second)) > DM_TOLERANCE;
     };
     try
     {
@@ -5361,8 +5361,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLeader(
     }
     for (uint32_t index = 1; index < input->vertices.count; ++index)
     {
-        if (toDmVector(input->vertices.data[index - 1]).distanceTo(
-                toDmVector(input->vertices.data[index])) <= DM_TOLERANCE)
+        if (toGePoint3d(input->vertices.data[index - 1]).distanceTo(
+                toGePoint3d(input->vertices.data[index])) <= DM_TOLERANCE)
         {
             return instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
                 "引线包含零长度线段");
@@ -5627,7 +5627,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                     }
                     const auto next = (index + 1) %
                         loop.polylineVertices.count;
-                    if (toDmVector(vertex.position).distanceTo(toDmVector(
+                    if (toGePoint3d(vertex.position).distanceTo(toGePoint3d(
                             loop.polylineVertices.data[next].position)) <=
                         DM_TOLERANCE)
                     {
@@ -5720,8 +5720,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                             source.counterClockwise != 0 || !noSplineData() ||
                             !finitePoint(source.startPoint) ||
                             !finitePoint(source.endPoint) ||
-                            toDmVector(source.startPoint).distanceTo(
-                                toDmVector(source.endPoint)) <= DM_TOLERANCE)
+                            toGePoint3d(source.startPoint).distanceTo(
+                                toGePoint3d(source.endPoint)) <= DM_TOLERANCE)
                         {
                             return instance->setImportError(
                                 YICAD_IMPORT_ERROR_OUT_OF_RANGE,
@@ -5971,8 +5971,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createImage(
         !finitePoint(input->uVector) || !finitePoint(input->vVector) ||
         !finitePoint(input->size) || input->size.x <= 0.0 ||
         input->size.y <= 0.0 ||
-        toDmVector(input->uVector).magnitude() <= DM_TOLERANCE ||
-        toDmVector(input->vVector).magnitude() <= DM_TOLERANCE ||
+        toGeVector3d(input->uVector).length() <= DM_TOLERANCE ||
+        toGeVector3d(input->vVector).length() <= DM_TOLERANCE ||
         toGeVector3d(input->uVector).cross(toGeVector3d(input->vVector)).length() <= DM_TOLERANCE ||
         input->brightness < 0 || input->brightness > 100 ||
         input->contrast < 0 || input->contrast > 100 ||
@@ -6181,7 +6181,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::transactionSetCustomEntityData(
     DmEntity* entity = resolveLiveObject<DmEntity>(record->document, entityHandle);
     EntityTable* table = findOwningEntityTable(record->document, entity);
     if (entity == nullptr || table == nullptr ||
-        entity->getEntityType() != DM::EntityCustom)
+        !entity->isDerivedFrom(DmCustomEntity::getClassTypeId()))
     {
         return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_HANDLE,
             "实体句柄无效、已不在文档里或不属于事务所在的文档");
@@ -6383,7 +6383,7 @@ YiCadEntityIteratorHandle YICAD_PLUGIN_CALL HostApi::readEntityGraphics(
             return nullptr;
         }
         DmEntity* entity = iterator->readEntities[iterator->currentIndex];
-        if (entity->getEntityType() != DM::EntityCustom)
+        if (!entity->isDerivedFrom(DmCustomEntity::getClassTypeId()))
         {
             return nullptr;
         }
@@ -7007,7 +7007,7 @@ YiCadImportResult HostApi::validateImportBlocks(
             states[block] = 1;
             for (auto* entity : block->getEntityTable())
             {
-                if (entity->getEntityType() != DM::EntityBlockReference)
+                if (entity->getTypeId() != DmBlockReference::getClassTypeId())
                 {
                     continue;
                 }

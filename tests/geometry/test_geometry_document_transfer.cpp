@@ -12,6 +12,15 @@
 #include <memory>
 #include <vector>
 
+#include "DmText.h"
+#include "DmRay.h"
+#include "DmPoint.h"
+#include "DmMText.h"
+#include "DmLine.h"
+#include "DmLeader.h"
+#include "DmDimLinear.h"
+#include "DmCircle.h"
+#include "DmBlockReference.h"
 #include "DmClipboard.h"
 #include "DmDocumentTransfer.h"
 #include "Transaction.h"
@@ -25,12 +34,12 @@ const QString kUnusedLayer = QStringLiteral("闲置");
 const QString kUnusedTextStyle = QStringLiteral("闲置样式");
 
 /// @brief 按类型统计实体表里的实体
-std::map<DM::EntityType, int> countByType(const EntityTable& table)
+std::map<Type, int> countByType(const EntityTable& table)
 {
-    std::map<DM::EntityType, int> counts;
+    std::map<Type, int> counts;
     for (DmEntity* e : table)
     {
-        ++counts[e->getEntityType()];
+        ++counts[e->getTypeId()];
     }
     return counts;
 }
@@ -91,10 +100,10 @@ TEST_F(DocumentTransfer, 复制到剪贴板的实体与来源图纸无关)
     ASSERT_NO_FATAL_FAILURE(copySampleToClipboard());  // 来源图纸已关闭
     DmDocument* clip = DMCLIPBOARD->getDocument();
     const EntityTable& table = *clip->modelSpace();
-    EXPECT_EQ(countByType(table), kModelSpaceCounts);
+    EXPECT_EQ(countByType(table), modelSpaceCounts());
     for (DmEntity* e : table)
     {
-        SCOPED_TRACE(static_cast<int>(e->getEntityType()));
+        SCOPED_TRACE(e->getTypeId().getName());
         EXPECT_EQ(e->getDocument(), clip);
         if (DmLayer* layer = e->getLayer(false))
         {
@@ -111,7 +120,7 @@ TEST_F(DocumentTransfer, 复制到剪贴板的实体与来源图纸无关)
     // 线型：直线的画笔与轮廓图层的画笔都用自定义线型
     DmLineType* lineType = clip->getLineTypeTable()->find(kLineTypeName);
     ASSERT_NE(lineType, nullptr);
-    auto* line = first<DmLine>(table, DM::EntityLine);
+    auto* line = first<DmLine>(table, DmLine::getClassTypeId());
     ASSERT_NE(line, nullptr);
     EXPECT_EQ(line->getPen(false).getLineType(), lineType);
     EXPECT_EQ(clip->getLayerTable()->find(kLayerOutline)->getPen().getLineType(), lineType);
@@ -119,26 +128,26 @@ TEST_F(DocumentTransfer, 复制到剪贴板的实体与来源图纸无关)
     // 文字样式与标注样式
     DmTextStyle* textStyle = clip->getTextStyleTable()->find(kTextStyleName);
     ASSERT_NE(textStyle, nullptr);
-    auto* text = first<DmText>(table, DM::EntityText);
+    auto* text = first<DmText>(table, DmText::getClassTypeId());
     ASSERT_NE(text, nullptr);
     EXPECT_EQ(text->getStyle(), textStyle);
-    auto* mtext = first<DmMText>(table, DM::EntityMText);
+    auto* mtext = first<DmMText>(table, DmMText::getClassTypeId());
     ASSERT_NE(mtext, nullptr);
     EXPECT_EQ(mtext->getTextStyle(), textStyle);
     DmDimensionStyle* dimStyle = clip->getDimStyleTable()->find(kDimStyleName);
     ASSERT_NE(dimStyle, nullptr);
     EXPECT_EQ(dimStyle->getDataConstRef().textStyle(), textStyle);
-    auto* dim = first<DmDimLinear>(table, DM::EntityDimLinear);
+    auto* dim = first<DmDimLinear>(table, DmDimLinear::getClassTypeId());
     ASSERT_NE(dim, nullptr);
     EXPECT_EQ(dim->getStyle(), dimStyle);
-    auto* leader = first<DmLeader>(table, DM::EntityDimLeader);
+    auto* leader = first<DmLeader>(table, DmLeader::getClassTypeId());
     ASSERT_NE(leader, nullptr);
     EXPECT_EQ(leader->dimStyle(), dimStyle);
 
     // 随层线型是剪贴板文档线型表里的 ByLayer 保留记录（来源图纸已关闭，不能还指着它的记录）：
     // 实体的画笔、标注与引线的尺寸线与尺寸界线（加入来源图纸时取了它的随层线型）、标注样式
     DmLineType* byLayer = clip->getLineTypeTable()->getLineTypeByLayer();
-    auto* circle = first<DmCircle>(table, DM::EntityCircle);
+    auto* circle = first<DmCircle>(table, DmCircle::getClassTypeId());
     ASSERT_NE(circle, nullptr);
     EXPECT_EQ(circle->getPen(false).getLineType(), byLayer);
     EXPECT_EQ(dim->getData().dimLineType(), byLayer);
@@ -162,7 +171,7 @@ TEST_F(DocumentTransfer, 复制到剪贴板的实体与来源图纸无关)
     ASSERT_EQ(definitions.size(), 1u);
     EXPECT_EQ(definitions.front()->getStyle(), textStyle);
 
-    auto* insert = first<DmBlockReference>(table, DM::EntityBlockReference);
+    auto* insert = first<DmBlockReference>(table, DmBlockReference::getClassTypeId());
     ASSERT_NE(insert, nullptr);
     EXPECT_EQ(insert->getBlockForInsert(), block);
     const std::list<DmAttribute*> attributes = insert->getAttributes();
@@ -186,13 +195,13 @@ TEST_F(DocumentTransfer, 粘贴时同名条目用目标文档的缺的才复制)
 
     ASSERT_NO_FATAL_FAILURE(pasteInto(target, DmDocumentTransfer::Missing::AddDirect));
     const EntityTable& table = *target.modelSpace();
-    EXPECT_EQ(countByType(table), kModelSpaceCounts);
+    EXPECT_EQ(countByType(table), modelSpaceCounts());
 
     // 同名图层用目标文档的，不改动它
     EXPECT_EQ(target.getLayerTable()->find(kLayerOutline), outline);
     EXPECT_EQ(outline->getPen().getColor().blue(), 255);
     EXPECT_EQ(outline->getPen().lineTypeId(), target.getLineTypeTable()->continuousId());
-    auto* circle = first<DmCircle>(table, DM::EntityCircle);
+    auto* circle = first<DmCircle>(table, DmCircle::getClassTypeId());
     ASSERT_NE(circle, nullptr);
     EXPECT_EQ(circle->getLayer(false), outline);
 
@@ -202,22 +211,22 @@ TEST_F(DocumentTransfer, 粘贴时同名条目用目标文档的缺的才复制)
     EXPECT_EQ(hidden->getPen().getColor().green(), 128);
     EXPECT_EQ(hidden->getPen().getColor().blue(), 255);
     EXPECT_EQ(hidden->getPen().getWidth(), DM::Width05);
-    auto* ray = first<DmRay>(table, DM::EntityRay);
+    auto* ray = first<DmRay>(table, DmRay::getClassTypeId());
     ASSERT_NE(ray, nullptr);
     EXPECT_EQ(ray->getLayer(false), hidden);
 
     DmLineType* lineType = target.getLineTypeTable()->find(kLineTypeName);
     ASSERT_NE(lineType, nullptr);
-    EXPECT_EQ(first<DmLine>(table, DM::EntityLine)->getPen(false).getLineType(), lineType);
+    EXPECT_EQ(first<DmLine>(table, DmLine::getClassTypeId())->getPen(false).getLineType(), lineType);
 
     DmTextStyle* textStyle = target.getTextStyleTable()->find(kTextStyleName);
     ASSERT_NE(textStyle, nullptr);
     EXPECT_NEAR(textStyle->getData().defaultHeight, 3.5, 1e-9);
-    EXPECT_EQ(first<DmText>(table, DM::EntityText)->getStyle(), textStyle);
+    EXPECT_EQ(first<DmText>(table, DmText::getClassTypeId())->getStyle(), textStyle);
     DmDimensionStyle* dimStyle = target.getDimStyleTable()->find(kDimStyleName);
     ASSERT_NE(dimStyle, nullptr);
     EXPECT_EQ(dimStyle->getDataConstRef().textStyle(), textStyle);
-    EXPECT_EQ(first<DmDimLinear>(table, DM::EntityDimLinear)->getStyle(), dimStyle);
+    EXPECT_EQ(first<DmDimLinear>(table, DmDimLinear::getClassTypeId())->getStyle(), dimStyle);
 
     DmBlock* block = target.getBlockTable()->find(kBlockName);
     ASSERT_NE(block, nullptr);
@@ -226,7 +235,7 @@ TEST_F(DocumentTransfer, 粘贴时同名条目用目标文档的缺的才复制)
     {
         EXPECT_EQ(e->getDocument(), &target);
     }
-    EXPECT_EQ(first<DmBlockReference>(table, DM::EntityBlockReference)->getBlockForInsert(), block);
+    EXPECT_EQ(first<DmBlockReference>(table, DmBlockReference::getClassTypeId())->getBlockForInsert(), block);
 
     // 只复制实体用到的：图层只有 "0"、轮廓、隐藏线；新文档自带的条目不重复
     EXPECT_EQ(target.getLayerTable()->count(), 3u);
@@ -257,10 +266,10 @@ TEST_F(DocumentTransfer, 粘贴预览不改动目标文档)
         previews.emplace_back(src->clone());
         previews.back()->transferTo(transfer);
     }
-    auto find = [&previews](DM::EntityType type) -> DmEntity* {
+    auto find = [&previews](Type type) -> DmEntity* {
         for (const auto& e : previews)
         {
-            if (e->getEntityType() == type)
+            if (e->getTypeId() == type)
             {
                 return e.get();
             }
@@ -278,16 +287,16 @@ TEST_F(DocumentTransfer, 粘贴预览不改动目标文档)
     {
         EXPECT_EQ(e->getDocument(), &target);
     }
-    DmEntity* point = find(DM::EntityPoint);
+    DmEntity* point = find(DmPoint::getClassTypeId());
     ASSERT_NE(point, nullptr);
     EXPECT_EQ(point->getLayer(false), target.getLayerTable()->find(QStringLiteral("0")));
-    DmEntity* ray = find(DM::EntityRay);
+    DmEntity* ray = find(DmRay::getClassTypeId());
     ASSERT_NE(ray, nullptr);
     EXPECT_EQ(ray->getLayer(false), clip->getLayerTable()->find(kLayerHidden));
-    auto* text = static_cast<DmText*>(find(DM::EntityText));
+    auto* text = static_cast<DmText*>(find(DmText::getClassTypeId()));
     ASSERT_NE(text, nullptr);
     EXPECT_EQ(text->getStyle(), clip->getTextStyleTable()->find(kTextStyleName));
-    auto* insert = static_cast<DmBlockReference*>(find(DM::EntityBlockReference));
+    auto* insert = static_cast<DmBlockReference*>(find(DmBlockReference::getClassTypeId()));
     ASSERT_NE(insert, nullptr);
     EXPECT_EQ(insert->getBlockForInsert(), clip->getBlockTable()->find(kBlockName));
 }
@@ -301,7 +310,7 @@ TEST_F(DocumentTransfer, 粘贴复制进来的条目随事务撤销)
     ASSERT_NO_FATAL_FAILURE(pasteInto(target, DmDocumentTransfer::Missing::AddWithUndo));
     t.commit();
 
-    EXPECT_EQ(countByType(*target.modelSpace()), kModelSpaceCounts);
+    EXPECT_EQ(countByType(*target.modelSpace()), modelSpaceCounts());
     EXPECT_NE(target.getLayerTable()->find(kLayerHidden), nullptr);
     EXPECT_NE(target.getLineTypeTable()->find(kLineTypeName), nullptr);
     EXPECT_NE(target.getTextStyleTable()->find(kTextStyleName), nullptr);
@@ -334,7 +343,7 @@ TEST_F(DocumentTransfer, DmClipboardCopyFrom同步单位并按参考点平移且
     EXPECT_EQ(clip->getUnit(), DM::Millimeter);
     ASSERT_EQ(clip->modelSpace()->count(), 1u);
 
-    auto* copiedLine = first<DmLine>(*clip->modelSpace(), DM::EntityLine);
+    auto* copiedLine = first<DmLine>(*clip->modelSpace(), DmLine::getClassTypeId());
     ASSERT_NE(copiedLine, nullptr);
     EXPECT_NEAR(copiedLine->getStartpoint()->x, 5.0, 1e-6);
     EXPECT_NEAR(copiedLine->getStartpoint()->y, 5.0, 1e-6);

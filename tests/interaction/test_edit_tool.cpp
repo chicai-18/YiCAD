@@ -92,7 +92,7 @@ struct EditToolFixture : ::testing::Test
         editTool.setEnabledQuery([this]() { return selectTool.getStatus() == SelectTool::Neutral; });
     }
 
-    DmLine* addLine(const DmVector& a, const DmVector& b, bool selected)
+    DmLine* addLine(const GePoint3d& a, const GePoint3d& b, bool selected)
     {
         auto* line = new DmLine(GePoint3d(a.x, a.y, a.z), GePoint3d(b.x, b.y, b.z));
         line->calculateBorders();
@@ -105,7 +105,7 @@ struct EditToolFixture : ::testing::Test
     }
 
     /// @brief 选中的直线 (10,10)-(50,10)，两端是夹点
-    DmLine* addSelectedLine() { return addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0), true); }
+    DmLine* addSelectedLine() { return addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0), true); }
 
     /// @brief 添加带有效代理图形的代理实体
     DmProxyEntity* addProxy(DmProxyFlags flags, bool selected)
@@ -316,7 +316,7 @@ TEST_F(EditToolFixture, 在选中实体的线身上拖动开始框选)
 
 TEST_F(EditToolFixture, 未选中实体的端点归选择层)
 {
-    addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0), false);
+    addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0), false);
 
     press(12, 10);
     EXPECT_EQ(editTool.getStatus(), EditTool::Neutral);

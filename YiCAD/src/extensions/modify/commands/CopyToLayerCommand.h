@@ -29,7 +29,7 @@
 
 #include <QCoreApplication>
 
-#include "DmVector.h"
+#include "GePoint3d.h"
 #include "SelectFirstCommand.h"
 
 class CommandPreview;
@@ -50,11 +50,11 @@ public:
     /// @brief 预览复制结果跟随鼠标：第一次按基点放置选择集的克隆，之后按鼠标位移平移
     /// @param basePoint 基点
     /// @param mouse 鼠标位置
-    void previewAt(const DmVector& basePoint, const DmVector& mouse);
+    void previewAt(const GePoint3d& basePoint, const GePoint3d& mouse);
     /// @brief 清除预览
     void clearPreview();
     /// @brief 把选择集按基点到终点的位移复制到目标图层，然后结束命令
-    void commitCopy(const DmVector& basePoint, const DmVector& endPoint);
+    void commitCopy(const GePoint3d& basePoint, const GePoint3d& endPoint);
 
 protected:
     /// @brief 激活复制到图层工具
@@ -62,8 +62,8 @@ protected:
 
 private:
     std::unique_ptr<CommandPreview> m_preview;
-    DmLayer* m_targetLayer = nullptr; ///< 目标图层
-    DmVector m_previewPos;            ///< 预览当前所在的位置
+    DmLayer* m_targetLayer = nullptr;          ///< 目标图层
+    GePoint3d m_previewPos = GePoint3d::kOrigin; ///< 预览当前所在的位置
 };
 
 #endif // COPYTOLAYERCOMMAND_H

@@ -340,20 +340,22 @@ TEST(CoreCommandsTest, view_grid遵循文档作用域且仅重绘所属文档视
         EXPECT_TRUE(registry.canExecute(id, CommandQueryContext{.document = &doc}));
         EXPECT_EQ(registry.isChecked(id, CommandQueryContext{}), std::optional<bool>(false));
 
-        const bool initialGrid = doc.isGridOn();
-        EXPECT_EQ(registry.isChecked(id, CommandQueryContext{.document = &doc}), std::optional<bool>(initialGrid));
+        const bool initialGrid = fakeView.isGridOn();
+        EXPECT_EQ(registry.isChecked(id, CommandQueryContext{.document = &doc, .view = &fakeView}),
+                  std::optional<bool>(initialGrid));
 
         // 无文档安全无操作
         EXPECT_TRUE(registry.runInstant(id, CommandContext{}));
 
         CommandContext ctx{&doc, &fakeView, nullptr};
         EXPECT_TRUE(registry.runInstant(id, ctx));
-        EXPECT_EQ(doc.isGridOn(), !initialGrid);
-        EXPECT_EQ(registry.isChecked(id, CommandQueryContext{.document = &doc}), std::optional<bool>(!initialGrid));
+        EXPECT_EQ(fakeView.isGridOn(), !initialGrid);
+        EXPECT_EQ(registry.isChecked(id, CommandQueryContext{.document = &doc, .view = &fakeView}),
+                  std::optional<bool>(!initialGrid));
         EXPECT_EQ(fakeView.redrawCount, 1);
     }
 
-    // 2. 有 IDocumentManager 时，仅重绘所属文档的全部视图
+    // 2. 有 IDocumentManager 时，仅切换并重绘所属文档的全部视图
     {
         DmDocument docA;
         DmDocument docB;
@@ -367,13 +369,14 @@ TEST(CoreCommandsTest, view_grid遵循文档作用域且仅重绘所属文档视
         DraftingSettings settings(false);
         CoreCommandsScope scope(settings, &docs);
 
-        const bool initialA = docA.isGridOn();
-        const bool initialB = docB.isGridOn();
+        const bool initialA = viewA1.isGridOn();
+        const bool initialB = viewB1.isGridOn();
         CommandContext ctx{&docA, &viewA1, nullptr};
         EXPECT_TRUE(registry.runInstant(id, ctx));
 
-        EXPECT_EQ(docA.isGridOn(), !initialA);
-        EXPECT_EQ(docB.isGridOn(), initialB);
+        EXPECT_EQ(viewA1.isGridOn(), !initialA);
+        EXPECT_EQ(viewA2.isGridOn(), !initialA);
+        EXPECT_EQ(viewB1.isGridOn(), initialB);
         EXPECT_EQ(viewA1.redrawCount, 1);
         EXPECT_EQ(viewA2.redrawCount, 1);
         EXPECT_EQ(viewB1.redrawCount, 0);

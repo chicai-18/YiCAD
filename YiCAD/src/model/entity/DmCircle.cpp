@@ -78,11 +78,6 @@ DmEntity* DmCircle::clone() const
     return c;
 }
 
-DM::EntityType DmCircle::getEntityType() const
-{
-    return DM::EntityCircle;
-}
-
 const CircleData& DmCircle::getData() const
 {
     return data;
@@ -787,7 +782,7 @@ bool DmCircle::splitBetween(const GePoint3d& firstCoord,
 
 bool DmCircle::copyGeometryFrom(const DmEntity& other)
 {
-    if (other.getEntityType() != DM::EntityCircle)
+    if (other.getTypeId() != DmCircle::getClassTypeId())
     {
         return false;
     }

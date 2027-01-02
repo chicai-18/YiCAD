@@ -83,7 +83,6 @@
 #include "DmText.h"
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
-#include "DmVector.h"
 #include "DmDictionary.h"
 #include "DmLayout.h"
 #include "DmXline.h"
@@ -116,12 +115,12 @@ constexpr int kArrowBlocks = 19;
 constexpr int kSpaceBlocks = 2;
 
 /// @brief 按类型统计实体表里的实体
-std::map<DM::EntityType, int> countByType(const EntityTable& table)
+std::map<Type, int> countByType(const EntityTable& table)
 {
-    std::map<DM::EntityType, int> counts;
+    std::map<Type, int> counts;
     for (DmEntity* e : table)
     {
-        ++counts[e->getEntityType()];
+        ++counts[e->getTypeId()];
     }
     return counts;
 }
@@ -229,7 +228,7 @@ TEST_F(OcdDocumentWrite, 样本文档构造完整)
     // 先确认样本本身是想要的样子，否则后面的比对没有意义
     DmDocument doc;
     ASSERT_NO_FATAL_FAILURE(build(doc));
-    EXPECT_EQ(countByType(*doc.modelSpace()), kModelSpaceCounts);
+    EXPECT_EQ(countByType(*doc.modelSpace()), modelSpaceCounts());
     EXPECT_EQ(doc.getLayerTable()->count(), 3u);
     EXPECT_EQ(doc.getBlockTable()->count(), static_cast<unsigned int>(kSpaceBlocks + kArrowBlocks + 1));
     DmBlock* block = doc.getBlockTable()->find(kBlockName);
@@ -303,42 +302,42 @@ TEST_F(OcdDocumentRoundTrip, 基本曲线的几何不变)
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
     const EntityTable& model = *restored.modelSpace();
 
-    auto* line = first<DmLine>(model, DM::EntityLine);
+    auto* line = first<DmLine>(model, DmLine::getClassTypeId());
     ASSERT_NE(line, nullptr);
     expectVectorNear(line->getStartpoint(), GePoint3d(1.5, -2.25, 0.0));
     expectVectorNear(line->getEndpoint(), GePoint3d(30.75, 41.125, 0.0));
 
-    auto* circle = first<DmCircle>(model, DM::EntityCircle);
+    auto* circle = first<DmCircle>(model, DmCircle::getClassTypeId());
     ASSERT_NE(circle, nullptr);
     expectVectorNear(circle->getCenter(), GePoint3d(12.0, -34.5, 0.0));
     EXPECT_NEAR(circle->getRadius(), 6.125, kTol);
 
-    auto* arc = first<DmArc>(model, DM::EntityArc);
+    auto* arc = first<DmArc>(model, DmArc::getClassTypeId());
     ASSERT_NE(arc, nullptr);
     expectVectorNear(arc->getCenter(), GePoint3d(3.0, 4.0, 0.0));
     EXPECT_NEAR(arc->getRadius(), 7.5, kTol);
     EXPECT_NEAR(arc->getStartAngle(), 0.25, kTol);
     EXPECT_NEAR(arc->getEndAngle(), 2.75, kTol);
 
-    auto* ellipse = first<DmEllipse>(model, DM::EntityEllipse);
+    auto* ellipse = first<DmEllipse>(model, DmEllipse::getClassTypeId());
     ASSERT_NE(ellipse, nullptr);
     expectVectorNear(ellipse->getCenter(), GePoint3d(1.0, 2.0, 0.0));
     expectVectorNear(ellipse->getMajorP(), GeVector3d(8.0, 0.0, 0.0));
     EXPECT_NEAR(ellipse->getRatio(), 0.5, kTol);
 
-    auto* solid = first<DmSolid>(model, DM::EntitySolid);
+    auto* solid = first<DmSolid>(model, DmSolid::getClassTypeId());
     ASSERT_NE(solid, nullptr);
     expectVectorNear(solid->getCorner(0), GePoint3d(50.0, 0.0, 0.0));
     expectVectorNear(solid->getCorner(1), GePoint3d(60.0, 0.0, 0.0));
     expectVectorNear(solid->getCorner(2), GePoint3d(55.0, 8.0, 0.0));
 
-    auto* polyline = first<DmPolyline>(model, DM::EntityPolyline);
+    auto* polyline = first<DmPolyline>(model, DmPolyline::getClassTypeId());
     ASSERT_NE(polyline, nullptr);
     EXPECT_EQ(polyline->getVertexCount(), 4);
     EXPECT_TRUE(polyline->isClosed());
     EXPECT_NEAR(polyline->getBulgeAt(1), 0.5, kTol);
 
-    auto* spline = first<DmSpline>(model, DM::EntitySpline);
+    auto* spline = first<DmSpline>(model, DmSpline::getClassTypeId());
     ASSERT_NE(spline, nullptr);
     EXPECT_EQ(spline->getDegree(), 3);
     const std::vector<GePoint3d> controlPoints = spline->getControlPoints();
@@ -352,25 +351,25 @@ TEST_F(OcdDocumentRoundTrip, 点射线与构造线不变)
     DmDocument original;
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
-    std::map<DM::EntityType, int> counts = countByType(*restored.modelSpace());
-    EXPECT_EQ(counts[DM::EntityPoint], 1);
-    EXPECT_EQ(counts[DM::EntityRay], 1);
-    EXPECT_EQ(counts[DM::EntityXline], 1);
+    std::map<Type, int> counts = countByType(*restored.modelSpace());
+    EXPECT_EQ(counts[DmPoint::getClassTypeId()], 1);
+    EXPECT_EQ(counts[DmRay::getClassTypeId()], 1);
+    EXPECT_EQ(counts[DmXline::getClassTypeId()], 1);
     const EntityTable& model = *restored.modelSpace();
 
-    auto* point = first<DmPoint>(model, DM::EntityPoint);
+    auto* point = first<DmPoint>(model, DmPoint::getClassTypeId());
     ASSERT_NE(point, nullptr);
     expectVectorNear(point->getPos(), GePoint3d(-7.0, 9.0, 0.0));
     ASSERT_NE(point->getLayer(), nullptr);
     EXPECT_EQ(point->getLayer()->getName(), QStringLiteral("0"));
 
-    auto* ray = first<DmRay>(model, DM::EntityRay);
+    auto* ray = first<DmRay>(model, DmRay::getClassTypeId());
     ASSERT_NE(ray, nullptr);
     expectVectorNear(ray->getBasePoint(), GePoint3d(0.0, 100.0, 0.0));
     ASSERT_NE(ray->getLayer(), nullptr);
     EXPECT_EQ(ray->getLayer()->getName(), kLayerHidden);
 
-    auto* xline = first<DmXline>(model, DM::EntityXline);
+    auto* xline = first<DmXline>(model, DmXline::getClassTypeId());
     ASSERT_NE(xline, nullptr);
     expectVectorNear(xline->getBasePoint(), GePoint3d(0.0, -100.0, 0.0));
     ASSERT_NE(xline->getLayer(), nullptr);
@@ -382,7 +381,7 @@ TEST_F(OcdDocumentRoundTrip, 各类实体数量与类型不变)
     DmDocument original;
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
-    EXPECT_EQ(countByType(*restored.modelSpace()), kModelSpaceCounts);
+    EXPECT_EQ(countByType(*restored.modelSpace()), modelSpaceCounts());
 }
 
 TEST_F(OcdDocumentRoundTrip, 实体的图层与画笔不变)
@@ -392,7 +391,7 @@ TEST_F(OcdDocumentRoundTrip, 实体的图层与画笔不变)
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
     const EntityTable& model = *restored.modelSpace();
 
-    auto* line = first<DmLine>(model, DM::EntityLine);
+    auto* line = first<DmLine>(model, DmLine::getClassTypeId());
     ASSERT_NE(line, nullptr);
     ASSERT_NE(line->getLayer(), nullptr);
     EXPECT_EQ(line->getLayer()->getName(), kLayerOutline);
@@ -404,13 +403,13 @@ TEST_F(OcdDocumentRoundTrip, 实体的图层与画笔不变)
     ASSERT_NE(pen.getLineType(), nullptr);
     EXPECT_EQ(pen.getLineType()->getLineTypeName(), kLineTypeName);
 
-    auto* ellipse = first<DmEllipse>(model, DM::EntityEllipse);
+    auto* ellipse = first<DmEllipse>(model, DmEllipse::getClassTypeId());
     ASSERT_NE(ellipse, nullptr);
     ASSERT_NE(ellipse->getLayer(), nullptr);
     EXPECT_EQ(ellipse->getLayer()->getName(), QStringLiteral("0"));
     EXPECT_TRUE(ellipse->getPen(false).getColor().isByLayer());
 
-    auto* hatch = first<DmHatch>(model, DM::EntityHatch);
+    auto* hatch = first<DmHatch>(model, DmHatch::getClassTypeId());
     ASSERT_NE(hatch, nullptr);
     ASSERT_NE(hatch->getLayer(), nullptr);
     EXPECT_EQ(hatch->getLayer()->getName(), kLayerOutline);
@@ -469,7 +468,7 @@ TEST_F(OcdDocumentRoundTrip, 随层线型读回后仍取图层的线型)
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
 
     // 样本里圆的线型随层，所在的轮廓层的线型是自定义线型
-    auto* circle = first<DmCircle>(*restored.modelSpace(), DM::EntityCircle);
+    auto* circle = first<DmCircle>(*restored.modelSpace(), DmCircle::getClassTypeId());
     ASSERT_NE(circle, nullptr);
     ASSERT_NE(circle->getLayer(), nullptr);
     ASSERT_EQ(circle->getLayer()->getName(), kLayerOutline);
@@ -482,7 +481,7 @@ TEST_F(OcdDocumentRoundTrip, 隐藏实体导出再导入保持自身可见性)
 {
     DmDocument original;
     ASSERT_NO_FATAL_FAILURE(build(original));
-    auto* line = first<DmLine>(*original.modelSpace(), DM::EntityLine);
+    auto* line = first<DmLine>(*original.modelSpace(), DmLine::getClassTypeId());
     ASSERT_NE(line, nullptr);
     line->setVisible(false);
 
@@ -490,7 +489,7 @@ TEST_F(OcdDocumentRoundTrip, 隐藏实体导出再导入保持自身可见性)
     ASSERT_NO_FATAL_FAILURE(exportTo(original, file));
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(importFrom(restored, file));
-    auto* restoredLine = first<DmLine>(*restored.modelSpace(), DM::EntityLine);
+    auto* restoredLine = first<DmLine>(*restored.modelSpace(), DmLine::getClassTypeId());
     ASSERT_NE(restoredLine, nullptr);
     EXPECT_FALSE(restoredLine->isVisibleSelf());
 }
@@ -509,7 +508,7 @@ TEST_F(OcdDocumentRoundTrip, 块里随块线型读回后仍取块参照的线型
     addTo(block->getEntityTable(), original, new DmLine(GePoint3d(0.0, 5.0, 0.0), GePoint3d(5.0, 5.0, 0.0)),
           original.getLayerTable()->find(QStringLiteral("0")),
           DmPen(DmColor::byBlock(), DM::WidthByBlock, byBlock));
-    auto* insert = first<DmBlockReference>(*original.modelSpace(), DM::EntityBlockReference);
+    auto* insert = first<DmBlockReference>(*original.modelSpace(), DmBlockReference::getClassTypeId());
     ASSERT_NE(insert, nullptr);
     DmPen insertPen = insert->getPen(false);
     insertPen.setLineType(lineType);
@@ -520,7 +519,7 @@ TEST_F(OcdDocumentRoundTrip, 块里随块线型读回后仍取块参照的线型
     auto lineTypeOfByBlockLine = [](DmBlockReference& reference) -> QString {
         for (DmEntity* sub : reference.getEntityList())
         {
-            if (sub->getEntityType() == DM::EntityLine && sub->getMin().y > 55.0)
+            if (sub->getTypeId() == DmLine::getClassTypeId() && sub->getMin().y > 55.0)
             {
                 DmLineType* lt = sub->getPen(true).getLineType();
                 return lt ? lt->getLineTypeName() : QStringLiteral("<null>");
@@ -534,7 +533,7 @@ TEST_F(OcdDocumentRoundTrip, 块里随块线型读回后仍取块参照的线型
     ASSERT_NO_FATAL_FAILURE(exportTo(original, file));
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(importFrom(restored, file));
-    auto* restoredInsert = first<DmBlockReference>(*restored.modelSpace(), DM::EntityBlockReference);
+    auto* restoredInsert = first<DmBlockReference>(*restored.modelSpace(), DmBlockReference::getClassTypeId());
     ASSERT_NE(restoredInsert, nullptr);
     EXPECT_EQ(lineTypeOfByBlockLine(*restoredInsert), kLineTypeName) << "读回后";
 }
@@ -543,7 +542,7 @@ TEST_F(OcdDocumentRoundTrip, 实体线型比例与文档变量不变)
 {
     DmDocument original;
     ASSERT_NO_FATAL_FAILURE(build(original));
-    auto* line = first<DmLine>(*original.modelSpace(), DM::EntityLine);
+    auto* line = first<DmLine>(*original.modelSpace(), DmLine::getClassTypeId());
     ASSERT_NE(line, nullptr);
     line->setLineTypeScale(0.25);
     // 全部文档变量都存（同 DXF 的 HEADER 段），四种类型各一个；字符串含要转义的字符
@@ -558,10 +557,10 @@ TEST_F(OcdDocumentRoundTrip, 实体线型比例与文档变量不变)
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(importFrom(restored, file));
 
-    auto* restoredLine = first<DmLine>(*restored.modelSpace(), DM::EntityLine);
+    auto* restoredLine = first<DmLine>(*restored.modelSpace(), DmLine::getClassTypeId());
     ASSERT_NE(restoredLine, nullptr);
     EXPECT_DOUBLE_EQ(restoredLine->getLineTypeScale(), 0.25);
-    auto* circle = first<DmCircle>(*restored.modelSpace(), DM::EntityCircle);
+    auto* circle = first<DmCircle>(*restored.modelSpace(), DmCircle::getClassTypeId());
     ASSERT_NE(circle, nullptr);
     EXPECT_DOUBLE_EQ(circle->getLineTypeScale(), 1.0);
 
@@ -588,14 +587,14 @@ TEST_F(OcdDocumentRoundTrip, 文字与多行文字不变)
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
     const EntityTable& model = *restored.modelSpace();
 
-    auto* text = first<DmText>(model, DM::EntityText);
+    auto* text = first<DmText>(model, DmText::getClassTypeId());
     ASSERT_NE(text, nullptr);
     EXPECT_EQ(text->getText(), kTextValue);
     EXPECT_NEAR(text->getHeight(), 3.5, kTol);
     ASSERT_NE(text->getStyle(), nullptr);
     EXPECT_EQ(text->getStyle()->getName(), kTextStyleName);
 
-    auto* mtext = first<DmMText>(model, DM::EntityMText);
+    auto* mtext = first<DmMText>(model, DmMText::getClassTypeId());
     ASSERT_NE(mtext, nullptr);
     EXPECT_EQ(mtext->getContent(), kMTextValue);
     // getHeight() 是排版框的高度（DmMText.cpp 取 defineHeight），字高是 getCharHeight()
@@ -612,34 +611,34 @@ TEST_F(OcdDocumentRoundTrip, 标注与引线不变)
     const EntityTable& before = *original.modelSpace();
     const EntityTable& model = *restored.modelSpace();
 
-    auto* linear = first<DmDimLinear>(model, DM::EntityDimLinear);
+    auto* linear = first<DmDimLinear>(model, DmDimLinear::getClassTypeId());
     ASSERT_NE(linear, nullptr);
     expectVectorNear(linear->getExtensionPoint1(), GePoint3d(0.0, 0.0, 0.0));
     expectVectorNear(linear->getExtensionPoint2(), GePoint3d(20.0, 0.0, 0.0));
     expectVectorNear(linear->getDefinitionPoint(), GePoint3d(20.0, -10.0, 0.0));
 
-    auto* aligned = first<DmDimAligned>(model, DM::EntityDimAligned);
+    auto* aligned = first<DmDimAligned>(model, DmDimAligned::getClassTypeId());
     ASSERT_NE(aligned, nullptr);
     expectVectorNear(aligned->getExtensionPoint1(), GePoint3d(0.0, 10.0, 0.0));
     expectVectorNear(aligned->getExtensionPoint2(), GePoint3d(20.0, 10.0, 0.0));
 
-    auto* angular = first<DmDimAngular>(model, DM::EntityDimAngular);
+    auto* angular = first<DmDimAngular>(model, DmDimAngular::getClassTypeId());
     ASSERT_NE(angular, nullptr);
     const DmDimAngularData angularData = angular->getEData();
     expectVectorNear(angularData.line1EndPt, GePoint3d(10.0, 0.0, 0.0));
     expectVectorNear(angularData.line2EndPt, GePoint3d(0.0, 10.0, 0.0));
 
     // 半径与直径标注在构造、更新之后定义点已经变成箭头点（与读写无关），所以与写出前的文档比
-    auto* radial = first<DmDimRadial>(model, DM::EntityDimRadial);
-    auto* radialBefore = first<DmDimRadial>(before, DM::EntityDimRadial);
+    auto* radial = first<DmDimRadial>(model, DmDimRadial::getClassTypeId());
+    auto* radialBefore = first<DmDimRadial>(before, DmDimRadial::getClassTypeId());
     ASSERT_NE(radial, nullptr);
     ASSERT_NE(radialBefore, nullptr);
     expectVectorNear(radial->getDefinitionPoint(), radialBefore->getDefinitionPoint());
     expectVectorNear(radial->getEData().endPoint, radialBefore->getEData().endPoint);
     EXPECT_NEAR(radial->getEData().leader, radialBefore->getEData().leader, kTol);
 
-    auto* diametric = first<DmDimDiametric>(model, DM::EntityDimDiametric);
-    auto* diametricBefore = first<DmDimDiametric>(before, DM::EntityDimDiametric);
+    auto* diametric = first<DmDimDiametric>(model, DmDimDiametric::getClassTypeId());
+    auto* diametricBefore = first<DmDimDiametric>(before, DmDimDiametric::getClassTypeId());
     ASSERT_NE(diametric, nullptr);
     ASSERT_NE(diametricBefore, nullptr);
     expectVectorNear(diametric->getDefinitionPoint(), diametricBefore->getDefinitionPoint());
@@ -650,7 +649,7 @@ TEST_F(OcdDocumentRoundTrip, 标注与引线不变)
     {
         if (auto* dim = dynamic_cast<DmDimension*>(e))
         {
-            SCOPED_TRACE(static_cast<int>(e->getEntityType()));
+            SCOPED_TRACE(e->getTypeId().getName());
             ASSERT_NE(dim->getStyle(), nullptr);
             EXPECT_EQ(dim->getStyle()->getName(), kDimStyleName);
             EXPECT_NE(restored.getDimStyleTable()->find(dim->getStyle()->getId()), nullptr)
@@ -658,7 +657,7 @@ TEST_F(OcdDocumentRoundTrip, 标注与引线不变)
         }
     }
 
-    auto* leader = first<DmLeader>(model, DM::EntityDimLeader);
+    auto* leader = first<DmLeader>(model, DmLeader::getClassTypeId());
     ASSERT_NE(leader, nullptr);
     const DmLeaderData leaderData = leader->getData();
     ASSERT_EQ(leaderData.vertextes.size(), 3u);
@@ -672,7 +671,7 @@ TEST_F(OcdDocumentRoundTrip, 填充不变)
     DmDocument restored;
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored));
 
-    auto* hatch = first<DmHatch>(*restored.modelSpace(), DM::EntityHatch);
+    auto* hatch = first<DmHatch>(*restored.modelSpace(), DmHatch::getClassTypeId());
     ASSERT_NE(hatch, nullptr);
     EXPECT_TRUE(hatch->isSolid());
     // 边界是 20×15 的矩形
@@ -689,14 +688,14 @@ TEST_F(OcdDocumentRoundTrip, 块定义与块引用不变)
     DmBlock* block = restored.getBlockTable()->find(kBlockName);
     ASSERT_NE(block, nullptr);
     EXPECT_EQ(countByType(block->getEntityTable()),
-              (std::map<DM::EntityType, int>{
-                  {DM::EntityCircle, 1}, {DM::EntityLine, 1}, {DM::EntityAttributeDefinition, 1}}));
+              (std::map<Type, int>{
+                  {DmCircle::getClassTypeId(), 1}, {DmLine::getClassTypeId(), 1}, {DmAttributeDefinition::getClassTypeId(), 1}}));
     const std::list<DmAttributeDefinition*> definitions = block->getAttributeDefinitions();
     ASSERT_EQ(definitions.size(), 1u);
     EXPECT_EQ(definitions.front()->getTag(), kAttributeTag);
     EXPECT_EQ(definitions.front()->getPrompt(), QStringLiteral("输入规格"));
 
-    auto* insert = first<DmBlockReference>(*restored.modelSpace(), DM::EntityBlockReference);
+    auto* insert = first<DmBlockReference>(*restored.modelSpace(), DmBlockReference::getClassTypeId());
     ASSERT_NE(insert, nullptr);
     EXPECT_EQ(insert->getName(), kBlockName);
     EXPECT_EQ(insert->getBlockForInsert(), block) << "块引用没有指向读回文档里的块";
@@ -839,7 +838,7 @@ TEST_F(OcdDocumentRoundTrip, 中文路径往返)
     ASSERT_NO_FATAL_FAILURE(roundTrip(original, restored, QStringLiteral("图纸 副本.ycd")));
     EXPECT_NE(restored.getLayerTable()->find(kLayerOutline), nullptr);
     EXPECT_NE(restored.getBlockTable()->find(kBlockName), nullptr);
-    auto* text = first<DmText>(*restored.modelSpace(), DM::EntityText);
+    auto* text = first<DmText>(*restored.modelSpace(), DmText::getClassTypeId());
     ASSERT_NE(text, nullptr);
     EXPECT_EQ(text->getText(), kTextValue);
 }
@@ -854,7 +853,7 @@ TEST_F(OcdDocumentRoundTrip, 写出读回再写出保持稳定)
     ASSERT_NO_FATAL_FAILURE(exportTo(once, again));
     DmDocument twice;
     ASSERT_NO_FATAL_FAILURE(importFrom(twice, again));
-    EXPECT_EQ(countByType(*twice.modelSpace()), kModelSpaceCounts);
+    EXPECT_EQ(countByType(*twice.modelSpace()), modelSpaceCounts());
     EXPECT_EQ(twice.getLayerTable()->count(), original.getLayerTable()->count());
     EXPECT_EQ(twice.getBlockTable()->count(), original.getBlockTable()->count());
     DmBlock* block = twice.getBlockTable()->find(kBlockName);
@@ -894,7 +893,7 @@ TEST_F(OcdDocumentRoundTrip, 默认条目按文件里的属性读回)
     EXPECT_EQ(restoredLayer0->getPen().getColor().green(), 255);
     EXPECT_EQ(restoredLayer0->getPen().getColor().red(), 0);
     EXPECT_TRUE(restoredLayer0->isLocked());
-    auto* point = first<DmPoint>(*restored.modelSpace(), DM::EntityPoint);
+    auto* point = first<DmPoint>(*restored.modelSpace(), DmPoint::getClassTypeId());
     ASSERT_NE(point, nullptr);
     EXPECT_EQ(point->getLayer(false), restoredLayer0) << "样本里的点在 \"0\" 图层上";
 
@@ -974,7 +973,7 @@ TEST_F(OcdDocumentRoundTrip, 读进已有内容的文档时以文件为准)
     const DmObjectId hiddenId = doc.getLayerTable()->find(kLayerHidden)->getId();
     ASSERT_NO_FATAL_FAILURE(importFrom(doc, simpleFile));
 
-    EXPECT_EQ(countByType(*doc.modelSpace()), (std::map<DM::EntityType, int>{{DM::EntityLine, 1}}));
+    EXPECT_EQ(countByType(*doc.modelSpace()), (std::map<Type, int>{{DmLine::getClassTypeId(), 1}}));
     EXPECT_EQ(doc.getLayerTable()->count(), 2u);
     EXPECT_EQ(doc.getLayerTable()->find(kLayerOutline), nullptr);
     EXPECT_EQ(doc.findObject(hiddenId), nullptr) << "清掉的图层应已注销 id";
@@ -982,7 +981,7 @@ TEST_F(OcdDocumentRoundTrip, 读进已有内容的文档时以文件为准)
     EXPECT_EQ(doc.getDimStyleTable()->find(kDimStyleName), nullptr);
     EXPECT_EQ(doc.getBlockTable()->find(kBlockName), nullptr);
     EXPECT_EQ(doc.getBlockTable()->count(), static_cast<unsigned int>(kSpaceBlocks + kArrowBlocks));
-    auto* line = first<DmLine>(*doc.modelSpace(), DM::EntityLine);
+    auto* line = first<DmLine>(*doc.modelSpace(), DmLine::getClassTypeId());
     ASSERT_NE(line, nullptr);
     EXPECT_EQ(line->getLayer(false), doc.getLayerTable()->find(QStringLiteral("唯一")));
     ASSERT_NE(doc.getLayerTable()->getActive(), nullptr);
@@ -1050,7 +1049,7 @@ TEST_F(OcdDocumentRoundTrip, 多布局命名字典图纸空间实体与扩展数
     EXPECT_EQ(rDict->ownerDictionaryId(), restored.namedObjectsDictionaryId().untyped());
 
     ASSERT_NE(restored.paperSpace(), nullptr);
-    auto* rPsLine = first<DmLine>(*restored.paperSpace(), DM::EntityLine);
+    auto* rPsLine = first<DmLine>(*restored.paperSpace(), DmLine::getClassTypeId());
     ASSERT_NE(rPsLine, nullptr);
     expectVectorNear(rPsLine->getEndpoint(), GePoint3d(100.0, 200.0, 0.0));
     EXPECT_EQ(rPsLine->getUserDefVar(QStringLiteral("sheet")), QStringLiteral("01"));
@@ -1127,7 +1126,7 @@ TEST_F(OcdDocumentErrorPath, 过滤器本身仍然抛异常)
 // ---------------------------------------------------------------------------
 //
 // 本二进制只链接 YiCadModel，看不到宿主服务接口（它在 Application）：DmDocument 读写文件只经格式注册表
-// （原生格式在 DmSystem::init 时登记），不弹框、不输出命令行消息、不改文件名。
+// （原生格式在 DmTypeRegistry::registerNativeFilters() 时登记），不弹框、不输出命令行消息。
 
 TEST_F(DocumentReadWrite, 不起界面写出再读回整份文档)
 {
@@ -1137,15 +1136,13 @@ TEST_F(DocumentReadWrite, 不起界面写出再读回整份文档)
     const DmFileResult written = original.writeFile(file, kOcdFormat);
     ASSERT_TRUE(written.ok()) << written.message.toStdString();
     EXPECT_TRUE(written.message.isEmpty());
-    EXPECT_TRUE(original.getFilename().isEmpty()) << "writeFile 不改文件名";
     EXPECT_EQ(QDir(dir.path()).entryList(QDir::Files), QStringList{QStringLiteral("model_only.ycd")});
 
     DmDocument restored;
     const DmFileResult read = restored.readFile(file);
     ASSERT_TRUE(read.ok()) << read.message.toStdString();
-    EXPECT_TRUE(restored.getFilename().isEmpty()) << "readFile 不改文件名";
     EXPECT_FALSE(restored.isModified());
-    EXPECT_EQ(countByType(*restored.modelSpace()), kModelSpaceCounts);
+    EXPECT_EQ(countByType(*restored.modelSpace()), modelSpaceCounts());
     EXPECT_NE(restored.getBlockTable()->find(kBlockName), nullptr);
 }
 

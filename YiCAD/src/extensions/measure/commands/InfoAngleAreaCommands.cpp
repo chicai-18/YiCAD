@@ -26,17 +26,19 @@
 
 #include <cmath>
 #include <memory>
+#include <optional>
 
 #include <QCoreApplication>
 #include <QMouseEvent>
 
+#include "DmPolyline.h"
 #include "BasePlaceTool.h"
 #include "CommandPreview.h"
 #include "MeasureCommands.h"
 #include "DmDocument.h"
 #include "DmLine.h"
 #include "DmUnits.h"
-#include "GeInterop.h"
+#include "GePoint3d.h"
 #include "HostUiService.h"
 #include "HighlightSet.h"
 #include "IDocumentView.h"
@@ -96,9 +98,9 @@ private:
     /// @brief 两条线上的点与交点
     struct Points
     {
-        DmVector point1;
-        DmVector point2;
-        DmVector intersection;
+        std::optional<GePoint3d> point1;
+        std::optional<GePoint3d> point2;
+        std::optional<GePoint3d> intersection;
     };
 
     /// @brief 回到某一状态（原 init(status)）；status < 0 时结束命令
@@ -144,7 +146,7 @@ protected:
     void updateHints() override;
     void onMouseMove(QMouseEvent* e) override;
     void onMouseRelease(QMouseEvent* e) override;
-    void onCoordinate(const DmVector& coord) override;
+    void onCoordinate(const GePoint3d& coord) override;
 
 private:
     /// @brief 回到某一状态（原 init(status)）；回到第一步时清空多边形；status < 0 时结束命令
@@ -192,12 +194,12 @@ void InfoAngleTool::trigger()
 
         if (sol.hasValid())
         {
-            m_points.intersection = toDmVector(sol.get(0));
+            m_points.intersection = sol.get(0);
 
-            if (m_points.intersection.valid && m_points.point1.valid && m_points.point2.valid)
+            if (m_points.intersection.has_value() && m_points.point1.has_value() && m_points.point2.has_value())
             {
-                double startAngle = m_points.intersection.angleTo(m_points.point1);
-                double endAngle = m_points.intersection.angleTo(m_points.point2);
+                const double startAngle = (*m_points.point1 - *m_points.intersection).angle2d();
+                const double endAngle = (*m_points.point2 - *m_points.intersection).angle2d();
                 double angle = remainder(endAngle - startAngle, TWO_PI);
 
                 QString str = DmUnits::formatAngle(angle, document()->getAngleFormat(), document()->getAnglePrecision());
@@ -221,7 +223,7 @@ void InfoAngleTool::trigger()
 /// @param e 鼠标事件
 void InfoAngleTool::onMouseMove(QMouseEvent* e)
 {
-    DmEntity* se = snapper()->catchEntity(e, { DM::EntityLine, DM::EntityPolyline }, DM::ResolveAllButTextImage);
+    DmEntity* se = snapper()->catchEntity(e, { DmLine::getClassTypeId(), DmPolyline::getClassTypeId() }, DM::ResolveAllButTextImage);
     switch (status())
     {
         case SetEntity1:
@@ -276,15 +278,15 @@ void InfoAngleTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        DmVector mouse{view()->toGraphX(e->pos().x()), view()->toGraphY(e->pos().y())};
+        const GePoint3d mouse(view()->toGraphX(e->pos().x()), view()->toGraphY(e->pos().y()), 0.0);
 
         switch (status())
         {
             case SetEntity1:
                 entity1 = snapper()->catchEntity(e, DM::ResolveAll);
-                if (entity1 && (entity1->getEntityType() == DM::EntityLine || entity1->getEntityType() == DM::EntityPolyline))
+                if (entity1 && (entity1->getTypeId() == DmLine::getClassTypeId() || entity1->getTypeId() == DmPolyline::getClassTypeId()))
                 {
-                    m_points.point1 = toDmVector(entity1->getNearestPointOnEntity(toGePoint3d(mouse)));
+                    m_points.point1 = entity1->getNearestPointOnEntity(mouse);
                     // 没有先移动光标就点的（量完接着点），悬停时没有高亮它
                     command().highlight()->add(entity1);
                     setStatus(SetEntity2);
@@ -293,9 +295,9 @@ void InfoAngleTool::onMouseRelease(QMouseEvent* e)
 
             case SetEntity2:
                 entity2 = snapper()->catchEntity(e, DM::ResolveAll);
-                if (entity2 && (entity2->getEntityType() == DM::EntityLine || entity2->getEntityType() == DM::EntityPolyline))
+                if (entity2 && (entity2->getTypeId() == DmLine::getClassTypeId() || entity2->getTypeId() == DmPolyline::getClassTypeId()))
                 {
-                    m_points.point2 = toDmVector(entity2->getNearestPointOnEntity(toGePoint3d(mouse)));
+                    m_points.point2 = entity2->getNearestPointOnEntity(mouse);
                     setStatus(SetEntity1);
                     trigger();
                     // 量完回到第一步：两条线都不再高亮，光标下的线等下次移动时重新高亮
@@ -376,7 +378,7 @@ void InfoAreaTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        onCoordinate(toDmVector(snapper()->snapPoint(e)));
+        onCoordinate(snapper()->snapPoint(e));
     }
     else if (e->button() == Qt::RightButton)
     {
@@ -385,10 +387,9 @@ void InfoAreaTool::onMouseRelease(QMouseEvent* e)
 }
 
 /// @brief 坐标输入：回到已有的点时闭合并输出结果，否则加入多边形
-/// @param coord 坐标
-void InfoAreaTool::onCoordinate(const DmVector& coord)
+/// @param mouse 坐标
+void InfoAreaTool::onCoordinate(const GePoint3d& mouse)
 {
-    const GePoint3d mouse = toGePoint3d(coord);
     if (ia->duplicated(mouse))
     {
         ia->push_back(mouse);

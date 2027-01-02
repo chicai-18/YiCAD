@@ -97,11 +97,6 @@ DmEntity* DmDimAngular::clone() const
 	return d;
 }
 
-DM::EntityType DmDimAngular::getEntityType() const
-{
-	return DM::EntityDimAngular;
-}
-
 DmDimAngularData DmDimAngular::getEData() const
 {
 	return edata;

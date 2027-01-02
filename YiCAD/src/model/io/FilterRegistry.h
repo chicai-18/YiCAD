@@ -18,7 +18,7 @@
 /// @file FilterRegistry.h
 /// @brief 文件格式注册表：按文件找导入过滤器、按格式名找导出过滤器、列出文件对话框的过滤串
 ///
-/// 原生格式（FilterOcdIO）在 DmSystem::init 时登记；插件格式由 shell/plugin_runtime 在插件
+/// 原生格式（FilterOcdIO）在 DmTypeRegistry::registerNativeFilters() 时登记；插件格式由 shell/plugin_runtime 在插件
 /// 加载后登记、shutdown 前注销（doc/LAYER_RESTRUCTURE_PLAN.md 8.3 节）。查找按登记顺序，
 /// 先登记的优先，因此同一后缀原生格式优先于插件。
 ///

@@ -36,7 +36,7 @@
 
 #include "Datamodel.h"
 
-class DmVector;
+class GePoint3d;
 class GuiCommandEvent;
 class QInputMethodEvent;
 class QMouseEvent;
@@ -80,7 +80,7 @@ public:
     /// @brief 命令行输入的坐标（已按绝对/相对、直角/极坐标换算成世界坐标）
     /// @note 只沿业务工具栈分发，选择层与导航层收不到
     ///       （doc/COMMAND_TOOL_MIGRATION_PLAN.md 第二步第 3 项）
-    virtual ViewToolResult coordinateEvent(const DmVector&) { return ViewToolResult::NotHandled; }
+    virtual ViewToolResult coordinateEvent(const GePoint3d&) { return ViewToolResult::NotHandled; }
     /// @brief 命令行输入的、不是坐标的文本；工具使用后应 accept() 该事件
     /// @note 只沿业务工具栈分发；没有工具接受时，文本被当作新命令解析
     virtual ViewToolResult commandEvent(GuiCommandEvent*) { return ViewToolResult::NotHandled; }

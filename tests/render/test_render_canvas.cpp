@@ -36,6 +36,7 @@
 #include "DmPolyline.h"
 #include "DmSolid.h"
 #include "DmTextStyleTable.h"
+#include "FilterOcdIO.h"
 #include "GsDevice.h"
 #include "GsModel.h"
 #include "GsView.h"
@@ -247,7 +248,7 @@ TEST(RenderCanvasTest, 嵌套块批量离屏缩略图与保存重读后均包含
     QTemporaryDir tempDir;
     ASSERT_TRUE(tempDir.isValid());
     const QString ycdPath = tempDir.filePath(QStringLiteral("nested_blocks.ycd"));
-    ASSERT_TRUE(doc.writeFile(ycdPath, DOCDEFAULTFORMAT).ok());
+    ASSERT_TRUE(doc.writeFile(ycdPath, FilterOcdIO::kExportFormat).ok());
 
     DmDocument reloaded;
     reloaded.initDoc();
@@ -272,7 +273,6 @@ TEST(RenderCanvasTest, 主画布四层叠色与非持有借用预览)
 
     DmDocument doc;
     doc.initDoc();
-    doc.setGridOn(false);
     DmLayer* layer0 = doc.getLayerTable()->find(QStringLiteral("0"));
     DmTextStyle* style = doc.getTextStyleTable()->getActive();
     ASSERT_NE(layer0, nullptr);
@@ -289,6 +289,7 @@ TEST(RenderCanvasTest, 主画布四层叠色与非持有借用预览)
     ASSERT_TRUE(doc.modelSpace()->add_direct(sceneSolid));
 
     GuiDocumentView view(nullptr, Qt::WindowFlags(), &doc);
+    view.setGridOn(false);
     view.setBackground(QColor(30, 30, 30, 255));
     view.setIsDrawCursor(false);
     view.setDraftMode(true);

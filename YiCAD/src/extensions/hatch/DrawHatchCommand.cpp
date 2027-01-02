@@ -33,7 +33,6 @@
 #include "DmDocument.h"
 #include "DmHatch.h"
 #include "EntityTable.h"
-#include "GeInterop.h"
 #include "HostUiService.h"
 #include "GuiDocumentView.h"
 #include "HatchData.h"
@@ -64,7 +63,7 @@ protected:
                                             DrawHatchCommand::tr("Cancel"));
     }
 
-    void onMouseMove(QMouseEvent* e) override { m_command.previewAt(toDmVector(view()->toGraph(e->pos().x(), e->pos().y()))); }
+    void onMouseMove(QMouseEvent* e) override { m_command.previewAt(view()->toGraph(e->pos().x(), e->pos().y())); }
 
     void onMouseRelease(QMouseEvent* e) override
     {
@@ -72,7 +71,7 @@ protected:
         {
             // 原 Action 先捕捉一次（刷新捕捉标记），区域按鼠标所在的点找
             snapper()->snapPoint(e);
-            m_command.commitAt(toDmVector(view()->toGraph(e->pos().x(), e->pos().y())));
+            m_command.commitAt(view()->toGraph(e->pos().x(), e->pos().y()));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -142,11 +141,11 @@ void DrawHatchCommand::addEntitiesInView()
     }
 }
 
-void DrawHatchCommand::previewAt(const DmVector& pos)
+void DrawHatchCommand::previewAt(const GePoint3d& pos)
 {
     preview().clear();
     m_findMethod.calculate();
-    if (auto region = m_findMethod.findRegionContainPoint(toGePoint3d(pos)))
+    if (auto region = m_findMethod.findRegionContainPoint(pos))
     {
         HatchData d(*m_data);
         d.setBoundary(region->getDmRegion());
@@ -158,14 +157,10 @@ void DrawHatchCommand::previewAt(const DmVector& pos)
     preview().draw();
 }
 
-void DrawHatchCommand::commitAt(const DmVector& pos)
+void DrawHatchCommand::commitAt(const GePoint3d& pos)
 {
-    if (!pos.valid)
-    {
-        return;
-    }
     m_findMethod.calculate();
-    auto region = m_findMethod.findRegionContainPoint(toGePoint3d(pos));
+    auto region = m_findMethod.findRegionContainPoint(pos);
     if (!region)
     {
         QMessageBox::information(nullptr, tr("Tips"), tr("Failure to create hatch, can't find the region!"));

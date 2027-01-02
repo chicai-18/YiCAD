@@ -51,7 +51,6 @@ public:
 	DmDimAngular(DmEntity* parent, const DmDimensionData& d, const DmDimAngularData& ed);
 
 	DmEntity* clone() const override;
-	DM::EntityType getEntityType() const override;
 	DmDimAngularData getEData() const;
 	std::optional<GePoint3d> getCenter() const override;
 	GeVectorSolutions getRefPoints() const override;

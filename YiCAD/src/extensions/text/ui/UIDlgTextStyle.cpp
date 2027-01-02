@@ -24,7 +24,6 @@
 #include <QTextStream>
 #include <QFileDialog>
 #include <QAction>
-#include "DmSystem.h"
 #include "DmSettings.h"
 #include "DmFont.h"
 #include "DmEntityGroup.h"

@@ -37,7 +37,7 @@
 
 class DmBlock;
 class DmBlockReferenceData;
-class DmVector;
+class GePoint3d;
 class QDialog;
 
 /// @brief 插入块命令；交互由 BlockInsertTool 驱动
@@ -86,9 +86,9 @@ public:
     // ---- 预览与提交（工具调用）----
 
     /// @brief 预览插入在 pos 处的块参照（连同属性定义的默认文字）
-    void previewInsert(const DmVector& pos);
+    void previewInsert(const GePoint3d& pos);
     /// @brief 在 pos 处插入块参照；块有属性定义时先弹出属性对话框
-    void commitInsert(const DmVector& pos);
+    void commitInsert(const GePoint3d& pos);
 
 protected:
     std::unique_ptr<BasePlaceTool> createTool() override;

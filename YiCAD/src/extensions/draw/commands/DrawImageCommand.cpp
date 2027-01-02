@@ -39,7 +39,7 @@
 #include "DmImage.h"
 #include "DmLine.h"
 #include "DmSettings.h"
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 #include "DmUnits.h"
 #include "EntityTable.h"
 #include "GuiCommandEvent.h"
@@ -48,7 +48,6 @@
 #include "ISnapService.h"
 #include "Math2d.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 #include "UIDialogRunner.h"
 
 namespace
@@ -64,7 +63,7 @@ constexpr int IMAGE_DEFAULT_DPI = 0;       ///< 默认 DPI（0 表示未设置�
 QString chooseImageFile()
 {
     DMSETTINGS->beginGroup("/Paths");
-    QString defDir = DMSETTINGS->readEntry("/OpenImage", DMSYSTEM->getHomeDir());
+    QString defDir = DMSETTINGS->readEntry("/OpenImage", AppRuntimeService::instance().homeDir());
     QString defFilter = DMSETTINGS->readEntry("/ImageFilter", "");
     DMSETTINGS->endGroup();
 
@@ -170,7 +169,7 @@ protected:
     {
         if (status() == SetTargetPoint)
         {
-            m_command.previewFrame(toDmVector(snapper()->snapPoint(e)));
+            m_command.previewFrame(snapper()->snapPoint(e));
         }
     }
 
@@ -178,7 +177,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -186,7 +185,7 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& pos) override
+    void onCoordinate(const GePoint3d& pos) override
     {
         m_command.commitImage(pos);
     }
@@ -315,7 +314,7 @@ std::unique_ptr<BasePlaceTool> DrawImageCommand::createTool()
 
 double DrawImageCommand::getAngle() const
 {
-    return toDmVector(m_image->data.getUVector()).angle();
+    return m_image->data.getUVector().angle2d();
 }
 
 void DrawImageCommand::setAngle(double a)
@@ -345,10 +344,10 @@ double DrawImageCommand::scaleToDpi(double scale) const
     return DmUnits::scaleToDpi(scale, document()->getUnit());
 }
 
-void DrawImageCommand::previewFrame(const DmVector& insertionPoint)
+void DrawImageCommand::previewFrame(const GePoint3d& insertionPoint)
 {
     ImageData& data = m_image->data;
-    data.setInsertionPoint(toGePoint3d(insertionPoint));
+    data.setInsertionPoint(insertionPoint);
     preview().clear();
     Preview& entities = preview().entities();
     const double w = m_image->img.width();
@@ -359,13 +358,13 @@ void DrawImageCommand::previewFrame(const DmVector& insertionPoint)
     entities.addEntity(new DmLine(nullptr, {IMAGE_ZERO_COORD, h, 0.0}, {IMAGE_ZERO_COORD, IMAGE_ZERO_COORD, 0.0}));
     entities.getEntityContainer()->scale({IMAGE_ZERO_COORD, IMAGE_ZERO_COORD, 0.0}, {data.getScale().x, data.getScale().y, 1.0});
     entities.getEntityContainer()->rotate({IMAGE_ZERO_COORD, IMAGE_ZERO_COORD, 0.0}, data.getUVector());
-    entities.move(toDmVector(data.getInsertionPoint()));
+    entities.move(data.getInsertionPoint().asVector());
     preview().draw();
 }
 
-void DrawImageCommand::commitImage(const DmVector& insertionPoint)
+void DrawImageCommand::commitImage(const GePoint3d& insertionPoint)
 {
-    m_image->data.setInsertionPoint(toGePoint3d(insertionPoint));
+    m_image->data.setInsertionPoint(insertionPoint);
     preview().clear();
     if (!QString::fromStdString(m_image->data.getPath()).isEmpty())
     {

@@ -28,10 +28,10 @@
 
 #include <QCoreApplication>
 
+#include "GePoint3d.h"
 #include "SelectFirstCommand.h"
 
 class CommandPreview;
-class DmVector;
 
 /// @brief 移动命令；交互由 ModifyMoveTool 驱动
 class ModifyMoveCommand : public SelectFirstCommand
@@ -45,11 +45,11 @@ public:
     /// @brief 预览选择集从参考点移到目标点
     /// @param reference 参考点
     /// @param target 目标点
-    void previewMove(const DmVector& reference, const DmVector& target);
+    void previewMove(const GePoint3d& reference, const GePoint3d& target);
     /// @brief 清除预览
     void clearPreview();
     /// @brief 把选择集从参考点移到目标点，然后结束命令
-    void commitMove(const DmVector& reference, const DmVector& target);
+    void commitMove(const GePoint3d& reference, const GePoint3d& target);
 
 protected:
     /// @brief 激活移动工具

@@ -170,7 +170,7 @@ struct CommandFixture : ::testing::Test
     /// @brief 命令行坐标（已换算成世界坐标）
     void typeCoordinate(double x, double y)
     {
-        dispatch([&] { return control.coordinateEvent(DmVector(x, y)); });
+        dispatch([&] { return control.coordinateEvent(GePoint3d(x, y, 0.0)); });
     }
 
     /// @brief 命令行文本，与 UIView 一样只沿业务栈分发

@@ -78,7 +78,7 @@ yicad_collect_sources(BASE
     src/base/geometry/ge)
 
 # 对应 YiCadModel（只依赖 YiCadBase，不得包含渲染、命令机制与界面）。
-#   src/model/document/     文档与全局对象（DmDocument/DmSystem/DmSettings/DmClipboard 等）
+#   src/model/document/     文档与全局对象（DmDocument/DmTypeRegistry/DmResourceLocator/DmSettings/DmClipboard 等）
 #   src/model/property/     颜色、画笔、图层、线型、填充图案
 #   src/model/entity/       实体与实体工具类；dimension/ 标注，text/ 文字
 #   src/model/entity_data/  实体的数据结构 *Data；dimension/、text/ 同上
@@ -196,7 +196,7 @@ yicad_collect_sources(SHELL
 #   <扩展>/ts/<扩展>_<语言>.ts
 #                          扩展自己的翻译，lupdate 只扫本扩展的源码与表单，编译成
 #                          qm 与主程序翻译包装在一起，运行期由扩展调用
-#                          DmSystem::loadExtensionTranslation("<扩展>") 加载
+#                          AppRuntimeService::loadExtensionTranslation("<扩展>") 加载
 #   <扩展>/support/        运行期文件，安装到 bin/<扩展>/
 # 移除一个扩展 = 删除其目录 + 删除 src/shell/BuiltinExtensions.cpp 里对应的
 # #include 与 Register 两行；CONFIGURE_DEPENDS 保证增删目录后自动重新配置。
@@ -472,11 +472,6 @@ if(TARGET Freetype::Freetype)
 endif()
 target_link_libraries(YiCadModel PUBLIC Qt6::Gui)
 
-# DmSystem.cpp 在 Windows 上用 DirectWrite 枚举系统字体文件路径。
-if(WIN32)
-    target_link_libraries(YiCadModel PUBLIC Dwrite.lib)
-endif()
-
 # #####################################################
 # ======= YiCadRender / YiCadApplication / YiCadUi / YiCadShell =======
 #
@@ -548,6 +543,11 @@ target_include_directories(YiCadApplication PUBLIC
 
 # Commands.cpp 用 QDomDocument 读 keyconfig.xml。
 target_link_libraries(YiCadApplication PUBLIC YiCadRender Qt6::Xml)
+
+# FontLocator.cpp 在 Windows 上用 DirectWrite 枚举系统字体文件路径。
+if(WIN32)
+    target_link_libraries(YiCadApplication PUBLIC Dwrite.lib)
+endif()
 
 # ---- YiCadUi：扩展与壳层共用的控件与对话框，只依赖 YiCadApplication 及以下 ----
 # 扩展链接本库，看不到 shell/。

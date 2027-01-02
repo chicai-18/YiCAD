@@ -43,7 +43,6 @@
 #include "Information.h"
 #include "Math2d.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 namespace
 {
@@ -51,29 +50,35 @@ namespace
 constexpr int MAX_BISECTOR_COUNT = 200;
 
 /// @brief 两条直线夹角内的 num 条等分线；不是两条相交的直线时返回空
-std::vector<DmLine*> createBisectors(DmEntityGroup* container, DmDocument* doc, const DmVector& coord1,
-                                     const DmVector& coord2, double length, int num, DmLine* l1, DmLine* l2)
+std::vector<DmLine*> createBisectors(DmEntityGroup* container, DmDocument* doc, const GePoint3d& coord1,
+                                     const GePoint3d& coord2, double length, int num, DmLine* l1, DmLine* l2)
 {
     std::vector<DmLine*> res;
     if (!(l1 && l2))
     {
         return res;
     }
-    if (!(l1->getEntityType() == DM::EntityLine && l2->getEntityType() == DM::EntityLine))
+    if (!(l1->getTypeId() == DmLine::getClassTypeId() && l2->getTypeId() == DmLine::getClassTypeId()))
     {
         return res;
     }
 
     const GeVectorSolutions sol = Information::getIntersection(l1, l2, false);
-    const GePoint3d inters3d = sol.get(0).value_or(GePoint3d::kOrigin);
-    if (!sol.get(0).has_value())
+    const auto intersOpt = sol.get(0);
+    if (!intersOpt.has_value())
     {
         return res;
     }
-    const DmVector inters = toDmVector(inters3d);
+    const GePoint3d inters3d = *intersOpt;
 
-    double startAngle = inters.angleTo(toDmVector(l1->getNearestPointOnEntity(toGePoint3d(coord1))));
-    double endAngle = inters.angleTo(toDmVector(l2->getNearestPointOnEntity(toGePoint3d(coord2))));
+    const auto np1 = l1->getNearestPointOnEntity(coord1);
+    const auto np2 = l2->getNearestPointOnEntity(coord2);
+    if (!np1.has_value() || !np2.has_value())
+    {
+        return res;
+    }
+    const double startAngle = (*np1 - inters3d).angle2d();
+    const double endAngle = (*np2 - inters3d).angle2d();
     double angleDiff = Math2d::getAngleDifference(startAngle, endAngle);
     if (angleDiff > M_PI)
     {
@@ -82,9 +87,9 @@ std::vector<DmLine*> createBisectors(DmEntityGroup* container, DmDocument* doc, 
 
     for (int n = 1; n <= num; ++n)
     {
-        double angle = startAngle + (angleDiff / (num + 1) * n);
-        DmVector const& v = DmVector::polar(length, angle);
-        DmLine* newLine = new DmLine(nullptr, inters3d, toGePoint3d(inters + v));
+        const double angle = startAngle + (angleDiff / (num + 1) * n);
+        const GeVector3d v = GeVector3d::polar(length, angle);
+        DmLine* newLine = new DmLine(nullptr, inters3d, inters3d + v);
         newLine->setDocument(doc);
         res.emplace_back(newLine);
     }
@@ -143,14 +148,14 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse(view()->toGraphX(e->pos().x()), view()->toGraphY(e->pos().y()));
+        const GePoint3d mouse(view()->toGraphX(e->pos().x()), view()->toGraphY(e->pos().y()), 0.0);
         switch (status())
         {
         case SetLine1:
         {
             // 悬停的直线高亮；离开直线时取消，回到同一条线上再高亮
             DmEntity* en = snapper()->catchEntity(e, DM::ResolveAll);
-            if (!(en && en->getEntityType() == DM::EntityLine))
+            if (!(en && en->getTypeId() == DmLine::getClassTypeId()))
             {
                 en = nullptr;
             }
@@ -171,7 +176,7 @@ protected:
             {
                 break;
             }
-            if (en && en->getEntityType() == DM::EntityLine)
+            if (en && en->getTypeId() == DmLine::getClassTypeId())
             {
                 if (m_line2 != en)
                 {
@@ -204,14 +209,14 @@ protected:
             return;
         }
 
-        DmVector mouse(view()->toGraphX(e->pos().x()), view()->toGraphY(e->pos().y()));
+        const GePoint3d mouse(view()->toGraphX(e->pos().x()), view()->toGraphY(e->pos().y()), 0.0);
         switch (status())
         {
         case SetLine1:
         {
             m_coord1 = mouse;
             DmEntity* en = snapper()->catchEntity(e, DM::ResolveAll);
-            if (en && en->getEntityType() == DM::EntityLine)
+            if (en && en->getTypeId() == DmLine::getClassTypeId())
             {
                 m_line1 = static_cast<DmLine*>(en);
                 command().highlight()->add(m_line1);
@@ -354,9 +359,9 @@ private:
     DmLine* m_line1 = nullptr;      ///< 第一条选中的线
     DmLine* m_line2 = nullptr;      ///< 第二条选中的线
     DmEntity* m_hovered = nullptr;  ///< 选第一条线时悬停高亮的线
-    DmVector m_coord1;              ///< 选择第一条线时的鼠标位置
-    DmVector m_coord2;              ///< 选择第二条线时的鼠标位置
-    Status m_lastStatus = SetLine1; ///< 进入长度或数量设置前的状态
+    GePoint3d m_coord1 = GePoint3d::kOrigin; ///< 选择第一条线时的鼠标位置
+    GePoint3d m_coord2 = GePoint3d::kOrigin; ///< 选择第二条线时的鼠标位置
+    Status m_lastStatus = SetLine1;          ///< 进入长度或数量设置前的状态
 };
 }  // namespace
 
@@ -365,7 +370,7 @@ std::unique_ptr<BasePlaceTool> DrawLineBisectorCommand::createTool()
     return std::make_unique<DrawLineBisectorTool>(*this, document(), view());
 }
 
-void DrawLineBisectorCommand::previewBisectors(const DmVector& coord1, const DmVector& coord2, DmLine* line1,
+void DrawLineBisectorCommand::previewBisectors(const GePoint3d& coord1, const GePoint3d& coord2, DmLine* line1,
                                                DmLine* line2)
 {
     preview().clear();
@@ -377,7 +382,7 @@ void DrawLineBisectorCommand::previewBisectors(const DmVector& coord1, const DmV
     preview().draw();
 }
 
-void DrawLineBisectorCommand::commitBisectors(const DmVector& coord1, const DmVector& coord2, DmLine* line1,
+void DrawLineBisectorCommand::commitBisectors(const GePoint3d& coord1, const GePoint3d& coord2, DmLine* line1,
                                               DmLine* line2)
 {
     preview().clear();

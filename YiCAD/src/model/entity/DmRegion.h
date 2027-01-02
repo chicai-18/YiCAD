@@ -40,7 +40,6 @@ public:
     DmRegion(DmEntity* parent, const RegionData& d);
 
     DmEntity* clone() const override;
-    DM::EntityType getEntityType() const override;
     /// @brief 获得数据，边界未深度复制
     RegionData getData() const;
     void setData(const RegionData& d);

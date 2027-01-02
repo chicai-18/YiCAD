@@ -74,7 +74,7 @@ function(yicad_add_test name)
 
     set(target "test_${name}")
     # 用共用入口而非 GTest::gtest_main：测试跑起来之前要先初始化
-    # QApplication 与 DmSystem 的类型系统，见 support/yicad_test_main.cpp。
+    # QApplication 与 DmTypeRegistry 的类型系统，见 support/yicad_test_main.cpp。
     add_executable(${target} ${ARG_SOURCES}
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/support/yicad_test_main.cpp")
 
@@ -85,6 +85,11 @@ function(yicad_add_test name)
     # yicad_test_main.cpp 无条件构造 QApplication（见其注释），与 LINK
     # 目标是否本身需要 Qt Widgets 无关，测试可执行文件都要能解析到它。
     target_link_libraries(${target} PRIVATE Qt6::Widgets)
+
+    # 链接 Application 或 Shell 的测试可执行文件启用完整的 AppRuntimeService；仅链接 YiCadModel 的测试仅做纯类型注册
+    if("YiCadShell" IN_LIST ARG_LINK OR "YiCadApplication" IN_LIST ARG_LINK)
+        target_compile_definitions(${target} PRIVATE YICAD_TEST_HAS_APP_RUNTIME=1)
+    endif()
 
     target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 

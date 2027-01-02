@@ -103,7 +103,8 @@
 #include "DmPen.h"
 #include "HostUiService.h"
 #include "SelectionSet.h"
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
+#include "DmTypeRegistry.h"
 #include "Debug.h"
 #include "Commands.h"
 #include "DmFontList.h"
@@ -1393,7 +1394,7 @@ ApplicationWindow::~ApplicationWindow()
 	COMMANDS->deleteCommands();
 	DMSETTINGS->deleteDmStettings();
 	delete HostUiService::instance();
-	DMSYSTEM->deleteDmSystem();
+	AppRuntimeService::instance().shutdown();
 	DMFONTLIST->deleteFontList();
 	DEBUG->deleteInstance();
 	
@@ -1433,7 +1434,7 @@ ApplicationWindow::~ApplicationWindow()
 		m_pCurrentLayerItem = nullptr;
 	}
 
-	Type::destruct();
+	DmTypeRegistry::shutdown();
 }
 
 bool ApplicationWindow::pointInPolygon(const QPoint point, const std::vector<QPoint> vec)

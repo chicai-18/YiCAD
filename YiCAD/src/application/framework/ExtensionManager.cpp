@@ -79,12 +79,12 @@ public:
                                });
     }
 
-    bool registerEntityEditor(DM::EntityType type, const QString& commandId) override
+    bool registerEntityEditor(Type type, const QString& commandId) override
     {
         return owns("entity editor", commandId) && CommandRegistry::instance().registerEntityEditor(type, commandId);
     }
 
-    bool registerPropertyEditor(DM::EntityType type, const QString& commandId) override
+    bool registerPropertyEditor(Type type, const QString& commandId) override
     {
         return owns("property editor", commandId) &&
                CommandRegistry::instance().registerPropertyEditor(type, commandId);

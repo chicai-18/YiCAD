@@ -34,7 +34,6 @@
 #include "DmSettings.h"
 #include "EditTool.h"
 #include "ExclusiveCommandBus.h"
-#include "GeInterop.h"
 #include "GuiCommandEvent.h"
 #include "GuiCoordinateInput.h"
 #include "HostUiService.h"
@@ -177,7 +176,7 @@ UIView::UIView(QWidget* parent, Qt::WindowFlags fl, AppDocument* doc, AppEventBu
             return SelectTool::Overlay::None;
         });
         // 双击实体启动它登记的编辑命令（如多行文字的就地编辑）
-        m_pSelectTool->setCommandStarter([this](const QString& commandId, DmEntity* entity, const DmVector& point)
+        m_pSelectTool->setCommandStarter([this](const QString& commandId, DmEntity* entity, const GePoint3d& point)
         {
             std::unique_ptr<IExclusiveCommand> command = CommandRegistry::instance().createCommand(
                 commandId, CommandContext{getDocument(), this, m_pSelection, entity, point});
@@ -336,7 +335,7 @@ void UIView::commandEvent(GuiCommandEvent* e)
     switch (input.status)
     {
     case GuiCoordinateInput::Status::Ok:
-        m_pViewToolControl->coordinateEvent(toDmVector(input.position));
+        m_pViewToolControl->coordinateEvent(input.position);
         e->accept();
         break;
     case GuiCoordinateInput::Status::SyntaxError:

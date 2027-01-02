@@ -39,7 +39,7 @@ bool BlocksEditCommand::onSelectionReady()
     DmBlockReference* selectedRef = nullptr;
     for (auto e : selection()->entities())
     {
-        if (e->getEntityType() == DM::EntityBlockReference)
+        if (e->getTypeId() == DmBlockReference::getClassTypeId())
         {
             selectedRef = static_cast<DmBlockReference*>(e);
             break;

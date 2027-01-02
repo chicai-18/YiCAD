@@ -21,7 +21,7 @@
 
 #include <QCoreApplication>
 
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 #include "IExtensionContext.h"
 #include "MeasureCommands.h"
 #include "UIRibbonRegistry.h"
@@ -41,7 +41,7 @@ struct MeasureCommand
 void MeasureExtension::OnRegister(IExtensionContext& ctx)
 {
     // 本扩展的翻译包（src/extensions/measure/ts/），必须早于下面的 translate() 调用。
-    DMSYSTEM->loadExtensionTranslation(QStringLiteral("measure"));
+    AppRuntimeService::instance().loadExtensionTranslation(QStringLiteral("measure"));
 
     // 按钮按原先宿主注册的顺序
     const MeasureCommand commands[] = {

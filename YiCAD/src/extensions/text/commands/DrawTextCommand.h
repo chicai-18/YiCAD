@@ -30,9 +30,9 @@
 #include <QCoreApplication>
 #include <QString>
 
+#include "GePoint3d.h"
 #include "PlaceCommand.h"
 
-class DmVector;
 class TextData;
 
 /// @brief 单行文字命令；交互由 DrawTextTool 驱动
@@ -58,13 +58,13 @@ public:
     /// @brief 对齐或布满方式要指定两点
     bool needsSecondPoint() const;
     /// @brief 预览放在 pos 处的文字（对齐、布满方式不预览文字）
-    void previewText(const DmVector& pos);
+    void previewText(const GePoint3d& pos);
     /// @brief 预览两点之间的连线（对齐、布满方式的第二点）
-    void previewLine(const DmVector& first, const DmVector& second);
+    void previewLine(const GePoint3d& first, const GePoint3d& second);
     /// @brief 放在 pos 处，可继续放置
-    void commitOnePoint(const DmVector& pos);
+    void commitOnePoint(const GePoint3d& pos);
     /// @brief 以两点放置（对齐、布满方式），可继续放置
-    void commitTwoPoints(const DmVector& first, const DmVector& second);
+    void commitTwoPoints(const GePoint3d& first, const GePoint3d& second);
 
 protected:
     /// @brief 弹出文字对话框；取消时启动失败
@@ -72,7 +72,7 @@ protected:
 
 private:
     /// @brief 一点方式下按对齐方式设置位置与对齐点（原 setDataWithOnePoint）
-    void setDataWithOnePoint(const DmVector& pos);
+    void setDataWithOnePoint(const GePoint3d& pos);
     void commit();
 
     std::unique_ptr<TextData> m_data; ///< 文字数据

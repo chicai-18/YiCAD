@@ -23,10 +23,14 @@
 ///        指定一点，再选圆、圆弧或椭圆，画从该点到切点的直线
 
 #include <memory>
+#include <optional>
 
 #include <QCoreApplication>
 #include <QMouseEvent>
 
+#include "DmEllipse.h"
+#include "DmCircle.h"
+#include "DmArc.h"
 #include "BasePlaceTool.h"
 #include "CommandPreview.h"
 #include "DrawCommands.h"
@@ -41,7 +45,6 @@
 #include "ISnapService.h"
 #include "PlaceCommand.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 /// @brief 过点作切线命令；交互由 DrawLineTangent1Tool 驱动
 class DrawLineTangent1Command : public PlaceCommand
@@ -119,17 +122,17 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse(view()->toGraphX(e->pos().x()), view()->toGraphY(e->pos().y()));
+        const GePoint3d mouse(view()->toGraphX(e->pos().x()), view()->toGraphY(e->pos().y()), 0.0);
         switch (status())
         {
         case SetPoint:
-            m_point = toDmVector(snapper()->snapPoint(e));
+            m_point = snapper()->snapPoint(e);
             break;
 
         case SetCircle:
         {
             DmEntity* en = snapper()->catchEntity(
-                e, EntityTypeList{DM::EntityArc, DM::EntityCircle, DM::EntityEllipse}, DM::ResolveAll);
+                e, EntityTypeList{DmArc::getClassTypeId(), DmCircle::getClassTypeId(), DmEllipse::getClassTypeId()}, DM::ResolveAll);
             if (en)
             {
                 if (m_circle != en)
@@ -165,7 +168,7 @@ protected:
         switch (status())
         {
         case SetPoint:
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
             break;
         case SetCircle:
             if (m_tangent)
@@ -181,21 +184,21 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& pos) override
+    void onCoordinate(const GePoint3d& pos) override
     {
         if (status() == SetPoint)
         {
             m_point = pos;
-            view()->moveRelativeZero(toGePoint3d(m_point));
+            view()->moveRelativeZero(*m_point);
             setStatus(SetCircle);
         }
     }
 
 private:
     /// @brief 从起点到圆上最靠近鼠标的切点的直线；无切点时返回空
-    DmLine* createTangent(const DmVector& coord) const
+    DmLine* createTangent(const GePoint3d& coord) const
     {
-        if (!(m_circle && m_point.valid))
+        if (!(m_circle && m_point.has_value()))
         {
             return nullptr;
         }
@@ -210,17 +213,21 @@ private:
             return nullptr;
         }
 
-        const GePoint3d pt3d = toGePoint3d(m_point);
-        DmVectorSolutions sol = toDmVectorSolutions(curve->getTangentPoint(pt3d));
+        const GePoint3d pt3d = *m_point;
+        const GeVectorSolutions sol = curve->getTangentPoint(pt3d);
         if (!sol.getNumber())
         {
             return nullptr;
         }
-        DmVector const vp2(sol.getClosest(coord));
-        LineData d;
-        if ((vp2 - m_point).squared() > DM_TOLERANCE2)
+        const auto closest = sol.getClosest(coord);
+        if (!closest.has_value())
         {
-            d = LineData(toGePoint3d(vp2), pt3d);
+            return nullptr;
+        }
+        LineData d;
+        if ((*closest - pt3d).lengthSq() > DM_TOLERANCE2)
+        {
+            d = LineData(*closest, pt3d);
         }
         else
         {
@@ -234,7 +241,7 @@ private:
 
     DrawLineTangent1Command& m_command;
     std::unique_ptr<DmLine> m_tangent; ///< 最近的切线
-    DmVector m_point;                  ///< 选定的起点坐标
+    std::optional<GePoint3d> m_point;  ///< 选定的起点坐标
     DmEntity* m_circle = nullptr;      ///< 选定的圆、圆弧或椭圆
 };
 }  // namespace

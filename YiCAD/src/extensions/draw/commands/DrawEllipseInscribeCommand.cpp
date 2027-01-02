@@ -158,12 +158,12 @@ void DrawEllipseInscribeTool::onMouseMove(QMouseEvent* e)
 {
     if (status() == SetLine4)
     {
-        DmEntity* en = snapper()->catchEntity(e, DM::EntityLine, DM::ResolveAll);
+        DmEntity* en = snapper()->catchEntity(e, DmLine::getClassTypeId(), DM::ResolveAll);
         if (!en)
         {
             return;
         }
-        if (!(en->isVisible() && en->getEntityType() == DM::EntityLine))
+        if (!(en->isVisible() && en->getTypeId() == DmLine::getClassTypeId()))
         {
             return;
         }
@@ -213,12 +213,12 @@ void DrawEllipseInscribeTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        DmEntity* en = snapper()->catchEntity(e, DM::EntityLine, DM::ResolveAll);
+        DmEntity* en = snapper()->catchEntity(e, DmLine::getClassTypeId(), DM::ResolveAll);
         if (!en)
         {
             return;
         }
-        if (!(en->isVisible() && en->getEntityType() == DM::EntityLine))
+        if (!(en->isVisible() && en->getTypeId() == DmLine::getClassTypeId()))
         {
             return;
         }

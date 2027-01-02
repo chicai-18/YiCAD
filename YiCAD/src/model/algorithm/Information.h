@@ -22,6 +22,7 @@
 #define INFORMATION_H
 
 #include "Datamodel.h"
+#include "Type.h"
 
 class DmEllipse;
 class DmEntity;
@@ -43,7 +44,7 @@ public:
 	/// @brief 判断实体类型是否为标注类型
 	/// @param type 实体类型
 	/// @return true 是标注实体，false 不是
-	static bool isDimension(DM::EntityType type);
+	static bool isDimension(Type type);
 
 	/// @brief 计算两实体的交点
 	/// @details 支持直线、圆、多段线、圆弧、椭圆、椭圆弧、过点样条

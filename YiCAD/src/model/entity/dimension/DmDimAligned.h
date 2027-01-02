@@ -54,8 +54,6 @@ public:
 
 	DmEntity* clone() const override;
 
-	///	@return DM::EntityDimAligned
-	DM::EntityType getEntityType() const override;
 
 	/// @return Copy of data that defines the aligned dimension.
 	/// @see getData()

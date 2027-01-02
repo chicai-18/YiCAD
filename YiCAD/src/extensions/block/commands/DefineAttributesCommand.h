@@ -32,7 +32,7 @@
 #include "PlaceCommand.h"
 
 class AttributeDefinitionData;
-class DmVector;
+class GePoint3d;
 class TextData;
 
 /// @brief 定义属性命令；交互由 DefineAttributesTool 驱动
@@ -48,13 +48,13 @@ public:
     bool needsSecondPoint() const;
 
     /// @brief 预览放在 pos 处的属性定义（对齐、布满方式不预览文字）
-    void previewText(const DmVector& pos);
+    void previewText(const GePoint3d& pos);
     /// @brief 预览两点之间的连线（对齐、布满方式的第二点）
-    void previewLine(const DmVector& first, const DmVector& second);
+    void previewLine(const GePoint3d& first, const GePoint3d& second);
     /// @brief 放在 pos 处，然后结束命令
-    void commitOnePoint(const DmVector& pos);
+    void commitOnePoint(const GePoint3d& pos);
     /// @brief 以两点放置（对齐、布满方式），然后结束命令
-    void commitTwoPoints(const DmVector& first, const DmVector& second);
+    void commitTwoPoints(const GePoint3d& first, const GePoint3d& second);
 
 protected:
     /// @brief 弹出属性定义对话框；取消时启动失败
@@ -62,7 +62,7 @@ protected:
 
 private:
     /// @brief 一点方式下按对齐方式设置位置与对齐点（原 setDataWithOnePoint）
-    void setDataWithOnePoint(const DmVector& pos);
+    void setDataWithOnePoint(const GePoint3d& pos);
     /// @brief 提交当前数据，然后结束命令
     void commit();
 

@@ -20,6 +20,7 @@
 #include "IHiddenSource.h"
 #include "IHighlightSource.h"
 #include "ISelectionSource.h"
+#include "Type.h"
 
 class DmDocument;
 class DmEntity;
@@ -92,7 +93,7 @@ public:
 };
 
 /// @brief 图纸里指定类型的可见顶层实体，按实体表的顺序
-std::vector<DmEntity*> visibleEntitiesOfType(DmDocument& document, std::initializer_list<DM::EntityType> types);
+std::vector<DmEntity*> visibleEntitiesOfType(DmDocument& document, std::initializer_list<Type> types);
 
 /// @brief 一张读入的参考图纸与它的离屏画布：构造时按请求取景并画过，之后可以改选择、高亮、视图再取图
 class RenderScene

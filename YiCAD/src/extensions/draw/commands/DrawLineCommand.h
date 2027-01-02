@@ -26,9 +26,9 @@
 
 #include <QCoreApplication>
 
+#include "GePoint3d.h"
 #include "PlaceCommand.h"
 
-class DmVector;
 class DrawLineTool;
 class LineData;
 
@@ -42,7 +42,7 @@ public:
     ~DrawLineCommand() override;
 
     /// @brief 预览从起点到鼠标位置的线段
-    void previewLine(const DmVector& start, const DmVector& end);
+    void previewLine(const GePoint3d& start, const GePoint3d& end);
     /// @brief 提交一条线段
     void commitLine(const LineData& data);
 

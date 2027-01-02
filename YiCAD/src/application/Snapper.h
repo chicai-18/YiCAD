@@ -99,10 +99,10 @@ public:
 
     DmEntity* catchEntity(const GePoint3d& pos, DM::ResolveLevel level = DM::ResolveNone) override;
     DmEntity* catchEntity(QMouseEvent* e, DM::ResolveLevel level = DM::ResolveNone) override;
-    DmEntity* catchEntity(const GePoint3d& pos, DM::EntityType enType, DM::ResolveLevel level = DM::ResolveNone) override;
+    DmEntity* catchEntity(const GePoint3d& pos, Type enType, DM::ResolveLevel level = DM::ResolveNone) override;
     /// @brief 捕捉指定类型的实体
     /// TODO ：多段线不再能捕获子实体，需要修改所有ResolveAll的catchEntity()引用处
-    DmEntity* catchEntity(QMouseEvent* e, DM::EntityType enType, DM::ResolveLevel level = DM::ResolveNone) override;
+    DmEntity* catchEntity(QMouseEvent* e, Type enType, DM::ResolveLevel level = DM::ResolveNone) override;
     DmEntity* catchEntity(QMouseEvent* e, const EntityTypeList& enTypeList, DM::ResolveLevel level = DM::ResolveNone) override;
 
     // 另一个操作发生时暂停此捕捉器

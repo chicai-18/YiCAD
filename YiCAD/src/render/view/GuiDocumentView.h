@@ -208,7 +208,9 @@ public:
     DM::SnapRestriction getSnapRestriction() const;
 
     /// @brief 检查网格是否开启
-    bool isGridOn() const;
+    bool isGridOn() const override;
+    /// @brief 设置网格是否开启（仅修改视图状态，下次绘制生效）
+    void setGridOn(bool on) override;
 
     /// @brief 实际坐标转屏幕坐标
     GePoint3d toGui(GePoint3d v) const override;
@@ -364,6 +366,7 @@ protected:
 
 private:
     bool                                draftMode;              ///< 是否显示线宽
+    bool                                m_gridOn = true;        ///< 是否显示网格
     bool                                m_levelOfDetail = true;  ///< 按屏幕尺寸简化显示
     std::size_t                         m_sceneBudget = 0;       ///< 每帧场景的顶点预算；0 为按实测
     double                              m_dMinScale;            ///< 视图放大至最大时单位像素允许的世界坐标尺寸

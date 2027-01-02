@@ -271,7 +271,7 @@ void DmProxyEntity::transferReferences(DmDocumentTransfer& transfer)
 
 bool DmProxyEntity::allows(const DmEntity* entity, DmProxyFlags operation)
 {
-    if (!entity || entity->getEntityType() != DM::EntityCustom)
+    if (!entity || !entity->isDerivedFrom(DmCustomEntity::getClassTypeId()))
     {
         return true;
     }

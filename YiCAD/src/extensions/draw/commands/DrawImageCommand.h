@@ -31,9 +31,9 @@
 
 #include <QCoreApplication>
 
+#include "GePoint3d.h"
 #include "PlaceCommand.h"
 
-class DmVector;
 class ImageData;
 
 /// @brief 插入图片命令；交互由 DrawImageTool 驱动，图片数据在本类
@@ -61,9 +61,9 @@ public:
     // ---- 预览与提交（工具调用）----
 
     /// @brief 在插入点预览图片的外框
-    void previewFrame(const DmVector& insertionPoint);
+    void previewFrame(const GePoint3d& insertionPoint);
     /// @brief 在插入点放下图片，然后结束命令
-    void commitImage(const DmVector& insertionPoint);
+    void commitImage(const GePoint3d& insertionPoint);
 
 protected:
     /// @brief 先弹出选择图片的对话框：取消时返回空，命令启动失败

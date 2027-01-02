@@ -1,7 +1,7 @@
 /// @file test_persistence_filter_registry.cpp
 /// @brief 文件格式注册表 FilterRegistry（分层重组 S4b）
 ///
-/// 注册表取代了原 FileIO 的格式分派：原生格式在 DmSystem::init 时登记（测试入口
+/// 注册表取代了原 FileIO 的格式分派：原生格式在 DmTypeRegistry::registerNativeFilters() 时登记（测试入口
 /// yicad_test_main.cpp 调了它），插件格式由壳层在插件加载后登记（test_dxf_encoding 覆盖）。
 /// 这里核对原生格式的登记、登记顺序决定的优先级，以及登记与注销。
 
@@ -19,7 +19,7 @@
 namespace
 {
 const QString kOcdImportFilter = QStringLiteral("Drawing Exchange YCD (*.ycd)");
-const QString kOcdFormat = QString::fromLatin1(DOCDEFAULTFORMAT);
+const QString kOcdFormat = QString::fromLatin1(FilterOcdIO::kExportFormat);
 
 /// @brief 测试用过滤器：认后缀为 suffix 的文件与格式名 format，不读写
 class FakeFilter : public FilterInterface

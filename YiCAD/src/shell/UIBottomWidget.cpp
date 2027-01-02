@@ -25,7 +25,7 @@
 #include "UICommandBinder.h"
 #include "UISnapWidget.h"
 #include "DraftingSettings.h"
-#include "DmVector.h"
+#include "GePoint3d.h"
 #include "DmDocument.h"
 #include "MDIWindow.h"
 #include "DmSettings.h"
@@ -395,7 +395,7 @@ void UIBottomWindow::showComboBoxWidget()
 	}
 }
 
-void UIBottomWindow::setCoordinates(const DmVector& pos)
+void UIBottomWindow::setCoordinates(const GePoint3d& pos)
 {
 	if (m_pCurrentMdiWindow != nullptr)
 	{

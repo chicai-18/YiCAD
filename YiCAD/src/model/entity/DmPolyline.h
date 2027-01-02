@@ -43,9 +43,6 @@ public:
 
     DmEntity* clone() const override;
 
-    /// @brief 获取实体类型
-    /// @return 多段线实体类型
-    DM::EntityType getEntityType() const override;
 
     // --- DmCurve 参数化 3D 曲线接口 ---
     bool hasStartPoint() const override { return isValid(); }

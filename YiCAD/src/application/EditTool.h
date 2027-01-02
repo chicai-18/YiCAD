@@ -46,7 +46,7 @@
 
 #include <QCoreApplication>
 
-#include "DmVector.h"
+#include "GePoint3d.h"
 #include "IViewTool.h"
 
 class DmDocument;
@@ -133,8 +133,8 @@ private:
 
     int m_status = Neutral;
     bool m_hasPreview = false;
-    DmVector m_pressPos; ///< `Pressed` 时左键按下的位置（世界坐标）
-    DmVector m_base;     ///< 夹点对应的参考点
+    GePoint3d m_pressPos; ///< `Pressed` 时左键按下的位置（世界坐标）
+    GePoint3d m_base;     ///< 夹点对应的参考点
 };
 
 #endif // EDITTOOL_H

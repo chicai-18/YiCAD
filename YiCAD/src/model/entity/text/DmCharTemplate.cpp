@@ -265,15 +265,15 @@ void DmCharTemplate::calculateBorders()
         c->calculateBorders();
         m_bounds.merge(c->boundingBox());
 
-        const DM::EntityType type = c->getEntityType();
-        if (type == DM::EntityPolyline)
+        const Type type = c->getTypeId();
+        if (type == DmPolyline::getClassTypeId())
         {
             const auto* poly = static_cast<const DmPolyline*>(c.get());
             const auto verts = poly->getDataConstRef().getVertexs();
             hullPts.insert(hullPts.end(), verts.begin(), verts.end());
             for (DmEntity* sub : poly->segments())
             {
-                if (sub && sub->getEntityType() == DM::EntityArc)
+                if (sub && sub->getTypeId() == DmArc::getClassTypeId())
                 {
                     const auto* arc = static_cast<const DmArc*>(sub);
                     const GePoint3d center = arc->getData().center();
@@ -286,7 +286,7 @@ void DmCharTemplate::calculateBorders()
                 }
             }
         }
-        else if (type == DM::EntityCircle)
+        else if (type == DmCircle::getClassTypeId())
         {
             const auto* circle = static_cast<const DmCircle*>(c.get());
             m_boundsCircles.push_back({ circle->getData().center(), circle->getRadius() });

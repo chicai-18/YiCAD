@@ -78,7 +78,7 @@ public:
     ViewToolResult keyReleaseEvent(QKeyEvent* e) final;
     ViewToolResult inputMethodEvent(QInputMethodEvent* e) final;
     QVariant inputMethodQuery(Qt::InputMethodQuery query) const final;
-    ViewToolResult coordinateEvent(const DmVector& pos) final;
+    ViewToolResult coordinateEvent(const GePoint3d& pos) final;
     /// @return 子类接受了文本时返回 Handled，否则 NotHandled（文本被当作新命令）
     ViewToolResult commandEvent(GuiCommandEvent* e) final;
 
@@ -118,7 +118,7 @@ protected:
     virtual void onMousePress(QMouseEvent*) {}
     virtual void onMouseRelease(QMouseEvent*) {}
     virtual void onMouseMove(QMouseEvent*) {}
-    virtual void onCoordinate(const DmVector&) {}
+    virtual void onCoordinate(const GePoint3d&) {}
     /// @brief 命令行文本；使用后 accept() 该事件
     virtual void onCommand(GuiCommandEvent*) {}
     /// @brief 双击；默认拦截不再下传，需要放行给选择层时返回 NotHandled

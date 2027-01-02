@@ -95,10 +95,10 @@ bool ModifyExplodeCommand::explode(const bool remove)
     {
         DmLayer* layer = e->getLayer();
         DmPen pen = e->getPen(false);
-        auto eType = e->getEntityType();
+        const Type eType = e->getTypeId();
 
         // 自定义实体、块参照与多段线统一通过 explode() 产出独占所有权的子实体
-        if (eType == DM::EntityCustom)
+        if (e->isDerivedFrom(DmCustomEntity::getClassTypeId()))
         {
             std::vector<std::unique_ptr<DmEntity>> parts;
             e->explode(parts);
@@ -116,7 +116,7 @@ bool ModifyExplodeCommand::explode(const bool remove)
             }
         }
         // 分解块参照为子实体
-        else if (eType == DM::EntityBlockReference)
+        else if (eType == DmBlockReference::getClassTypeId())
         {
             std::vector<std::unique_ptr<DmEntity>> parts;
             e->explode(parts);
@@ -129,7 +129,7 @@ bool ModifyExplodeCommand::explode(const bool remove)
             entsToRemove.emplace_back(e);
         }
         // 分解多段线为直线/圆弧段
-        else if (eType == DM::EntityPolyline)
+        else if (eType == DmPolyline::getClassTypeId())
         {
             std::vector<std::unique_ptr<DmEntity>> parts;
             e->explode(parts);
@@ -142,7 +142,7 @@ bool ModifyExplodeCommand::explode(const bool remove)
             entsToRemove.emplace_back(e);
         }
         // 分解多行文字为单行文字
-        else if (eType == DM::EntityMText)
+        else if (eType == DmMText::getClassTypeId())
         {
             DmMText* text = static_cast<DmMText*>(e);
             explodeMTextIntoLetters(text, subEntities);

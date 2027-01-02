@@ -191,28 +191,62 @@ CoreCommandsScope::CoreCommandsScope(DraftingSettings& draftingSettings,
             {
                 return;
             }
-            ctx.document->setGridOn(!ctx.document->isGridOn());
-            bool redrawnAny = false;
+            IDocumentView* targetView = ctx.view;
+            if (!targetView && documents)
+            {
+                for (GuiDocumentView* view : documents->documentViews())
+                {
+                    if (view && view->getDocument() == ctx.document)
+                    {
+                        targetView = view;
+                        break;
+                    }
+                }
+            }
+            if (!targetView)
+            {
+                return;
+            }
+            const bool nextGrid = !targetView->isGridOn();
+            bool updatedAny = false;
             if (documents)
             {
                 for (GuiDocumentView* view : documents->documentViews())
                 {
                     if (view && view->getDocument() == ctx.document)
                     {
+                        view->setGridOn(nextGrid);
                         view->redraw();
-                        redrawnAny = true;
+                        updatedAny = true;
                     }
                 }
             }
-            if (!redrawnAny && ctx.view && (!ctx.view->getDocument() || ctx.view->getDocument() == ctx.document))
+            if (!updatedAny && ctx.view && (!ctx.view->getDocument() || ctx.view->getDocument() == ctx.document))
             {
+                ctx.view->setGridOn(nextGrid);
                 ctx.view->redraw();
             }
         },
         {
             .scope = CommandScope::Document,
-            .isChecked = [](const CommandQueryContext& qctx) -> std::optional<bool>
-            { return qctx.document ? qctx.document->isGridOn() : false; },
+            .isChecked = [documents](const CommandQueryContext& qctx) -> std::optional<bool>
+            {
+                if (qctx.view)
+                {
+                    return qctx.view->isGridOn();
+                }
+                if (qctx.document && documents)
+                {
+                    for (GuiDocumentView* view : documents->documentViews())
+                    {
+                        if (view && view->getDocument() == qctx.document)
+                        {
+                            return view->isGridOn();
+                        }
+                    }
+                }
+                return false;
+            },
         });
 }
 

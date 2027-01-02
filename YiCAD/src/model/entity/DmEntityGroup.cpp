@@ -28,6 +28,8 @@
 #include <utility>
 
 #include "DmCurve.h"
+#include "DmHatch.h"
+#include "DmImage.h"
 #include "DmDocumentTransfer.h"
 #include "DmEntity.h"
 #include "DmLayer.h"
@@ -136,7 +138,7 @@ void DmEntityGroup::addEntity(DmEntity* entity)
     {
         return;
     }
-    if (entity->getEntityType() == DM::EntityImage || entity->getEntityType() == DM::EntityHatch)
+    if (entity->getTypeId() == DmImage::getClassTypeId() || entity->getTypeId() == DmHatch::getClassTypeId())
     {
         m_entities.insert(m_entities.begin(), entity);
     }
@@ -498,7 +500,7 @@ double DmEntityGroup::getDistanceToPoint(const GePoint3d& coord, DmEntity** enti
         {
             continue;
         }
-        if (level == DM::ResolveAllButTextImage && e->getEntityType() == DM::EntityImage)
+        if (level == DM::ResolveAllButTextImage && e->getTypeId() == DmImage::getClassTypeId())
         {
             continue;
         }

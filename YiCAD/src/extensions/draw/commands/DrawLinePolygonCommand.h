@@ -33,11 +33,11 @@
 #include <QCoreApplication>
 #include <QString>
 
+#include "GePoint3d.h"
 #include "PlaceCommand.h"
 
 class DmEntityGroup;
 class DmLine;
-class DmVector;
 
 /// @brief 画正多边形命令的基类：边数选项，预览与提交
 class LinePolygonCommand : public PlaceCommand
@@ -60,16 +60,16 @@ public:
     /// @brief 命令行输入的边数：合法时设为边数，否则给出提示
     virtual void inputNumber(int n) = 0;
     /// @brief 预览多边形
-    void previewPolygon(const DmVector& center, const DmVector& point);
+    void previewPolygon(const GePoint3d& center, const GePoint3d& point);
     /// @brief 提交多边形（各边为直线）
-    void commitPolygon(const DmVector& center, const DmVector& point);
+    void commitPolygon(const GePoint3d& center, const GePoint3d& point);
 
 protected:
     LinePolygonCommand() = default;
 
     /// @brief 由中心与第二点求各边；container 不为空时各边同时加进它
-    virtual std::vector<DmLine*> createPolygon(DmEntityGroup* container, const DmVector& center,
-                                               const DmVector& point) const = 0;
+    virtual std::vector<DmLine*> createPolygon(DmEntityGroup* container, const GePoint3d& center,
+                                               const GePoint3d& point) const = 0;
     /// @brief 提交时的事务名
     virtual QString transactionName() const = 0;
 
@@ -88,8 +88,8 @@ public:
     void inputNumber(int n) override;
 
 protected:
-    std::vector<DmLine*> createPolygon(DmEntityGroup* container, const DmVector& center,
-                                       const DmVector& corner) const override;
+    std::vector<DmLine*> createPolygon(DmEntityGroup* container, const GePoint3d& center,
+                                       const GePoint3d& corner) const override;
     QString transactionName() const override;
 };
 
@@ -103,8 +103,8 @@ public:
     void inputNumber(int n) override;
 
 protected:
-    std::vector<DmLine*> createPolygon(DmEntityGroup* container, const DmVector& center,
-                                       const DmVector& tangent) const override;
+    std::vector<DmLine*> createPolygon(DmEntityGroup* container, const GePoint3d& center,
+                                       const GePoint3d& tangent) const override;
     QString transactionName() const override;
 };
 

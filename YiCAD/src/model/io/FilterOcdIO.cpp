@@ -37,7 +37,6 @@
 namespace
 {
 constexpr const char* kImportSuffix = "ycd";
-constexpr const char* kExportFormat = "Drawing Exchange YCD 2023 (*.ycd)";
 constexpr const char* kDocumentEntryName = "document.bin";
 } // namespace
 

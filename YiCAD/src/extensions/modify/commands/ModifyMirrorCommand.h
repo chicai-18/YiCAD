@@ -28,10 +28,10 @@
 
 #include <QCoreApplication>
 
+#include "GePoint3d.h"
 #include "SelectFirstCommand.h"
 
 class CommandPreview;
-class DmVector;
 
 /// @brief 镜像命令；交互由 ModifyMirrorTool 驱动
 class ModifyMirrorCommand : public SelectFirstCommand
@@ -49,11 +49,11 @@ public:
     bool setCopyMode(const QString& input);
 
     /// @brief 预览选择集关于镜像线的镜像，连同镜像线
-    void previewMirror(const DmVector& axisPoint1, const DmVector& axisPoint2);
+    void previewMirror(const GePoint3d& axisPoint1, const GePoint3d& axisPoint2);
     /// @brief 清除预览
     void clearPreview();
     /// @brief 按镜像线镜像选择集，然后结束命令
-    void commitMirror(const DmVector& axisPoint1, const DmVector& axisPoint2);
+    void commitMirror(const GePoint3d& axisPoint1, const GePoint3d& axisPoint2);
 
 protected:
     /// @brief 从设置读取复制方式，激活镜像工具

@@ -33,7 +33,6 @@
 #include "HostUiService.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 bool ModifyReverseCommand::onSelectionReady()
 {
@@ -43,49 +42,41 @@ bool ModifyReverseCommand::onSelectionReady()
     int count = 0;
     for (auto ent : selection()->entities())
     {
-        switch (ent->getEntityType())
+        const Type type = ent->getTypeId();
+        if (type == DmLine::getClassTypeId())
         {
-            case DM::EntityLine:
-            {
-                table->startModify(ent);
-                DmLine* l = (DmLine*)ent;
-                GePoint3d s = l->getStartpoint().value_or(GePoint3d::kOrigin);
-                GePoint3d e = l->getEndpoint().value_or(GePoint3d::kOrigin);
-                l->setStartpoint(e);
-                l->setEndpoint(s);
-                l->update();
-                count++;
-            }
-                break;
-            case DM::EntityArc:
-            {
-                table->startModify(ent);
-                DmArc* arc = (DmArc*)ent;
-                arc->setClockwise(!arc->isClockwise());
-                arc->update();
-                count++;
-            }
-                break;
-            case DM::EntityEllipse:
-            {
-                table->startModify(ent);
-                DmEllipse* ell = (DmEllipse*)ent;
-                ell->setClockwise(!ell->isClockwise());
-                ell->update();
-                count++;
-            }
-                break;
-            case DM::EntitySpline:
-            {
-                table->startModify(ent);
-                DmSpline* spline = (DmSpline*)ent;
-                spline->reverse();
-                spline->update();
-                count++;
-            }
-                break;
-            default:
-                break;
+            table->startModify(ent);
+            DmLine* l = static_cast<DmLine*>(ent);
+            GePoint3d s = l->getStartpoint().value_or(GePoint3d::kOrigin);
+            GePoint3d e = l->getEndpoint().value_or(GePoint3d::kOrigin);
+            l->setStartpoint(e);
+            l->setEndpoint(s);
+            l->update();
+            count++;
+        }
+        else if (type == DmArc::getClassTypeId())
+        {
+            table->startModify(ent);
+            DmArc* arc = static_cast<DmArc*>(ent);
+            arc->setClockwise(!arc->isClockwise());
+            arc->update();
+            count++;
+        }
+        else if (type == DmEllipse::getClassTypeId())
+        {
+            table->startModify(ent);
+            DmEllipse* ell = static_cast<DmEllipse*>(ent);
+            ell->setClockwise(!ell->isClockwise());
+            ell->update();
+            count++;
+        }
+        else if (type == DmSpline::getClassTypeId())
+        {
+            table->startModify(ent);
+            DmSpline* spline = static_cast<DmSpline*>(ent);
+            spline->reverse();
+            spline->update();
+            count++;
         }
     }
     t.commit();

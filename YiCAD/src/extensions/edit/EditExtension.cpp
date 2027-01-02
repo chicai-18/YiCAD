@@ -20,7 +20,7 @@
 #include "EditExtension.h"
 
 #include "DmDocument.h"
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 #include "EditCommands.h"
 #include "IExtensionContext.h"
 #include "SelectionSet.h"
@@ -41,7 +41,7 @@ InstantCommand EditCommands::selectAll()
 void EditExtension::OnRegister(IExtensionContext& ctx)
 {
     // 本扩展的翻译包（src/extensions/edit/ts/）
-    DMSYSTEM->loadExtensionTranslation(QStringLiteral("edit"));
+    AppRuntimeService::instance().loadExtensionTranslation(QStringLiteral("edit"));
 
     ctx.registerExclusiveCommand(QStringLiteral("ext.edit.copy"), EditCommands::copy(), {});
     ctx.registerExclusiveCommand(QStringLiteral("ext.edit.cut"), EditCommands::cut(), {});

@@ -112,11 +112,6 @@ DmEntity* DmPolyline::clone() const
     return p;
 }
 
-DM::EntityType DmPolyline::getEntityType() const
-{
-    return DM::EntityPolyline;
-}
-
 double DmPolyline::getLength() const
 {
     return length();
@@ -1072,7 +1067,7 @@ bool DmPolyline::splitAt(const GePoint3d& cutCoord,
     double cutBulge1 = 0.0;
     double cutBulge2 = 0.0;
     double cutWeight = startWeight;
-    if (segment->getEntityType() == DM::EntityArc)
+    if (segment->getTypeId() == DmArc::getClassTypeId())
     {
         DmArc* arc = static_cast<DmArc*>(segment.get());
         const GePoint3d ac = arc->getCenter().value_or(GePoint3d::kOrigin);
@@ -1134,7 +1129,7 @@ bool DmPolyline::splitAt(const GePoint3d& cutCoord,
 
 bool DmPolyline::copyGeometryFrom(const DmEntity& other)
 {
-    if (other.getEntityType() != DM::EntityPolyline)
+    if (other.getTypeId() != DmPolyline::getClassTypeId())
     {
         return false;
     }

@@ -27,10 +27,10 @@
 
 #include <QCoreApplication>
 
+#include "GePoint3d.h"
 #include "PlaceCommand.h"
 
 class DmEntity;
-class DmVector;
 
 /// @brief 单个偏移命令：持有偏移距离（选项条 UIModifyOffsetOptions 改写它）并提交偏移；
 ///        交互由 ModifySingleOffsetTool 驱动
@@ -48,10 +48,10 @@ public:
     // ---- 工具调用 ----
 
     /// @brief 预览 original 向 coord 一侧偏移的结果
-    void previewOffset(DmEntity* original, const DmVector& coord);
+    void previewOffset(DmEntity* original, const GePoint3d& coord);
 
     /// @brief 把 original 向 coord 一侧偏移出一个新实体（放在当前图层、用当前画笔），然后结束命令
-    void commitOffset(DmEntity* original, const DmVector& coord);
+    void commitOffset(DmEntity* original, const GePoint3d& coord);
 
 protected:
     std::unique_ptr<BasePlaceTool> createTool() override;

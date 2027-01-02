@@ -21,7 +21,7 @@
 
 #include <QCoreApplication>
 
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 #include "IExtensionContext.h"
 #include "ModifyCommands.h"
 #include "UIBevelOptions.h"
@@ -58,7 +58,7 @@ struct ModifyCommand
 void ModifyExtension::OnRegister(IExtensionContext& ctx)
 {
     // 本扩展的翻译包（src/extensions/modify/ts/），必须早于下面的 translate() 调用。
-    DMSYSTEM->loadExtensionTranslation(QStringLiteral("modify"));
+    AppRuntimeService::instance().loadExtensionTranslation(QStringLiteral("modify"));
 
     using namespace UIRibbonIds;
     // 按钮按原先宿主注册的顺序

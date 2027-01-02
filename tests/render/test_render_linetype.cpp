@@ -19,6 +19,9 @@
 
 #include <QImage>
 
+#include "DmPolyline.h"
+#include "DmEllipse.h"
+#include "DmArc.h"
 #include "DmBlock.h"
 #include "DmBlockReference.h"
 #include "DmBlockTable.h"
@@ -423,7 +426,7 @@ TEST(RenderLinetypeTest, 实体线型为线型表里的随层记录时按图层�
     DmLayer* layer0 = document.getLayerTable()->find(QStringLiteral("0"));
     ASSERT_NE(layer0, nullptr);
     const std::vector<DmEntity*> entities = visibleEntitiesOfType(
-        document, {DM::EntityLine, DM::EntityArc, DM::EntityCircle, DM::EntityEllipse, DM::EntityPolyline});
+        document, {DmLine::getClassTypeId(), DmArc::getClassTypeId(), DmCircle::getClassTypeId(), DmEllipse::getClassTypeId(), DmPolyline::getClassTypeId()});
     ASSERT_FALSE(entities.empty());
     inTransaction(document, [&]() {
         std::map<DmLineType*, DmLayer*> layers;
@@ -480,7 +483,7 @@ TEST(RenderLinetypeTest, 块里实体线型为线型表里的随块记录时按�
     EXPECT_NE(middle, expected) << "改了块里的线型，画面却没变";
     int inserts = 0;
     inTransaction(document, [&]() {
-        for (DmEntity* e : visibleEntitiesOfType(document, {DM::EntityBlockReference}))
+        for (DmEntity* e : visibleEntitiesOfType(document, {DmBlockReference::getClassTypeId()}))
         {
             auto* insert = static_cast<DmBlockReference*>(e);
             if (insert->getName() != QStringLiteral("DASHED_TRI"))

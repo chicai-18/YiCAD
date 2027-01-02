@@ -505,8 +505,8 @@ TEST(CurveSplitTest, 闭合曲线单点拒绝且两点打断输出约定顺序)
     const GePoint3d c2(0.0, 10.0, 0.0);
     ASSERT_TRUE(circle.splitBetween(c1, c2, segs));
     ASSERT_EQ(segs.size(), 2u);
-    EXPECT_EQ(segs[0]->getEntityType(), DM::EntityArc);
-    EXPECT_EQ(segs[1]->getEntityType(), DM::EntityArc);
+    EXPECT_EQ(segs[0]->getTypeId(), DmArc::getClassTypeId());
+    EXPECT_EQ(segs[1]->getTypeId(), DmArc::getClassTypeId());
     expectPointNear(asCurve(segs[0])->getStartpoint(), c1);
     expectPointNear(asCurve(segs[0])->getEndpoint(), c2);
     expectPointNear(asCurve(segs[1])->getStartpoint(), c2);
@@ -522,8 +522,8 @@ TEST(CurveSplitTest, 闭合曲线单点拒绝且两点打断输出约定顺序)
     const GePoint3d e2 = closedEllipse->getEllipsePoint(kPi / 2.0);
     ASSERT_TRUE(closedEllipse->splitBetween(e1, e2, segs));
     ASSERT_EQ(segs.size(), 2u);
-    EXPECT_EQ(segs[0]->getEntityType(), DM::EntityEllipse);
-    EXPECT_EQ(segs[1]->getEntityType(), DM::EntityEllipse);
+    EXPECT_EQ(segs[0]->getTypeId(), DmEllipse::getClassTypeId());
+    EXPECT_EQ(segs[1]->getTypeId(), DmEllipse::getClassTypeId());
     EXPECT_FALSE(static_cast<DmEllipse*>(segs[0].get())->isClosed());
     EXPECT_FALSE(static_cast<DmEllipse*>(segs[1].get())->isClosed());
     expectPointNear(asCurve(segs[0])->getStartpoint(), e1);
@@ -551,7 +551,7 @@ TEST(CurveSplitTest, 闭合曲线单点拒绝且两点打断输出约定顺序)
     ASSERT_EQ(segs.size(), 2u);
     for (const auto& seg : segs)
     {
-        EXPECT_EQ(seg->getEntityType(), DM::EntitySpline);
+        EXPECT_EQ(seg->getTypeId(), DmSpline::getClassTypeId());
         auto* sp = static_cast<DmSpline*>(seg.get());
         EXPECT_FALSE(sp->isClosed());
         EXPECT_TRUE(sp->isValid());
@@ -741,8 +741,8 @@ TEST(CurveTrimTest, 单交点与多交点修剪保持未删侧完整并处理端
     ASSERT_TRUE(CurveTrim::trim(circleBounds, &circle, pickArc, result));
     ASSERT_NE(result.removed, nullptr);
     ASSERT_EQ(result.remaining.size(), 1u);
-    EXPECT_EQ(result.removed->getEntityType(), DM::EntityArc);
-    EXPECT_EQ(result.remaining[0]->getEntityType(), DM::EntityArc);
+    EXPECT_EQ(result.removed->getTypeId(), DmArc::getClassTypeId());
+    EXPECT_EQ(result.remaining[0]->getTypeId(), DmArc::getClassTypeId());
     EXPECT_NEAR(asCurve(result.removed)->getLength() + asCurve(result.remaining[0])->getLength(),
                 circle.getLength(), 1e-4);
 
@@ -928,8 +928,8 @@ TEST(CurveTrimTest, 两点打断支持开曲线与闭合曲线并保留原画笔
     ASSERT_TRUE(CurveTrim::breakBetween(&circle, c1, c2, result));
     ASSERT_NE(result.removed, nullptr);
     ASSERT_EQ(result.remaining.size(), 1u);
-    EXPECT_EQ(result.removed->getEntityType(), DM::EntityArc);
-    EXPECT_EQ(result.remaining[0]->getEntityType(), DM::EntityArc);
+    EXPECT_EQ(result.removed->getTypeId(), DmArc::getClassTypeId());
+    EXPECT_EQ(result.remaining[0]->getTypeId(), DmArc::getClassTypeId());
     expectPointNear(asCurve(result.removed)->getStartpoint(), c1);
     expectPointNear(asCurve(result.removed)->getEndpoint(), c2);
     expectPointNear(asCurve(result.remaining[0])->getStartpoint(), c2);

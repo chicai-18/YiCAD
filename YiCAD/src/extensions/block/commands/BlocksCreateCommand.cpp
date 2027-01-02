@@ -30,7 +30,6 @@
 #include "DmBlockReference.h"
 #include "DmDocument.h"
 #include "EntityTable.h"
-#include "GeInterop.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -84,7 +83,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -92,7 +91,7 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& pos) override
+    void onCoordinate(const GePoint3d& pos) override
     {
         if (status() == SetReferencePoint && m_command.createBlock(pos))
         {
@@ -112,7 +111,7 @@ bool BlocksCreateCommand::onSelectionReady()
     return true;
 }
 
-bool BlocksCreateCommand::createBlock(const DmVector& referencePoint)
+bool BlocksCreateCommand::createBlock(const GePoint3d& referencePoint)
 {
     DmBlockTable* blockTable = document()->getBlockTable();
     if (!blockTable)
@@ -149,7 +148,7 @@ bool BlocksCreateCommand::createBlock(const DmVector& referencePoint)
     {
         selection()->remove(entity);
         DmEntity* clonedEntity = entity->clone();
-        clonedEntity->move(-toGeVector3d(referencePoint));
+        clonedEntity->move(-referencePoint.asVector());
         block->getEntityTable().add_direct(clonedEntity);
         document()->activeSpace()->remove(entity);
     }
@@ -167,7 +166,7 @@ bool BlocksCreateCommand::createBlock(const DmVector& referencePoint)
     }
     for (auto attr : attrs)
     {
-        attr->move(toGeVector3d(referencePoint));
+        attr->move(referencePoint.asVector());
     }
 
     // 创建块参照并添加到文档
@@ -175,7 +174,7 @@ bool BlocksCreateCommand::createBlock(const DmVector& referencePoint)
     constexpr double DEFAULT_ROTATION = 0.0;
     constexpr int DEFAULT_COLUMN_COUNT = 1;
     constexpr int DEFAULT_ROW_COUNT = 1;
-    DmBlockReferenceData id(blockData.name, toGePoint3d(referencePoint),
+    DmBlockReferenceData id(blockData.name, referencePoint,
         GeVector3d(DEFAULT_SCALE, DEFAULT_SCALE, 1.0), DEFAULT_ROTATION,
         DEFAULT_COLUMN_COUNT, DEFAULT_ROW_COUNT,
         GeVector3d::kZero, nullptr, DM::NoUpdate);

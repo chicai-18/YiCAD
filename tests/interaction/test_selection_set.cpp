@@ -34,7 +34,7 @@ struct SelectionSetFixture : ::testing::Test
     SelectionSet selection{doc};
 
     /// @brief 在 "0" 图层上加一条直线
-    DmLine* addLine(const DmVector& a, const DmVector& b)
+    DmLine* addLine(const GePoint3d& a, const GePoint3d& b)
     {
         auto* line = new DmLine(GePoint3d(a.x, a.y, a.z), GePoint3d(b.x, b.y, b.z));
         line->setDocument(&doc);
@@ -48,18 +48,18 @@ struct SelectionSetFixture : ::testing::Test
 
 TEST_F(SelectionSetFixture, 框选可反选)
 {
-    DmLine* line = addLine(DmVector(1.0, 1.0), DmVector(2.0, 2.0));
+    DmLine* line = addLine(GePoint3d(1.0, 1.0), GePoint3d(2.0, 2.0));
 
-    selection.selectWindow(DmVector(0.0, 0.0), DmVector(5.0, 5.0), true, false);
+    selection.selectWindow(GePoint3d(0.0, 0.0), GePoint3d(5.0, 5.0), true, false);
     EXPECT_EQ(selection.entities(), std::vector<DmEntity*>{line});
 
-    selection.selectWindow(DmVector(0.0, 0.0), DmVector(5.0, 5.0), false, false);
+    selection.selectWindow(GePoint3d(0.0, 0.0), GePoint3d(5.0, 5.0), false, false);
     EXPECT_TRUE(selection.isEmpty());
 }
 
 TEST_F(SelectionSetFixture, 锁定图层上的实体选不中)
 {
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     DmLayer* layer = doc.getLayerTable()->find(QStringLiteral("0"));
     ASSERT_NE(layer, nullptr);
     layer->lock(true);
@@ -70,7 +70,7 @@ TEST_F(SelectionSetFixture, 锁定图层上的实体选不中)
     EXPECT_FALSE(selection.contains(line));
     selection.selectAll();
     EXPECT_FALSE(selection.contains(line));
-    selection.selectWindow(DmVector(-1.0, -1.0), DmVector(11.0, 1.0));
+    selection.selectWindow(GePoint3d(-1.0, -1.0), GePoint3d(11.0, 1.0));
     EXPECT_FALSE(selection.contains(line));
     EXPECT_EQ(selection.count(), 0);
 }
@@ -78,7 +78,7 @@ TEST_F(SelectionSetFixture, 锁定图层上的实体选不中)
 TEST_F(SelectionSetFixture, 不可见的实体不算选中但重新可见后仍选中)
 {
     // 关掉图层后重新打开，实体仍显示为选中（方案第 5 节）
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     selection.add(line);
 
     line->setVisible(false);
@@ -93,9 +93,9 @@ TEST_F(SelectionSetFixture, 不可见的实体不算选中但重新可见后仍�
 
 TEST_F(SelectionSetFixture, 选中的实体按实体表的顺序给出)
 {
-    DmLine* first = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
-    DmLine* second = addLine(DmVector(0.0, 5.0), DmVector(10.0, 5.0));
-    DmLine* third = addLine(DmVector(0.0, 9.0), DmVector(10.0, 9.0));
+    DmLine* first = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
+    DmLine* second = addLine(GePoint3d(0.0, 5.0), GePoint3d(10.0, 5.0));
+    DmLine* third = addLine(GePoint3d(0.0, 9.0), GePoint3d(10.0, 9.0));
 
     selection.add(third);
     selection.add(first);
@@ -116,7 +116,7 @@ TEST_F(SelectionSetFixture, 只记当前实体表里的实体)
     selection.add(&loose);
     EXPECT_FALSE(selection.contains(&loose));
 
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     selection.add(line);
     std::unique_ptr<DmEntity> clone(line->clone());
     EXPECT_TRUE(selection.contains(line));
@@ -127,7 +127,7 @@ TEST_F(SelectionSetFixture, 只记当前实体表里的实体)
 TEST_F(SelectionSetFixture, 取消全部连不可见的实体一起清掉)
 {
     // 原 selectAll(false) 只取消可见实体，关掉图层再取消全部、重新打开后实体仍选中（方案第 5 节）
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     selection.add(line);
     line->setVisible(false);
 
@@ -138,8 +138,8 @@ TEST_F(SelectionSetFixture, 取消全部连不可见的实体一起清掉)
 
 TEST_F(SelectionSetFixture, 已删除的实体掉出选择集撤销删除后回来是未选中)
 {
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
-    DmLine* other = addLine(DmVector(0.0, 5.0), DmVector(10.0, 5.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
+    DmLine* other = addLine(GePoint3d(0.0, 5.0), GePoint3d(10.0, 5.0));
     selection.add(line);
     selection.add(other);
     std::vector<SelectionChangeReason> reasons;
@@ -164,7 +164,7 @@ TEST_F(SelectionSetFixture, 已删除的实体掉出选择集撤销删除后回�
 TEST_F(SelectionSetFixture, 被撤销修改的实体仍然选中)
 {
     // 原先修改的撤销命令构造时取消选中，撤销后实体总是未选中（方案第 5 节，D2）
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     selection.add(line);
 
     Transaction t("Move", &doc);
@@ -184,7 +184,7 @@ TEST_F(SelectionSetFixture, 被撤销修改的实体仍然选中)
 
 TEST_F(SelectionSetFixture, 实体释放后不留悬空记录)
 {
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     selection.add(line);
 
     // 撤销栈清理时实体表真正释放实体，不经文档通知
@@ -192,16 +192,16 @@ TEST_F(SelectionSetFixture, 实体释放后不留悬空记录)
     EXPECT_EQ(selection.count(), 0);
     EXPECT_TRUE(selection.isEmpty());
     EXPECT_TRUE(selection.entities().empty());
-    EXPECT_FALSE(selection.nearestRef(DmVector(0.0, 0.0)).valid);
+    EXPECT_FALSE(selection.nearestRef(GePoint3d(0.0, 0.0, 0.0)).has_value());
 
     // 新实体即使分配在同一地址也不算选中：选择集按 id 记录
-    DmLine* another = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* another = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     EXPECT_FALSE(selection.contains(another));
 }
 
 TEST_F(SelectionSetFixture, 进出块编辑时清空)
 {
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     selection.add(line);
     DmBlockData data;
     data.name = QStringLiteral("B");
@@ -217,7 +217,7 @@ TEST_F(SelectionSetFixture, 进出块编辑时清空)
     EXPECT_EQ(reasons.back(), SelectionChangeReason::SpaceChanged);
 
     // 块编辑时当前实体表是块的，选的是块里的实体
-    DmLine* inner = addLine(DmVector(0.0, 0.0), DmVector(1.0, 1.0));
+    DmLine* inner = addLine(GePoint3d(0.0, 0.0), GePoint3d(1.0, 1.0));
     selection.add(inner);
     EXPECT_EQ(selection.entities(), std::vector<DmEntity*>{inner});
     ASSERT_EQ(reasons.size(), 2u);
@@ -242,7 +242,7 @@ TEST_F(SelectionSetFixture, 进出块编辑时清空)
     EXPECT_TRUE(selection.isEmpty());
     ASSERT_EQ(reasons.size(), 5u);
     EXPECT_EQ(reasons.back(), SelectionChangeReason::SpaceChanged);
-    DmLine* inner2 = addLine(DmVector(1.0, 1.0), DmVector(2.0, 2.0));
+    DmLine* inner2 = addLine(GePoint3d(1.0, 1.0), GePoint3d(2.0, 2.0));
     selection.add(inner2);
     ASSERT_EQ(reasons.size(), 6u);
     ASSERT_TRUE(doc.commitBlockEdit());
@@ -253,14 +253,14 @@ TEST_F(SelectionSetFixture, 进出块编辑时清空)
 
 TEST_F(SelectionSetFixture, 无实质变化时不重复发射changed)
 {
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     int changed = 0;
     QObject::connect(&selection, &SelectionSet::changed, [&changed](SelectionChangeReason) { ++changed; });
 
     // 空选择集上的清空、移除、无命中框选/图层选均不发射信号
     selection.clear();
     selection.remove(line);
-    selection.selectWindow(DmVector(50.0, 50.0), DmVector(60.0, 60.0));
+    selection.selectWindow(GePoint3d(50.0, 50.0), GePoint3d(60.0, 60.0));
     selection.selectLayer(QStringLiteral("missing"), true);
     selection.selectLayer(QStringLiteral("0"), false);
     EXPECT_EQ(changed, 0);
@@ -270,7 +270,7 @@ TEST_F(SelectionSetFixture, 无实质变化时不重复发射changed)
     selection.add(line);
     selection.selectAll();
     selection.selectLayer(QStringLiteral("0"), true);
-    selection.selectWindow(DmVector(-1.0, -1.0), DmVector(11.0, 1.0), true, false);
+    selection.selectWindow(GePoint3d(-1.0, -1.0), GePoint3d(11.0, 1.0), true, false);
     EXPECT_EQ(changed, 1);
 
     // 锁定图层上的实体尝试 toggle/add/selectAll 不发射信号
@@ -288,7 +288,7 @@ TEST_F(SelectionSetFixture, 无实质变化时不重复发射changed)
     EXPECT_EQ(changed, 2);
 
     // 未选中状态调 selectWindow 反选不发
-    selection.selectWindow(DmVector(-1.0, -1.0), DmVector(11.0, 1.0), false, false);
+    selection.selectWindow(GePoint3d(-1.0, -1.0), GePoint3d(11.0, 1.0), false, false);
     EXPECT_EQ(changed, 2);
 
     // 全部可见实体都已取消时 clear 不发
@@ -298,7 +298,7 @@ TEST_F(SelectionSetFixture, 无实质变化时不重复发射changed)
 
 TEST_F(SelectionSetFixture, ScopedSelectionReason嵌套与空指针安全且不覆盖文档同步原因)
 {
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     std::vector<SelectionChangeReason> reasons;
     QObject::connect(&selection, &SelectionSet::changed,
                      [&reasons](SelectionChangeReason reason) { reasons.push_back(reason); });
@@ -360,8 +360,8 @@ TEST_F(SelectionSetFixture, ScopedSelectionReason嵌套与空指针安全且不�
 
 TEST_F(SelectionSetFixture, BatchGuard合并变更支持嵌套空操作静默与重入安全)
 {
-    DmLine* a = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
-    DmLine* b = addLine(DmVector(0.0, 5.0), DmVector(10.0, 5.0));
+    DmLine* a = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
+    DmLine* b = addLine(GePoint3d(0.0, 5.0), GePoint3d(10.0, 5.0));
     std::vector<SelectionChangeReason> reasons;
     bool triggerReentrantAdd = false;
     QObject::connect(&selection, &SelectionSet::changed,
@@ -423,8 +423,8 @@ TEST_F(SelectionSetFixture, BatchGuard合并变更支持嵌套空操作静默与
 TEST_F(SelectionSetFixture, 八字节对象ID增删与撤销及GC销毁安全剔除)
 {
     static_assert(sizeof(DmObjectId) == sizeof(void*));
-    DmLine* a = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
-    DmLine* b = addLine(DmVector(0.0, 5.0), DmVector(10.0, 5.0));
+    DmLine* a = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
+    DmLine* b = addLine(GePoint3d(0.0, 5.0), GePoint3d(10.0, 5.0));
     const DmObjectId idA = a->getId();
     const DmObjectId idB = b->getId();
     ASSERT_TRUE(idA.isValid());

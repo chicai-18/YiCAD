@@ -62,15 +62,15 @@ bool canTransformEntity(const DmEntity* e, const GeMatrix3d& xform)
     {
         return true;
     }
-    if (e->getEntityType() == DM::EntityCircle)
+    if (e->getTypeId() == DmCircle::getClassTypeId())
     {
         return xform.isPlanarSimilarity(static_cast<const DmCircle*>(e)->getData().normal());
     }
-    if (e->getEntityType() == DM::EntityArc)
+    if (e->getTypeId() == DmArc::getClassTypeId())
     {
         return xform.isPlanarSimilarity(static_cast<const DmArc*>(e)->getDataConstRef().normal());
     }
-    if (e->getEntityType() == DM::EntityPolyline)
+    if (e->getTypeId() == DmPolyline::getClassTypeId())
     {
         const auto& pdata = static_cast<const DmPolyline*>(e)->getDataConstRef();
         for (double b : pdata.bulges())
@@ -206,11 +206,6 @@ DmHatch* DmHatch::clone() const
     DmHatch* t = new DmHatch(*this);
     t->resetId();
     return t;
-}
-
-DM::EntityType DmHatch::getEntityType() const
-{
-    return DM::EntityHatch;
 }
 
 bool DmHatch::isSolid() const

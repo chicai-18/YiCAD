@@ -24,6 +24,7 @@
 #include "DrawPolylineCommand.h"
 
 #include <cmath>
+#include <optional>
 #include <vector>
 
 #include <QList>
@@ -46,7 +47,6 @@
 #include "ISnapService.h"
 #include "Math2d.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 namespace
 {
@@ -85,7 +85,7 @@ public:
             m_command.updatePolyline(m_polyline);
             finishPolyline();
             setStatus(SetStartpoint);
-            view()->moveRelativeZero(toGePoint3d(m_start));
+            view()->moveRelativeZero(m_start);
         }
         else
         {
@@ -106,7 +106,7 @@ public:
 
             if (m_history.size() == 1)
             {
-                view()->moveRelativeZero(toGePoint3d(m_history.front()));
+                view()->moveRelativeZero(m_history.front());
                 m_command.removePolyline(m_polyline);
                 m_polyline = nullptr;
                 view()->redraw();
@@ -180,14 +180,14 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = toDmVector(snapper()->snapPoint(e));
+        const GePoint3d mouse = snapper()->snapPoint(e);
         m_mouse = mouse;
         double bulge = solveBulge(mouse);
-        if ((status() == SetNextPoint) && m_point.valid)
+        if ((status() == SetNextPoint) && m_point.has_value())
         {
             if ((std::fabs(bulge) < DM_TOLERANCE) || (m_command.getMode() == DrawPolylineCommand::Line))
             {
-                m_command.previewLineSegment(m_point, mouse);
+                m_command.previewLineSegment(*m_point, mouse);
             }
             else
             {
@@ -200,7 +200,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -221,7 +221,7 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& mouse) override
+    void onCoordinate(const GePoint3d& mouse) override
     {
         double bulge = solveBulge(mouse);
         switch (status())
@@ -232,9 +232,9 @@ protected:
             m_history.append(mouse);
             m_bulgeHistory.clear();
             m_bulgeHistory.append(0.0);
-            m_start = m_point;
+            m_start = mouse;
             setStatus(SetNextPoint);
-            view()->moveRelativeZero(toGePoint3d(mouse));
+            view()->moveRelativeZero(mouse);
             updateHints();
             break;
 
@@ -246,7 +246,7 @@ protected:
             else
             {
                 DmArc arc(nullptr, m_arcData);
-                addNextPoint(toDmVector(arc.getEndpoint()), arc.getBulge());
+                addNextPoint(arc.getEndpoint().value_or(GePoint3d::kOrigin), arc.getBulge());
             }
             break;
 
@@ -278,12 +278,13 @@ protected:
             double length = Math2d::eval(c, &ok);
             if (ok)
             {
-                DmVector vec(1.0, 0.0);
-                if (m_mouse.valid)
+                const GePoint3d base = m_point.value_or(GePoint3d::kOrigin);
+                GeVector3d vec(1.0, 0.0, 0.0);
+                if (m_mouse.has_value())
                 {
-                    vec = (m_mouse - m_point).normalize();
+                    vec = (*m_mouse - base).normalized();
                 }
-                addNextPoint(m_point + vec * length, 0.0);
+                addNextPoint(base + vec * length, 0.0);
                 e->accept();
             }
             if (Commands::checkCommand("close", c))
@@ -313,7 +314,7 @@ private:
     void reset()
     {
         m_polyline = nullptr;
-        m_start = {};
+        m_start = GePoint3d::kOrigin;
         m_history.clear();
         m_bulgeHistory.clear();
     }
@@ -333,7 +334,7 @@ private:
     }
 
     /// @brief 按当前模式求下一段的凸度，圆弧段的数据记在 m_arcData
-    double solveBulge(const DmVector& mouse)
+    double solveBulge(const GePoint3d& mouse3d)
     {
         double b = 0.0;
         bool suc = false;
@@ -343,8 +344,7 @@ private:
         double arcRadius = 0.0;
         double arcStartAngle = 0.0;
         double arcEndAngle = 0.0;
-        const GePoint3d mPt3d = toGePoint3d(m_point);
-        const GePoint3d mouse3d = toGePoint3d(mouse);
+        const GePoint3d mPt3d = m_point.value_or(GePoint3d::kOrigin);
 
         switch (m_command.getMode())
         {
@@ -411,9 +411,9 @@ private:
     }
 
     /// @brief 添加下一点：第一段落下时多段线加入文档，此后就地修改
-    void addNextPoint(const DmVector& mouse, double bulge)
+    void addNextPoint(const GePoint3d& mouse, double bulge)
     {
-        view()->moveRelativeZero(toGePoint3d(mouse));
+        view()->moveRelativeZero(mouse);
         m_point = mouse;
         m_history.append(mouse);
         m_bulgeHistory.append(bulge);
@@ -421,10 +421,10 @@ private:
         {
             m_polyline = new DmPolyline(nullptr, PolylineData());
             m_polyline->setDocument(document());
-            m_polyline->getDataRef().setVertexs({toGePoint3d(m_start)});
+            m_polyline->getDataRef().setVertexs({m_start});
         }
 
-        m_polyline->insertVertex(m_polyline->getDataConstRef().getVertexCount(), toGePoint3d(mouse), bulge,
+        m_polyline->insertVertex(m_polyline->getDataConstRef().getVertexCount(), mouse, bulge,
                                  m_command.getStartWeight(), m_command.getEndWeight());
         m_polyline->update();
         if (m_polyline->getDataConstRef().getBulgesCount() == 1)
@@ -448,11 +448,11 @@ private:
         double direction = 0.0;
         const auto& dataRef = m_polyline->getDataConstRef();
         double lastBulge = dataRef.getBulgeAt(dataRef.getBulgesCount() - 1);
-        DmVector lastVertex = toDmVector(dataRef.getVertexAt(dataRef.getVertexCount() - 1));
-        DmVector lastSecVertex = toDmVector(dataRef.getVertexAt(dataRef.getVertexCount() - 2));
+        const GePoint3d lastVertex = dataRef.getVertexAt(dataRef.getVertexCount() - 1);
+        const GePoint3d lastSecVertex = dataRef.getVertexAt(dataRef.getVertexCount() - 2);
         if (lastBulge == 0.0)
         {
-            direction = lastSecVertex.angleTo(lastVertex);
+            direction = (lastVertex - lastSecVertex).angle2d();
         }
         else
         {
@@ -461,7 +461,7 @@ private:
             double startAng = 0.0;
             double endAng = 0.0;
             GeVector3d normal;
-            GeometryMethods::getArcInfo(toGePoint3d(lastSecVertex), toGePoint3d(lastVertex), lastBulge, center, radius, startAng, endAng,
+            GeometryMethods::getArcInfo(lastSecVertex, lastVertex, lastBulge, center, radius, startAng, endAng,
                                         normal);
             DmArc lastArc(nullptr, ArcData(center, normal, radius, startAng, endAng));
             direction = Math2d::correctAngle(lastArc.getDirection2() + M_PI);
@@ -488,13 +488,13 @@ private:
     }
 
     DrawPolylineCommand& m_command;
-    ArcData m_arcData;               ///< 圆弧段数据
+    ArcData m_arcData;                ///< 圆弧段数据
     DmPolyline* m_polyline = nullptr; ///< 正在绘制的多段线（加入文档后归文档所有）
-    DmVector m_point;                ///< 上一个点
-    DmVector m_start;                ///< 起始点，用于闭合
-    DmVector m_mouse;                ///< 当前鼠标位置
-    QList<DmVector> m_history;       ///< 点历史记录，用于撤销
-    QList<double> m_bulgeHistory;    ///< 凸度历史记录，用于撤销
+    std::optional<GePoint3d> m_point; ///< 上一个点
+    GePoint3d m_start = GePoint3d::kOrigin; ///< 起始点，用于闭合
+    std::optional<GePoint3d> m_mouse; ///< 当前鼠标位置
+    QList<GePoint3d> m_history;       ///< 点历史记录，用于撤销
+    QList<double> m_bulgeHistory;     ///< 凸度历史记录，用于撤销
 };
 
 DrawPolylineCommand::DrawPolylineCommand() = default;
@@ -527,12 +527,10 @@ void DrawPolylineCommand::undo()
     }
 }
 
-void DrawPolylineCommand::previewLineSegment(const DmVector& from, const DmVector& to)
+void DrawPolylineCommand::previewLineSegment(const GePoint3d& from3d, const GePoint3d& to3d)
 {
     preview().clear();
     Preview& entities = preview().entities();
-    const GePoint3d from3d = toGePoint3d(from);
-    const GePoint3d to3d = toGePoint3d(to);
     if ((m_startWeight == 0.0) && (m_endWeight == 0.0))
     {
         DmLine* line = new DmLine(nullptr, from3d, to3d);

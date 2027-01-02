@@ -28,7 +28,7 @@
 #endif
 
 #include "DmSettings.h"
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 #include "Debug.h"
 #include "FilterRegistry.h"
 
@@ -88,8 +88,8 @@ QString UIFileDialog::getOpenFile()
     setAcceptMode(QFileDialog::AcceptOpen);
     // read default settings:
     DMSETTINGS->beginGroup("/Paths");
-    QString defDir = DMSETTINGS->readEntry("/Open", DMSYSTEM->getHomeDir());
-    QString open_filter = DMSYSTEM->getCurrentFormatType(); //DMSETTINGS->readEntry("/OpenFilter", DMSYSTEM->getCurrentFormatType());
+    QString defDir = DMSETTINGS->readEntry("/Open", AppRuntimeService::instance().homeDir());
+    QString open_filter = AppRuntimeService::instance().currentFormatType();
     DMSETTINGS->endGroup();
 
     QString fn = "";
@@ -126,7 +126,7 @@ QString UIFileDialog::getSaveFile(QString& formatType)
     setAcceptMode(QFileDialog::AcceptSave);
     // read default settings:
     DMSETTINGS->beginGroup("/Paths");
-    QString defDir = DMSETTINGS->readEntry("/Save", DMSYSTEM->getHomeDir());
+    QString defDir = DMSETTINGS->readEntry("/Save", AppRuntimeService::instance().homeDir());
     QString defFilter = formatType;
     if (defFilter.isEmpty())
     {
@@ -139,7 +139,7 @@ QString UIFileDialog::getSaveFile(QString& formatType)
         defDir += QDir::separator();
     }
 
-    auto type = DMSYSTEM->getCurrentFormatType();
+    auto type = AppRuntimeService::instance().currentFormatType();
     auto filters = FilterRegistry::instance().exportNameFilters();
     auto subStrs = filters.at(0).split("(*");
     auto suffix = (subStrs[subStrs.size() - 1]).split(")").at(0);

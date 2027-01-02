@@ -514,7 +514,7 @@ TEST(SymbolTableAndLayout, 导入导出不重复创建空间块并重置额外�
     line->setDocument(&source);
     ASSERT_TRUE(source.modelSpace()->add_direct(line));
     FilterOcdIO exporter;
-    ASSERT_TRUE(exporter.fileExport(source, filePath, DOCDEFAULTFORMAT));
+    ASSERT_TRUE(exporter.fileExport(source, filePath, FilterOcdIO::kExportFormat));
 
     DmDocument target;
     DmLayout* extraLayout = target.createLayout(QStringLiteral("TempSheet"));

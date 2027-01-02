@@ -31,7 +31,8 @@ class QWidget;
 
 class UIBottomWindow;
 class UICommandWidget;
-class DmVector;
+class GePoint3d;
+class GeVector3d;
 
 /// @brief IHostUiService 的 Qt 实现，由主窗口创建并装进 HostUiService
 class UIHostUiService : public IHostUiService
@@ -66,7 +67,7 @@ protected:
 public:
 	void requestSnapMiddleOptions(int& middlePoints, bool on) override;
 
-	void updateCoordinateWidget(const DmVector& abs, const DmVector& rel, bool updateFormat=false) override;
+	void updateCoordinateWidget(const GePoint3d& abs, const GeVector3d& rel, bool updateFormat=false) override;
 	/// @brief updateMouseWidget Called when an action has a mouse hint.
 	///	@param left mouse hint for left button
 	/// @param right mouse hint for right button

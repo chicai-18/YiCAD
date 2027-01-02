@@ -47,9 +47,6 @@ public:
 
     DmEntity* clone() const override;
 
-    /// @brief 获取实体类型
-    /// @return 射线实体类型
-    DM::EntityType getEntityType() const override;
 
     // --- DmCurve 参数化 3D 曲线接口 ---
     bool isClosed() const override { return false; }

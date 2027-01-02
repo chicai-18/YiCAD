@@ -28,10 +28,10 @@
 
 #include <QCoreApplication>
 
+#include "GePoint3d.h"
 #include "SelectFirstCommand.h"
 
 class CommandPreview;
-class DmVector;
 
 /// @brief 旋转命令；交互由 ModifyRotateTool 驱动
 class ModifyRotateCommand : public SelectFirstCommand
@@ -45,13 +45,13 @@ public:
     /// @brief 预览选择集绕中心旋转到给定角度
     /// @param center 旋转中心
     /// @param angle 角度（弧度）
-    void previewRotate(const DmVector& center, double angle);
+    void previewRotate(const GePoint3d& center, double angle);
     /// @brief 清除预览
     void clearPreview();
     /// @brief 把选择集绕中心旋转给定角度，然后结束命令
     /// @param center 旋转中心
     /// @param angle 角度（弧度）
-    void commitRotate(const DmVector& center, double angle);
+    void commitRotate(const GePoint3d& center, double angle);
 
 protected:
     /// @brief 激活旋转工具

@@ -17,8 +17,13 @@
 /// @file Type.cpp
 /// @brief 类型系统基础类型实现文件
 
-# include <cassert>
+#include <cassert>
+#include <type_traits>
 #include "Type.h"
+
+static_assert(!std::is_polymorphic_v<Type>);
+static_assert(std::is_trivially_copyable_v<Type>);
+static_assert(sizeof(Type) == sizeof(unsigned int));
 
 using namespace std;
 
@@ -34,43 +39,22 @@ struct TypeData
   Type parent;
   Type type;
   Type::instantiationMethod instMethod;
+  std::vector<unsigned int> children;
 };
 
-map<string, unsigned int> Type::typemap;
-vector<TypeData*>        Type::typedata;
-set<string>              Type::loadModuleSet;
+map<string, unsigned int>       Type::typemap;
+vector<TypeData*>               Type::typedata;
+vector<Type::DfsInterval>       Type::s_dfsIntervals;
+set<string>                     Type::loadModuleSet;
 
-//**************************************************************************
-// Construction/Destruction
-
-/**
- * A constructor.
- * A more elaborate description of the constructor.
- */
-Type::Type()
-: index(0)
-{
-}
-
-
-Type::Type(const Type& type)
-:index(type.index)
-{
-}
-
-
-/**
- * A destructor.
- * A more elaborate description of the destructor.
- */
-Type::~Type()
-{
-}
-
-/// @brief 创建此类型的实例
+/// @brief 创建此类型的实例；越界或抽象类型返回 nullptr
 /// @return 实例指针
 void *Type::createInstance()
 {
+  if (index >= typedata.size() || typedata[index]->instMethod == nullptr)
+  {
+    return nullptr;
+  }
   return (typedata[index]->instMethod)();
 }
 
@@ -90,17 +74,33 @@ void *Type::createInstanceByName(const char* TypeName)
   return t.createInstance();
 }
 
-/// @brief 获取无效类型
-/// @return 无效类型对象
-Type Type::badType()
+/// @brief 在类型注册变更后立即重建扁平 DFS 区间数组（确保只读线程并发判定无竞态）
+void Type::rebuildDfsIntervals()
 {
-  Type bad;
-  bad.index = 0;
-  return bad;
+  const std::size_t count = typedata.size();
+  s_dfsIntervals.assign(count, DfsInterval{0, 0});
+  std::uint32_t timer = 1;
+
+  auto dfs = [&](auto&& self, unsigned int id) -> void
+  {
+    s_dfsIntervals[id].in = timer++;
+    for (unsigned int child : typedata[id]->children)
+    {
+      self(self, child);
+    }
+    s_dfsIntervals[id].out = timer - 1;
+  };
+
+  for (unsigned int i = 1; i < static_cast<unsigned int>(count); ++i)
+  {
+    if (typedata[i]->parent.isBad())
+    {
+      dfs(dfs, i);
+    }
+  }
 }
 
-
-/// @brief 创建新类型
+/// @brief 创建新类型并立即重建 DFS 区间表
 /// @param parent 父类型
 /// @param name 类型名称
 /// @param method 实例化方法
@@ -112,9 +112,15 @@ const Type Type::createType(const Type parent, const char *name, instantiationMe
   TypeData * typeData = new TypeData(name, newType, parent, method);
   Type::typedata.push_back(typeData);
 
+  if (!parent.isBad() && parent.getKey() < Type::typedata.size())
+  {
+    Type::typedata[parent.getKey()]->children.push_back(newType.index);
+  }
+
   // add to dictionary for fast lookup
   Type::typemap[name] = newType.getKey();
 
+  rebuildDfsIntervals();
   return newType;
 }
 
@@ -126,6 +132,7 @@ void Type::initialize()
 
   Type::typedata.push_back(new TypeData("BadType"));
   Type::typemap["BadType"] = 0;
+  Type::s_dfsIntervals.assign(1, DfsInterval{0, 0});
 }
 
 /// @brief 销毁类型系统
@@ -137,6 +144,7 @@ void Type::destruct()
   }
   typedata.clear();
   typemap.clear();
+  s_dfsIntervals.clear();
   loadModuleSet.clear();
 }
 
@@ -187,21 +195,36 @@ const Type Type::getParent() const
   return typedata[index]->parent;
 }
 
-/// @brief 判断是否派生自指定类型
+/// @brief 判断是否派生自指定类型（O(1) DFS 闭区间判定）
 /// @param type 父类型
 /// @return 是否派生
-bool Type::isDerivedFrom(const Type type) const
+bool Type::isDerivedFrom(const Type type) const noexcept
 {
-  Type temp(*this);
-  do {
-    if (temp == type)
-    {
-      return true;
-    }
-    temp = temp.getParent();
-  } while (temp != badType());
+  if (index == 0 || type.index == 0)
+  {
+    return index == type.index;
+  }
+  if (index >= s_dfsIntervals.size() || type.index >= s_dfsIntervals.size())
+  {
+    return false;
+  }
+  const DfsInterval& self = s_dfsIntervals[index];
+  const DfsInterval& base = s_dfsIntervals[type.index];
+  return self.in >= base.in && self.out <= base.out;
+}
 
-  return false;
+/// @brief 获取 DFS 进入时间戳
+/// @return DFS 进入序号
+std::uint32_t Type::dfsIn() const noexcept
+{
+  return index < s_dfsIntervals.size() ? s_dfsIntervals[index].in : 0;
+}
+
+/// @brief 获取 DFS 离开时间戳
+/// @return DFS 离开序号
+std::uint32_t Type::dfsOut() const noexcept
+{
+  return index < s_dfsIntervals.size() ? s_dfsIntervals[index].out : 0;
 }
 
 /// @brief 获取所有派生自指定类型的类型列表

@@ -78,11 +78,6 @@ DmEntity* DmArc::clone() const
     return a;
 }
 
-DM::EntityType DmArc::getEntityType() const
-{
-    return DM::EntityArc;
-}
-
 ArcData DmArc::getData() const
 {
     return data;
@@ -952,7 +947,7 @@ bool DmArc::splitAt(const GePoint3d& cutCoord,
 
 bool DmArc::copyGeometryFrom(const DmEntity& other)
 {
-    if (other.getEntityType() != DM::EntityArc)
+    if (other.getTypeId() != DmArc::getClassTypeId())
     {
         return false;
     }

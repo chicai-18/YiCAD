@@ -51,8 +51,6 @@ public:
 
     DmEntity* clone() const override;
 
-    /// @return DM::EntityImage
-    DM::EntityType getEntityType() const override;
 
     void update() override;
 

@@ -131,11 +131,6 @@ void DmEntity::init()
     m_processed = false;
 }
 
-DM::EntityType DmEntity::getEntityType() const
-{
-    return DM::EntityUnknown;
-}
-
 // Resets the borders of this element.
 void DmEntity::resetBorders()
 {

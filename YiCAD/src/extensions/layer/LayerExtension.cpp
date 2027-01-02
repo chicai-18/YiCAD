@@ -45,7 +45,7 @@
 #include "DmReferenceFiler.h"
 #include "DmLayerTable.h"
 #include "DmPen.h"
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 #include "EntityTable.h"
 #include "IExtensionContext.h"
 #include "ProxyPermissions.h"
@@ -366,7 +366,7 @@ private:
 void LayerExtension::OnRegister(IExtensionContext& ctx)
 {
     // 本扩展的翻译包（src/extensions/layer/ts/）。
-    DMSYSTEM->loadExtensionTranslation(QStringLiteral("layer"));
+    AppRuntimeService::instance().loadExtensionTranslation(QStringLiteral("layer"));
 
     // 上下文有效到 OnShutdown 返回，命令在那之后才注销（IExtension.h 的契约）
     IExtensionContext* context = &ctx;

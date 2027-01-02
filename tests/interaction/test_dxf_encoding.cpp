@@ -25,6 +25,14 @@
 #include <QFile>
 #include <QTemporaryDir>
 
+#include "DmSpline.h"
+#include "DmPolyline.h"
+#include "DmMText.h"
+#include "DmLine.h"
+#include "DmHatch.h"
+#include "DmCircle.h"
+#include "DmBlockReference.h"
+#include "DmArc.h"
 #include "DmDocument.h"
 #include "DmEntity.h"
 #include "DmLayer.h"
@@ -266,21 +274,21 @@ std::map<QString, int> countDxfEntities(const QString& path)
 }
 
 /// @brief DXF 实体类型对应的模型实体类型
-DM::EntityType modelType(const QString& dxfType)
+Type modelType(const QString& dxfType)
 {
-    static const std::map<QString, DM::EntityType> types = {
-        {QStringLiteral("LINE"), DM::EntityLine},
-        {QStringLiteral("CIRCLE"), DM::EntityCircle},
-        {QStringLiteral("ARC"), DM::EntityArc},
-        {QStringLiteral("LWPOLYLINE"), DM::EntityPolyline},
-        {QStringLiteral("SPLINE"), DM::EntitySpline},
-        {QStringLiteral("HATCH"), DM::EntityHatch},
-        {QStringLiteral("INSERT"), DM::EntityBlockReference},
-        {QStringLiteral("TEXT"), DM::EntityText},
-        {QStringLiteral("MTEXT"), DM::EntityMText},
+    static const std::map<QString, Type> types = {
+        {QStringLiteral("LINE"), DmLine::getClassTypeId()},
+        {QStringLiteral("CIRCLE"), DmCircle::getClassTypeId()},
+        {QStringLiteral("ARC"), DmArc::getClassTypeId()},
+        {QStringLiteral("LWPOLYLINE"), DmPolyline::getClassTypeId()},
+        {QStringLiteral("SPLINE"), DmSpline::getClassTypeId()},
+        {QStringLiteral("HATCH"), DmHatch::getClassTypeId()},
+        {QStringLiteral("INSERT"), DmBlockReference::getClassTypeId()},
+        {QStringLiteral("TEXT"), DmText::getClassTypeId()},
+        {QStringLiteral("MTEXT"), DmMText::getClassTypeId()},
     };
     const auto it = types.find(dxfType);
-    return it == types.end() ? DM::EntityUnknown : it->second;
+    return it == types.end() ? Type::badType() : it->second;
 }
 } // namespace
 
@@ -307,16 +315,16 @@ TEST(DxfEncodingTest, 基准图纸逐类型完整导入)
         DmDocument document;
         ASSERT_TRUE(runtime.importFile(document, path));
 
-        std::map<DM::EntityType, int> imported;
+        std::map<Type, int> imported;
         for (DmEntity* entity : *document.modelSpace())
         {
-            ++imported[entity->getEntityType()];
+            ++imported[entity->getTypeId()];
         }
         int expectedTotal = 0;
         for (const auto& [dxfType, count] : expected)
         {
-            const DM::EntityType type = modelType(dxfType);
-            ASSERT_NE(type, DM::EntityUnknown) << "未覆盖的 DXF 实体类型 " << dxfType.toStdString();
+            const Type type = modelType(dxfType);
+            ASSERT_NE(type, Type::badType()) << "未覆盖的 DXF 实体类型 " << dxfType.toStdString();
             EXPECT_EQ(imported[type], count) << dxfType.toStdString();
             expectedTotal += count;
         }

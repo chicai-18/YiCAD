@@ -21,10 +21,14 @@
 /// @file ModifyBevelCommand.cpp
 /// @brief ModifyBevelCommand 与倒角工具的实现；工具的事件处理从原 ActionModifyBevel 机械改写而来
 
+#include "DmSpline.h"
+#include "DmEllipse.h"
+#include "DmCircle.h"
+#include "DmArc.h"
 #include "ModifyBevelCommand.h"
-#include "GeInterop.h"
 
 #include <memory>
+#include <optional>
 
 #include <QMouseEvent>
 
@@ -85,16 +89,16 @@ private:
     struct BevelResult
     {
         bool valid = false;
-        DmVector point1;       ///< entity1 上的倒角点（距交点 length1）
-        DmVector point2;       ///< entity2 上的倒角点（距交点 length2）
-        DmVector intersection; ///< 两实体交点
+        GePoint3d point1 = GePoint3d::kOrigin;       ///< entity1 上的倒角点（距交点 length1）
+        GePoint3d point2 = GePoint3d::kOrigin;       ///< entity2 上的倒角点（距交点 length2）
+        GePoint3d intersection = GePoint3d::kOrigin; ///< 两实体交点
     };
 
     /// @brief 两个实体上的点击位置
     struct Points
     {
-        DmVector coord1;
-        DmVector coord2;
+        std::optional<GePoint3d> coord1;
+        std::optional<GePoint3d> coord2;
     };
 
     /// @brief 原 Action 只拾取实体，不捕捉点：初始化捕捉器之后清空捕捉方式
@@ -116,10 +120,10 @@ private:
         clearSnapMode();
     }
 
-    BevelResult computeBevel(const DmVector& ref1, DmCurve* e1, const DmVector& ref2, DmCurve* e2,
+    BevelResult computeBevel(const GePoint3d& ref1, DmCurve* e1, const GePoint3d& ref2, DmCurve* e2,
                              double l1, double l2) const;
     void trigger();
-    DmVector setmousePoint(const DmVector& m_p, DmEntity* e);
+    std::optional<GePoint3d> setmousePoint(const GePoint3d& m_p, DmEntity* e);
     QStringList availableCommands() const;
     void clearHighlight();
 
@@ -141,8 +145,8 @@ void ModifyBevelTool::clearHighlight()
 }
 
 ModifyBevelTool::BevelResult ModifyBevelTool::computeBevel(
-    const DmVector& ref1, DmCurve* e1,
-    const DmVector& ref2, DmCurve* e2,
+    const GePoint3d& ref1, DmCurve* e1,
+    const GePoint3d& ref2, DmCurve* e2,
     double l1, double l2) const
 {
     BevelResult result;
@@ -150,31 +154,31 @@ ModifyBevelTool::BevelResult ModifyBevelTool::computeBevel(
     if (!e1 || !e2 || l1 < 0.0 || l2 < 0.0)
         return result;
 
-    DmVectorSolutions sol = toDmVectorSolutions(Information::getIntersection(e1, e2, false));
-    if (sol.getNumber() == 0)
+    const GeVectorSolutions sol = Information::getIntersection(e1, e2, false);
+    const auto pOpt = sol.getClosest(ref1);
+    if (!pOpt.has_value())
         return result;
 
-    DmVector P = sol.getClosest(ref1);
+    const GePoint3d P = *pOpt;
     result.intersection = P;
 
     // 计算 point1：在 entity1 上从交点向 ref1（entity1 上的点击位置）方向走 l1
-    DM::EntityType t1 = e1->getEntityType();
-    if (t1 == DM::EntityLine)
+    const Type t1 = e1->getTypeId();
+    if (t1 == DmLine::getClassTypeId())
     {
-        DmVector tangent = toDmVector(e1->getTangentDirection(toGePoint3d(P)));
-        DmVector dir = tangent.normalize();
-        DmVector candA = P + dir * l1;
-        DmVector candB = P - dir * l1;
+        const GeVector3d dir = e1->getTangentDirection(P).value_or(GeVector3d::kZero).normalized();
+        const GePoint3d candA = P + dir * l1;
+        const GePoint3d candB = P - dir * l1;
         result.point1 = candA.distanceTo(ref1) < candB.distanceTo(ref1) ? candA : candB;
     }
-    else if (t1 == DM::EntityArc || t1 == DM::EntityCircle)
+    else if (t1 == DmArc::getClassTypeId() || t1 == DmCircle::getClassTypeId())
     {
-        DmVector center = toDmVector(e1->getCenter());
-        double radius = e1->getRadius();
-        double angleP = center.angleTo(P);
-        double angularChange = l1 / radius;
-        DmVector candCCW = center + DmVector::polar(radius, angleP + angularChange);
-        DmVector candCW = center + DmVector::polar(radius, angleP - angularChange);
+        const GePoint3d center = e1->getCenter().value_or(GePoint3d::kOrigin);
+        const double radius = e1->getRadius();
+        const double angleP = (P - center).angle2d();
+        const double angularChange = l1 / radius;
+        const GePoint3d candCCW = center + GeVector3d::polar(radius, angleP + angularChange);
+        const GePoint3d candCW = center + GeVector3d::polar(radius, angleP - angularChange);
         result.point1 = candCCW.distanceTo(ref1) < candCW.distanceTo(ref1) ? candCCW : candCW;
     }
     else
@@ -183,23 +187,22 @@ ModifyBevelTool::BevelResult ModifyBevelTool::computeBevel(
     }
 
     // 计算 point2：在 entity2 上从交点向 ref2（entity2 上的点击位置）方向走 l2
-    DM::EntityType t2 = e2->getEntityType();
-    if (t2 == DM::EntityLine)
+    const Type t2 = e2->getTypeId();
+    if (t2 == DmLine::getClassTypeId())
     {
-        DmVector tangent = toDmVector(e2->getTangentDirection(toGePoint3d(P)));
-        DmVector dir = tangent.normalize();
-        DmVector candA = P + dir * l2;
-        DmVector candB = P - dir * l2;
+        const GeVector3d dir = e2->getTangentDirection(P).value_or(GeVector3d::kZero).normalized();
+        const GePoint3d candA = P + dir * l2;
+        const GePoint3d candB = P - dir * l2;
         result.point2 = candA.distanceTo(ref2) < candB.distanceTo(ref2) ? candA : candB;
     }
-    else if (t2 == DM::EntityArc || t2 == DM::EntityCircle)
+    else if (t2 == DmArc::getClassTypeId() || t2 == DmCircle::getClassTypeId())
     {
-        DmVector center = toDmVector(e2->getCenter());
-        double radius = e2->getRadius();
-        double angleP = center.angleTo(P);
-        double angularChange = l2 / radius;
-        DmVector candCCW = center + DmVector::polar(radius, angleP + angularChange);
-        DmVector candCW = center + DmVector::polar(radius, angleP - angularChange);
+        const GePoint3d center = e2->getCenter().value_or(GePoint3d::kOrigin);
+        const double radius = e2->getRadius();
+        const double angleP = (P - center).angle2d();
+        const double angularChange = l2 / radius;
+        const GePoint3d candCCW = center + GeVector3d::polar(radius, angleP + angularChange);
+        const GePoint3d candCW = center + GeVector3d::polar(radius, angleP - angularChange);
         result.point2 = candCCW.distanceTo(ref2) < candCW.distanceTo(ref2) ? candCCW : candCW;
     }
     else
@@ -230,11 +233,13 @@ void ModifyBevelTool::trigger()
     double l2 = m_command.length2();
     bool trim = m_command.isTrimOn();
 
-    BevelResult br = computeBevel(m_points.coord1, pe1, m_points.coord2, pe2, l1, l2);
+    const GePoint3d ref1 = m_points.coord1.value_or(GePoint3d::kOrigin);
+    const GePoint3d ref2 = m_points.coord2.value_or(GePoint3d::kOrigin);
+    BevelResult br = computeBevel(ref1, pe1, ref2, pe2, l1, l2);
     if (!br.valid)
         return;
 
-    DmVectorSolutions sol2 = toDmVectorSolutions(Information::getIntersection(pe1, pe2, false));
+    const GeVectorSolutions sol2 = Information::getIntersection(pe1, pe2, false);
 
     Transaction t(ModifyBevelCommand::tr("Bevel").toStdString(), document());
     t.start();
@@ -247,30 +252,30 @@ void ModifyBevelTool::trigger()
         DmCurve* trimmed2 = static_cast<DmCurve*>(pe2->clone());
 
         // 裁剪 entity1
-        DmVector is2 = sol2.getClosest(m_points.coord2);
-        DM::Ending ending1 = pe1->getTrimPoint(toGePoint3d(m_points.coord1), toGePoint3d(is2));
+        const GePoint3d is2a = sol2.getClosest(ref2).value_or(GePoint3d::kOrigin);
+        DM::Ending ending1 = pe1->getTrimPoint(ref1, is2a);
         switch (ending1)
         {
         case DM::EndingStart:
-            trimmed1->trimStartpoint(toGePoint3d(br.point1));
+            trimmed1->trimStartpoint(br.point1);
             break;
         case DM::EndingEnd:
-            trimmed1->trimEndpoint(toGePoint3d(br.point1));
+            trimmed1->trimEndpoint(br.point1);
             break;
         default:
             break;
         }
 
         // 裁剪 entity2
-        is2 = sol2.getClosest(m_points.coord1);
-        DM::Ending ending2 = pe2->getTrimPoint(toGePoint3d(m_points.coord2), toGePoint3d(is2));
+        const GePoint3d is2b = sol2.getClosest(ref1).value_or(GePoint3d::kOrigin);
+        DM::Ending ending2 = pe2->getTrimPoint(ref2, is2b);
         switch (ending2)
         {
         case DM::EndingStart:
-            trimmed2->trimStartpoint(toGePoint3d(br.point2));
+            trimmed2->trimStartpoint(br.point2);
             break;
         case DM::EndingEnd:
-            trimmed2->trimEndpoint(toGePoint3d(br.point2));
+            trimmed2->trimEndpoint(br.point2);
             break;
         default:
             break;
@@ -282,7 +287,7 @@ void ModifyBevelTool::trigger()
         entTable->add(trimmed2);
     }
 
-    DmLine* line = new DmLine(nullptr, LineData(toGePoint3d(br.point1), toGePoint3d(br.point2)));
+    DmLine* line = new DmLine(nullptr, LineData(br.point1, br.point2));
     line->setPen(pe1->getPen());
     line->setLayer(pe1->getLayer());
     entTable->add(line);
@@ -291,40 +296,41 @@ void ModifyBevelTool::trigger()
 
     // 不依赖修改命令清掉第一个实体的高亮：不裁剪时它不被修改
     clearHighlight();
-    m_points.coord1 = DmVector(false);
+    m_points.coord1.reset();
     entity1 = nullptr;
-    m_points.coord2 = DmVector(false);
+    m_points.coord2.reset();
     entity2 = nullptr;
     setStatus(SetEntity1);
 }
 
-DmVector ModifyBevelTool::setmousePoint(const DmVector& m_p, DmEntity* e)
+std::optional<GePoint3d> ModifyBevelTool::setmousePoint(const GePoint3d& m_p, DmEntity* e)
 {
-    DmVector c_p;
     isEndPt = false;
 
     if (const auto* curve = yicad_dynamic_cast<const DmCurve>(e))
     {
-        DmVector nearestPt = toDmVector(curve->getNearestPointOnEntity(toGePoint3d(m_p), true, nullptr, nullptr));
-        DmVector start = toDmVector(curve->getStartpoint());
-        DmVector end = toDmVector(curve->getEndpoint());
-        if ((start.valid && start.distanceTo(nearestPt) < BEVEL_ENDPOINT_TOLERANCE) ||
-            (end.valid && end.distanceTo(nearestPt) < BEVEL_ENDPOINT_TOLERANCE))
+        const auto nearestPt = curve->getNearestPointOnEntity(m_p, true, nullptr, nullptr);
+        if (!nearestPt.has_value())
+        {
+            return std::nullopt;
+        }
+        const auto start = curve->getStartpoint();
+        const auto end = curve->getEndpoint();
+        if ((start.has_value() && start->distanceTo(*nearestPt) < BEVEL_ENDPOINT_TOLERANCE) ||
+            (end.has_value() && end->distanceTo(*nearestPt) < BEVEL_ENDPOINT_TOLERANCE))
         {
             isEndPt = true;
+            return std::nullopt;
         }
-        else
-        {
-            c_p = nearestPt;
-        }
+        return nearestPt;
     }
-    return c_p;
+    return std::nullopt;
 }
 
 void ModifyBevelTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
-    DmEntity* se = snapper()->catchEntity(e, { DM::EntityLine, DM::EntityArc, DM::EntityCircle, DM::EntityEllipse, DM::EntitySpline }, DM::ResolveAllButTextImage);
+    const GePoint3d mouse = view()->toGraph(e->pos().x(), e->pos().y());
+    DmEntity* se = snapper()->catchEntity(e, { DmLine::getClassTypeId(), DmArc::getClassTypeId(), DmCircle::getClassTypeId(), DmEllipse::getClassTypeId(), DmSpline::getClassTypeId() }, DM::ResolveAllButTextImage);
 
     switch (status())
     {
@@ -377,11 +383,13 @@ void ModifyBevelTool::onMouseMove(QMouseEvent* e)
             auto pe2 = yicad_dynamic_cast<DmCurve>(entity2);
             if (pe1 && pe2)
             {
-                BevelResult br = computeBevel(m_points.coord1, pe1, m_points.coord2, pe2, m_command.length1(), m_command.length2());
+                const GePoint3d ref1 = m_points.coord1.value_or(GePoint3d::kOrigin);
+                const GePoint3d ref2 = m_points.coord2.value_or(GePoint3d::kOrigin);
+                BevelResult br = computeBevel(ref1, pe1, ref2, pe2, m_command.length1(), m_command.length2());
                 if (br.valid)
                 {
                     // 预览倒角线
-                    DmLine* previewLine = new DmLine(nullptr, LineData(toGePoint3d(br.point1), toGePoint3d(br.point2)));
+                    DmLine* previewLine = new DmLine(nullptr, LineData(br.point1, br.point2));
                     m_command.preview().entities().addEntity(previewLine);
 
                     if (m_command.isTrimOn())
@@ -389,21 +397,21 @@ void ModifyBevelTool::onMouseMove(QMouseEvent* e)
                         DmCurve* t1 = static_cast<DmCurve*>(pe1->clone());
                         DmCurve* t2 = static_cast<DmCurve*>(pe2->clone());
 
-                        DmVectorSolutions sol2 = toDmVectorSolutions(Information::getIntersection(pe1, pe2, false));
+                        const GeVectorSolutions sol2 = Information::getIntersection(pe1, pe2, false);
 
-                        DmVector is2 = sol2.getClosest(m_points.coord2);
-                        DM::Ending e1 = pe1->getTrimPoint(toGePoint3d(m_points.coord1), toGePoint3d(is2));
+                        const GePoint3d is2a = sol2.getClosest(ref2).value_or(GePoint3d::kOrigin);
+                        DM::Ending e1 = pe1->getTrimPoint(ref1, is2a);
                         if (e1 == DM::EndingStart)
-                            t1->trimStartpoint(toGePoint3d(br.point1));
+                            t1->trimStartpoint(br.point1);
                         else if (e1 == DM::EndingEnd)
-                            t1->trimEndpoint(toGePoint3d(br.point1));
+                            t1->trimEndpoint(br.point1);
 
-                        is2 = sol2.getClosest(m_points.coord1);
-                        DM::Ending e2 = pe2->getTrimPoint(toGePoint3d(m_points.coord2), toGePoint3d(is2));
+                        const GePoint3d is2b = sol2.getClosest(ref1).value_or(GePoint3d::kOrigin);
+                        DM::Ending e2 = pe2->getTrimPoint(ref2, is2b);
                         if (e2 == DM::EndingStart)
-                            t2->trimStartpoint(toGePoint3d(br.point2));
+                            t2->trimStartpoint(br.point2);
                         else if (e2 == DM::EndingEnd)
-                            t2->trimEndpoint(toGePoint3d(br.point2));
+                            t2->trimEndpoint(br.point2);
 
                         m_command.preview().entities().addEntity(t1);
                         m_command.preview().entities().addEntity(t2);
@@ -422,8 +430,8 @@ void ModifyBevelTool::onMouseMove(QMouseEvent* e)
 
 void ModifyBevelTool::onMouseRelease(QMouseEvent* e)
 {
-    DmVector mouse = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
-    DmEntity* se = snapper()->catchEntity(e, { DM::EntityLine, DM::EntityArc, DM::EntityCircle, DM::EntityEllipse, DM::EntitySpline }, DM::ResolveAll);
+    const GePoint3d mouse = view()->toGraph(e->pos().x(), e->pos().y());
+    DmEntity* se = snapper()->catchEntity(e, { DmLine::getClassTypeId(), DmArc::getClassTypeId(), DmCircle::getClassTypeId(), DmEllipse::getClassTypeId(), DmSpline::getClassTypeId() }, DM::ResolveAll);
 
     if (e->button() == Qt::LeftButton)
     {

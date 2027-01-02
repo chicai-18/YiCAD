@@ -21,6 +21,8 @@
 /// @file DrawCircleTan2Command.cpp
 /// @brief 两切圆命令与工具的实现
 
+#include "DmLine.h"
+#include "DmArc.h"
 #include "DrawCircleTan2Command.h"
 
 #include <vector>
@@ -41,7 +43,6 @@
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 /// @brief 两切圆工具：选两个实体，再选圆心
 class DrawCircleTan2Tool : public BasePlaceTool
@@ -70,7 +71,7 @@ public:
         m_data.setRadius(r);
         if (status() == SetCenter)
         {
-            m_centers = toDmVectorSolutions(DmCircle::createTan2(m_circles, m_data.getRadius()));
+            m_centers = DmCircle::createTan2(m_circles, m_data.getRadius());
         }
     }
 
@@ -105,7 +106,7 @@ protected:
         {
             return;
         }
-        m_coord = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
+        m_coord = view()->toGraph(e->pos().x(), e->pos().y());
         if (prepareCircle())
         {
             CommandPreview& preview = m_command.preview();
@@ -115,7 +116,7 @@ protected:
             preview.entities().addEntity(circle);
             for (const auto& center : m_centers)
             {
-                preview.entities().addEntity(new DmPoint(nullptr, PointData(toGePoint3d(center))));
+                preview.entities().addEntity(new DmPoint(nullptr, PointData(center)));
             }
             preview.draw();
         }
@@ -145,7 +146,7 @@ protected:
                 break;
             }
             case SetCenter:
-                m_coord = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
+                m_coord = view()->toGraph(e->pos().x(), e->pos().y());
                 if (prepareCircle())
                 {
                     commit();
@@ -200,7 +201,7 @@ private:
         {
             return false;
         }
-        m_centers = toDmVectorSolutions(DmCircle::createTan2(m_circles, m_data.getRadius()));
+        m_centers = DmCircle::createTan2(m_circles, m_data.getRadius());
         m_valid = (m_centers.size() > 0);
         return m_valid;
     }
@@ -208,17 +209,22 @@ private:
     /// @brief 取最靠近鼠标的圆心（原 preparePreview()）
     bool prepareCircle()
     {
-        if (m_valid)
+        if (!m_valid)
         {
-            m_data.setCenter(toGePoint3d(m_centers.getClosest(m_coord)));
+            return false;
         }
-        return m_valid;
+        if (const auto closest = m_centers.getClosest(m_coord))
+        {
+            m_data.setCenter(*closest);
+            return true;
+        }
+        return false;
     }
 
     /// @brief 选可见的直线、圆弧或圆，不重复选同一个
     DmEntity* catchCircle(QMouseEvent* e)
     {
-        DmEntity* en = snapper()->catchEntity(e, EntityTypeList{DM::EntityLine, DM::EntityArc, DM::EntityCircle},
+        DmEntity* en = snapper()->catchEntity(e, EntityTypeList{DmLine::getClassTypeId(), DmArc::getClassTypeId(), DmCircle::getClassTypeId()},
                                               DM::ResolveAll);
         if (!en || !en->isVisible())
         {
@@ -236,9 +242,9 @@ private:
 
     DrawCircleTan2Command& m_command;
     CircleData m_data;                    ///< 正在画的圆（半径来自选项条）
-    DmVector m_coord;                     ///< 鼠标位置
+    GePoint3d m_coord = GePoint3d::kOrigin; ///< 鼠标位置
     bool m_valid = false;                 ///< 是否求出了圆心
-    DmVectorSolutions m_centers;          ///< 求出的圆心
+    GeVectorSolutions m_centers;          ///< 求出的圆心
     std::vector<DmEntity*> m_circles; ///< 选中的实体
 };
 

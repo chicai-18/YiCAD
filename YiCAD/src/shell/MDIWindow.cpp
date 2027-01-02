@@ -139,7 +139,7 @@ bool MDIWindow::slotFileSave(bool& cancelled, bool isAutoSave)
     }
     else
     {
-        const QString fileName = appDocument->document().getFilename();
+        const QString fileName = appDocument->fileService().filename();
         if (fileName.isEmpty())
         {
             ret = slotFileSaveAs(cancelled);

@@ -167,11 +167,6 @@ DmEntity* DmText::clone() const
     return clonedText;
 }
 
-DM::EntityType DmText::getEntityType() const
-{
-    return DM::EntityText;
-}
-
 void DmText::setText(const QString& t)
 {
     m_data->setTextString(t);

@@ -16,7 +16,7 @@
  */
 
 /// @file XmlUtil.h
-/// @brief 无状态 XML 属性转义与 Base64 编解码自由函数（替代原 Persistence 静态工具方法）
+/// @brief 无状态 XML 属性转义与 Base64 编解码自由函数
 
 #ifndef XMLUTIL_H
 #define XMLUTIL_H

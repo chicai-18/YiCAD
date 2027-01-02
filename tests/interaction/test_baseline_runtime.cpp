@@ -399,7 +399,7 @@ Result measure(yicad_test::DxfRuntime& runtime, const QString& path)
         const GePoint3d winMin = min - margin;
         const GePoint3d winMax = max + margin;
         yicad::Profiler::resetAll();
-        selection.selectWindow(DmVector(winMin.x, winMin.y, winMin.z), DmVector(winMax.x, winMax.y, winMax.z));
+        selection.selectWindow(GePoint3d(winMin.x, winMin.y, winMin.z), GePoint3d(winMax.x, winMax.y, winMax.z));
         renderFrame(view);
         result.selectWindowMs = yicad::counters::selectWindow().averageMs();
         result.selectedByWindow = selection.count();

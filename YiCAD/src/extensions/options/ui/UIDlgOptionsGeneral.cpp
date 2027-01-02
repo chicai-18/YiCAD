@@ -24,7 +24,6 @@
 #include <QMessageBox>
 #include <QColorDialog>
 #include <QLineEdit>
-#include "DmSystem.h"
 #include "DmSettings.h"
 #include "DmUnits.h"
 #include "Commands.h"

@@ -24,7 +24,6 @@
 #include "DmEntity.h"
 #include "DmLayer.h"
 #include "EntityTable.h"
-#include "GeInterop.h"
 #include "ScopedTimer.h"
 
 SelectionSet::ScopedSelectionReason::ScopedSelectionReason(SelectionSet* selection,
@@ -160,8 +159,8 @@ void SelectionSet::clear()
     notifyChanged(m_currentReason);
 }
 
-void SelectionSet::selectWindow(const DmVector& corner1, const DmVector& corner2, bool select, bool cross,
-                                const std::list<DM::EntityType>& types)
+void SelectionSet::selectWindow(const GePoint3d& corner1, const GePoint3d& corner2, bool select, bool cross,
+                                const std::vector<Type>& types)
 {
     // 框选耗时埋点，默认关闭，见 ScopedTimer.h。
     YICAD_SCOPED_TIMER(yicad::counters::selectWindow());
@@ -169,8 +168,8 @@ void SelectionSet::selectWindow(const DmVector& corner1, const DmVector& corner2
     // 几何判断由实体表的矩形查询完成，命中的都是当前实体表里可见、未删除的实体
     EntityTable* table = m_document.activeSpace();
     const std::vector<DmEntity*> hits =
-        cross ? table->entitiesCrossingRect(toGePoint3d(corner1), toGePoint3d(corner2), types)
-              : table->entitiesInsideRect(toGePoint3d(corner1), toGePoint3d(corner2), types);
+        cross ? table->entitiesCrossingRect(corner1, corner2, types)
+              : table->entitiesInsideRect(corner1, corner2, types);
     bool modified = false;
     for (auto e : hits)
     {
@@ -283,19 +282,18 @@ std::vector<DmEntity*> SelectionSet::entities() const
     return selected;
 }
 
-DmVector SelectionSet::nearestRef(const DmVector& coord, double* dist) const
+std::optional<GePoint3d> SelectionSet::nearestRef(const GePoint3d& coord, double* dist) const
 {
     double minDist = DM_MAXDOUBLE;
-    DmVector closest(false);
+    std::optional<GePoint3d> closest;
     // 按实体表的顺序，距离相等时取在前的实体的夹点，与原 EntityTable::getNearestSelectedRef 相同
-    const GePoint3d query = toGePoint3d(coord);
     for (auto e : entities())
     {
         double curDist = DM_MAXDOUBLE;
-        const std::optional<GePoint3d> point = e->getNearestRef(query, &curDist);
+        const std::optional<GePoint3d> point = e->getNearestRef(coord, &curDist);
         if (point.has_value() && curDist < minDist)
         {
-            closest = toDmVector(*point);
+            closest = *point;
             minDist = curDist;
             if (dist)
             {

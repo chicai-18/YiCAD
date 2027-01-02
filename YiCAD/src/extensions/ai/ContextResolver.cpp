@@ -20,9 +20,8 @@
 
 #include "ContextResolver.h"
 
-#include "Datamodel.h"       // DM::EntityType
 #include "DmDocument.h"      // DmDocument, activeSpace()
-#include "DmEntity.h"        // DmEntity, getId(), getEntityType()
+#include "DmEntity.h"        // DmEntity, getId(), getTypeId()
 #include "EntityTable.h"     // EntityTable, iterator
 #include "SelectionSet.h"    // SelectionSet::entities()
 
@@ -30,59 +29,53 @@
 #include <QJsonValue>
 
 // ============================================================================
-// 内部：entity_type 字符串 → DM::EntityType 映射表
+// 内部：entity_type 字符串 → MetaType 类型名映射表
 // ============================================================================
 
 namespace {
 
 struct EntityTypeEntry
 {
-    const char*  jsonName;    // JSON 中的字符串，如 "line"
-    int          dmType;      // DM::EntityLine 等枚举值
-    const char*  displayName; // 人类可读显示名，如 "DmLine"
+    const char* jsonName;   // JSON 中的字符串，如 "line"
+    const char* typeName;   // MetaType 注册类名，如 "DmLine"
 };
 
 constexpr EntityTypeEntry kEntityTypeTable[] = {
-    { "point",              DM::EntityPoint,              "DmPoint"        },
-    { "line",               DM::EntityLine,               "DmLine"         },
-    { "polyline",           DM::EntityPolyline,           "DmPolyline"     },
-    { "arc",                DM::EntityArc,                "DmArc"          },
-    { "circle",             DM::EntityCircle,             "DmCircle"       },
-    { "ellipse",            DM::EntityEllipse,            "DmEllipse"      },
-    { "rectangle",          DM::EntityPolyline,           "DmPolyline"     },
-    { "spline",             DM::EntitySpline,             "DmSpline"       },
-    { "text",               DM::EntityText,               "DmText"         },
-    { "mtext",              DM::EntityMText,              "DmMText"        },
-    { "hatch",              DM::EntityHatch,              "DmHatch"        },
-    { "block_reference",    DM::EntityBlockReference,     "DmBlockReference"},
-    { "construction_line",  DM::EntityXline,              "DmXline"          },
-    { "dimension",          DM::EntityDimAligned,         "DmDimension"    },
+    { "point",             "DmPoint"          },
+    { "line",              "DmLine"           },
+    { "polyline",          "DmPolyline"       },
+    { "arc",               "DmArc"            },
+    { "circle",            "DmCircle"         },
+    { "ellipse",           "DmEllipse"        },
+    { "rectangle",         "DmPolyline"       },
+    { "spline",            "DmSpline"         },
+    { "text",              "DmText"           },
+    { "mtext",             "DmMText"          },
+    { "hatch",             "DmHatch"          },
+    { "block_reference",   "DmBlockReference" },
+    { "construction_line", "DmXline"          },
+    { "dimension",         "DmDimension"      },
 };
 
 constexpr int kEntityTypeTableSize =
     sizeof(kEntityTypeTable) / sizeof(kEntityTypeTable[0]);
 
-/// @brief 将 JSON entity_type 字符串映射到 DM::EntityType 枚举值
-int mapEntityTypeString(const QString& s)
+/// @brief 将 JSON entity_type 字符串映射到 MetaType 类型对象
+Type mapEntityTypeString(const QString& s)
 {
     const QByteArray key = s.trimmed().toLower().toLatin1();
     for (int i = 0; i < kEntityTypeTableSize; ++i) {
         if (key == kEntityTypeTable[i].jsonName) {
-            return kEntityTypeTable[i].dmType;
+            return Type::fromName(kEntityTypeTable[i].typeName);
         }
     }
-    return DM::EntityUnknown;  // 未识别 → 不过滤
+    return Type::badType();  // 未识别 → 不过滤
 }
 
-/// @brief 将 DM::EntityType 枚举值映射到人类可读字符串
-const char* mapEntityTypeDisplayName(int dmType)
+/// @brief 返回类型对象对应的可读名
+QString displayTypeName(Type type)
 {
-    for (int i = 0; i < kEntityTypeTableSize; ++i) {
-        if (kEntityTypeTable[i].dmType == dmType) {
-            return kEntityTypeTable[i].displayName;
-        }
-    }
-    return "DmEntity";
+    return type.isBad() ? QStringLiteral("DmEntity") : QString::fromLatin1(type.getName());
 }
 
 } // anonymous namespace
@@ -189,16 +182,16 @@ ResolvedSelection ContextResolver::resolveCurrentSelection(
     QVector<ResolvedEntityRef> entities = collectSelectedEntities();
 
     // 类型过滤（如果 raw 中有 entity_type 提示）
-    const int typeHint = entityTypeFromHint(raw);
-    if (typeHint != DM::EntityUnknown) {
+    const Type typeHint = entityTypeFromHint(raw);
+    if (!typeHint.isBad()) {
         filterByEntityType(entities, typeHint);
     }
 
     if (entities.isEmpty()) {
         result.ok           = false;
 
-        const QString typeName = entityTypeName(typeHint);
-        if (typeHint != DM::EntityUnknown) {
+        const QString typeName = displayTypeName(typeHint);
+        if (!typeHint.isBad()) {
             result.errorMessage = tr(
                 "ContextResolver: no selected entities matching type hint '%1'.")
                 .arg(typeName);
@@ -212,11 +205,11 @@ ResolvedSelection ContextResolver::resolveCurrentSelection(
     result.ok = true;
     result.entities = entities;
 
-    if (typeHint != DM::EntityUnknown) {
+    if (!typeHint.isBad()) {
         result.explanation = tr(
             "Resolved %1 entity/entities from current selection (filtered by type: %2).")
             .arg(entities.size())
-            .arg(entityTypeName(typeHint));
+            .arg(displayTypeName(typeHint));
     } else {
         result.explanation = tr(
             "Resolved %1 entity/entities from current selection.")
@@ -235,7 +228,7 @@ ResolvedSelection ContextResolver::resolveLastCreated(
 {
     ResolvedSelection result;
 
-    const int typeHint = entityTypeFromHint(raw);
+    const Type typeHint = entityTypeFromHint(raw);
 
     // ---- 策略 1：从对话历史中获取上轮创建的实体 ----
     if (!m_history.isEmpty()) {
@@ -258,12 +251,12 @@ ResolvedSelection ContextResolver::resolveLastCreated(
                 continue;
 
             // 类型过滤
-            if (typeHint != DM::EntityUnknown && !entityMatchesType(e, typeHint))
+            if (!typeHint.isBad() && !entityMatchesType(e, typeHint))
                 continue;
 
             ResolvedEntityRef ref;
             ref.entityId    = id;
-            ref.entityType  = entityTypeName(e->getEntityType());
+            ref.entityType  = entityTypeName(e);
             ref.howResolved = QStringLiteral("previous_turn");
             entities.append(ref);
         }
@@ -272,8 +265,8 @@ ResolvedSelection ContextResolver::resolveLastCreated(
             result.ok       = true;
             result.entities = entities;
 
-            const QString typeInfo = (typeHint != DM::EntityUnknown)
-                ? tr(" (filtered by type: %1)").arg(entityTypeName(typeHint))
+            const QString typeInfo = (!typeHint.isBad())
+                ? tr(" (filtered by type: %1)").arg(displayTypeName(typeHint))
                 : QString();
             result.explanation = tr(
                 "Resolved %1 entity/entities from previous turn (user said: \"%2\")%3.")
@@ -300,12 +293,12 @@ ResolvedSelection ContextResolver::resolveLastCreated(
                 }
 
                 if (lastEntity) {
-                    if (typeHint == DM::EntityUnknown
+                    if (typeHint.isBad()
                         || entityMatchesType(lastEntity, typeHint))
                     {
                         ResolvedEntityRef ref;
                         ref.entityId    = lastEntity->getId();
-                        ref.entityType  = entityTypeName(lastEntity->getEntityType());
+                        ref.entityType  = entityTypeName(lastEntity);
                         ref.howResolved = QStringLiteral("last_created");
                         entities.append(ref);
                     }
@@ -325,8 +318,8 @@ ResolvedSelection ContextResolver::resolveLastCreated(
     // ---- 什么都没有 ----
     result.ok           = false;
 
-    const QString typeName = (typeHint != DM::EntityUnknown)
-        ? entityTypeName(typeHint) : QStringLiteral("any");
+    const QString typeName = (!typeHint.isBad())
+        ? displayTypeName(typeHint) : QStringLiteral("any");
     result.errorMessage = tr(
         "ContextResolver: no last-created entity found (type hint: %1). "
         "Create an entity first, then reference it in the next turn.")
@@ -344,8 +337,8 @@ ResolvedSelection ContextResolver::resolveAll(const QJsonObject& raw) const
 
     QVector<ResolvedEntityRef> entities = collectAllVisibleEntities();
 
-    const int typeHint = entityTypeFromHint(raw);
-    if (typeHint != DM::EntityUnknown) {
+    const Type typeHint = entityTypeFromHint(raw);
+    if (!typeHint.isBad()) {
         filterByEntityType(entities, typeHint);
     }
 
@@ -378,7 +371,7 @@ QVector<ResolvedEntityRef> ContextResolver::collectSelectedEntities() const
     for (auto e : m_selection->entities()) {
         ResolvedEntityRef ref;
         ref.entityId    = e->getId();
-        ref.entityType  = entityTypeName(e->getEntityType());
+        ref.entityType  = entityTypeName(e);
         ref.howResolved = QStringLiteral("selected");
         entities.append(ref);
     }
@@ -401,7 +394,7 @@ QVector<ResolvedEntityRef> ContextResolver::collectAllVisibleEntities() const
         if (e && e->isVisible()) {
             ResolvedEntityRef ref;
             ref.entityId    = e->getId();
-            ref.entityType  = entityTypeName(e->getEntityType());
+            ref.entityType  = entityTypeName(e);
             ref.howResolved = QStringLiteral("all");
             entities.append(ref);
         }
@@ -414,37 +407,37 @@ QVector<ResolvedEntityRef> ContextResolver::collectAllVisibleEntities() const
 // 类型过滤
 // ============================================================================
 
-int ContextResolver::entityTypeFromHint(const QJsonObject& raw)
+Type ContextResolver::entityTypeFromHint(const QJsonObject& raw)
 {
     if (raw.isEmpty())
-        return DM::EntityUnknown;
+        return Type::badType();
 
     const QJsonValue val = raw.value(QStringLiteral("entity_type"));
     if (val.isUndefined() || !val.isString())
-        return DM::EntityUnknown;
+        return Type::badType();
 
     return mapEntityTypeString(val.toString());
 }
 
-QString ContextResolver::entityTypeName(int entityType)
+QString ContextResolver::entityTypeName(const DmEntity* e)
 {
-    return QString::fromLatin1(mapEntityTypeDisplayName(entityType));
+    return e ? displayTypeName(e->getTypeId()) : QStringLiteral("DmEntity");
 }
 
-bool ContextResolver::entityMatchesType(const DmEntity* e, int typeHint)
+bool ContextResolver::entityMatchesType(const DmEntity* e, Type typeHint)
 {
     if (!e)
         return false;
-    if (typeHint == DM::EntityUnknown)
+    if (typeHint.isBad())
         return true;  // 无类型提示时不过滤
 
-    return e->getEntityType() == typeHint;
+    return e->isDerivedFrom(typeHint);
 }
 
 void ContextResolver::filterByEntityType(
-    QVector<ResolvedEntityRef>& entities, int typeHint)
+    QVector<ResolvedEntityRef>& entities, Type typeHint)
 {
-    if (typeHint == DM::EntityUnknown)
+    if (typeHint.isBad())
         return;
 
     QVector<ResolvedEntityRef> filtered;
@@ -453,16 +446,8 @@ void ContextResolver::filterByEntityType(
     for (const auto& ref : entities) {
         if (!ref.entityId.isValid())
             continue;
-
-        // 需要根据 DmObjectId 找到 DmEntity 做实体会员检查
-        // 但为了效率，这里用 entityType 字符串做近似匹配
-        // （entityType 来自 entityTypeName，与映射表一致）
-        const QString expectedType =
-            QString::fromLatin1(mapEntityTypeDisplayName(typeHint));
-
-        // "rectangle" → DmPolyline 的特殊处理
-        // 如果 map 中 rectangle 映射到 DmPolyline，则两者都接受
-        if (ref.entityType == expectedType) {
+        const Type actual = Type::fromName(ref.entityType.toLatin1().constData());
+        if (!actual.isBad() && actual.isDerivedFrom(typeHint)) {
             filtered.append(ref);
         }
     }

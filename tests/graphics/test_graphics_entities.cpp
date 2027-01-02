@@ -9,6 +9,12 @@
 
 #include <QImage>
 
+#include "DmLeader.h"
+#include "DmDimRadial.h"
+#include "DmDimLinear.h"
+#include "DmDimDiametric.h"
+#include "DmDimAngular.h"
+#include "DmDimAligned.h"
 #include "DmArc.h"
 #include "DmAttributeDefinition.h"
 #include "DmBlock.h"
@@ -526,7 +532,7 @@ TEST(GiEntityTest, 块参照的属性按各自的属性嵌套绘制)
 {
     DmDocument doc;
     yicad_test::buildSample(doc);
-    auto* insert = yicad_test::first<DmBlockReference>(*doc.modelSpace(), DM::EntityBlockReference);
+    auto* insert = yicad_test::first<DmBlockReference>(*doc.modelSpace(), DmBlockReference::getClassTypeId());
     ASSERT_NE(insert, nullptr);
     const std::string text = giDumpGeometry(*insert);
     EXPECT_EQ(text.rfind("drawShared " + yicad_test::kBlockName.toStdString() + " ", 0), 0u) << text;
@@ -538,19 +544,19 @@ TEST(GiEntityTest, 标注与引线的各部分以它为父实体嵌套绘制)
 {
     DmDocument doc;
     yicad_test::buildSample(doc);
-    for (DM::EntityType type : { DM::EntityDimLinear, DM::EntityDimAligned, DM::EntityDimAngular,
-                                 DM::EntityDimRadial, DM::EntityDimDiametric, DM::EntityDimLeader })
+    for (Type type : { DmDimLinear::getClassTypeId(), DmDimAligned::getClassTypeId(), DmDimAngular::getClassTypeId(),
+                                 DmDimRadial::getClassTypeId(), DmDimDiametric::getClassTypeId(), DmLeader::getClassTypeId() })
     {
         const DmEntity* e = yicad_test::first<DmEntity>(*doc.modelSpace(), type);
-        ASSERT_NE(e, nullptr) << type;
+        ASSERT_NE(e, nullptr) << type.getName();
         const std::string text = giDumpGeometry(*e);
         // 顶层全是嵌套段：尺寸线、界线、箭头、文字容器
-        EXPECT_EQ(text.rfind("draw {\n", 0), 0u) << type << "\n" << text;
-        EXPECT_GE(count(text, "polyline"), 1) << type << "\n" << text;
-        if (type != DM::EntityDimLeader)
+        EXPECT_EQ(text.rfind("draw {\n", 0), 0u) << type.getName() << "\n" << text;
+        EXPECT_GE(count(text, "polyline"), 1) << type.getName() << "\n" << text;
+        if (type != DmLeader::getClassTypeId())
         {
             // 箭头是块参照，块定义共享
-            EXPECT_GE(count(text, "drawShared"), 1) << type << "\n" << text;
+            EXPECT_GE(count(text, "drawShared"), 1) << type.getName() << "\n" << text;
         }
     }
 }
@@ -566,7 +572,7 @@ TEST(GiEntityTest, 样本文档的实体都有输出)
     for (const DmEntity* e : *doc.modelSpace())
     {
         const std::string text = giDumpGeometry(*e);
-        EXPECT_FALSE(text.empty()) << "实体类型 " << e->getEntityType();
+        EXPECT_FALSE(text.empty()) << "实体类型 " << e->getTypeId().getName();
     }
 }
 
@@ -577,7 +583,7 @@ TEST(GiEntityTest, 样本文档的实体经GI流记录后重放与直接绘制�
     for (const DmEntity* e : *doc.modelSpace())
     {
         const GiStream stream = GiStreamRecorder::record(*e);
-        EXPECT_EQ(giDump(GiStreamDrawable(stream)), giDump(*e)) << "实体类型 " << e->getEntityType();
+        EXPECT_EQ(giDump(GiStreamDrawable(stream)), giDump(*e)) << "实体类型 " << e->getTypeId().getName();
     }
 }
 
@@ -594,8 +600,8 @@ TEST(GiEntityTest, 复合实体explode输出独占所有权且无文档ID)
     std::vector<std::unique_ptr<DmEntity>> polyParts;
     poly.explode(polyParts);
     ASSERT_EQ(polyParts.size(), 2u);
-    EXPECT_EQ(polyParts[0]->getEntityType(), DM::EntityLine);
-    EXPECT_EQ(polyParts[1]->getEntityType(), DM::EntityArc);
+    EXPECT_EQ(polyParts[0]->getTypeId(), DmLine::getClassTypeId());
+    EXPECT_EQ(polyParts[1]->getTypeId(), DmArc::getClassTypeId());
     for (const auto& p : polyParts)
     {
         EXPECT_TRUE(p->getId().isNull());
@@ -616,7 +622,7 @@ TEST(GiEntityTest, 复合实体explode输出独占所有权且无文档ID)
     std::vector<std::unique_ptr<DmEntity>> refParts;
     ref.explode(refParts);
     ASSERT_EQ(refParts.size(), 1u);
-    EXPECT_EQ(refParts[0]->getEntityType(), DM::EntityLine);
+    EXPECT_EQ(refParts[0]->getTypeId(), DmLine::getClassTypeId());
     EXPECT_TRUE(refParts[0]->getId().isNull());
 
     // 3. 实心填充 explode 为 3 顶点 DmSolid
@@ -631,7 +637,7 @@ TEST(GiEntityTest, 复合实体explode输出独占所有权且无文档ID)
     ASSERT_FALSE(solidParts.empty());
     for (const auto& p : solidParts)
     {
-        ASSERT_EQ(p->getEntityType(), DM::EntitySolid);
+        ASSERT_EQ(p->getTypeId(), DmSolid::getClassTypeId());
         EXPECT_EQ(static_cast<const DmSolid*>(p.get())->getData().getCornerSize(), 3);
         EXPECT_TRUE(p->getId().isNull());
     }

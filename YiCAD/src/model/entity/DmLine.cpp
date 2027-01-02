@@ -91,11 +91,6 @@ DmEntity* DmLine::clone() const
     return l;
 }
 
-DM::EntityType DmLine::getEntityType() const
-{
-    return DM::EntityLine;
-}
-
 void DmLine::calculateBorders()
 {
     m_bounds = GeBox3d(data.startPoint(), data.endPoint());
@@ -474,7 +469,7 @@ bool DmLine::splitAt(const GePoint3d& cutCoord,
 
 bool DmLine::copyGeometryFrom(const DmEntity& other)
 {
-    if (other.getEntityType() != DM::EntityLine)
+    if (other.getTypeId() != DmLine::getClassTypeId())
     {
         return false;
     }

@@ -25,11 +25,12 @@
 #include "DmPatternList.h"
 
 #include <iostream>
+#include <QFile>
 #include <QRegularExpression>
 #include <QString>
 #include "Math2d.h"
 
-#include "DmSystem.h"
+#include "DmResourceLocator.h"
 #include "DmPattern.h"
 #include "Debug.h"
 
@@ -50,7 +51,7 @@ void DmPatternList::init()
     /// 找到.pat文件并存入List
     /// </summary>
 
-    QStringList list = DMSYSTEM->getPatternList();
+    QStringList list = DmResourceLocator::patternFiles();
     if (list.size() != 2)
     {
         return;

@@ -40,7 +40,6 @@ public:
 
     DmEntity* clone() const override;
 
-    DM::EntityType getEntityType() const override;
 
     // --- DmCurve 参数化 3D 曲线接口 ---
     bool isClosed() const override { return data.toGeCircArc3d().isClosed(); }

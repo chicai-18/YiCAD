@@ -87,6 +87,8 @@ public:
     // Snapper::getSnapRange()/init() 无条件解引用 getGrid() 的返回值，
     // 不能给 nullptr；用一个真实的默认构造 GuiGrid 满足它。
     GuiGrid* getGrid() const override { return &m_grid; }
+    bool isGridOn() const override { return m_gridOn; }
+    void setGridOn(bool on) override { m_gridOn = on; }
 
     void setDefaultSnapMode(SnapMode) override {}
     SnapMode getDefaultSnapMode() const override { return SnapMode{}; }
@@ -163,6 +165,7 @@ private:
     GePoint3d m_relativeZero;
     GePoint3d m_orthogonalZero;
     mutable GuiGrid m_grid;               ///< getGrid() 是 const，需要 mutable 才能返回非 const 指针
+    bool m_gridOn = true;                 ///< 网格显示状态
     DmEntityGroup m_previewContainer; ///< 预览实体组
 };
 

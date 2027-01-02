@@ -43,7 +43,7 @@
 #include <QObject>
 #include <QString>
 #include <QVector>
-#include "DmVector.h"
+#include "GePoint3d.h"
 #include "DmObjectId.h"
 
 class DmDocument;
@@ -150,10 +150,10 @@ private:
 
     // ---- 工具函数：从 JSON params 提取参数 ----
 
-    /// @brief 从 JSON 对象中提取 DmVector（期望 [x, y] 数组）
+    /// @brief 从 JSON 对象中提取 GePoint3d（期望 [x, y] 数组）
     static bool extractPoint(const QJsonObject& params,
                              const QString&     key,
-                             DmVector&          out,
+                             GePoint3d&         out,
                              QString&           errorDetail);
 
     /// @brief 从 JSON 对象中提取 double 值

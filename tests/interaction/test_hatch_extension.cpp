@@ -9,6 +9,7 @@
 
 #include <memory>
 
+#include "DmHatch.h"
 #include "ExtensionManager.h"
 #include "HatchExtension.h"
 #include "UIRibbonRegistry.h"
@@ -60,7 +61,7 @@ TEST_F(HatchFixture, 取消填充对话框时启动失败)
 TEST_F(HatchFixture, 登记填充的属性对话框)
 {
     const CommandRegistry& registry = CommandRegistry::instance();
-    EXPECT_EQ(registry.propertyEditor(DM::EntityHatch), QStringLiteral("ext.hatch.properties"));
+    EXPECT_EQ(registry.propertyEditor(DmHatch::getClassTypeId()), QStringLiteral("ext.hatch.properties"));
     EXPECT_EQ(registry.kind(QStringLiteral("ext.hatch.properties")), CommandKind::Instant);
     EXPECT_TRUE(registry.runInstant(QStringLiteral("ext.hatch.properties"), CommandContext{&doc, &view, &selection}));
     EXPECT_TRUE(dialogs.shown.empty());

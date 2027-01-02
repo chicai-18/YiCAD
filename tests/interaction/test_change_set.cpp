@@ -307,7 +307,7 @@ TEST_F(ChangeSetFixture, 读盘交出全部重建而不逐个列出实体)
 
 TEST_F(ChangeSetFixture, 文档变量的修改登记)
 {
-    doc.setGridOn(false);
+    doc.addVariable(QStringLiteral("$LTSCALE"), 2.0, 40);
     doc.flushChanges();
     ASSERT_EQ(recorder.changes.size(), 1u);
     EXPECT_TRUE(recorder.changes[0].variablesChanged);

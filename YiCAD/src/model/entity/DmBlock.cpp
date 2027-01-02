@@ -278,7 +278,7 @@ QStringList DmBlock::findNestedInsert(const QString& bName)
 
     for (DmEntity* e : m_entityTable)
     {
-        if (e->getEntityType() == DM::EntityBlockReference)
+        if (e->getTypeId() == DmBlockReference::getClassTypeId())
         {
             DmBlockReference* i = ((DmBlockReference*)e);
             QString iName = i->getName();
@@ -326,7 +326,7 @@ void DmBlock::collectNestedBlockNames(QStringList& names, QSet<QString>& visited
 
     for (auto e : m_entityTable)
     {
-        if (e->getEntityType() == DM::EntityBlockReference)
+        if (e->getTypeId() == DmBlockReference::getClassTypeId())
         {
             DmBlockReference* ref = static_cast<DmBlockReference*>(e);
             QString refName = ref->getName();
@@ -346,7 +346,7 @@ bool DmBlock::hasAttributeDefinitions() const
 {
     for (auto ent : m_entityTable)
     {
-        if (ent->getEntityType() == DM::EntityAttributeDefinition)
+        if (ent->getTypeId() == DmAttributeDefinition::getClassTypeId())
         {
             return true;
         }
@@ -359,7 +359,7 @@ std::list<DmAttributeDefinition*> DmBlock::getAttributeDefinitions() const
     std::list<DmAttributeDefinition*> attrDefs;
     for (auto ent : m_entityTable)
     {
-        if (ent->getEntityType() == DM::EntityAttributeDefinition)
+        if (ent->getTypeId() == DmAttributeDefinition::getClassTypeId())
         {
             attrDefs.emplace_back(static_cast<DmAttributeDefinition*>(ent));
         }
@@ -422,7 +422,7 @@ void DmBlock::worldDraw(IGiWorldDraw& wd) const
 {
     for (const DmEntity* e : m_entityTable)
     {
-        if (e && e->getEntityType() != DM::EntityAttributeDefinition)
+        if (e && e->getTypeId() != DmAttributeDefinition::getClassTypeId())
         {
             wd.geometry().draw(*e);
         }

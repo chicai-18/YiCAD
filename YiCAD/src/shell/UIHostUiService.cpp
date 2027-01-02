@@ -23,7 +23,8 @@
 #include <QMessageBox>
 #include <QString>
 
-#include "DmVector.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 #include "IExclusiveCommand.h"
 #include "UIBottomWidget.h"
 #include "UICommandWidget.h"
@@ -161,7 +162,7 @@ void UIHostUiService::requestSnapMiddleOptions(int& middlePoints, bool on)
 
 
 // Called whenever the mouse position changed.
-void UIHostUiService::updateCoordinateWidget(const DmVector& abs, const DmVector& rel, bool updateFormat)
+void UIHostUiService::updateCoordinateWidget(const GePoint3d& abs, const GeVector3d& rel, bool updateFormat)
 {
 	if (bottomWidget)
 	{

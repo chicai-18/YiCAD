@@ -27,7 +27,7 @@
 
 #include "CommandRegistry.h"
 #include "DmSettings.h"
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 #include "HostUiService.h"
 #include "GuiDocumentView.h"
 #include "IDocumentManager.h"
@@ -88,7 +88,7 @@ void openDrawingOptions(IExtensionContext& ctx, const CommandContext& cmd)
         dlg.setDocument(cmd.document);
         UIDialogRunner::exec(dlg);
     }
-    HOSTUISERVICE->updateCoordinateWidget(DmVector(0.0, 0.0), DmVector(0.0, 0.0), true);
+    HOSTUISERVICE->updateCoordinateWidget(GePoint3d::kOrigin, GeVector3d::kZero, true);
     if (cmd.view)
     {
         cmd.view->redraw();
@@ -99,7 +99,7 @@ void openDrawingOptions(IExtensionContext& ctx, const CommandContext& cmd)
 void OptionsExtension::OnRegister(IExtensionContext& ctx)
 {
     // 本扩展的翻译包（src/extensions/options/ts/），必须早于下面的 translate() 调用。
-    DMSYSTEM->loadExtensionTranslation(QStringLiteral("options"));
+    AppRuntimeService::instance().loadExtensionTranslation(QStringLiteral("options"));
 
     // 上下文有效到 OnShutdown 返回，命令在那之后才注销（IExtension.h 的契约）
     IExtensionContext* context = &ctx;

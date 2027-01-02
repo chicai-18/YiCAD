@@ -32,7 +32,7 @@
 #include "DmAttributeDefinition.h"
 #include "DmBlockReference.h"
 #include "DmDocument.h"
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 #include "IDocumentView.h"
 #include "IExtensionContext.h"
 #include "UIDialogRunner.h"
@@ -52,9 +52,8 @@ void editBlockProperties(const CommandContext& ctx)
         return;
     }
     QWidget* parent = UIDialogRunner::parentOf(ctx.view);
-    switch (ctx.entity->getEntityType())
-    {
-    case DM::EntityBlockReference:
+    const Type type = ctx.entity->getTypeId();
+    if (type == DmBlockReference::getClassTypeId())
     {
         auto* insert = static_cast<DmBlockReference*>(ctx.entity);
         UIDlgInsert dlg(parent);
@@ -64,9 +63,8 @@ void editBlockProperties(const CommandContext& ctx)
             dlg.updateInsert();
             insert->update();
         }
-        break;
     }
-    case DM::EntityAttributeDefinition:
+    else if (type == DmAttributeDefinition::getClassTypeId())
     {
         UIDlgDefineAttribute dlg(parent);
         dlg.setAttributeDefinition(*static_cast<DmAttributeDefinition*>(ctx.entity), false);
@@ -74,10 +72,6 @@ void editBlockProperties(const CommandContext& ctx)
         {
             dlg.updateAttributeDefinition();
         }
-        break;
-    }
-    default:
-        break;
     }
 }
 
@@ -93,7 +87,7 @@ struct BlockButton
 void BlockExtension::OnRegister(IExtensionContext& ctx)
 {
     // 本扩展的翻译包（src/extensions/block/ts/），必须早于下面的 translate() 调用。
-    DMSYSTEM->loadExtensionTranslation(QStringLiteral("block"));
+    AppRuntimeService::instance().loadExtensionTranslation(QStringLiteral("block"));
 
     // 上下文有效到 OnShutdown 返回，命令在那之后才注销（IExtension.h 的契约）
     IExtensionContext* context = &ctx;
@@ -169,8 +163,8 @@ void BlockExtension::OnRegister(IExtensionContext& ctx)
     // 属性编辑（"修改实体属性"与选择层双击）：块参照、属性定义的属性对话框，不打断正在运行的命令
     ctx.registerInstantCommand(QStringLiteral("ext.block.properties"), editBlockProperties,
                                {.instantInterrupt = InstantInterrupt::KeepAll});
-    ctx.registerPropertyEditor(DM::EntityBlockReference, QStringLiteral("ext.block.properties"));
-    ctx.registerPropertyEditor(DM::EntityAttributeDefinition, QStringLiteral("ext.block.properties"));
+    ctx.registerPropertyEditor(DmBlockReference::getClassTypeId(), QStringLiteral("ext.block.properties"));
+    ctx.registerPropertyEditor(DmAttributeDefinition::getClassTypeId(), QStringLiteral("ext.block.properties"));
 
     // ---- 按钮：宿主占位的"绘图/块"面板，顺序与迁移前一致 ----
     const BlockButton buttons[] = {

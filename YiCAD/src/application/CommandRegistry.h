@@ -43,7 +43,8 @@
 
 #include "CommandArgs.h"
 #include "Datamodel.h"
-#include "DmVector.h"
+#include "GePoint3d.h"
+#include "Type.h"
 
 #include <functional>
 #include <map>
@@ -75,7 +76,7 @@ struct CommandContext
     IDocumentView* view = nullptr;
     SelectionSet* selection = nullptr;
     DmEntity* entity = nullptr;
-    DmVector point{false};
+    std::optional<GePoint3d> point;
     CommandArgs args;
     ICommandHost* host = nullptr;
 };
@@ -194,20 +195,20 @@ public:
     /// @brief 登记某类实体的双击编辑命令（如多行文字的就地编辑）：选择层双击这类实体时
     ///        按 ID 启动它，上下文的 entity/point 为双击的实体与位置。命令注销时登记随之删除
     /// @return 这类实体已有编辑命令，或 commandId 不是已注册的交互命令时返回 false
-    bool registerEntityEditor(DM::EntityType type, const QString& commandId);
+    bool registerEntityEditor(Type type, const QString& commandId);
     /// @brief 这类实体的双击编辑命令；没有时返回空
-    QString entityEditor(DM::EntityType type) const;
+    QString entityEditor(Type type) const;
 
     /// @brief 登记某类实体的属性编辑命令："修改实体属性"命令选中这类实体时运行它，选择层
     ///        双击这类实体而没有双击编辑命令时也运行它；上下文的 entity 为要编辑的实体。
     ///        属性对话框登记为即时命令（不打断"修改实体属性"，可以接着点下一个实体），
     ///        非模态的属性面板（多行文字）登记为交互命令，由它接替。命令注销时登记随之删除
     /// @return 这类实体已有属性编辑命令，或 commandId 不是已注册的即时命令或交互命令时返回 false
-    bool registerPropertyEditor(DM::EntityType type, const QString& commandId);
+    bool registerPropertyEditor(Type type, const QString& commandId);
     /// @brief 这类实体的属性编辑命令；没有时返回空
-    QString propertyEditor(DM::EntityType type) const;
+    QString propertyEditor(Type type) const;
 
-    /// @brief 按类名登记某个自定义实体类（DM::EntityCustom，见 DmCustomEntity::className）的双击编辑命令，其余同按类型的重载
+    /// @brief 按类名登记某个自定义实体类（见 DmCustomEntity::className）的双击编辑命令，其余同按类型的重载
     bool registerEntityEditor(const QString& className, const QString& commandId);
     /// @brief 按类名登记某个自定义实体类的属性编辑命令，其余同按类型的重载
     bool registerPropertyEditor(const QString& className, const QString& commandId);
@@ -285,9 +286,9 @@ private:
     /// @brief 小写别名 -> 命令 ID
     std::map<QString, QString> m_aliases;
     /// @brief 实体类型 -> 双击编辑命令 ID
-    std::map<DM::EntityType, QString> m_entityEditors;
+    std::map<Type, QString> m_entityEditors;
     /// @brief 实体类型 -> 属性编辑命令 ID
-    std::map<DM::EntityType, QString> m_propertyEditors;
+    std::map<Type, QString> m_propertyEditors;
     /// @brief 自定义实体的类名 -> 双击编辑命令 ID
     std::map<QString, QString> m_customEntityEditors;
     /// @brief 自定义实体的类名 -> 属性编辑命令 ID

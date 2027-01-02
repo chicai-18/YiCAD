@@ -23,6 +23,8 @@
 
 #include "ModifyMoveCommand.h"
 
+#include <optional>
+
 #include <QMouseEvent>
 
 #include "BasePlaceTool.h"
@@ -36,7 +38,6 @@
 #include "ProxyPermissions.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 namespace
 {
@@ -81,7 +82,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = toDmVector(snapper()->snapPoint(e));
+        GePoint3d mouse = snapper()->snapPoint(e);
         switch (status())
         {
         case SetReferencePoint:
@@ -89,15 +90,15 @@ protected:
             break;
 
         case SetTargetPoint:
-            if (m_referencePoint.valid)
+            if (m_referencePoint.has_value())
             {
                 const bool shift = e->modifiers() & Qt::ShiftModifier;
                 if (shift)
                 {
-                    mouse = toDmVector(snapper()->snapToAngle(toGePoint3d(mouse), toGePoint3d(m_referencePoint), MOVE_SNAP_ANGLE));
+                    mouse = snapper()->snapToAngle(mouse, *m_referencePoint, MOVE_SNAP_ANGLE);
                 }
                 m_targetPoint = mouse;
-                m_command.previewMove(m_referencePoint, m_targetPoint);
+                m_command.previewMove(*m_referencePoint, m_targetPoint);
             }
             break;
 
@@ -110,10 +111,10 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            DmVector snapped = toDmVector(snapper()->snapPoint(e));
-            if ((e->modifiers() & Qt::ShiftModifier) && status() == SetTargetPoint)
+            GePoint3d snapped = snapper()->snapPoint(e);
+            if ((e->modifiers() & Qt::ShiftModifier) && status() == SetTargetPoint && m_referencePoint.has_value())
             {
-                snapped = toDmVector(snapper()->snapToAngle(toGePoint3d(snapped), toGePoint3d(m_referencePoint), MOVE_SNAP_ANGLE));
+                snapped = snapper()->snapToAngle(snapped, *m_referencePoint, MOVE_SNAP_ANGLE);
             }
             onCoordinate(snapped);
         }
@@ -124,20 +125,23 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& pos) override
+    void onCoordinate(const GePoint3d& pos) override
     {
         switch (status())
         {
         case SetReferencePoint:
             m_referencePoint = pos;
-            view()->moveRelativeZero(toGePoint3d(m_referencePoint));
+            view()->moveRelativeZero(*m_referencePoint);
             setStatus(SetTargetPoint);
             break;
 
         case SetTargetPoint:
             m_targetPoint = pos;
-            view()->moveRelativeZero(toGePoint3d(m_targetPoint));
-            m_command.commitMove(m_referencePoint, m_targetPoint);
+            view()->moveRelativeZero(m_targetPoint);
+            if (m_referencePoint.has_value())
+            {
+                m_command.commitMove(*m_referencePoint, m_targetPoint);
+            }
             break;
 
         default:
@@ -147,8 +151,8 @@ protected:
 
 private:
     ModifyMoveCommand& m_command;
-    DmVector m_referencePoint;
-    DmVector m_targetPoint;
+    std::optional<GePoint3d> m_referencePoint;
+    GePoint3d m_targetPoint = GePoint3d::kOrigin;
 };
 }  // namespace
 
@@ -165,14 +169,14 @@ bool ModifyMoveCommand::onSelectionReady()
     return true;
 }
 
-void ModifyMoveCommand::previewMove(const DmVector& reference, const DmVector& target)
+void ModifyMoveCommand::previewMove(const GePoint3d& reference, const GePoint3d& target)
 {
     // 预览几何只生成一次（光标离开画布时清掉，回来再生成），拖动只改变换（RENDER_PLAN.md 第 4.3.9 节）
     if (m_preview->entities().isEmpty())
     {
         m_preview->entities().addSelectionFromDocument();
     }
-    m_preview->entities().setTransform(GiTransform::translation(toGeVector3d(target - reference)));
+    m_preview->entities().setTransform(GiTransform::translation(target - reference));
     m_preview->draw();
 }
 
@@ -181,12 +185,12 @@ void ModifyMoveCommand::clearPreview()
     m_preview->clear();
 }
 
-void ModifyMoveCommand::commitMove(const DmVector& reference, const DmVector& target)
+void ModifyMoveCommand::commitMove(const GePoint3d& reference, const GePoint3d& target)
 {
     const std::vector<DmEntity*> ents = allowedForProxies(selection()->entities(), DmProxyFlags::Transform);
     if (document() && !ents.empty())
     {
-        const DmVector offset = target - reference;
+        const GeVector3d offset = target - reference;
         Transaction t(tr("Move").toStdString(), document());
         t.start();
         EntityTable* entTable = document()->activeSpace();
@@ -195,7 +199,7 @@ void ModifyMoveCommand::commitMove(const DmVector& reference, const DmVector& ta
             if (e)
             {
                 entTable->startModify(e);
-                e->move(toGeVector3d(offset));
+                e->move(offset);
             }
         }
         t.commit();

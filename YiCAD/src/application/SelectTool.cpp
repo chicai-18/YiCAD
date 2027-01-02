@@ -27,7 +27,6 @@
 
 #include "CommandRegistry.h"
 #include "DmMText.h"
-#include "GeInterop.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -306,8 +305,8 @@ ViewToolResult SelectTool::mouseMoveEvent(QMouseEvent* e)
         return ViewToolResult::NotHandled;
     }
 
-    DmVector mouse = toDmVector(m_docView->toGraph(e->pos().x(), e->pos().y()));
-    DmVector relMouse = mouse - toDmVector(m_docView->getRelativeZero());
+    const GePoint3d mouse = m_docView->toGraph(e->pos().x(), e->pos().y());
+    const GeVector3d relMouse = mouse - m_docView->getRelativeZero();
 
     HOSTUISERVICE->updateCoordinateWidget(mouse, relMouse);
 
@@ -321,17 +320,17 @@ ViewToolResult SelectTool::mouseMoveEvent(QMouseEvent* e)
         m_points.v2 = mouse;
 
         // 超过阈值即开始框选：按在夹点上的按下归夹点编辑工具，到不了这里；空闲态不再拖动整个实体
-        if (m_docView->toGuiDX(m_points.v1.distanceTo(m_points.v2)) > kDragThresholdGui)
+        if (m_points.v1 && m_docView->toGuiDX(m_points.v1->distanceTo(*m_points.v2)) > kDragThresholdGui)
         {
             setStatus(SetCorner2);
         }
         break;
 
     case SetCorner2:
-        if (m_points.v1.valid)
+        if (m_points.v1)
         {
             m_points.v2 = mouse;
-            m_docView->setOverlayCorners(toGePoint3d(m_points.v1), toGePoint3d(m_points.v2));
+            m_docView->setOverlayCorners(*m_points.v1, *m_points.v2);
             m_docView->redraw();
         }
         break;
@@ -362,7 +361,7 @@ ViewToolResult SelectTool::mousePressEvent(QMouseEvent* e)
                 // ActionSelectMultiple 把它当作普通的框选起点。
                 return ViewToolResult::NotHandled;
             }
-            m_points.v1 = toDmVector(m_docView->toGraph(e->pos().x(), e->pos().y()));
+            m_points.v1 = m_docView->toGraph(e->pos().x(), e->pos().y());
             setStatus(Dragging);
             break;
 
@@ -389,7 +388,7 @@ ViewToolResult SelectTool::mouseReleaseEvent(QMouseEvent* e)
 
     if (e->button() == Qt::LeftButton)
     {
-        m_points.v2 = toDmVector(m_docView->toGraph(e->pos().x(), e->pos().y()));
+        m_points.v2 = m_docView->toGraph(e->pos().x(), e->pos().y());
         switch (m_status)
         {
         case Dragging:
@@ -422,18 +421,21 @@ ViewToolResult SelectTool::mouseReleaseEvent(QMouseEvent* e)
 
         case SetCorner2:
         {
-            m_points.v2 = toDmVector(m_docView->toGraph(e->pos().x(), e->pos().y()));
+            m_points.v2 = m_docView->toGraph(e->pos().x(), e->pos().y());
 
             deletePreview();
 
-            bool cross = (m_points.v1.x > m_points.v2.x);
-            bool select = (e->modifiers() & Qt::ShiftModifier) ? false : true;
+            if (m_points.v1 && m_points.v2)
             {
-                SelectionSet::ScopedSelectionReason reason(
-                    m_selection,
-                    inSelectionPhase() ? SelectionChangeReason::SelectionPhase : SelectionChangeReason::UserIdle);
-                m_selection->selectWindow(m_points.v1, m_points.v2, select, cross,
-                                          m_phase ? m_phase->entityTypes : EntityTypeList{});
+                bool cross = (m_points.v1->x > m_points.v2->x);
+                bool select = (e->modifiers() & Qt::ShiftModifier) ? false : true;
+                {
+                    SelectionSet::ScopedSelectionReason reason(
+                        m_selection,
+                        inSelectionPhase() ? SelectionChangeReason::SelectionPhase : SelectionChangeReason::UserIdle);
+                    m_selection->selectWindow(*m_points.v1, *m_points.v2, select, cross,
+                                              m_phase ? m_phase->entityTypes : EntityTypeList{});
+                }
             }
             m_docView->redraw();
             setStatus(Neutral);
@@ -460,7 +462,7 @@ ViewToolResult SelectTool::mouseDoubleClickEvent(QMouseEvent* e)
     {
         return ViewToolResult::NotHandled;
     }
-    DmVector clickPos = toDmVector(m_docView->toGraph(e->pos().x(), e->pos().y()));
+    const GePoint3d clickPos = m_docView->toGraph(e->pos().x(), e->pos().y());
 
     // 获得选择的实体，如果超过1个，不进入编辑状态
     const std::vector<DmEntity*> ents = m_selection->entities();

@@ -99,11 +99,6 @@ DmEntity* DmDimRadial::clone() const
 	return d;
 }
 
-DM::EntityType DmDimRadial::getEntityType() const
-{
-	return DM::EntityDimRadial;
-}
-
 DmDimRadialData DmDimRadial::getEData() const
 {
 	return edata;

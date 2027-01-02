@@ -44,7 +44,6 @@
 #include "ISnapService.h"
 #include "PlaceCommand.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 namespace
 {
@@ -141,7 +140,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -158,17 +157,17 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& pos) override
+    void onCoordinate(const GePoint3d& pos) override
     {
         switch (status())
         {
         case SetBasePoint:
-            m_data.setBasePoint(toGePoint3d(pos));
+            m_data.setBasePoint(pos);
             setStatus(SetDir);
-            view()->moveRelativeZero(toGePoint3d(pos));
+            view()->moveRelativeZero(pos);
             break;
         case SetDir:
-            m_data.setDirection(toGePoint3d(pos) - m_data.getBasePoint());
+            m_data.setDirection(pos - m_data.getBasePoint());
             m_command.commitLine(m_data);
             break;
         default:

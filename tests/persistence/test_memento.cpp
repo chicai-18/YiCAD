@@ -82,12 +82,6 @@ namespace
 {
 constexpr double kTol = 1e-9;
 
-void expectVecNear(const DmVector& a, const DmVector& b)
-{
-    EXPECT_NEAR(a.x, b.x, kTol);
-    EXPECT_NEAR(a.y, b.y, kTol);
-}
-
 void expectVecNear(const GePoint3d& a, const GePoint3d& b)
 {
     EXPECT_NEAR(a.x, b.x, kTol);
@@ -749,17 +743,17 @@ TEST(MementoTest, 自定义插件与代理实体往返对称)
     // DmCustomEntity（SamplePipeEntity）
     {
         SamplePipeRegistration reg;
-        SamplePipeEntity pipe({ DmVector(0.0, 0.0), DmVector(10.0, 0.0) }, 1.5);
+        SamplePipeEntity pipe({ GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0) }, 1.5);
         pipe.setDocument(&doc);
         auto m = pipe.captureMemento();
         pipe.move(GeVector3d(3.0, 4.0, 0.0));
         pipe.setDiameter(4.0);
         pipe.swapMemento(*m);
         EXPECT_NEAR(pipe.diameter(), 1.5, kTol);
-        expectVecNear(pipe.vertices().front(), DmVector(0.0, 0.0));
+        expectVecNear(pipe.vertices().front(), GePoint3d(0.0, 0.0));
         pipe.swapMemento(*m);
         EXPECT_NEAR(pipe.diameter(), 4.0, kTol);
-        expectVecNear(pipe.vertices().front(), DmVector(3.0, 4.0));
+        expectVecNear(pipe.vertices().front(), GePoint3d(3.0, 4.0));
     }
 
     // DmPluginEntity
@@ -1092,7 +1086,7 @@ TEST(MementoTest, 读盘对象登记ID且块编辑期间存盘不毁模型空间
     EXPECT_NE(doc.modelSpace(), doc.activeSpace());
 
     FilterOcdIO io;
-    ASSERT_TRUE(io.fileExport(doc, filePath, DOCDEFAULTFORMAT));
+    ASSERT_TRUE(io.fileExport(doc, filePath, FilterOcdIO::kExportFormat));
 
     // 重新导入新文档：模型空间必须完整无损，且 findObject(handle) 可命中
     DmDocument restored;

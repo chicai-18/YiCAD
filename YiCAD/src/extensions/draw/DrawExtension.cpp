@@ -21,7 +21,7 @@
 
 #include <QCoreApplication>
 
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 #include "DrawCommands.h"
 #include "IExtensionContext.h"
 #include "UIArcOptions.h"
@@ -77,7 +77,7 @@ struct DrawCommand
 void DrawExtension::OnRegister(IExtensionContext& ctx)
 {
     // 本扩展的翻译包（src/extensions/draw/ts/），必须早于下面的 translate() 调用。
-    DMSYSTEM->loadExtensionTranslation(QStringLiteral("draw"));
+    AppRuntimeService::instance().loadExtensionTranslation(QStringLiteral("draw"));
 
     using namespace UIRibbonIds;
     // 按钮按原先宿主注册的顺序；多段线面板里的添加/追加/删除节点归修改扩展
@@ -177,7 +177,7 @@ void DrawExtension::OnRegister(IExtensionContext& ctx)
     const QString properties = QStringLiteral("ext.draw.properties");
     ctx.registerInstantCommand(properties, DrawCommands::properties(),
                                {.instantInterrupt = InstantInterrupt::KeepAll});
-    for (DM::EntityType type : DrawCommands::propertyEntityTypes())
+    for (Type type : DrawCommands::propertyEntityTypes())
     {
         ctx.registerPropertyEditor(type, properties);
     }

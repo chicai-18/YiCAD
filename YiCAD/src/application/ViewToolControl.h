@@ -37,7 +37,7 @@
 
 #include "IViewTool.h"
 
-class DmVector;
+class GePoint3d;
 class GuiCommandEvent;
 class IDocumentView;
 class QInputMethodEvent;
@@ -87,7 +87,7 @@ public:
     ViewToolResult wheelEvent(QWheelEvent* e);
 
     /// @brief 命令行坐标：只沿业务工具栈分发
-    ViewToolResult coordinateEvent(const DmVector& pos);
+    ViewToolResult coordinateEvent(const GePoint3d& pos);
     /// @brief 命令行文本：只沿业务工具栈分发
     ViewToolResult commandEvent(GuiCommandEvent* e);
 

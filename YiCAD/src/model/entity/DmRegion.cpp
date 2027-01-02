@@ -60,11 +60,6 @@ DmEntity* DmRegion::clone() const
     return r;
 }
 
-DM::EntityType DmRegion::getEntityType() const
-{
-    return DM::EntityRegion;
-}
-
 RegionData DmRegion::getData() const
 {
     return data;
@@ -230,7 +225,7 @@ void DmRegion::isPointInside_subroutineForSegment(const GePoint3d& point, const 
         }
         else
         {
-            if (e->getEntityType() == DM::EntityLine)
+            if (e->getTypeId() == DmLine::getClassTypeId())
             {
                 const DmLine* line = static_cast<const DmLine*>(e);
 
@@ -250,7 +245,7 @@ void DmRegion::isPointInside_subroutineForSegment(const GePoint3d& point, const 
                 }
                 counter++;
             }
-            else if (e->getEntityType() == DM::EntityArc)
+            else if (e->getTypeId() == DmArc::getClassTypeId())
             {
                 const DmArc* arc = static_cast<const DmArc*>(e);
                 const GePoint3d ac = arc->getCenter().value_or(GePoint3d::kOrigin);
@@ -278,7 +273,7 @@ void DmRegion::isPointInside_subroutineForSegment(const GePoint3d& point, const 
                     counter++;
                 }
             }
-            else if (e->getEntityType() == DM::EntityCircle)
+            else if (e->getTypeId() == DmCircle::getClassTypeId())
             {
                 // 整圆没有端点，交点都计数；射线与圆相切时判不准，转一个角度再试
                 const GePoint3d cc = e->getCenter().value_or(GePoint3d::kOrigin);
@@ -293,7 +288,7 @@ void DmRegion::isPointInside_subroutineForSegment(const GePoint3d& point, const 
                     counter++;
                 }
             }
-            else if (e->getEntityType() == DM::EntityEllipse)
+            else if (e->getTypeId() == DmEllipse::getClassTypeId())
             {
                 const DmEllipse* ellipse = static_cast<const DmEllipse*>(e);
                 const GePoint3d ec = ellipse->getCenter().value_or(GePoint3d::kOrigin);
@@ -321,7 +316,7 @@ void DmRegion::isPointInside_subroutineForSegment(const GePoint3d& point, const 
                 }
             }
             // 样条线仅供参考，未验证
-            else if (e->getEntityType() == DM::EntitySpline)
+            else if (e->getTypeId() == DmSpline::getClassTypeId())
             {
                 const DmSpline* spline = static_cast<const DmSpline*>(e);
                 const auto closePtItem = spline->getClosetPt(point);
@@ -556,15 +551,13 @@ void DmRegion::getLoopsOfOneBoundary(const DmEntityGroupPtr& contour, std::vecto
         {
             continue;
         }
-        switch (edge->getEntityType())
-        {
-        case DM::EntityLine:
+        const Type edgeType = edge->getTypeId();
+        if (edgeType == DmLine::getClassTypeId())
         {
             const auto* line = static_cast<const DmLine*>(edge);
             builder.addOpen({*line->getStartpoint(), *line->getEndpoint()}, {});
-            break;
         }
-        case DM::EntityArc:
+        else if (edgeType == DmArc::getClassTypeId())
         {
             // 与 DmArc::worldDraw 相同：按"翻正"后的角度从起点逆时针到终点
             const auto* arc = static_cast<const DmArc*>(edge);
@@ -577,17 +570,15 @@ void DmRegion::getLoopsOfOneBoundary(const DmEntityGroupPtr& contour, std::vecto
             const GePoint3d c = arc->getCenter().value_or(GePoint3d::kOrigin);
             const double r = arc->getRadius();
             builder.addOpen({c + GeVector3d::polar(r, start), c + GeVector3d::polar(r, start + sweep)}, {std::tan(sweep / 4.0)});
-            break;
         }
-        case DM::EntityCircle:
+        else if (edgeType == DmCircle::getClassTypeId())
         {
             const auto* circle = static_cast<const DmCircle*>(edge);
             const GePoint3d c = circle->getCenter().value_or(GePoint3d::kOrigin);
             const double r = circle->getRadius();
             builder.addClosed({c + GeVector3d(r, 0.0, 0.0), c - GeVector3d(r, 0.0, 0.0)}, {1.0, 1.0});
-            break;
         }
-        case DM::EntityPolyline:
+        else if (edgeType == DmPolyline::getClassTypeId())
         {
             const auto* polyline = static_cast<const DmPolyline*>(edge);
             const PolylineData& data = polyline->getDataConstRef();
@@ -602,9 +593,8 @@ void DmRegion::getLoopsOfOneBoundary(const DmEntityGroupPtr& contour, std::vecto
             {
                 builder.addOpen(std::move(points), std::move(bulges));
             }
-            break;
         }
-        case DM::EntityEllipse:
+        else if (edgeType == DmEllipse::getClassTypeId())
         {
             auto* ellipse = static_cast<DmEllipse*>(edge);
             std::vector<GePoint3d> points;
@@ -617,9 +607,8 @@ void DmRegion::getLoopsOfOneBoundary(const DmEntityGroupPtr& contour, std::vecto
             {
                 builder.addOpen(std::move(points), {});
             }
-            break;
         }
-        case DM::EntitySpline:
+        else if (edgeType == DmSpline::getClassTypeId())
         {
             auto* spline = static_cast<DmSpline*>(edge);
             std::vector<GePoint3d> points;
@@ -632,10 +621,6 @@ void DmRegion::getLoopsOfOneBoundary(const DmEntityGroupPtr& contour, std::vecto
             {
                 builder.addOpen(std::move(points), {});
             }
-            break;
-        }
-        default:
-            break;
         }
     }
     builder.finish();
@@ -672,21 +657,21 @@ bool DmRegion::transformBy(const GeMatrix3d& xform)
             {
                 continue;
             }
-            if (e->getEntityType() == DM::EntityCircle)
+            if (e->getTypeId() == DmCircle::getClassTypeId())
             {
                 if (!xform.isPlanarSimilarity(static_cast<const DmCircle*>(e)->getData().normal()))
                 {
                     return false;
                 }
             }
-            else if (e->getEntityType() == DM::EntityArc)
+            else if (e->getTypeId() == DmArc::getClassTypeId())
             {
                 if (!xform.isPlanarSimilarity(static_cast<const DmArc*>(e)->getDataConstRef().normal()))
                 {
                     return false;
                 }
             }
-            else if (e->getEntityType() == DM::EntityPolyline)
+            else if (e->getTypeId() == DmPolyline::getClassTypeId())
             {
                 const auto& pdata = static_cast<const DmPolyline*>(e)->getDataConstRef();
                 for (double b : pdata.bulges())

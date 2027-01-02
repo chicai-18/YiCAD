@@ -92,6 +92,11 @@ public:
     /// @brief 获取网格对象
     virtual GuiGrid* getGrid() const = 0;
 
+    /// @brief 查询本视图是否显示网格
+    virtual bool isGridOn() const = 0;
+    /// @brief 设置本视图是否显示网格
+    virtual void setGridOn(bool on) = 0;
+
     /// @brief 设置默认捕捉模式
     virtual void setDefaultSnapMode(SnapMode sm) = 0;
     virtual SnapMode getDefaultSnapMode() const = 0;

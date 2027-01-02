@@ -150,7 +150,7 @@ TEST(RenderLodTest, 小字在字高不足阈值时画成跨整个字形串的细
     RenderScene scene(r);
     ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
     DmDocument& document = scene.document();
-    const std::vector<DmEntity*> texts = visibleEntitiesOfType(document, {DM::EntityText});
+    const std::vector<DmEntity*> texts = visibleEntitiesOfType(document, {DmText::getClassTypeId()});
     ASSERT_FALSE(texts.empty());
     // 第一行单行文字字高 0.5；改成两头各一个 I、中间一串空格：画字形时中间是空的，画细条时中间连着
     auto* text = static_cast<DmText*>(texts.front());

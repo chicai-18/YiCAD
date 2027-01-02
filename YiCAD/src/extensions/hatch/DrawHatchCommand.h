@@ -32,9 +32,9 @@
 #include <QMetaObject>
 
 #include "FindClosedRegion.h"
+#include "GePoint3d.h"
 #include "PlaceCommand.h"
 
-class DmVector;
 class HatchData;
 
 /// @brief 填充命令；交互由 DrawHatchTool 驱动
@@ -47,9 +47,9 @@ public:
     ~DrawHatchCommand() override;
 
     /// @brief 预览鼠标所在区域的填充
-    void previewAt(const DmVector& pos);
+    void previewAt(const GePoint3d& pos);
     /// @brief 在单击处所在的区域生成填充；找不到区域时给出提示
-    void commitAt(const DmVector& pos);
+    void commitAt(const GePoint3d& pos);
 
 protected:
     /// @brief 弹出填充对话框；取消时启动失败

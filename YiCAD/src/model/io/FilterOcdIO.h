@@ -29,6 +29,11 @@ class DmDocument;
 class FilterOcdIO : public FilterInterface
 {
 public:
+    /// @brief 原生 YCD2 格式的导入文件过滤串
+    static constexpr const char* kImportFilter = "Drawing Exchange YCD (*.ycd)";
+    /// @brief 原生 YCD2 格式的默认导出格式名称
+    static constexpr const char* kExportFormat = "Drawing Exchange YCD 2023 (*.ycd)";
+
     FilterOcdIO() = default;
     ~FilterOcdIO() override = default;
 

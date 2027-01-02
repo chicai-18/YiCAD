@@ -202,7 +202,7 @@ TEST(SpatialQueryTest, 矩形查询按类型过滤并跳过已删除实体)
 
     EntityTable* table = doc.activeSpace();
     const GePoint3d origin(0.0, 0.0, 0.0);
-    const std::list<DM::EntityType> linesOnly{DM::EntityLine};
+    const std::vector<Type> linesOnly{DmLine::getClassTypeId()};
 
     // 盖住全部实体：顺序遍历实体表。
     const GePoint3d coverAll(100.0, 100.0, 0.0);

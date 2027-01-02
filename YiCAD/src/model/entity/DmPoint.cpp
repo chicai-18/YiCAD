@@ -74,11 +74,6 @@ DmEntity* DmPoint::clone() const
     return p;
 }
 
-DM::EntityType DmPoint::getEntityType() const
-{
-    return DM::EntityPoint;
-}
-
 void DmPoint::calculateBorders()
 {
     m_bounds = GeBox3d(data.position(), data.position());

@@ -37,7 +37,6 @@
 #include "DmDocumentTransfer.h"
 #include "DmUnits.h"
 #include "EntityTable.h"
-#include "GeInterop.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -57,7 +56,7 @@ public:
     ///
     /// 预览改归本文档，同名的图层、样式与块用本文档的，与提交的结果一致；本文档没有的仍用剪贴板里的，
     /// 预览不能往文档里加东西
-    void previewPaste(const DmVector& targetPoint)
+    void previewPaste(const GePoint3d& targetPoint)
     {
         preview().clear();
         DmDocument* clipDoc = DMCLIPBOARD->getDocument();
@@ -77,17 +76,17 @@ public:
                 e->transferTo(transfer);
             }
         }
-        entities.move(targetPoint);
+        entities.move(targetPoint.asVector());
         if (document())
         {
             double const f = DmUnits::convert(1.0, clipDoc->getUnit(), document()->getUnit());
-            entities.getEntityContainer()->scale(toGePoint3d(targetPoint), GeVector3d(f, f, 1.0));
+            entities.getEntityContainer()->scale(targetPoint, GeVector3d(f, f, 1.0));
         }
         preview().draw();
     }
 
     /// @brief 把剪贴板内容放在参考点处，然后结束命令（剪贴板为空时直接结束）
-    void commitPaste(const DmVector& targetPoint)
+    void commitPaste(const GePoint3d& targetPoint)
     {
         preview().clear();
         if (DMCLIPBOARD->count() == 0)
@@ -112,10 +111,10 @@ public:
             DmEntity* clone = src->clone();
             clone->resetId();
             clone->transferTo(transfer);
-            clone->move(toGeVector3d(targetPoint));
+            clone->move(targetPoint.asVector());
             if (std::fabs(factor - 1.0) > DM_TOLERANCE)
             {
-                clone->scale(toGePoint3d(targetPoint), GeVector3d(factor, factor, 1.0));
+                clone->scale(targetPoint, GeVector3d(factor, factor, 1.0));
             }
             entTable->add(clone);
         }
@@ -157,7 +156,7 @@ protected:
     {
         if (status() == 0)
         {
-            m_command.previewPaste(toDmVector(snapper()->snapPoint(e)));
+            m_command.previewPaste(snapper()->snapPoint(e));
         }
     }
 
@@ -165,7 +164,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -173,7 +172,7 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& pos) override { m_command.commitPaste(pos); }
+    void onCoordinate(const GePoint3d& pos) override { m_command.commitPaste(pos); }
 
 private:
     EditPasteCommand& m_command;

@@ -22,7 +22,8 @@
 #define PREVIEW_H
 
 #include "DmEntityGroup.h"
-#include "DmVector.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 #include "GiTransform.h"
 
 class IDocumentView;
@@ -39,8 +40,6 @@ public:
     /// @param view 视图；为空时没有预览容器
     Preview(SelectionSet* selection, IDocumentView* view);
     ~Preview() = default;
-
-    DM::EntityType getEntityType() const;
 
     /// @brief 克隆给定实体并添加到预览中
     /// @param entity 要克隆的实体指针
@@ -65,8 +64,8 @@ public:
     void removeEntity(DmEntity* pEntity);
 
     bool isEmpty();
-    void move(DmVector offset);
-    void moveRef(DmVector v1, DmVector v2);
+    void move(const GeVector3d& offset);
+    void moveRef(const GePoint3d& ref, const GeVector3d& offset);
     void setVisible(bool isVisble);
 
     DmEntityGroup* getEntityContainer();

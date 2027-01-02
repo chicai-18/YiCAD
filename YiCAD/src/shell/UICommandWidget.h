@@ -26,7 +26,6 @@
 #include <QTextEdit>
 #include <QToolButton>
 #include <QStringList>
-#include "DmVector.h"
 #include "MDIWindow.h"
 #include "qevent.h"
 #include "UITabDrawWidget.h"

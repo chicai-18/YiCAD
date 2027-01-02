@@ -155,11 +155,6 @@ DmEntity* DmImage::clone() const
     return i;
 }
 
-DM::EntityType DmImage::getEntityType() const
-{
-    return DM::EntityImage;
-}
-
 void DmImage::updateData(const GeVector3d& size, const GeVector3d& Uv, const GeVector3d& Vv)
 {
     data.setSize(size);

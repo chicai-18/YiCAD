@@ -38,7 +38,6 @@
 #include "ISnapService.h"
 #include "PlaceCommand.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 /// @brief 画点命令；交互由 DrawPointTool 驱动
 class DrawPointCommand : public PlaceCommand
@@ -47,19 +46,15 @@ class DrawPointCommand : public PlaceCommand
 
 public:
     /// @brief 提交一个点，相对零点移到该点
-    void commitPoint(const DmVector& pos)
+    void commitPoint(const GePoint3d& pos)
     {
-        if (!pos.valid)
-        {
-            return;
-        }
         Transaction t(tr("Create Point").toStdString(), document());
         t.start();
-        DmPoint* point = new DmPoint(nullptr, PointData(toGePoint3d(pos)));
+        DmPoint* point = new DmPoint(nullptr, PointData(pos));
         point->setDocument(document());
         document()->activeSpace()->add(point);
         t.commit();
-        view()->moveRelativeZero(toGePoint3d(pos));
+        view()->moveRelativeZero(pos);
     }
 
 protected:
@@ -102,7 +97,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -110,7 +105,7 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& pos) override
+    void onCoordinate(const GePoint3d& pos) override
     {
         m_command.commitPoint(pos);
     }

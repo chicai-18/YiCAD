@@ -73,13 +73,9 @@ void markOwnerBlockDirty(const EntityTable& table, std::unordered_set<DmBlock*>&
 }
 
 /// @brief 判断是否为标注实体类型（不含引线）
-bool isDimensionEntityType(DM::EntityType type)
+bool isDimensionEntityType(Type type)
 {
-    return type == DM::EntityDimAligned
-        || type == DM::EntityDimLinear
-        || type == DM::EntityDimRadial
-        || type == DM::EntityDimDiametric
-        || type == DM::EntityDimAngular;
+    return !type.isBad() && type.isDerivedFrom(DmDimension::getClassTypeId());
 }
 }  // namespace
 
@@ -112,12 +108,10 @@ void DmDependencyPropagator::propagate(DmDocument& doc, DmDependencyDirty dirty)
                     continue;
                 }
 
-                const DM::EntityType type = e->getEntityType();
+                const Type type = e->getTypeId();
                 bool matched = false;
 
-                if (type == DM::EntityText
-                    || type == DM::EntityAttribute
-                    || type == DM::EntityAttributeDefinition)
+                if (type.isDerivedFrom(DmText::getClassTypeId()))
                 {
                     if (!dirty.textStyles.empty())
                     {
@@ -125,7 +119,7 @@ void DmDependencyPropagator::propagate(DmDocument& doc, DmDependencyDirty dirty)
                         matched = dirty.textStyles.count(text->getStyle()) > 0;
                     }
                 }
-                else if (type == DM::EntityMText)
+                else if (type == DmMText::getClassTypeId())
                 {
                     if (!dirty.textStyles.empty())
                     {
@@ -141,7 +135,7 @@ void DmDependencyPropagator::propagate(DmDocument& doc, DmDependencyDirty dirty)
                         || dirty.textStyles.count(dim->getDataRef().textStyle()) > 0
                         || (ds && dirty.textStyles.count(ds->getDataConstRef().textStyle()) > 0);
                 }
-                else if (type == DM::EntityDimLeader)
+                else if (type == DmLeader::getClassTypeId())
                 {
                     auto* leader = static_cast<DmLeader*>(e);
                     DmDimensionStyle* ds = leader->dimStyle();
@@ -149,7 +143,7 @@ void DmDependencyPropagator::propagate(DmDocument& doc, DmDependencyDirty dirty)
                         || dirty.textStyles.count(leader->getDataRef().textStyle()) > 0
                         || (ds && dirty.textStyles.count(ds->getDataConstRef().textStyle()) > 0);
                 }
-                else if (type == DM::EntityBlockReference)
+                else if (type == DmBlockReference::getClassTypeId())
                 {
                     if (!dirty.textStyles.empty())
                     {
@@ -231,7 +225,7 @@ void DmDependencyPropagator::propagate(DmDocument& doc, DmDependencyDirty dirty)
         {
             for (DmEntity* e : parent->getEntityTable())
             {
-                if (!e || e->isErased() || e->getEntityType() != DM::EntityBlockReference)
+                if (!e || e->isErased() || e->getTypeId() != DmBlockReference::getClassTypeId())
                 {
                     continue;
                 }
@@ -407,7 +401,7 @@ void DmDependencyPropagator::propagate(DmDocument& doc, DmDependencyDirty dirty)
             doc.changeTracker().touchBlock(blk);
             for (DmEntity* e : blk->getEntityTable())
             {
-                if (!e || e->isErased() || e->getEntityType() != DM::EntityBlockReference)
+                if (!e || e->isErased() || e->getTypeId() != DmBlockReference::getClassTypeId())
                 {
                     continue;
                 }
@@ -446,7 +440,7 @@ void DmDependencyPropagator::propagate(DmDocument& doc, DmDependencyDirty dirty)
             }
             for (DmEntity* e : spaceBlock->getEntityTable())
             {
-                if (!e || e->isErased() || e->getEntityType() != DM::EntityBlockReference)
+                if (!e || e->isErased() || e->getTypeId() != DmBlockReference::getClassTypeId())
                 {
                     continue;
                 }

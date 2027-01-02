@@ -157,7 +157,7 @@ struct SelectFirstFixture : ::testing::Test
         return command && bus.start(std::move(command));
     }
 
-    DmLine* addLine(const DmVector& a, const DmVector& b)
+    DmLine* addLine(const GePoint3d& a, const GePoint3d& b)
     {
         auto* line = new DmLine(GePoint3d(a.x, a.y, a.z), GePoint3d(b.x, b.y, b.z));
         line->calculateBorders();
@@ -165,7 +165,7 @@ struct SelectFirstFixture : ::testing::Test
         return line;
     }
 
-    DmCircle* addCircle(const DmVector& center, double radius)
+    DmCircle* addCircle(const GePoint3d& center, double radius)
     {
         auto* circle = new DmCircle(nullptr, CircleData(GePoint3d(center.x, center.y, center.z), radius));
         circle->calculateBorders();
@@ -257,7 +257,7 @@ TEST_F(SelectFirstFixture, P1没有选择集时进入选择阶段并给出原Act
 
 TEST_F(SelectFirstFixture, P2P3框选后回车开始真正的命令)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     std::vector<SelectionChangeReason> reasons;
     const QMetaObject::Connection conn = QObject::connect(
         &selection, &SelectionSet::changed,
@@ -332,7 +332,7 @@ TEST_F(SelectFirstFixture, P6空格被选择阶段接受命令继续)
 
 TEST_F(SelectFirstFixture, P7已有选择集时跳过选择阶段)
 {
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(30.0, 40.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(30.0, 40.0));
     selection.add(line);
 
     EXPECT_TRUE(start("ext.measure.total_length"));
@@ -345,7 +345,7 @@ TEST_F(SelectFirstFixture, P7已有选择集时跳过选择阶段)
 
 TEST_F(SelectFirstFixture, P8已有选择集时删除仍先进入选择阶段)
 {
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(30.0, 40.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(30.0, 40.0));
     selection.add(line);
 
     ASSERT_TRUE(start("ext.modify.delete"));
@@ -356,7 +356,7 @@ TEST_F(SelectFirstFixture, P8已有选择集时删除仍先进入选择阶段)
 
 TEST_F(SelectFirstFixture, 选择阶段双击无反应)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     ASSERT_TRUE(start("ext.measure.total_length"));
 
     QMouseEvent dbl = makeMouse(QEvent::MouseButtonDblClick, 30, 10, Qt::LeftButton);
@@ -367,7 +367,7 @@ TEST_F(SelectFirstFixture, 选择阶段双击无反应)
 
 TEST_F(SelectFirstFixture, 选择阶段拖动不拖夹点也不拖实体)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     selection.add(line);
     ASSERT_TRUE(start("ext.modify.delete"));
 
@@ -402,9 +402,9 @@ TEST_F(SelectFirstFixture, 选择阶段中键仍由导航层平移)
 
 TEST_F(SelectFirstFixture, 选择阶段按实体类型过滤)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
-    DmCircle* circle = addCircle(DmVector(30.0, 50.0), 10.0);
-    selectTool.beginSelectionPhase(SelectTool::SelectionPhase{EntityTypeList{DM::EntityCircle}});
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
+    DmCircle* circle = addCircle(GePoint3d(30.0, 50.0), 10.0);
+    selectTool.beginSelectionPhase(SelectTool::SelectionPhase{EntityTypeList{DmCircle::getClassTypeId()}});
 
     boxSelect(0, 0, 100, 100);
     EXPECT_FALSE(selection.contains(line));
@@ -430,7 +430,7 @@ TEST_F(SelectFirstFixture, P1先选后建的14个命令没有选择集时都进�
 
 TEST_F(SelectFirstFixture, P3回车确认后进入命令的第一步)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     for (const FirstStep& step : kPlaceToolCommands)
     {
         SCOPED_TRACE(step.id);
@@ -456,7 +456,7 @@ TEST_F(SelectFirstFixture, P3回车确认后进入命令的第一步)
 
 TEST_F(SelectFirstFixture, P7已有选择集时直接进入命令的第一步)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     for (const FirstStep& step : kPlaceToolCommands)
     {
         SCOPED_TRACE(step.id);
@@ -474,7 +474,7 @@ TEST_F(SelectFirstFixture, P7已有选择集时直接进入命令的第一步)
 
 TEST_F(SelectFirstFixture, 复制到图层的提示写在命令行且右键在第一步结束命令)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     selection.add(line);
     ASSERT_TRUE(start("ext.modify.copy_to_layer"));
     ASSERT_FALSE(ui.messages.empty());
@@ -490,7 +490,7 @@ TEST_F(SelectFirstFixture, 复制到图层的提示写在命令行且右键在�
 
 TEST_F(SelectFirstFixture, 移动工具右键退回上一步第一步时结束命令)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     selection.add(line);
     ASSERT_TRUE(start("ext.modify.move"));
 
@@ -514,11 +514,11 @@ TEST_F(SelectFirstFixture, 移动工具右键退回上一步第一步时结束�
 
 TEST_F(SelectFirstFixture, 放置工具接收命令行坐标但不接受文本)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     selection.add(line);
     ASSERT_TRUE(start("ext.modify.move"));
 
-    EXPECT_EQ(dispatch([&] { return control.coordinateEvent(DmVector(5.0, 6.0)); }), ViewToolResult::Handled);
+    EXPECT_EQ(dispatch([&] { return control.coordinateEvent(GePoint3d(5.0, 6.0)); }), ViewToolResult::Handled);
     EXPECT_EQ(ui.hints.back().first, QStringLiteral("Specify target point"));
     EXPECT_DOUBLE_EQ(view.getRelativeZero().x, 5.0);
     EXPECT_DOUBLE_EQ(view.getRelativeZero().y, 6.0);
@@ -531,7 +531,7 @@ TEST_F(SelectFirstFixture, 放置工具接收命令行坐标但不接受文本)
 
 TEST_F(SelectFirstFixture, 放置工具不接受Esc且把中键平移让给导航层)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     selection.add(line);
     ASSERT_TRUE(start("ext.modify.move"));
 
@@ -553,7 +553,7 @@ TEST_F(SelectFirstFixture, 放置工具不接受Esc且把中键平移让给导�
 
 TEST_F(SelectFirstFixture, 旋转工具设置中心时不接受文本设置角度时接受)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     selection.add(line);
     ASSERT_TRUE(start("ext.modify.rotate"));
 
@@ -561,7 +561,7 @@ TEST_F(SelectFirstFixture, 旋转工具设置中心时不接受文本设置角�
     EXPECT_EQ(typeText(early), ViewToolResult::NotHandled);
     EXPECT_FALSE(early.isAccepted());
 
-    dispatch([&] { return control.coordinateEvent(DmVector(0.0, 0.0)); });
+    dispatch([&] { return control.coordinateEvent(GePoint3d(0.0, 0.0)); });
     EXPECT_EQ(ui.hints.back().first, QStringLiteral("Input angle"));
 
     GuiCommandEvent invalid("abc");
@@ -573,7 +573,7 @@ TEST_F(SelectFirstFixture, 旋转工具设置中心时不接受文本设置角�
 
 TEST_F(SelectFirstFixture, 缩放工具设置基点时文本被接受但不起作用)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     selection.add(line);
     ASSERT_TRUE(start("ext.modify.scale"));
 
@@ -586,7 +586,7 @@ TEST_F(SelectFirstFixture, 缩放工具设置基点时文本被接受但不起�
 
 TEST_F(SelectFirstFixture, 复制工具随时可输入复制数量)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     selection.add(line);
     ASSERT_TRUE(start("ext.modify.copy"));
     auto* command = dynamic_cast<ModifyCopyCommand*>(bus.activeCommand());
@@ -608,7 +608,7 @@ TEST_F(SelectFirstFixture, 复制工具随时可输入复制数量)
 
 TEST_F(SelectFirstFixture, 镜像工具输入YN切换复制方式)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     selection.add(line);
     ASSERT_TRUE(start("ext.modify.mirror"));
     auto* command = dynamic_cast<ModifyMirrorCommand*>(bus.activeCommand());
@@ -633,7 +633,7 @@ TEST_F(SelectFirstFixture, 镜像工具输入YN切换复制方式)
 
 TEST_F(SelectFirstFixture, 编辑块时选择集里没有块参照则启动失败)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     ASSERT_TRUE(start("ext.block.edit"));
     ASSERT_TRUE(selectTool.inSelectionPhase());
 
@@ -655,7 +655,7 @@ TEST_F(SelectFirstFixture, B1块编辑模式显示提示与选项条且选择层
     EXPECT_TRUE(ui.blockEditOptions.back());
 
     // B2、B3：块内点选、框选照常由选择层完成，提示保持块编辑的
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     const size_t hintsBefore = ui.hints.size();
     boxSelect(0, 0, 100, 100);
     EXPECT_TRUE(selection.contains(line));
@@ -668,7 +668,7 @@ TEST_F(SelectFirstFixture, B1块编辑模式显示提示与选项条且选择层
 TEST_F(SelectFirstFixture, B4块编辑中Esc清空选择仍在块编辑)
 {
     enterBlockEdit();
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     selection.add(line);
 
     QKeyEvent* esc = nullptr;
@@ -695,7 +695,7 @@ TEST_F(SelectFirstFixture, B5块编辑中双击无反应)
 TEST_F(SelectFirstFixture, B6块编辑中启动的命令结束后回到块编辑)
 {
     enterBlockEdit();
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     selection.add(line);
 
     ASSERT_TRUE(start("ext.modify.move"));

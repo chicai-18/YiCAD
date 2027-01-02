@@ -32,7 +32,7 @@
 
 #include "SelectFirstCommand.h"
 
-class DmVector;
+class GePoint3d;
 
 /// @brief 创建块命令；交互由 BlocksCreateTool 驱动
 class BlocksCreateCommand : public SelectFirstCommand
@@ -44,7 +44,7 @@ public:
     /// @param referencePoint 参考点
     /// @return 命令已结束（创建成功或取消了对话框）时返回 true；文档没有块表时
     ///         返回 false，命令不结束（原有行为）
-    bool createBlock(const DmVector& referencePoint);
+    bool createBlock(const GePoint3d& referencePoint);
 
 protected:
     /// @brief 激活指定参考点的工具

@@ -32,6 +32,7 @@
 
 #include "DmDocument.h"
 #include "DmSettings.h"
+#include "FilterOcdIO.h"
 #include "HostUiService.h"
 #include "IDocumentManager.h"
 #include "MD5.h"
@@ -60,6 +61,7 @@ void logFailure(const char* what, const QString& file, const DmFileResult& resul
 DocumentFileService::DocumentFileService(DmDocument& document, const IDocumentManager* documents)
     : m_document(document)
     , m_documents(documents)
+    , m_formatType(QString::fromLatin1(FilterOcdIO::kExportFormat))
 {
     QObject::connect(&m_timer, &QTimer::timeout, [this]() { this->autoSave(); });
     DMSETTINGS->beginGroup("/Defaults");
@@ -110,12 +112,12 @@ void DocumentFileService::autoSave()
 bool DocumentFileService::save(bool isAutoSave, bool force)
 {
     m_lastSaveCancelled = false;
-    const QString filename = m_document.getFilename();
+    const QString filename = m_filename;
 
     // 判断后缀名和保存格式是否一致
     QFileInfo fileInfo = QFileInfo(filename);
     auto fileSuffix = "." + fileInfo.suffix().toLower();
-    auto formatLower = m_document.getFormatType().toLower();
+    auto formatLower = m_formatType.toLower();
     if (!formatLower.contains(fileSuffix))
     {
         HOSTUISERVICE->commandMessage(QObject::tr("File format mismatch. Please use 'Save As' to choose a compatible format."));
@@ -129,7 +131,7 @@ bool DocumentFileService::save(bool isAutoSave, bool force)
         return true;
     }
     QString actualName;
-    QString actualType = m_document.getFormatType();
+    QString actualType = m_formatType;
     QString tmpDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
 
     //获得文件的名字
@@ -184,7 +186,7 @@ bool DocumentFileService::save(bool isAutoSave, bool force)
         // 自动保存只保存ocd格式
         if (isAutoSave)
         {
-            actualType = DOCDEFAULTFORMAT;
+            actualType = QString::fromLatin1(FilterOcdIO::kExportFormat);
             HOSTUISERVICE->commandMessage(QObject::tr("Auto saving file: %1").arg(actualName));
         }
 
@@ -291,12 +293,12 @@ bool DocumentFileService::saveAs(const QString& filename, const QString& formatT
 
     // Check/memorize if file name we want to use as new file
     // name is the same as the actual file name.
-    bool fn_is_same = filename == m_document.getFilename();
-    auto const filenameSaved = m_document.getFilename();
-    auto const formatTypeSaved = m_document.getFormatType();
+    bool fn_is_same = filename == m_filename;
+    auto const filenameSaved = m_filename;
+    auto const formatTypeSaved = m_formatType;
 
-    m_document.setFilename(filename);
-    m_document.setFormatType(formatType);
+    m_filename = filename;
+    m_formatType = formatType;
 
     ret = save(false, !fn_is_same || force); // Save file.
 
@@ -316,8 +318,8 @@ bool DocumentFileService::saveAs(const QString& filename, const QString& formatT
     else
     {
         // do not modify filenames:
-        m_document.setFilename(filenameSaved);
-        m_document.setFormatType(formatTypeSaved);
+        m_filename = filenameSaved;
+        m_formatType = formatTypeSaved;
     }
 
     return ret;
@@ -346,7 +348,7 @@ bool DocumentFileService::open(const QString& filename)
 {
     bool ret = false;
 
-    m_document.setFilename(filename);
+    m_filename = filename;
     QFileInfo finfo(filename);
 
     // 导入文件（readFile 先 initDoc()，即新建文档）
@@ -416,7 +418,7 @@ bool DocumentFileService::open(const QString& filename)
                         QFileInfo bakfinfo(curBakName);
                         QString backedFileName = QDir::cleanPath(bakfinfo.absolutePath() + QDir::separator() + bakfinfo.baseName() + "_" + QDateTime::currentDateTime().toString("dd.MM.yyyy.hh.mm.ss.zzz") + ".ycd");
                         bakfile.copy(backedFileName);
-                        m_document.setFilename(backedFileName);
+                        m_filename = backedFileName;
                     }
                 }
             }

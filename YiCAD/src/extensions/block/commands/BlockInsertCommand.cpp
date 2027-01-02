@@ -42,7 +42,6 @@
 #include "DmLineTypeTable.h"
 #include "DmPen.h"
 #include "EntityTable.h"
-#include "GeInterop.h"
 #include "GuiCommandEvent.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
@@ -118,7 +117,7 @@ protected:
         }
         if (status() == SetTargetPoint)
         {
-            m_command.previewInsert(toDmVector(snapper()->snapPoint(e)));
+            m_command.previewInsert(snapper()->snapPoint(e));
         }
     }
 
@@ -132,7 +131,7 @@ protected:
         }
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -148,7 +147,7 @@ protected:
     }
 
     /// @brief 放置阶段的任何一步都以该点插入（与原 Action 一致）
-    void onCoordinate(const DmVector& pos) override
+    void onCoordinate(const GePoint3d& pos) override
     {
         if (status() != ChooseBlock)
         {
@@ -517,14 +516,14 @@ void BlockInsertCommand::closeBlockList()
     }
 }
 
-void BlockInsertCommand::previewInsert(const DmVector& pos)
+void BlockInsertCommand::previewInsert(const GePoint3d& pos)
 {
     preview().clear();
     if (!m_block)
     {
         return;
     }
-    m_data->insertionPoint = toGePoint3d(pos);
+    m_data->insertionPoint = pos;
     m_data->updateMode = DM::PreviewUpdate;
     auto* ref = new DmBlockReference(nullptr, *m_data);
     ref->setDocument(document());
@@ -552,14 +551,14 @@ void BlockInsertCommand::previewInsert(const DmVector& pos)
     preview().draw();
 }
 
-void BlockInsertCommand::commitInsert(const DmVector& pos)
+void BlockInsertCommand::commitInsert(const GePoint3d& pos)
 {
     preview().clear();
     if (!m_block)
     {
         return;
     }
-    m_data->insertionPoint = toGePoint3d(pos);
+    m_data->insertionPoint = pos;
 
     std::list<DmAttribute*> attrs;
     if (m_block->hasAttributeDefinitions())

@@ -51,7 +51,7 @@ struct DocumentListenerFixture : ::testing::Test
     ~DocumentListenerFixture() override { doc.removeListener(&listener); }
 
     /// @brief 在 "0" 图层上加一条直线
-    DmLine* addLine(const DmVector& a, const DmVector& b)
+    DmLine* addLine(const GePoint3d& a, const GePoint3d& b)
     {
         auto* line = new DmLine(GePoint3d(a.x, a.y, a.z), GePoint3d(b.x, b.y, b.z));
         line->setDocument(&doc);
@@ -90,7 +90,7 @@ TEST_F(DocumentListenerFixture, 重新生成通知全部监听者修改并重绘
 TEST_F(DocumentListenerFixture, 画笔与实体修改只通知已修改)
 {
     doc.specifyPenModified();
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     doc.specifyModifiedEntity(line);
 
     EXPECT_EQ(listener.modifiedCount, 2);
@@ -112,7 +112,7 @@ TEST_F(DocumentListenerFixture, 重复注册只通知一次注销后不再通知
 
 TEST_F(DocumentListenerFixture, 选择集的各种修改发出changed而不通知文档)
 {
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     SelectionSet selection(doc);
     int changed = 0;
     QObject::connect(&selection, &SelectionSet::changed,
@@ -130,7 +130,7 @@ TEST_F(DocumentListenerFixture, 选择集的各种修改发出changed而不通�
     EXPECT_FALSE(selection.contains(line));
     EXPECT_EQ(changed, 2);
 
-    selection.selectWindow(DmVector(-1.0, -1.0), DmVector(11.0, 1.0));
+    selection.selectWindow(GePoint3d(-1.0, -1.0), GePoint3d(11.0, 1.0));
     EXPECT_TRUE(selection.contains(line));
     EXPECT_EQ(changed, 3);
 
@@ -158,7 +158,7 @@ TEST_F(DocumentListenerFixture, 剪贴板复制不改选中状态也不通知)
 {
     // 复制接收显式的实体列表，取消选中由调用方决定（doc/SELECTION_SET_PLAN.md 3.1 节）；
     // DmClipboard::copyFrom 只克隆实体到剪贴板，不改来源文档，所以也不通知监听者。
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     SelectionSet selection(doc);
     selection.add(line);
 

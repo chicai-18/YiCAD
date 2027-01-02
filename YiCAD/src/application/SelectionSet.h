@@ -30,7 +30,7 @@
 #ifndef SELECTIONSET_H
 #define SELECTIONSET_H
 
-#include <list>
+#include <optional>
 #include <unordered_set>
 #include <vector>
 
@@ -41,8 +41,9 @@
 #include "Datamodel.h"
 #include "DmDocumentListener.h"
 #include "DmObjectId.h"
-#include "DmVector.h"
+#include "GePoint3d.h"
 #include "ISelectionSource.h"
+#include "Type.h"
 
 class DmDocument;
 class DmEntity;
@@ -128,8 +129,8 @@ public:
     /// @param select true 为选中，false 为取消选中
     /// @param cross true 为交叉选（与矩形相交即命中），false 为窗选（完全落在矩形内才命中）
     /// @param types 限定的实体类型，为空时不限
-    void selectWindow(const DmVector& corner1, const DmVector& corner2, bool select = true, bool cross = false,
-                      const std::list<DM::EntityType>& types = {});
+    void selectWindow(const GePoint3d& corner1, const GePoint3d& corner2, bool select = true, bool cross = false,
+                      const std::vector<Type>& types = {});
     /// @brief 选中或取消选中一个图层上的全部可见实体；锁定图层上的实体不变
     /// @param layerName 图层名称
     /// @param select true 为选中，false 为取消选中
@@ -150,8 +151,8 @@ public:
     /// @brief 选中实体的夹点里离 coord 最近的一个
     /// @param coord 世界坐标
     /// @param dist 不为空时写入最近距离；没有夹点时不写
-    /// @return 最近的夹点；没有时返回无效向量
-    DmVector nearestRef(const DmVector& coord, double* dist = nullptr) const;
+    /// @return 最近的夹点；没有时返回 std::nullopt
+    std::optional<GePoint3d> nearestRef(const GePoint3d& coord, double* dist = nullptr) const;
 
     /// @brief 同 contains()，供画布判断实体是否按选中绘制
     bool isSelected(const DmEntity& entity) const override;

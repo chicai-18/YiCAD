@@ -178,7 +178,7 @@ QVariant BasePlaceTool::onInputMethodQuery(Qt::InputMethodQuery) const
     return QVariant();
 }
 
-ViewToolResult BasePlaceTool::coordinateEvent(const DmVector& pos)
+ViewToolResult BasePlaceTool::coordinateEvent(const GePoint3d& pos)
 {
     onCoordinate(pos);
     return ViewToolResult::Handled;

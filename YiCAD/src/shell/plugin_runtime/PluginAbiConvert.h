@@ -8,9 +8,7 @@
 
 #include "Datamodel.h"
 #include "DmColor.h"
-#include "DmVector.h"
 #include "GeBox3d.h"
-#include "GeInterop.h"
 #include "GeMatrix3d.h"
 #include "GePoint3d.h"
 #include "GeVector3d.h"
@@ -177,27 +175,17 @@ inline GePoint3d toGePoint3d(const YiCadPoint3d& point) noexcept
     return GePoint3d(point.x, point.y, point.z);
 }
 
+inline GePoint3d toGePoint3d(const YiCadPoint2d& point) noexcept
+{
+    return GePoint3d(point.x, point.y, 0.0);
+}
+
 inline GeVector3d toGeVector3d(const YiCadVector3d& vector) noexcept
 {
     return GeVector3d(vector.x, vector.y, vector.z);
 }
 
-inline DmVector toDmVector(const YiCadPoint3d& point) noexcept
-{
-    return DmVector(point.x, point.y, point.z);
-}
-
-inline DmVector toDmVector(const YiCadPoint2d& point) noexcept
-{
-    return DmVector(point.x, point.y);
-}
-
 inline YiCadPoint3d toAbiPoint3d(const GePoint3d& point) noexcept
-{
-    return {point.x, point.y, point.z};
-}
-
-inline YiCadPoint3d toAbiPoint3d(const DmVector& point) noexcept
 {
     return {point.x, point.y, point.z};
 }
@@ -217,17 +205,7 @@ inline YiCadPoint2d readPoint2d(const GeVector3d& value) noexcept
     return {value.x, value.y};
 }
 
-inline YiCadPoint2d readPoint2d(const DmVector& value) noexcept
-{
-    return {value.x, value.y};
-}
-
 inline YiCadPoint3d readPoint(const GePoint3d& value) noexcept
-{
-    return {value.x, value.y, value.z};
-}
-
-inline YiCadPoint3d readPoint(const DmVector& value) noexcept
 {
     return {value.x, value.y, value.z};
 }

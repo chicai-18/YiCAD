@@ -20,9 +20,10 @@
 #ifndef BASE_TYPE_H
 #define BASE_TYPE_H
 
-#include <string>
+#include <cstdint>
 #include <map>
 #include <set>
+#include <string>
 #include <vector>
 
 struct TypeData;
@@ -42,14 +43,16 @@ struct TypeData;
 class Type
 {
 public:
-  /// Construction
-  Type(const Type& type);
-  Type();
+  /// @brief 默认构造为无效类型（BadType）
+  constexpr Type() noexcept = default;
 
-  /// Destruction
-  virtual ~Type();
+  /// @brief 拷贝构造（平凡可拷贝值类型）
+  constexpr Type(const Type& type) noexcept = default;
 
-  /// @brief 创建此类型的实例
+  /// @brief 析构（非多态值类型）
+  ~Type() = default;
+
+  /// @brief 创建此类型的实例；越界或抽象类型返回 nullptr
   /// @return 实例指针
   void *createInstance();
 
@@ -78,10 +81,18 @@ public:
   /// @return 父类型对象
   const Type getParent() const;
 
-  /// @brief 判断是否派生自指定类型
+  /// @brief 判断是否派生自指定类型（基于 DFS 闭区间 [in, out] 的 O(1) 判定，严格只读并发安全）
   /// @param type 父类型
   /// @return 是否派生
-  bool isDerivedFrom(const Type type) const;
+  bool isDerivedFrom(const Type type) const noexcept;
+
+  /// @brief 获取 DFS 进入时间戳（索引 0 BadType 为 0）
+  /// @return DFS 进入序号
+  std::uint32_t dfsIn() const noexcept;
+
+  /// @brief 获取 DFS 离开时间戳（索引 0 BadType 为 0）
+  /// @return DFS 离开序号
+  std::uint32_t dfsOut() const noexcept;
 
   /// @brief 获取所有派生自指定类型的类型列表
   /// @param type 父类型
@@ -100,7 +111,7 @@ public:
   /// @return 类型数量
   static int getNumTypes();
 
-  /// @brief 创建新类型
+  /// @brief 创建新类型并立即重建 DFS 区间表（保障只读线程并发安全）
   /// @param parent 父类型
   /// @param name 类型名称
   /// @param method 实例化方法
@@ -109,24 +120,24 @@ public:
 
   /// @brief 获取类型键值
   /// @return 键值
-  unsigned int getKey() const;
+  constexpr unsigned int getKey() const noexcept;
 
   /// @brief 判断是否为无效类型
   /// @return 是否无效
-  bool isBad() const;
+  constexpr bool isBad() const noexcept;
 
-  void operator =  (const Type type);
-  bool operator == (const Type type) const;
-  bool operator != (const Type type) const;
+  constexpr Type& operator =  (const Type& type) noexcept = default;
+  constexpr bool operator == (const Type type) const noexcept;
+  constexpr bool operator != (const Type type) const noexcept;
 
-  bool operator <  (const Type type) const;
-  bool operator <= (const Type type) const;
-  bool operator >= (const Type type) const;
-  bool operator >  (const Type type) const;
+  constexpr bool operator <  (const Type type) const noexcept;
+  constexpr bool operator <= (const Type type) const noexcept;
+  constexpr bool operator >= (const Type type) const noexcept;
+  constexpr bool operator >  (const Type type) const noexcept;
 
   /// @brief 获取无效类型
   /// @return 无效类型对象
-  static Type badType();
+  static constexpr Type badType() noexcept;
 
   /// @brief 初始化类型系统
   static void initialize();
@@ -135,56 +146,67 @@ public:
   static void destruct();
 
 private:
-  unsigned int index;                               ///< 类型索引
+  /// @brief DFS 区间节点（闭区间 [in, out]）
+  struct DfsInterval
+  {
+    std::uint32_t in = 0;  ///< DFS 进入序号
+    std::uint32_t out = 0; ///< DFS 离开序号
+  };
+
+  /// @brief 在类型注册变更后立即重建扁平 DFS 区间数组
+  static void rebuildDfsIntervals();
+
+  unsigned int index = 0;                                 ///< 类型索引
   static std::map<std::string, unsigned int> typemap;     ///< 名称到索引的映射
-  static std::vector<TypeData*>     typedata;       ///< 类型数据列表
-  static std::set<std::string>  loadModuleSet;      ///< 已加载模块集合
+  static std::vector<TypeData*> typedata;                 ///< 类型数据列表
+  static std::vector<DfsInterval> s_dfsIntervals;         ///< 与 typedata 等长的 DFS 区间数组
+  static std::set<std::string> loadModuleSet;             ///< 已加载模块集合
 };
 
 
-inline unsigned int Type::getKey() const
+constexpr unsigned int Type::getKey() const noexcept
 {
   return this->index;
 }
 
-inline bool Type::operator != (const Type type) const
+constexpr bool Type::operator != (const Type type) const noexcept
 {
   return (this->getKey() != type.getKey());
 }
 
-inline void Type::operator = (const Type type)
-{
-  this->index = type.getKey();
-}
-
-inline bool Type::operator == (const Type type) const
+constexpr bool Type::operator == (const Type type) const noexcept
 {
   return (this->getKey() == type.getKey());
 }
 
-inline bool Type::operator <  (const Type type) const
+constexpr bool Type::operator <  (const Type type) const noexcept
 {
   return (this->getKey() < type.getKey());
 }
 
-inline bool Type::operator <= (const Type type) const
+constexpr bool Type::operator <= (const Type type) const noexcept
 {
   return (this->getKey() <= type.getKey());
 }
 
-inline bool Type::operator >= (const Type type) const
+constexpr bool Type::operator >= (const Type type) const noexcept
 {
   return (this->getKey() >= type.getKey());
 }
 
-inline bool Type::operator >  (const Type type) const
+constexpr bool Type::operator >  (const Type type) const noexcept
 {
   return (this->getKey() > type.getKey());
 }
 
-inline bool Type::isBad() const
+constexpr bool Type::isBad() const noexcept
 {
   return (this->index == 0);
+}
+
+constexpr Type Type::badType() noexcept
+{
+  return Type{};
 }
 
 #endif // BASE_TYPE_H

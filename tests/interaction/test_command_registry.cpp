@@ -17,6 +17,8 @@
 #include <memory>
 #include <utility>
 
+#include "DmCircle.h"
+#include "DmArc.h"
 #include "BaseExclusiveCommand.h"
 #include "CommandArgs.h"
 #include "CommandRegistry.h"
@@ -209,16 +211,16 @@ TEST(CommandRegistryTest, 实体双击编辑命令只接受交互命令且一类
     ASSERT_TRUE(registry.registerExclusiveCommand(
         "test.cr.editor_b", [](const CommandContext&) -> std::unique_ptr<IExclusiveCommand> { return nullptr; }));
 
-    EXPECT_FALSE(registry.registerEntityEditor(DM::EntityArc, "test.cr.editor_instant"));
-    EXPECT_FALSE(registry.registerEntityEditor(DM::EntityArc, "test.cr.no_such_command"));
-    EXPECT_TRUE(registry.registerEntityEditor(DM::EntityArc, "test.cr.editor_a"));
-    EXPECT_FALSE(registry.registerEntityEditor(DM::EntityArc, "test.cr.editor_b"));
-    EXPECT_EQ(registry.entityEditor(DM::EntityArc), QStringLiteral("test.cr.editor_a"));
+    EXPECT_FALSE(registry.registerEntityEditor(DmArc::getClassTypeId(), "test.cr.editor_instant"));
+    EXPECT_FALSE(registry.registerEntityEditor(DmArc::getClassTypeId(), "test.cr.no_such_command"));
+    EXPECT_TRUE(registry.registerEntityEditor(DmArc::getClassTypeId(), "test.cr.editor_a"));
+    EXPECT_FALSE(registry.registerEntityEditor(DmArc::getClassTypeId(), "test.cr.editor_b"));
+    EXPECT_EQ(registry.entityEditor(DmArc::getClassTypeId()), QStringLiteral("test.cr.editor_a"));
 
     // 命令注销时登记随之删除，这类实体可以再登记
     registry.unregisterCommand("test.cr.editor_a");
-    EXPECT_TRUE(registry.entityEditor(DM::EntityArc).isEmpty());
-    EXPECT_TRUE(registry.registerEntityEditor(DM::EntityArc, "test.cr.editor_b"));
+    EXPECT_TRUE(registry.entityEditor(DmArc::getClassTypeId()).isEmpty());
+    EXPECT_TRUE(registry.registerEntityEditor(DmArc::getClassTypeId(), "test.cr.editor_b"));
 
     registry.unregisterCommand("test.cr.editor_b");
     registry.unregisterCommand("test.cr.editor_instant");
@@ -231,20 +233,20 @@ TEST(CommandRegistryTest, 属性编辑命令接受即时命令与交互命令且
     ASSERT_TRUE(registry.registerExclusiveCommand(
         "test.cr.props_panel", [](const CommandContext&) -> std::unique_ptr<IExclusiveCommand> { return nullptr; }));
 
-    EXPECT_FALSE(registry.registerPropertyEditor(DM::EntityArc, "test.cr.no_such_command"));
-    EXPECT_TRUE(registry.registerPropertyEditor(DM::EntityArc, "test.cr.props_instant"));
-    EXPECT_FALSE(registry.registerPropertyEditor(DM::EntityArc, "test.cr.props_panel"));
-    EXPECT_TRUE(registry.registerPropertyEditor(DM::EntityCircle, "test.cr.props_panel"));
-    EXPECT_EQ(registry.propertyEditor(DM::EntityArc), QStringLiteral("test.cr.props_instant"));
-    EXPECT_EQ(registry.propertyEditor(DM::EntityCircle), QStringLiteral("test.cr.props_panel"));
+    EXPECT_FALSE(registry.registerPropertyEditor(DmArc::getClassTypeId(), "test.cr.no_such_command"));
+    EXPECT_TRUE(registry.registerPropertyEditor(DmArc::getClassTypeId(), "test.cr.props_instant"));
+    EXPECT_FALSE(registry.registerPropertyEditor(DmArc::getClassTypeId(), "test.cr.props_panel"));
+    EXPECT_TRUE(registry.registerPropertyEditor(DmCircle::getClassTypeId(), "test.cr.props_panel"));
+    EXPECT_EQ(registry.propertyEditor(DmArc::getClassTypeId()), QStringLiteral("test.cr.props_instant"));
+    EXPECT_EQ(registry.propertyEditor(DmCircle::getClassTypeId()), QStringLiteral("test.cr.props_panel"));
     // 与双击编辑命令是两张表
-    EXPECT_TRUE(registry.entityEditor(DM::EntityArc).isEmpty());
+    EXPECT_TRUE(registry.entityEditor(DmArc::getClassTypeId()).isEmpty());
 
     // 命令注销时登记随之删除
     registry.unregisterCommand("test.cr.props_instant");
     registry.unregisterCommand("test.cr.props_panel");
-    EXPECT_TRUE(registry.propertyEditor(DM::EntityArc).isEmpty());
-    EXPECT_TRUE(registry.propertyEditor(DM::EntityCircle).isEmpty());
+    EXPECT_TRUE(registry.propertyEditor(DmArc::getClassTypeId()).isEmpty());
+    EXPECT_TRUE(registry.propertyEditor(DmCircle::getClassTypeId()).isEmpty());
 }
 
 namespace

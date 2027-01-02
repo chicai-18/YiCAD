@@ -24,6 +24,7 @@
 #include "DrawSplineCommand.h"
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <QList>
@@ -42,7 +43,6 @@
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 namespace
 {
@@ -107,7 +107,7 @@ public:
                 m_command.previewSpline(*m_spline, false);
                 if (!m_history.isEmpty())
                 {
-                    view()->moveRelativeZero(toGePoint3d(m_history.last()));
+                    view()->moveRelativeZero(m_history.last());
                 }
             }
             m_command.preview().draw();
@@ -179,7 +179,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = toDmVector(snapper()->snapPoint(e));
+        const GePoint3d mouse = snapper()->snapPoint(e);
         if (status() == SetNextPoint && m_spline)
         {
             std::unique_ptr<DmSpline> tmp(static_cast<DmSpline*>(m_spline->clone()));
@@ -192,7 +192,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -207,7 +207,7 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& mouse) override
+    void onCoordinate(const GePoint3d& mouse) override
     {
         switch (status())
         {
@@ -221,11 +221,11 @@ protected:
                 setControlPointsKnotsByClose(m_spline, m_spline->isClosed());
             }
             setStatus(SetNextPoint);
-            view()->moveRelativeZero(toGePoint3d(mouse));
+            view()->moveRelativeZero(mouse);
             updateHints();
             break;
         case SetNextPoint:
-            view()->moveRelativeZero(toGePoint3d(mouse));
+            view()->moveRelativeZero(mouse);
             m_history.append(mouse);
             if (m_spline)
             {
@@ -292,20 +292,21 @@ private:
     }
 
     /// @brief 按采集的控制点（及可选的动态点）设置样条的控制点与节点
-    void setControlPointsKnotsByClose(DmSpline* spline, bool isClosed, DmVector dynamicPt = DmVector(false))
+    void setControlPointsKnotsByClose(DmSpline* spline, bool isClosed,
+                                      std::optional<GePoint3d> dynamicPt = std::nullopt)
     {
-        std::vector<DmVector> controlPts(m_history.begin(), m_history.end());
-        if (dynamicPt.valid)
+        std::vector<GePoint3d> controlPts(m_history.begin(), m_history.end());
+        if (dynamicPt.has_value())
         {
-            controlPts.emplace_back(dynamicPt);
+            controlPts.emplace_back(*dynamicPt);
         }
-        DmSpline::setControlPointsKnotsByClose(spline, isClosed, toGePoints(controlPts));
+        DmSpline::setControlPointsKnotsByClose(spline, isClosed, controlPts);
     }
 
     DrawSplineCommand& m_command;
-    SplineData m_data;           ///< 阶数与是否闭合
+    SplineData m_data;            ///< 阶数与是否闭合
     DmSpline* m_spline = nullptr; ///< 正在画的样条；提交后归文档（与原 Action 一致，结束时未提交的不释放）
-    QList<DmVector> m_history;   ///< 控制点历史记录（用于撤销）
+    QList<GePoint3d> m_history;   ///< 控制点历史记录（用于撤销）
 };
 
 /// @brief 拟合点样条工具：逐个指定拟合点，右键结束
@@ -342,7 +343,7 @@ public:
             m_command.previewSpline(*m_spline, false);
             if (!m_undoBuffer.empty())
             {
-                view()->moveRelativeZero(toGePoint3d(m_undoBuffer.back()));
+                view()->moveRelativeZero(m_undoBuffer.back());
             }
             m_command.preview().draw();
         }
@@ -404,7 +405,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = toDmVector(snapper()->snapPoint(e));
+        const GePoint3d mouse = snapper()->snapPoint(e);
         if (status() == SetNextPoint && m_spline)
         {
             std::unique_ptr<DmSpline> tmp(static_cast<DmSpline*>(m_spline->clone()));
@@ -417,7 +418,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -429,7 +430,7 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& mouse) override
+    void onCoordinate(const GePoint3d& mouse) override
     {
         switch (status())
         {
@@ -441,14 +442,14 @@ protected:
                 m_spline = std::make_unique<DmSpline>(nullptr, m_data);
                 m_spline->setDocument(document());
                 // 与原 Action 一致：只加进预览容器，不重绘
-                m_command.preview().entities().addEntity(new DmPoint(nullptr, PointData(toGePoint3d(mouse))));
+                m_command.preview().entities().addEntity(new DmPoint(nullptr, PointData(mouse)));
             }
             setStatus(SetNextPoint);
-            view()->moveRelativeZero(toGePoint3d(mouse));
+            view()->moveRelativeZero(mouse);
             updateHints();
             break;
         case SetNextPoint:
-            view()->moveRelativeZero(toGePoint3d(mouse));
+            view()->moveRelativeZero(mouse);
             m_undoBuffer.emplace_back(mouse);
             if (m_spline)
             {
@@ -523,26 +524,26 @@ private:
     }
 
     /// @brief 按采集的拟合点（及可选的动态点）拟合样条；闭合时追加起点
-    void fitPoints(DmSpline* spline, DmVector dynamicPt = DmVector(false))
+    void fitPoints(DmSpline* spline, std::optional<GePoint3d> dynamicPt = std::nullopt)
     {
-        std::vector<DmVector> fitPts{m_undoBuffer};
-        if (dynamicPt.valid)
+        std::vector<GePoint3d> fitPts{m_undoBuffer};
+        if (dynamicPt.has_value())
         {
-            fitPts.emplace_back(dynamicPt);
+            fitPts.emplace_back(*dynamicPt);
         }
         if (spline->isClosed())
         {
             fitPts.emplace_back(fitPts.front());
         }
-        spline->setFitPts(toGePoints(fitPts));
+        spline->setFitPts(fitPts);
         spline->fit();
         spline->update();
     }
 
     DrawSplinePointsCommand& m_command;
-    SplineData m_data;                 ///< 阶数、类型与是否闭合
+    SplineData m_data;                  ///< 阶数、类型与是否闭合
     std::unique_ptr<DmSpline> m_spline; ///< 正在画的样条
-    std::vector<DmVector> m_undoBuffer; ///< 拟合点历史记录（用于撤销）
+    std::vector<GePoint3d> m_undoBuffer; ///< 拟合点历史记录（用于撤销）
 };
 
 std::unique_ptr<BasePlaceTool> DrawSplineCommand::createTool()

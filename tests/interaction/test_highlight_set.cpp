@@ -36,7 +36,7 @@
 namespace
 {
 /// @brief 在文档的实体表里加一条直线
-DmLine* addLine(DmDocument& doc, const DmVector& a, const DmVector& b)
+DmLine* addLine(DmDocument& doc, const GePoint3d& a, const GePoint3d& b)
 {
     auto* line = new DmLine(GePoint3d(a.x, a.y, a.z), GePoint3d(b.x, b.y, b.z));
     line->setDocument(&doc);
@@ -57,7 +57,7 @@ struct HighlightSetFixture : ::testing::Test
         QObject::connect(&highlight, &HighlightSet::changed, [this]() { ++changed; });
     }
 
-    DmLine* addLine(const DmVector& a, const DmVector& b) { return ::addLine(doc, a, b); }
+    DmLine* addLine(const GePoint3d& a, const GePoint3d& b) { return ::addLine(doc, a, b); }
 };
 
 /// @brief 激活时高亮一个实体的命令，像放置工具那样经 BaseExclusiveCommand::highlight() 取高亮集
@@ -112,7 +112,7 @@ TEST_F(HighlightSetFixture, 只接受当前实体表里的实体)
     // 不在表里的实体、预览里的克隆 id 无效（"0"），不能记录，否则它们会彼此算作高亮
     DmLine loose(GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 0.0, 0.0));
     highlight.add(&loose);
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     std::unique_ptr<DmEntity> clone(line->clone());
     highlight.add(clone.get());
     EXPECT_FALSE(highlight.contains(&loose));
@@ -142,8 +142,8 @@ TEST_F(HighlightSetFixture, 只接受当前实体表里的实体)
 TEST_F(HighlightSetFixture, 内容不变时不发changed)
 {
     // 悬停时光标在同一实体上移动，工具反复加入同一实体，不能每次都让视图重建缓存
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
-    DmLine* other = addLine(DmVector(0.0, 5.0), DmVector(10.0, 5.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
+    DmLine* other = addLine(GePoint3d(0.0, 5.0), GePoint3d(10.0, 5.0));
 
     highlight.add(line);
     highlight.add(line);
@@ -169,9 +169,9 @@ TEST_F(HighlightSetFixture, 内容不变时不发changed)
 
 TEST_F(HighlightSetFixture, 已删除与不可见的实体不交出)
 {
-    DmLine* erased = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
-    DmLine* hidden = addLine(DmVector(0.0, 5.0), DmVector(10.0, 5.0));
-    DmLine* shown = addLine(DmVector(0.0, 9.0), DmVector(10.0, 9.0));
+    DmLine* erased = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
+    DmLine* hidden = addLine(GePoint3d(0.0, 5.0), GePoint3d(10.0, 5.0));
+    DmLine* shown = addLine(GePoint3d(0.0, 9.0), GePoint3d(10.0, 9.0));
     highlight.add(erased);
     highlight.add(hidden);
     highlight.add(shown);
@@ -205,9 +205,9 @@ TEST_F(HighlightSetFixture, 已删除与不可见的实体不交出)
 
 TEST_F(HighlightSetFixture, 高亮的实体按实体表的顺序给出)
 {
-    DmLine* first = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
-    DmLine* second = addLine(DmVector(0.0, 5.0), DmVector(10.0, 5.0));
-    DmLine* third = addLine(DmVector(0.0, 9.0), DmVector(10.0, 9.0));
+    DmLine* first = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
+    DmLine* second = addLine(GePoint3d(0.0, 5.0), GePoint3d(10.0, 5.0));
+    DmLine* third = addLine(GePoint3d(0.0, 9.0), GePoint3d(10.0, 9.0));
 
     highlight.add(third);
     highlight.add(first);
@@ -219,8 +219,8 @@ TEST_F(HighlightSetFixture, 高亮的实体按实体表的顺序给出)
 
 TEST_F(HighlightSetFixture, 实体被实体表释放后查询不出错)
 {
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
-    DmLine* other = addLine(DmVector(0.0, 5.0), DmVector(10.0, 5.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
+    DmLine* other = addLine(GePoint3d(0.0, 5.0), GePoint3d(10.0, 5.0));
     highlight.add(line);
     highlight.add(other);
 
@@ -231,7 +231,7 @@ TEST_F(HighlightSetFixture, 实体被实体表释放后查询不出错)
     EXPECT_TRUE(highlight.contains(other));
 
     // 新实体即使分配在同一地址也不算高亮：按 id 记录
-    DmLine* another = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* another = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     EXPECT_FALSE(highlight.contains(another));
 
     changed = 0;
@@ -242,7 +242,7 @@ TEST_F(HighlightSetFixture, 实体被实体表释放后查询不出错)
 
 TEST_F(HighlightCommandFixture, 命令结束时视图清空高亮集)
 {
-    DmLine* line = addLine(doc, DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* line = addLine(doc, GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     HighlightSet* highlight = host.highlight();
     int changed = 0;
     QObject::connect(highlight, &HighlightSet::changed, [&changed]() { ++changed; });

@@ -31,7 +31,6 @@
 #include "DmEntity.h"
 #include "EditCommands.h"
 #include "EntityTable.h"
-#include "GeInterop.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -83,7 +82,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -91,7 +90,7 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& pos) override
+    void onCoordinate(const GePoint3d& pos) override
     {
         m_command.commitCopy(pos);
     }
@@ -112,13 +111,13 @@ bool EditCopyCommand::onSelectionReady()
     return true;
 }
 
-void EditCopyCommand::commitCopy(const DmVector& referencePoint)
+void EditCopyCommand::commitCopy(const GePoint3d& referencePoint)
 {
     // 剪贴板里的副本按参考点平移，代理要允许复制与变换；剪切还要允许删除
     const DmProxyFlags operation = m_copy ? DmProxyFlags::Cloning | DmProxyFlags::Transform
                                           : DmProxyFlags::Cloning | DmProxyFlags::Transform | DmProxyFlags::Erase;
     const std::vector<DmEntity*> ents = allowedForProxies(selection()->entities(), operation);
-    DMCLIPBOARD->copyFrom(document(), ents, toGePoint3d(referencePoint));
+    DMCLIPBOARD->copyFrom(document(), ents, referencePoint);
     if (!m_copy && document() && !ents.empty())
     {
         Transaction t(tr("Cut").toStdString(), document());

@@ -53,7 +53,7 @@
 
 #include <QCoreApplication>
 
-#include "DmVector.h"
+#include "GePoint3d.h"
 #include "ISnapService.h"
 #include "IViewTool.h"
 
@@ -93,7 +93,7 @@ public:
 
     /// @brief 启动一个交互命令，作用于 entity（在 point 处）；由视图装配时设置
     /// @return 命令启动成功时返回 true
-    using CommandStarter = std::function<bool(const QString& commandId, DmEntity* entity, const DmVector& point)>;
+    using CommandStarter = std::function<bool(const QString& commandId, DmEntity* entity, const GePoint3d& point)>;
 
     /// @brief 选择阶段的约束
     struct SelectionPhase
@@ -169,8 +169,8 @@ public:
 private:
     struct Points
     {
-        DmVector v1;
-        DmVector v2;
+        std::optional<GePoint3d> v1;
+        std::optional<GePoint3d> v2;
     };
 
     void setStatus(int status);

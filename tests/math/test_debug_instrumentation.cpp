@@ -153,7 +153,7 @@ TEST(ScopedTimerTest, 同一作用域可以叠多个埋点)
 TEST(ScopedTimerTest, 方案要求的四个基线计数器都已注册)
 {
     // 计数器是函数内静态对象，首次取用时构造并登记。
-    // Profiler::configureFromEnvironment（由 DmSystem::init 调用）会把它们
+    // Profiler::configureFromEnvironment（由测试入口 / AppRuntimeService::init 调用）会把它们
     // 全部取一遍，这里再取一次以免测试依赖全局初始化顺序。
     yicad::counters::paintGL();
     yicad::counters::catchEntity();

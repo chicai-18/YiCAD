@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include "DmSolid.h"
 #include "BaseExclusiveCommand.h"
 #include "CircleData.h"
 #include "DmCircle.h"
@@ -220,7 +221,7 @@ TEST_F(DrawLineFixture, 画多段线有线宽时预览为填充四边形)
     typeCoordinate(0, 0);
     move(10, 0);
     ASSERT_EQ(previewCount(), 1);
-    EXPECT_EQ(view.getPreviewContainer()->first()->getEntityType(), DM::EntitySolid);
+    EXPECT_EQ(view.getPreviewContainer()->first()->getTypeId(), DmSolid::getClassTypeId());
 }
 
 TEST_F(DrawLineFixture, 画多段线右键退回时丢弃起点)

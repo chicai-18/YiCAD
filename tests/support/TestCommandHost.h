@@ -20,7 +20,6 @@
 #include "ExclusiveCommandBus.h"
 #include "GuiCommandEvent.h"
 #include "GuiCoordinateInput.h"
-#include "GeInterop.h"
 #include "HiddenSet.h"
 #include "HighlightSet.h"
 #include "HostUiService.h"
@@ -122,7 +121,7 @@ public:
         switch (input.status)
         {
         case GuiCoordinateInput::Status::Ok:
-            m_control.coordinateEvent(toDmVector(input.position));
+            m_control.coordinateEvent(input.position);
             e->accept();
             break;
         case GuiCoordinateInput::Status::SyntaxError:

@@ -30,6 +30,7 @@
 #include "DmCircle.h"
 #include "DmEllipse.h"
 #include "DmLine.h"
+#include "DmPoint.h"
 #include "Debug.h"
 
 constexpr int QUADRATIC_MATRIX_SIZE = 2;    ///< 二次矩阵维度
@@ -122,10 +123,8 @@ Quadratic::Quadratic(const DmEntity* circle, const GePoint3d& point)
         m_bValid = false;
         return;
     }
-    switch (circle->getEntityType())
-    {
-    case DM::EntityArc:
-    case DM::EntityCircle:
+    const Type circleType = circle->getTypeId();
+    if (circleType == DmArc::getClassTypeId() || circleType == DmCircle::getClassTypeId())
     {
         const auto centerOpt = circle->getCenter();
         double r = circle->getRadius();
@@ -154,7 +153,7 @@ Quadratic::Quadratic(const DmEntity* circle, const GePoint3d& point)
         move(center.asVector());
         return;
     }
-    case DM::EntityLine:
+    if (circleType == DmLine::getClassTypeId())
     {
         const DmLine* line = static_cast<const DmLine*>(circle);
         const auto sp = line->getStartpoint();
@@ -203,10 +202,7 @@ Quadratic::Quadratic(const DmEntity* circle, const GePoint3d& point)
         move(center.asVector());
         return;
     }
-    default:
-        m_bValid = false;
-        return;
-    }
+    m_bValid = false;
 }
 
 bool Quadratic::isQuadratic() const
@@ -276,11 +272,11 @@ Quadratic::Quadratic(const DmEntity* circle0, const DmEntity* circle1, bool mirr
         return;
     }
 
-    if (circle1->getEntityType() != DM::EntityLine)
+    if (circle1->getTypeId() != DmLine::getClassTypeId())
     {
         std::swap(circle0, circle1);
     }
-    if (circle0->getEntityType() == DM::EntityLine)
+    if (circle0->getTypeId() == DmLine::getClassTypeId())
     {
         // two lines
         DmLine* line0 = (DmLine*)circle0;
@@ -306,7 +302,7 @@ Quadratic::Quadratic(const DmEntity* circle0, const DmEntity* circle1, bool mirr
         move(centers[0].asVector());
         return;
     }
-    if (circle1->getEntityType() == DM::EntityLine)
+    if (circle1->getTypeId() == DmLine::getClassTypeId())
     {
         const DmLine* line1 = static_cast<const DmLine*>(circle1);
         const auto c0 = circle0->getCenter();
@@ -606,16 +602,15 @@ GeVectorSolutions Quadratic::getIntersection(const Quadratic& l1, const Quadrati
 
 bool Quadratic::isEntityArcCircleLine(const DmEntity* e) const
 {
-    switch (e->getEntityType())
+    if (!e)
     {
-    case DM::EntityArc:
-    case DM::EntityCircle:
-    case DM::EntityLine:
-    case DM::EntityPoint:
-        return true;
-    default:
         return false;
     }
+    const Type type = e->getTypeId();
+    return type == DmArc::getClassTypeId()
+        || type == DmCircle::getClassTypeId()
+        || type == DmLine::getClassTypeId()
+        || type == DmPoint::getClassTypeId();
 }
 
 boost::numeric::ublas::matrix<double> Quadratic::rotationMatrix(const double& angle)

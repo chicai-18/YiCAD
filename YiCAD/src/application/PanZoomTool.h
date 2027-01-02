@@ -40,7 +40,7 @@
 
 #include <Qt>
 
-#include "DmVector.h"
+#include "GePoint3d.h"
 #include "IViewTool.h"
 
 class IDocumentView;
@@ -66,7 +66,7 @@ private:
     IDocumentView* m_docView = nullptr;
     bool m_panning = false;
     Qt::MouseButton m_panButton = Qt::NoButton;  ///< 开始平移的按钮，据此判断何时结束
-    DmVector m_lastGuiPos;                        ///< 上一次鼠标位置（GUI 像素坐标）
+    GePoint3d m_lastGuiPos;                        ///< 上一次鼠标位置（GUI 像素坐标）
 };
 
 #endif // PANZOOMTOOL_H

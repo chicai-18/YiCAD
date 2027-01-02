@@ -32,6 +32,7 @@
 
 #include "AppDocument.h"
 #include "DmDocument.h"
+#include "DocumentFileService.h"
 #include "DocumentLifecycleCoordinator.h"
 #include "DraftingSettings.h"
 #include "GuiDocumentView.h"
@@ -46,7 +47,7 @@
 #include "UIExitDialog.h"
 #include "DmSettings.h"
 #include "UIFileDialog.h"
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 #include <QSettings>
 #include <QApplication>
 #include <QMessageBox>
@@ -667,7 +668,9 @@ void UITabDrawWidget::onDocumentSaved(const DocumentSavedEvent& event)
 	{
 		return;
 	}
-	const QString savedPath = !event.filePath.isEmpty() ? event.filePath : event.document->getFilename();
+	const QString savedPath = !event.filePath.isEmpty()
+		? event.filePath
+		: (tabData->mdiWindow->getAppDocument() ? tabData->mdiWindow->getAppDocument()->fileService().filename() : QString());
 	if (savedPath.isEmpty())
 	{
 		updateTabTitle(tabData);
@@ -844,7 +847,7 @@ void UITabDrawWidget::slotFileExportImage()
 
 		// read default settings:
 		DMSETTINGS->beginGroup("/Export");
-		QString defDir = DMSETTINGS->readEntry("/ExportImage", DMSYSTEM->getHomeDir());
+		QString defDir = DMSETTINGS->readEntry("/ExportImage", AppRuntimeService::instance().homeDir());
 		QString defFilter = DMSETTINGS->readEntry("/ExportImageFilter", QString("%1 (%2)(*.%2)").arg(extToFormat("png")).arg("png"));
 		DMSETTINGS->endGroup();
 
@@ -884,7 +887,7 @@ void UITabDrawWidget::slotFileExportImage()
 		fileDlg.selectNameFilter(defFilter);
 		fileDlg.setAcceptMode(QFileDialog::AcceptSave);
 		fileDlg.setDirectory(defDir);
-		fn = QFileInfo(w->getDocument()->getFilename()).baseName();
+		fn = QFileInfo(w->getAppDocument() ? w->getAppDocument()->fileService().filename() : QString()).baseName();
 		if (nullptr == fn)
 		{
 			fn = "unnamed";
@@ -991,7 +994,7 @@ int UITabDrawWidget::showCloseDialog(MDIWindow* w, bool showSaveAll)
 	dlg.setTitle(QObject::tr("Closing Drawing"));
 	if (w && w->getDocument()->isModified())
 	{
-		QString fn = w->getDocument()->getFilename();
+		QString fn = w->getAppDocument() ? w->getAppDocument()->fileService().filename() : QString();
 		if (fn.isEmpty())
 		{
 			fn = w->windowTitle();
@@ -1072,9 +1075,8 @@ void UITabDrawWidget::slotFileOpen(const QString& fileName)
 	}
 
 	// 兼容打开备份后改名为带时间戳副本的情况
-	const QString actualFullPath = !w->getDocument()->getFilename().isEmpty()
-		? w->getDocument()->getFilename()
-		: fileName;
+	const QString loadedFileName = w->getAppDocument() ? w->getAppDocument()->fileService().filename() : QString();
+	const QString actualFullPath = !loadedFileName.isEmpty() ? loadedFileName : fileName;
 	const QString actualFileName = QFileInfo(actualFullPath).fileName();
 
 	SingleTabDrawDataRibbon* addSingleTabDraw = new SingleTabDrawDataRibbon();
@@ -1179,7 +1181,7 @@ bool UITabDrawWidget::slotFileSave(MDIWindow* w, bool forceSaveAs)
 
 	if (w->getDocument()->isModified() || forceSaveAs)
 	{
-		name = w->getDocument()->getFilename();
+		name = w->getAppDocument() ? w->getAppDocument()->fileService().filename() : QString();
 
 		msg = name.isEmpty() ? tr("Saving drawing...") : tr("Saving drawing: %1").arg(name);
 		//statusBar()->showMessage(msg);
@@ -1195,7 +1197,8 @@ bool UITabDrawWidget::slotFileSave(MDIWindow* w, bool forceSaveAs)
 		}
 		else
 		{
-			msg = tr("Cannot save the file ") + w->getDocument()->getFilename()
+			const QString curName = w->getAppDocument() ? w->getAppDocument()->fileService().filename() : QString();
+			msg = tr("Cannot save the file ") + curName
 				+ tr(" , please check the filename and permissions.");
 			//statusBar()->showMessage(msg, 2000);
 			//commandWidget->appendHistory(msg);
@@ -1239,7 +1242,7 @@ bool UITabDrawWidget::doSave(MDIWindow* w, bool forceSaveAs)
 
 	if (w->getDocument()->isModified() || forceSaveAs)
 	{
-		name = w->getDocument()->getFilename();
+		name = w->getAppDocument() ? w->getAppDocument()->fileService().filename() : QString();
 		if (name.isEmpty())
 		{
 			//doActivate(w); // show the user the drawing for save as
@@ -1254,14 +1257,15 @@ bool UITabDrawWidget::doSave(MDIWindow* w, bool forceSaveAs)
 				//statusBar()->showMessage(tr("Save cancelled"), 2000);
 				return false;
 			}
-			name = w->getDocument()->getFilename();
+			name = w->getAppDocument() ? w->getAppDocument()->fileService().filename() : QString();
 			msg = tr("Saved drawing: %1").arg(name);
 			//statusBar()->showMessage(msg, 2000);
 			//commandWidget->appendHistory(msg);
 		}
 		else
 		{
-			msg = tr("Cannot save the file ") + w->getDocument()->getFilename() + tr(" , please check the filename and permissions.");
+			const QString curName = w->getAppDocument() ? w->getAppDocument()->fileService().filename() : QString();
+			msg = tr("Cannot save the file ") + curName + tr(" , please check the filename and permissions.");
 			//statusBar()->showMessage(msg, 2000);
 			//commandWidget->appendHistory(msg);
 			return doSave(w, true);

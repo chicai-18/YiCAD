@@ -49,7 +49,6 @@
 #include "IGiGeometry.h"
 #include "IGiSubEntityTraits.h"
 #include "Information.h"
-#include "GeInterop.h"
 #include "support/SamplePipeEntity.h"
 
 namespace
@@ -86,12 +85,12 @@ struct FunctionDrawable : IGiDrawable
 };
 
 /// @brief 按类型数
-std::map<DM::EntityType, int> countTypes(const std::vector<DmGiExplode::Item>& items)
+std::map<Type, int> countTypes(const std::vector<DmGiExplode::Item>& items)
 {
-    std::map<DM::EntityType, int> counts;
+    std::map<Type, int> counts;
     for (const DmGiExplode::Item& item : items)
     {
-        ++counts[item.entity->getEntityType()];
+        ++counts[item.entity->getTypeId()];
     }
     return counts;
 }
@@ -106,7 +105,7 @@ void ensureSampleType()
 SamplePipeEntity makePipe()
 {
     ensureSampleType();
-    SamplePipeEntity pipe({DmVector(0, 0), DmVector(10, 0)}, 2.0);
+    SamplePipeEntity pipe({GePoint3d(0, 0), GePoint3d(10, 0)}, 2.0);
     pipe.setPen(DmPen(DmColor(0, 255, 0), DM::Width00, DmTypedId<DmLineType>{}));
     pipe.update();
     return pipe;
@@ -119,14 +118,14 @@ TEST(GiExplodeTest, 管道的图元做成直线圆弧与SOLID)
     const auto items = DmGiExplode::run(pipe, nullptr, DmGiExplode::Purpose::Query);
     const auto counts = countTypes(items);
     // 中心线与两条边线（两点的多段线做成直线）、两个端头、箭头的两个三角形
-    EXPECT_EQ(counts.at(DM::EntityLine), 3);
-    EXPECT_EQ(counts.at(DM::EntityArc), 2);
-    EXPECT_EQ(counts.at(DM::EntitySolid), 2);
+    EXPECT_EQ(counts.at(DmLine::getClassTypeId()), 3);
+    EXPECT_EQ(counts.at(DmArc::getClassTypeId()), 2);
+    EXPECT_EQ(counts.at(DmSolid::getClassTypeId()), 2);
     EXPECT_EQ(items.size(), 7u);
     // 属性：实体自己的画笔原样给出，箭头逐图元覆盖成红色
     for (const DmGiExplode::Item& item : items)
     {
-        const DmColor expected = item.entity->getEntityType() == DM::EntitySolid ? DmColor(255, 0, 0)
+        const DmColor expected = item.entity->getTypeId() == DmSolid::getClassTypeId() ? DmColor(255, 0, 0)
                                                                                   : DmColor(0, 255, 0);
         EXPECT_EQ(item.entity->getPen(false).getColor(), expected);
         EXPECT_FALSE(item.fromGlyph);
@@ -270,14 +269,14 @@ TEST(GiExplodeTest, 炸开时块能表示成块参照就做成块参照否则展
     // 拾取、捕捉用的结果总是展开块的内容
     items = DmGiExplode::run(drawable, &doc, DmGiExplode::Purpose::Query);
     ASSERT_EQ(items.size(), 1u);
-    ASSERT_EQ(items[0].entity->getEntityType(), DM::EntityLine);
+    ASSERT_EQ(items[0].entity->getTypeId(), DmLine::getClassTypeId());
     expectNear(static_cast<const DmLine*>(items[0].entity.get())->getStartpoint(), insert.apply(GePoint3d(1, 1, 0)));
 
     // 有错切的块参照表示不出来：炸开也展开
     placement = GiTransform(1.0, 0.0, 0.5, 1.0, 0.0, 0.0);
     items = DmGiExplode::run(drawable, &doc, DmGiExplode::Purpose::Explode);
     ASSERT_EQ(items.size(), 1u);
-    EXPECT_EQ(items[0].entity->getEntityType(), DM::EntityLine);
+    EXPECT_EQ(items[0].entity->getTypeId(), DmLine::getClassTypeId());
 }
 
 TEST(GiExplodeTest, 实心填充炸开成带孔的实心填充拾取只取边界)
@@ -332,7 +331,7 @@ TEST(GiExplodeTest, 图案填充炸开成切好的划线)
     ASSERT_EQ(items.size(), 3u);
     for (const DmGiExplode::Item& item : items)
     {
-        ASSERT_EQ(item.entity->getEntityType(), DM::EntityLine);
+        ASSERT_EQ(item.entity->getTypeId(), DmLine::getClassTypeId());
         const auto* line = static_cast<const DmLine*>(item.entity.get());
         EXPECT_NEAR(line->getStartpoint()->distanceTo(*line->getEndpoint()), 10.0, 1e-9);
     }
@@ -343,7 +342,7 @@ TEST(CustomEntityDefaultTest, 包围框含端头)
     const SamplePipeEntity pipe = makePipe();
     expectNear(pipe.getMin(), GePoint3d(-1, -1, 0));
     expectNear(pipe.getMax(), GePoint3d(11, 1, 0));
-    EXPECT_EQ(pipe.getEntityType(), DM::EntityCustom);
+    EXPECT_TRUE(pipe.isDerivedFrom(DmCustomEntity::getClassTypeId()));
     EXPECT_EQ(pipe.className(), QStringLiteral("ext.sample.Pipe"));
 }
 
@@ -420,13 +419,13 @@ TEST(CustomEntityDefaultTest, 按仿射变换改动实体)
                           GiTransform::scaling(GeVector3d(2.0, 0.5, 1.0)) * GiTransform::rotation(0.3) *
                           GiTransform::mirroring(GePoint3d(0, 0, 0), GePoint3d(1, 1, 0));
     ensureSampleType();
-    SamplePipeEntity pipe({DmVector(1, 2), DmVector(4, -1), DmVector(-3, 5)}, 1.0);
-    const std::vector<DmVector> before = pipe.vertices();
+    SamplePipeEntity pipe({GePoint3d(1, 2), GePoint3d(4, -1), GePoint3d(-3, 5)}, 1.0);
+    const std::vector<GePoint3d> before = pipe.vertices();
     pipe.transformBy(m);
     ASSERT_EQ(pipe.vertices().size(), before.size());
     for (std::size_t i = 0; i < before.size(); ++i)
     {
-        expectNear(toGePoint3d(pipe.vertices()[i]), m.apply(toGePoint3d(before[i])), 1e-9);
+        expectNear(pipe.vertices()[i], m.apply(before[i]), 1e-9);
     }
 }
 

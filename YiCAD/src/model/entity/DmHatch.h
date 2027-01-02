@@ -67,7 +67,6 @@ public:
 
     DmHatch* clone() const override;
 
-    DM::EntityType getEntityType() const override;
 
     /// @brief 获取填充数据引用（可修改）
     /// @return 填充数据的引用

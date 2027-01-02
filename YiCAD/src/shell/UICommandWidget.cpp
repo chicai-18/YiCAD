@@ -24,7 +24,6 @@
 #include <QIcon>
 #include "QPalette"
 #include "CommandLineController.h"
-#include "DmVector.h"
 #include "DmDocument.h"
 #include "Commands.h"
 #include "CommandRegistry.h"

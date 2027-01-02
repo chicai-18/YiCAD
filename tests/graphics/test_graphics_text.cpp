@@ -44,7 +44,7 @@ std::vector<std::array<GePoint3d, 3>> trianglesOf(const std::vector<std::unique_
     std::vector<std::array<GePoint3d, 3>> out;
     for (const auto& e : strokes)
     {
-        if (e && e->getEntityType() == DM::EntitySolid)
+        if (e && e->getTypeId() == DmSolid::getClassTypeId())
         {
             const auto* solid = static_cast<const DmSolid*>(e.get());
             if (solid->getData().getCornerSize() == 3)

@@ -28,10 +28,10 @@
 
 #include <QCoreApplication>
 
+#include "GePoint3d.h"
 #include "SelectFirstCommand.h"
 
 class CommandPreview;
-class DmVector;
 
 /// @brief 缩放命令；交互由 ModifyScaleTool 驱动
 class ModifyScaleCommand : public SelectFirstCommand
@@ -43,13 +43,13 @@ public:
     ~ModifyScaleCommand() override;
 
     /// @brief 由鼠标到基点的距离换算比例：选择集包围框宽高的较大值对应比例 2
-    double factorAt(const DmVector& reference, const DmVector& mouse) const;
+    double factorAt(const GePoint3d& reference, const GePoint3d& mouse) const;
     /// @brief 预览选择集以基点按比例缩放
-    void previewScale(const DmVector& reference, double factor);
+    void previewScale(const GePoint3d& reference, double factor);
     /// @brief 清除预览
     void clearPreview();
     /// @brief 把选择集以基点按比例缩放，然后结束命令
-    void commitScale(const DmVector& reference, double factor);
+    void commitScale(const GePoint3d& reference, double factor);
 
 protected:
     /// @brief 计算选择集包围框，激活缩放工具

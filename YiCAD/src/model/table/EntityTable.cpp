@@ -26,10 +26,12 @@
 #include "DmEntityGroup.h"
 #include "DmGiExplode.h"
 #include "DmHatch.h"
+#include "DmImage.h"
 #include "DmLeader.h"
 #include "DmLine.h"
 #include "DmPolyline.h"
 #include "DmSolid.h"
+#include "DmText.h"
 #include "DmXline.h"
 #include "GeTriangle3d.h"
 #include "ScopedTimer.h"
@@ -51,9 +53,8 @@ void collectSearchEntitiesRecursive(DmEntity* entity, std::vector<DmEntity*>& en
 
     visited.insert(entity);
 
-    switch (entity->getEntityType())
-    {
-    case DM::EntityPolyline:
+    const Type type = entity->getTypeId();
+    if (type == DmPolyline::getClassTypeId())
     {
         const auto& segs = static_cast<DmPolyline*>(entity)->segments();
         if (!segs.empty())
@@ -64,9 +65,8 @@ void collectSearchEntitiesRecursive(DmEntity* entity, std::vector<DmEntity*>& en
             }
             return;
         }
-        break;
     }
-    case DM::EntityBlockReference:
+    else if (type == DmBlockReference::getClassTypeId())
     {
         const auto& subs = static_cast<DmBlockReference*>(entity)->getEntityList();
         if (!subs.empty())
@@ -77,13 +77,8 @@ void collectSearchEntitiesRecursive(DmEntity* entity, std::vector<DmEntity*>& en
             }
             return;
         }
-        break;
     }
-    case DM::EntityDimAligned:
-    case DM::EntityDimLinear:
-    case DM::EntityDimRadial:
-    case DM::EntityDimDiametric:
-    case DM::EntityDimAngular:
+    else if (entity->isDerivedFrom(DmDimension::getClassTypeId()))
     {
         auto* dim = static_cast<DmDimension*>(entity);
         bool hasChild = false;
@@ -101,9 +96,8 @@ void collectSearchEntitiesRecursive(DmEntity* entity, std::vector<DmEntity*>& en
         {
             return;
         }
-        break;
     }
-    case DM::EntityDimLeader:
+    else if (type == DmLeader::getClassTypeId())
     {
         auto* leader = static_cast<DmLeader*>(entity);
         if (!leader->entities().isEmpty())
@@ -114,9 +108,8 @@ void collectSearchEntitiesRecursive(DmEntity* entity, std::vector<DmEntity*>& en
             }
             return;
         }
-        break;
     }
-    case DM::EntityHatch:
+    else if (type == DmHatch::getClassTypeId())
     {
         auto filled = static_cast<DmHatch*>(entity)->getFilledEntities();
         if (filled && !filled->isEmpty())
@@ -127,9 +120,8 @@ void collectSearchEntitiesRecursive(DmEntity* entity, std::vector<DmEntity*>& en
             }
             return;
         }
-        break;
     }
-    case DM::EntityCustom:
+    else if (entity->isDerivedFrom(DmCustomEntity::getClassTypeId()))
     {
         const auto& items = static_cast<const DmCustomEntity*>(entity)->queryEntities();
         if (!items.empty())
@@ -140,10 +132,6 @@ void collectSearchEntitiesRecursive(DmEntity* entity, std::vector<DmEntity*>& en
             }
             return;
         }
-        break;
-    }
-    default:
-        break;
     }
 
     ents.emplace_back(entity);
@@ -177,7 +165,7 @@ bool primitiveIntersectsRect(const DmEntity* ent, const GePoint3d& v1, const GeP
     {
         return true;
     }
-    if (ent->getEntityType() == DM::EntitySolid)
+    if (ent->getTypeId() == DmSolid::getClassTypeId())
     {
         return static_cast<const DmSolid*>(ent)->isInCrossWindow(v1, v2);
     }
@@ -256,11 +244,12 @@ bool crossesWindow(DmEntity* e, const GePoint3d& v1, const GePoint3d& v2)
         {
             return false;
         }
-        switch (cur->getEntityType())
+        const Type type = cur->getTypeId();
+        if (type == DmSolid::getClassTypeId())
         {
-        case DM::EntitySolid:
             return static_cast<const DmSolid*>(cur)->isInCrossWindow(v1, v2);
-        case DM::EntityHatch:
+        }
+        if (type == DmHatch::getClassTypeId())
         {
             const auto* hatch = static_cast<const DmHatch*>(cur);
             if (hatch->isSolid())
@@ -286,7 +275,7 @@ bool crossesWindow(DmEntity* e, const GePoint3d& v1, const GePoint3d& v2)
             }
             return false;
         }
-        case DM::EntityBlockReference:
+        if (type == DmBlockReference::getClassTypeId())
         {
             for (const DmEntity* sub : static_cast<const DmBlockReference*>(cur)->getEntityList())
             {
@@ -297,11 +286,7 @@ bool crossesWindow(DmEntity* e, const GePoint3d& v1, const GePoint3d& v2)
             }
             return false;
         }
-        case DM::EntityDimAligned:
-        case DM::EntityDimLinear:
-        case DM::EntityDimRadial:
-        case DM::EntityDimDiametric:
-        case DM::EntityDimAngular:
+        if (cur->isDerivedFrom(DmDimension::getClassTypeId()))
         {
             const auto* dim = static_cast<const DmDimension*>(cur);
             for (const DmEntity* sub : dim->entities())
@@ -320,7 +305,7 @@ bool crossesWindow(DmEntity* e, const GePoint3d& v1, const GePoint3d& v2)
             }
             return false;
         }
-        case DM::EntityDimLeader:
+        if (type == DmLeader::getClassTypeId())
         {
             for (const DmEntity* sub : static_cast<const DmLeader*>(cur)->entities())
             {
@@ -331,7 +316,7 @@ bool crossesWindow(DmEntity* e, const GePoint3d& v1, const GePoint3d& v2)
             }
             return false;
         }
-        case DM::EntityPolyline:
+        if (type == DmPolyline::getClassTypeId())
         {
             const auto& segs = static_cast<const DmPolyline*>(cur)->segments();
             if (!segs.empty())
@@ -347,7 +332,7 @@ bool crossesWindow(DmEntity* e, const GePoint3d& v1, const GePoint3d& v2)
             }
             return primitiveIntersectsRect(cur, v1, v2, rectEdges);
         }
-        case DM::EntityCustom:
+        if (cur->isDerivedFrom(DmCustomEntity::getClassTypeId()))
         {
             for (const DmGiExplode::Item& item : static_cast<const DmCustomEntity*>(cur)->queryEntities())
             {
@@ -358,8 +343,7 @@ bool crossesWindow(DmEntity* e, const GePoint3d& v1, const GePoint3d& v2)
             }
             return false;
         }
-        case DM::EntityText:
-        case DM::EntityMText:
+        if (type == DmText::getClassTypeId() || type == DmMText::getClassTypeId())
         {
             const auto items = DmGiExplode::run(*cur, cur->getDocument(), DmGiExplode::Purpose::Query);
             for (const DmGiExplode::Item& item : items)
@@ -371,9 +355,7 @@ bool crossesWindow(DmEntity* e, const GePoint3d& v1, const GePoint3d& v2)
             }
             return false;
         }
-        default:
-            return primitiveIntersectsRect(cur, v1, v2, rectEdges);
-        }
+        return primitiveIntersectsRect(cur, v1, v2, rectEdges);
     };
 
     return checkEntityRecursive(e, checkEntityRecursive);
@@ -453,21 +435,21 @@ void EntityTable::searchEntities(const GePoint3d& min, const GePoint3d& max, std
 
 /// @brief 完全落在矩形内的顶层实体（窗选）
 std::vector<DmEntity*> EntityTable::entitiesInsideRect(const GePoint3d& corner1, const GePoint3d& corner2,
-    const std::list<DM::EntityType>& types)
+    const std::vector<Type>& types)
 {
     return entitiesInRect(corner1, corner2, false, types);
 }
 
 /// @brief 落在矩形内或与矩形边界相交的顶层实体（交叉选）
 std::vector<DmEntity*> EntityTable::entitiesCrossingRect(const GePoint3d& corner1, const GePoint3d& corner2,
-    const std::list<DM::EntityType>& types)
+    const std::vector<Type>& types)
 {
     return entitiesInRect(corner1, corner2, true, types);
 }
 
 /// @brief 两个矩形查询的共同实现
 std::vector<DmEntity*> EntityTable::entitiesInRect(const GePoint3d& corner1, const GePoint3d& corner2,
-    bool crossing, const std::list<DM::EntityType>& types)
+    bool crossing, const std::vector<Type>& types)
 {
     const GePoint3d min(std::min(corner1.x, corner2.x), std::min(corner1.y, corner2.y), 0.0);
     const GePoint3d max(std::max(corner1.x, corner2.x), std::max(corner1.y, corner2.y), 0.0);
@@ -477,7 +459,8 @@ std::vector<DmEntity*> EntityTable::entitiesInRect(const GePoint3d& corner1, con
     // 判断单个顶层实体是否命中
     auto collectIfHit = [&](DmEntity* e)
     {
-        if (!types.empty() && std::find(types.begin(), types.end(), e->getEntityType()) == types.end())
+        if (!types.empty()
+            && std::none_of(types.begin(), types.end(), [e](const Type& t) { return !t.isBad() && e->isDerivedFrom(t); }))
         {
             return;
         }
@@ -764,7 +747,7 @@ std::optional<GePoint3d> EntityTable::getNearestVirtualIntersection(const GePoin
     // 改为在空间搜索树上做最近邻查询，不再遍历全部实体（P10）。
     const DmEntity* nearest = m_searchTree.nearest(coord, [&coord](DmEntity* e)
     {
-        if (e->isErased() || !e->isVisible() || e->getEntityType() == DM::EntityImage)
+        if (e->isErased() || !e->isVisible() || e->getTypeId() == DmImage::getClassTypeId())
         {
             return std::numeric_limits<double>::infinity();
         }

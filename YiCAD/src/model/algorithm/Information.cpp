@@ -29,10 +29,13 @@
 #include "DmArc.h"
 #include "DmCircle.h"
 #include "DmCustomEntity.h"
+#include "DmDimension.h"
 #include "DmEllipse.h"
 #include "DmLine.h"
+#include "DmMText.h"
 #include "DmPolyline.h"
 #include "DmSpline.h"
+#include "DmText.h"
 #include "Quadratic.h"
 #include "Math2d.h"
 #include "GeometryMethods.h"
@@ -72,19 +75,9 @@ Information::Information(DmEntityGroup& container)
 /// @brief 判断实体类型是否为标注类型
 /// @param type 实体类型
 /// @return true 是标注实体，false 不是
-bool Information::isDimension(DM::EntityType type)
+bool Information::isDimension(Type type)
 {
-	switch (type)
-	{
-	case DM::EntityDimAligned:
-	case DM::EntityDimLinear:
-	case DM::EntityDimRadial:
-	case DM::EntityDimDiametric:
-	case DM::EntityDimAngular:
-		return true;
-	default:
-		return false;
-	}
+	return !type.isBad() && type.isDerivedFrom(DmDimension::getClassTypeId());
 }
 
 /// @brief 计算两实体的交点
@@ -105,14 +98,16 @@ GeVectorSolutions Information::getIntersection(DmEntity const* e1, DmEntity cons
 	}
 
 	// 同一实体不求交（样条线，多段线除外）
-	if (e1 == e2 && (e1->getEntityType() != DM::EntitySpline) && (e1->getEntityType() != DM::EntityPolyline))
+	const Type t1 = e1->getTypeId();
+	const Type t2 = e2->getTypeId();
+	if (e1 == e2 && t1 != DmSpline::getClassTypeId() && t1 != DmPolyline::getClassTypeId())
 	{
 		return ret;
 	}
 
-	if (e1->getEntityType() == DM::EntityMText || e2->getEntityType() == DM::EntityMText ||
-		e1->getEntityType() == DM::EntityText || e2->getEntityType() == DM::EntityText ||
-		isDimension(e1->getEntityType()) || isDimension(e2->getEntityType()))
+	if (t1 == DmMText::getClassTypeId() || t2 == DmMText::getClassTypeId() ||
+		t1 == DmText::getClassTypeId() || t2 == DmText::getClassTypeId() ||
+		isDimension(t1) || isDimension(t2))
 	{
 		return ret;
 	}
@@ -129,20 +124,20 @@ GeVectorSolutions Information::getIntersection(DmEntity const* e1, DmEntity cons
 	}
 
 	// 自定义实体自己求交（默认按它的基本图元，DmCustomEntity::intersectWith），结果已限定在实体上
-	if (e1->getEntityType() == DM::EntityCustom)
+	if (e1->isDerivedFrom(DmCustomEntity::getClassTypeId()))
 	{
 		return static_cast<const DmCustomEntity*>(e1)->intersectWith(e2, onEntities);
 	}
-	if (e2->getEntityType() == DM::EntityCustom)
+	if (e2->isDerivedFrom(DmCustomEntity::getClassTypeId()))
 	{
 		return static_cast<const DmCustomEntity*>(e2)->intersectWith(e1, onEntities);
 	}
 
-	if (e1->getEntityType() == DM::EntitySpline || e2->getEntityType() == DM::EntitySpline)
+	if (t1 == DmSpline::getClassTypeId() || t2 == DmSpline::getClassTypeId())
 	{
 		ret = DmSpline::getIntersection(e1, e2);
 	}
-	else if (e1->getEntityType() == DM::EntityPolyline || e2->getEntityType() == DM::EntityPolyline)
+	else if (t1 == DmPolyline::getClassTypeId() || t2 == DmPolyline::getClassTypeId())
 	{
 		ret = getIntersectionPolyline(e1, e2, onEntities);
 	}
@@ -150,8 +145,8 @@ GeVectorSolutions Information::getIntersection(DmEntity const* e1, DmEntity cons
 	{
 		auto isArc = [](DmEntity const* e)
 		{
-			auto type = e->getEntityType();
-			return type == DM::EntityCircle || type == DM::EntityArc;
+			const Type type = e->getTypeId();
+			return type == DmCircle::getClassTypeId() || type == DmArc::getClassTypeId();
 		};
 
 		if (isArc(e1) && isArc(e2))
@@ -212,9 +207,9 @@ GeVectorSolutions Information::getIntersection(DmEntity const* e1, DmEntity cons
 GeVectorSolutions Information::getIntersectionPolyline(DmEntity const* e1, DmEntity const* e2, bool onEntities)
 {
 	GeVectorSolutions res;
-	auto type1 = e1->getEntityType();
-	auto type2 = e2->getEntityType();
-	if (type1 == DM::EntityPolyline && type2 == DM::EntityPolyline)
+	const Type type1 = e1->getTypeId();
+	const Type type2 = e2->getTypeId();
+	if (type1 == DmPolyline::getClassTypeId() && type2 == DmPolyline::getClassTypeId())
 	{
 		const DmPolyline* poly1 = static_cast<const DmPolyline*>(e1);
 		const DmPolyline* poly2 = static_cast<const DmPolyline*>(e2);
@@ -244,7 +239,7 @@ GeVectorSolutions Information::getIntersectionPolyline(DmEntity const* e1, DmEnt
 			}
 		}
 	}
-	else if (type1 == DM::EntityPolyline)
+	else if (type1 == DmPolyline::getClassTypeId())
 	{
 		const DmPolyline* poly1 = static_cast<const DmPolyline*>(e1);
 		int segCount = poly1->getSegmentCount();
@@ -273,7 +268,7 @@ GeVectorSolutions Information::getIntersectionPolyline(DmEntity const* e1, DmEnt
 			}
 		}
 	}
-	else if (type2 == DM::EntityPolyline)
+	else if (type2 == DmPolyline::getClassTypeId())
 	{
 		res = getIntersectionPolyline(e2, e1, onEntities);
 	}
@@ -414,11 +409,11 @@ GeVectorSolutions Information::getIntersectionArcArc(DmEntity const* e1, DmEntit
 		return ret;
 	}
 
-	if (e1->getEntityType() != DM::EntityArc && e1->getEntityType() != DM::EntityCircle)
+	if (e1->getTypeId() != DmArc::getClassTypeId() && e1->getTypeId() != DmCircle::getClassTypeId())
 	{
 		return ret;
 	}
-	if (e2->getEntityType() != DM::EntityArc && e2->getEntityType() != DM::EntityCircle)
+	if (e2->getTypeId() != DmArc::getClassTypeId() && e2->getTypeId() != DmCircle::getClassTypeId())
 	{
 		return ret;
 	}
@@ -689,7 +684,7 @@ GeVectorSolutions Information::createQuadrilateral(const DmEntityGroup& containe
 	std::vector<DmLine*> lines;
 	for (auto e : container)
 	{
-		if (e->getEntityType() != DM::EntityLine)
+		if (e->getTypeId() != DmLine::getClassTypeId())
 		{
 			return ret;
 		}

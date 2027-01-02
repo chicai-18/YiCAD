@@ -27,6 +27,9 @@
 #include <QCoreApplication>
 #include <QMouseEvent>
 
+#include "DmEllipse.h"
+#include "DmCircle.h"
+#include "DmArc.h"
 #include "BasePlaceTool.h"
 #include "CommandPreview.h"
 #include "DrawCommands.h"
@@ -40,7 +43,6 @@
 #include "ISnapService.h"
 #include "PlaceCommand.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 /// @brief 正交切线命令；交互由 DrawLineOrthTanTool 驱动
 class DrawLineOrthTanCommand : public PlaceCommand
@@ -120,8 +122,8 @@ protected:
         {
             return;
         }
-        DmVector mouse(view()->toGraphX(e->pos().x()), view()->toGraphY(e->pos().y()));
-        DmEntity* en = snapper()->catchEntity(e, {DM::EntityArc, DM::EntityCircle, DM::EntityEllipse},
+        const GePoint3d mouse(view()->toGraphX(e->pos().x()), view()->toGraphY(e->pos().y()), 0.0);
+        DmEntity* en = snapper()->catchEntity(e, {DmArc::getClassTypeId(), DmCircle::getClassTypeId(), DmEllipse::getClassTypeId()},
                                               DM::ResolveAll);
         if (!en)
         {
@@ -162,7 +164,7 @@ protected:
         {
         case SetLine:
         {
-            DmEntity* en = snapper()->catchEntity(e, DM::EntityLine);
+            DmEntity* en = snapper()->catchEntity(e, DmLine::getClassTypeId());
             auto* line = yicad_dynamic_cast<DmLine>(en);
             if (line)
             {
@@ -204,7 +206,7 @@ private:
     }
 
     /// @brief 与所选直线正交、与圆相切的直线；求不出时返回空
-    DmLine* createTangent(const DmVector& coord) const
+    DmLine* createTangent(const GePoint3d& coord) const
     {
         if (!(m_circle && m_normal))
         {
@@ -214,7 +216,7 @@ private:
         {
             return nullptr;
         }
-        const std::optional<GePoint3d> t0 = m_circle->getNearestOrthTan(toGePoint3d(coord), *m_normal, false);
+        const std::optional<GePoint3d> t0 = m_circle->getNearestOrthTan(coord, *m_normal, false);
         if (!t0.has_value())
         {
             return nullptr;

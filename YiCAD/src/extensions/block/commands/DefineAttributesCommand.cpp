@@ -35,7 +35,6 @@
 #include "DmLine.h"
 #include "DmTextStyleTable.h"
 #include "EntityTable.h"
-#include "GeInterop.h"
 #include "GuiCommandEvent.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
@@ -87,7 +86,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        const DmVector mouse = toDmVector(snapper()->snapPoint(e));
+        const GePoint3d mouse = snapper()->snapPoint(e);
         if (status() == SetPos)
         {
             m_pos = mouse;
@@ -103,7 +102,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -112,7 +111,7 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& coord) override
+    void onCoordinate(const GePoint3d& coord) override
     {
         switch (status())
         {
@@ -152,7 +151,7 @@ protected:
 
 private:
     DefineAttributesCommand& m_command;
-    DmVector m_pos; ///< 插入点（对齐、布满方式的第一点）
+    GePoint3d m_pos = GePoint3d::kOrigin; ///< 插入点（对齐、布满方式的第一点）
 };
 
 /// @brief 对齐与布满方式要两点
@@ -195,7 +194,7 @@ bool DefineAttributesCommand::needsSecondPoint() const
     return isTwoPointMode(m_textData->getTextMode());
 }
 
-void DefineAttributesCommand::previewText(const DmVector& pos)
+void DefineAttributesCommand::previewText(const GePoint3d& pos)
 {
     preview().clear();
     if (needsSecondPoint())
@@ -209,37 +208,37 @@ void DefineAttributesCommand::previewText(const DmVector& pos)
     preview().draw();
 }
 
-void DefineAttributesCommand::previewLine(const DmVector& first, const DmVector& second)
+void DefineAttributesCommand::previewLine(const GePoint3d& first, const GePoint3d& second)
 {
     preview().clear();
-    preview().entities().appendEntity(new DmLine(nullptr, LineData(toGePoint3d(first), toGePoint3d(second))));
+    preview().entities().appendEntity(new DmLine(nullptr, LineData(first, second)));
     preview().draw();
 }
 
-void DefineAttributesCommand::commitOnePoint(const DmVector& pos)
+void DefineAttributesCommand::commitOnePoint(const GePoint3d& pos)
 {
     setDataWithOnePoint(pos);
     commit();
 }
 
-void DefineAttributesCommand::commitTwoPoints(const DmVector& first, const DmVector& second)
+void DefineAttributesCommand::commitTwoPoints(const GePoint3d& first, const GePoint3d& second)
 {
-    m_textData->setPosition(toGePoint3d(first));
-    m_textData->setAlignment(toGePoint3d(second));
+    m_textData->setPosition(first);
+    m_textData->setAlignment(second);
     commit();
 }
 
-void DefineAttributesCommand::setDataWithOnePoint(const DmVector& pos)
+void DefineAttributesCommand::setDataWithOnePoint(const GePoint3d& pos)
 {
     if (m_textData->getTextMode() == ETextMode::kTextLeft)
     {
         // 左对齐的对齐点为 0，位置随插入点
-        m_textData->setPosition(toGePoint3d(pos));
+        m_textData->setPosition(pos);
         m_textData->setAlignment(GePoint3d::kOrigin);
     }
     else
     {
-        m_textData->setAlignment(toGePoint3d(pos));
+        m_textData->setAlignment(pos);
     }
 }
 

@@ -9,6 +9,7 @@
 
 #include <vector>
 
+#include "DmEllipse.h"
 #include "DmCircle.h"
 #include "DmCurve.h"
 #include "DmLine.h"
@@ -295,18 +296,18 @@ TEST_F(DrawCurveFixture, 两切圆半径由选项条转给工具)
 
 TEST_F(DrawCurveFixture, 内切椭圆已选的线高亮预览里只有椭圆)
 {
-    auto addLine = [this](const DmVector& a, const DmVector& b)
+    auto addLine = [this](const GePoint3d& a, const GePoint3d& b)
     {
         auto* line = new DmLine(nullptr, LineData(GePoint3d(a.x, a.y, a.z), GePoint3d(b.x, b.y, b.z)));
         line->calculateBorders();
         EXPECT_TRUE(doc.activeSpace()->add_direct(line));
         return line;
     };
-    DmLine* bottom = addLine(DmVector(-5, 0), DmVector(15, 0));
-    DmLine* right = addLine(DmVector(10, -5), DmVector(10, 15));
-    DmLine* top = addLine(DmVector(-5, 10), DmVector(15, 10));
-    DmLine* left = addLine(DmVector(0, -5), DmVector(0, 15));
-    DmLine* farLeft = addLine(DmVector(-2, -5), DmVector(-2, 15));
+    DmLine* bottom = addLine(GePoint3d(-5, 0), GePoint3d(15, 0));
+    DmLine* right = addLine(GePoint3d(10, -5), GePoint3d(10, 15));
+    DmLine* top = addLine(GePoint3d(-5, 10), GePoint3d(15, 10));
+    DmLine* left = addLine(GePoint3d(0, -5), GePoint3d(0, 15));
+    DmLine* farLeft = addLine(GePoint3d(-2, -5), GePoint3d(-2, 15));
 
     ASSERT_TRUE(start("ext.draw.ellipse_inscribe"));
     click(5, 0);
@@ -320,7 +321,7 @@ TEST_F(DrawCurveFixture, 内切椭圆已选的线高亮预览里只有椭圆)
     move(0, 5);
     EXPECT_TRUE(highlight().contains(left));
     ASSERT_EQ(previewCount(), 1);
-    EXPECT_EQ(view.getPreviewContainer()->entityAt(0)->getEntityType(), DM::EntityEllipse);
+    EXPECT_EQ(view.getPreviewContainer()->entityAt(0)->getTypeId(), DmEllipse::getClassTypeId());
 
     // 换一条第四条线：上一条不再高亮，预览换成新的椭圆
     move(-2, 5);

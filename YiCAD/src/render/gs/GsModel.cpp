@@ -3027,7 +3027,7 @@ void GsModel::verifyRevisions()
         if (node->entity->revision() != node->revision && !m_document->changeTracker().isPending(node->entity))
         {
             GS_WARNING << "实体改了却没有登记变更（修订号 " << node->revision << " -> " << node->entity->revision()
-                       << "，类型 " << static_cast<int>(node->entity->getEntityType()) << "）";
+                       << "，类型 " << node->entity->getTypeId().getName() << "）";
             node->revision = node->entity->revision();
             ++m_verifyMismatches;
         }

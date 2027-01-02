@@ -843,7 +843,7 @@ DmEntityGroup* DmDimension::getTextEntity(const double& textValue)
 		DmDimensionStyleData tempData(&data);
 		if (data.text.isEmpty())
 		{
-			DmDimensionStyle::getText(tempData, textValue, this, getEntityType(), m_textGroup);
+			DmDimensionStyle::getText(tempData, textValue, this, getTypeId(), m_textGroup);
 		}
 		else
 		{
@@ -855,7 +855,7 @@ DmEntityGroup* DmDimension::getTextEntity(const double& textValue)
 		//存在标注样式
 		if (data.text.isEmpty())
 		{
-			style->getText(textValue, this, getEntityType(), m_textGroup);
+			style->getText(textValue, this, getTypeId(), m_textGroup);
 		}
 		else
 		{

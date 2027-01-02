@@ -39,7 +39,7 @@ ViewToolResult PanZoomTool::mousePressEvent(QMouseEvent* e)
     // 本类只管接受并记录起点。
     m_panning = true;
     m_panButton = e->button();
-    m_lastGuiPos = DmVector(e->pos().x(), e->pos().y());
+    m_lastGuiPos = GePoint3d(e->pos().x(), e->pos().y(), 0.0);
     return ViewToolResult::Handled;
 }
 
@@ -50,9 +50,9 @@ ViewToolResult PanZoomTool::mouseMoveEvent(QMouseEvent* e)
         return ViewToolResult::NotHandled;
     }
 
-    DmVector const target(e->pos().x(), e->pos().y());
-    DmVector const delta = target - m_lastGuiPos;
-    if (delta.squared() >= kPanSquaredThreshold)
+    const GePoint3d target(e->pos().x(), e->pos().y(), 0.0);
+    const GeVector3d delta = target - m_lastGuiPos;
+    if (delta.lengthSq() >= kPanSquaredThreshold)
     {
         m_docView->zoomPan(static_cast<int>(delta.x), static_cast<int>(delta.y));
         m_lastGuiPos = target;

@@ -42,7 +42,6 @@
 #include "DmText.h"
 #include "DmXline.h"
 #include "EllipseData.h"
-#include "GeInterop.h"
 #include "GeMatrix3d.h"
 #include "GePlane.h"
 #include "LineData.h"

@@ -46,7 +46,6 @@ public:
 
 	DmEntity* clone() const override;
 
-	DM::EntityType getEntityType() const override;
 
     // --- DmCurve 参数化 3D 曲线接口 ---
     bool isPeriodic() const override { return data.getIsClosed(); }

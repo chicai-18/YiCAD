@@ -39,7 +39,6 @@
 #include "Math2d.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 namespace
 {
@@ -83,7 +82,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = toDmVector(snapper()->snapPoint(e));
+        const GePoint3d mouse = snapper()->snapPoint(e);
         switch (status())
         {
         case SetReferencePoint:
@@ -104,7 +103,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -113,7 +112,7 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& pos) override
+    void onCoordinate(const GePoint3d& pos) override
     {
         switch (status())
         {
@@ -157,7 +156,7 @@ protected:
 
 private:
     ModifyScaleCommand& m_command;
-    DmVector m_referencePoint;
+    GePoint3d m_referencePoint = GePoint3d::kOrigin;
     /// @brief 当前比例；原先的 ScaleData 值初始化为 0，还没移动鼠标就输入无效文本时按 0 缩放
     double m_factor = 0.0;
 };
@@ -175,7 +174,7 @@ bool ModifyScaleCommand::onSelectionReady()
     {
         ec.addEntity(e);
     }
-    DmVector deltaXY = toDmVector(ec.getMax() - ec.getMin());
+    const GeVector3d deltaXY = ec.getMax() - ec.getMin();
     m_boxRange = (deltaXY.x > deltaXY.y) ? deltaXY.x : deltaXY.y;
 
     m_preview = std::make_unique<CommandPreview>(selection(), view());
@@ -185,19 +184,19 @@ bool ModifyScaleCommand::onSelectionReady()
     return true;
 }
 
-double ModifyScaleCommand::factorAt(const DmVector& reference, const DmVector& mouse) const
+double ModifyScaleCommand::factorAt(const GePoint3d& reference, const GePoint3d& mouse) const
 {
     return SCALE_DISTANCE_FACTOR * mouse.distanceTo(reference) / m_boxRange;
 }
 
-void ModifyScaleCommand::previewScale(const DmVector& reference, double factor)
+void ModifyScaleCommand::previewScale(const GePoint3d& reference, double factor)
 {
     // 预览几何只生成一次，拖动只改变换（RENDER_PLAN.md 第 4.3.9 节）
     if (m_preview->entities().isEmpty())
     {
         m_preview->entities().addSelectionFromDocument();
     }
-    m_preview->entities().setTransform(GiTransform::scaling(GeVector3d(factor, factor, 1.0), toGePoint3d(reference)));
+    m_preview->entities().setTransform(GiTransform::scaling(GeVector3d(factor, factor, 1.0), reference));
     m_preview->draw();
 }
 
@@ -206,7 +205,7 @@ void ModifyScaleCommand::clearPreview()
     m_preview->clear();
 }
 
-void ModifyScaleCommand::commitScale(const DmVector& reference, double factor)
+void ModifyScaleCommand::commitScale(const GePoint3d& reference, double factor)
 {
     Transaction t(tr("Scale").toStdString(), document());
     t.start();
@@ -216,7 +215,7 @@ void ModifyScaleCommand::commitScale(const DmVector& reference, double factor)
     for (auto e : allowedForProxies(selection()->entities(), DmProxyFlags::Transform))
     {
         table->startModify(e);
-        e->scale(toGePoint3d(reference), scaleVec);
+        e->scale(reference, scaleVec);
     }
 
     t.commit();

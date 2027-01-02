@@ -28,7 +28,6 @@
 #include <QStringList>
 #include <cmath>
 #include "DmDimAngular.h"
-#include "GeInterop.h"
 #include "DmLine.h"
 #include "Information.h"
 #include "Math2d.h"
@@ -73,7 +72,7 @@ protected:
     void updateHints() override;
     void onMouseMove(QMouseEvent* e) override;
     void onMouseRelease(QMouseEvent* e) override;
-    void onCoordinate(const DmVector& coord) override;
+    void onCoordinate(const GePoint3d& coord) override;
     void onCommand(GuiCommandEvent* e) override;
 
 private:
@@ -84,7 +83,7 @@ private:
     DimAngularCommand& m_command;
     DmLine line1;                            ///< 第一条线
     DmLine line2;                            ///< 第二条线
-    DmVector center;                         ///< 标注圆弧中心
+    GePoint3d center = GePoint3d::kOrigin;   ///< 标注圆弧中心
     std::unique_ptr<DmDimAngularData> edata; ///< 角度标注数据
     Status lastStatus = SetLine1;            ///< 进入文本输入前的上一状态（原 Action 未初始化）
     bool m_hasLine1 = false;                 ///< 是否已拾取第一条直线
@@ -119,9 +118,9 @@ void DimAngularTool::trigger()
         document()->activeSpace()->add(newEntity);
         t.commit();
 
-        DmVector rz{toDmVector(view()->getRelativeZero())};
+        const GePoint3d rz = view()->getRelativeZero();
         setStatus(SetLine1);
-        view()->moveRelativeZero(toGePoint3d(rz));
+        view()->moveRelativeZero(rz);
         snapper()->finish();
     }
 }
@@ -161,7 +160,7 @@ void DimAngularTool::onMouseRelease(QMouseEvent* e)
         {
             DmEntity* en{snapper()->catchEntity(e, DM::ResolveAll)};
 
-            if (en && DM::EntityLine == en->getEntityType())
+            if (en && en->getTypeId() == DmLine::getClassTypeId())
             {
                 line1 = *dynamic_cast<DmLine*>(en);
                 edata->line1StartPt = line1.getStartpoint().value_or(GePoint3d::kOrigin);
@@ -176,13 +175,13 @@ void DimAngularTool::onMouseRelease(QMouseEvent* e)
         {
             DmEntity* en{snapper()->catchEntity(e, DM::ResolveAll)};
 
-            if (en && en->getEntityType() == DM::EntityLine)
+            if (en && en->getTypeId() == DmLine::getClassTypeId())
             {
                 line2 = *dynamic_cast<DmLine*>(en);
                 edata->line2StartPt = line2.getStartpoint().value_or(GePoint3d::kOrigin);
                 edata->line2EndPt = line2.getEndpoint().value_or(GePoint3d::kOrigin);
                 m_hasLine2 = true;
-                view()->moveRelativeZero(toGePoint3d(center));
+                view()->moveRelativeZero(center);
                 setStatus(SetPos);
             }
         }
@@ -190,7 +189,7 @@ void DimAngularTool::onMouseRelease(QMouseEvent* e)
 
         case SetPos:
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         break;
 
@@ -206,13 +205,13 @@ void DimAngularTool::onMouseRelease(QMouseEvent* e)
 }
 
 /// @brief 坐标事件处理
-void DimAngularTool::onCoordinate(const DmVector& coord)
+void DimAngularTool::onCoordinate(const GePoint3d& coord)
 {
     switch (status())
     {
     case SetPos:
     {
-        edata->ptOnArc = toGePoint3d(coord);
+        edata->ptOnArc = coord;
         trigger();
         finishIfOrthogonal();
         reset();

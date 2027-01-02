@@ -33,14 +33,7 @@ namespace FindClosedRegion
 {
     bool Edge::isLine() const
     {
-        if (entity->getEntityType() == DM::EntityLine)
-        {
-            return true;
-        }
-        else
-        {
-            return false;
-        }
+        return entity && entity->getTypeId() == DmLine::getClassTypeId();
     }
 
     double Edge::getStartCurvature()
@@ -65,40 +58,32 @@ namespace FindClosedRegion
     {
         if (needReverse)
         {
-            switch (entity->getEntityType())
+            const Type type = entity->getTypeId();
+            if (type == DmLine::getClassTypeId())
             {
-                case DM::EntityLine:
+                DmLine* l = static_cast<DmLine*>(entity.get());
+                const auto s = l->getStartpoint();
+                const auto e = l->getEndpoint();
+                if (s && e)
                 {
-                    DmLine* l = static_cast<DmLine*>(entity.get());
-                    const auto s = l->getStartpoint();
-                    const auto e = l->getEndpoint();
-                    if (s && e)
-                    {
-                        l->setStartpoint(*e);
-                        l->setEndpoint(*s);
-                    }
+                    l->setStartpoint(*e);
+                    l->setEndpoint(*s);
                 }
-                break;
-                case DM::EntityArc:
-                {
-                    DmArc* arc = static_cast<DmArc*>(entity.get());
-                    arc->setClockwise(!arc->isClockwise());
-                }
-                break;
-                case DM::EntityEllipse:
-                {
-                    DmEllipse* ell = static_cast<DmEllipse*>(entity.get());
-                    ell->setClockwise(!ell->isClockwise());
-                }
-                break;
-                case DM::EntitySpline:
-                {
-                    DmSpline* spline = static_cast<DmSpline*>(entity.get());
-                    spline->reverse();
-                }
-                break;
-                default:
-                    break;
+            }
+            else if (type == DmArc::getClassTypeId())
+            {
+                DmArc* arc = static_cast<DmArc*>(entity.get());
+                arc->setClockwise(!arc->isClockwise());
+            }
+            else if (type == DmEllipse::getClassTypeId())
+            {
+                DmEllipse* ell = static_cast<DmEllipse*>(entity.get());
+                ell->setClockwise(!ell->isClockwise());
+            }
+            else if (type == DmSpline::getClassTypeId())
+            {
+                DmSpline* spline = static_cast<DmSpline*>(entity.get());
+                spline->reverse();
             }
 
             needReverse = false;
@@ -107,78 +92,63 @@ namespace FindClosedRegion
 
     void Edge::getPoints(DmEntity* e, bool reverse, std::vector<GePoint3d>& pts)
     {
-        switch (e->getEntityType())
+        const Type type = e->getTypeId();
+        if (type == DmLine::getClassTypeId())
         {
-            case DM::EntityLine:
+            DmLine* l = static_cast<DmLine*>(e);
+            if (reverse)
             {
-                DmLine* l = static_cast<DmLine*>(e);
-                if (reverse)
+                if (const auto ep = l->getEndpoint())
                 {
-                    if (const auto ep = l->getEndpoint())
-                    {
-                        pts.emplace_back(*ep);
-                    }
-                }
-                else
-                {
-                    if (const auto sp = l->getStartpoint())
-                    {
-                        pts.emplace_back(*sp);
-                    }
+                    pts.emplace_back(*ep);
                 }
             }
-            break;
-            case DM::EntityArc:
+            else
             {
-                DmArc* arc = static_cast<DmArc*>(e);
-                arc->getPoints(pts, reverse);
-                pts.pop_back();
+                if (const auto sp = l->getStartpoint())
+                {
+                    pts.emplace_back(*sp);
+                }
             }
-            break;
-            case DM::EntityEllipse:
-            {
-                DmEllipse* ell = static_cast<DmEllipse*>(e);
-                ell->getPoints(pts, reverse);
-                pts.pop_back();
-            }
-            break;
-            case DM::EntitySpline:
-            {
-                DmSpline* spline = static_cast<DmSpline*>(e);
-                spline->getPoints(pts, reverse);
-                pts.pop_back();
-            }
-            break;
-            default:
-                break;
+        }
+        else if (type == DmArc::getClassTypeId())
+        {
+            DmArc* arc = static_cast<DmArc*>(e);
+            arc->getPoints(pts, reverse);
+            pts.pop_back();
+        }
+        else if (type == DmEllipse::getClassTypeId())
+        {
+            DmEllipse* ell = static_cast<DmEllipse*>(e);
+            ell->getPoints(pts, reverse);
+            pts.pop_back();
+        }
+        else if (type == DmSpline::getClassTypeId())
+        {
+            DmSpline* spline = static_cast<DmSpline*>(e);
+            spline->getPoints(pts, reverse);
+            pts.pop_back();
         }
     }
 
     void Edge::calculateCurvature()
     {
         // 关于求参数化曲线的曲率，参考：https://chat.deepseek.com/share/2h8djip9kpiei2mj7x
-        switch (entity->getEntityType())
+        const Type type = entity->getTypeId();
+        if (type == DmArc::getClassTypeId())
         {
-            case DM::EntityArc:
-            {
-                DmArcPtr arc = std::dynamic_pointer_cast<DmArc>(entity);
-                calculateCurvatureForArc(arc);
-            }
-            break;
-            case DM::EntityEllipse:
-            {
-                DmEllipsePtr ell = std::dynamic_pointer_cast<DmEllipse>(entity);
-                calculateCurvatureForEllipse(ell);
-            }
-            break;
-            case DM::EntitySpline:
-            {
-                DmSplinePtr spline = std::dynamic_pointer_cast<DmSpline>(entity);
-                calculateCurvatureForSpline(spline);
-            }
-            break;
-            default:
-                break;
+            DmArcPtr arc = std::dynamic_pointer_cast<DmArc>(entity);
+            calculateCurvatureForArc(arc);
+        }
+        else if (type == DmEllipse::getClassTypeId())
+        {
+            DmEllipsePtr ell = std::dynamic_pointer_cast<DmEllipse>(entity);
+            calculateCurvatureForEllipse(ell);
+        }
+        else if (type == DmSpline::getClassTypeId())
+        {
+            DmSplinePtr spline = std::dynamic_pointer_cast<DmSpline>(entity);
+            calculateCurvatureForSpline(spline);
         }
     }
 
@@ -778,12 +748,12 @@ namespace FindClosedRegion
         {
             // 如果是样条线，先判断是否已处理的样条重合
             bool isEqualSpline = false;
-            if (e->getEntityType() == DM::EntitySpline)
+            if (e->getTypeId() == DmSpline::getClassTypeId())
             {
                 DmSpline* spline = static_cast<DmSpline*>(e);
                 for (auto addedEnt : m_addedEntities)
                 {
-                    if (addedEnt->getEntityType() == DM::EntitySpline)
+                    if (addedEnt->getTypeId() == DmSpline::getClassTypeId())
                     {
                         DmSpline* addedSpline = static_cast<DmSpline*>(addedEnt);
                         if (isTwoSplinesEqual(spline, addedSpline))
@@ -836,8 +806,9 @@ namespace FindClosedRegion
             }
             const GePoint3d& start = *startOpt;
             const GePoint3d& end = *endOpt;
-            auto type = e->getEntityType();
-            if (type == DM::EntityLine || type == DM::EntityArc || type == DM::EntityEllipse || type == DM::EntitySpline)
+            const Type type = e->getTypeId();
+            if (type == DmLine::getClassTypeId() || type == DmArc::getClassTypeId()
+                || type == DmEllipse::getClassTypeId() || type == DmSpline::getClassTypeId())
             {
                 pts.emplace_back(start);
                 pts.emplace_back(end);
@@ -1105,7 +1076,7 @@ namespace FindClosedRegion
     void FindClosedRegion::addAndSplitEntity(DmEntity* e)
     {
         // 组合实体特殊处理
-        if (e->getEntityType() == DM::EntityPolyline)
+        if (e->getTypeId() == DmPolyline::getClassTypeId())
         {
             auto subEnts = getSplitOfPolyline(static_cast<DmPolyline*>(e));
             for (auto subEnt : subEnts)
@@ -1114,7 +1085,7 @@ namespace FindClosedRegion
             }
         }
         // 圆须分割成弧
-        else if (e->getEntityType() == DM::EntityCircle)
+        else if (e->getTypeId() == DmCircle::getClassTypeId())
         {
             DmCircle* c = static_cast<DmCircle*>(e);
             GePoint3d center = c->getData().center();
@@ -1125,7 +1096,7 @@ namespace FindClosedRegion
             addAndSplitEntity_singleEnt(arc2);
         }
         // 圆弧的角度跟圆一样，分割
-        else if (e->getEntityType() == DM::EntityArc && (M_PI * 2.0 - static_cast<DmArc*>(e)->getAngleLength()) < TOL)
+        else if (e->getTypeId() == DmArc::getClassTypeId() && (M_PI * 2.0 - static_cast<DmArc*>(e)->getAngleLength()) < TOL)
         {
             DmArc* a = static_cast<DmArc*>(e);
             GePoint3d center = a->getData().center();
@@ -1137,7 +1108,7 @@ namespace FindClosedRegion
             addAndSplitEntity_singleEnt(arc2);
         }
         // 闭合（或接近闭合）椭圆须分割成弧
-        else if (e->getEntityType() == DM::EntityEllipse
+        else if (e->getTypeId() == DmEllipse::getClassTypeId()
             && ((static_cast<DmEllipse*>(e)->isClosed() || (M_PI * 2.0 - static_cast<DmEllipse*>(e)->getAngleLength()) < TOL)))
         {
             DmEllipse* ellpise = static_cast<DmEllipse*>(e);
@@ -1151,7 +1122,7 @@ namespace FindClosedRegion
             addAndSplitEntity_singleEnt(e2);
         }
         // 样条特殊处理
-        else if (e->getEntityType() == DM::EntitySpline)
+        else if (e->getTypeId() == DmSpline::getClassTypeId())
         {
             DmSpline* spline = static_cast<DmSpline*>(e);
             auto res = DmSpline::getIntersection(spline, spline);
@@ -1196,7 +1167,7 @@ namespace FindClosedRegion
     void FindClosedRegion::addAndSplitEntity_singleEnt(DmEntityPtr entity)
     {
         // 对椭圆/圆法向转为正
-        if (entity->getEntityType() == DM::EntityEllipse)
+        if (entity->getTypeId() == DmEllipse::getClassTypeId())
         {
             auto ell = std::dynamic_pointer_cast<DmEllipse>(entity);
             if (ell->isClockwise())
@@ -1204,7 +1175,7 @@ namespace FindClosedRegion
                 ell->setClockwise(false);
             }
         }
-        else if (entity->getEntityType() == DM::EntityArc)
+        else if (entity->getTypeId() == DmArc::getClassTypeId())
         {
             auto arc = std::dynamic_pointer_cast<DmArc>(entity);
             if (arc->isClockwise())
@@ -1335,18 +1306,17 @@ namespace FindClosedRegion
 
     bool FindClosedRegion::isValidEntity(DmEntity* e)
     {
-        switch (e->getEntityType())
+        if (!e)
         {
-            case DM::EntityLine:
-            case DM::EntityPolyline:
-            case DM::EntityArc:
-            case DM::EntityCircle:
-            case DM::EntityEllipse:
-            case DM::EntitySpline:
-                return true;
-            default:
-                return false;
+            return false;
         }
+        const Type type = e->getTypeId();
+        return type == DmLine::getClassTypeId()
+            || type == DmPolyline::getClassTypeId()
+            || type == DmArc::getClassTypeId()
+            || type == DmCircle::getClassTypeId()
+            || type == DmEllipse::getClassTypeId()
+            || type == DmSpline::getClassTypeId();
     }
 
     std::vector<DmEntityPtr> FindClosedRegion::getSplitOfPolyline(DmPolyline* poly)
@@ -1380,22 +1350,22 @@ namespace FindClosedRegion
     std::vector<DmEntityPtr> FindClosedRegion::getSplitOfEntity(DmEntityPtr ent, const GeVectorSolutions& splitPts)
     {
         std::vector<DmEntityPtr> splitEnts;
-        switch (ent->getEntityType())
+        const Type type = ent->getTypeId();
+        if (type == DmLine::getClassTypeId())
         {
-            case DM::EntityLine:
-                splitEnts = getSplitOfLine(std::dynamic_pointer_cast<DmLine>(ent), splitPts);
-                break;
-            case DM::EntityArc:
-                splitEnts = getSplitOfArc(std::dynamic_pointer_cast<DmArc>(ent), splitPts);
-                break;
-            case DM::EntityEllipse:
-                splitEnts = getSplitOfEllipse(std::dynamic_pointer_cast<DmEllipse>(ent), splitPts);
-                break;
-            case DM::EntitySpline:
-                splitEnts = getSplitOfSpline(std::dynamic_pointer_cast<DmSpline>(ent), splitPts);
-                break;
-            default:
-                break;
+            splitEnts = getSplitOfLine(std::dynamic_pointer_cast<DmLine>(ent), splitPts);
+        }
+        else if (type == DmArc::getClassTypeId())
+        {
+            splitEnts = getSplitOfArc(std::dynamic_pointer_cast<DmArc>(ent), splitPts);
+        }
+        else if (type == DmEllipse::getClassTypeId())
+        {
+            splitEnts = getSplitOfEllipse(std::dynamic_pointer_cast<DmEllipse>(ent), splitPts);
+        }
+        else if (type == DmSpline::getClassTypeId())
+        {
+            splitEnts = getSplitOfSpline(std::dynamic_pointer_cast<DmSpline>(ent), splitPts);
         }
         return splitEnts;
     }
@@ -1651,12 +1621,12 @@ namespace FindClosedRegion
     std::vector<DmEntityPtr> FindClosedRegion::getSplitOfEntityForOverlap(DmEntityPtr e)
     {
         std::vector<DmEntityPtr> es{e}; // 准备按重叠处理的实体，及处理后剩下的实体
-        DM::EntityType type = e->getEntityType();
+        const Type type = e->getTypeId();
         auto it = m_splitEnts.begin();
         while (it != m_splitEnts.end())
         {
             auto ent = *it; // 在列表中的实体
-            if (ent->getEntityType() != type || ent->getEntityType() == DM::EntitySpline) // 类型不一致或样条线不处理
+            if (ent->getTypeId() != type || ent->getTypeId() == DmSpline::getClassTypeId()) // 类型不一致或样条线不处理
             {
                 ++it;
                 continue;
@@ -1668,19 +1638,19 @@ namespace FindClosedRegion
             {
                 auto ent2 = es.at(i); // 准备被重叠修剪的实体
                 bool noNeed = false;
-                if (type == DM::EntityLine)
+                if (type == DmLine::getClassTypeId())
                 {
                     DmLinePtr l = std::dynamic_pointer_cast<DmLine>(ent);
                     DmLinePtr l2 = std::dynamic_pointer_cast<DmLine>(e);
                     getSplitOfLineForOverlap(l, l2, noNeed, es);
                 }
-                else if (type == DM::EntityArc)
+                else if (type == DmArc::getClassTypeId())
                 {
                     DmArcPtr a = std::dynamic_pointer_cast<DmArc>(ent);
                     DmArcPtr a2 = std::dynamic_pointer_cast<DmArc>(e);
                     getSplitOfArcForOverlap(a, a2, noNeed, es);
                 }
-                else if (type == DM::EntityEllipse)
+                else if (type == DmEllipse::getClassTypeId())
                 {
                     DmEllipsePtr a = std::dynamic_pointer_cast<DmEllipse>(ent);
                     DmEllipsePtr a2 = std::dynamic_pointer_cast<DmEllipse>(e);

@@ -23,7 +23,7 @@
 
 #include "AIAssistant.h"
 #include "DmDocument.h"
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 #include "GuiDocumentView.h"
 #include "IDocumentManager.h"
 #include "IExtensionContext.h"
@@ -41,7 +41,7 @@ void AIExtension::OnRegister(IExtensionContext& ctx)
 
     // 本扩展的翻译包（src/extensions/ai/ts/ → <exe 目录>/resources/qm/ai_*.qm），
     // 必须早于下面任何 tr()/translate() 调用。
-    DMSYSTEM->loadExtensionTranslation(QStringLiteral("ai"));
+    AppRuntimeService::instance().loadExtensionTranslation(QStringLiteral("ai"));
 
     m_assistant = std::make_unique<AIAssistant>(m_mainWindow, m_mainWindow);
 

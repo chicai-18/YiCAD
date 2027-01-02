@@ -19,6 +19,7 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 
+#include "DmText.h"
 #include "DmChar.h"
 #include "DmLine.h"
 #include "DmMText.h"
@@ -68,7 +69,7 @@ struct StartRecord
 {
     QString commandId;
     DmEntity* entity = nullptr;
-    DmVector point;
+    std::optional<GePoint3d> point;
 };
 
 /// @brief 判断画布控件下是否存在任何 GuiPreviewWidget 子控件（GuiPreviewWidget 无 Q_OBJECT）
@@ -104,9 +105,9 @@ TEST_F(TextFixture, 注册的命令类型打断方式与别名)
 
 TEST_F(TextFixture, 多行文字登记为双击编辑且Shutdown后注销)
 {
-    EXPECT_EQ(CommandRegistry::instance().entityEditor(DM::EntityMText), QStringLiteral("ext.text.edit_mtext"));
+    EXPECT_EQ(CommandRegistry::instance().entityEditor(DmMText::getClassTypeId()), QStringLiteral("ext.text.edit_mtext"));
     ExtensionManager::instance().Shutdown();
-    EXPECT_TRUE(CommandRegistry::instance().entityEditor(DM::EntityMText).isEmpty());
+    EXPECT_TRUE(CommandRegistry::instance().entityEditor(DmMText::getClassTypeId()).isEmpty());
 }
 
 TEST_F(TextFixture, 原内置ID不再存在)
@@ -141,9 +142,9 @@ TEST_F(TextFixture, 单行文字取消对话框时启动失败)
 TEST_F(TextFixture, 登记单行文字的属性对话框与多行文字的属性面板)
 {
     const CommandRegistry& registry = CommandRegistry::instance();
-    EXPECT_EQ(registry.propertyEditor(DM::EntityText), QStringLiteral("ext.text.properties"));
+    EXPECT_EQ(registry.propertyEditor(DmText::getClassTypeId()), QStringLiteral("ext.text.properties"));
     EXPECT_EQ(registry.kind(QStringLiteral("ext.text.properties")), CommandKind::Instant);
-    EXPECT_EQ(registry.propertyEditor(DM::EntityMText), QStringLiteral("ext.text.modify_mtext"));
+    EXPECT_EQ(registry.propertyEditor(DmMText::getClassTypeId()), QStringLiteral("ext.text.modify_mtext"));
 
     // 不是单行文字时什么也不做（属性定义也是 DmText，归块扩展）
     auto* line = new DmLine(nullptr, LineData(GePoint3d(0, 0, 0), GePoint3d(10, 0, 0)));
@@ -270,7 +271,7 @@ TEST_F(SelectEditorFixture, 选择层双击优先启动编辑命令没有时运�
     ASSERT_TRUE(doc.activeSpace()->add_direct(line));
 
     std::vector<StartRecord> started;
-    selectTool.setCommandStarter([&started](const QString& id, DmEntity* entity, const DmVector& point)
+    selectTool.setCommandStarter([&started](const QString& id, DmEntity* entity, const GePoint3d& point)
                                  {
                                      started.push_back({id, entity, point});
                                      return true;
@@ -291,31 +292,31 @@ TEST_F(SelectEditorFixture, 选择层双击优先启动编辑命令没有时运�
         QStringLiteral("test.text.line_properties"),
         [&properties](const CommandContext& ctx) { properties.push_back({QString(), ctx.entity, ctx.point}); }));
     ASSERT_TRUE(
-        CommandRegistry::instance().registerPropertyEditor(DM::EntityLine, QStringLiteral("test.text.line_properties")));
+        CommandRegistry::instance().registerPropertyEditor(DmLine::getClassTypeId(), QStringLiteral("test.text.line_properties")));
     selection.remove(line);
     doubleClick(5, 0);
     EXPECT_TRUE(started.empty());
     ASSERT_EQ(properties.size(), 1u);
     EXPECT_EQ(properties.front().entity, line);
-    EXPECT_EQ(properties.front().point, DmVector(5, 0));
+    EXPECT_EQ(properties.front().point, GePoint3d(5, 0));
 
     // 再登记了编辑命令：优先经视图启动它，带上双击的实体与位置
     ASSERT_TRUE(CommandRegistry::instance().registerExclusiveCommand(
         QStringLiteral("test.text.line_editor"),
         [](const CommandContext&) -> std::unique_ptr<IExclusiveCommand> { return nullptr; }));
-    ASSERT_TRUE(CommandRegistry::instance().registerEntityEditor(DM::EntityLine, QStringLiteral("test.text.line_editor")));
+    ASSERT_TRUE(CommandRegistry::instance().registerEntityEditor(DmLine::getClassTypeId(), QStringLiteral("test.text.line_editor")));
     selection.remove(line);
     doubleClick(5, 0);
     ASSERT_EQ(started.size(), 1u);
     EXPECT_EQ(started.front().commandId, QStringLiteral("test.text.line_editor"));
     EXPECT_EQ(started.front().entity, line);
-    EXPECT_EQ(started.front().point, DmVector(5, 0));
+    EXPECT_EQ(started.front().point, GePoint3d(5, 0));
     EXPECT_EQ(properties.size(), 1u);
 
     CommandRegistry::instance().unregisterCommand(QStringLiteral("test.text.line_editor"));
     CommandRegistry::instance().unregisterCommand(QStringLiteral("test.text.line_properties"));
-    EXPECT_TRUE(CommandRegistry::instance().entityEditor(DM::EntityLine).isEmpty());
-    EXPECT_TRUE(CommandRegistry::instance().propertyEditor(DM::EntityLine).isEmpty());
+    EXPECT_TRUE(CommandRegistry::instance().entityEditor(DmLine::getClassTypeId()).isEmpty());
+    EXPECT_TRUE(CommandRegistry::instance().propertyEditor(DmLine::getClassTypeId()).isEmpty());
 }
 
 TEST_F(TextFixture, 就地编辑多行文字使用HiddenSet隐藏原文字且取消零污染确认单步撤销)
@@ -350,7 +351,7 @@ TEST_F(TextFixture, 就地编辑多行文字使用HiddenSet隐藏原文字且取
     {
         auto cmd = CommandRegistry::instance().createCommand(
             QStringLiteral("ext.text.edit_mtext"),
-            CommandContext{&mdoc, &docView, &mselection, mtext, DmVector(1.0, -1.0)});
+            CommandContext{&mdoc, &docView, &mselection, mtext, GePoint3d(1.0, -1.0)});
         EXPECT_NE(cmd, nullptr);
         if (!cmd || !mbus.start(std::move(cmd)))
         {
@@ -425,7 +426,7 @@ TEST_F(TextFixture, 多行文字拉编辑框首点前移动刷新光标且编辑
     struct CoordUiRecorder : UiRecorder
     {
         int coordUpdates = 0;
-        void updateCoordinateWidget(const DmVector&, const DmVector&, bool = false) override { ++coordUpdates; }
+        void updateCoordinateWidget(const GePoint3d&, const GeVector3d&, bool = false) override { ++coordUpdates; }
     } coordUi;
 
     HostUiService::instance()->setService(&coordUi);
@@ -487,8 +488,8 @@ TEST_F(TextFixture, 多行文字拉编辑框首点前移动刷新光标且编辑
 
     {
         ExclusiveCommandBus::DispatchScope scope(&mbus);
-        mcontrol.coordinateEvent(DmVector(0.0, 0.0));
-        mcontrol.coordinateEvent(DmVector(20.0, -10.0));
+        mcontrol.coordinateEvent(GePoint3d(0.0, 0.0));
+        mcontrol.coordinateEvent(GePoint3d(20.0, -10.0));
     }
     EXPECT_TRUE(mbus.hasActiveCommand());
     EXPECT_EQ(docView.cursor().shape(), Qt::ArrowCursor);
@@ -539,7 +540,7 @@ TEST_F(TextFixture, 双击未选中多行文字退出属性面板并直接进入
         }
         return mbus.editMode() ? SelectTool::Overlay::EditMode : SelectTool::Overlay::None;
     });
-    mselect.setCommandStarter([&](const QString& commandId, DmEntity* entity, const DmVector& point)
+    mselect.setCommandStarter([&](const QString& commandId, DmEntity* entity, const GePoint3d& point)
     {
         CommandContext ctx{&mdoc, &docView, &mselection, entity, point};
         ctx.host = &mhost;
@@ -657,7 +658,7 @@ TEST_F(TextFixture, 多行文字双击编辑中段落拆分合并与内部UndoRe
         return mtext;
     };
 
-    auto startEdit = [&](DmMText* mtext, const DmVector& clickPt) -> DrawMTextCommand*
+    auto startEdit = [&](DmMText* mtext, const GePoint3d& clickPt) -> DrawMTextCommand*
     {
         CommandContext ctx{&mdoc, &docView, &mselection, mtext, clickPt};
         ctx.host = &mhost;
@@ -717,7 +718,7 @@ TEST_F(TextFixture, 多行文字双击编辑中段落拆分合并与内部UndoRe
         return out;
     };
 
-    DrawMTextCommand* cmd = startEdit(mtext, DmVector(1000.0, -1000.0));
+    DrawMTextCommand* cmd = startEdit(mtext, GePoint3d(1000.0, -1000.0));
     ASSERT_NE(cmd, nullptr);
     ASSERT_NE(cmd->editor(), nullptr);
     EXPECT_FALSE(hasPreviewWidgetChild(docView));
@@ -735,7 +736,7 @@ TEST_F(TextFixture, 多行文字双击编辑中段落拆分合并与内部UndoRe
 
     // 3. 中间回车 -> 内部 Undo -> 内部 Redo -> 内部 Undo -> 输入 X 覆盖 Redo -> 提交并冲刷 DeferredDelete
     DmMText* mtextUndo = makeMText(QStringLiteral("ABCD"));
-    cmd = startEdit(mtextUndo, DmVector(1000.0, -1000.0));
+    cmd = startEdit(mtextUndo, GePoint3d(1000.0, -1000.0));
     ASSERT_NE(cmd, nullptr);
     ASSERT_NE(cmd->editor(), nullptr);
     sendKey(Qt::Key_Left);
@@ -754,7 +755,7 @@ TEST_F(TextFixture, 多行文字双击编辑中段落拆分合并与内部UndoRe
     EXPECT_FALSE(mtextUndo->getContent().contains(QStringLiteral("\\P")));
 
     // 4. 第二段段首按 Backspace 合并回第一段并提交，冲刷 DeferredDelete 无双重释放
-    cmd = startEdit(mtext, DmVector(1000.0, -1000.0));
+    cmd = startEdit(mtext, GePoint3d(1000.0, -1000.0));
     ASSERT_NE(cmd, nullptr);
     ASSERT_NE(cmd->editor(), nullptr);
     sendKey(Qt::Key_Left);
@@ -857,7 +858,7 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         return out;
     };
 
-    auto startEdit = [&](DmMText* mtext, const DmVector& clickPt) -> DrawMTextCommand*
+    auto startEdit = [&](DmMText* mtext, const GePoint3d& clickPt) -> DrawMTextCommand*
     {
         CommandContext ctx{&mdoc, &docView, &mselection, mtext, clickPt};
         ctx.host = &mhost;
@@ -888,7 +889,7 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         mcontrol.keyPressEvent(&e);
     };
 
-    auto sendCanvasMouse = [&](QEvent::Type type, const DmVector& worldPos,
+    auto sendCanvasMouse = [&](QEvent::Type type, const GePoint3d& worldPos,
                                Qt::MouseButtons buttons = Qt::NoButton)
     {
         const GePoint3d guiPt = docView.toGui(GePoint3d(worldPos.x, worldPos.y, worldPos.z));
@@ -917,7 +918,7 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         const double worldX = afterChar ? (ch->getPosition().x + ch->getWidth() + ch->getNominalHeight() * 0.2)
                                         : (ch->getPosition().x - ch->getNominalHeight() * 0.1);
         const double worldY = line->getLeftTop().y - line->getHeightWithSpace() * 0.5;
-        return DmVector(worldX, worldY);
+        return GePoint3d(worldX, worldY);
     };
 
     // 1. 直接验证 DmMText 选区边界与 getSelectedCover / getSelectCharCount 防护
@@ -967,20 +968,20 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
     // 2. 精确复现 YiCAD.exe.58908.dmp：多段双击编辑 -> 单击第二段段首不拖动 -> Backspace 删换行 -> UI Undo/Redo/Undo
     {
         DmMText* mt = makeMText(QStringLiteral("AB\\PCD"));
-        DrawMTextCommand* cmd = startEdit(mt, DmVector(1000.0, -1000.0));
+        DrawMTextCommand* cmd = startEdit(mt, GePoint3d(1000.0, -1000.0));
         ASSERT_NE(cmd, nullptr);
         ASSERT_NE(cmd->editor(), nullptr);
         // 定位到第二段段首：光标从末尾 ("CD|") 左移两次到达 "|CD"，并在框内模拟无拖动单击
         sendKey(Qt::Key_Left);
         sendKey(Qt::Key_Left);
         const GePoint3d pInsideGe = mt->getPosition() + GeVector3d(3.0, -5.0, 0.0);
-        const DmVector pInside(pInsideGe.x, pInsideGe.y, pInsideGe.z);
+        const GePoint3d pInside(pInsideGe.x, pInsideGe.y, pInsideGe.z);
         sendCanvasMouse(QEvent::MouseButtonPress, pInside, Qt::LeftButton);
         sendCanvasMouse(QEvent::MouseButtonRelease, pInside, Qt::NoButton);
 
         // 精准点击编辑框第二段 'C' 左侧，确保命中第二段段首后再 Backspace 合并两段
         DmMTextLine* origLine1 = mt->paraAt(1)->lineAt(0);
-        const DmVector pStart2 = charEdgeWorld(origLine1, origLine1->charAt(0), false);
+        const GePoint3d pStart2 = charEdgeWorld(origLine1, origLine1->charAt(0), false);
         sendCanvasMouse(QEvent::MouseButtonPress, pStart2, Qt::LeftButton);
         sendCanvasMouse(QEvent::MouseButtonRelease, pStart2, Qt::NoButton);
 
@@ -998,11 +999,11 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
     // 3. 单段文字单击不拖动 -> Backspace -> UI Undo 不崩溃（原 paraAt(-1) 空指针场景）
     {
         DmMText* mtSingle = makeMText(QStringLiteral("ABCD"));
-        DrawMTextCommand* cmd = startEdit(mtSingle, DmVector(1000.0, -1000.0));
+        DrawMTextCommand* cmd = startEdit(mtSingle, GePoint3d(1000.0, -1000.0));
         ASSERT_NE(cmd, nullptr);
         ASSERT_NE(cmd->editor(), nullptr);
         DmMTextLine* origLine0 = mtSingle->paraAt(0)->lineAt(0);
-        const DmVector pAfterD = charEdgeWorld(origLine0, origLine0->charAt(3), true);
+        const GePoint3d pAfterD = charEdgeWorld(origLine0, origLine0->charAt(3), true);
         sendCanvasMouse(QEvent::MouseButtonPress, pAfterD, Qt::LeftButton);
         sendCanvasMouse(QEvent::MouseButtonRelease, pAfterD, Qt::NoButton);
         sendKey(Qt::Key_Backspace);
@@ -1015,7 +1016,7 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
     // 4. Delete 键删除换行与字符可撤销（不绕过 m_cmdManager 直接 delete 导致 Undo 悬空指针）
     {
         DmMText* mtDel = makeMText(QStringLiteral("AB\\PCD"));
-        DrawMTextCommand* cmd = startEdit(mtDel, DmVector(1000.0, -1000.0));
+        DrawMTextCommand* cmd = startEdit(mtDel, GePoint3d(1000.0, -1000.0));
         ASSERT_NE(cmd, nullptr);
         ASSERT_NE(cmd->editor(), nullptr);
         // 光标在 'D' 后，左移 3 次到达第一段末尾换行符前 ("AB|\nCD")
@@ -1038,7 +1039,7 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
     // 5. 空中间段 "A\\P\\PB" 与末尾空段 "AB\\P" 的 Delete + Undo/Redo
     {
         DmMText* mtEmptyMid = makeMText(QStringLiteral("A\\P\\PB"));
-        DrawMTextCommand* cmd = startEdit(mtEmptyMid, DmVector(1000.0, -1000.0));
+        DrawMTextCommand* cmd = startEdit(mtEmptyMid, GePoint3d(1000.0, -1000.0));
         ASSERT_NE(cmd, nullptr);
         ASSERT_NE(cmd->editor(), nullptr);
         sendKey(Qt::Key_Left);
@@ -1052,7 +1053,7 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
     }
     {
         DmMText* mtEmptyEnd = makeMText(QStringLiteral("AB"));
-        DrawMTextCommand* cmd = startEdit(mtEmptyEnd, DmVector(1000.0, -1000.0));
+        DrawMTextCommand* cmd = startEdit(mtEmptyEnd, GePoint3d(1000.0, -1000.0));
         ASSERT_NE(cmd, nullptr);
         ASSERT_NE(cmd->editor(), nullptr);
         sendKey(Qt::Key_Return);
@@ -1069,14 +1070,14 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
     {
         DmMText* mtSel = makeMText(QStringLiteral("AB\\PCD"));
         mdoc.markSaved();
-        DrawMTextCommand* cmd = startEdit(mtSel, DmVector(1000.0, -1000.0));
+        DrawMTextCommand* cmd = startEdit(mtSel, GePoint3d(1000.0, -1000.0));
         ASSERT_NE(cmd, nullptr);
         MTextEditor* editor = cmd->editor();
         ASSERT_NE(editor, nullptr);
         DmMTextLine* origLine0 = mtSel->paraAt(0)->lineAt(0);
         DmMTextLine* origLine1 = mtSel->paraAt(1)->lineAt(0);
-        const DmVector pB = charEdgeWorld(origLine0, origLine0->charAt(1), false);
-        const DmVector pAfterC = charEdgeWorld(origLine1, origLine1->charAt(0), true);
+        const GePoint3d pB = charEdgeWorld(origLine0, origLine0->charAt(1), false);
+        const GePoint3d pAfterC = charEdgeWorld(origLine1, origLine1->charAt(0), true);
 
         // 先输入一次产生可撤销记录，再拖选验证选区遮罩与退回零宽清除
         sendKey(Qt::Key_Z, Qt::NoModifier, QStringLiteral("Z"));
@@ -1156,7 +1157,7 @@ TEST_F(TextFixture, MTextEditor_无控件插入删除换行与UndoRedo及预览�
     context.init(&doc);
     MTextEditor editor(mtext.get(), &view, &context);
 
-    editor.setCornersForNew(DmVector(0.0, 0.0), DmVector(100.0, -40.0));
+    editor.setCornersForNew(GePoint3d(0.0, 0.0), GePoint3d(100.0, -40.0));
     EXPECT_EQ(countItems(GuiOverlayLayer::Underlay, GuiOverlayKind::FillRect, QColor(100, 100, 100, 80)), 1);
     EXPECT_EQ(countItems(GuiOverlayLayer::Overlay, GuiOverlayKind::Line, QColor(210, 210, 210, 200)), 4);
     EXPECT_EQ(countItems(GuiOverlayLayer::Overlay, GuiOverlayKind::Line, QColor(255, 255, 255, 255)), 1);
@@ -1235,14 +1236,14 @@ TEST_F(TextFixture, MTextEditor_跨段选区叠层零宽清除与格式修改不
     MTextEditContext context;
     context.init(&doc);
     MTextEditor editor(mtext.get(), &view, &context);
-    editor.setCornersForModify(DmVector(0.0, 0.0), DmVector(100.0, -40.0), DmVector(false));
+    editor.setCornersForModify(GePoint3d(0.0, 0.0), GePoint3d(100.0, -40.0), std::nullopt);
 
     auto charPoint = [](const DmMTextLine* line, const DmChar* ch, bool afterChar)
     {
         const double x = afterChar ? (ch->getPosition().x + ch->getWidth() + ch->getNominalHeight() * 0.2)
                                    : (ch->getPosition().x - ch->getNominalHeight() * 0.1);
         const double y = line->getLeftTop().y - line->getHeightWithSpace() * 0.5;
-        return DmVector(x, y);
+        return GePoint3d(x, y);
     };
 
     auto countSelectionRects = [&]()
@@ -1277,8 +1278,8 @@ TEST_F(TextFixture, MTextEditor_跨段选区叠层零宽清除与格式修改不
     DmMTextLine* line1 = mtext->paraAt(1)->lineAt(0);
     ASSERT_NE(line0, nullptr);
     ASSERT_NE(line1, nullptr);
-    const DmVector pBeforeB = charPoint(line0, line0->charAt(1), false);
-    const DmVector pAfterC = charPoint(line1, line1->charAt(0), true);
+    const GePoint3d pBeforeB = charPoint(line0, line0->charAt(1), false);
+    const GePoint3d pAfterC = charPoint(line1, line1->charAt(0), true);
 
     // 1. 跨段拖选 "B\nC"：零预览重建，2 个半透明遮罩矩形，隐藏闪烁光标
     const int previewBeforeSelect = view.specifyPreviewModifiedCount;
@@ -1394,35 +1395,35 @@ TEST_F(TextFixture, MTextEditor_边缘命中拖拽缩放与UndoRedo及IME输入�
     MTextEditContext context;
     context.init(&doc);
     MTextEditor editor(mtext.get(), &view, &context);
-    editor.setCornersForNew(DmVector(0.0, 0.0), DmVector(40.0, -20.0));
+    editor.setCornersForNew(GePoint3d(0.0, 0.0), GePoint3d(40.0, -20.0));
 
     // 1. 边缘命中（10 逻辑像素 * 0.5 = 5 世界单位）与悬停光标
-    EXPECT_EQ(editor.hitTestPosition(DmVector(15.0, -10.0)), MTextEditor::Position::Inside);
-    EXPECT_TRUE(editor.handleMouseMove(DmVector(15.0, -10.0)));
+    EXPECT_EQ(editor.hitTestPosition(GePoint3d(15.0, -10.0)), MTextEditor::Position::Inside);
+    EXPECT_TRUE(editor.handleMouseMove(GePoint3d(15.0, -10.0)));
     EXPECT_EQ(view.lastQtCursor, Qt::IBeamCursor);
 
-    EXPECT_EQ(editor.hitTestPosition(DmVector(42.0, -10.0)), MTextEditor::Position::Right);
-    EXPECT_TRUE(editor.handleMouseMove(DmVector(42.0, -10.0)));
+    EXPECT_EQ(editor.hitTestPosition(GePoint3d(42.0, -10.0)), MTextEditor::Position::Right);
+    EXPECT_TRUE(editor.handleMouseMove(GePoint3d(42.0, -10.0)));
     EXPECT_EQ(view.lastQtCursor, Qt::SizeHorCursor);
 
-    EXPECT_EQ(editor.hitTestPosition(DmVector(20.0, -22.0)), MTextEditor::Position::Bottom);
-    EXPECT_TRUE(editor.handleMouseMove(DmVector(20.0, -22.0)));
+    EXPECT_EQ(editor.hitTestPosition(GePoint3d(20.0, -22.0)), MTextEditor::Position::Bottom);
+    EXPECT_TRUE(editor.handleMouseMove(GePoint3d(20.0, -22.0)));
     EXPECT_EQ(view.lastQtCursor, Qt::SizeVerCursor);
 
-    EXPECT_EQ(editor.hitTestPosition(DmVector(42.0, -22.0)), MTextEditor::Position::BottomRight);
-    EXPECT_TRUE(editor.handleMouseMove(DmVector(42.0, -22.0)));
+    EXPECT_EQ(editor.hitTestPosition(GePoint3d(42.0, -22.0)), MTextEditor::Position::BottomRight);
+    EXPECT_TRUE(editor.handleMouseMove(GePoint3d(42.0, -22.0)));
     EXPECT_EQ(view.lastQtCursor, Qt::SizeFDiagCursor);
 
-    EXPECT_EQ(editor.hitTestPosition(DmVector(80.0, -80.0)), MTextEditor::Position::Outside);
-    EXPECT_FALSE(editor.handleMouseMove(DmVector(80.0, -80.0)));
+    EXPECT_EQ(editor.hitTestPosition(GePoint3d(80.0, -80.0)), MTextEditor::Position::Outside);
+    EXPECT_FALSE(editor.handleMouseMove(GePoint3d(80.0, -80.0)));
     EXPECT_EQ(view.lastQtCursor, Qt::ArrowCursor);
-    EXPECT_FALSE(editor.handleMousePress(DmVector(80.0, -80.0), Qt::LeftButton));
+    EXPECT_FALSE(editor.handleMousePress(GePoint3d(80.0, -80.0), Qt::LeftButton));
 
     // 2. 拖拽右下角缩放编辑框及 Undo/Redo
     const int previewBeforeResize = view.specifyPreviewModifiedCount;
-    ASSERT_TRUE(editor.handleMousePress(DmVector(40.0, -20.0), Qt::LeftButton));
-    ASSERT_TRUE(editor.handleMouseMove(DmVector(60.0, -35.0)));
-    ASSERT_TRUE(editor.handleMouseRelease(DmVector(60.0, -35.0), Qt::LeftButton));
+    ASSERT_TRUE(editor.handleMousePress(GePoint3d(40.0, -20.0), Qt::LeftButton));
+    ASSERT_TRUE(editor.handleMouseMove(GePoint3d(60.0, -35.0)));
+    ASSERT_TRUE(editor.handleMouseRelease(GePoint3d(60.0, -35.0), Qt::LeftButton));
     EXPECT_NEAR(editor.getRightBottom().x, 60.0, 1e-6);
     EXPECT_NEAR(editor.getRightBottom().y, -35.0, 1e-6);
     EXPECT_NEAR(mtext->getWidth(), 60.0, 1e-6);
@@ -1446,7 +1447,7 @@ TEST_F(TextFixture, MTextEditor_边缘命中拖拽缩放与UndoRedo及IME输入�
     MTextEditContext shortCtx;
     shortCtx.init(&doc);
     MTextEditor shortEditor(shortText.get(), &view, &shortCtx);
-    shortEditor.setCornersForNew(DmVector(0.0, 0.0), DmVector(40.0, -3.0));
+    shortEditor.setCornersForNew(GePoint3d(0.0, 0.0), GePoint3d(40.0, -3.0));
     const double initialBottom = shortEditor.getRightBottom().y;
     for (int i = 0; i < 4; ++i)
     {
@@ -1471,7 +1472,7 @@ TEST_F(TextFixture, MTextEditor_边缘命中拖拽缩放与UndoRedo及IME输入�
     ASSERT_TRUE(cursorRectVar.isValid());
     const QRect cursorRect = cursorRectVar.toRect();
     EXPECT_GE(cursorRect.height(), 1);
-    const DmVector cursorPos = shortEditor.getCursorPos();
+    const GePoint3d cursorPos = shortEditor.getCursorPos();
     const GePoint3d guiPos = view.toGui(GePoint3d(cursorPos.x, cursorPos.y, cursorPos.z));
     EXPECT_NEAR(cursorRect.x(), guiPos.x, 1.5);
 
@@ -1615,7 +1616,7 @@ TEST_F(TextFixture, 主画布编辑中缩放与中键平移后点击命中与格
     mtext->update();
     ASSERT_TRUE(mdoc.modelSpace()->add_direct(mtext));
 
-    CommandContext ctx{&mdoc, &docView, &mselection, mtext, DmVector(1000.0, -1000.0)};
+    CommandContext ctx{&mdoc, &docView, &mselection, mtext, GePoint3d(1000.0, -1000.0)};
     ctx.host = &mhost;
     auto createdCmd = CommandRegistry::instance().createCommand(QStringLiteral("ext.text.edit_mtext"), ctx);
     ASSERT_NE(createdCmd, nullptr);
@@ -1648,7 +1649,7 @@ TEST_F(TextFixture, 主画布编辑中缩放与中键平移后点击命中与格
     docView.zoomOut(1.5, GePoint3d(10.0, -2.0, 0.0));
     EXPECT_TRUE(mbus.hasActiveCommand());
 
-    auto sendCanvasMouse = [&](QEvent::Type type, const DmVector& worldPos, Qt::MouseButtons buttons)
+    auto sendCanvasMouse = [&](QEvent::Type type, const GePoint3d& worldPos, Qt::MouseButtons buttons)
     {
         const GePoint3d guiPt = docView.toGui(GePoint3d(worldPos.x, worldPos.y, worldPos.z));
         const QPointF pos(guiPt.x, guiPt.y);
@@ -1673,15 +1674,15 @@ TEST_F(TextFixture, 主画布编辑中缩放与中键平移后点击命中与格
     ASSERT_NE(line0, nullptr);
     // 用字形真实垂直中线（不含下方行间距空白），避免单行文字落在底边 25% 缩放容差带内
     const double lineMidY = line0->getLeftTop().y - mtext->getCharHeight() * 0.5;
-    const DmVector pBeforeB(line0->charAt(1)->getPosition().x - 0.4, lineMidY);
-    const DmVector pAfterB(line0->charAt(1)->getPosition().x + line0->charAt(1)->getWidth() + 0.4, lineMidY);
-    const DmVector pBeforeC(line0->charAt(2)->getPosition().x - 0.4, lineMidY);
-    const DmVector pAfterC(line0->charAt(2)->getPosition().x + line0->charAt(2)->getWidth() + 0.4, lineMidY);
+    const GePoint3d pBeforeB(line0->charAt(1)->getPosition().x - 0.4, lineMidY);
+    const GePoint3d pAfterB(line0->charAt(1)->getPosition().x + line0->charAt(1)->getWidth() + 0.4, lineMidY);
+    const GePoint3d pBeforeC(line0->charAt(2)->getPosition().x - 0.4, lineMidY);
+    const GePoint3d pAfterC(line0->charAt(2)->getPosition().x + line0->charAt(2)->getWidth() + 0.4, lineMidY);
 
     // 选中 'B' 设红色并开启格式刷（避开贴近左边界 x=0 的像素取整误差）
     const GePoint3d guiBeforeB = docView.toGui(GePoint3d(pBeforeB.x, pBeforeB.y, pBeforeB.z));
     const GePoint3d graphBeforeB = docView.toGraph(guiBeforeB.x, guiBeforeB.y);
-    ASSERT_EQ(editor->hitTestPosition(DmVector(graphBeforeB.x, graphBeforeB.y, graphBeforeB.z)),
+    ASSERT_EQ(editor->hitTestPosition(GePoint3d(graphBeforeB.x, graphBeforeB.y, graphBeforeB.z)),
               MTextEditor::Position::Inside);
     sendCanvasMouse(QEvent::MouseButtonPress, pBeforeB, Qt::LeftButton);
     ASSERT_TRUE(mbus.hasActiveCommand());
@@ -1701,7 +1702,7 @@ TEST_F(TextFixture, 主画布编辑中缩放与中键平移后点击命中与格
     sendCanvasMouse(QEvent::MouseButtonRelease, pAfterC, Qt::NoButton);
 
     // 缩放平移后点击框外仍准确提交
-    sendCanvasMouse(QEvent::MouseButtonPress, DmVector(200.0, -200.0), Qt::LeftButton);
+    sendCanvasMouse(QEvent::MouseButtonPress, GePoint3d(200.0, -200.0), Qt::LeftButton);
     for (int i = 0; i < 10 && mbus.hasActiveCommand(); ++i)
     {
         QCoreApplication::processEvents();
@@ -1731,7 +1732,7 @@ TEST_F(TextFixture, 旋转多行文字就地编辑与外部中断onEndRequested�
     ASSERT_TRUE(doc.activeSpace()->add_direct(mtext));
     doc.markSaved();
 
-    auto startModify = [&](const DmVector& clickPt) -> DrawMTextCommand*
+    auto startModify = [&](const GePoint3d& clickPt) -> DrawMTextCommand*
     {
         CommandContext ctx{&doc, &view, &selection, mtext, clickPt};
         ctx.host = &host;
@@ -1745,7 +1746,7 @@ TEST_F(TextFixture, 旋转多行文字就地编辑与外部中断onEndRequested�
     };
 
     // 1. 旋转 45° 文字进入编辑、插入字符并外部中断选择 No：不保存、角度与内容保持原样
-    DrawMTextCommand* cmd = startModify(DmVector(1000.0, -1000.0));
+    DrawMTextCommand* cmd = startModify(GePoint3d(1000.0, -1000.0));
     ASSERT_NE(cmd, nullptr);
     ASSERT_NE(cmd->editor(), nullptr);
     cmd->editor()->insertTextAtCursor(QStringLiteral("!"));
@@ -1767,7 +1768,7 @@ TEST_F(TextFixture, 旋转多行文字就地编辑与外部中断onEndRequested�
     EXPECT_EQ(mtext->getContent(), QStringLiteral("ROT"));
 
     // 2. 再次进入编辑并外部中断选择 Yes：提交修改且角度仍保持 45°
-    cmd = startModify(DmVector(1000.0, -1000.0));
+    cmd = startModify(GePoint3d(1000.0, -1000.0));
     ASSERT_NE(cmd, nullptr);
     ASSERT_NE(cmd->editor(), nullptr);
     cmd->editor()->insertTextAtCursor(QStringLiteral("!"));

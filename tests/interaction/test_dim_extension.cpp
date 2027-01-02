@@ -13,6 +13,11 @@
 #include <QLineEdit>
 #include <QWidget>
 
+#include "DmDimRadial.h"
+#include "DmDimLinear.h"
+#include "DmDimDiametric.h"
+#include "DmDimAngular.h"
+#include "DmDimAligned.h"
 #include "DimCommands.h"
 #include "DimExtension.h"
 #include "DmSettings.h"
@@ -179,10 +184,10 @@ TEST_F(DimFixture, 没有文档时标注样式什么也不做)
 TEST_F(DimFixture, 登记标注的属性编辑修改标注文字)
 {
     const CommandRegistry& registry = CommandRegistry::instance();
-    for (DM::EntityType type : {DM::EntityDimAligned, DM::EntityDimAngular, DM::EntityDimDiametric,
-                                DM::EntityDimRadial, DM::EntityDimLinear})
+    for (Type type : {DmDimAligned::getClassTypeId(), DmDimAngular::getClassTypeId(), DmDimDiametric::getClassTypeId(),
+                                DmDimRadial::getClassTypeId(), DmDimLinear::getClassTypeId()})
     {
-        EXPECT_EQ(registry.propertyEditor(type), QStringLiteral("ext.dim.properties")) << type;
+        EXPECT_EQ(registry.propertyEditor(type), QStringLiteral("ext.dim.properties")) << type.getName();
     }
     EXPECT_EQ(registry.kind(QStringLiteral("ext.dim.properties")), CommandKind::Instant);
     // 没有实体时什么也不做

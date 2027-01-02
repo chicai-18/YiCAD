@@ -29,10 +29,10 @@
 
 #include <QCoreApplication>
 
+#include "GePoint3d.h"
 #include "PlaceCommand.h"
 
 class ArcData;
-class DmVector;
 class DrawArcTool;
 
 /// @brief 圆心圆弧命令；交互由 DrawArcTool 驱动
@@ -54,7 +54,7 @@ public:
     // ---- 预览与提交（工具调用）----
 
     /// @brief 预览圆（指定半径时）
-    void previewCircle(const DmVector& center, double radius);
+    void previewCircle(const GePoint3d& center, double radius);
     /// @brief 预览圆弧
     void previewArc(const ArcData& data);
     /// @brief 提交圆弧（顺时针的先换成逆时针），相对零点移到圆心

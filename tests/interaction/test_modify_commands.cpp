@@ -12,6 +12,9 @@
 #include <memory>
 #include <vector>
 
+#include "DmSpline.h"
+#include "DmPoint.h"
+#include "DmImage.h"
 #include "BaseExclusiveCommand.h"
 #include "DmEntityGroup.h"
 #include "CircleData.h"
@@ -92,7 +95,7 @@ struct ModifyFixture : BuiltinCommandFixture
         return dynamic_cast<Command*>(bus.activeCommand());
     }
 
-    DmLine* addLine(const DmVector& p1, const DmVector& p2)
+    DmLine* addLine(const GePoint3d& p1, const GePoint3d& p2)
     {
         auto* line = new DmLine(nullptr, LineData(GePoint3d(p1.x, p1.y, p1.z), GePoint3d(p2.x, p2.y, p2.z)));
         line->calculateBorders();
@@ -100,14 +103,14 @@ struct ModifyFixture : BuiltinCommandFixture
         return line;
     }
 
-    DmPolyline* addPolyline(const std::vector<DmVector>& pts, bool closed)
+    DmPolyline* addPolyline(const std::vector<GePoint3d>& pts, bool closed)
     {
         const size_t segments = closed ? pts.size() : pts.size() - 1;
         std::vector<double> bulges(segments, 0.0);
         std::vector<double> weights(segments * 2, 0.0);
         std::vector<GePoint3d> gePts;
         gePts.reserve(pts.size());
-        for (const DmVector& p : pts)
+        for (const GePoint3d& p : pts)
         {
             gePts.emplace_back(p.x, p.y, p.z);
         }
@@ -208,8 +211,8 @@ TEST_F(ModifyFixture, 圆角命令行设置半径)
 
 TEST_F(ModifyFixture, 圆角提交后取消全部高亮)
 {
-    DmLine* first = addLine(DmVector(0, 0), DmVector(10, 0));
-    DmLine* second = addLine(DmVector(0, 0), DmVector(0, 10));
+    DmLine* first = addLine(GePoint3d(0, 0), GePoint3d(10, 0));
+    DmLine* second = addLine(GePoint3d(0, 0), GePoint3d(0, 10));
     ASSERT_TRUE(start("ext.modify.round"));
     auto* round = active<ModifyRoundCommand>();
     ASSERT_NE(round, nullptr);
@@ -233,7 +236,7 @@ TEST_F(ModifyFixture, 圆角提交后取消全部高亮)
 
 TEST_F(ModifyFixture, 单个偏移选中实体后按选项条距离预览)
 {
-    DmLine* line = addLine(DmVector(0, 0), DmVector(10, 0));
+    DmLine* line = addLine(GePoint3d(0, 0), GePoint3d(10, 0));
     ASSERT_TRUE(start("ext.modify.single_offset"));
     ASSERT_NE(lastOptions("ext.modify.single_offset"), nullptr);
     EXPECT_TRUE(lastOptions("ext.modify.single_offset")->on);
@@ -276,8 +279,8 @@ TEST_F(ModifyFixture, 修剪只响应小键盘回车且不接受按键)
 
 TEST_F(ModifyFixture, 修剪预览隐藏的实体在退回和结束时恢复显示)
 {
-    DmLine* boundary = addLine(DmVector(0, -10), DmVector(0, 10));
-    DmLine* target = addLine(DmVector(-10, 0), DmVector(10, 0));
+    DmLine* boundary = addLine(GePoint3d(0, -10), GePoint3d(0, 10));
+    DmLine* target = addLine(GePoint3d(-10, 0), GePoint3d(10, 0));
     ASSERT_TRUE(start("ext.modify.trim"));
     click(0, 5);
     EXPECT_TRUE(highlight().contains(boundary));
@@ -305,9 +308,9 @@ TEST_F(ModifyFixture, 修剪预览隐藏的实体在退回和结束时恢复显�
 
 TEST_F(ModifyFixture, 修剪掉一条边界后它不再高亮)
 {
-    DmLine* vertical = addLine(DmVector(0, -10), DmVector(0, 10));
-    DmLine* horizontal = addLine(DmVector(-10, 0), DmVector(10, 0));
-    DmLine* other = addLine(DmVector(20, -10), DmVector(20, 10));
+    DmLine* vertical = addLine(GePoint3d(0, -10), GePoint3d(0, 10));
+    DmLine* horizontal = addLine(GePoint3d(-10, 0), GePoint3d(10, 0));
+    DmLine* other = addLine(GePoint3d(20, -10), GePoint3d(20, 10));
     ASSERT_TRUE(start("ext.modify.trim"));
     click(0, 5);
     click(5, 0);
@@ -337,8 +340,8 @@ TEST_F(ModifyFixture, 修剪掉一条边界后它不再高亮)
 
 TEST_F(ModifyFixture, 延伸预览隐藏的实体在结束时恢复显示)
 {
-    DmLine* boundary = addLine(DmVector(10, -10), DmVector(10, 10));
-    DmLine* target = addLine(DmVector(0, 0), DmVector(5, 0));
+    DmLine* boundary = addLine(GePoint3d(10, -10), GePoint3d(10, 10));
+    DmLine* target = addLine(GePoint3d(0, 0), GePoint3d(5, 0));
     // 命令开始时有选中的实体：以它们为边界
     selection.add(boundary);
     ASSERT_TRUE(start("ext.modify.extend"));
@@ -359,7 +362,7 @@ TEST_F(ModifyFixture, 延伸预览隐藏的实体在结束时恢复显示)
 
 TEST_F(ModifyFixture, 多段线节点命令只接受多段线)
 {
-    addLine(DmVector(0, 0), DmVector(10, 0));
+    addLine(GePoint3d(0, 0), GePoint3d(10, 0));
     for (const char* id : {"ext.modify.polyline_add", "ext.modify.polyline_append", "ext.modify.polyline_del"})
     {
         SCOPED_TRACE(id);
@@ -375,7 +378,7 @@ TEST_F(ModifyFixture, 多段线节点命令只接受多段线)
 
 TEST_F(ModifyFixture, 追加节点从近端开始预览右键结束)
 {
-    DmPolyline* poly = addPolyline({DmVector(0, 0), DmVector(10, 0), DmVector(10, 10)}, false);
+    DmPolyline* poly = addPolyline({GePoint3d(0, 0), GePoint3d(10, 0), GePoint3d(10, 10)}, false);
     ASSERT_TRUE(start("ext.modify.polyline_append"));
     click(10, 8);
     EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify next point"));
@@ -392,7 +395,7 @@ TEST_F(ModifyFixture, 追加节点从近端开始预览右键结束)
 
 TEST_F(ModifyFixture, 追加节点不接受闭合多段线)
 {
-    addPolyline({DmVector(0, 0), DmVector(10, 0), DmVector(10, 10)}, true);
+    addPolyline({GePoint3d(0, 0), GePoint3d(10, 0), GePoint3d(10, 10)}, true);
     ASSERT_TRUE(start("ext.modify.polyline_append"));
     click(10, 5);
     EXPECT_EQ(ui.messages.back(), QStringLiteral("Can not append nodes in a closed polyline."));
@@ -402,7 +405,7 @@ TEST_F(ModifyFixture, 追加节点不接受闭合多段线)
 
 TEST_F(ModifyFixture, 添加与删除节点选中多段线后高亮结束或退回时取消)
 {
-    DmPolyline* poly = addPolyline({DmVector(0, 0), DmVector(10, 0), DmVector(10, 10)}, false);
+    DmPolyline* poly = addPolyline({GePoint3d(0, 0), GePoint3d(10, 0), GePoint3d(10, 10)}, false);
 
     ASSERT_TRUE(start("ext.modify.polyline_add"));
     click(5, 0);
@@ -440,8 +443,8 @@ TEST_F(ModifyFixture, 查询距离输出结果后回到第一步)
 
 TEST_F(ModifyFixture, 查询角度选两条线后输出夹角)
 {
-    DmLine* first = addLine(DmVector(0, 0), DmVector(10, 0));
-    addLine(DmVector(0, 0), DmVector(0, 10));
+    DmLine* first = addLine(GePoint3d(0, 0), GePoint3d(10, 0));
+    addLine(GePoint3d(0, 0), GePoint3d(0, 10));
     ASSERT_TRUE(start("ext.measure.angle"));
     move(5, 0);
     EXPECT_TRUE(highlight().contains(first));
@@ -457,8 +460,8 @@ TEST_F(ModifyFixture, 查询角度选两条线后输出夹角)
 
 TEST_F(ModifyFixture, 查询角度先悬停第二条线再点量完后取消高亮)
 {
-    DmLine* first = addLine(DmVector(0, 0), DmVector(10, 0));
-    DmLine* second = addLine(DmVector(0, 0), DmVector(0, 10));
+    DmLine* first = addLine(GePoint3d(0, 0), GePoint3d(10, 0));
+    DmLine* second = addLine(GePoint3d(0, 0), GePoint3d(0, 10));
     ASSERT_TRUE(start("ext.measure.angle"));
     move(5, 0);
     click(5, 0);
@@ -503,7 +506,7 @@ TEST_F(ModifyFixture, 查询面积回到已有的点时闭合并回到第一步)
 
 TEST_F(ModifyFixture, 打断选中实体后高亮结束时取消)
 {
-    DmLine* line = addLine(DmVector(0, 0), DmVector(10, 0));
+    DmLine* line = addLine(GePoint3d(0, 0), GePoint3d(10, 0));
     int changed = 0;
     QObject::connect(&highlight(), &HighlightSet::changed, [&changed]() { ++changed; });
     ASSERT_TRUE(start("ext.modify.cut"));
@@ -519,7 +522,7 @@ TEST_F(ModifyFixture, 打断选中实体后高亮结束时取消)
 
 TEST_F(ModifyFixture, 修改实体属性选中实体并弹出对话框)
 {
-    DmLine* line = addLine(DmVector(0, 0), DmVector(10, 0));
+    DmLine* line = addLine(GePoint3d(0, 0), GePoint3d(10, 0));
     auto* circle = new DmCircle(nullptr, CircleData(GePoint3d(50, 0, 0), 5));
     circle->calculateBorders();
     ASSERT_TRUE(doc.activeSpace()->add_direct(circle));
@@ -551,9 +554,9 @@ TEST_F(ModifyFixture, 修改实体属性由交互式属性编辑命令接替)
     ASSERT_TRUE(registry.unregisterCommand(QStringLiteral("ext.draw.properties")));
     ASSERT_TRUE(registry.registerExclusiveCommand(QStringLiteral("test.modify.panel"),
                                                   [](const CommandContext&) { return std::make_unique<PanelCommand>(); }));
-    ASSERT_TRUE(registry.registerPropertyEditor(DM::EntityLine, QStringLiteral("test.modify.panel")));
+    ASSERT_TRUE(registry.registerPropertyEditor(DmLine::getClassTypeId(), QStringLiteral("test.modify.panel")));
 
-    DmLine* line = addLine(DmVector(0, 0), DmVector(10, 0));
+    DmLine* line = addLine(GePoint3d(0, 0), GePoint3d(10, 0));
     ASSERT_TRUE(start("ext.modify.entity"));
     click(5, 0);
     EXPECT_TRUE(selection.contains(line));
@@ -569,10 +572,10 @@ TEST_F(ModifyFixture, 绘图扩展登记几类实体的属性对话框)
     const CommandRegistry& registry = CommandRegistry::instance();
     EXPECT_EQ(registry.kind(QStringLiteral("ext.draw.properties")), CommandKind::Instant);
     EXPECT_EQ(registry.instantInterrupt(QStringLiteral("ext.draw.properties")), InstantInterrupt::KeepAll);
-    for (DM::EntityType type : {DM::EntityPoint, DM::EntityLine, DM::EntityArc, DM::EntityCircle, DM::EntityEllipse,
-                                DM::EntitySpline, DM::EntityPolyline, DM::EntityImage})
+    for (Type type : {DmPoint::getClassTypeId(), DmLine::getClassTypeId(), DmArc::getClassTypeId(), DmCircle::getClassTypeId(), DmEllipse::getClassTypeId(),
+                                DmSpline::getClassTypeId(), DmPolyline::getClassTypeId(), DmImage::getClassTypeId()})
     {
-        EXPECT_EQ(registry.propertyEditor(type), QStringLiteral("ext.draw.properties")) << type;
+        EXPECT_EQ(registry.propertyEditor(type), QStringLiteral("ext.draw.properties")) << type.getName();
     }
 
     // 没有实体时什么也不做
@@ -612,7 +615,7 @@ TEST_F(ModifyFixture, 粘贴别的图纸复制来的标注时标注改归本文�
     DmDimLinear* pasted = nullptr;
     for (DmEntity* e : *view.getPreviewContainer())
     {
-        if (e->getEntityType() == DM::EntityDimLinear)
+        if (e->getTypeId() == DmDimLinear::getClassTypeId())
         {
             pasted = static_cast<DmDimLinear*>(e);
         }
@@ -624,7 +627,7 @@ TEST_F(ModifyFixture, 粘贴别的图纸复制来的标注时标注改归本文�
     std::vector<DmBlockReference*> arrows;
     for (DmEntity* sub : pasted->entities())
     {
-        if (sub && sub->getEntityType() == DM::EntityBlockReference)
+        if (sub && sub->getTypeId() == DmBlockReference::getClassTypeId())
         {
             arrows.push_back(static_cast<DmBlockReference*>(sub));
         }
@@ -695,8 +698,8 @@ TEST_F(ModifyFixture, 粘贴提交时只复制用到的图层并随撤销移除)
 
 TEST_F(ModifyFixture, 删除提交只删选中实体撤销后恢复为未选中)
 {
-    DmLine* selected = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
-    DmLine* other = addLine(DmVector(0.0, 5.0), DmVector(10.0, 5.0));
+    DmLine* selected = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
+    DmLine* other = addLine(GePoint3d(0.0, 5.0), GePoint3d(10.0, 5.0));
     selection.add(selected);
 
     ASSERT_TRUE(start("ext.modify.delete"));
@@ -713,8 +716,8 @@ TEST_F(ModifyFixture, 删除提交只删选中实体撤销后恢复为未选中)
 
 TEST_F(ModifyFixture, 移动提交只移动选中实体并取消选中)
 {
-    DmLine* selected = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
-    DmLine* other = addLine(DmVector(10.0, 30.0), DmVector(50.0, 30.0));
+    DmLine* selected = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
+    DmLine* other = addLine(GePoint3d(10.0, 30.0), GePoint3d(50.0, 30.0));
     selection.add(selected);
 
     ASSERT_TRUE(start("ext.modify.move"));
@@ -732,7 +735,7 @@ TEST_F(ModifyFixture, 移动提交只移动选中实体并取消选中)
 
 TEST_F(ModifyFixture, 移动预览只生成一次拖动只改变换)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     selection.add(line);
     ASSERT_TRUE(start("ext.modify.move"));
     typeCoordinate(0.0, 0.0);
@@ -765,7 +768,7 @@ TEST_F(ModifyFixture, 移动预览只生成一次拖动只改变换)
 
 TEST_F(ModifyFixture, 旋转与缩放预览用变换表达)
 {
-    DmLine* line = addLine(DmVector(10.0, 0.0), DmVector(50.0, 0.0));
+    DmLine* line = addLine(GePoint3d(10.0, 0.0), GePoint3d(50.0, 0.0));
     selection.add(line);
     ASSERT_TRUE(start("ext.modify.rotate"));
     typeCoordinate(0.0, 0.0);
@@ -805,8 +808,8 @@ TEST_F(ModifyFixture, 旋转与缩放预览用变换表达)
 
 TEST_F(ModifyFixture, 复制到剪贴板后取消选中并通知视图剪切还删掉实体)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
-    addLine(DmVector(10.0, 30.0), DmVector(50.0, 30.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
+    addLine(GePoint3d(10.0, 30.0), GePoint3d(50.0, 30.0));
     selection.add(line);
 
     ASSERT_TRUE(start("ext.edit.copy"));
@@ -843,7 +846,7 @@ TEST_F(ModifyFixture, 复制到剪贴板后取消选中并通知视图剪切还�
 
 TEST_F(ModifyFixture, 剪切支持撤销重做且仅含不可剪切代理时不提交空事务)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     selection.add(line);
 
     ASSERT_TRUE(start("ext.edit.cut"));
@@ -900,7 +903,7 @@ TEST_F(ModifyFixture, 剪切支持撤销重做且仅含不可剪切代理时不�
 
 TEST_F(ModifyFixture, 删除与移动撤销名称正确且仅含受限代理时不提交空事务)
 {
-    DmLine* line = addLine(DmVector(10.0, 10.0), DmVector(50.0, 10.0));
+    DmLine* line = addLine(GePoint3d(10.0, 10.0), GePoint3d(50.0, 10.0));
     selection.add(line);
 
     ASSERT_TRUE(start("ext.modify.move"));
@@ -982,7 +985,7 @@ TEST_F(ModifyFixture, 单点打断第一步拒绝圆闭合椭圆与锁定实体)
     lockedLayer->lock(true);
     ASSERT_TRUE(doc.getLayerTable()->add_direct(lockedLayer));
 
-    DmLine* lockedLine = addLine(DmVector(0.0, 30.0), DmVector(20.0, 30.0));
+    DmLine* lockedLine = addLine(GePoint3d(0.0, 30.0), GePoint3d(20.0, 30.0));
     lockedLine->setLayer(lockedLayer);
 
     ASSERT_TRUE(start("ext.modify.cut"));
@@ -1021,12 +1024,12 @@ TEST_F(ModifyFixture, 修剪与两点打断预览以灰色标出待删段且保�
     ASSERT_TRUE(doc.getLayerTable()->add_direct(colorLayer));
 
     const DmPen byLayerPen(DmColor::byLayer(), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer());
-    DmLine* target = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* target = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     target->setLayer(colorLayer);
     target->setPen(byLayerPen);
 
-    DmLine* b1 = addLine(DmVector(2.0, -5.0), DmVector(2.0, 5.0));
-    DmLine* b2 = addLine(DmVector(8.0, -5.0), DmVector(8.0, 5.0));
+    DmLine* b1 = addLine(GePoint3d(2.0, -5.0), GePoint3d(2.0, 5.0));
+    DmLine* b2 = addLine(GePoint3d(8.0, -5.0), GePoint3d(8.0, 5.0));
 
     auto checkPreviewPens = [colorLayer](DmEntityGroup* container) {
         ASSERT_NE(container, nullptr);
@@ -1069,7 +1072,7 @@ TEST_F(ModifyFixture, 修剪与两点打断预览以灰色标出待删段且保�
         endCommand();
     }
 
-    DmLine* cutTarget = addLine(DmVector(0.0, 30.0), DmVector(10.0, 30.0));
+    DmLine* cutTarget = addLine(GePoint3d(0.0, 30.0), GePoint3d(10.0, 30.0));
     cutTarget->setLayer(colorLayer);
     cutTarget->setPen(byLayerPen);
 
@@ -1085,8 +1088,8 @@ TEST_F(ModifyFixture, 修剪与两点打断预览以灰色标出待删段且保�
 
 TEST_F(ModifyFixture, 延伸提交就地更新几何并支持撤销重做)
 {
-    DmLine* boundary = addLine(DmVector(10.0, -10.0), DmVector(10.0, 10.0));
-    DmLine* target = addLine(DmVector(0.0, 0.0), DmVector(5.0, 0.0));
+    DmLine* boundary = addLine(GePoint3d(10.0, -10.0), GePoint3d(10.0, 10.0));
+    DmLine* target = addLine(GePoint3d(0.0, 0.0), GePoint3d(5.0, 0.0));
     const DmObjectId originalId = target->getId();
     selection.add(boundary);
 
@@ -1114,7 +1117,7 @@ TEST_F(ModifyFixture, 延伸提交就地更新几何并支持撤销重做)
 
 TEST_F(ModifyFixture, 单点打断直线保留原实体ID并支持撤销重做)
 {
-    DmLine* line = addLine(DmVector(0.0, 0.0), DmVector(10.0, 0.0));
+    DmLine* line = addLine(GePoint3d(0.0, 0.0), GePoint3d(10.0, 0.0));
     const DmObjectId originalId = line->getId();
 
     ASSERT_TRUE(start("ext.modify.cut"));
@@ -1193,7 +1196,7 @@ TEST_F(ModifyFixture, 两点打断圆替换为圆弧并支持撤销重做)
     DmEntity* replaced = *doc.activeSpace()->begin();
     ASSERT_NE(replaced, nullptr);
     EXPECT_NE(replaced->getId(), circleId);
-    EXPECT_EQ(replaced->getEntityType(), DM::EntityArc);
+    EXPECT_EQ(replaced->getTypeId(), DmArc::getClassTypeId());
     auto* arc = dynamic_cast<DmArc*>(replaced);
     ASSERT_NE(arc, nullptr);
     EXPECT_EQ(arc->getCenter(), GePoint3d(0.0, 0.0, 0.0));
@@ -1233,14 +1236,14 @@ TEST_F(ModifyFixture, 修剪提交后随层实体保留段维持ByLayer并支持
     ASSERT_TRUE(doc.getLayerTable()->add_direct(colorLayer));
 
     const DmPen byLayerPen(DmColor::byLayer(), DM::WidthByLayer, doc.getLineTypeTable()->getLineTypeByLayer());
-    DmLine* target = addLine(DmVector(0.0, 0.0), DmVector(20.0, 0.0));
+    DmLine* target = addLine(GePoint3d(0.0, 0.0), GePoint3d(20.0, 0.0));
     target->setDocument(&doc);
     target->setLayer(colorLayer);
     target->setPen(byLayerPen);
     const DmObjectId originalId = target->getId();
 
-    DmLine* b1 = addLine(DmVector(5.0, -10.0), DmVector(5.0, 10.0));
-    DmLine* b2 = addLine(DmVector(15.0, -10.0), DmVector(15.0, 10.0));
+    DmLine* b1 = addLine(GePoint3d(5.0, -10.0), GePoint3d(5.0, 10.0));
+    DmLine* b2 = addLine(GePoint3d(15.0, -10.0), GePoint3d(15.0, 10.0));
 
     auto checkSegments = [&]() {
         std::vector<DmLine*> segs;
@@ -1524,11 +1527,11 @@ TEST_F(ModifyFixture, ExplodeCommand分解块参照与含弧多段线并支持Un
         {
             continue;
         }
-        if (e->getEntityType() == DM::EntityLine)
+        if (e->getTypeId() == DmLine::getClassTypeId())
         {
             ++lineCount;
         }
-        else if (e->getEntityType() == DM::EntityArc)
+        else if (e->getTypeId() == DmArc::getClassTypeId())
         {
             ++arcCount;
         }

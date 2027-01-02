@@ -29,11 +29,11 @@
 
 #include <QCoreApplication>
 
+#include "GePoint3d.h"
 #include "PlaceCommand.h"
 
 class ArcData;
 class DmPolyline;
-class DmVector;
 class DrawPolylineTool;
 
 /// @brief 画多段线命令；交互由 DrawPolylineTool 驱动，选项条参数在本类
@@ -76,7 +76,7 @@ public:
     // ---- 预览与提交（工具调用）----
 
     /// @brief 预览直线段：没有线宽时画线，有线宽时画填充四边形
-    void previewLineSegment(const DmVector& from, const DmVector& to);
+    void previewLineSegment(const GePoint3d& from, const GePoint3d& to);
     /// @brief 预览圆弧段
     void previewArcSegment(const ArcData& arc);
     /// @brief 第一段落下：把多段线加入文档

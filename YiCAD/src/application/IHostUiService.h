@@ -34,7 +34,8 @@
 
 #include "Datamodel.h"
 
-class DmVector;
+class GePoint3d;
+class GeVector3d;
 class IExclusiveCommand;
 class QWidget;
 
@@ -92,7 +93,7 @@ public:
     /// @param abs 鼠标光标的绝对坐标或捕捉点坐标
     /// @param rel 相对坐标
     /// @param updateFormat 是否更新格式
-    virtual void updateCoordinateWidget(const DmVector& abs, const DmVector& rel, bool updateFormat = false) = 0;
+    virtual void updateCoordinateWidget(const GePoint3d& abs, const GeVector3d& rel, bool updateFormat = false) = 0;
 
     /// @brief 更新鼠标按钮提示控件
     /// @details 通常由操作调用，告知用户当前鼠标按钮的功能

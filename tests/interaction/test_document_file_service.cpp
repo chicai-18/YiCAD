@@ -22,6 +22,7 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
+#include "DmLine.h"
 #include "DmDocument.h"
 #include "DocumentFileService.h"
 #include "HostUiService.h"
@@ -92,8 +93,8 @@ TEST_F(DocumentSavePolicy, 另存为经临时文件写出并记录文件名)
     DocumentFileService files(doc);
     const QString file = path(QStringLiteral("saved.ycd"));
     ASSERT_TRUE(files.saveAs(file, kOcdFormat));
-    EXPECT_EQ(doc.getFilename(), file);
-    EXPECT_EQ(doc.getFormatType(), kOcdFormat);
+    EXPECT_EQ(files.filename(), file);
+    EXPECT_EQ(files.formatType(), kOcdFormat);
     EXPECT_FALSE(doc.isModified());
     // 先写 <文件名>.tmp 再改名；第一次保存没有旧文件，不产生 .bak
     EXPECT_EQ(QDir(dir.path()).entryList(QDir::Files), QStringList{QStringLiteral("saved.ycd")});
@@ -140,7 +141,7 @@ TEST_F(DocumentSavePolicy, 后缀与格式不符时拒绝保存)
     const QString file = path(QStringLiteral("drawing.dxf"));
     EXPECT_FALSE(files.saveAs(file, kOcdFormat));
     EXPECT_FALSE(QFileInfo::exists(file));
-    EXPECT_TRUE(doc.getFilename().isEmpty()) << "失败的另存为不应改动文件名";
+    EXPECT_TRUE(files.filename().isEmpty()) << "失败的另存为不应改动文件名";
     ASSERT_FALSE(host.messages.isEmpty());
     EXPECT_TRUE(host.messages.back().startsWith(QStringLiteral("File format mismatch.")));
 }
@@ -174,10 +175,11 @@ TEST_F(DocumentSavePolicy, 另存为后能打开且不算修改)
     ASSERT_TRUE(DocumentFileService(original).saveAs(file, kOcdFormat));
 
     DmDocument reopened;
-    ASSERT_TRUE(DocumentFileService(reopened).open(file));
-    EXPECT_EQ(reopened.getFilename(), file);
+    DocumentFileService reopenedFiles(reopened);
+    ASSERT_TRUE(reopenedFiles.open(file));
+    EXPECT_EQ(reopenedFiles.filename(), file);
     EXPECT_FALSE(reopened.isModified());
-    EXPECT_NE(first<DmLine>(*reopened.modelSpace(), DM::EntityLine), nullptr);
+    EXPECT_NE(first<DmLine>(*reopened.modelSpace(), DmLine::getClassTypeId()), nullptr);
     EXPECT_NE(reopened.getBlockTable()->find(kBlockName), nullptr);
     EXPECT_TRUE(host.warnings.isEmpty());
     EXPECT_EQ(host.confirmCount, 0);
@@ -231,8 +233,9 @@ TEST_F(DocumentFileServiceTest, 打开备份后改名为带时间戳的副本)
 
     host.confirmAnswer = true;
     DmDocument reopened;
-    ASSERT_TRUE(DocumentFileService(reopened).open(file));
-    const QFileInfo copied(reopened.getFilename());
+    DocumentFileService reopenedFiles(reopened);
+    ASSERT_TRUE(reopenedFiles.open(file));
+    const QFileInfo copied(reopenedFiles.filename());
     EXPECT_EQ(copied.absolutePath(), QFileInfo(file).absolutePath());
     EXPECT_TRUE(copied.fileName().startsWith(QStringLiteral("broken_"))) << copied.fileName().toStdString();
     EXPECT_EQ(copied.suffix(), QStringLiteral("ycd"));
@@ -275,7 +278,7 @@ TEST_F(DocumentFileServiceTest, 未命名文档自动保存到临时目录的副
     EXPECT_FALSE(QFileInfo::exists(copy + QStringLiteral(".tmp")));
     EXPECT_EQ(host.messages, (QStringList{QStringLiteral("Auto saving file: %1").arg(copy),
                                           QStringLiteral("File saved: %1").arg(copy)}));
-    EXPECT_TRUE(doc.getFilename().isEmpty());
+    EXPECT_TRUE(files.filename().isEmpty());
     const std::vector<ArchiveEntry> entries = readArchive(copy);
     ASSERT_EQ(entries.size(), 1u);
     EXPECT_EQ(entries.front().name, "document.bin");

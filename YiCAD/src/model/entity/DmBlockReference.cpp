@@ -24,6 +24,7 @@
 
 #include "DmBlockReference.h"
 #include "DmAttribute.h"
+#include "DmAttributeDefinition.h"
 
 #include <iostream>
 #include <cmath>
@@ -86,7 +87,7 @@ std::unique_ptr<IDmMemento> DmBlockReference::captureMemento() const
     std::vector<std::unique_ptr<IDmMemento>> attrs;
     for (DmEntity* e : m_subEntities)
     {
-        if (e && e->getEntityType() == DM::EntityAttribute)
+        if (e && e->getTypeId() == DmAttribute::getClassTypeId())
         {
             attrs.push_back(e->captureMemento());
         }
@@ -110,7 +111,7 @@ void DmBlockReference::swapMemento(IDmMemento& memento)
     std::vector<std::unique_ptr<IDmMemento>> currentAttrs;
     for (DmEntity* e : m_subEntities)
     {
-        if (e && e->getEntityType() == DM::EntityAttribute)
+        if (e && e->getTypeId() == DmAttribute::getClassTypeId())
         {
             currentAttrs.push_back(e->captureMemento());
         }
@@ -214,18 +215,13 @@ DmEntity* DmBlockReference::clone() const
     for (auto e : m_subEntities)
     {
         DmEntity* ce = e->clone();
-        if (ce->getEntityType() == DM::EntityAttribute)
+        if (ce->getTypeId() == DmAttribute::getClassTypeId())
         {
             static_cast<DmAttribute*>(ce)->setOwnerInsert(i);
         }
         i->m_subEntities.append(ce);
     }
     return i;
-}
-
-DM::EntityType DmBlockReference::getEntityType() const
-{
-    return DM::EntityBlockReference;
 }
 
 DmBlockReferenceData DmBlockReference::getData() const
@@ -243,7 +239,7 @@ void DmBlockReference::update()
     std::list<DmEntity*> otherEnts;
     for (auto e : m_subEntities)
     {
-        if (e->getEntityType() != DM::EntityAttribute)
+        if (e->getTypeId() != DmAttribute::getClassTypeId())
         {
             otherEnts.emplace_back(e);
         }
@@ -291,7 +287,7 @@ void DmBlockReference::update()
         {
             for (int r = 0; r < data.rows; ++r)
             {
-                if (e->getEntityType() == DM::EntityAttributeDefinition)
+                if (e->getTypeId() == DmAttributeDefinition::getClassTypeId())
                 {
                     continue;
                 }
@@ -301,7 +297,7 @@ void DmBlockReference::update()
                 constexpr double ARC_TO_ELLIPSE_EPSILON = 1.0e-6;
                 if (std::fabs(std::fabs(data.scaleFactor.x) - std::fabs(data.scaleFactor.y)) > ARC_TO_ELLIPSE_EPSILON)
                 {
-                    if (e->getEntityType() == DM::EntityArc)
+                    if (e->getTypeId() == DmArc::getClassTypeId())
                     {
                         DmArc* a = static_cast<DmArc*>(e);
                         const GePoint3d c = a->getCenter().value_or(GePoint3d::kOrigin);
@@ -313,7 +309,7 @@ void DmBlockReference::update()
                         ne->setLayer(e->getLayer());
                         ne->setPen(e->getPen(false));
                     }
-                    else if (e->getEntityType() == DM::EntityCircle)
+                    else if (e->getTypeId() == DmCircle::getClassTypeId())
                     {
                         DmCircle* a = static_cast<DmCircle*>(e);
                         const GePoint3d c = a->getCenter().value_or(GePoint3d::kOrigin);
@@ -368,7 +364,7 @@ void DmBlockReference::update()
                 const GeMatrix3d xform = placeXf * cellXf * scaleXf * baseXf;
                 (void)ne->transformBy(xform);
 
-                if (data.updateMode != DM::PreviewUpdate || ne->getEntityType() == DM::EntityBlockReference)
+                if (data.updateMode != DM::PreviewUpdate || ne->getTypeId() == DmBlockReference::getClassTypeId())
                 {
                     ne->update();
                 }
@@ -506,7 +502,7 @@ std::list<DmAttribute*> DmBlockReference::getAttributes() const
     std::list<DmAttribute*> attrs;
     for (auto e : m_subEntities)
     {
-        if (e->getEntityType() == DM::EntityAttribute)
+        if (e->getTypeId() == DmAttribute::getClassTypeId())
         {
             attrs.emplace_back(static_cast<DmAttribute*>(e));
         }
@@ -547,7 +543,7 @@ void DmBlockReference::transferReferences(DmDocumentTransfer& transfer)
 {
     for (DmEntity* e : m_subEntities)
     {
-        if (e->getEntityType() == DM::EntityAttribute)
+        if (e->getTypeId() == DmAttribute::getClassTypeId())
         {
             e->transferTo(transfer);
         }
@@ -1005,7 +1001,7 @@ void DmBlockReference::worldDraw(IGiWorldDraw& wd) const
     // 属性由块参照自己持有，按各自的属性画
     for (const DmEntity* e : m_subEntities)
     {
-        if (e->getEntityType() == DM::EntityAttribute)
+        if (e->getTypeId() == DmAttribute::getClassTypeId())
         {
             wd.geometry().draw(*e);
         }

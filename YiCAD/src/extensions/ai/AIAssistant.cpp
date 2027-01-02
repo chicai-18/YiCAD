@@ -23,7 +23,7 @@
 #include "AIDialog.h"
 #include "AIPipeline.h"
 #include "LLMSettingsPage.h"
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 
 AIAssistant::AIAssistant(QWidget* parentWindow, QObject* parent)
     : QObject(parent)
@@ -50,7 +50,7 @@ void AIAssistant::ensureCreated(DmDocument* doc, GuiDocumentView* docView, Selec
 
     m_dialog = new AIDialog(m_parentWindow);
 
-    const QString appDir = DMSYSTEM->getAppDir();
+    const QString appDir = AppRuntimeService::instance().appDir();
     const QString docsDir = appDir + "/ai";
     const QString readmePath = appDir + "/README.md";
 

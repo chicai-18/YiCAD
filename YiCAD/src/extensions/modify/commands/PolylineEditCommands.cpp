@@ -25,6 +25,7 @@
 /// 三个命令没有选项条，只在本文件里定义；工具的事件处理从原 Action 机械改写而来。
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <QCoreApplication>
@@ -33,7 +34,6 @@
 #include "BasePlaceTool.h"
 #include "CommandPreview.h"
 #include "ModifyCommands.h"
-#include "GeInterop.h"
 #include "DmDocument.h"
 #include "DmPolyline.h"
 #include "EntityTable.h"
@@ -113,16 +113,16 @@ private:
         restart(s);
         addPoly = nullptr;
         addVertextIdx = -1;
-        addCoord = {};
+        addCoord.reset();
     }
 
     void trigger();
     void getRemovedPartInfo(int& bulgeIdx, double& bulge, double& startLineWeight, double& endLineWeight);
 
     PolylineAddCommand& m_command;
-    DmPolyline* addPoly = nullptr; ///< 待修改的多段线
-    int addVertextIdx = -1;        ///< 选择的顶点索引
-    DmVector addCoord;             ///< 新插入点坐标
+    DmPolyline* addPoly = nullptr;    ///< 待修改的多段线
+    int addVertextIdx = -1;           ///< 选择的顶点索引
+    std::optional<GePoint3d> addCoord; ///< 新插入点坐标
 };
 
 /// @brief 追加节点工具：在多段线靠近的一端选中它，再指定追加的点；追加后命令结束
@@ -146,7 +146,7 @@ protected:
     void updateHints() override;
     void onMouseMove(QMouseEvent* e) override;
     void onMouseRelease(QMouseEvent* e) override;
-    void onCoordinate(const DmVector& coord) override;
+    void onCoordinate(const GePoint3d& coord) override;
 
 private:
     void trigger();
@@ -192,14 +192,14 @@ private:
         }
         restart(s);
         delEntity = nullptr;
-        delPoint = {};
+        delPoint.reset();
     }
 
     void trigger();
 
     PolylineDelCommand& m_command;
-    DmEntity* delEntity = nullptr; ///< 要删除节点的多段线
-    DmVector delPoint;             ///< 要删除的节点位置
+    DmEntity* delEntity = nullptr;     ///< 要删除节点的多段线
+    std::optional<GePoint3d> delPoint; ///< 要删除的节点位置
 };
 
 /// @brief 获取待移除子实体的凸度和线宽信息
@@ -225,7 +225,7 @@ void PolylineAddTool::trigger()
 {
     m_command.preview().clear();
 
-    if (addPoly && addVertextIdx != -1 && addCoord.valid)
+    if (addPoly && addVertextIdx != -1 && addCoord.has_value())
     {
         // 获得待移除实体的凸度，线宽
         int bulgeIdx = 0;
@@ -237,7 +237,7 @@ void PolylineAddTool::trigger()
         // 修改多段线
         auto& dataRef = addPoly->getDataConstRef();
         std::vector<GePoint3d> vertexs = dataRef.getVertexs();
-        vertexs.insert(vertexs.begin() + bulgeIdx + 1, toGePoint3d(addCoord));
+        vertexs.insert(vertexs.begin() + bulgeIdx + 1, *addCoord);
         std::vector<double> bulges = dataRef.getBulges();
         bulges.insert(bulges.begin() + bulgeIdx + 1, bulge);
         std::vector<double> weights = dataRef.getLineWeights();
@@ -250,7 +250,7 @@ void PolylineAddTool::trigger()
         addPoly->update();
         t.commit();
 
-        addCoord = {};
+        addCoord.reset();
     }
 
     view()->redraw();
@@ -271,7 +271,7 @@ void PolylineAddTool::onMouseMove(QMouseEvent* e)
 
         case SetPointPos:
         {
-            DmVector mouse = toDmVector(snapper()->snapPoint(e));
+            const GePoint3d mouse = snapper()->snapPoint(e);
             m_command.preview().clear();
 
             // 获得待移除实体的凸度，线宽
@@ -283,37 +283,37 @@ void PolylineAddTool::onMouseMove(QMouseEvent* e)
 
             // 获得前后2个点
             auto& dataRef = addPoly->getDataConstRef();
-            DmVector startPt(true);
-            DmVector endPt(true);
+            GePoint3d startPt = GePoint3d::kOrigin;
+            GePoint3d endPt = GePoint3d::kOrigin;
             if (bulgeIdx == dataRef.getBulgesCount() - 1)
             {
                 if (dataRef.getIsClosed())
                 {
-                    startPt = toDmVector(dataRef.getVertexAt(dataRef.getVertexCount() - 1));
-                    endPt = toDmVector(dataRef.getVertexAt(0));
+                    startPt = dataRef.getVertexAt(dataRef.getVertexCount() - 1);
+                    endPt = dataRef.getVertexAt(0);
                 }
                 else
                 {
-                    startPt = toDmVector(dataRef.getVertexAt(bulgeIdx));
-                    endPt = toDmVector(dataRef.getVertexAt(bulgeIdx + 1));
+                    startPt = dataRef.getVertexAt(bulgeIdx);
+                    endPt = dataRef.getVertexAt(bulgeIdx + 1);
                 }
             }
             else
             {
-                startPt = toDmVector(dataRef.getVertexAt(bulgeIdx));
-                endPt = toDmVector(dataRef.getVertexAt(bulgeIdx + 1));
+                startPt = dataRef.getVertexAt(bulgeIdx);
+                endPt = dataRef.getVertexAt(bulgeIdx + 1);
             }
 
             // 生成预览实体
             std::vector<DmEntity*> ents;
-            DmPolyline::getEntitiesByInfo(toGePoint3d(startPt), toGePoint3d(mouse), bulge, startLineWeight, endLineWeight, ents);
+            DmPolyline::getEntitiesByInfo(startPt, mouse, bulge, startLineWeight, endLineWeight, ents);
             for (auto ent : ents)
             {
                 ent->setDocument(document());
                 m_command.preview().entities().addEntity(ent);
             }
             ents.clear();
-            DmPolyline::getEntitiesByInfo(toGePoint3d(mouse), toGePoint3d(endPt), bulge, endLineWeight, endLineWeight, ents);
+            DmPolyline::getEntitiesByInfo(mouse, endPt, bulge, endLineWeight, endLineWeight, ents);
             for (auto ent : ents)
             {
                 ent->setDocument(document());
@@ -344,7 +344,7 @@ void PolylineAddTool::onMouseRelease(QMouseEvent* e)
                 {
                     HOSTUISERVICE->commandMessage(PolylineAddCommand::tr("No Entity found."));
                 }
-                else if (catchEnt->getEntityType() != DM::EntityPolyline)
+                else if (catchEnt->getTypeId() != DmPolyline::getClassTypeId())
                 {
                     HOSTUISERVICE->commandMessage(PolylineAddCommand::tr("Entity must be a polyline."));
                 }
@@ -358,18 +358,18 @@ void PolylineAddTool::onMouseRelease(QMouseEvent* e)
             }
 
             case SetAddCoord:
-                addCoord = toDmVector(snapper()->snapPoint(e));
+                addCoord = snapper()->snapPoint(e);
                 if (!addPoly)
                 {
                     HOSTUISERVICE->commandMessage(PolylineAddCommand::tr("No Entity found."));
                 }
-                else if (!addCoord.valid)
+                else if (!addCoord.has_value())
                 {
                     HOSTUISERVICE->commandMessage(PolylineAddCommand::tr("Adding point is invalid."));
                 }
                 else
                 {
-                    if (!addPoly->isPointOnEntity(toGePoint3d(addCoord)))
+                    if (!addPoly->isPointOnEntity(*addCoord))
                     {
                         HOSTUISERVICE->commandMessage(PolylineAddCommand::tr("Adding point is not on entity."));
                         break;
@@ -382,8 +382,8 @@ void PolylineAddTool::onMouseRelease(QMouseEvent* e)
                     int count = dataRef.getVertexCount();
                     for (int i = 0; i < count; i++)
                     {
-                        DmVector v = toDmVector(dataRef.getVertexAt(i));
-                        double ds2 = v.squaredTo(addCoord);
+                        const GePoint3d v = dataRef.getVertexAt(i);
+                        double ds2 = v.distanceSqTo(*addCoord);
                         if (ds2 < minDistSquare)
                         {
                             minDistSquare = ds2;
@@ -402,7 +402,7 @@ void PolylineAddTool::onMouseRelease(QMouseEvent* e)
                 break;
 
             case SetPointPos:
-                addCoord = toDmVector(snapper()->snapPoint(e));
+                addCoord = snapper()->snapPoint(e);
                 snapper()->deleteSnapper();
                 trigger();
                 command().finish();
@@ -471,7 +471,7 @@ void PolylineAppendTool::onMouseRelease(QMouseEvent* e)
                 HOSTUISERVICE->commandMessage(PolylineAppendCommand::tr("No Entity found."));
                 return;
             }
-            else if (catchEnt->getEntityType() != DM::EntityPolyline)
+            else if (catchEnt->getTypeId() != DmPolyline::getClassTypeId())
             {
                 HOSTUISERVICE->commandMessage(PolylineAppendCommand::tr("Entity must be a polyline."));
                 return;
@@ -488,18 +488,18 @@ void PolylineAppendTool::onMouseRelease(QMouseEvent* e)
                 originalPolyline = poly;
                 prepend = false;
 
-                DmVector start = toDmVector(poly->getStartpoint());
-                DmVector end = toDmVector(poly->getEndpoint());
-                DmVector mouse = toDmVector(snapper()->snapPoint(e));
+                const GePoint3d start = poly->getStartpoint().value_or(GePoint3d::kOrigin);
+                const GePoint3d end = poly->getEndpoint().value_or(GePoint3d::kOrigin);
+                const GePoint3d mouse = snapper()->snapPoint(e);
                 prepend = start.distanceTo(mouse) < end.distanceTo(mouse);
 
                 setStatus(SetNextPoint);
-                view()->moveRelativeZero(toGePoint3d(prepend ? start : end));
+                view()->moveRelativeZero(prepend ? start : end);
             }
         }
         else if (status() == SetNextPoint)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
     }
     else if (e->button() == Qt::RightButton)
@@ -512,7 +512,7 @@ void PolylineAppendTool::onMouseRelease(QMouseEvent* e)
 /// @param [in] e 鼠标事件指针
 void PolylineAppendTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = toDmVector(snapper()->snapPoint(e));
+    const GePoint3d mouse = snapper()->snapPoint(e);
     if (status() == SetNextPoint)
     {
         m_command.preview().clear();
@@ -524,10 +524,10 @@ void PolylineAppendTool::onMouseMove(QMouseEvent* e)
             double lastWeight1 = 0.0;
             double lastWeight2 = 0.0;
             dataRef.getLineWeightsAt(dataRef.getBulgesCount() - 1, lastWeight1, lastWeight2);
-            DmVector lastVertex = toDmVector(dataRef.getVertexAt(dataRef.getVertexCount() - 1));
+            const GePoint3d lastVertex = dataRef.getVertexAt(dataRef.getVertexCount() - 1);
 
             std::vector<DmEntity*> ents;
-            DmPolyline::getEntitiesByInfo(toGePoint3d(lastVertex), toGePoint3d(mouse), lastBulge, lastWeight1, lastWeight2, ents);
+            DmPolyline::getEntitiesByInfo(lastVertex, mouse, lastBulge, lastWeight1, lastWeight2, ents);
             for (auto ent : ents)
             {
                 ent->setDocument(document());
@@ -540,10 +540,10 @@ void PolylineAppendTool::onMouseMove(QMouseEvent* e)
             double firstWeight1 = 0.0;
             double firstWeight2 = 0.0;
             dataRef.getLineWeightsAt(0, firstWeight1, firstWeight2);
-            DmVector firstVertex = toDmVector(dataRef.getVertexAt(0));
+            const GePoint3d firstVertex = dataRef.getVertexAt(0);
 
             std::vector<DmEntity*> ents;
-            DmPolyline::getEntitiesByInfo(toGePoint3d(mouse), toGePoint3d(firstVertex), firstBulge, firstWeight1, firstWeight2, ents);
+            DmPolyline::getEntitiesByInfo(mouse, firstVertex, firstBulge, firstWeight1, firstWeight2, ents);
             for (auto ent : ents)
             {
                 ent->setDocument(document());
@@ -556,11 +556,9 @@ void PolylineAppendTool::onMouseMove(QMouseEvent* e)
 }
 
 /// @brief 处理坐标输入，在多段线一端追加节点
-/// @param [in] coord 坐标
-void PolylineAppendTool::onCoordinate(const DmVector& coord)
+/// @param [in] mouse 坐标
+void PolylineAppendTool::onCoordinate(const GePoint3d& mouse)
 {
-    DmVector mouse = coord;
-
     switch (status())
     {
         case SetStartpoint:
@@ -578,7 +576,7 @@ void PolylineAppendTool::onCoordinate(const DmVector& coord)
                 double lastWeight1 = 0.0;
                 double lastWeight2 = 0.0;
                 data.getLineWeightsAt(data.getBulgesCount() - 1, lastWeight1, lastWeight2);
-                data.appendVertex(toGePoint3d(mouse));
+                data.appendVertex(mouse);
                 data.appendBulge(lastBulge);
                 data.appendLineWeight(lastWeight1, lastWeight2);
             }
@@ -589,7 +587,7 @@ void PolylineAppendTool::onCoordinate(const DmVector& coord)
                 double firstWeight1 = 0.0;
                 double firstWeight2 = 0.0;
                 data.getLineWeightsAt(0, firstWeight1, firstWeight2);
-                data.insertVertex(0, toGePoint3d(mouse));
+                data.insertVertex(0, mouse);
                 data.insertBulge(0, firstBulge);
                 data.insertLineWeight(0, firstWeight1, firstWeight2);
             }
@@ -629,7 +627,7 @@ void PolylineAppendTool::updateHints()
 /// @brief 执行删除节点操作，从多段线中移除指定顶点
 void PolylineDelTool::trigger()
 {
-    if (delEntity && delPoint.valid && delEntity->isPointOnEntity(toGePoint3d(delPoint), POINT_ON_ENTITY_TOLERANCE))
+    if (delEntity && delPoint.has_value() && delEntity->isPointOnEntity(*delPoint, POINT_ON_ENTITY_TOLERANCE))
     {
         command().highlight()->clear();
 
@@ -645,8 +643,8 @@ void PolylineDelTool::trigger()
             int minIdx = -1;
             for (int i = 0; i < vCount; i++)
             {
-                DmVector v = toDmVector(poly->getVertexAt(i));
-                double ds2 = v.squaredTo(delPoint);
+                const GePoint3d v = poly->getVertexAt(i);
+                double ds2 = v.distanceSqTo(*delPoint);
                 if (ds2 < minDistSquare)
                 {
                     minDistSquare = ds2;
@@ -663,7 +661,7 @@ void PolylineDelTool::trigger()
 
         t.commit();
 
-        delPoint = DmVector(false);
+        delPoint.reset();
     }
 }
 
@@ -699,7 +697,7 @@ void PolylineDelTool::onMouseRelease(QMouseEvent* e)
                 {
                     HOSTUISERVICE->commandMessage(PolylineDelCommand::tr("No Entity found."));
                 }
-                else if (delEntity->getEntityType() != DM::EntityPolyline)
+                else if (delEntity->getTypeId() != DmPolyline::getClassTypeId())
                 {
                     HOSTUISERVICE->commandMessage(PolylineDelCommand::tr("Entity must be a polyline."));
                 }
@@ -713,20 +711,20 @@ void PolylineDelTool::onMouseRelease(QMouseEvent* e)
 
             case SetDelPoint:
             {
-                DmVector pt = toDmVector(snapper()->snapPoint(e));
+                const GePoint3d pt = snapper()->snapPoint(e);
                 double dist = DM_MAXDOUBLE;
                 DmPolyline* poly = static_cast<DmPolyline*>(delEntity);
 
-                delPoint = toDmVector(poly->getNearestPointOnEntity(toGePoint3d(pt), true, &dist));
+                delPoint = poly->getNearestPointOnEntity(pt, true, &dist);
                 if (delEntity == nullptr)
                 {
                     HOSTUISERVICE->commandMessage(PolylineDelCommand::tr("No Entity found."));
                 }
-                else if (!delPoint.valid)
+                else if (!delPoint.has_value())
                 {
                     HOSTUISERVICE->commandMessage(PolylineDelCommand::tr("Deleting point is invalid."));
                 }
-                else if (!delEntity->isPointOnEntity(toGePoint3d(delPoint), POINT_ON_ENTITY_TOLERANCE))
+                else if (!delEntity->isPointOnEntity(*delPoint, POINT_ON_ENTITY_TOLERANCE))
                 {
                     HOSTUISERVICE->commandMessage(PolylineDelCommand::tr("Deleting point is not on entity."));
                 }

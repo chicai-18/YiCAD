@@ -24,6 +24,7 @@
 #include "DrawArcTangentialCommand.h"
 
 #include <cmath>
+#include <optional>
 
 #include <QMouseEvent>
 
@@ -42,7 +43,6 @@
 #include "ISnapService.h"
 #include "Math2d.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 /// @brief 相切圆弧工具：选基实体（点在哪端就从哪端开始），再指定终点
 class DrawArcTangentialTool : public BasePlaceTool
@@ -99,7 +99,7 @@ protected:
     {
         if (status() == SetEndAngle)
         {
-            m_point = toDmVector(snapper()->snapPoint(e));
+            m_point = snapper()->snapPoint(e);
             updatePreview();
         }
     }
@@ -137,7 +137,7 @@ protected:
                 break;
             }
             case SetEndAngle:
-                onCoordinate(toDmVector(snapper()->snapPoint(e)));
+                onCoordinate(snapper()->snapPoint(e));
                 break;
             default:
                 break;
@@ -150,7 +150,7 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& coord) override
+    void onCoordinate(const GePoint3d& coord) override
     {
         if (status() == SetEndAngle)
         {
@@ -180,13 +180,13 @@ private:
         restart(s);
         m_baseEntity = nullptr;
         m_isStartPoint = false;
-        m_point = {};
+        m_point.reset();
     }
 
     /// @brief 按锁定参数求圆弧，写进命令的圆弧，并刷新选项条的显示
     void prepareArc()
     {
-        if (!(m_baseEntity && m_point.valid))
+        if (!(m_baseEntity && m_point.has_value()))
         {
             return;
         }
@@ -210,7 +210,7 @@ private:
         GeVector3d normal;
         GePoint3d center;
         const GeVector3d dirVec(std::cos(direction), std::sin(direction), 0.0);
-        const GePoint3d pt3d = toGePoint3d(m_point);
+        const GePoint3d pt3d = *m_point;
         const bool lockAngle = m_command.isLockAngle();
         const bool lockRadius = m_command.isLockRadius();
         if (!lockAngle && !lockRadius)
@@ -254,7 +254,7 @@ private:
     void commit()
     {
         m_command.preview().clear();
-        if (!(m_point.valid && m_baseEntity))
+        if (!(m_point.has_value() && m_baseEntity))
         {
             return;
         }
@@ -271,9 +271,9 @@ private:
     }
 
     DrawArcTangentialCommand& m_command;
-    DmCurve* m_baseEntity = nullptr; ///< 基曲线实体
-    bool m_isStartPoint = false;            ///< 是否点在基实体的起点一端
-    DmVector m_point;                       ///< 决定终止角度的点
+    DmCurve* m_baseEntity = nullptr;    ///< 基曲线实体
+    bool m_isStartPoint = false;        ///< 是否点在基实体的起点一端
+    std::optional<GePoint3d> m_point;   ///< 决定终止角度的点
 };
 
 DrawArcTangentialCommand::DrawArcTangentialCommand()

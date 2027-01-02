@@ -37,7 +37,6 @@
 #include "DmDimensionStyleTable.h"
 #include "DmDocument.h"
 #include "DmLeader.h"
-#include "GeInterop.h"
 #include "DmLine.h"
 #include "DmMText.h"
 #include "DmTextStyle.h"
@@ -73,14 +72,14 @@ protected:
     void onMouseMove(QMouseEvent* e) override;
     void onMouseRelease(QMouseEvent* e) override;
     void onKeyPress(QKeyEvent* e) override;
-    void onCoordinate(const DmVector& coord) override;
+    void onCoordinate(const GePoint3d& coord) override;
     void onCommand(GuiCommandEvent* e) override;
 
 private:
     /// @brief 已设置的点
     struct Points
     {
-        std::vector<DmVector> points;
+        std::vector<GePoint3d> points;
     };
 
     /// @brief 回到某一状态并清空已设置的点（原 init(status)）；status < 0 时结束命令
@@ -123,7 +122,7 @@ void DimLeaderTool::trigger()
                     view()->getDocument()->getDimStyleTable()->getActive();
 
         DmLeader* leader = new DmLeader(
-                    nullptr, DmLeaderData(pDimStyle, toGePoints(m_points.points)));
+                    nullptr, DmLeaderData(pDimStyle, m_points.points));
         leader->setDocument(document());
         leader->update();
 
@@ -145,41 +144,41 @@ void DimLeaderTool::trigger()
             mtext = new DmMText(nullptr, textData);
             mtext->setDocument(document());
             mtext->update();
-            DmVector textSize = toDmVector(mtext->getWidthHeight());
-            DmVector lastPt = m_points.points.back();
-            DmVector lastSecPt = m_points.points.at(
+            const GeVector3d textSize = mtext->getWidthHeight();
+            const GePoint3d lastPt = m_points.points.back();
+            const GePoint3d lastSecPt = m_points.points.at(
                         m_points.points.size() - 2);
-            DmVector lastDir = (lastPt - lastSecPt).normalize();
+            const GeVector3d lastDir = (lastPt - lastSecPt).normalized();
             if (lastDir.x > 0)
             {
-                mtext->move(toGeVector3d(lastPt));
+                mtext->move(lastPt.asVector());
             }
             else
             {
-                mtext->move(toGeVector3d(lastPt + DmVector(-textSize.x - height / 2.0, 0.0)));
+                mtext->move(lastPt.asVector() + GeVector3d(-textSize.x - height / 2.0, 0.0, 0.0));
             }
             document()->activeSpace()->add(mtext);
         }
         t.commit();
 
         m_command.preview().clear();
-        DmVector rz = toDmVector(view()->getRelativeZero());
-        view()->moveRelativeZero(toGePoint3d(rz));
+        const GePoint3d rz = view()->getRelativeZero();
+        view()->moveRelativeZero(rz);
     }
 }
 
 void DimLeaderTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = toDmVector(snapper()->snapPoint(e));
+    const GePoint3d mouse = snapper()->snapPoint(e);
     if (status() == SetEndpoint
         && !m_points.points.empty())
     {
         m_command.preview().clear();
-        std::vector<DmVector> pts(m_points.points);
+        std::vector<GePoint3d> pts(m_points.points);
         pts.emplace_back(mouse);
         DmDimensionStyleTable* pTable =
                     view()->getDocument()->getDimStyleTable();
-        DmLeaderData ldata(pTable->getActive(), toGePoints(pts));
+        DmLeaderData ldata(pTable->getActive(), pts);
 
         DmLeader* leader = new DmLeader(
                     nullptr, ldata);
@@ -194,7 +193,7 @@ void DimLeaderTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        onCoordinate(toDmVector(snapper()->snapPoint(e)));
+        onCoordinate(snapper()->snapPoint(e));
     }
     else if (e->button() == Qt::RightButton)
     {
@@ -230,22 +229,20 @@ void DimLeaderTool::onKeyPress(QKeyEvent* e)
     }
 }
 
-void DimLeaderTool::onCoordinate(const DmVector& coord)
+void DimLeaderTool::onCoordinate(const GePoint3d& mouse)
 {
-    DmVector mouse = coord;
-
     switch (status())
     {
         case SetStartpoint:
             m_points.points.clear();
             m_points.points.push_back(mouse);
             setStatus(SetEndpoint);
-            view()->moveRelativeZero(toGePoint3d(mouse));
+            view()->moveRelativeZero(mouse);
             break;
 
         case SetEndpoint:
             m_points.points.push_back(mouse);
-            view()->moveRelativeZero(toGePoint3d(mouse));
+            view()->moveRelativeZero(mouse);
             break;
 
         default:

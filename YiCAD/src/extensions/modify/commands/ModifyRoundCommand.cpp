@@ -21,10 +21,14 @@
 /// @file ModifyRoundCommand.cpp
 /// @brief ModifyRoundCommand 与圆角工具的实现；工具的事件处理从原 ActionModifyRound 机械改写而来
 
+#include "DmSpline.h"
+#include "DmLine.h"
+#include "DmEllipse.h"
+#include "DmCircle.h"
 #include "ModifyRoundCommand.h"
-#include "GeInterop.h"
 
 #include <memory>
+#include <optional>
 
 #include <QMouseEvent>
 
@@ -85,9 +89,9 @@ private:
     struct FilletResult
     {
         bool valid = false;      ///< 计算是否成功
-        DmVector center;         ///< 圆角圆心
-        DmVector tangent1;       ///< entity1 上的切点
-        DmVector tangent2;       ///< entity2 上的切点
+        GePoint3d center = GePoint3d::kOrigin;   ///< 圆角圆心
+        GePoint3d tangent1 = GePoint3d::kOrigin; ///< entity1 上的切点
+        GePoint3d tangent2 = GePoint3d::kOrigin; ///< entity2 上的切点
         double startAngle = 0.0; ///< 圆弧起始角度
         double endAngle = 0.0;   ///< 圆弧终止角度
     };
@@ -95,8 +99,8 @@ private:
     /// @brief 两个实体上的点击位置
     struct Points
     {
-        DmVector coord1;
-        DmVector coord2;
+        std::optional<GePoint3d> coord1;
+        std::optional<GePoint3d> coord2;
     };
 
     /// @brief 原 Action 只拾取实体，不捕捉点：初始化捕捉器之后清空捕捉方式
@@ -118,10 +122,10 @@ private:
         clearSnapMode();
     }
 
-    FilletResult computeFillet(const DmVector& ref1, DmCurve* e1, const DmVector& ref2, DmCurve* e2,
+    FilletResult computeFillet(const GePoint3d& ref1, DmCurve* e1, const GePoint3d& ref2, DmCurve* e2,
                                double radius) const;
     void trigger();
-    DmVector setmousePoint(const DmVector& m_p, DmEntity* e);
+    std::optional<GePoint3d> setmousePoint(const GePoint3d& m_p, DmEntity* e);
     QStringList availableCommands() const;
     void clearHighlight();
 
@@ -143,8 +147,8 @@ void ModifyRoundTool::clearHighlight()
 }
 
 ModifyRoundTool::FilletResult ModifyRoundTool::computeFillet(
-    const DmVector& ref1, DmCurve* e1,
-    const DmVector& ref2, DmCurve* e2,
+    const GePoint3d& ref1, DmCurve* e1,
+    const GePoint3d& ref2, DmCurve* e2,
     double radius) const
 {
     FilletResult result;
@@ -162,27 +166,28 @@ ModifyRoundTool::FilletResult ModifyRoundTool::computeFillet(
         return result;
     }
 
-    if (!par1->offset(toGePoint3d(ref1), radius) || !par2->offset(toGePoint3d(ref2), radius))
+    if (!par1->offset(ref1, radius) || !par2->offset(ref2, radius))
     {
         delete par1;
         delete par2;
         return result;
     }
 
-    DmVectorSolutions sol = toDmVectorSolutions(Information::getIntersection(par1, par2, false));
+    const GeVectorSolutions sol = Information::getIntersection(par1, par2, false);
 
     delete par1;
     delete par2;
 
-    if (sol.getNumber() == 0)
+    const auto centerOpt = sol.getClosest(ref1);
+    if (!centerOpt.has_value())
         return result;
 
-    result.center = sol.getClosest(ref1);
-    result.tangent1 = toDmVector(e1->getNearestPointOnEntity(toGePoint3d(result.center), false));
-    result.tangent2 = toDmVector(e2->getNearestPointOnEntity(toGePoint3d(result.center), false));
+    result.center = *centerOpt;
+    result.tangent1 = e1->getNearestPointOnEntity(result.center, false).value_or(result.center);
+    result.tangent2 = e2->getNearestPointOnEntity(result.center, false).value_or(result.center);
 
-    result.startAngle = result.center.angleTo(result.tangent1);
-    result.endAngle = result.center.angleTo(result.tangent2);
+    result.startAngle = (result.tangent1 - result.center).angle2d();
+    result.endAngle = (result.tangent2 - result.center).angle2d();
 
     // 确保 startAngle < endAngle（CCW 劣弧）
     if (result.startAngle > result.endAngle)
@@ -214,12 +219,14 @@ void ModifyRoundTool::trigger()
     double r = m_command.radius();
     bool trim = m_command.isTrimOn();
 
-    FilletResult fr = computeFillet(m_points.coord2, pe1, m_points.coord1, pe2, r);
+    const GePoint3d ref1 = m_points.coord1.value_or(GePoint3d::kOrigin);
+    const GePoint3d ref2 = m_points.coord2.value_or(GePoint3d::kOrigin);
+    FilletResult fr = computeFillet(ref2, pe1, ref1, pe2, r);
     if (!fr.valid)
         return;
 
     // 查找原始实体交点，用于确定裁剪方向
-    DmVectorSolutions sol2 = toDmVectorSolutions(Information::getIntersection(pe1, pe2, false));
+    const GeVectorSolutions sol2 = Information::getIntersection(pe1, pe2, false);
 
     Transaction t(ModifyRoundCommand::tr("Round").toStdString(), document());
     t.start();
@@ -232,30 +239,30 @@ void ModifyRoundTool::trigger()
         DmCurve* trimmed2 = static_cast<DmCurve*>(pe2->clone());
 
         // 裁剪 entity1
-        DmVector is2 = sol2.getClosest(m_points.coord2);
-        DM::Ending ending1 = trimmed1->getTrimPoint(toGePoint3d(m_points.coord1), toGePoint3d(is2));
+        const GePoint3d is2a = sol2.getClosest(ref2).value_or(GePoint3d::kOrigin);
+        DM::Ending ending1 = trimmed1->getTrimPoint(ref1, is2a);
         switch (ending1)
         {
         case DM::EndingStart:
-            trimmed1->trimStartpoint(toGePoint3d(fr.tangent1));
+            trimmed1->trimStartpoint(fr.tangent1);
             break;
         case DM::EndingEnd:
-            trimmed1->trimEndpoint(toGePoint3d(fr.tangent1));
+            trimmed1->trimEndpoint(fr.tangent1);
             break;
         default:
             break;
         }
 
         // 裁剪 entity2
-        is2 = sol2.getClosest(m_points.coord1);
-        DM::Ending ending2 = trimmed2->getTrimPoint(toGePoint3d(m_points.coord2), toGePoint3d(is2));
+        const GePoint3d is2b = sol2.getClosest(ref1).value_or(GePoint3d::kOrigin);
+        DM::Ending ending2 = trimmed2->getTrimPoint(ref2, is2b);
         switch (ending2)
         {
         case DM::EndingStart:
-            trimmed2->trimStartpoint(toGePoint3d(fr.tangent2));
+            trimmed2->trimStartpoint(fr.tangent2);
             break;
         case DM::EndingEnd:
-            trimmed2->trimEndpoint(toGePoint3d(fr.tangent2));
+            trimmed2->trimEndpoint(fr.tangent2);
             break;
         default:
             break;
@@ -267,7 +274,7 @@ void ModifyRoundTool::trigger()
         entTable->add(trimmed2);
     }
 
-    DmArc* arc = new DmArc(nullptr, ArcData(toGePoint3d(fr.center), GeVector3d::kZAxis, r, fr.startAngle, fr.endAngle));
+    DmArc* arc = new DmArc(nullptr, ArcData(fr.center, GeVector3d::kZAxis, r, fr.startAngle, fr.endAngle));
     arc->setPen(pe1->getPen());
     arc->setLayer(pe1->getLayer());
     entTable->add(arc);
@@ -276,40 +283,41 @@ void ModifyRoundTool::trigger()
 
     // 不依赖修改命令清掉第一个实体的高亮：不裁剪时它不被修改
     clearHighlight();
-    m_points.coord1 = DmVector(false);
+    m_points.coord1.reset();
     entity1 = nullptr;
-    m_points.coord2 = DmVector(false);
+    m_points.coord2.reset();
     entity2 = nullptr;
     setStatus(SetEntity1);
 }
 
-DmVector ModifyRoundTool::setmousePoint(const DmVector& m_p, DmEntity* e)
+std::optional<GePoint3d> ModifyRoundTool::setmousePoint(const GePoint3d& m_p, DmEntity* e)
 {
-    DmVector c_p;
     isEndPt = false;
 
     if (const auto* curve = yicad_dynamic_cast<const DmCurve>(e))
     {
-        DmVector nearestPt = toDmVector(curve->getNearestPointOnEntity(toGePoint3d(m_p), true, nullptr, nullptr));
-        DmVector start = toDmVector(curve->getStartpoint());
-        DmVector end = toDmVector(curve->getEndpoint());
-        if ((start.valid && start.distanceTo(nearestPt) < ROUND_ENDPOINT_TOLERANCE) ||
-            (end.valid && end.distanceTo(nearestPt) < ROUND_ENDPOINT_TOLERANCE))
+        const auto nearestPt = curve->getNearestPointOnEntity(m_p, true, nullptr, nullptr);
+        if (!nearestPt.has_value())
+        {
+            return std::nullopt;
+        }
+        const auto start = curve->getStartpoint();
+        const auto end = curve->getEndpoint();
+        if ((start.has_value() && start->distanceTo(*nearestPt) < ROUND_ENDPOINT_TOLERANCE) ||
+            (end.has_value() && end->distanceTo(*nearestPt) < ROUND_ENDPOINT_TOLERANCE))
         {
             isEndPt = true;
+            return std::nullopt;
         }
-        else
-        {
-            c_p = nearestPt;
-        }
+        return nearestPt;
     }
-    return c_p;
+    return std::nullopt;
 }
 
 void ModifyRoundTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
-    DmEntity* se = snapper()->catchEntity(e, { DM::EntityLine, DM::EntityArc, DM::EntityCircle, DM::EntityEllipse,  DM::EntitySpline }, DM::ResolveAllButTextImage);
+    const GePoint3d mouse = view()->toGraph(e->pos().x(), e->pos().y());
+    DmEntity* se = snapper()->catchEntity(e, { DmLine::getClassTypeId(), DmArc::getClassTypeId(), DmCircle::getClassTypeId(), DmEllipse::getClassTypeId(),  DmSpline::getClassTypeId() }, DM::ResolveAllButTextImage);
     switch (status())
     {
         case SetEntity1:
@@ -360,11 +368,13 @@ void ModifyRoundTool::onMouseMove(QMouseEvent* e)
                 auto pe2 = yicad_dynamic_cast<DmCurve>(entity2);
                 if (pe1 && pe2)
                 {
-                    FilletResult fr = computeFillet(m_points.coord2, pe1, m_points.coord1, pe2, m_command.radius());
+                    const GePoint3d ref1 = m_points.coord1.value_or(GePoint3d::kOrigin);
+                    const GePoint3d ref2 = m_points.coord2.value_or(GePoint3d::kOrigin);
+                    FilletResult fr = computeFillet(ref2, pe1, ref1, pe2, m_command.radius());
                     if (fr.valid)
                     {
                         // 预览圆角弧
-                        DmArc* previewArc = new DmArc(nullptr, ArcData(toGePoint3d(fr.center), GeVector3d::kZAxis, m_command.radius(), fr.startAngle, fr.endAngle));
+                        DmArc* previewArc = new DmArc(nullptr, ArcData(fr.center, GeVector3d::kZAxis, m_command.radius(), fr.startAngle, fr.endAngle));
                         m_command.preview().entities().addEntity(previewArc);
 
                         if (m_command.isTrimOn())
@@ -372,21 +382,21 @@ void ModifyRoundTool::onMouseMove(QMouseEvent* e)
                             DmCurve* t1 = static_cast<DmCurve*>(pe1->clone());
                             DmCurve* t2 = static_cast<DmCurve*>(pe2->clone());
 
-                            DmVectorSolutions sol2 = toDmVectorSolutions(Information::getIntersection(pe1, pe2, false));
+                            const GeVectorSolutions sol2 = Information::getIntersection(pe1, pe2, false);
 
-                            DmVector is2 = sol2.getClosest(m_points.coord2);
-                            DM::Ending e1 = t1->getTrimPoint(toGePoint3d(m_points.coord1), toGePoint3d(is2));
+                            const GePoint3d is2a = sol2.getClosest(ref2).value_or(GePoint3d::kOrigin);
+                            DM::Ending e1 = t1->getTrimPoint(ref1, is2a);
                             if (e1 == DM::EndingStart)
-                                t1->trimStartpoint(toGePoint3d(fr.tangent1));
+                                t1->trimStartpoint(fr.tangent1);
                             else if (e1 == DM::EndingEnd)
-                                t1->trimEndpoint(toGePoint3d(fr.tangent1));
+                                t1->trimEndpoint(fr.tangent1);
 
-                            is2 = sol2.getClosest(m_points.coord1);
-                            DM::Ending e2 = t2->getTrimPoint(toGePoint3d(m_points.coord2), toGePoint3d(is2));
+                            const GePoint3d is2b = sol2.getClosest(ref1).value_or(GePoint3d::kOrigin);
+                            DM::Ending e2 = t2->getTrimPoint(ref2, is2b);
                             if (e2 == DM::EndingStart)
-                                t2->trimStartpoint(toGePoint3d(fr.tangent2));
+                                t2->trimStartpoint(fr.tangent2);
                             else if (e2 == DM::EndingEnd)
-                                t2->trimEndpoint(toGePoint3d(fr.tangent2));
+                                t2->trimEndpoint(fr.tangent2);
 
                             m_command.preview().entities().addEntity(t1);
                             m_command.preview().entities().addEntity(t2);
@@ -405,8 +415,8 @@ void ModifyRoundTool::onMouseMove(QMouseEvent* e)
 
 void ModifyRoundTool::onMouseRelease(QMouseEvent* e)
 {
-    DmVector mouse = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
-    DmEntity* se = snapper()->catchEntity(e, { DM::EntityLine, DM::EntityArc, DM::EntityCircle, DM::EntityEllipse,  DM::EntitySpline }, DM::ResolveAll);
+    const GePoint3d mouse = view()->toGraph(e->pos().x(), e->pos().y());
+    DmEntity* se = snapper()->catchEntity(e, { DmLine::getClassTypeId(), DmArc::getClassTypeId(), DmCircle::getClassTypeId(), DmEllipse::getClassTypeId(),  DmSpline::getClassTypeId() }, DM::ResolveAll);
     if (e->button() == Qt::LeftButton)
     {
         switch (status())

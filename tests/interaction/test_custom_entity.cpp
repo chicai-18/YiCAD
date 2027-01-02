@@ -34,6 +34,10 @@
 #include <QFile>
 #include <QTemporaryDir>
 
+#include "DmSolid.h"
+#include "DmHatch.h"
+#include "DmCustomEntity.h"
+#include "DmArc.h"
 #include "DmCustomEntityRegistry.h"
 #include "DmLine.h"
 #include "DmProxyEntity.h"
@@ -80,7 +84,7 @@ struct CustomEntityFixture : CommandFixture
 
     SamplePipeEntity* addPipe()
     {
-        auto* pipe = new SamplePipeEntity({DmVector(0, 0), DmVector(100, 0)}, 20.0);
+        auto* pipe = new SamplePipeEntity({GePoint3d(0, 0), GePoint3d(100, 0)}, 20.0);
         pipe->setDocument(&doc);
         pipe->update();
         EXPECT_TRUE(doc.activeSpace()->add_direct(pipe));
@@ -90,7 +94,7 @@ struct CustomEntityFixture : CommandFixture
     /// @brief 一个代理实体：图形取同样的管道
     DmProxyEntity* addProxy(DmProxyFlags flags)
     {
-        SamplePipeEntity source({DmVector(0, 0), DmVector(100, 0)}, 20.0);
+        SamplePipeEntity source({GePoint3d(0, 0), GePoint3d(100, 0)}, 20.0);
         auto* proxy = new DmProxyEntity(QStringLiteral("ext.sample.Pipe"), flags);
         proxy->setDocument(&doc);
         proxy->setProxyGraphics(source.proxyGraphics());
@@ -114,14 +118,14 @@ struct CustomEntityFixture : CommandFixture
     }
 
     /// @brief 实体表里未删除的实体按类型数
-    std::map<DM::EntityType, int> liveTypes()
+    std::map<Type, int> liveTypes()
     {
-        std::map<DM::EntityType, int> counts;
+        std::map<Type, int> counts;
         for (DmEntity* e : *doc.activeSpace())
         {
             if (!e->isErased())
             {
-                ++counts[e->getEntityType()];
+                ++counts[e->getTypeId()];
             }
         }
         return counts;
@@ -172,11 +176,11 @@ TEST(CustomEntityExtensionTest, 扩展登记实体类关闭时注销)
         EXPECT_EQ(entityClass->owner, QStringLiteral("ext.sample"));
 
         // 按类名登记的属性编辑命令：同是自定义实体，别的类没有
-        SamplePipeEntity pipe({DmVector(0, 0), DmVector(1, 0)}, 1.0);
+        SamplePipeEntity pipe({GePoint3d(0, 0), GePoint3d(1, 0)}, 1.0);
         EXPECT_EQ(CommandRegistry::instance().propertyEditor(pipe), QStringLiteral("ext.sample.properties"));
         DmProxyEntity other(QStringLiteral("ext.other.Thing"), DmProxyFlags::None);
         EXPECT_TRUE(CommandRegistry::instance().propertyEditor(other).isEmpty());
-        EXPECT_TRUE(CommandRegistry::instance().propertyEditor(DM::EntityCustom).isEmpty());
+        EXPECT_TRUE(CommandRegistry::instance().propertyEditor(DmCustomEntity::getClassTypeId()).isEmpty());
         ExtensionManager::instance().Shutdown();
     }
     EXPECT_EQ(DmCustomEntityRegistry::instance().find(name), nullptr);
@@ -221,7 +225,7 @@ TEST_F(CustomEntityFixture, 命令创建管道并可撤销重做)
     }
     ASSERT_NE(pipe, nullptr);
     ASSERT_EQ(pipe->vertices().size(), 2u);
-    EXPECT_EQ(pipe->vertices()[1], DmVector(100.0, 0.0));
+    EXPECT_EQ(pipe->vertices()[1], GePoint3d(100.0, 0.0));
     EXPECT_DOUBLE_EQ(pipe->diameter(), SampleEntityExtension::kDiameter);
     endCommand();
 
@@ -273,10 +277,10 @@ TEST_F(CustomEntityFixture, 夹点改折点与管径并可撤销)
     click(100, 0);
     click(120, 20);
     ASSERT_EQ(pipe->vertices().size(), 2u);
-    EXPECT_EQ(pipe->vertices()[1], DmVector(120.0, 20.0));
+    EXPECT_EQ(pipe->vertices()[1], GePoint3d(120.0, 20.0));
     EXPECT_TRUE(selection.contains(pipe));
     doc.undo();
-    EXPECT_EQ(pipe->vertices()[1], DmVector(100.0, 0.0));
+    EXPECT_EQ(pipe->vertices()[1], GePoint3d(100.0, 0.0));
 
     // 管径夹点在起点上方 10 处：拖到 15 处，管径变成 30
     click(0, 10);
@@ -301,10 +305,10 @@ TEST_F(CustomEntityFixture, 移动后撤销回到原处)
     ASSERT_TRUE(start("ext.modify.move"));
     typeCoordinate(0.0, 0.0);
     typeCoordinate(5.0, 5.0);
-    EXPECT_EQ(pipe->vertices()[0], DmVector(5.0, 5.0));
+    EXPECT_EQ(pipe->vertices()[0], GePoint3d(5.0, 5.0));
     EXPECT_NEAR(pipe->getMin().x, -5.0, 1e-9) << "包围框随之更新";
     doc.undo();
-    EXPECT_EQ(pipe->vertices()[0], DmVector(0.0, 0.0));
+    EXPECT_EQ(pipe->vertices()[0], GePoint3d(0.0, 0.0));
     EXPECT_NEAR(pipe->getMin().x, -10.0, 1e-9);
 }
 
@@ -315,16 +319,16 @@ TEST_F(CustomEntityFixture, 炸开成基本实体并可撤销)
     ASSERT_TRUE(start("ext.modify.explode"));
     EXPECT_TRUE(pipe->isErased());
     auto counts = liveTypes();
-    EXPECT_EQ(counts[DM::EntityCustom], 0);
-    EXPECT_EQ(counts[DM::EntityLine], 3);
-    EXPECT_EQ(counts[DM::EntityArc], 2);
-    EXPECT_EQ(counts[DM::EntitySolid], 2);
+    EXPECT_EQ(counts[SamplePipeEntity::getClassTypeId()], 0);
+    EXPECT_EQ(counts[DmLine::getClassTypeId()], 3);
+    EXPECT_EQ(counts[DmArc::getClassTypeId()], 2);
+    EXPECT_EQ(counts[DmSolid::getClassTypeId()], 2);
 
     doc.undo();
     EXPECT_FALSE(pipe->isErased());
     counts = liveTypes();
-    EXPECT_EQ(counts[DM::EntityCustom], 1);
-    EXPECT_EQ(counts[DM::EntityLine], 0);
+    EXPECT_EQ(counts[SamplePipeEntity::getClassTypeId()], 1);
+    EXPECT_EQ(counts[DmLine::getClassTypeId()], 0);
 }
 
 TEST_F(CustomEntityFixture, 代理按代理权限放行命令)
@@ -344,7 +348,7 @@ TEST_F(CustomEntityFixture, 代理按代理权限放行命令)
     typeCoordinate(0.0, 0.0);
     typeCoordinate(0.0, 50.0);
     endCommand();
-    EXPECT_EQ(liveTypes()[DM::EntityCustom], 1) << "没有复制出新的";
+    EXPECT_EQ(liveTypes()[DmProxyEntity::getClassTypeId()], 1) << "没有复制出新的";
     EXPECT_TRUE(hasProxyMessage());
 
     selection.add(proxy);
@@ -372,19 +376,19 @@ TEST_F(CustomEntityFixture, 不允许删除的代理炸开后原对象留着)
     selection.add(proxy);
     ASSERT_TRUE(start("ext.modify.explode"));
     EXPECT_FALSE(proxy->isErased());
-    EXPECT_EQ(liveTypes()[DM::EntityLine], 3) << "按代理图形炸开";
+    EXPECT_EQ(liveTypes()[DmLine::getClassTypeId()], 3) << "按代理图形炸开";
     EXPECT_TRUE(hasProxyMessage());
 }
 
 namespace
 {
 /// @brief 文档模型空间里的实体按类型数
-std::map<DM::EntityType, int> countTypes(DmDocument& document)
+std::map<Type, int> countTypes(DmDocument& document)
 {
-    std::map<DM::EntityType, int> counts;
+    std::map<Type, int> counts;
     for (DmEntity* e : *document.activeSpace())
     {
-        ++counts[e->getEntityType()];
+        ++counts[e->getTypeId()];
     }
     return counts;
 }
@@ -394,7 +398,7 @@ DmCustomEntity* firstCustom(DmDocument& document)
 {
     for (DmEntity* e : *document.activeSpace())
     {
-        if (e->getEntityType() == DM::EntityCustom)
+        if (e->isDerivedFrom(DmCustomEntity::getClassTypeId()))
         {
             return static_cast<DmCustomEntity*>(e);
         }
@@ -569,7 +573,7 @@ TEST_F(CustomEntityFixture, 另存为DXF时照AutoCAD写出自定义实体)
     EXPECT_EQ(counts.size(), 1u) << "只有那一个自定义实体，没有炸开的线";
     auto* pipe = dynamic_cast<SamplePipeEntity*>(firstCustom(reread));
     ASSERT_NE(pipe, nullptr) << "类在：读回原实体";
-    EXPECT_EQ(pipe->vertices(), (std::vector<DmVector>{DmVector(0, 0), DmVector(100, 0)}));
+    EXPECT_EQ(pipe->vertices(), (std::vector<GePoint3d>{GePoint3d(0, 0), GePoint3d(100, 0)}));
     EXPECT_DOUBLE_EQ(pipe->diameter(), 20.0);
 }
 
@@ -594,17 +598,17 @@ TEST_F(CustomEntityFixture, 类不在时DXF里的自定义实体读成代理且�
         << "代理权限取 CLASSES 段的组码 90";
     EXPECT_NEAR(proxy->getMin().x, -10.0, 1e-6) << "图形含端头";
     EXPECT_NEAR(proxy->getMax().x, 110.0, 1e-6);
-    std::map<DM::EntityType, int> parts;
+    std::map<Type, int> parts;
     std::vector<std::unique_ptr<DmEntity>> exploded;
     proxy->explode(exploded);
     for (const auto& part : exploded)
     {
-        ++parts[part->getEntityType()];
+        ++parts[part->getTypeId()];
     }
-    EXPECT_EQ(parts[DM::EntityLine], 3) << "中心线与两条边线";
-    EXPECT_EQ(parts[DM::EntityArc], 2) << "两端的半圆";
-    EXPECT_EQ(parts[DM::EntitySolid], 2) << "箭头的两个三角形（DXF 里是填充多边形），与炸开原实体相同是 SOLID";
-    EXPECT_EQ(parts[DM::EntityHatch], 0);
+    EXPECT_EQ(parts[DmLine::getClassTypeId()], 3) << "中心线与两条边线";
+    EXPECT_EQ(parts[DmArc::getClassTypeId()], 2) << "两端的半圆";
+    EXPECT_EQ(parts[DmSolid::getClassTypeId()], 2) << "箭头的两个三角形（DXF 里是填充多边形），与炸开原实体相同是 SOLID";
+    EXPECT_EQ(parts[DmHatch::getClassTypeId()], 0);
 
     // 代理再存 DXF，扩展回来后读出原实体
     const QString again = dir.filePath(QStringLiteral("again.dxf"));
@@ -616,7 +620,7 @@ TEST_F(CustomEntityFixture, 类不在时DXF里的自定义实体读成代理且�
     ASSERT_TRUE(runtime.importFile(restored, again));
     auto* pipe = dynamic_cast<SamplePipeEntity*>(firstCustom(restored));
     ASSERT_NE(pipe, nullptr);
-    EXPECT_EQ(pipe->vertices(), (std::vector<DmVector>{DmVector(0, 0), DmVector(100, 0)}));
+    EXPECT_EQ(pipe->vertices(), (std::vector<GePoint3d>{GePoint3d(0, 0), GePoint3d(100, 0)}));
     EXPECT_DOUBLE_EQ(pipe->diameter(), 20.0);
 }
 
@@ -626,7 +630,7 @@ TEST_F(CustomEntityFixture, 移动过的代理存DXF后读回原实体补上变�
     ASSERT_TRUE(runtime.loaded()) << runtime.diagnostics().toStdString();
     DmProxyEntity* proxy = addProxy(DmProxyFlags::Transform);
     // 代理的数据取一根真的管道，扩展回来时读得出
-    SamplePipeEntity source({DmVector(0, 0), DmVector(100, 0)}, 20.0);
+    SamplePipeEntity source({GePoint3d(0, 0), GePoint3d(100, 0)}, 20.0);
     ASSERT_TRUE(proxy->assignDataBytes(source.dataBytes(), SamplePipeEntity::kVersion));
     proxy->move(GeVector3d(5.0, 7.0, 0.0));
     QTemporaryDir dir;
@@ -637,7 +641,7 @@ TEST_F(CustomEntityFixture, 移动过的代理存DXF后读回原实体补上变�
     ASSERT_TRUE(runtime.importFile(reread, file));
     auto* pipe = dynamic_cast<SamplePipeEntity*>(firstCustom(reread));
     ASSERT_NE(pipe, nullptr);
-    EXPECT_EQ(pipe->vertices(), (std::vector<DmVector>{DmVector(5, 7), DmVector(105, 7)}));
+    EXPECT_EQ(pipe->vertices(), (std::vector<GePoint3d>{GePoint3d(5, 7), GePoint3d(105, 7)}));
 }
 
 // 本机 AutoCAD 2026 把 2013 版 DXF 里读成代理的实体另存成 2018 版 DXF 时写成 ACAD_PROXY_ENTITY（2026-10-05 核对）：
@@ -672,7 +676,7 @@ TEST_F(CustomEntityFixture, AutoCAD另存成ACAD_PROXY_ENTITY后读回原实体)
     ASSERT_TRUE(runtime.importFile(reread, resaved));
     auto* pipe = dynamic_cast<SamplePipeEntity*>(firstCustom(reread));
     ASSERT_NE(pipe, nullptr) << "按组码 91 找到类，读回原实体";
-    EXPECT_EQ(pipe->vertices(), (std::vector<DmVector>{DmVector(0, 0), DmVector(100, 0)}));
+    EXPECT_EQ(pipe->vertices(), (std::vector<GePoint3d>{GePoint3d(0, 0), GePoint3d(100, 0)}));
     EXPECT_DOUBLE_EQ(pipe->diameter(), 20.0);
 
     // 类不在：读成代理，类名与数据保留，另存时写回自己的记录名
@@ -682,7 +686,7 @@ TEST_F(CustomEntityFixture, AutoCAD另存成ACAD_PROXY_ENTITY后读回原实体)
     auto* proxyEntity = dynamic_cast<DmProxyEntity*>(firstCustom(proxyDocument));
     ASSERT_NE(proxyEntity, nullptr);
     EXPECT_EQ(proxyEntity->className(), QStringLiteral("ext.sample.Pipe"));
-    EXPECT_EQ(proxyEntity->dataBytes(), SamplePipeEntity({DmVector(0, 0), DmVector(100, 0)}, 20.0).dataBytes());
+    EXPECT_EQ(proxyEntity->dataBytes(), SamplePipeEntity({GePoint3d(0, 0), GePoint3d(100, 0)}, 20.0).dataBytes());
     EXPECT_NEAR(proxyEntity->getMax().x, 110.0, 1e-6) << "按代理图形显示";
     const QString again = dir.filePath(QStringLiteral("again.dxf"));
     ASSERT_TRUE(runtime.exportFile(proxyDocument, again));

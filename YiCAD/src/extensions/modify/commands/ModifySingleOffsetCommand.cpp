@@ -24,6 +24,7 @@
 #include "ModifySingleOffsetCommand.h"
 
 #include <memory>
+#include <optional>
 
 #include <QMouseEvent>
 
@@ -39,14 +40,13 @@
 #include "ISnapService.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
-void ModifySingleOffsetCommand::previewOffset(DmEntity* original, const DmVector& coord)
+void ModifySingleOffsetCommand::previewOffset(DmEntity* original, const GePoint3d& coord)
 {
     preview().clear();
     DmEntity* clone = original->clone();
     auto* cloneCurve = yicad_dynamic_cast<DmCurve>(clone);
-    if (cloneCurve && cloneCurve->offset(toGePoint3d(coord), m_distance))
+    if (cloneCurve && cloneCurve->offset(coord, m_distance))
     {
         preview().entities().addEntity(clone);
     }
@@ -57,7 +57,7 @@ void ModifySingleOffsetCommand::previewOffset(DmEntity* original, const DmVector
     preview().draw();
 }
 
-void ModifySingleOffsetCommand::commitOffset(DmEntity* original, const DmVector& coord)
+void ModifySingleOffsetCommand::commitOffset(DmEntity* original, const GePoint3d& coord)
 {
     preview().clear();
 
@@ -69,7 +69,7 @@ void ModifySingleOffsetCommand::commitOffset(DmEntity* original, const DmVector&
     ec->setPenToActive();
 
     auto* ecCurve = yicad_dynamic_cast<DmCurve>(ec);
-    if (!ecCurve || !ecCurve->offset(toGePoint3d(coord), m_distance))
+    if (!ecCurve || !ecCurve->offset(coord, m_distance))
     {
         delete ec;
     }
@@ -130,8 +130,8 @@ protected:
         // 已选中实体后：偏移预览
         if (m_pOriginalEntity)
         {
-            m_coord = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
-            m_command.previewOffset(m_pOriginalEntity, m_coord);
+            m_coord = view()->toGraph(e->pos().x(), e->pos().y());
+            m_command.previewOffset(m_pOriginalEntity, *m_coord);
         }
     }
 
@@ -153,12 +153,12 @@ protected:
                     prevHighlighted = m_pOriginalEntity;
                 }
             }
-            else if (m_coord.valid)
+            else if (m_coord.has_value())
             {
                 DmEntity* original = m_pOriginalEntity;
                 unhighlightEntity();
                 m_pOriginalEntity = nullptr;
-                m_command.commitOffset(original, m_coord);
+                m_command.commitOffset(original, *m_coord);
             }
         }
         else if (e->button() == Qt::RightButton)
@@ -168,7 +168,7 @@ protected:
             unhighlightEntity();
             m_command.preview().clear();
             m_pOriginalEntity = nullptr;
-            m_coord = DmVector();
+            m_coord.reset();
             stepBack();
         }
     }
@@ -184,7 +184,7 @@ private:
     ModifySingleOffsetCommand& m_command;
     DmEntity* m_pOriginalEntity = nullptr; ///< 选中的原实体
     DmEntity* prevHighlighted = nullptr;   ///< 当前高亮的实体
-    DmVector m_coord;                      ///< 偏移一侧的点（未选中实体时无效）
+    std::optional<GePoint3d> m_coord;      ///< 偏移一侧的点（未选中实体时无效）
 };
 
 }  // namespace

@@ -86,7 +86,7 @@ public:
     /// @brief 判断曲线是否共面；若共面则写出所在平面
     virtual bool isPlanar(GePlane& outPlane) const;
 
-    // --- 从 DmEntity / DmAtomicEntity 迁入的曲线接口 ---
+    // --- 曲线查询接口 ---
 
     /// @brief 获取有限曲线总长度；无界或无效曲线返回 -1.0
     virtual double getLength() const;

@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "CommandRegistry.h"
+#include "Type.h"
 
 namespace DrawCommands
 {
@@ -94,7 +95,7 @@ ExclusiveCommandFactory splinePoints();
 /// @brief 即时命令 ext.draw.properties：本扩展创建的几类实体的属性对话框（DrawEntityProperties.cpp）
 InstantCommand properties();
 /// @brief ext.draw.properties 登记为属性编辑命令的实体类型
-const std::vector<DM::EntityType>& propertyEntityTypes();
+std::vector<Type> propertyEntityTypes();
 }  // namespace DrawCommands
 
 #endif  // DRAWCOMMANDS_H

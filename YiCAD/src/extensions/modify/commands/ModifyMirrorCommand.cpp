@@ -23,6 +23,8 @@
 
 #include "ModifyMirrorCommand.h"
 
+#include <optional>
+
 #include <QMouseEvent>
 
 #include "BasePlaceTool.h"
@@ -40,7 +42,6 @@
 #include "ISnapService.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 namespace
 {
@@ -91,7 +92,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = toDmVector(snapper()->snapPoint(e));
+        GePoint3d mouse = snapper()->snapPoint(e);
         switch (status())
         {
         case SetAxisPoint1:
@@ -99,14 +100,14 @@ protected:
             break;
 
         case SetAxisPoint2:
-            if (m_axisPoint1.valid)
+            if (m_axisPoint1.has_value())
             {
                 if (e->modifiers() & Qt::ShiftModifier)
                 {
-                    mouse = toDmVector(snapper()->snapToAngle(toGePoint3d(mouse), toGePoint3d(m_axisPoint1), MIRROR_SNAP_ANGLE));
+                    mouse = snapper()->snapToAngle(mouse, *m_axisPoint1, MIRROR_SNAP_ANGLE);
                 }
                 m_axisPoint2 = mouse;
-                m_command.previewMirror(m_axisPoint1, m_axisPoint2);
+                m_command.previewMirror(*m_axisPoint1, m_axisPoint2);
             }
             break;
 
@@ -119,10 +120,10 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            DmVector snapped = toDmVector(snapper()->snapPoint(e));
-            if ((e->modifiers() & Qt::ShiftModifier) && status() == SetAxisPoint2)
+            GePoint3d snapped = snapper()->snapPoint(e);
+            if ((e->modifiers() & Qt::ShiftModifier) && status() == SetAxisPoint2 && m_axisPoint1.has_value())
             {
-                snapped = toDmVector(snapper()->snapToAngle(toGePoint3d(snapped), toGePoint3d(m_axisPoint1), MIRROR_SNAP_ANGLE));
+                snapped = snapper()->snapToAngle(snapped, *m_axisPoint1, MIRROR_SNAP_ANGLE);
             }
             onCoordinate(snapped);
         }
@@ -133,20 +134,23 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& pos) override
+    void onCoordinate(const GePoint3d& pos) override
     {
         switch (status())
         {
         case SetAxisPoint1:
             m_axisPoint1 = pos;
             setStatus(SetAxisPoint2);
-            view()->moveRelativeZero(toGePoint3d(pos));
+            view()->moveRelativeZero(pos);
             break;
 
         case SetAxisPoint2:
             m_axisPoint2 = pos;
-            view()->moveRelativeZero(toGePoint3d(pos));
-            m_command.commitMirror(m_axisPoint1, m_axisPoint2);
+            view()->moveRelativeZero(pos);
+            if (m_axisPoint1.has_value())
+            {
+                m_command.commitMirror(*m_axisPoint1, m_axisPoint2);
+            }
             break;
 
         default:
@@ -167,8 +171,8 @@ protected:
 
 private:
     ModifyMirrorCommand& m_command;
-    DmVector m_axisPoint1;
-    DmVector m_axisPoint2;
+    std::optional<GePoint3d> m_axisPoint1;
+    GePoint3d m_axisPoint2 = GePoint3d::kOrigin;
 };
 }  // namespace
 
@@ -211,12 +215,12 @@ bool ModifyMirrorCommand::setCopyMode(const QString& input)
     return false;
 }
 
-void ModifyMirrorCommand::previewMirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
+void ModifyMirrorCommand::previewMirror(const GePoint3d& axisPoint1, const GePoint3d& axisPoint2)
 {
     m_preview->clear();
     m_preview->entities().addSelectionFromDocument();
-    m_preview->entities().getEntityContainer()->mirror(toGePoint3d(axisPoint1), toGePoint3d(axisPoint2));
-    m_preview->entities().addEntity(new DmLine(nullptr, toGePoint3d(axisPoint1), toGePoint3d(axisPoint2)));
+    m_preview->entities().getEntityContainer()->mirror(axisPoint1, axisPoint2);
+    m_preview->entities().addEntity(new DmLine(nullptr, axisPoint1, axisPoint2));
     m_preview->draw();
 }
 
@@ -225,7 +229,7 @@ void ModifyMirrorCommand::clearPreview()
     m_preview->clear();
 }
 
-void ModifyMirrorCommand::commitMirror(const DmVector& axisPoint1, const DmVector& axisPoint2)
+void ModifyMirrorCommand::commitMirror(const GePoint3d& axisPoint1, const GePoint3d& axisPoint2)
 {
     Transaction t(tr("mirror").toStdString(), document());
     t.start();
@@ -253,8 +257,8 @@ void ModifyMirrorCommand::commitMirror(const DmVector& axisPoint1, const DmVecto
                 entTable->startModify(theEnt);
             }
 
-            theEnt->mirror(toGePoint3d(axisPoint1), toGePoint3d(axisPoint2));
-            if (theEnt->getEntityType() == DM::EntityBlockReference)
+            theEnt->mirror(axisPoint1, axisPoint2);
+            if (theEnt->getTypeId() == DmBlockReference::getClassTypeId())
             {
                 static_cast<DmBlockReference*>(theEnt)->update();
             }

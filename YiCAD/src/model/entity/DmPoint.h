@@ -45,9 +45,6 @@ public:
 
     DmEntity* clone() const override;
 
-    /// @brief 获取实体类型
-    /// @return 点实体类型
-    DM::EntityType getEntityType() const override;
 
     /// @brief 获取点几何数据
     /// @return 点数据

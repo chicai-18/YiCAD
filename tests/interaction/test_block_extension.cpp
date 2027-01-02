@@ -17,6 +17,7 @@
 #include <QPointer>
 #include <QWidget>
 
+#include "DmAttributeDefinition.h"
 #include "BlockEditTool.h"
 #include "BlockExtension.h"
 #include "BlockInsertCommand.h"
@@ -225,8 +226,8 @@ TEST_F(BlockFixture, 定义属性取消对话框时启动失败)
 TEST_F(BlockFixture, 块参照的属性对话框)
 {
     const CommandRegistry& registry = CommandRegistry::instance();
-    EXPECT_EQ(registry.propertyEditor(DM::EntityBlockReference), QStringLiteral("ext.block.properties"));
-    EXPECT_EQ(registry.propertyEditor(DM::EntityAttributeDefinition), QStringLiteral("ext.block.properties"));
+    EXPECT_EQ(registry.propertyEditor(DmBlockReference::getClassTypeId()), QStringLiteral("ext.block.properties"));
+    EXPECT_EQ(registry.propertyEditor(DmAttributeDefinition::getClassTypeId()), QStringLiteral("ext.block.properties"));
     EXPECT_EQ(registry.kind(QStringLiteral("ext.block.properties")), CommandKind::Instant);
 
     DmBlock* block = addBlock(QStringLiteral("门"));

@@ -103,11 +103,6 @@ DmMText::DmMText(const DmMText& other)
 
 DmMText::~DmMText() = default;
 
-DM::EntityType DmMText::getEntityType() const
-{
-    return DM::EntityMText;
-}
-
 MTextData DmMText::getData() const
 {
     return *m_data;

@@ -90,12 +90,12 @@ public:
     /// @brief 登记某类实体的双击编辑命令（见 CommandRegistry::registerEntityEditor）。
     /// @param commandId 必须在本扩展的命名空间内，且已注册为交互命令；命令注销时登记随之删除
     /// @return 命名空间不符、命令未注册或这类实体已有编辑命令时返回 false。
-    virtual bool registerEntityEditor(DM::EntityType type, const QString& commandId) = 0;
+    virtual bool registerEntityEditor(Type type, const QString& commandId) = 0;
 
     /// @brief 登记某类实体的属性编辑命令（见 CommandRegistry::registerPropertyEditor）。
     /// @param commandId 必须在本扩展的命名空间内，且已注册为即时命令或交互命令；命令注销时登记随之删除
     /// @return 命名空间不符、命令未注册或这类实体已有属性编辑命令时返回 false。
-    virtual bool registerPropertyEditor(DM::EntityType type, const QString& commandId) = 0;
+    virtual bool registerPropertyEditor(Type type, const QString& commandId) = 0;
 
     /// @brief 登记一个自定义实体类（RENDER_PLAN.md 第 4.8.2 节），扩展关闭时注销。
     /// @details T 派生自 DmCustomEntity，用 TYPESYSTEM_SOURCE_NAMED 注册类型，类名必须在本扩展的命名空间内

@@ -51,8 +51,6 @@ class DmTextStyle;
 class DmLineTypeTable;
 class DmDocumentListener;
 
-constexpr const char* DOCDEFAULTFORMAT = "Drawing Exchange YCD 2023 (*.ycd)";
-
 /// @brief 读写文件的结果码
 enum class DmFileStatus
 {
@@ -266,22 +264,6 @@ public:
     /// @brief 刷新视图：刷出待处理变更、通知文档内容已修改并请求重绘（不再全量重建实体容器）
     void regenerate();
 
-    /// @brief 获取文档保存路径
-    /// @return 文件路径
-    QString getFilename() const;
-
-    /// @brief 设置文档保存路径
-    /// @param filename 文件路径
-    void setFilename(const QString& filename);
-
-    /// @brief 获取保存文件格式
-    /// @return 格式字符串
-    QString getFormatType() const;
-
-    /// @brief 设置文件保存格式
-    /// @param ft 格式字符串
-    void setFormatType(const QString& ft);
-
     /// @brief 注册监听者；已注册或为空时不做任何事
     /// @param listener 监听者，文档不拥有它
     void addListener(DmDocumentListener* listener);
@@ -406,14 +388,6 @@ public:
     /// @return 单位类型
     DM::Unit getUnit() const;
 
-    /// @brief 判断网格是否开启
-    /// @return 如果网格开启则返回true
-    bool isGridOn();
-
-    /// @brief 设置网格显示状态
-    /// @param on 是否显示网格
-    void setGridOn(bool on);
-
     /// @brief 获取doc是否修改
     /// @return 如果已修改则返回true
     bool isModified() const;
@@ -468,8 +442,6 @@ private:
     std::vector<DmDocumentListener*>    m_listeners; ///< 监听者（如画布），不拥有
     DmChangeTracker                     m_changeTracker; ///< 变更跟踪器；有监听者时才记录
     DmPen                               m_activePen; ///< 文档当前的画笔
-    QString                             m_filename; ///< 文档保存路径
-    QString                             m_formatType; ///< 保存格式名
 };
 
 #endif

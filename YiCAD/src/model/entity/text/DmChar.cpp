@@ -100,7 +100,7 @@ void appendExplodedEntity(const DmEntity* e, std::vector<std::unique_ptr<DmEntit
     {
         return;
     }
-    if (e->getEntityType() == DM::EntityPolyline)
+    if (e->getTypeId() == DmPolyline::getClassTypeId())
     {
         static_cast<const DmPolyline*>(e)->explode(out);
     }
@@ -207,8 +207,8 @@ void DmChar::ensureGlyphStrokes() const
         {
             continue;
         }
-        const DM::EntityType type = stroke->getEntityType();
-        if (type == DM::EntityPolyline)
+        const Type type = stroke->getTypeId();
+        if (type == DmPolyline::getClassTypeId())
         {
             const auto* poly = static_cast<const DmPolyline*>(stroke);
             const auto& pdata = poly->getDataConstRef();
@@ -257,7 +257,7 @@ void DmChar::ensureGlyphStrokes() const
                 }
             }
         }
-        else if (type == DM::EntityCircle)
+        else if (type == DmCircle::getClassTypeId())
         {
             const auto* circle = static_cast<const DmCircle*>(stroke);
             const GePoint3d cPt = circle->getData().center();

@@ -135,7 +135,7 @@ public:
     static void setEnabled(bool enabled);
 
     /// @brief 按环境变量 YICAD_PROFILE 初始化开关。
-    ///        由 DmSystem::init 调用一次；重复调用是安全的。
+    ///        由 AppRuntimeService::init（或测试入口）调用一次；重复调用是安全的。
     static void configureFromEnvironment();
 
     /// @brief 把全部计数器汇总输出到 render 日志分类（Info 级别）

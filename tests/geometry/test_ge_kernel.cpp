@@ -1,5 +1,5 @@
 /// @file test_ge_kernel.cpp
-/// @brief 3D 纯数学几何内核 Ge* 与 DmVector/DmRect 桥接的单元测试
+/// @brief 3D 纯数学几何内核 Ge* 的单元测试
 
 #include <gtest/gtest.h>
 
@@ -9,7 +9,6 @@
 
 #include "GeBox3d.h"
 #include "GeCurve3d.h"
-#include "GeInterop.h"
 #include "GeIntersect.h"
 #include "GeMatrix3d.h"
 #include "GeOffset.h"
@@ -463,7 +462,7 @@ TEST(GeKernel, 椭圆求交含相切重合与多段线求交)
 }
 
 // ---------------------------------------------------------------------------
-// 偏移 GeOffset 与桥接 GeInterop
+// 偏移 GeOffset
 // ---------------------------------------------------------------------------
 
 TEST(GeKernel, 曲线偏移符号约定与椭圆平行曲线)
@@ -501,31 +500,6 @@ TEST(GeKernel, 曲线偏移符号约定与椭圆平行曲线)
     const auto rectIn = GeOffset::offset(rect, -1.0);
     ASSERT_TRUE(rectIn.has_value());
     EXPECT_NEAR(rectIn->area(), 8.0 * 4.0, 1.0e-9);
-}
-
-TEST(GeKernel, GeInterop与DmVector和DmRect无损桥接往返)
-{
-    const DmVector valid(1.25, -2.5, 3.75);
-    const auto gp = tryToGePoint3d(valid);
-    ASSERT_TRUE(gp.has_value());
-    expectPointNear(*gp, GePoint3d(1.25, -2.5, 3.75));
-    const DmVector roundTrip = toDmVector(*gp);
-    EXPECT_TRUE(roundTrip.valid);
-    EXPECT_DOUBLE_EQ(roundTrip.x, 1.25);
-    EXPECT_DOUBLE_EQ(roundTrip.y, -2.5);
-    EXPECT_DOUBLE_EQ(roundTrip.z, 3.75);
-
-    const DmVector invalid(false);
-    EXPECT_FALSE(tryToGePoint3d(invalid).has_value());
-    EXPECT_FALSE(tryToGeVector3d(invalid).has_value());
-    EXPECT_FALSE(toDmVector(std::optional<GePoint3d>{}).valid);
-
-    const DmRect r(DmVector(-1.0, -2.0, 0.0), DmVector(3.0, 4.0, 0.0));
-    const GeBox3d box = toGeBox3d(r);
-    EXPECT_FALSE(box.isEmpty());
-    const DmRect rBack = toDmRect(box);
-    EXPECT_DOUBLE_EQ(rBack.minP().x, -1.0);
-    EXPECT_DOUBLE_EQ(rBack.maxP().y, 4.0);
 }
 
 TEST(GeKernel, GeVectorSolutions增删变换与最近点查询)

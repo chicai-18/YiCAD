@@ -30,6 +30,7 @@
 #include <QCoreApplication>
 #include <QMouseEvent>
 
+#include "DmArc.h"
 #include "BasePlaceTool.h"
 #include "CircleData.h"
 #include "CommandPreview.h"
@@ -48,7 +49,6 @@
 #include "PlaceCommand.h"
 #include "Quadratic.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 namespace
 {
@@ -122,10 +122,10 @@ private:
     {
         std::vector<DmEntity*> circles;
         std::shared_ptr<CircleData> cData{std::make_shared<CircleData>()};
-        DmVector coord;
+        GePoint3d coord = GePoint3d::kOrigin;
         bool valid{false};
         std::vector<std::shared_ptr<CircleData>> candidates; ///< 求出的候选圆
-        DmVectorSolutions centers;
+        GeVectorSolutions centers;
     };
 
     /// @brief 回到某一状态（原 init(status)）：status < 0 时结束命令
@@ -167,7 +167,7 @@ void DrawCircleTan3Tool::onMouseMove(QMouseEvent* e)
     {
         case SetCenter:
         {
-            m_points.coord = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
+            m_points.coord = view()->toGraph(e->pos().x(), e->pos().y());
             m_command.preview().clear();
             if (preparePreview())
             {
@@ -196,11 +196,11 @@ bool DrawCircleTan3Tool::getData()
     // find the nearest circle
     size_t i                = 0;
     size_t const countLines = std::count_if(m_points.circles.begin(), m_points.circles.end(),
-                                            [](DmEntity* e) -> bool { return e->getEntityType() == DM::EntityLine; });
+                                            [](DmEntity* e) -> bool { return e->getTypeId() == DmLine::getClassTypeId(); });
 
     for (; i < m_points.circles.size(); ++i)
     {
-        if (m_points.circles[i]->getEntityType() == DM::EntityLine)
+        if (m_points.circles[i]->getTypeId() == DmLine::getClassTypeId())
         {
             break;
         }
@@ -208,13 +208,13 @@ bool DrawCircleTan3Tool::getData()
     m_points.candidates.clear();
     size_t i1 = (i + 1) % 3;
     size_t i2 = (i + 2) % 3;
-    if (i < m_points.circles.size() && m_points.circles[i]->getEntityType() == DM::EntityLine)
+    if (i < m_points.circles.size() && m_points.circles[i]->getTypeId() == DmLine::getClassTypeId())
     {
         // one or more lines
 
         Quadratic lc0(m_points.circles[i], m_points.circles[i1], false);
         Quadratic lc1;
-        DmVectorSolutions sol;
+        GeVectorSolutions sol;
         // detect degenerate case two circles with the same radius
         switch (countLines)
         {
@@ -230,14 +230,14 @@ bool DrawCircleTan3Tool::getData()
                         // loop through all mirroring cases
                         lc1           = Quadratic(m_points.circles[i], m_points.circles[i1], k & 1u);
                         Quadratic lc2 = Quadratic(m_points.circles[i], m_points.circles[i2], k & 2u);
-                        sol.push_back(toDmVectorSolutions(Quadratic::getIntersection(lc1, lc2)));
+                        sol.push_back(Quadratic::getIntersection(lc1, lc2));
                     }
                 }
                 break;
             case 2:
                 // 2 lines, one circle
                 {
-                    if (m_points.circles[i2]->getEntityType() == DM::EntityLine)
+                    if (m_points.circles[i2]->getTypeId() == DmLine::getClassTypeId())
                     {
                         std::swap(i1, i2);
                     }
@@ -248,7 +248,7 @@ bool DrawCircleTan3Tool::getData()
                         // loop through all mirroring cases
                         lc1           = Quadratic(m_points.circles[i2], m_points.circles[i], k & 1u);
                         Quadratic lc2 = Quadratic(m_points.circles[i2], m_points.circles[i1], k & 2u);
-                        sol.push_back(toDmVectorSolutions(Quadratic::getIntersection(lc1, lc2)));
+                        sol.push_back(Quadratic::getIntersection(lc1, lc2));
                     }
                 }
                 break;
@@ -265,13 +265,13 @@ bool DrawCircleTan3Tool::getData()
                     lc0       = c0->getQuadratic();
                     lc1       = c1->getQuadratic();
                     auto lc2  = c2->getQuadratic();
-                    auto sol1 = toDmVectorSolutions(Quadratic::getIntersection(lc0, lc1));
+                    auto sol1 = Quadratic::getIntersection(lc0, lc1);
                     if (sol1.size() < 1)
                     {
                         std::swap(lc0, lc2);
                         std::swap(i, i2);
                     }
-                    sol1 = toDmVectorSolutions(Quadratic::getIntersection(lc0, lc2));
+                    sol1 = Quadratic::getIntersection(lc0, lc2);
                     if (sol1.size() < 1)
                     {
                         std::swap(lc0, lc1);
@@ -285,31 +285,31 @@ bool DrawCircleTan3Tool::getData()
                     lc1           = line1->getQuadratic();
                     lc2           = line2->getQuadratic();
                     // intersection 0, 1
-                    sol1 = toDmVectorSolutions(Quadratic::getIntersection(lc0, lc1));
+                    sol1 = Quadratic::getIntersection(lc0, lc1);
                     if (!sol1.size())
                     {
                         return false;
                     }
-                    DmVector const v1 = sol1.at(0);
+                    const GePoint3d v1 = sol1.at(0);
                     double startAngle     = 0.5 * (line0->getStartAngle() + line1->getStartAngle());
 
                     // intersection 0, 2
-                    sol1 = toDmVectorSolutions(Quadratic::getIntersection(lc0, lc2));
+                    sol1 = Quadratic::getIntersection(lc0, lc2);
                     double endAngle;
                     if (sol1.size() < 1)
                     {
                         return false;
                     }
                     endAngle             = 0.5 * (line0->getStartAngle() + line2->getStartAngle());
-                    DmVector const& v2 = sol1.at(0);
+                    const GePoint3d& v2 = sol1.at(0);
                     // two bisector lines per intersection
                     for (unsigned j = 0; j < 2; ++j)
                     {
-                        DmLine l1{toGePoint3d(v1), toGePoint3d(v1 + DmVector{startAngle})};
+                        DmLine l1{v1, v1 + GeVector3d::polar(1.0, startAngle)};
                         for (unsigned j1 = 0; j1 < 2; ++j1)
                         {
-                            DmLine l2{toGePoint3d(v2), toGePoint3d(v2 + DmVector{endAngle})};
-                            sol.push_back(toDmVectorSolutions(Information::getIntersectionLineLine(&l1, &l2)));
+                            DmLine l2{v2, v2 + GeVector3d::polar(1.0, endAngle)};
+                            sol.push_back(Information::getIntersectionLineLine(&l1, &l2));
                             endAngle += M_PI_2;
                         }
                         startAngle += M_PI_2;
@@ -323,22 +323,22 @@ bool DrawCircleTan3Tool::getData()
         // line
         for (int j = 1; j <= 2; j++)
         {
-            if (m_points.circles[(i + j) % 3]->getEntityType() == DM::EntityCircle)
+            if (m_points.circles[(i + j) % 3]->getTypeId() == DmCircle::getClassTypeId())
             {
                 m_points.circles[i]->getNearestPointOnEntity(m_points.circles[(i + j) % 3]->getCenter().value_or(GePoint3d::kOrigin), false, &d);
                 if (d < DM_TOLERANCE)
                 {
                     Quadratic lc2(m_points.circles[i], m_points.circles[(i + j) % 3], true);
-                    sol.push_back(toDmVectorSolutions(Quadratic::getIntersection(lc2, lc1)));
+                    sol.push_back(Quadratic::getIntersection(lc2, lc1));
                 }
             }
         }
 
         // clean up duplicate and invalid
-        DmVectorSolutions sol1;
-        for (const DmVector& vp : sol)
+        GeVectorSolutions sol1;
+        for (const GePoint3d& vp : sol)
         {
-            if (vp.magnitude() > DM_MAXDOUBLE)
+            if (vp.asVector().length() > DM_MAXDOUBLE)
             {
                 continue;
             }
@@ -349,9 +349,8 @@ bool DrawCircleTan3Tool::getData()
             sol1.push_back(vp);
         }
 
-        for (auto const& v : sol1)
+        for (auto const& v3d : sol1)
         {
-            const GePoint3d v3d = toGePoint3d(v);
             m_points.circles[i]->getNearestPointOnEntity(v3d, false, &d);
             auto data = std::make_shared<CircleData>(v3d, d);
             if (!isEntityTangentToCircle(m_points.circles[(i + 1) % 3], *data))
@@ -393,8 +392,8 @@ bool DrawCircleTan3Tool::preparePreview()
     {
         m_command.preview().entities().addEntity(new DmPoint(nullptr, PointData(m_points.candidates.at(i)->getCenter())));
         double d;
-        DmCircle(nullptr, *m_points.candidates.at(i)).getNearestPointOnEntity(toGePoint3d(m_points.coord), false, &d);
-        double dCenter = m_points.coord.distanceTo(toDmVector(m_points.candidates.at(i)->getCenter()));
+        DmCircle(nullptr, *m_points.candidates.at(i)).getNearestPointOnEntity(m_points.coord, false, &d);
+        double dCenter = m_points.coord.distanceTo(m_points.candidates.at(i)->getCenter());
         d              = std::min(d, dCenter);
         if (d < dist)
         {
@@ -417,7 +416,7 @@ bool DrawCircleTan3Tool::preparePreview()
 DmEntity* DrawCircleTan3Tool::catchCircle(QMouseEvent* e)
 {
     DmEntity* ret = nullptr;
-    DmEntity* en  = snapper()->catchEntity(e, EntityTypeList{ DM::EntityArc, DM::EntityCircle, DM::EntityLine, DM::EntityPoint }, DM::ResolveAll);
+    DmEntity* en  = snapper()->catchEntity(e, EntityTypeList{ DmArc::getClassTypeId(), DmCircle::getClassTypeId(), DmLine::getClassTypeId(), DmPoint::getClassTypeId() }, DM::ResolveAll);
     if (!en)
     {
         return ret;
@@ -469,7 +468,7 @@ void DrawCircleTan3Tool::onMouseRelease(QMouseEvent* e)
             }
             break;
             case SetCenter:
-                m_points.coord = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
+                m_points.coord = view()->toGraph(e->pos().x(), e->pos().y());
                 if (preparePreview())
                 {
                     commit();

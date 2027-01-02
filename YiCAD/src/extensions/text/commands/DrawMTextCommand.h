@@ -35,8 +35,10 @@
 #include <QCoreApplication>
 #include <QPointer>
 
-#include "DmVector.h"
+#include "GePoint3d.h"
 #include "PlaceCommand.h"
+
+#include <optional>
 
 class DmDocument;
 class DmMText;
@@ -56,7 +58,7 @@ public:
     /// @brief 就地编辑已有的多行文字
     /// @param originText 原文字（编辑期间隐藏，提交时写回）
     /// @param clickPt 双击的位置，编辑框按它放置光标
-    DrawMTextCommand(DmMText* originText, const DmVector& clickPt);
+    DrawMTextCommand(DmMText* originText, const std::optional<GePoint3d>& clickPt);
     ~DrawMTextCommand() override;
 
     // ---- 编辑器与选项条（MTextEditor、UIMTextOptions）----
@@ -73,9 +75,9 @@ public:
     // ---- 工具调用 ----
 
     /// @brief 预览编辑框的范围
-    void previewBox(const DmVector& corner1, const DmVector& corner2);
+    void previewBox(const GePoint3d& corner1, const GePoint3d& corner2);
     /// @brief 编辑框的两个角点定好后显示选项条与编辑框，进入编辑
-    void startEditing(const DmVector& topLeft, const DmVector& bottomRight);
+    void startEditing(const GePoint3d& topLeft, const GePoint3d& bottomRight);
     /// @brief 编辑中在编辑框外按下：提交并结束
     void commitAndFinish();
 
@@ -105,9 +107,9 @@ private:
     bool isEditing() const;
 
     const bool m_isModify;                        ///< 是否就地编辑已有的文字
-    DmVector m_pos{false};                        ///< 编辑框左上角
-    DmVector m_secPos{false};                     ///< 编辑框右下角
-    DmVector m_clickPt{false};                    ///< 就地编辑时双击的位置
+    std::optional<GePoint3d> m_pos;               ///< 编辑框左上角
+    std::optional<GePoint3d> m_secPos;            ///< 编辑框右下角
+    std::optional<GePoint3d> m_clickPt;           ///< 就地编辑时双击的位置
     DmMText* m_pOriginText = nullptr;             ///< 原文字，仅就地编辑时有效
     DmMText* m_pEditingText = nullptr;            ///< 正在编辑的文字
     std::unique_ptr<MTextEditContext> m_context;  ///< 编辑上下文

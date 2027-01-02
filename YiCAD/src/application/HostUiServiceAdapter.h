@@ -63,7 +63,7 @@ public:
     }
 
     /// @brief 更新坐标控件（空操作）
-    void updateCoordinateWidget(const DmVector&, const DmVector&, bool = false) override
+    void updateCoordinateWidget(const GePoint3d&, const GeVector3d&, bool = false) override
     {
     }
 

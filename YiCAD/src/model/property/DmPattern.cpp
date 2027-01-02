@@ -25,7 +25,6 @@
 #include "DmPattern.h"
 #include <algorithm>
 #include <cmath>
-#include "DmSystem.h"
 #include "DmLayer.h"
 #include "GeVector3d.h"
 #include "Math2d.h"
@@ -50,11 +49,6 @@ DmPattern::DmPattern(const std::wstring& fileName)
     , m_pats()
     , loaded(false)
 {
-}
-
-DM::EntityType DmPattern::getEntityType() const
-{
-    return DM::EntityPattern;
 }
 
 std::wstring DmPattern::getPatternName() const

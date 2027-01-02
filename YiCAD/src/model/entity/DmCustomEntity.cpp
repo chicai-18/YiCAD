@@ -124,11 +124,6 @@ DmCustomEntity::DmCustomEntity(const DmCustomEntity& other)
 
 DmCustomEntity::~DmCustomEntity() = default;
 
-DM::EntityType DmCustomEntity::getEntityType() const
-{
-    return DM::EntityCustom;
-}
-
 QString DmCustomEntity::className() const
 {
     return QString::fromUtf8(getTypeId().getName());

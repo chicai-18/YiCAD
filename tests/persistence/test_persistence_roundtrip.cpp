@@ -62,7 +62,6 @@
 #include "DmText.h"
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
-#include "DmVector.h"
 #include "DmXline.h"
 #include "EllipseData.h"
 #include "EntityTable.h"
@@ -578,7 +577,7 @@ TEST(PersistencePacket, 自定义实体未注册时单对象封包降级为代�
     {
         SamplePipeRegistration reg;
         DmDocument src;
-        auto* pipe = new SamplePipeEntity({DmVector(0, 0), DmVector(10, 0)}, 2.0);
+        auto* pipe = new SamplePipeEntity({GePoint3d(0, 0), GePoint3d(10, 0)}, 2.0);
         pipe->setDocument(&src);
         ASSERT_TRUE(src.modelSpace()->add_direct(pipe));
         std::stringstream ss(std::ios::in | std::ios::out | std::ios::binary);

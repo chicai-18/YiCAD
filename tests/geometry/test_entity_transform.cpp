@@ -59,7 +59,6 @@
 #include "DmTextStyleTable.h"
 #include "DmXline.h"
 #include "EllipseData.h"
-#include "GeInterop.h"
 #include "GeMatrix3d.h"
 #include "HatchData.h"
 #include "ImageData.h"
@@ -336,7 +335,7 @@ TEST(EntityTransform, 块参照支持阵列镜像错切拒绝与非均匀缩放�
     blkRef.setDocument(&doc);
     blkRef.update();
     ASSERT_FALSE(blkRef.getEntityList().isEmpty());
-    EXPECT_EQ(blkRef.getEntityList().first()->getEntityType(), DM::EntityEllipse);
+    EXPECT_EQ(blkRef.getEntityList().first()->getTypeId(), DmEllipse::getClassTypeId());
 
     // 拒绝错切
     EXPECT_FALSE(blkRef.transformBy(makeShearXY(0.3)));

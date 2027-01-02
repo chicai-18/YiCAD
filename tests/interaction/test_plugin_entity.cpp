@@ -33,6 +33,7 @@
 #include <QFile>
 #include <QTemporaryDir>
 
+#include "DmCustomEntity.h"
 #include "DmArc.h"
 #include "DmCircle.h"
 #include "DmCustomEntityRegistry.h"
@@ -70,7 +71,7 @@ const QString kPipeClass = QStringLiteral("com.yicad.demo.Pipe");
 /// @brief 管道的数据（与 plugins/demo_plugin/DemoPipe.cpp 的编码相同）
 struct Pipe
 {
-    std::vector<DmVector> vertices;
+    std::vector<GePoint3d> vertices;
     double diameter = 0.0;
 };
 
@@ -93,7 +94,7 @@ std::string encodePipe(const Pipe& pipe)
 {
     yicad::plugin::ByteWriter writer;
     writer.u32(static_cast<uint32_t>(pipe.vertices.size()));
-    for (const DmVector& v : pipe.vertices)
+    for (const GePoint3d& v : pipe.vertices)
     {
         writer.point3d({v.x, v.y, v.z});
     }
@@ -102,9 +103,9 @@ std::string encodePipe(const Pipe& pipe)
     return std::string(bytes.begin(), bytes.end());
 }
 
-std::vector<DmVector> points(std::initializer_list<DmVector> values)
+std::vector<GePoint3d> points(std::initializer_list<GePoint3d> values)
 {
-    return std::vector<DmVector>(values);
+    return std::vector<GePoint3d>(values);
 }
 
 /// @brief 装了 demo 插件与 DXF 插件的运行时和一份文档
@@ -127,7 +128,7 @@ struct PluginEntityTest : ::testing::Test
         std::vector<DmCustomEntity*> result;
         for (DmEntity* e : *document.activeSpace())
         {
-            if (!e->isErased() && e->getEntityType() == DM::EntityCustom)
+            if (!e->isErased() && e->isDerivedFrom(DmCustomEntity::getClassTypeId()))
             {
                 result.push_back(static_cast<DmCustomEntity*>(e));
             }
@@ -229,7 +230,7 @@ TEST_F(PluginEntityTest, 插件命令在事务里建管道可撤销)
     ASSERT_NE(pipe, nullptr);
     EXPECT_EQ(pipe->className(), kPipeClass);
     const Pipe data = decodePipe(pipe->data());
-    EXPECT_EQ(data.vertices, points({DmVector(0, 0), DmVector(100, 0), DmVector(100, 60)}));
+    EXPECT_EQ(data.vertices, points({GePoint3d(0, 0), GePoint3d(100, 0), GePoint3d(100, 60)}));
     EXPECT_DOUBLE_EQ(data.diameter, 10.0);
     // 包围框是插件给的：折点外扩 max(2.6×5, "DN10" 4 字 × 4) = 16
     EXPECT_NEAR(pipe->getMin().x, -16.0, 1e-9);
@@ -259,7 +260,7 @@ TEST_F(PluginEntityTest, 炸开交给插件)
 {
     DmPluginEntity* pipe = addPipe();
     ASSERT_NE(pipe, nullptr);
-    std::map<DM::EntityType, int> counts;
+    std::map<Type, int> counts;
     QString text;
     bool redFill = false;
     std::vector<std::unique_ptr<DmEntity>> pipeParts;
@@ -267,7 +268,7 @@ TEST_F(PluginEntityTest, 炸开交给插件)
     for (const auto& partPtr : pipeParts)
     {
         DmEntity* part = partPtr.get();
-        ++counts[part->getEntityType()];
+        ++counts[part->getTypeId()];
         EXPECT_EQ(part->getDocument(), &doc);
         EXPECT_EQ(part->getLayer(false), pipe->getLayer(false)) << "没给图层：取被炸开的实体的";
         if (auto* t = dynamic_cast<DmText*>(part))
@@ -279,10 +280,10 @@ TEST_F(PluginEntityTest, 炸开交给插件)
             redFill = part->getPen(false).getColor() == DmColor(255, 0, 0);
         }
     }
-    EXPECT_EQ(counts[DM::EntityPolyline], 1) << "中心线";
-    EXPECT_EQ(counts[DM::EntityLine], 4) << "两段各两条边线";
-    EXPECT_EQ(counts[DM::EntityArc], 2) << "两端的半圆";
-    EXPECT_EQ(counts[DM::EntityHatch], 1) << "箭头";
+    EXPECT_EQ(counts[DmPolyline::getClassTypeId()], 1) << "中心线";
+    EXPECT_EQ(counts[DmLine::getClassTypeId()], 4) << "两段各两条边线";
+    EXPECT_EQ(counts[DmArc::getClassTypeId()], 2) << "两端的半圆";
+    EXPECT_EQ(counts[DmHatch::getClassTypeId()], 1) << "箭头";
     EXPECT_TRUE(redFill);
     EXPECT_EQ(text, QStringLiteral("DN10")) << "插件的炸开给出文字，不是笔画";
     // 炸开会话由宿主结束：之后插件命令照常能开事务
@@ -300,7 +301,7 @@ TEST_F(PluginEntityTest, 夹点交给插件)
     EXPECT_EQ(grips.get(3), GePoint3d(0, 5, 0)) << "改管径的夹点";
 
     pipe->moveRef(GePoint3d(100, 60, 0), GeVector3d(10, 0, 0));
-    EXPECT_EQ(decodePipe(pipe->data()).vertices.back(), DmVector(110, 60));
+    EXPECT_EQ(decodePipe(pipe->data()).vertices.back(), GePoint3d(110, 60));
     pipe->moveRef(GePoint3d(0, 5, 0), GeVector3d(0, 5, 0));
     EXPECT_DOUBLE_EQ(decodePipe(pipe->data()).diameter, 20.0);
 }
@@ -320,12 +321,12 @@ TEST_F(PluginEntityTest, 变换交给插件)
     DmPluginEntity* pipe = addPipe();
     ASSERT_NE(pipe, nullptr);
     pipe->move(GeVector3d(10, 20, 0));
-    EXPECT_EQ(decodePipe(pipe->data()).vertices.front(), DmVector(10, 20));
+    EXPECT_EQ(decodePipe(pipe->data()).vertices.front(), GePoint3d(10, 20));
     pipe->scale(GePoint3d(10, 20, 0), GeVector3d(2, 2, 1));
     EXPECT_DOUBLE_EQ(decodePipe(pipe->data()).diameter, 20.0);
-    EXPECT_EQ(decodePipe(pipe->data()).vertices[1], DmVector(210, 20));
+    EXPECT_EQ(decodePipe(pipe->data()).vertices[1], GePoint3d(210, 20));
     pipe->mirror(GePoint3d(0, 0, 0), GePoint3d(1, 0, 0));
-    EXPECT_EQ(decodePipe(pipe->data()).vertices.front(), DmVector(10, -20));
+    EXPECT_EQ(decodePipe(pipe->data()).vertices.front(), GePoint3d(10, -20));
 }
 
 TEST_F(PluginEntityTest, 插件命令在事务里改数据可撤销)
@@ -418,7 +419,7 @@ TEST_F(PluginEntityTest, 原生格式存读)
     ASSERT_EQ(entities.size(), 1u);
     auto* pipe = dynamic_cast<DmPluginEntity*>(entities.front());
     ASSERT_NE(pipe, nullptr) << "插件在：读回插件实体";
-    EXPECT_EQ(decodePipe(pipe->data()).vertices.back(), DmVector(100, 60));
+    EXPECT_EQ(decodePipe(pipe->data()).vertices.back(), GePoint3d(100, 60));
 }
 
 TEST_F(PluginEntityTest, 插件不在时读成代理按代理图形显示)
@@ -468,7 +469,7 @@ TEST_F(PluginEntityTest, 数据版本比插件新时读成代理)
     ASSERT_TRUE(session);
     yicad::plugin::ImportContainer modelSpace;
     ASSERT_EQ(session.modelSpace(modelSpace), YICAD_IMPORT_SUCCESS);
-    const std::string bytes = encodePipe({points({DmVector(0, 0), DmVector(10, 0)}), 2.0});
+    const std::string bytes = encodePipe({points({GePoint3d(0, 0), GePoint3d(10, 0)}), 2.0});
     yicad::plugin::CustomEntityData newer(kPipeClass.toStdString(), 2, std::vector<uint8_t>(bytes.begin(), bytes.end()));
     newer.setProxyFlags(YICAD_PROXY_ERASE);
     yicad::plugin::CustomEntityData current(kPipeClass.toStdString(), 1, std::vector<uint8_t>(bytes.begin(), bytes.end()));
@@ -497,7 +498,7 @@ TEST_F(PluginEntityTest, DXF往返)
     ASSERT_EQ(entities.size(), 1u);
     auto* pipe = dynamic_cast<DmPluginEntity*>(entities.front());
     ASSERT_NE(pipe, nullptr);
-    EXPECT_EQ(decodePipe(pipe->data()).vertices.back(), DmVector(100, 60));
+    EXPECT_EQ(decodePipe(pipe->data()).vertices.back(), GePoint3d(100, 60));
 
     // 插件不在：按 DXF 里的代理图形显示
     detachPlugin();
@@ -507,18 +508,18 @@ TEST_F(PluginEntityTest, DXF往返)
     ASSERT_EQ(entities.size(), 1u);
     auto* proxy = dynamic_cast<DmProxyEntity*>(entities.front());
     ASSERT_NE(proxy, nullptr);
-    std::map<DM::EntityType, int> counts;
+    std::map<Type, int> counts;
     std::vector<std::unique_ptr<DmEntity>> proxyParts;
     proxy->explode(proxyParts);
     for (const auto& part : proxyParts)
     {
-        ++counts[part->getEntityType()];
+        ++counts[part->getTypeId()];
     }
     // 代理图形里文字是笔画（TrueType 字形的三角形读回成 SOLID，SHX 字形是线），只数确定的几项
-    EXPECT_EQ(counts[DM::EntityArc], 2) << "两端的半圆";
-    EXPECT_GE(counts[DM::EntityLine], 4) << "四条边线";
-    EXPECT_GE(counts[DM::EntityPolyline], 1) << "中心线";
-    EXPECT_EQ(counts[DM::EntityHatch], 1) << "箭头";
+    EXPECT_EQ(counts[DmArc::getClassTypeId()], 2) << "两端的半圆";
+    EXPECT_GE(counts[DmLine::getClassTypeId()], 4) << "四条边线";
+    EXPECT_GE(counts[DmPolyline::getClassTypeId()], 1) << "中心线";
+    EXPECT_EQ(counts[DmHatch::getClassTypeId()], 1) << "箭头";
 }
 
 TEST(PluginGiTest, 单次worldDraw的输出超过上限后丢弃)

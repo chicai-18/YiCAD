@@ -9,7 +9,6 @@
 
 #include <cmath>
 
-#include "DmVector.h"
 #include "GuiCoordinateInput.h"
 
 namespace

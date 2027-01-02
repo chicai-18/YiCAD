@@ -24,6 +24,7 @@
 #include "DrawLinePolygonCommand.h"
 
 #include <cmath>
+#include <optional>
 
 #include <QMouseEvent>
 
@@ -40,7 +41,6 @@
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 namespace
 {
@@ -91,11 +91,11 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = toDmVector(snapper()->snapPoint(e));
-        if (status() == SetPoint && m_center.valid)
+        const GePoint3d mouse = snapper()->snapPoint(e);
+        if (status() == SetPoint && m_center.has_value())
         {
             m_point = mouse;
-            m_command.previewPolygon(m_center, m_point);
+            m_command.previewPolygon(*m_center, *m_point);
         }
     }
 
@@ -103,7 +103,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -112,18 +112,21 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& mouse) override
+    void onCoordinate(const GePoint3d& mouse) override
     {
         switch (status())
         {
         case SetCenter:
             m_center = mouse;
             setStatus(SetPoint);
-            view()->moveRelativeZero(toGePoint3d(mouse));
+            view()->moveRelativeZero(mouse);
             break;
         case SetPoint:
             m_point = mouse;
-            m_command.commitPolygon(m_center, m_point);
+            if (m_center.has_value())
+            {
+                m_command.commitPolygon(*m_center, *m_point);
+            }
             finishIfOrthogonal();
             break;
         default:
@@ -191,24 +194,24 @@ private:
     }
 
     LinePolygonCommand& m_command;
-    DmVector m_center;              ///< 多边形中心点
-    DmVector m_point;               ///< 角点或切点
-    Status m_lastStatus = SetCenter; ///< 进入输入边数前的状态
+    std::optional<GePoint3d> m_center; ///< 多边形中心点
+    std::optional<GePoint3d> m_point;  ///< 角点或切点
+    Status m_lastStatus = SetCenter;   ///< 进入输入边数前的状态
 };
 
 /// @brief 以中心、半径、起始角画 number 条边
-std::vector<DmLine*> createRegularPolygon(DmEntityGroup* container, DmDocument* doc, const DmVector& center,
-                                          const DmVector& corner, int number)
+std::vector<DmLine*> createRegularPolygon(DmEntityGroup* container, DmDocument* doc, const GePoint3d& center,
+                                          const GePoint3d& corner, int number)
 {
     std::vector<DmLine*> ret;
     const double r = center.distanceTo(corner);
-    const double angle0 = center.angleTo(corner);
+    const double angle0 = (corner - center).angle2d();
     const double da = TWO_PI / number;
     for (int i = 0; i < number; ++i)
     {
-        const DmVector& c0 = center + DmVector::polar(r, angle0 + i * da);
-        const DmVector& c1 = center + DmVector::polar(r, angle0 + ((i + 1) % number) * da);
-        DmLine* line = new DmLine(nullptr, toGePoint3d(c0), toGePoint3d(c1));
+        const GePoint3d c0 = center + GeVector3d::polar(r, angle0 + i * da);
+        const GePoint3d c1 = center + GeVector3d::polar(r, angle0 + ((i + 1) % number) * da);
+        DmLine* line = new DmLine(nullptr, c0, c1);
         line->setDocument(doc);
         ret.emplace_back(line);
         if (container)
@@ -225,14 +228,14 @@ std::unique_ptr<BasePlaceTool> LinePolygonCommand::createTool()
     return std::make_unique<LinePolygonTool>(*this, document(), view());
 }
 
-void LinePolygonCommand::previewPolygon(const DmVector& center, const DmVector& point)
+void LinePolygonCommand::previewPolygon(const GePoint3d& center, const GePoint3d& point)
 {
     preview().clear();
     createPolygon(preview().entities().getEntityContainer(), center, point);
     preview().draw();
 }
 
-void LinePolygonCommand::commitPolygon(const DmVector& center, const DmVector& point)
+void LinePolygonCommand::commitPolygon(const GePoint3d& center, const GePoint3d& point)
 {
     preview().clear();
     auto lines = createPolygon(nullptr, center, point);
@@ -266,10 +269,10 @@ void DrawLinePolygonCenCorCommand::inputNumber(int n)
 }
 
 std::vector<DmLine*> DrawLinePolygonCenCorCommand::createPolygon(DmEntityGroup* container,
-                                                                 const DmVector& center,
-                                                                 const DmVector& corner) const
+                                                                 const GePoint3d& center,
+                                                                 const GePoint3d& corner) const
 {
-    if (!center.valid || !corner.valid || m_number < MIN_POLYGON_EDGES)
+    if (m_number < MIN_POLYGON_EDGES)
     {
         return {};
     }
@@ -299,18 +302,19 @@ void DrawLinePolygonCenTanCommand::inputNumber(int n)
 }
 
 std::vector<DmLine*> DrawLinePolygonCenTanCommand::createPolygon(DmEntityGroup* container,
-                                                                 const DmVector& center,
-                                                                 const DmVector& tangent) const
+                                                                 const GePoint3d& center,
+                                                                 const GePoint3d& tangent) const
 {
-    if (!center.valid || !tangent.valid || m_number < MIN_POLYGON_EDGES)
+    if (m_number < MIN_POLYGON_EDGES)
     {
         return {};
     }
     // 切点是边的中点：先求出一个角点
-    DmVector corner(0, 0);
     const double angle = TWO_PI / m_number / 2.0;
-    corner.x = tangent.x + (center.y - tangent.y) * std::tan(angle);
-    corner.y = tangent.y + (tangent.x - center.x) * std::tan(angle);
+    const GePoint3d corner(
+        tangent.x + (center.y - tangent.y) * std::tan(angle),
+        tangent.y + (tangent.x - center.x) * std::tan(angle),
+        center.z);
     return createRegularPolygon(container, document(), center, corner, m_number);
 }
 

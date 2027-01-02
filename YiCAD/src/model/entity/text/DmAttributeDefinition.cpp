@@ -94,11 +94,6 @@ DmEntity* DmAttributeDefinition::clone() const
 	return t;
 }
 
-DM::EntityType DmAttributeDefinition::getEntityType() const
-{
-	return DM::EntityAttributeDefinition;
-}
-
 AttributeDefinitionData& DmAttributeDefinition::getAttributeDataRef()
 {
 	return data;

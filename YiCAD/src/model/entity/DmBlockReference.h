@@ -25,6 +25,8 @@
 #ifndef DMBLOCKREFERENCE_H
 #define DMBLOCKREFERENCE_H
 
+#include <QList>
+
 #include "DmEntity.h"
 
 class DmBlockTable;
@@ -65,8 +67,6 @@ public:
 
     virtual DmEntity* clone() const;
 
-    /// @return DM::EntityBlockReference
-    virtual DM::EntityType getEntityType() const;
 
     /// @return 返回定义该块参照的数据副本
     DmBlockReferenceData getData() const;

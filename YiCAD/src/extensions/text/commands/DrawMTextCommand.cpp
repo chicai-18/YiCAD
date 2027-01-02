@@ -22,7 +22,6 @@
 /// @brief DrawMTextCommand 与多行文字工具的实现（提交、放弃与界面的收放从原 ActionDrawMText 搬来）
 
 #include "DrawMTextCommand.h"
-#include "GeInterop.h"
 
 #include <algorithm>
 
@@ -133,7 +132,7 @@ protected:
         {
             return;
         }
-        if (!m_first.valid)
+        if (!m_first.has_value())
         {
             HOSTUISERVICE->updateMouseWidget(DrawMTextCommand::tr("Specify first point of edit box"),
                                                 DrawMTextCommand::tr("Cancel"));
@@ -153,7 +152,7 @@ protected:
             {
                 if (MTextEditor* editor = m_command.editor())
                 {
-                    const DmVector worldPos = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
+                    const GePoint3d worldPos = view()->toGraph(e->pos().x(), e->pos().y());
                     editor->handleMouseMove(worldPos);
                 }
             }
@@ -163,10 +162,10 @@ protected:
         {
             return;
         }
-        const DmVector mouse = toDmVector(snapper()->snapPoint(e));
-        if (m_first.valid)
+        const GePoint3d mouse = snapper()->snapPoint(e);
+        if (m_first.has_value())
         {
-            m_command.previewBox(m_first, mouse);
+            m_command.previewBox(*m_first, mouse);
         }
     }
 
@@ -178,7 +177,7 @@ protected:
             {
                 if (MTextEditor* editor = m_command.editor())
                 {
-                    const DmVector worldPos = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
+                    const GePoint3d worldPos = view()->toGraph(e->pos().x(), e->pos().y());
                     editor->handleMouseRelease(worldPos, e->button());
                 }
             }
@@ -190,7 +189,7 @@ protected:
         }
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -206,7 +205,7 @@ protected:
         {
             return;
         }
-        const DmVector worldPos = toDmVector(view()->toGraph(e->pos().x(), e->pos().y()));
+        const GePoint3d worldPos = view()->toGraph(e->pos().x(), e->pos().y());
         if (MTextEditor* editor = m_command.editor(); editor && editor->handleMousePress(worldPos, e->button()))
         {
             return;
@@ -275,21 +274,21 @@ protected:
         return BasePlaceTool::onInputMethodQuery(query);
     }
 
-    void onCoordinate(const DmVector& coord) override
+    void onCoordinate(const GePoint3d& coord) override
     {
         if (status() != DrawingBoundingBox)
         {
             return;
         }
-        if (!m_first.valid)
+        if (!m_first.has_value())
         {
             m_first = coord;
             updateHints();
             return;
         }
         // 左上、右下角点
-        const DmVector topLeft(std::min(m_first.x, coord.x), std::max(m_first.y, coord.y));
-        const DmVector bottomRight(std::max(m_first.x, coord.x), std::min(m_first.y, coord.y));
+        const GePoint3d topLeft(std::min(m_first->x, coord.x), std::max(m_first->y, coord.y), 0.0);
+        const GePoint3d bottomRight(std::max(m_first->x, coord.x), std::min(m_first->y, coord.y), 0.0);
         m_command.startEditing(topLeft, bottomRight);
     }
 
@@ -298,7 +297,7 @@ protected:
 
 private:
     DrawMTextCommand& m_command;
-    DmVector m_first{false}; ///< 编辑框的第一个角点
+    std::optional<GePoint3d> m_first; ///< 编辑框的第一个角点
 };
 }  // namespace
 
@@ -307,7 +306,7 @@ DrawMTextCommand::DrawMTextCommand()
 {
 }
 
-DrawMTextCommand::DrawMTextCommand(DmMText* originText, const DmVector& clickPt)
+DrawMTextCommand::DrawMTextCommand(DmMText* originText, const std::optional<GePoint3d>& clickPt)
     : m_isModify(true)
     , m_clickPt(clickPt)
     , m_pOriginText(originText)
@@ -321,9 +320,9 @@ DrawMTextCommand::DrawMTextCommand(DmMText* originText, const DmVector& clickPt)
         m_pEditingText->moveEntities(GePoint3d::kOrigin - pos);
         m_pEditingText->rotateEntities(GePoint3d::kOrigin, -angle);
         m_pEditingText->moveEntities(pos - GePoint3d::kOrigin);
-        if (m_clickPt.valid)
+        if (m_clickPt.has_value())
         {
-            m_clickPt.rotate(toDmVector(pos), -angle);
+            m_clickPt = pos + (*m_clickPt - pos).rotateBy(-angle);
         }
     }
 }
@@ -368,7 +367,7 @@ bool DrawMTextCommand::isEditing() const
     return tool && tool->isEditing() && !m_done;
 }
 
-void DrawMTextCommand::previewBox(const DmVector& corner1, const DmVector& corner2)
+void DrawMTextCommand::previewBox(const GePoint3d& corner1, const GePoint3d& corner2)
 {
     preview().clear();
     const DmColor color(BOUNDING_BOX_PREVIEW_RGB, BOUNDING_BOX_PREVIEW_RGB, BOUNDING_BOX_PREVIEW_RGB);
@@ -377,9 +376,9 @@ void DrawMTextCommand::previewBox(const DmVector& corner1, const DmVector& corne
         ? document()->getLineTypeTable()->continuousId()
         : DmTypedId<DmLineType>{};
     poly->setPen(DmPen(color, DM::Width00, continuousId));
-    poly->appendVertex(toGePoint3d(corner1));
+    poly->appendVertex(corner1);
     poly->appendVertex(GePoint3d(corner2.x, corner1.y, 0.0));
-    poly->appendVertex(toGePoint3d(corner2));
+    poly->appendVertex(corner2);
     poly->appendVertex(GePoint3d(corner1.x, corner2.y, 0.0));
     poly->setClosed(true);
     poly->update();
@@ -387,7 +386,7 @@ void DrawMTextCommand::previewBox(const DmVector& corner1, const DmVector& corne
     preview().draw();
 }
 
-void DrawMTextCommand::startEditing(const DmVector& topLeft, const DmVector& bottomRight)
+void DrawMTextCommand::startEditing(const GePoint3d& topLeft, const GePoint3d& bottomRight)
 {
     m_pos = topLeft;
     m_secPos = bottomRight;
@@ -433,7 +432,7 @@ void DrawMTextCommand::initDisplayDialogs()
     // 准备编辑文字实体（新建态或修改态）
     if (m_isModify)
     {
-        const DmVector pos = toDmVector(m_pEditingText->getPosition());
+        const GePoint3d pos = m_pEditingText->getPosition();
         m_pos = pos;
         auto* mtextData = const_cast<MTextData*>(m_pEditingText->getDataConstPtr());
         double defineHeight = mtextData->getDefineHeight();
@@ -450,14 +449,16 @@ void DrawMTextCommand::initDisplayDialogs()
             defineWidth = DEFAULT_DEFINE_WIDTH;
             mtextData->setDefineWidth(defineWidth);
         }
-        m_secPos = pos + DmVector(defineWidth, -defineHeight);
+        m_secPos = pos + GeVector3d(defineWidth, -defineHeight, 0.0);
     }
     else
     {
         DmTextStyle* activeStyle = document()->getTextStyleTable()->getActive();
         const double defaultHeight = activeStyle->getValidDefaultHeight();
-        const double defineWidth = m_secPos.x - m_pos.x;
-        MTextData data(toGePoint3d(m_pos), defaultHeight, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+        const GePoint3d topLeft = m_pos.value_or(GePoint3d::kOrigin);
+        const GePoint3d bottomRight = m_secPos.value_or(GePoint3d::kOrigin);
+        const double defineWidth = bottomRight.x - topLeft.x;
+        MTextData data(topLeft, defaultHeight, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                        LINE_HEIGHT_PER_CHAR_HEIGHT * defaultHeight, defineWidth, "", activeStyle, 0.0);
         m_pEditingText = new DmMText(nullptr, data);
         m_pEditingText->setDocument(document());
@@ -468,11 +469,11 @@ void DrawMTextCommand::initDisplayDialogs()
     m_editor = std::make_unique<MTextEditor>(m_pEditingText, view(), m_context.get());
     if (m_isModify)
     {
-        m_editor->setCornersForModify(m_pos, m_secPos, m_clickPt);
+        m_editor->setCornersForModify(*m_pos, *m_secPos, m_clickPt);
     }
     else
     {
-        m_editor->setCornersForNew(m_pos, m_secPos);
+        m_editor->setCornersForNew(m_pos.value_or(GePoint3d::kOrigin), m_secPos.value_or(GePoint3d::kOrigin));
     }
 
     // 必须先切换工具状态为 Editing，再开启文本输入并 focusView()：

@@ -22,7 +22,6 @@
 /// @brief DrawTextCommand 与单行文字工具的实现
 
 #include "DrawTextCommand.h"
-#include "GeInterop.h"
 
 #include <QMouseEvent>
 #include <QStringList>
@@ -90,7 +89,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        const DmVector mouse = toDmVector(snapper()->snapPoint(e));
+        const GePoint3d mouse = snapper()->snapPoint(e);
         if (status() == SetPos)
         {
             m_pos = mouse;
@@ -106,7 +105,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -122,7 +121,7 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& coord) override
+    void onCoordinate(const GePoint3d& coord) override
     {
         switch (status())
         {
@@ -196,7 +195,7 @@ protected:
 
 private:
     DrawTextCommand& m_command;
-    DmVector m_pos; ///< 插入点（对齐、布满方式的第一点）
+    GePoint3d m_pos = GePoint3d::kOrigin; ///< 插入点（对齐、布满方式的第一点）
 };
 
 /// @brief 对齐与布满方式要两点
@@ -260,7 +259,7 @@ bool DrawTextCommand::needsSecondPoint() const
     return isTwoPointMode(m_data->getTextMode());
 }
 
-void DrawTextCommand::previewText(const DmVector& pos)
+void DrawTextCommand::previewText(const GePoint3d& pos)
 {
     preview().clear();
     if (needsSecondPoint())
@@ -275,37 +274,37 @@ void DrawTextCommand::previewText(const DmVector& pos)
     preview().draw();
 }
 
-void DrawTextCommand::previewLine(const DmVector& first, const DmVector& second)
+void DrawTextCommand::previewLine(const GePoint3d& first, const GePoint3d& second)
 {
     preview().clear();
-    preview().entities().appendEntity(new DmLine(nullptr, LineData(toGePoint3d(first), toGePoint3d(second))));
+    preview().entities().appendEntity(new DmLine(nullptr, LineData(first, second)));
     preview().draw();
 }
 
-void DrawTextCommand::commitOnePoint(const DmVector& pos)
+void DrawTextCommand::commitOnePoint(const GePoint3d& pos)
 {
     setDataWithOnePoint(pos);
     commit();
 }
 
-void DrawTextCommand::commitTwoPoints(const DmVector& first, const DmVector& second)
+void DrawTextCommand::commitTwoPoints(const GePoint3d& first, const GePoint3d& second)
 {
-    m_data->setPosition(toGePoint3d(first));
-    m_data->setAlignment(toGePoint3d(second));
+    m_data->setPosition(first);
+    m_data->setAlignment(second);
     commit();
 }
 
-void DrawTextCommand::setDataWithOnePoint(const DmVector& pos)
+void DrawTextCommand::setDataWithOnePoint(const GePoint3d& pos)
 {
     if (m_data->getTextMode() == ETextMode::kTextLeft)
     {
         // 左对齐的对齐点为 0，位置随插入点
-        m_data->setPosition(toGePoint3d(pos));
+        m_data->setPosition(pos);
         m_data->setAlignment(GePoint3d::kOrigin);
     }
     else
     {
-        m_data->setAlignment(toGePoint3d(pos));
+        m_data->setAlignment(pos);
     }
 }
 

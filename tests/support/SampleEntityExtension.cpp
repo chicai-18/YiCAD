@@ -21,6 +21,7 @@
 #include "support/SampleEntityExtension.h"
 
 #include <memory>
+#include <optional>
 
 #include <QMouseEvent>
 
@@ -34,7 +35,6 @@
 #include "ISnapService.h"
 #include "PlaceCommand.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 #include "support/SamplePipeEntity.h"
 
 int SampleEntityExtension::propertyRuns = 0;
@@ -47,7 +47,7 @@ class SamplePipeCommand : public PlaceCommand
 {
 public:
     /// @brief 预览从 start 到 end 的管道
-    void previewPipe(const DmVector& start, const DmVector& end)
+    void previewPipe(const GePoint3d& start, const GePoint3d& end)
     {
         preview().clear();
         auto* pipe = new SamplePipeEntity({start, end}, SampleEntityExtension::kDiameter);
@@ -58,7 +58,7 @@ public:
     }
 
     /// @brief 提交从 start 到 end 的管道
-    void commitPipe(const DmVector& start, const DmVector& end)
+    void commitPipe(const GePoint3d& start, const GePoint3d& end)
     {
         preview().clear();
         auto* pipe = new SamplePipeEntity({start, end}, SampleEntityExtension::kDiameter);
@@ -94,10 +94,10 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        const DmVector mouse = toDmVector(snapper()->snapPoint(e));
-        if (status() == 1 && m_start.valid)
+        const GePoint3d mouse = snapper()->snapPoint(e);
+        if (status() == 1 && m_start.has_value())
         {
-            m_command.previewPipe(m_start, mouse);
+            m_command.previewPipe(*m_start, mouse);
         }
     }
 
@@ -105,7 +105,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -114,7 +114,7 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& pos) override
+    void onCoordinate(const GePoint3d& pos) override
     {
         if (status() == 0)
         {
@@ -122,13 +122,16 @@ protected:
             setStatus(1);
             return;
         }
-        m_command.commitPipe(m_start, pos);
+        if (m_start.has_value())
+        {
+            m_command.commitPipe(*m_start, pos);
+        }
         setStatus(0);
     }
 
 private:
     SamplePipeCommand& m_command;
-    DmVector m_start{false};
+    std::optional<GePoint3d> m_start;
 };
 
 std::unique_ptr<BasePlaceTool> SamplePipeCommand::createTool()

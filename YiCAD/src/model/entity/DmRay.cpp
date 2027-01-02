@@ -74,11 +74,6 @@ DmEntity* DmRay::clone() const
     return c;
 }
 
-DM::EntityType DmRay::getEntityType() const
-{
-    return DM::EntityRay;
-}
-
 GePoint3d DmRay::getBasePoint()
 {
     return data.basePoint();

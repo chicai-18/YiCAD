@@ -105,11 +105,6 @@ DmEntity* DmDimAligned::clone() const
 	return d;
 }
 
-DM::EntityType DmDimAligned::getEntityType() const
-{
-	return DM::EntityDimAligned;
-}
-
 GeVectorSolutions DmDimAligned::getRefPoints() const
 {
 	GeVectorSolutions sol;

@@ -1202,13 +1202,13 @@ TEST(DependencyPropagatorTest, TextStyleDimStyleAndNestedBlocks)
             {
                 continue;
             }
-            if (sub->getEntityType() == DM::EntityLine)
+            if (sub->getTypeId() == DmLine::getClassTypeId())
             {
                 auto* line = static_cast<DmLine*>(sub);
                 expectVecNear(line->getEndpoint(), GePoint3d(42.0, 17.0, 0.0));
                 foundUpdatedLine = true;
             }
-            else if (sub->getEntityType() == DM::EntityBlockReference)
+            else if (sub->getTypeId() == DmBlockReference::getClassTypeId())
             {
                 self(*static_cast<const DmBlockReference*>(sub), self);
             }

@@ -90,7 +90,7 @@ struct EmptyScene
     }
 
     /// @brief 一段管道：绿色（箭头自己是红色）
-    SamplePipeEntity* makePipe(const std::vector<DmVector>& vertices)
+    SamplePipeEntity* makePipe(const std::vector<GePoint3d>& vertices)
     {
         auto* pipe = new SamplePipeEntity(vertices, 12.0);
         pipe->setDocument(&scene.document());
@@ -155,8 +155,8 @@ TEST(RenderCustomTest, 代理按代理图形画与原实体逐像素相同)
     ASSERT_TRUE(s.scene.error().isEmpty()) << s.scene.error().toStdString();
     const QImage empty = s.scene.grab();
 
-    SamplePipeEntity* first = s.makePipe({DmVector(0, 0), DmVector(100, 0), DmVector(120, 40)});
-    SamplePipeEntity* second = s.makePipe({DmVector(10, 60), DmVector(90, 30)});
+    SamplePipeEntity* first = s.makePipe({GePoint3d(0, 0), GePoint3d(100, 0), GePoint3d(120, 40)});
+    SamplePipeEntity* second = s.makePipe({GePoint3d(10, 60), GePoint3d(90, 30)});
     s.add(first);
     s.add(second);
     const QImage original = s.scene.grab();
@@ -177,7 +177,7 @@ TEST(RenderCustomTest, 允许变换的代理移动后与同样移动的原实体
     EmptyScene s;
     ASSERT_TRUE(s.scene.error().isEmpty()) << s.scene.error().toStdString();
 
-    SamplePipeEntity* pipe = s.makePipe({DmVector(0, 0), DmVector(100, 0)});
+    SamplePipeEntity* pipe = s.makePipe({GePoint3d(0, 0), GePoint3d(100, 0)});
     DmProxyEntity* proxy = s.makeProxy(*pipe, DmProxyFlags::Transform);
     s.add(pipe);
     inTransaction(s.scene.document(), [&]() {

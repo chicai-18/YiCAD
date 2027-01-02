@@ -72,8 +72,8 @@ void BlockFileCommands::addBlock(DmBlockReference* ref, DmDocument* doc)
 {
     for (auto entity : ref->getEntityList())
     {
-        if (entity->getEntityType()
-            == DM::EntityBlockReference)
+        if (entity->getTypeId()
+            == DmBlockReference::getClassTypeId())
         {
             auto* subRef =
                 static_cast<DmBlockReference*>(entity);
@@ -202,8 +202,8 @@ void BlockFileCommands::saveActiveBlock(DmDocument* doc, QWidget* parent)
     // 递归添加块内嵌套引用的块定义
     for (auto entity : activeBlock->getEntityTable())
     {
-        if (entity->getEntityType()
-            == DM::EntityBlockReference)
+        if (entity->getTypeId()
+            == DmBlockReference::getClassTypeId())
         {
             addBlock(
                 static_cast<DmBlockReference*>(entity),
@@ -563,7 +563,7 @@ void BlockFileCommands::repointEntityStyles(DmDocument* doc, DmEntity* entity)
     }
 
     // 递归处理块参照子实体
-    if (entity->getEntityType() == DM::EntityBlockReference)
+    if (entity->getTypeId() == DmBlockReference::getClassTypeId())
     {
         for (auto* sub : static_cast<DmBlockReference*>(entity)->getEntityList())
         {

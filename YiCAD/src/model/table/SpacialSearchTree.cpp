@@ -27,6 +27,8 @@
 #include <limits>
 #include <queue>
 
+#include <QList>
+
 #include "DmBlockReference.h"
 #include "DmEntity.h"
 #include "RTree.h"
@@ -215,7 +217,7 @@ void SpacialSearchTree::remove(DmEntity* entity)
     m_searchTreeBoundingBoxes.erase(it);
 
     // 如果是块参照，也移除子实体
-    if (entity->getEntityType() == DM::EntityBlockReference)
+    if (entity->getTypeId() == DmBlockReference::getClassTypeId())
     {
         auto* blkRef = static_cast<DmBlockReference*>(entity);
         std::vector<DmEntity*> subEnts;
@@ -318,7 +320,7 @@ void SpacialSearchTree::getEntitiesOfBlockReferenceRecursive(DmBlockReference* b
 {
     for (auto* e : blkRef->getEntityList())
     {
-        if (e->getEntityType() == DM::EntityBlockReference)
+        if (e->getTypeId() == DmBlockReference::getClassTypeId())
         {
             getEntitiesOfBlockReferenceRecursive(static_cast<DmBlockReference*>(e), ents);
         }

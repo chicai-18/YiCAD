@@ -39,7 +39,6 @@
 #include "ISnapService.h"
 #include "PlaceCommand.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 namespace
 {
@@ -56,9 +55,9 @@ class DrawLineFreeCommand : public PlaceCommand
 
 public:
     /// @brief 预览里追加一段
-    void appendPreviewSegment(const DmVector& from, const DmVector& to)
+    void appendPreviewSegment(const GePoint3d& from, const GePoint3d& to)
     {
-        DmLine* line = new DmLine(nullptr, toGePoint3d(from), toGePoint3d(to));
+        DmLine* line = new DmLine(nullptr, from, to);
         line->setDocument(document());
         preview().entities().appendEntity(line);
         preview().draw();
@@ -127,15 +126,15 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector v = toDmVector(snapper()->snapPoint(e));
+        const GePoint3d v = snapper()->snapPoint(e);
         snapper()->drawSnapper();
         if (status() == Dragging && m_polyline)
         {
-            if ((toDmVector(view()->toGui(toGePoint3d(v))) - toDmVector(view()->toGui(toGePoint3d(m_vertex)))).squared() < MIN_SNAP_DISTANCE_SQUARED)
+            if ((view()->toGui(v) - view()->toGui(m_vertex)).lengthSq() < MIN_SNAP_DISTANCE_SQUARED)
             {
                 return;
             }
-            m_polyline->appendVertex(toGePoint3d(v));
+            m_polyline->appendVertex(v);
             m_command.appendPreviewSegment(m_vertex, v);
             m_vertex = v;
         }
@@ -153,10 +152,10 @@ protected:
             setStatus(Dragging);
             [[fallthrough]];
         case Dragging:
-            m_vertex = toDmVector(snapper()->snapPoint(e));
+            m_vertex = snapper()->snapPoint(e);
             m_polyline = std::make_unique<DmPolyline>(nullptr, PolylineData());
             m_polyline->setDocument(document());
-            m_polyline->appendVertex(toGePoint3d(m_vertex));
+            m_polyline->appendVertex(m_vertex);
             break;
         default:
             break;
@@ -169,7 +168,7 @@ protected:
         {
             if (status() == Dragging)
             {
-                m_vertex = {};
+                m_vertex = GePoint3d::kOrigin;
                 commit();
             }
         }
@@ -199,7 +198,7 @@ private:
     }
 
     DrawLineFreeCommand& m_command;
-    DmVector m_vertex;                      ///< 上一个点
+    GePoint3d m_vertex = GePoint3d::kOrigin; ///< 上一个点
     std::unique_ptr<DmPolyline> m_polyline; ///< 正在画的多段线
     bool m_previewOwner = true;             ///< 预览容器原先是否持有实体
 };

@@ -89,9 +89,6 @@ public:
     void moveBorders(const GeVector3d& offset);
     void scaleBorders(const GePoint3d& center, const GeVector3d& factor);
 
-    /// @brief 获取实体类型
-    /// @return 实体类型枚举值
-    virtual DM::EntityType getEntityType() const;
 
     virtual std::optional<GePoint3d> getCenter() const;
     virtual double getRadius() const;

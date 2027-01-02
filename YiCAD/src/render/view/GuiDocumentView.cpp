@@ -203,11 +203,13 @@ void GuiDocumentView::setDocument(DmDocument* pDoc)
 /// @return true 表示网格已打开
 bool GuiDocumentView::isGridOn() const
 {
-    if (pDocument)
-    {
-        return pDocument->isGridOn();
-    }
-    return true;
+    return m_gridOn;
+}
+
+/// @brief 设置本视图网格显示状态（下次绘制生效）
+void GuiDocumentView::setGridOn(bool on)
+{
+    m_gridOn = on;
 }
 
 /// @brief 终止所有操作；本类没有交互层

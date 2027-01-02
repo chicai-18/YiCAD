@@ -23,6 +23,7 @@
 #include <QRegularExpression>
 
 #include "Debug.h"
+#include "AppRuntimeService.h"
 #include "DmDocument.h"
 
 UIDlgLoadLineType::UIDlgLoadLineType(QWidget* parent, bool modal, Qt::WindowFlags fl)
@@ -57,7 +58,7 @@ void UIDlgLoadLineType::init()
     }
 
     // 根据单位获得lin文件
-    QStringList filePaths = DMSYSTEM->getLineTypesList();
+    QStringList filePaths = AppRuntimeService::instance().lineTypeFiles();
     QString foundPath;
     for (auto file : filePaths)
     {
@@ -168,7 +169,7 @@ void UIDlgLoadLineType::on_file_clicked()
 {
     // 添加打开文件dialog
     // 路径问题
-    QStringList filePath = DMSYSTEM->getLineTypesList();
+    QStringList filePath = AppRuntimeService::instance().lineTypeFiles();
     QString filename = QFileDialog::getOpenFileName(this,
                                                     tr("open file"),
                                                     filePath[0],

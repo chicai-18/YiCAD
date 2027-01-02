@@ -134,11 +134,6 @@ DmEntity* DmLeader::clone() const
 	return d;
 }
 
-DM::EntityType DmLeader::getEntityType() const
-{
-	return DM::EntityDimLeader;
-}
-
 // Implementation of update. Updates the arrow.
 void DmLeader::setDocument(DmDocument* pDoc)
 {

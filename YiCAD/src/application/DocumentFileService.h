@@ -58,6 +58,9 @@ public:
     DocumentFileService(const DocumentFileService&) = delete;
     DocumentFileService& operator=(const DocumentFileService&) = delete;
 
+    /// @brief 原生 YCD2 默认保存格式名称
+    static constexpr const char* kDefaultFormat = "Drawing Exchange YCD 2023 (*.ycd)";
+
     /// @brief 找管理某份文档的服务
     /// @param document 文档
     /// @return 服务；没有时返回空
@@ -85,6 +88,16 @@ public:
     /// @brief 上一次 save()/saveAs() 是否因 beforeSave 钩子否决而中止
     /// @return 被否决返回 true
     bool wasLastSaveCancelled() const noexcept { return m_lastSaveCancelled; }
+
+    /// @brief 获取文档当前关联的文件路径
+    QString filename() const { return m_filename; }
+    /// @brief 设置文档当前关联的文件路径
+    void setFilename(const QString& path) { m_filename = path; }
+
+    /// @brief 获取文档当前的保存格式名
+    QString formatType() const { return m_formatType; }
+    /// @brief 设置文档当前的保存格式名
+    void setFormatType(const QString& format) { m_formatType = format; }
 
     /// @brief 保存文件
     /// @param isAutoSave 是否为自动保存
@@ -134,6 +147,8 @@ private:
     QString                 m_strCurrentFileName;      ///< 保存文件名副本，用于检测外部修改
     SaveHooks               m_saveHooks;               ///< 可选保存前后生命周期钩子
     bool                    m_lastSaveCancelled = false; ///< 上一次保存是否被 beforeSave 钩子否决
+    QString                 m_filename;                ///< 文档关联文件路径
+    QString                 m_formatType;              ///< 文档保存格式名
 };
 
 #endif

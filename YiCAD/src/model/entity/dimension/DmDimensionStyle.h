@@ -83,14 +83,14 @@ public:
 	/// @brief 获得有效的高度（不会为0）
 	double getValidTextHeight() const;
 	/// @brief 获得指定值的文字，文字会按标注样式格式生成并写入 outGroup
-	void getText(const double& value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup) const;
-	static void getText(const DmDimensionStyleData& styleData, const double& value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup);
+	void getText(const double& value, DmDimension* owner, Type entityType, DmEntityGroup& outGroup) const;
+	static void getText(const DmDimensionStyleData& styleData, const double& value, DmDimension* owner, Type entityType, DmEntityGroup& outGroup);
 	/// @brief 获得指定文本的文字，用于生成标注的"替代文字"，写入 outGroup
 	void getText(const QString& label, DmDimension* owner, DmEntityGroup& outGroup) const;
 	static void getText(const DmDimensionStyleData& styleData, const QString& label, DmDimension* owner, DmEntityGroup& outGroup);
 
-	QString getFormatString(const double value, DM::EntityType entityType) const;
-	static QString getFormatString(const DmDimensionStyleData& styleData, const double value, DM::EntityType entityType);
+	QString getFormatString(const double value, Type entityType) const;
+	static QString getFormatString(const DmDimensionStyleData& styleData, const double value, Type entityType);
 
 	void getPreview(DmEntityGroup* previewGroup) const;
 
@@ -120,13 +120,13 @@ public:
     void filerIn(IDmFiler& filer) override;
 
 private:
-	static void getTextForLinear(const DmDimensionStyleData& styleData, const double value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup);
-	static void getTextForAngular(const DmDimensionStyleData& styleData, const double value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup);
-	static std::vector<QString> getFormatStrsForAngular(const DmDimensionStyleData& styleData, const double value, DM::EntityType entityType);
-	static std::vector<QString> getFormatStrsForLinear(const DmDimensionStyleData& styleData, const double value, DM::EntityType entityType);
+	static void getTextForLinear(const DmDimensionStyleData& styleData, const double value, DmDimension* owner, Type entityType, DmEntityGroup& outGroup);
+	static void getTextForAngular(const DmDimensionStyleData& styleData, const double value, DmDimension* owner, Type entityType, DmEntityGroup& outGroup);
+	static std::vector<QString> getFormatStrsForAngular(const DmDimensionStyleData& styleData, const double value, Type entityType);
+	static std::vector<QString> getFormatStrsForLinear(const DmDimensionStyleData& styleData, const double value, Type entityType);
 
 	//添加前缀，后缀
-	static void addPrePostfix(const DmDimensionStyleData& styleData, std::vector<QString>& strs, DM::EntityType entityType);
+	static void addPrePostfix(const DmDimensionStyleData& styleData, std::vector<QString>& strs, Type entityType);
 
 	/// @brief 根据精度获得角度的"度分秒"表达
 	/// @param [in] 弧度角

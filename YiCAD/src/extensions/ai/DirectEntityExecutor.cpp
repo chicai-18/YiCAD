@@ -34,10 +34,10 @@
 #include "DmLine.h"
 #include "DmPoint.h"
 #include "DmPolyline.h"
-#include "DmVector.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 #include "EllipseData.h"
 #include "EntityTable.h"
-#include "GeInterop.h"
 #include "LineData.h"
 #include "PointData.h"
 #include "PolylineData.h"
@@ -295,64 +295,64 @@ ExecutorResult DirectEntityExecutor::executeDrawText(const ParsedCommand& cmd)
 
 DmPoint* DirectEntityExecutor::createPointEntity(const QJsonObject& params, QString& errorOut)
 {
-    DmVector pos;
+    GePoint3d pos;
     if (!extractPoint(params, QStringLiteral("position"), pos, errorOut))
         return nullptr;
 
-    PointData data(toGePoint3d(pos));
+    PointData data(pos);
     return new DmPoint(nullptr, data);
 }
 
 DmLine* DirectEntityExecutor::createLineEntity(const QJsonObject& params, QString& errorOut)
 {
-    DmVector start, end;
+    GePoint3d start, end;
     if (!extractPoint(params, QStringLiteral("start"), start, errorOut))
         return nullptr;
     if (!extractPoint(params, QStringLiteral("end"), end, errorOut))
         return nullptr;
 
-    LineData data(toGePoint3d(start), toGePoint3d(end));
+    LineData data(start, end);
     return new DmLine(nullptr, data);
 }
 
 DmCircle* DirectEntityExecutor::createCircleEntity(const QJsonObject& params, QString& errorOut)
 {
-    DmVector center;
+    GePoint3d center;
     double  radius = 0.0;
     if (!extractPoint(params, QStringLiteral("center"), center, errorOut))
         return nullptr;
     if (!extractDouble(params, QStringLiteral("radius"), radius, errorOut))
         return nullptr;
 
-    CircleData data(toGePoint3d(center), radius);
+    CircleData data(center, radius);
     return new DmCircle(nullptr, data);
 }
 
 DmPolyline* DirectEntityExecutor::createRectangleEntity(const QJsonObject& params, QString& errorOut)
 {
-    DmVector corner1, corner2;
+    GePoint3d corner1, corner2;
     if (!extractPoint(params, QStringLiteral("corner1"), corner1, errorOut))
         return nullptr;
     if (!extractPoint(params, QStringLiteral("corner2"), corner2, errorOut))
         return nullptr;
 
     // 用 corner1/corner2 推导四个角点（轴对齐矩形）
-    DmVector p1(corner1);
-    DmVector p2(corner2.x, corner1.y);
-    DmVector p3(corner2);
-    DmVector p4(corner1.x, corner2.y);
+    const GePoint3d p1(corner1);
+    const GePoint3d p2(corner2.x, corner1.y, corner1.z);
+    const GePoint3d p3(corner2);
+    const GePoint3d p4(corner1.x, corner2.y, corner1.z);
 
-    std::vector<DmVector> pts{ p1, p2, p3, p4 };
-    std::vector<double>   bulges(4, 0.0);
-    std::vector<double>   weights(8, 0.0);
+    std::vector<GePoint3d> pts{ p1, p2, p3, p4 };
+    std::vector<double>    bulges(4, 0.0);
+    std::vector<double>    weights(8, 0.0);
 
-    PolylineData polyData(toGePoints(pts), bulges, weights, /*isClosed=*/true);
+    PolylineData polyData(pts, bulges, weights, /*isClosed=*/true);
     return new DmPolyline(nullptr, polyData);
 }
 
 DmEllipse* DirectEntityExecutor::createEllipseEntity(const QJsonObject& params, QString& errorOut)
 {
-    DmVector center;
+    GePoint3d center;
     double  majorRadius = 0.0;
     double  minorRadius = 0.0;
     double  angle       = 0.0;
@@ -369,16 +369,17 @@ DmEllipse* DirectEntityExecutor::createEllipseEntity(const QJsonObject& params, 
     const double angleRad = angle * M_PI / 180.0;
 
     // 长轴端点向量（相对于中心，长度 = majorRadius）
-    DmVector majorP(majorRadius * std::cos(angleRad),
-                    majorRadius * std::sin(angleRad));
+    const GeVector3d majorP(majorRadius * std::cos(angleRad),
+                            majorRadius * std::sin(angleRad),
+                            0.0);
     // 法向量（2D 绘图，Z 轴向上）
-    DmVector normal(0.0, 0.0, 1.0);
+    const GeVector3d normal(0.0, 0.0, 1.0);
     // 短轴与长轴的比率
     const double ratio = (majorRadius > 0.0)
                          ? (minorRadius / majorRadius)
                          : 1.0;
 
-    EllipseData data(toGePoint3d(center), toGeVector3d(majorP), toGeVector3d(normal), ratio,
+    EllipseData data(center, majorP, normal, ratio,
                      /*isClosed=*/true,
                      /*startParam=*/0.0,
                      /*endParam=*/2.0 * M_PI);
@@ -388,7 +389,7 @@ DmEllipse* DirectEntityExecutor::createEllipseEntity(const QJsonObject& params, 
 
 DmArc* DirectEntityExecutor::createArcEntity(const QJsonObject& params, QString& errorOut)
 {
-    DmVector center;
+    GePoint3d center;
     double  radius      = 0.0;
     double  startAngle  = 0.0;
     double  endAngle    = 0.0;
@@ -407,16 +408,16 @@ DmArc* DirectEntityExecutor::createArcEntity(const QJsonObject& params, QString&
     const double endRad   = endAngle   * M_PI / 180.0;
 
     // 2D 绘图，法向量固定为 Z 轴向上
-    DmVector normal(0.0, 0.0, 1.0);
+    const GeVector3d normal(0.0, 0.0, 1.0);
 
-    ArcData data(toGePoint3d(center), toGeVector3d(normal), radius, startRad, endRad);
+    ArcData data(center, normal, radius, startRad, endRad);
     return new DmArc(nullptr, data);
 }
 
 DmText* DirectEntityExecutor::createTextEntity(const QJsonObject& params, QString& errorOut)
 {
     // ---- 1. 提取必选参数 ----
-    DmVector position;
+    GePoint3d position;
     if (!extractPoint(params, QStringLiteral("position"), position, errorOut))
         return nullptr;
 
@@ -485,9 +486,9 @@ DmText* DirectEntityExecutor::createTextEntity(const QJsonObject& params, QStrin
     // ---- 4. 构造 TextData 并创建 DmText ----
     const double angleRad = angle * M_PI / 180.0;
 
-    TextData textData(toGePoint3d(position), height, valign, halign, text, style, angleRad);
+    TextData textData(position, height, valign, halign, text, style, angleRad);
     // 非左对齐时 DmText 使用 m_ptAlignment 定位，必须设置对齐点
-    textData.setAlignment(toGePoint3d(position));
+    textData.setAlignment(position);
     return new DmText(nullptr, textData);
 }
 
@@ -511,7 +512,7 @@ QString DirectEntityExecutor::entityTypeName(CommandIntent intent)
 
 bool DirectEntityExecutor::extractPoint(const QJsonObject& params,
                                         const QString&     key,
-                                        DmVector&          out,
+                                        GePoint3d&         out,
                                         QString&           errorDetail)
 {
     if (!params.contains(key)) {
@@ -545,7 +546,7 @@ bool DirectEntityExecutor::extractPoint(const QJsonObject& params,
     const double x = arr.at(0).toDouble();
     const double y = arr.at(1).toDouble();
 
-    out = DmVector(x, y);
+    out = GePoint3d(x, y, 0.0);
     return true;
 }
 

@@ -83,8 +83,6 @@ public:
     DmCustomEntity& operator=(const DmCustomEntity&) = delete;
     ~DmCustomEntity() override;
 
-    /// @return DM::EntityCustom
-    DM::EntityType getEntityType() const final;
 
     /// @brief 类名：存盘、按类名登记的属性编辑与双击编辑命令都按它找；默认取 MetaType 的类型名
     virtual QString className() const;

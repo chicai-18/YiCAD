@@ -50,7 +50,6 @@ public:
 	DmDimDiametric(DmEntity* parent, const DmDimensionData& d, const DmDimDiametricData& ed);
 
 	DmEntity* clone() const override;
-	DM::EntityType getEntityType() const override;
 	DmDimDiametricData getEData() const;
 	GeVectorSolutions getRefPoints() const override;
 	void updateDim(bool autoText = false) override;

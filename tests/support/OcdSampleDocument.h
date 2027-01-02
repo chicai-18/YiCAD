@@ -60,10 +60,10 @@
 #include "DmText.h"
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
-#include "DmVector.h"
 #include "DmXline.h"
 #include "EllipseData.h"
 #include "EntityTable.h"
+#include "FilterOcdIO.h"
 #include "HatchData.h"
 #include "MTextData.h"
 #include "MinizipNgArchive.h"
@@ -79,8 +79,8 @@
 namespace yicad_test
 {
 inline constexpr double kPi = 3.14159265358979323846;
-/// 导出格式名，与 FilterOcdIO 的 EXPORTTYPE、DmDocument 的 DOCDEFAULTFORMAT 相同
-inline const QString kOcdFormat = QString::fromLatin1(DOCDEFAULTFORMAT);
+/// 导出格式名，与 FilterOcdIO::kExportFormat 相同
+inline const QString kOcdFormat = QString::fromLatin1(FilterOcdIO::kExportFormat);
 
 // 样本文档里的名字。图层、块、属性与文字用中文，顺带覆盖 UTF-8 的读写。
 inline const QString kLayerOutline = QStringLiteral("轮廓");
@@ -121,16 +121,19 @@ T* addTo(EntityTable& table, DmDocument& doc, T* entity, DmLayer* layer)
     return addTo(table, doc, entity, layer, byLayerPen(doc));
 }
 
-/// @brief 样本文档里各类实体的数量（模型空间）
-inline const std::map<DM::EntityType, int> kModelSpaceCounts = {
-    {DM::EntityLine, 1},         {DM::EntityCircle, 1},       {DM::EntityArc, 1},
-    {DM::EntityEllipse, 1},      {DM::EntityPoint, 1},        {DM::EntityRay, 1},
-    {DM::EntityXline, 1},        {DM::EntitySolid, 1},        {DM::EntityPolyline, 1},
-    {DM::EntitySpline, 1},       {DM::EntityText, 1},         {DM::EntityMText, 1},
-    {DM::EntityDimLinear, 1},    {DM::EntityDimAligned, 1},   {DM::EntityDimAngular, 1},
-    {DM::EntityDimRadial, 1},    {DM::EntityDimDiametric, 1}, {DM::EntityDimLeader, 1},
-    {DM::EntityHatch, 1},        {DM::EntityBlockReference, 1},
-};
+/// @brief 样本文档里各类实体的数量（模型空间）；按函数延迟构造，避免静态初始化早于类型注册
+inline std::map<Type, int> modelSpaceCounts()
+{
+    return {
+        {DmLine::getClassTypeId(), 1},         {DmCircle::getClassTypeId(), 1},       {DmArc::getClassTypeId(), 1},
+        {DmEllipse::getClassTypeId(), 1},      {DmPoint::getClassTypeId(), 1},        {DmRay::getClassTypeId(), 1},
+        {DmXline::getClassTypeId(), 1},        {DmSolid::getClassTypeId(), 1},        {DmPolyline::getClassTypeId(), 1},
+        {DmSpline::getClassTypeId(), 1},       {DmText::getClassTypeId(), 1},         {DmMText::getClassTypeId(), 1},
+        {DmDimLinear::getClassTypeId(), 1},    {DmDimAligned::getClassTypeId(), 1},   {DmDimAngular::getClassTypeId(), 1},
+        {DmDimRadial::getClassTypeId(), 1},    {DmDimDiametric::getClassTypeId(), 1}, {DmLeader::getClassTypeId(), 1},
+        {DmHatch::getClassTypeId(), 1},        {DmBlockReference::getClassTypeId(), 1},
+    };
+}
 
 /// @brief 构造样本文档
 ///
@@ -138,7 +141,7 @@ inline const std::map<DM::EntityType, int> kModelSpaceCounts = {
 /// kLayerHidden（冻结、锁定、不打印）；文字样式 kTextStyleName 与标注样式 kDimStyleName，
 /// 两者都设为当前样式；当前线型保持默认的 ByLayer。
 /// 块 kBlockName：一个圆、一条直线、一个属性定义；模型空间一个块引用带一个属性值。
-/// 其余模型空间实体见 kModelSpaceCounts。
+/// 其余模型空间实体见 modelSpaceCounts()。
 inline void buildSample(DmDocument& doc)
 {
     // 线型
@@ -314,11 +317,11 @@ inline void buildSample(DmDocument& doc)
 
 /// @brief 取实体表里第一个指定类型的实体
 template <typename T>
-T* first(const EntityTable& table, DM::EntityType type)
+T* first(const EntityTable& table, Type type)
 {
     for (DmEntity* e : table)
     {
-        if (e->getEntityType() == type)
+        if (e->getTypeId() == type)
         {
             return static_cast<T*>(e);
         }

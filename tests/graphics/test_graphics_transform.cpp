@@ -10,7 +10,6 @@
 #include "GeMatrix3d.h"
 #include "GePoint3d.h"
 #include "GeVector3d.h"
-#include "DmVector.h"
 
 namespace
 {
@@ -61,15 +60,17 @@ TEST(GiTransformTest, 三维矩阵变换与往返)
     expectNear(xf.inverse().apply(xf.apply(GePoint3d(1.5, -2.0, 4.0))), GePoint3d(1.5, -2.0, 4.0), 1.0e-12);
 }
 
-TEST(GiTransformTest, 镜像与DmVector的mirror一致)
+TEST(GiTransformTest, 镜像与GeMatrix3d反射语义一致)
 {
     const GePoint3d a(1.0, 2.0, 0.0);
     const GePoint3d b(4.0, 3.0, 0.0);
+    const GeVector3d dir = (b - a).normalized();
     for (const GePoint3d& p : { GePoint3d(0.0, 0.0, 0.0), GePoint3d(3.0, -1.0, 0.0), GePoint3d(-2.5, 7.0, 0.0) })
     {
-        DmVector expected(p.x, p.y, p.z);
-        expected.mirror(DmVector(a.x, a.y, a.z), DmVector(b.x, b.y, b.z));
-        expectNear(GiTransform::mirroring(a, b).apply(p), GePoint3d(expected.x, expected.y, expected.z), 1.0e-9);
+        const GeVector3d v = p - a;
+        const GeVector3d proj = dir * v.dot(dir);
+        const GePoint3d expected = a + proj - (v - proj);
+        expectNear(GiTransform::mirroring(a, b).apply(p), expected, 1.0e-9);
     }
     EXPECT_LT(GiTransform::mirroring(a, b).determinant(), 0.0);
     EXPECT_TRUE(GiTransform::mirroring(a, a).isIdentity());

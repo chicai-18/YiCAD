@@ -54,8 +54,6 @@ public:
     /// @brief 克隆
     DmEntity* clone() const override;
 
-    /// @brief 获得实体类型
-    virtual DM::EntityType getEntityType() const override;
 
     /// @brief 获得文字数据
     TextData getData() const;

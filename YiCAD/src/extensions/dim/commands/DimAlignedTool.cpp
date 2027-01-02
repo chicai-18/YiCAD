@@ -27,7 +27,6 @@
 #include <QMouseEvent>
 #include <QStringList>
 #include <cmath>
-#include "GeInterop.h"
 #include "GeLinear3d.h"
 #include "DmDimAligned.h"
 #include "DmLine.h"
@@ -70,7 +69,7 @@ protected:
     void updateHints() override;
     void onMouseMove(QMouseEvent* e) override;
     void onMouseRelease(QMouseEvent* e) override;
-    void onCoordinate(const DmVector& coord) override;
+    void onCoordinate(const GePoint3d& coord) override;
     void onCommand(GuiCommandEvent* e) override;
 
 private:
@@ -114,8 +113,8 @@ void DimAlignedTool::trigger()
     document()->activeSpace()->add(dim);
     t.commit();
 
-    DmVector rz = toDmVector(view()->getRelativeZero());
-    view()->moveRelativeZero(toGePoint3d(rz));
+    const GePoint3d rz = view()->getRelativeZero();
+    view()->moveRelativeZero(rz);
 }
 
 /// @brief 准备预览图形，计算标注线位置
@@ -123,12 +122,12 @@ void DimAlignedTool::preparePreview()
 {
     constexpr double PREVIEW_LINE_LENGTH = 100.0;
 
-    DmVector dirV = DmVector::polar(
+    const GeVector3d dirV = GeVector3d::polar(
         PREVIEW_LINE_LENGTH,
-        toDmVector(edata->extensionPoint1).angleTo(toDmVector(edata->extensionPoint2)) + M_PI_2);
+        (edata->extensionPoint2 - edata->extensionPoint1).angle2d() + M_PI_2);
     const auto cl = GeLine3d::fromTwoPoints(
         edata->extensionPoint2,
-        edata->extensionPoint2 + toGeVector3d(dirV));
+        edata->extensionPoint2 + dirV);
     if (cl)
     {
         data->definitionPoint = cl->closestPointTo(data->definitionPoint);
@@ -138,7 +137,7 @@ void DimAlignedTool::preparePreview()
 /// @brief 鼠标移动事件处理
 void DimAlignedTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = toDmVector(snapper()->snapPoint(e));
+    const GePoint3d mouse = snapper()->snapPoint(e);
 
     switch (status())
     {
@@ -153,7 +152,7 @@ void DimAlignedTool::onMouseMove(QMouseEvent* e)
 
             auto l = new DmLine{
                 nullptr,
-                edata->extensionPoint1, toGePoint3d(mouse)};
+                edata->extensionPoint1, mouse};
             l->setDocument(document());
             m_command.preview().entities().addEntity(l);
             m_command.preview().draw();
@@ -166,7 +165,7 @@ void DimAlignedTool::onMouseMove(QMouseEvent* e)
         if (m_hasExt1 && m_hasExt2)
         {
             m_command.preview().clear();
-            data->definitionPoint = toGePoint3d(mouse);
+            data->definitionPoint = mouse;
 
             preparePreview();
 
@@ -190,7 +189,7 @@ void DimAlignedTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        onCoordinate(toDmVector(snapper()->snapPoint(e)));
+        onCoordinate(snapper()->snapPoint(e));
     }
     else if (e->button() == Qt::RightButton)
     {
@@ -200,28 +199,26 @@ void DimAlignedTool::onMouseRelease(QMouseEvent* e)
 }
 
 /// @brief 坐标事件处理
-void DimAlignedTool::onCoordinate(const DmVector& coord)
+void DimAlignedTool::onCoordinate(const GePoint3d& pos)
 {
-    DmVector pos = coord;
-
     switch (status())
     {
     case SetExtPoint1:
-        edata->extensionPoint1 = toGePoint3d(pos);
+        edata->extensionPoint1 = pos;
         m_hasExt1 = true;
-        view()->moveRelativeZero(toGePoint3d(pos));
+        view()->moveRelativeZero(pos);
         setStatus(SetExtPoint2);
         break;
 
     case SetExtPoint2:
-        edata->extensionPoint2 = toGePoint3d(pos);
+        edata->extensionPoint2 = pos;
         m_hasExt2 = true;
-        view()->moveRelativeZero(toGePoint3d(pos));
+        view()->moveRelativeZero(pos);
         setStatus(SetDefPoint);
         break;
 
     case SetDefPoint:
-        data->definitionPoint = toGePoint3d(pos);
+        data->definitionPoint = pos;
         trigger();
         finishIfOrthogonal();
         reset();

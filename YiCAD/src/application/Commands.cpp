@@ -19,6 +19,9 @@
 /// @brief 命令行命令管理器实现
 
 #include <vector>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QObject>
 #include <QTextStream>
 #include <QDomDocument>
@@ -27,7 +30,7 @@
 #include "Commands.h"
 #include "DmSettings.h"
 
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 #include "HostUiService.h"
 #include "Debug.h"
 
@@ -91,7 +94,7 @@ Commands* Commands::instance()
 /// @brief 构造函数，初始化命令字典并加载配置文件
 Commands::Commands()
 {
-    m_strConfigFile = QDir::cleanPath(DMSYSTEM->getAppDir()
+    m_strConfigFile = QDir::cleanPath(AppRuntimeService::instance().appDir()
                       + QDir::separator() + "keyconfig.xml");
     m_strUserConfig = QDir::cleanPath(
         QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)

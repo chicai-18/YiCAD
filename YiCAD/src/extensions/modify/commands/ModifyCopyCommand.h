@@ -29,11 +29,12 @@
 
 #include <QCoreApplication>
 
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 #include "SelectFirstCommand.h"
 
 class CommandPreview;
 class DmEntity;
-class DmVector;
 
 /// @brief 复制命令；交互由 ModifyCopyTool 驱动
 class ModifyCopyCommand : public SelectFirstCommand
@@ -51,11 +52,11 @@ public:
     bool setCopyCount(const QString& input);
 
     /// @brief 预览偏移后的各份复制
-    void previewCopy(const DmVector& reference, const DmVector& target);
+    void previewCopy(const GePoint3d& reference, const GePoint3d& target);
     /// @brief 清除预览
     void clearPreview();
     /// @brief 按参考点到目标点的偏移复制选择集，然后结束命令
-    void commitCopy(const DmVector& reference, const DmVector& target);
+    void commitCopy(const GePoint3d& reference, const GePoint3d& target);
 
 protected:
     /// @brief 从设置读取复制数量，激活复制工具
@@ -65,7 +66,7 @@ protected:
 
 private:
     /// @brief 按偏移与复制数量克隆选中实体
-    std::vector<DmEntity*> cloneSelection(const DmVector& offset) const;
+    std::vector<DmEntity*> cloneSelection(const GeVector3d& offset) const;
 
     std::unique_ptr<CommandPreview> m_preview;
     int m_copyCount = 1;

@@ -24,11 +24,12 @@
 #ifndef YICAD_TEST_SAMPLE_PIPE_ENTITY_H
 #define YICAD_TEST_SAMPLE_PIPE_ENTITY_H
 
+#include <optional>
 #include <vector>
 
 #include "DmCustomEntity.h"
 #include "DmCustomEntityRegistry.h"
-#include "DmVector.h"
+#include "GePoint3d.h"
 
 /// @brief 示例实体"管道"，类名 ext.sample.Pipe
 /// @details 画法：沿折点的中心线；每段两侧距中心线管径一半的两条边线；起点、终点各一个朝外的半圆端头；
@@ -42,13 +43,13 @@ public:
     static constexpr std::uint32_t kVersion = 1;    ///< 数据版本，同 TYPESYSTEM_SOURCE_NAMED 的版本号
 
     SamplePipeEntity() = default;
-    SamplePipeEntity(const std::vector<DmVector>& vertices, double diameter);
+    SamplePipeEntity(const std::vector<GePoint3d>& vertices, double diameter);
 
     DmEntity* clone() const override;
 
-    const std::vector<DmVector>& vertices() const { return m_vertices; }
+    const std::vector<GePoint3d>& vertices() const { return m_vertices; }
     double diameter() const { return m_diameter; }
-    void setVertices(const std::vector<DmVector>& vertices);
+    void setVertices(const std::vector<GePoint3d>& vertices);
     void setDiameter(double diameter);
 
     void worldDraw(IGiWorldDraw& wd) const override;
@@ -63,10 +64,10 @@ public:
     bool restoreData(IDmFiler& filer, std::uint32_t version) override;
 
     /// @brief 改管径的夹点
-    DmVector diameterGrip() const;
+    std::optional<GePoint3d> diameterGrip() const;
 
 private:
-    std::vector<DmVector> m_vertices;
+    std::vector<GePoint3d> m_vertices;
     double m_diameter = 1.0;
 };
 

@@ -30,7 +30,7 @@
 #include <QComboBox>
 #include <QModelIndex>
 
-class DmVector;
+class GePoint3d;
 class DraftingSettings;
 class MDIWindow;
 class QTableView;
@@ -68,7 +68,7 @@ public:
     QWidget* getComboBoxWidget();
     //QWidget* getThemeComBoxWidget();
 
-    void setCoordinates(const DmVector& abs);
+    void setCoordinates(const GePoint3d& abs);
     void setSelectNumber(const int num);
 
     /// @brief 清空状态栏

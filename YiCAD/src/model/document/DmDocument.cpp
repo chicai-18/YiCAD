@@ -94,9 +94,6 @@ DmDocument::DmDocument()
     addVariable("$SNAPSTYLE", static_cast<int>(DMSETTINGS->readNumEntry("/IsometricGrid", 0)), 70);
     DMSETTINGS->endGroup();
 
-    m_filename = "";
-    m_formatType = DOCDEFAULTFORMAT;
-
     // ****** 初始化 *******
     // 先创建 Undo 引擎，确保表初始化期间 bumpRevision() 判空与访问安全
     DmUndoCallbacks callbacks;
@@ -889,26 +886,6 @@ void DmDocument::markSaved()
     }
 }
 
-QString DmDocument::getFilename() const
-{
-    return m_filename;
-}
-
-void DmDocument::setFilename(const QString& filename)
-{
-    m_filename = filename;
-}
-
-QString DmDocument::getFormatType() const
-{
-    return m_formatType;
-}
-
-void DmDocument::setFormatType(const QString& ft)
-{
-    m_formatType = ft;
-}
-
 void DmDocument::addListener(DmDocumentListener* listener)
 {
     if (listener && std::find(m_listeners.begin(), m_listeners.end(), listener) == m_listeners.end())
@@ -1219,19 +1196,6 @@ void DmDocument::removeVariable(const QString& key)
 QHash<QString, DmVariable>& DmDocument::getVariableDict()
 {
     return m_variableDict.getVariableDict();
-}
-
-/// @return true if the grid is switched on (visible).
-bool DmDocument::isGridOn()
-{
-    int on = getVariableInt("$GRIDMODE", 1);
-    return on != 0;
-}
-
-// Enables / disables the grid.
-void DmDocument::setGridOn(bool on)
-{
-    addVariable("$GRIDMODE", (int)on, 70);
 }
 
 void DmDocument::setUnit(DM::Unit u)

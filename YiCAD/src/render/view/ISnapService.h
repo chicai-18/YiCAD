@@ -39,6 +39,7 @@
 
 #include "GePoint3d.h"
 #include "Datamodel.h"
+#include "Type.h"
 
 class DmEntity;
 class QMouseEvent;
@@ -100,7 +101,7 @@ struct SnapMode
     static SnapMode fromInt(unsigned int);         // 从整型转换为枚举型还原设置
 };
 
-typedef std::list<DM::EntityType> EntityTypeList;
+typedef std::vector<Type> EntityTypeList;
 
 /// @brief 画布中鼠标捕捉能力的接口
 class ISnapService
@@ -162,8 +163,8 @@ public:
 
     virtual DmEntity* catchEntity(const GePoint3d& pos, DM::ResolveLevel level = DM::ResolveNone) = 0;
     virtual DmEntity* catchEntity(QMouseEvent* e, DM::ResolveLevel level = DM::ResolveNone) = 0;
-    virtual DmEntity* catchEntity(const GePoint3d& pos, DM::EntityType enType, DM::ResolveLevel level = DM::ResolveNone) = 0;
-    virtual DmEntity* catchEntity(QMouseEvent* e, DM::EntityType enType, DM::ResolveLevel level = DM::ResolveNone) = 0;
+    virtual DmEntity* catchEntity(const GePoint3d& pos, Type enType, DM::ResolveLevel level = DM::ResolveNone) = 0;
+    virtual DmEntity* catchEntity(QMouseEvent* e, Type enType, DM::ResolveLevel level = DM::ResolveNone) = 0;
     virtual DmEntity* catchEntity(QMouseEvent* e, const EntityTypeList& enTypeList, DM::ResolveLevel level = DM::ResolveNone) = 0;
 
     // 另一个操作发生时暂停此捕捉器

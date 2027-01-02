@@ -27,10 +27,10 @@
 
 #include <QCoreApplication>
 
+#include "GePoint3d.h"
 #include "PlaceCommand.h"
 
 class DmLine;
-class DmVector;
 
 /// @brief 画角平分线命令；交互由 DrawLineBisectorTool 驱动，选项条参数在本类
 class DrawLineBisectorCommand : public PlaceCommand
@@ -50,9 +50,9 @@ public:
     /// @brief 预览两条线之间的角平分线
     /// @param coord1 选第一条线时的鼠标位置
     /// @param coord2 当前鼠标位置
-    void previewBisectors(const DmVector& coord1, const DmVector& coord2, DmLine* line1, DmLine* line2);
+    void previewBisectors(const GePoint3d& coord1, const GePoint3d& coord2, DmLine* line1, DmLine* line2);
     /// @brief 提交角平分线；两条线不相交时提交一个空事务（与原 Action 一致）
-    void commitBisectors(const DmVector& coord1, const DmVector& coord2, DmLine* line1, DmLine* line2);
+    void commitBisectors(const GePoint3d& coord1, const GePoint3d& coord2, DmLine* line1, DmLine* line2);
 
 protected:
     std::unique_ptr<BasePlaceTool> createTool() override;

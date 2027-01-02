@@ -66,8 +66,6 @@ public:
     /// @brief 克隆
     DmEntity* clone() const override;
 
-    /// @brief 获得实体类型
-    virtual DM::EntityType getEntityType() const override;
 
     bool transformBy(const GeMatrix3d& xform) override;
 

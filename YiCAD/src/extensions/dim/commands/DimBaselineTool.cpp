@@ -27,7 +27,6 @@
 #include <QMouseEvent>
 #include <QStringList>
 #include "DmDimAligned.h"
-#include "GeInterop.h"
 #include "DmDimAngular.h"
 #include "DmDimLinear.h"
 #include "DmDimension.h"
@@ -69,14 +68,14 @@ protected:
     void updateHints() override;
     void onMouseMove(QMouseEvent* e) override;
     void onMouseRelease(QMouseEvent* e) override;
-    void onCoordinate(const DmVector& coord) override;
+    void onCoordinate(const GePoint3d& coord) override;
 
 private:
     void reset();
     void trigger();
-    DmDimLinear* createDimForAligned(DmVector pos);
-    DmDimLinear* createDimForLinear(DmVector pos);
-    DmDimAngular* createDimForAngular(DmVector pos);
+    DmDimLinear* createDimForAligned(const GePoint3d& pos);
+    DmDimLinear* createDimForLinear(const GePoint3d& pos);
+    DmDimAngular* createDimForAngular(const GePoint3d& pos);
 
     DimBaselineCommand& m_command;
     DmDimension* selectedDim = nullptr; ///< 选择的原标注
@@ -107,7 +106,6 @@ void DimBaselineTool::trigger()
     document()->activeSpace()->add(newEnt);
     t.commit();
 
-    DmVector rz = toDmVector(view()->getRelativeZero());
     addNum++;
 }
 
@@ -125,7 +123,7 @@ void DimBaselineTool::onMouseMove(QMouseEvent* e)
     case SetPos:
     {
         m_command.preview().clear();
-        DmVector pos = toDmVector(snapper()->snapPoint(e));
+        const GePoint3d pos = snapper()->snapPoint(e);
 
         DmDimAligned* dimAligned = dynamic_cast<DmDimAligned*>(selectedDim);
 
@@ -169,11 +167,11 @@ void DimBaselineTool::onMouseRelease(QMouseEvent* e)
             }
             else
             {
-                DM::EntityType type = catchEnt->getEntityType();
+                const Type type = catchEnt->getTypeId();
 
-                if (type != DM::EntityDimAligned
-                    && type != DM::EntityDimAngular
-                    && type != DM::EntityDimLinear)
+                if (type != DmDimAligned::getClassTypeId()
+                    && type != DmDimAngular::getClassTypeId()
+                    && type != DmDimLinear::getClassTypeId())
                 {
                     HOSTUISERVICE->commandMessage(
                         DimBaselineCommand::tr("Entity must be a aligned dimension, angular dimension or linear dimension."));
@@ -189,7 +187,7 @@ void DimBaselineTool::onMouseRelease(QMouseEvent* e)
 
         case SetPos:
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         break;
 
@@ -204,10 +202,8 @@ void DimBaselineTool::onMouseRelease(QMouseEvent* e)
 }
 
 /// @brief 坐标事件处理
-void DimBaselineTool::onCoordinate(const DmVector& coord)
+void DimBaselineTool::onCoordinate(const GePoint3d& pos)
 {
-    DmVector pos = coord;
-
     if (status() == SetPos)
     {
         newEnt = nullptr;
@@ -251,10 +247,9 @@ void DimBaselineTool::updateHints()
 }
 
 /// @brief 为选择的对齐标注创建基线标注
-DmDimLinear* DimBaselineTool::createDimForAligned(DmVector pos)
+DmDimLinear* DimBaselineTool::createDimForAligned(const GePoint3d& pos)
 {
     constexpr double DISTANCE_MULTIPLIER = 2.0;
-    constexpr double DIR_LINE_LENGTH = 100.0;
 
     DmDimAligned* dimAligned = dynamic_cast<DmDimAligned*>(selectedDim);
 
@@ -275,29 +270,18 @@ DmDimLinear* DimBaselineTool::createDimForAligned(DmVector pos)
     offsetDist *= addNum;
 
     const GeVector3d textDir = (edata.extensionPoint1 - edata.extensionPoint2).normalized();
-    DmVector textVDir = toDmVector(textDir).rotate(M_PI_2);
-    DmVector offsetDir(true);
-
-    if (textVDir.dotP(pos - toDmVector(textFoot)) < 0)
-    {
-        offsetDir = textVDir;
-    }
-    else
-    {
-        offsetDir = -textVDir;
-    }
+    const GeVector3d textVDir = textDir.rotateBy(M_PI_2);
+    const GeVector3d offsetDir = (textVDir.dot2d(pos - textFoot) < 0) ? textVDir : -textVDir;
 
     // 设置新标注信息
-    const GePoint3d pos3d = toGePoint3d(pos);
-    const GeVector3d offsetDir3d = toGeVector3d(offsetDir);
     const GePoint3d definitionFoot = GeometryMethods::getPerpendicularFoot(
-        pos3d, pos3d + offsetDir3d, data.definitionPoint).value_or(GePoint3d::kOrigin);
-    data.definitionPoint = definitionFoot + offsetDir3d * offsetDist;
+        pos, pos + offsetDir, data.definitionPoint).value_or(GePoint3d::kOrigin);
+    data.definitionPoint = definitionFoot + offsetDir * offsetDist;
 
     DmDimLinearData edata_new;
     edata_new.extensionPoint1 = edata.extensionPoint1;
-    edata_new.extensionPoint2 = pos3d;
-    data.angle = toDmVector(textDir).angle();
+    edata_new.extensionPoint2 = pos;
+    data.angle = textDir.angle2d();
 
     DmDimLinear* dim = new DmDimLinear(nullptr, data, edata_new);
     dim->setDocument(document());
@@ -307,7 +291,7 @@ DmDimLinear* DimBaselineTool::createDimForAligned(DmVector pos)
 }
 
 /// @brief 为选择的线性标注创建基线标注
-DmDimLinear* DimBaselineTool::createDimForLinear(DmVector pos)
+DmDimLinear* DimBaselineTool::createDimForLinear(const GePoint3d& pos)
 {
     constexpr double DISTANCE_MULTIPLIER = 2.0;
     constexpr double DIR_LINE_LENGTH = 100.0;
@@ -322,38 +306,27 @@ DmDimLinear* DimBaselineTool::createDimForLinear(DmVector pos)
     DmDimensionData data = dimLinear->getData();
     DmDimLinearData edata = dimLinear->getEData();
     const GePoint3d textCenter = data.textCenter.value_or(GePoint3d::kOrigin);
+    const GeVector3d textDir = GeVector3d::polar(1.0, data.angle);
     const GePoint3d textFoot = GeometryMethods::getPerpendicularFoot(
         data.definitionPoint,
-        data.definitionPoint + toGeVector3d(DmVector(data.angle) * DIR_LINE_LENGTH),
+        data.definitionPoint + textDir * DIR_LINE_LENGTH,
         textCenter).value_or(GePoint3d::kOrigin);
 
     double offsetDist = textCenter.distanceTo(textFoot) * DISTANCE_MULTIPLIER;
     offsetDist *= addNum;
 
-    DmVector textDir(data.angle);
-    DmVector textVDir = DmVector(textDir).rotate(M_PI_2);
-    DmVector offsetDir(true);
-
-    if (textVDir.dotP(pos - toDmVector(textFoot)) < 0)
-    {
-        offsetDir = textVDir;
-    }
-    else
-    {
-        offsetDir = -textVDir;
-    }
+    const GeVector3d textVDir = textDir.rotateBy(M_PI_2);
+    const GeVector3d offsetDir = (textVDir.dot2d(pos - textFoot) < 0) ? textVDir : -textVDir;
 
     // 设置新标注信息
-    const GePoint3d pos3d = toGePoint3d(pos);
-    const GeVector3d offsetDir3d = toGeVector3d(offsetDir);
     const GePoint3d definitionFoot = GeometryMethods::getPerpendicularFoot(
-        pos3d, pos3d + offsetDir3d, data.definitionPoint).value_or(GePoint3d::kOrigin);
-    data.definitionPoint = definitionFoot + offsetDir3d * offsetDist;
+        pos, pos + offsetDir, data.definitionPoint).value_or(GePoint3d::kOrigin);
+    data.definitionPoint = definitionFoot + offsetDir * offsetDist;
 
     DmDimLinearData edata_new;
     edata_new.extensionPoint1 = edata.extensionPoint1;
-    edata_new.extensionPoint2 = pos3d;
-    data.angle = textDir.angle();
+    edata_new.extensionPoint2 = pos;
+    data.angle = textDir.angle2d();
 
     DmDimLinear* dim = new DmDimLinear(nullptr, data, edata_new);
     dim->setDocument(document());
@@ -363,7 +336,7 @@ DmDimLinear* DimBaselineTool::createDimForLinear(DmVector pos)
 }
 
 /// @brief 为选择的角度标注创建基线标注（暂未实现）
-DmDimAngular* DimBaselineTool::createDimForAngular(DmVector pos)
+DmDimAngular* DimBaselineTool::createDimForAngular(const GePoint3d& pos)
 {
     DmDimAngular* dimAngular = dynamic_cast<DmDimAngular*>(selectedDim);
 

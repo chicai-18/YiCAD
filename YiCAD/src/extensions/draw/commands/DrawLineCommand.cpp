@@ -24,6 +24,7 @@
 #include "DrawLineCommand.h"
 
 #include <algorithm>
+#include <optional>
 #include <vector>
 
 #include <QMouseEvent>
@@ -41,7 +42,6 @@
 #include "ISnapService.h"
 #include "LineData.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 #include <QtGlobal>
 
@@ -99,10 +99,10 @@ public:
         if (1 < m_startOffset && 0 <= m_historyIndex - m_startOffset)
         {
             History h(m_history.at(index(-m_startOffset)));
-            if (toDmVector(m_data.getStartPoint() - toGePoint3d(h.currPt)).squared() > DM_TOLERANCE2)
+            if ((m_data.getStartPoint() - h.currPt).lengthSq() > DM_TOLERANCE2)
             {
-                m_data.setEndPoint(toGePoint3d(h.currPt));
-                addHistory(HA_Close, toDmVector(m_data.getStartPoint()), toDmVector(m_data.getEndPoint()), m_startOffset);
+                m_data.setEndPoint(h.currPt);
+                addHistory(HA_Close, m_data.getStartPoint(), m_data.getEndPoint(), m_startOffset);
                 commit();
                 setStatus(SetStartpoint);
             }
@@ -123,7 +123,7 @@ public:
 
             --m_historyIndex;
             m_command.preview().clear();
-            view()->moveRelativeZero(toGePoint3d(h.prevPt));
+            view()->moveRelativeZero(h.prevPt);
 
             switch (h.histAct)
             {
@@ -135,12 +135,12 @@ public:
             case HA_Close:
                 // 原先嵌套启动 ActionEditUndo，现在直接撤销文档的一步
                 undoOrRedo(document(), true);
-                m_data.setStartPoint(toGePoint3d(h.prevPt));
+                m_data.setStartPoint(h.prevPt);
                 setStatus(SetEndpoint);
                 break;
 
             case HA_Next:
-                m_data.setStartPoint(toGePoint3d(h.prevPt));
+                m_data.setStartPoint(h.prevPt);
                 setStatus(SetEndpoint);
                 break;
 
@@ -166,8 +166,8 @@ public:
             ++m_historyIndex;
             History h(m_history.at(index()));
             m_command.preview().clear();
-            view()->moveRelativeZero(toGePoint3d(h.currPt));
-            m_data.setStartPoint(toGePoint3d(h.currPt));
+            view()->moveRelativeZero(h.currPt);
+            m_data.setStartPoint(h.currPt);
             m_startOffset = h.startOffset;
             switch (h.histAct)
             {
@@ -252,16 +252,16 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = toDmVector(snapper()->snapPoint(e));
+        GePoint3d mouse = snapper()->snapPoint(e);
         m_mouse = mouse;
         if (status() == SetEndpoint)
         {
             // 按下 Shift 键时吸附到角度
             if (e->modifiers() & Qt::ShiftModifier)
             {
-                mouse = toDmVector(snapper()->snapToAngle(toGePoint3d(mouse), m_data.getStartPoint(), ANGLE_SNAP_DEGREES));
+                mouse = snapper()->snapToAngle(mouse, m_data.getStartPoint(), ANGLE_SNAP_DEGREES);
             }
-            m_command.previewLine(toDmVector(m_data.getStartPoint()), mouse);
+            m_command.previewLine(m_data.getStartPoint(), mouse);
         }
     }
 
@@ -269,10 +269,10 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            DmVector snapped = toDmVector(snapper()->snapPoint(e));
+            GePoint3d snapped = snapper()->snapPoint(e);
             if ((e->modifiers() & Qt::ShiftModifier) && status() == SetEndpoint)
             {
-                snapped = toDmVector(snapper()->snapToAngle(toGePoint3d(snapped), m_data.getStartPoint(), ANGLE_SNAP_DEGREES));
+                snapped = snapper()->snapToAngle(snapped, m_data.getStartPoint(), ANGLE_SNAP_DEGREES);
             }
             onCoordinate(snapped);
         }
@@ -292,16 +292,16 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& mouse) override
+    void onCoordinate(const GePoint3d& mouse) override
     {
         switch (status())
         {
         case SetStartpoint:
-            m_data.setStartPoint(toGePoint3d(mouse));
+            m_data.setStartPoint(mouse);
             m_startOffset = 0;
-            addHistory(HA_SetStartpoint, toDmVector(view()->getRelativeZero()), mouse, m_startOffset);
+            addHistory(HA_SetStartpoint, view()->getRelativeZero(), mouse, m_startOffset);
             setStatus(SetEndpoint);
-            view()->moveRelativeZero(toGePoint3d(mouse));
+            view()->moveRelativeZero(mouse);
             updateHints();
             break;
 
@@ -350,11 +350,11 @@ protected:
             {
                 // 输入长度：沿起点指向鼠标的方向（鼠标位置无效时沿 X 轴正向）画线
                 // 与原 ActionDrawLine 一致，数值不接受，随后仍被当作新命令解析
-                DmVector startPt = toDmVector(m_data.getStartPoint());
-                DmVector vec(1.0, 0.0);
-                if (m_mouse.valid)
+                const GePoint3d startPt = m_data.getStartPoint();
+                GeVector3d vec(1.0, 0.0, 0.0);
+                if (m_mouse.has_value())
                 {
-                    vec = (m_mouse - startPt).normalize();
+                    vec = (*m_mouse - startPt).normalized();
                 }
                 addLine(startPt + vec * length);
             }
@@ -385,7 +385,7 @@ private:
     /// @brief 一条历史记录
     struct History
     {
-        History(HistoryAction a, const DmVector& p, const DmVector& c, int s)
+        History(HistoryAction a, const GePoint3d& p, const GePoint3d& c, int s)
             : histAct(a)
             , prevPt(p)
             , currPt(c)
@@ -394,8 +394,8 @@ private:
         }
 
         HistoryAction histAct; ///< 要撤销/重做的动作
-        DmVector prevPt;       ///< 前一坐标
-        DmVector currPt;       ///< 当前坐标
+        GePoint3d prevPt;      ///< 前一坐标
+        GePoint3d currPt;      ///< 当前坐标
         int startOffset;       ///< close 方法的起点偏移量
     };
 
@@ -430,12 +430,12 @@ private:
     /// @brief 开始下一线段组
     void next()
     {
-        addHistory(HA_Next, toDmVector(m_data.getStartPoint()), toDmVector(m_data.getEndPoint()), m_startOffset);
+        addHistory(HA_Next, m_data.getStartPoint(), m_data.getEndPoint(), m_startOffset);
         setStatus(SetStartpoint);
     }
 
     /// @brief 添加历史记录
-    void addHistory(HistoryAction a, const DmVector& p, const DmVector& c, int s)
+    void addHistory(HistoryAction a, const GePoint3d& p, const GePoint3d& c, int s)
     {
         if (m_historyIndex < -1)
         {
@@ -452,13 +452,13 @@ private:
     }
 
     /// @brief 添加一条线段；拒绝零长度直线
-    void addLine(const DmVector& endPt)
+    void addLine(const GePoint3d& endPt)
     {
-        if ((endPt - toDmVector(m_data.getStartPoint())).squared() > DM_TOLERANCE2)
+        if ((endPt - m_data.getStartPoint()).lengthSq() > DM_TOLERANCE2)
         {
-            m_data.setEndPoint(toGePoint3d(endPt));
+            m_data.setEndPoint(endPt);
             ++m_startOffset;
-            addHistory(HA_SetEndpoint, toDmVector(m_data.getStartPoint()), endPt, m_startOffset);
+            addHistory(HA_SetEndpoint, m_data.getStartPoint(), endPt, m_startOffset);
             commit();
             m_data.setStartPoint(m_data.getEndPoint());
             if (m_history.size() >= 2)
@@ -472,15 +472,15 @@ private:
     void commit()
     {
         m_command.commitLine(m_data);
-        view()->moveRelativeZero(toGePoint3d(m_history.at(index()).currPt));
+        view()->moveRelativeZero(m_history.at(index()).currPt);
     }
 
     DrawLineCommand& m_command;
-    LineData m_data;              ///< 当前线段
-    int m_historyIndex = -1;      ///< 历史记录索引（undo/redo 指针）
-    int m_startOffset = 0;        ///< close 方法的起点偏移量
-    std::vector<History> m_history; ///< 历史记录（undo/redo 缓冲区）
-    DmVector m_mouse;             ///< 鼠标位置
+    LineData m_data;                  ///< 当前线段
+    int m_historyIndex = -1;          ///< 历史记录索引（undo/redo 指针）
+    int m_startOffset = 0;            ///< close 方法的起点偏移量
+    std::vector<History> m_history;   ///< 历史记录（undo/redo 缓冲区）
+    std::optional<GePoint3d> m_mouse; ///< 鼠标位置
 };
 
 DrawLineCommand::DrawLineCommand() = default;
@@ -497,10 +497,10 @@ DrawLineTool* DrawLineCommand::tool() const
     return static_cast<DrawLineTool*>(placeTool());
 }
 
-void DrawLineCommand::previewLine(const DmVector& start, const DmVector& end)
+void DrawLineCommand::previewLine(const GePoint3d& start, const GePoint3d& end)
 {
     preview().clear();
-    DmLine* line = new DmLine(nullptr, toGePoint3d(start), toGePoint3d(end));
+    DmLine* line = new DmLine(nullptr, start, end);
     line->setDocument(document());
     preview().entities().addEntity(line);
     preview().draw();

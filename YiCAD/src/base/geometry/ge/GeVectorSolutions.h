@@ -18,7 +18,7 @@
  */
 
 /// @file GeVectorSolutions.h
-/// @brief 3D 纯值多解点集类型（替代 DmVectorSolutions，无虚表、无元素 valid 标志）
+/// @brief 3D 纯值多解点集类型（无虚表、无元素 valid 标志）
 
 #ifndef GEVECTORSOLUTIONS_H
 #define GEVECTORSOLUTIONS_H

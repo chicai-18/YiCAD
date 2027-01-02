@@ -29,7 +29,6 @@
 #include "DmCustomEntity.h"
 #include "DmLayer.h"
 #include "DmSpline.h"
-#include "GeInterop.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
 #include "SelectionSet.h"
@@ -71,7 +70,7 @@ private:
     {
         // 基本信息
         info.append(tr("Type: "));
-        if (e->getEntityType() == DM::EntityCustom)
+        if (e->isDerivedFrom(DmCustomEntity::getClassTypeId()))
         {
             info.append(static_cast<const DmCustomEntity*>(e)->className());
         }
@@ -96,20 +95,16 @@ private:
         info.append("\n");
 
         // 针对不同的实体类型，获得不同的信息
-        switch (e->getEntityType())
+        if (e->getTypeId() == DmSpline::getClassTypeId())
         {
-        case DM::EntitySpline:
             getInfoForSpline(static_cast<const DmSpline*>(e), info);
-            break;
-        default:
-            break;
         }
     }
 
-    /// @brief 格式化向量信息
-    /// @param vec 向量
+    /// @brief 格式化点坐标信息
+    /// @param vec 点坐标
     /// @param info 输出信息字符串
-    static void infoVector(const DmVector& vec, QString& info)
+    static void infoVector(const GePoint3d& vec, QString& info)
     {
         info.append("(");
         info.append(QString::number(vec.x, 'f'));
@@ -123,11 +118,11 @@ private:
     /// @param info 输出信息字符串
     static void getInfoForSpline(const DmSpline* spline, QString& info)
     {
-        const DmVector startPt = toDmVector(spline->getStartpoint());
-        const DmVector endPt = toDmVector(spline->getEndpoint());
+        const GePoint3d startPt = spline->getStartpoint().value_or(GePoint3d::kOrigin);
+        const GePoint3d endPt = spline->getEndpoint().value_or(GePoint3d::kOrigin);
         auto knots = spline->getKnots();
         int knotCount = static_cast<int>(knots.size());
-        const auto ctrlPts = toDmVectors(spline->getControlPoints());
+        const auto ctrlPts = spline->getControlPoints();
         int ctrlPtCount = static_cast<int>(ctrlPts.size());
 
         info.append(tr("start point: "));

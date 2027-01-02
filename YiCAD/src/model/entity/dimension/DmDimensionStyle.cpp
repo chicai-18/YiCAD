@@ -31,7 +31,10 @@
 #include "DmPolyline.h"
 #include "DmDimAligned.h"
 #include "DmDimAngular.h"
+#include "DmDimDiametric.h"
+#include "DmDimLinear.h"
 #include "DmDimRadial.h"
+#include "DmLeader.h"
 #include "DmArc.h"
 #include "DmCircle.h"
 #include "DmDimensionStyleTable.h"
@@ -260,30 +263,25 @@ double DmDimensionStyle::getValidTextHeight() const
 	return m_styleData.textHeight();
 }
 
-void DmDimensionStyle::getText(const double& value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup) const
+void DmDimensionStyle::getText(const double& value, DmDimension* owner, Type entityType, DmEntityGroup& outGroup) const
 {
 	getText(m_styleData, value, owner, entityType, outGroup);
 }
 
-void DmDimensionStyle::getText(const DmDimensionStyleData& styleData, const double& value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup)
+void DmDimensionStyle::getText(const DmDimensionStyleData& styleData, const double& value, DmDimension* owner, Type entityType, DmEntityGroup& outGroup)
 {
-	switch (entityType)
+	if (entityType == DmDimAligned::getClassTypeId()
+		|| entityType == DmDimLinear::getClassTypeId()
+		|| entityType == DmDimRadial::getClassTypeId()
+		|| entityType == DmDimDiametric::getClassTypeId())
 	{
-	case DM::EntityDimAligned:
-	case DM::EntityDimLinear:
-	case DM::EntityDimRadial:
-	case DM::EntityDimDiametric:
 		//长度标注
 		getTextForLinear(styleData, value, owner, entityType, outGroup);
-		break;
-	case DM::EntityDimAngular:
+	}
+	else if (entityType == DmDimAngular::getClassTypeId())
+	{
 		//角度标注文字
 		getTextForAngular(styleData, value, owner, entityType, outGroup);
-		break;
-	case DM::EntityDimLeader:
-		break;
-	default:
-		break;
 	}
 }
 
@@ -307,31 +305,26 @@ void DmDimensionStyle::getText(const DmDimensionStyleData& styleData, const QStr
 	outGroup.addEntity(text);
 }
 
-QString DmDimensionStyle::getFormatString(const double value, DM::EntityType entityType) const
+QString DmDimensionStyle::getFormatString(const double value, Type entityType) const
 {
 	return getFormatString(m_styleData, value, entityType);
 }
 
-QString DmDimensionStyle::getFormatString(const DmDimensionStyleData& styleData, const double value, DM::EntityType entityType)
+QString DmDimensionStyle::getFormatString(const DmDimensionStyleData& styleData, const double value, Type entityType)
 {
 	std::vector<QString> strs;
-	switch (entityType)
+	if (entityType == DmDimAligned::getClassTypeId()
+		|| entityType == DmDimLinear::getClassTypeId()
+		|| entityType == DmDimRadial::getClassTypeId()
+		|| entityType == DmDimDiametric::getClassTypeId())
 	{
-	case DM::EntityDimAligned:
-	case DM::EntityDimLinear:
-	case DM::EntityDimRadial:
-	case DM::EntityDimDiametric:
 		//长度标注
-		strs = getFormatStrsForLinear(styleData,value, entityType);
-		break;
-	case DM::EntityDimAngular:
+		strs = getFormatStrsForLinear(styleData, value, entityType);
+	}
+	else if (entityType == DmDimAngular::getClassTypeId())
+	{
 		//角度标注文字
-		strs = getFormatStrsForAngular(styleData,value, entityType);
-		break;
-	case DM::EntityDimLeader:
-		break;
-	default:
-		break;
+		strs = getFormatStrsForAngular(styleData, value, entityType);
 	}
 	QStringList list(strs.begin(), strs.end());
 	return list.join("");
@@ -606,21 +599,21 @@ void DmDimensionStyle::filerIn(IDmFiler& filer)
     this->updateData(data);
 }
 
-void DmDimensionStyle::getTextForLinear(const DmDimensionStyleData& styleData, const double value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup)
+void DmDimensionStyle::getTextForLinear(const DmDimensionStyleData& styleData, const double value, DmDimension* owner, Type entityType, DmEntityGroup& outGroup)
 {
 	outGroup.clear();
 	std::vector<QString> strs = getFormatStrsForLinear(styleData, value, entityType);
 	createTextForStrs(styleData, owner, outGroup, strs);
 }
 
-void DmDimensionStyle::getTextForAngular(const DmDimensionStyleData& styleData, const double value, DmDimension* owner, DM::EntityType entityType, DmEntityGroup& outGroup)
+void DmDimensionStyle::getTextForAngular(const DmDimensionStyleData& styleData, const double value, DmDimension* owner, Type entityType, DmEntityGroup& outGroup)
 {
 	outGroup.clear();
 	std::vector<QString> strs = getFormatStrsForAngular(styleData, value, entityType);
 	createTextForStrs(styleData, owner, outGroup, strs);
 }
 
-std::vector<QString> DmDimensionStyle::getFormatStrsForAngular(const DmDimensionStyleData& styleData, const double rad, DM::EntityType entityType)
+std::vector<QString> DmDimensionStyle::getFormatStrsForAngular(const DmDimensionStyleData& styleData, const double rad, Type entityType)
 {
 	std::vector<QString> strs;
 	QString valueStr;
@@ -672,7 +665,7 @@ std::vector<QString> DmDimensionStyle::getFormatStrsForAngular(const DmDimension
 	return strs;
 }
 
-std::vector<QString> DmDimensionStyle::getFormatStrsForLinear(const DmDimensionStyleData& styleData, const double value, DM::EntityType entityType)
+std::vector<QString> DmDimensionStyle::getFormatStrsForLinear(const DmDimensionStyleData& styleData, const double value, Type entityType)
 {
 	//获得文字（可能包含分数）
 	const double measureVal = styleData.mesureUnitFactor() * value;
@@ -723,7 +716,7 @@ std::vector<QString> DmDimensionStyle::getFormatStrsForLinear(const DmDimensionS
 	return strs;
 }
 
-void DmDimensionStyle::addPrePostfix(const DmDimensionStyleData& styleData, std::vector<QString>& strs, DM::EntityType entityType)
+void DmDimensionStyle::addPrePostfix(const DmDimensionStyleData& styleData, std::vector<QString>& strs, Type entityType)
 {
 	//添加前缀
 	if (!styleData.prefix().isEmpty())
@@ -733,12 +726,12 @@ void DmDimensionStyle::addPrePostfix(const DmDimensionStyleData& styleData, std:
 	else
 	{
 		//对于半径标注，前缀为空，加上R
-		if (entityType == DM::EntityDimRadial)
+		if (entityType == DmDimRadial::getClassTypeId())
 		{
 			strs.insert(strs.begin(), "R");
 		}
 		//对于直径标注，前缀为空，加上%%c
-		else if (entityType == DM::EntityDimDiametric)
+		else if (entityType == DmDimDiametric::getClassTypeId())
 		{
 			strs.insert(strs.begin(), "%%c");
 		}
@@ -752,7 +745,7 @@ void DmDimensionStyle::addPrePostfix(const DmDimensionStyleData& styleData, std:
 	else
 	{
 		//对于角度标注，后缀为空，根据单位类型加上后缀
-		if (entityType == DM::EntityDimAngular)
+		if (entityType == DmDimAngular::getClassTypeId())
 		{
 			//十进制度数
 			if (styleData.angleUnitFormat() == DmDimensionStyleUnitData::AngleUnitFormat::DecimalDegree)

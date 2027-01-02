@@ -28,7 +28,7 @@
 
 #include "SelectFirstCommand.h"
 
-class DmVector;
+class GePoint3d;
 
 /// @brief 复制到剪贴板（ext.edit.copy）与剪切（ext.edit.cut）命令；交互由 EditCopyTool 驱动
 class EditCopyCommand : public SelectFirstCommand
@@ -40,7 +40,7 @@ public:
     explicit EditCopyCommand(bool copy);
 
     /// @brief 以参考点把选择集复制或剪切到剪贴板，然后结束命令
-    void commitCopy(const DmVector& referencePoint);
+    void commitCopy(const GePoint3d& referencePoint);
 
 protected:
     /// @brief 激活指定参考点的工具

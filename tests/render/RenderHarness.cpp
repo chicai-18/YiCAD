@@ -1,6 +1,11 @@
 /// @file RenderHarness.cpp
 /// @brief 出图测试的公共部分，见 RenderHarness.h
 
+#include "DmXline.h"
+#include "DmRay.h"
+#include "DmCircle.h"
+#include "DmBlockReference.h"
+#include "DmArc.h"
 #include "RenderHarness.h"
 
 #include <gtest/gtest.h>
@@ -184,12 +189,12 @@ bool ListHidden::isHidden(const DmEntity& entity) const
     return std::find(entities.begin(), entities.end(), &entity) != entities.end();
 }
 
-std::vector<DmEntity*> visibleEntitiesOfType(DmDocument& document, std::initializer_list<DM::EntityType> types)
+std::vector<DmEntity*> visibleEntitiesOfType(DmDocument& document, std::initializer_list<Type> types)
 {
     std::vector<DmEntity*> found;
     for (DmEntity* entity : *document.activeSpace())
     {
-        if (entity->isVisible() && std::find(types.begin(), types.end(), entity->getEntityType()) != types.end())
+        if (entity->isVisible() && std::find(types.begin(), types.end(), entity->getTypeId()) != types.end())
         {
             found.push_back(entity);
         }
@@ -218,18 +223,18 @@ RenderScene::RenderScene(const RenderRequest& request)
         m_error = QStringLiteral("读入失败：%1\n插件消息：%2").arg(path, runtime->messages().join(QLatin1Char('\n')));
         return;
     }
-    m_document->setGridOn(request.grid);
     if (request.selectCircles)
     {
-        m_selection.entities = visibleEntitiesOfType(*m_document, {DM::EntityCircle, DM::EntityBlockReference});
+        m_selection.entities = visibleEntitiesOfType(*m_document, {DmCircle::getClassTypeId(), DmBlockReference::getClassTypeId()});
     }
     if (request.highlightArcs)
     {
-        m_highlight.entities = visibleEntitiesOfType(*m_document, {DM::EntityArc});
+        m_highlight.entities = visibleEntitiesOfType(*m_document, {DmArc::getClassTypeId()});
     }
 
     m_view = std::make_unique<GuiDocumentView>(nullptr, Qt::WindowFlags(), m_document.get());
     GuiDocumentView& view = *m_view;
+    view.setGridOn(request.grid);
     // 颜色取程序的默认值，不读测试进程的设置
     view.setBackground(QColor(Colors::BACKGROUND));
     view.setGridColor(QColor(Colors::GRID));
@@ -258,8 +263,8 @@ RenderScene::RenderScene(const RenderRequest& request)
     GeBox3d bounds;
     for (DmEntity* entity : *m_document->activeSpace())
     {
-        if (!entity->isVisible() || entity->getEntityType() == DM::EntityRay ||
-            entity->getEntityType() == DM::EntityXline)
+        if (!entity->isVisible() || entity->getTypeId() == DmRay::getClassTypeId() ||
+            entity->getTypeId() == DmXline::getClassTypeId())
         {
             continue;
         }

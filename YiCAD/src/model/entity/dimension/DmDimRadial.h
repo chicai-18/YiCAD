@@ -51,7 +51,6 @@ public:
 
 	DmEntity* clone() const override;
 
-	DM::EntityType getEntityType() const override;
 	DmDimRadialData getEData() const;
 	GeVectorSolutions getRefPoints() const override;
 	void updateDim(bool autoText = false) override;

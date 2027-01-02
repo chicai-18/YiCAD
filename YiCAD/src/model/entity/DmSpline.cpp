@@ -118,11 +118,6 @@ DmEntity* DmSpline::clone() const
 	return l;
 }
 
-DM::EntityType DmSpline::getEntityType() const
-{
-	return DM::EntitySpline;
-}
-
 SplineData DmSpline::getData() const
 {
 	return data;
@@ -145,18 +140,18 @@ void DmSpline::calculateBorders()
 GeVectorSolutions DmSpline::getIntersection(const DmEntity* e1, const DmEntity* e2)
 {
 	GeVectorSolutions ret;
-	if (e1->getEntityType() != DM::EntitySpline && e2->getEntityType() != DM::EntitySpline)
+	if (e1->getTypeId() != DmSpline::getClassTypeId() && e2->getTypeId() != DmSpline::getClassTypeId())
 		return ret;
 
-	if (e1->getEntityType() == DM::EntitySpline && e2->getEntityType() == DM::EntitySpline)
+	if (e1->getTypeId() == DmSpline::getClassTypeId() && e2->getTypeId() == DmSpline::getClassTypeId())
 	{
 		ret = getIntersectionSplineSpline(static_cast<const DmSpline*>(e1), static_cast<const DmSpline*>(e2));
 	}
-	else if (e1->getEntityType() == DM::EntitySpline)
+	else if (e1->getTypeId() == DmSpline::getClassTypeId())
 	{
 		ret = getIntersectionSplineOther(static_cast<const DmSpline*>(e1), e2);
 	}
-	else if (e2->getEntityType() == DM::EntitySpline)
+	else if (e2->getTypeId() == DmSpline::getClassTypeId())
 	{
 		ret = getIntersectionSplineOther(static_cast<const DmSpline*>(e2), e1);
 	}
@@ -166,19 +161,19 @@ GeVectorSolutions DmSpline::getIntersection(const DmEntity* e1, const DmEntity* 
 
 GeVectorSolutions DmSpline::getIntersectionSplineOther(const DmSpline* spline1, const DmEntity* e2)
 {
-    if (e2->getEntityType() == DM::EntityLine)
+    if (e2->getTypeId() == DmLine::getClassTypeId())
     {
         return getIntersectionSplineLine(spline1, static_cast<const DmLine*>(e2));
     }
-    else if (e2->getEntityType() == DM::EntityCircle)
+    else if (e2->getTypeId() == DmCircle::getClassTypeId())
     {
         return getIntersectionSplineCircle(spline1, static_cast<const DmCircle*>(e2));
     }
-    else if (e2->getEntityType() == DM::EntityArc)
+    else if (e2->getTypeId() == DmArc::getClassTypeId())
     {
         return getIntersectionSplineArc(spline1, static_cast<const DmArc*>(e2), false); //不限制在圆弧上
     }
-    else if (e2->getEntityType() == DM::EntityEllipse)
+    else if (e2->getTypeId() == DmEllipse::getClassTypeId())
     {
         return getIntersectionSplineEllipse(spline1, static_cast<const DmEllipse*>(e2), false); //不限制在椭圆弧上
     }
@@ -2717,7 +2712,7 @@ bool DmSpline::splitBetween(const GePoint3d& firstCoord,
 
 bool DmSpline::copyGeometryFrom(const DmEntity& other)
 {
-    if (other.getEntityType() != DM::EntitySpline)
+    if (other.getTypeId() != DmSpline::getClassTypeId())
     {
         return false;
     }

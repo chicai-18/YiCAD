@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <vector>
 
 #include <QCoreApplication>
@@ -46,7 +47,6 @@
 #include "IDocumentView.h"
 #include "ISnapService.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 namespace
 {
@@ -137,26 +137,26 @@ protected:
     void updateHints() override;
     void onMouseMove(QMouseEvent* e) override;
     void onMouseRelease(QMouseEvent* e) override;
-    void onCoordinate(const DmVector& coord) override;
+    void onCoordinate(const GePoint3d& coord) override;
 
     void reset() override
     {
         m_points.polyline = nullptr;
-        m_points.start = {};
-        m_points.end = {};
+        m_points.start.reset();
+        m_points.end.reset();
     }
 
 private:
     struct Points
     {
         DmPolyline* polyline{nullptr};
-        DmVector start;
-        DmVector end;
+        std::optional<GePoint3d> start;
+        std::optional<GePoint3d> end;
         bool isError{false}; ///< 是否发生错误导致无法生成云线
     };
 
     void commit() { commitPolyline(m_points.polyline); }
-    DmPolyline* calculateCloudRect(DmEntityGroup* host, DmVector startPt, DmVector endPt);
+    DmPolyline* calculateCloudRect(DmEntityGroup* host, const GePoint3d& startPt, const GePoint3d& endPt);
 
     Points m_points;
 };
@@ -181,7 +181,7 @@ protected:
     void onMouseMove(QMouseEvent* e) override;
     void onMouseRelease(QMouseEvent* e) override;
     void onKeyPress(QKeyEvent* e) override;
-    void onCoordinate(const DmVector& coord) override;
+    void onCoordinate(const GePoint3d& coord) override;
 
     void reset() override
     {
@@ -194,13 +194,13 @@ private:
     struct Points
     {
         DmPolyline* polyline{nullptr};
-        DmVector mousePt;
-        std::vector<DmVector> history;
+        GePoint3d mousePt = GePoint3d::kOrigin;
+        std::vector<GePoint3d> history;
         bool isError{false}; ///< 是否发生错误（如：线太短）导致无法生成云线
     };
 
     void commit() { commitPolyline(m_points.polyline); }
-    DmPolyline* calculateCloudPoly(DmEntityGroup* host, const std::vector<DmVector>& polyPts);
+    DmPolyline* calculateCloudPoly(DmEntityGroup* host, const std::vector<GePoint3d>& polyPts);
     void drawPoly(DmEntityGroup* host);
 
     Points m_points;
@@ -224,7 +224,7 @@ protected:
     void onMouseMove(QMouseEvent* e) override;
     void onMouseRelease(QMouseEvent* e) override;
     void onKeyPress(QKeyEvent* e) override;
-    void onCoordinate(const DmVector& coord) override;
+    void onCoordinate(const GePoint3d& coord) override;
 
     void reset() override
     {
@@ -237,7 +237,7 @@ private:
     struct Points
     {
         DmPolyline* polyline{nullptr};
-        std::vector<DmVector> history; ///< 自由拾取的所有点
+        std::vector<GePoint3d> history; ///< 自由拾取的所有点
         bool isClosed{false};          ///< 是否已闭合
         bool isError{false};           ///< 是否出错
     };
@@ -249,7 +249,7 @@ private:
     Points m_points;
 };
 
-DmPolyline* CloudLineRectangleTool::calculateCloudRect(DmEntityGroup* host, DmVector startPt, DmVector endPt)
+DmPolyline* CloudLineRectangleTool::calculateCloudRect(DmEntityGroup* host, const GePoint3d& startPt, const GePoint3d& endPt)
 {
     double minX = std::min(startPt.x, endPt.x);
     double maxX = std::max(startPt.x, endPt.x);
@@ -264,17 +264,17 @@ DmPolyline* CloudLineRectangleTool::calculateCloudRect(DmEntityGroup* host, DmVe
     }
 
     // 矩形四个角点，从左下角逆时针回到左下角
-    std::vector<DmVector> pts{ {minX, minY}, {maxX, minY}, {maxX, maxY}, {minX, maxY}, {minX, minY} };
+    std::vector<GePoint3d> pts{ {minX, minY}, {maxX, minY}, {maxX, maxY}, {minX, maxY}, {minX, minY} };
 
     // 计算云线的顶点（用最小长度和最大长度交替生成）
-    std::vector<DmVector> polyPts;
+    std::vector<GePoint3d> polyPts;
     bool curUseMinLength = true;
     bool useLastB = false;
-    DmVector lastB;
+    GePoint3d lastB = GePoint3d::kOrigin;
 
     for (size_t i = 0; i < RECT_SIDES; i++)
     {
-        DmVector curB;
+        GePoint3d curB;
         if (useLastB)
         {
             curB = lastB;
@@ -285,9 +285,9 @@ DmPolyline* CloudLineRectangleTool::calculateCloudRect(DmEntityGroup* host, DmVe
             curB = pts.at(i);
         }
 
-        DmVector curE = pts.at(i + 1);
-        DmVector nextB = curE;
-        DmVector nextE;
+        const GePoint3d curE = pts.at(i + 1);
+        const GePoint3d nextB = curE;
+        GePoint3d nextE;
 
         if (i == RECT_SIDES - 1)
         {
@@ -298,7 +298,7 @@ DmPolyline* CloudLineRectangleTool::calculateCloudRect(DmEntityGroup* host, DmVe
             nextE = pts.at(i + 2);
         }
 
-        DmVector dir = (curE - curB) / (curE - curB).magnitude();
+        const GeVector3d dir = (curE - curB).normalized();
         double dist = curB.distanceTo(curE);
 
         if (dist < MIN_ARC_LENGTH_THRESHOLD)
@@ -327,9 +327,9 @@ DmPolyline* CloudLineRectangleTool::calculateCloudRect(DmEntityGroup* host, DmVe
         }
 
         // 计算转角处圆弧偏移
-        double nextLen = (nextE - nextB).magnitude();
-        DmVector nextDir = (nextE - nextB) / (nextE - nextB).magnitude();
-        double leftLen = (nextB - curB).magnitude();
+        double nextLen = (nextE - nextB).length();
+        const GeVector3d nextDir = (nextE - nextB).normalized();
+        double leftLen = (nextB - curB).length();
         double offsetLen = 0.0;
 
         if (m_command.getMaxLength() > leftLen)
@@ -368,7 +368,7 @@ DmPolyline* CloudLineRectangleTool::calculateCloudRect(DmEntityGroup* host, DmVe
     {
         std::vector<double> bulges(polyPts.size(), DEFAULT_BULGE);
         std::vector<double> weights(polyPts.size() * 2, 0.0);
-        resPoly = new DmPolyline(nullptr, PolylineData(toGePoints(polyPts), bulges, weights, true));
+        resPoly = new DmPolyline(nullptr, PolylineData(polyPts, bulges, weights, true));
         resPoly->setDocument(document());
         resPoly->update();
     }
@@ -383,17 +383,17 @@ DmPolyline* CloudLineRectangleTool::calculateCloudRect(DmEntityGroup* host, DmVe
 
 void CloudLineRectangleTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = toDmVector(snapper()->snapPoint(e));
+    const GePoint3d mouse = snapper()->snapPoint(e);
 
-    if (status() == SetEndPoint && m_points.start.valid)
+    if (status() == SetEndPoint && m_points.start.has_value())
     {
         m_command.preview().clear();
-        double dist = m_points.start.distanceTo(mouse);
+        double dist = m_points.start->distanceTo(mouse);
 
         // 范围不是太大才考虑绘制
         if (!(m_command.getMinLength() > 0 && dist / m_command.getMinLength() > MAX_PREVIEW_RATIO))
         {
-            calculateCloudRect(m_command.preview().entities().getEntityContainer(), m_points.start, mouse);
+            calculateCloudRect(m_command.preview().entities().getEntityContainer(), *m_points.start, mouse);
         }
         m_command.preview().draw();
     }
@@ -403,8 +403,7 @@ void CloudLineRectangleTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        DmVector snapped = toDmVector(snapper()->snapPoint(e));
-        onCoordinate(snapped);
+        onCoordinate(snapper()->snapPoint(e));
     }
     else if (e->button() == Qt::RightButton)
     {
@@ -423,9 +422,7 @@ void CloudLineRectangleTool::onMouseRelease(QMouseEvent* e)
     }
 }
 
-void CloudLineRectangleTool::onCoordinate(const DmVector& coord){
-
-    DmVector mouse = coord;
+void CloudLineRectangleTool::onCoordinate(const GePoint3d& mouse){
 
     switch (status())
     {
@@ -435,7 +432,7 @@ void CloudLineRectangleTool::onCoordinate(const DmVector& coord){
         updateHints();
         break;
     case SetEndPoint:
-        m_points.polyline = calculateCloudRect(nullptr, m_points.start, mouse);
+        m_points.polyline = calculateCloudRect(nullptr, m_points.start.value_or(GePoint3d::kOrigin), mouse);
         if (m_points.polyline)
         {
             document()->specifyModifiedEntity(m_points.polyline);
@@ -477,15 +474,15 @@ void CloudLineRectangleTool::updateHints()
         break;
     }
 }
-DmPolyline* CloudLinePolygonTool::calculateCloudPoly(DmEntityGroup* host, const std::vector<DmVector>& polyPts)
+DmPolyline* CloudLinePolygonTool::calculateCloudPoly(DmEntityGroup* host, const std::vector<GePoint3d>& polyPts)
 {
     if (polyPts.size() < CLOUD_MIN_POLY_PTS)
     {
         return nullptr;
     }
     bool needClosed = polyPts.size() >= CLOUD_CLOSED_THRESHOLD ? true : false;  // 多段线是否需要闭合（当只有2个点时，不要闭合）
-    std::vector<DmVector> copyPts(polyPts);
-    bool isClockwise = GeometryMethods::isPtsClockwise(toGePoints(copyPts));
+    std::vector<GePoint3d> copyPts(polyPts);
+    bool isClockwise = GeometryMethods::isPtsClockwise(copyPts);
     double bulge = isClockwise ? -CLOUD_DEFAULT_BULGE : CLOUD_DEFAULT_BULGE;
     if (needClosed)
     {
@@ -493,15 +490,15 @@ DmPolyline* CloudLinePolygonTool::calculateCloudPoly(DmEntityGroup* host, const 
     }
 
     // 计算云线的顶点
-    std::vector<DmVector> resPolyPts;
+    std::vector<GePoint3d> resPolyPts;
     bool curUseMinLength = true;
     bool useLastB = false;
-    DmVector lastB;
+    GePoint3d lastB = GePoint3d::kOrigin;
     if (!needClosed) // 只有1根线（不需要转角处理）
     {
-        DmVector curB = polyPts.at(0);
-        DmVector curE = copyPts.at(1);
-        DmVector dir = (curE - curB) / (curE - curB).magnitude();
+        GePoint3d curB = polyPts.at(0);
+        const GePoint3d curE = copyPts.at(1);
+        const GeVector3d dir = (curE - curB).normalized();
         double dist = curB.distanceTo(curE);
         if (dist < CLOUD_MIN_SEGMENT_LEN)
         {
@@ -525,7 +522,7 @@ DmPolyline* CloudLinePolygonTool::calculateCloudPoly(DmEntityGroup* host, const 
     {
         for (size_t i = 0; i < copyPts.size() - 1; i++)
         {
-            DmVector curB;
+            GePoint3d curB;
             if (useLastB)
             {
                 curB = lastB;
@@ -535,9 +532,9 @@ DmPolyline* CloudLinePolygonTool::calculateCloudPoly(DmEntityGroup* host, const 
             {
                 curB = copyPts.at(i);
             }
-            DmVector curE = copyPts.at(i + 1);
-            DmVector nextB = curE;
-            DmVector nextE;
+            const GePoint3d curE = copyPts.at(i + 1);
+            const GePoint3d nextB = curE;
+            GePoint3d nextE;
             if (i == copyPts.size() - 2) // 最后一条线（这条线使多段线闭合）的起点索引
             {
                 nextE = copyPts.at(1);
@@ -547,7 +544,7 @@ DmPolyline* CloudLinePolygonTool::calculateCloudPoly(DmEntityGroup* host, const 
                 nextE = copyPts.at(i + 2);
             }
 
-            DmVector dir = (curE - curB) / (curE - curB).magnitude();
+            const GeVector3d dir = (curE - curB).normalized();
             double dist = curB.distanceTo(curE);
             if (dist < CLOUD_MIN_SEGMENT_LEN)
             {
@@ -572,9 +569,9 @@ DmPolyline* CloudLinePolygonTool::calculateCloudPoly(DmEntityGroup* host, const 
             }
 
             // 计算转角处圆弧
-            double nextLen = (nextE - nextB).magnitude();
-            DmVector nextDir = (nextE - nextB) / (nextE - nextB).magnitude();
-            double leftLen = (nextB - curB).magnitude();    // 当前点到下一个起始点的距离
+            double nextLen = (nextE - nextB).length();
+            const GeVector3d nextDir = (nextE - nextB).normalized();
+            double leftLen = (nextB - curB).length();       // 当前点到下一个起始点的距离
             double offsetLen = 0.0;                         // 下一个点相对于起点（nextB）的偏移距离
             if (m_command.getMaxLength() > leftLen)
             {
@@ -611,13 +608,13 @@ DmPolyline* CloudLinePolygonTool::calculateCloudPoly(DmEntityGroup* host, const 
         {
             std::vector<double> bulges(resPolyPts.size() - 1, CLOUD_DEFAULT_BULGE);
             std::vector<double> weights((resPolyPts.size() - 1) * 2, 0.0);
-            resPoly = new DmPolyline(nullptr, PolylineData(toGePoints(resPolyPts), bulges, weights, false));
+            resPoly = new DmPolyline(nullptr, PolylineData(resPolyPts, bulges, weights, false));
         }
         else
         {
             std::vector<double> bulges(resPolyPts.size(), CLOUD_DEFAULT_BULGE);
             std::vector<double> weights(resPolyPts.size() * 2, 0.0);
-            resPoly = new DmPolyline(nullptr, PolylineData(toGePoints(resPolyPts), bulges, weights, true));
+            resPoly = new DmPolyline(nullptr, PolylineData(resPolyPts, bulges, weights, true));
         }
         resPoly->setDocument(document());
         resPoly->update();
@@ -631,8 +628,7 @@ DmPolyline* CloudLinePolygonTool::calculateCloudPoly(DmEntityGroup* host, const 
 
 void CloudLinePolygonTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = toDmVector(snapper()->snapPoint(e));
-    m_points.mousePt = mouse;
+    m_points.mousePt = snapper()->snapPoint(e);
     if (status() == SetEndPoint && m_points.history.size() > 0)
     {
         drawPoly(m_command.preview().entities().getEntityContainer());
@@ -643,8 +639,7 @@ void CloudLinePolygonTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        DmVector snapped = toDmVector(snapper()->snapPoint(e));
-        onCoordinate(snapped);
+        onCoordinate(snapper()->snapPoint(e));
     }
     else if (e->button() == Qt::RightButton)
     {
@@ -707,8 +702,7 @@ void CloudLinePolygonTool::onKeyPress(QKeyEvent* e)
     }
 }
 
-void CloudLinePolygonTool::onCoordinate(const DmVector& coord){
-    DmVector mouse = coord;
+void CloudLinePolygonTool::onCoordinate(const GePoint3d& mouse){
     switch (status())
     {
     case SetStartPoint:
@@ -765,13 +759,13 @@ void CloudLinePolygonTool::undo()
 void CloudLinePolygonTool::drawPoly(DmEntityGroup* host)
 {
     m_command.preview().clear();
-    std::vector<DmVector> polyPts(m_points.history);
+    std::vector<GePoint3d> polyPts(m_points.history);
     polyPts.push_back(m_points.mousePt);
 
     // 计算总长，范围不是太大，才考虑绘制
     double totalLen = 0.0;
     bool isFirst = true;
-    DmVector lastPt;
+    GePoint3d lastPt;
     for (auto& pt : polyPts)
     {
         if (isFirst)
@@ -795,12 +789,11 @@ void CloudLinePolygonTool::drawPoly(DmEntityGroup* host)
 }
 void CloudLineFreeTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = toDmVector(snapper()->snapPoint(e));
+    const GePoint3d mouse = snapper()->snapPoint(e);
     if (status() == SetEndPoint && !m_points.isClosed)
     {
-        DmVector first = m_points.history.front();
-        DmVector deltaVec = first - mouse;
-        DmVector deviceVec = toDmVector(view()->toGui(toGePoint3d(first))) - toDmVector(view()->toGui(toGePoint3d(mouse)));
+        const GePoint3d first = m_points.history.front();
+        const GeVector3d deviceVec = view()->toGui(first) - view()->toGui(mouse);
         if (m_points.history.back().distanceTo(mouse) > CLOUD_MIN_POINT_DISTANCE)
         {
             m_points.history.push_back(mouse);
@@ -833,7 +826,7 @@ void CloudLineFreeTool::onMouseMove(QMouseEvent* e)
         double deltaY = maxY - minY;
         double deltaDeviceY = view()->toGuiDX(deltaY);
         if ((deltaDeviceX > CLOUD_CLOSE_DEVICE_THRESHOLD || deltaDeviceY > CLOUD_CLOSE_DEVICE_THRESHOLD)
-            && deviceVec.magnitude() < CLOUD_CLOSE_MAGNITUDE_THRESHOLD)    // 闭合并结束命令
+            && deviceVec.length() < CLOUD_CLOSE_MAGNITUDE_THRESHOLD)    // 闭合并结束命令
         {
             m_points.isClosed = true;
             m_points.polyline = getPoly(nullptr);
@@ -853,8 +846,7 @@ void CloudLineFreeTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        DmVector snapped = toDmVector(snapper()->snapPoint(e));
-        onCoordinate(snapped);
+        onCoordinate(snapper()->snapPoint(e));
     }
     else if (e->button() == Qt::RightButton)
     {
@@ -917,8 +909,7 @@ void CloudLineFreeTool::onKeyPress(QKeyEvent* e)
     }
 }
 
-void CloudLineFreeTool::onCoordinate(const DmVector& coord){
-    DmVector mouse = coord;
+void CloudLineFreeTool::onCoordinate(const GePoint3d& mouse){
     switch (status())
     {
     case SetStartPoint:
@@ -960,7 +951,7 @@ DmPolyline* CloudLineFreeTool::getPoly(DmEntityGroup* host)
     {
         return nullptr;
     }
-    bool isClockwise = GeometryMethods::isPtsClockwise(toGePoints(m_points.history));
+    bool isClockwise = GeometryMethods::isPtsClockwise(m_points.history);
     double bulge = isClockwise ? -CLOUD_DEFAULT_BULGE : CLOUD_DEFAULT_BULGE;
     if (m_command.getReversed())
     {
@@ -971,13 +962,13 @@ DmPolyline* CloudLineFreeTool::getPoly(DmEntityGroup* host)
     {
         std::vector<double> bulges(m_points.history.size(), CLOUD_DEFAULT_BULGE);
         std::vector<double> weights(m_points.history.size() * 2, 0.0);
-        resPoly = new DmPolyline(nullptr, PolylineData(toGePoints(m_points.history), bulges, weights, true));
+        resPoly = new DmPolyline(nullptr, PolylineData(m_points.history, bulges, weights, true));
     }
     else
     {
         std::vector<double> bulges(m_points.history.size() - 1, CLOUD_DEFAULT_BULGE);
         std::vector<double> weights((m_points.history.size() - 1) * 2, 0.0);
-        resPoly = new DmPolyline(nullptr, PolylineData(toGePoints(m_points.history), bulges, weights, false));
+        resPoly = new DmPolyline(nullptr, PolylineData(m_points.history, bulges, weights, false));
     }
     resPoly->setDocument(document());
     if (resPoly)

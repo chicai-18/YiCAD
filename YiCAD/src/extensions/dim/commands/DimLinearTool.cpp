@@ -28,7 +28,6 @@
 #include <QStringList>
 #include <cmath>
 #include <utility>
-#include "GeInterop.h"
 #include "GeLinear3d.h"
 #include "DmDimLinear.h"
 #include "DmLine.h"
@@ -77,7 +76,7 @@ protected:
     void updateHints() override;
     void onMouseMove(QMouseEvent* e) override;
     void onMouseRelease(QMouseEvent* e) override;
-    void onCoordinate(const DmVector& coord) override;
+    void onCoordinate(const GePoint3d& coord) override;
     void onCommand(GuiCommandEvent* e) override;
 
 private:
@@ -121,16 +120,16 @@ void DimLinearTool::trigger()
     document()->activeSpace()->add(dim);
     t.commit();
 
-    DmVector rz = toDmVector(view()->getRelativeZero());
-    view()->moveRelativeZero(toGePoint3d(rz));
+    const GePoint3d rz = view()->getRelativeZero();
+    view()->moveRelativeZero(rz);
 }
 
 void DimLinearTool::preparePreview()
 {
-    DmVector dirV = DmVector::polar(100., data->angle - M_PI_2);
+    const GeVector3d dirV = GeVector3d::polar(100., data->angle - M_PI_2);
     const auto cl = GeLine3d::fromTwoPoints(
         edata->extensionPoint2,
-        edata->extensionPoint2 + toGeVector3d(dirV));
+        edata->extensionPoint2 + dirV);
     if (cl)
     {
         data->definitionPoint = cl->closestPointTo(data->definitionPoint);
@@ -139,7 +138,7 @@ void DimLinearTool::preparePreview()
 
 void DimLinearTool::onMouseMove(QMouseEvent* e)
 {
-    DmVector mouse = toDmVector(snapper()->snapPoint(e));
+    const GePoint3d mouse = snapper()->snapPoint(e);
 
     switch (status())
     {
@@ -150,7 +149,7 @@ void DimLinearTool::onMouseMove(QMouseEvent* e)
             if (m_hasExt1)
             {
                 m_command.preview().clear();
-                m_command.preview().entities().addEntity(new DmLine(nullptr, edata->extensionPoint1, toGePoint3d(mouse)));
+                m_command.preview().entities().addEntity(new DmLine(nullptr, edata->extensionPoint1, mouse));
                 m_command.preview().draw();
             }
             break;
@@ -159,7 +158,7 @@ void DimLinearTool::onMouseMove(QMouseEvent* e)
             if (m_hasExt1 && m_hasExt2)
             {
                 m_command.preview().clear();
-                data->definitionPoint = toGePoint3d(mouse);
+                data->definitionPoint = mouse;
 
                 // 判断鼠标位置情况，确定标注方向（有2个相互垂直的方向）
                 double angle = Math2d::correctAngle(data->angle);
@@ -219,7 +218,7 @@ void DimLinearTool::onMouseRelease(QMouseEvent* e)
 {
     if (e->button() == Qt::LeftButton)
     {
-        onCoordinate(toDmVector(snapper()->snapPoint(e)));
+        onCoordinate(snapper()->snapPoint(e));
     }
     else if (e->button() == Qt::RightButton)
     {
@@ -228,28 +227,26 @@ void DimLinearTool::onMouseRelease(QMouseEvent* e)
     }
 }
 
-void DimLinearTool::onCoordinate(const DmVector& coord)
+void DimLinearTool::onCoordinate(const GePoint3d& pos)
 {
-    DmVector pos = coord;
-
     switch (status())
     {
         case SetExtPoint1:
-            edata->extensionPoint1 = toGePoint3d(pos);
+            edata->extensionPoint1 = pos;
             m_hasExt1 = true;
-            view()->moveRelativeZero(toGePoint3d(pos));
+            view()->moveRelativeZero(pos);
             setStatus(SetExtPoint2);
             break;
 
         case SetExtPoint2:
-            edata->extensionPoint2 = toGePoint3d(pos);
+            edata->extensionPoint2 = pos;
             m_hasExt2 = true;
-            view()->moveRelativeZero(toGePoint3d(pos));
+            view()->moveRelativeZero(pos);
             setStatus(SetDefPoint);
             break;
 
         case SetDefPoint:
-            data->definitionPoint = toGePoint3d(pos);
+            data->definitionPoint = pos;
             trigger();
             finishIfOrthogonal();
             reset();

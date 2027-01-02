@@ -128,7 +128,7 @@ LogCategory& model();
 }  // namespace log
 
 /// @brief 按 YICAD_LOG 环境变量配置全部已注册分类。
-///        由 DmSystem::init 调用一次；重复调用是安全的。
+///        由 AppRuntimeService::init（或测试入口）调用一次；重复调用是安全的。
 void configureLoggingFromEnvironment();
 
 }  // namespace yicad

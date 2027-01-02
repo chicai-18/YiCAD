@@ -180,11 +180,6 @@ DmEntity* DmEllipse::clone() const
     return e;
 }
 
-DM::EntityType DmEllipse::getEntityType() const
-{
-    return DM::EntityEllipse;
-}
-
 // Calculates the boundary box of this ellipse.
 void DmEllipse::calculateBorders()
 {
@@ -1742,7 +1737,7 @@ bool DmEllipse::splitBetween(const GePoint3d& firstCoord,
 
 bool DmEllipse::copyGeometryFrom(const DmEntity& other)
 {
-    if (other.getEntityType() != DM::EntityEllipse)
+    if (other.getTypeId() != DmEllipse::getClassTypeId())
     {
         return false;
     }

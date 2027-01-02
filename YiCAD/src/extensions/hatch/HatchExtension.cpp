@@ -23,7 +23,7 @@
 
 #include "CommandRegistry.h"
 #include "DmHatch.h"
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 #include "DrawHatchCommand.h"
 #include "IExtensionContext.h"
 #include "UIDialogRunner.h"
@@ -36,7 +36,7 @@ namespace
 ///        上下文的 entity 为要修改的填充
 void editHatchProperties(const CommandContext& ctx)
 {
-    if (!ctx.entity || ctx.entity->getEntityType() != DM::EntityHatch)
+    if (!ctx.entity || ctx.entity->getTypeId() != DmHatch::getClassTypeId())
     {
         return;
     }
@@ -52,7 +52,7 @@ void editHatchProperties(const CommandContext& ctx)
 void HatchExtension::OnRegister(IExtensionContext& ctx)
 {
     // 本扩展的翻译包（src/extensions/hatch/ts/），必须早于下面的 translate() 调用。
-    DMSYSTEM->loadExtensionTranslation(QStringLiteral("hatch"));
+    AppRuntimeService::instance().loadExtensionTranslation(QStringLiteral("hatch"));
 
     const QString text = QCoreApplication::translate("HatchExtension", "Hatch");
     // 别名取原 keyconfig.xml"拼音简写"组的 tc（"默认"组没有别名）
@@ -68,5 +68,5 @@ void HatchExtension::OnRegister(IExtensionContext& ctx)
     // 属性编辑（"修改实体属性"与选择层双击），不打断正在运行的命令
     ctx.registerInstantCommand(QStringLiteral("ext.hatch.properties"), editHatchProperties,
                                {.instantInterrupt = InstantInterrupt::KeepAll});
-    ctx.registerPropertyEditor(DM::EntityHatch, QStringLiteral("ext.hatch.properties"));
+    ctx.registerPropertyEditor(DmHatch::getClassTypeId(), QStringLiteral("ext.hatch.properties"));
 }

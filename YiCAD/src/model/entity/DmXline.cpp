@@ -96,11 +96,6 @@ DmEntity* DmXline::clone() const
 	return c;
 }
 
-DM::EntityType DmXline::getEntityType() const
-{
-	return DM::EntityXline;
-}
-
 GePoint3d DmXline::getBasePoint()
 {
 	return data.basePoint();

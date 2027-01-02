@@ -186,7 +186,7 @@ public:
     ViewToolResult mouseDoubleClickEvent(QMouseEvent*) override { return ViewToolResult::NotHandled; }
     ViewToolResult keyPressEvent(QKeyEvent*) override { return ViewToolResult::NotHandled; }
     ViewToolResult keyReleaseEvent(QKeyEvent*) override { return ViewToolResult::NotHandled; }
-    ViewToolResult coordinateEvent(const DmVector&) override { return ViewToolResult::NotHandled; }
+    ViewToolResult coordinateEvent(const GePoint3d&) override { return ViewToolResult::NotHandled; }
 };
 }  // namespace
 

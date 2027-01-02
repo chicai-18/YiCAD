@@ -15,6 +15,7 @@
 #include <QColor>
 #include <QImage>
 
+#include "DmArc.h"
 #include "DmBlock.h"
 #include "DmBlockReference.h"
 #include "DmBlockTable.h"
@@ -154,7 +155,7 @@ TEST(RenderIncrementalTest, 选择集变化只改对象状态且与整图重建�
     ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
     const QImage unselected = scene.grab();
 
-    scene.selection().entities = visibleEntitiesOfType(scene.document(), {DM::EntityCircle, DM::EntityBlockReference});
+    scene.selection().entities = visibleEntitiesOfType(scene.document(), {DmCircle::getClassTypeId(), DmBlockReference::getClassTypeId()});
     ASSERT_FALSE(scene.selection().entities.empty());
     Counts before = Counts::now();
     scene.view().specifySelectChanged();
@@ -184,7 +185,7 @@ TEST(RenderIncrementalTest, 高亮集变化不重新编译且不重画场景底�
     RenderScene scene(request("entities.dxf"));
     ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
 
-    scene.highlight().entities = visibleEntitiesOfType(scene.document(), {DM::EntityArc});
+    scene.highlight().entities = visibleEntitiesOfType(scene.document(), {DmArc::getClassTypeId()});
     ASSERT_FALSE(scene.highlight().entities.empty());
     const Counts before = Counts::now();
     scene.view().specifyHighlightChanged();
@@ -204,7 +205,7 @@ TEST(RenderIncrementalTest, 选中的实体不再高亮)
     ProfilerOn profiler;
     RenderScene scene(request("entities.dxf"));
     ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
-    const std::vector<DmEntity*> arcs = visibleEntitiesOfType(scene.document(), {DM::EntityArc});
+    const std::vector<DmEntity*> arcs = visibleEntitiesOfType(scene.document(), {DmArc::getClassTypeId()});
     ASSERT_FALSE(arcs.empty());
     scene.highlight().entities = arcs;
     scene.view().specifyHighlightChanged();
@@ -269,7 +270,7 @@ TEST(RenderIncrementalTest, 网格开关改变时重画场景底图)
     ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
 
     const long long before = yicad::counters::scene().count();
-    scene.document().setGridOn(true);
+    scene.view().setGridOn(true);
     const QImage withGrid = scene.grab();
     EXPECT_EQ(yicad::counters::scene().count() - before, 1);
     yicad_test::expectMatchesBaseline(QStringLiteral("entities_grid"), withGrid);
@@ -281,7 +282,7 @@ TEST(RenderIncrementalTest, 网格线落在两列像素正中间时也画)
     // 原先按"到线的距离 < 0.5 像素"判断，两边都不画，浮点误差又一侧偏正一侧偏负，半个画面的竖线都不见了
     RenderScene scene(request("entities.dxf"));
     ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
-    scene.document().setGridOn(true);
+    scene.view().setGridOn(true);
     scene.view().setView(GePoint3d(0.0, 0.0, 0.0), 1.0);
     const QImage image = scene.grab();
     ASSERT_EQ(image.width() % 2, 0);
@@ -313,8 +314,8 @@ TEST(RenderIncrementalTest, 修改实体只处理变更集且与整图重建的�
     ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
     DmDocument& document = scene.document();
     EntityTable& table = *document.activeSpace();
-    const std::vector<DmEntity*> lines = visibleEntitiesOfType(document, {DM::EntityLine});
-    const std::vector<DmEntity*> circles = visibleEntitiesOfType(document, {DM::EntityCircle});
+    const std::vector<DmEntity*> lines = visibleEntitiesOfType(document, {DmLine::getClassTypeId()});
+    const std::vector<DmEntity*> circles = visibleEntitiesOfType(document, {DmCircle::getClassTypeId()});
     ASSERT_FALSE(lines.empty());
     ASSERT_FALSE(circles.empty());
 
@@ -395,7 +396,7 @@ TEST(RenderIncrementalTest, 临时隐藏的实体不画且不重新编译)
     RenderScene scene(request("entities.dxf"));
     ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
     const QImage original = scene.grab();
-    const std::vector<DmEntity*> arcs = visibleEntitiesOfType(scene.document(), {DM::EntityArc});
+    const std::vector<DmEntity*> arcs = visibleEntitiesOfType(scene.document(), {DmArc::getClassTypeId()});
     ASSERT_FALSE(arcs.empty());
 
     scene.hidden().entities = arcs;
@@ -433,7 +434,7 @@ TEST(RenderIncrementalTest, 预览变换只改实例记录)
     ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
     GuiDocumentView& view = scene.view();
     const std::vector<DmEntity*> sources =
-        visibleEntitiesOfType(scene.document(), {DM::EntityCircle, DM::EntityArc, DM::EntityBlockReference});
+        visibleEntitiesOfType(scene.document(), {DmCircle::getClassTypeId(), DmArc::getClassTypeId(), DmBlockReference::getClassTypeId()});
     ASSERT_FALSE(sources.empty());
     const GeVector3d offset(7.0, -4.0, 0.0);
 
@@ -507,8 +508,8 @@ TEST(RenderIncrementalTest, 抽查修订号找得到没有登记的修改)
     RenderScene scene(request("entities.dxf"));
     ASSERT_TRUE(scene.error().isEmpty()) << scene.error().toStdString();
     DmDocument& document = scene.document();
-    const std::vector<DmEntity*> lines = visibleEntitiesOfType(document, {DM::EntityLine});
-    const std::vector<DmEntity*> circles = visibleEntitiesOfType(document, {DM::EntityCircle});
+    const std::vector<DmEntity*> lines = visibleEntitiesOfType(document, {DmLine::getClassTypeId()});
+    const std::vector<DmEntity*> circles = visibleEntitiesOfType(document, {DmCircle::getClassTypeId()});
     ASSERT_FALSE(lines.empty());
     ASSERT_FALSE(circles.empty());
     const std::shared_ptr<GsModel> model = scene.view().graphicsModel();
@@ -557,11 +558,11 @@ TEST(RenderIncrementalTest, 块编辑放弃回滚与保存后撤销重做逐像�
         {
             continue;
         }
-        if (e->getEntityType() == DM::EntityCircle && !origCircle)
+        if (e->getTypeId() == DmCircle::getClassTypeId() && !origCircle)
         {
             origCircle = static_cast<DmCircle*>(e);
         }
-        else if (e->getEntityType() == DM::EntityLine && !origLine)
+        else if (e->getTypeId() == DmLine::getClassTypeId() && !origLine)
         {
             origLine = static_cast<DmLine*>(e);
         }

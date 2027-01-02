@@ -27,7 +27,7 @@
 #include <QCoreApplication>
 
 #include "CommandRegistry.h"
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 #include "IDocumentManager.h"
 #include "IExtensionContext.h"
 #include "UIRibbonRegistry.h"
@@ -51,7 +51,7 @@ struct FileCommand
 void FileExtension::OnRegister(IExtensionContext& ctx)
 {
     // 本扩展的翻译包（src/extensions/file/ts/），必须早于下面的 translate() 调用。
-    DMSYSTEM->loadExtensionTranslation(QStringLiteral("file"));
+    AppRuntimeService::instance().loadExtensionTranslation(QStringLiteral("file"));
 
     using namespace UIRibbonIds;
     const FileCommand commands[] = {
@@ -60,20 +60,20 @@ void FileExtension::OnRegister(IExtensionContext& ctx)
         {"ext.file.open", QT_TRANSLATE_NOOP("FileExtension", "open"), ":/ribbon/file/open.svg", kPanelFileFile, false,
          [](IDocumentManager& documents)
          {
-             DMSYSTEM->setCurrentFormatType(YCD_FORMAT_TYPE);
+             AppRuntimeService::instance().setCurrentFormatType(YCD_FORMAT_TYPE);
              documents.openDocument();
          }},
         {"ext.file.save", QT_TRANSLATE_NOOP("FileExtension", "save"), ":/ribbon/file/save.svg", kPanelFileFile, true,
          [](IDocumentManager& documents)
          {
-             DMSYSTEM->setCurrentFormatType(YCD_FORMAT_TYPE);
+             AppRuntimeService::instance().setCurrentFormatType(YCD_FORMAT_TYPE);
              documents.saveDocument();
          }},
         {"ext.file.save_as", QT_TRANSLATE_NOOP("FileExtension", "save as"), ":/ribbon/file/save_as.svg",
          kPanelFileFile, true,
          [](IDocumentManager& documents)
          {
-             DMSYSTEM->setCurrentFormatType(YCD_FORMAT_TYPE);
+             AppRuntimeService::instance().setCurrentFormatType(YCD_FORMAT_TYPE);
              documents.saveDocumentAs();
          }},
         {"ext.file.export_image", QT_TRANSLATE_NOOP("FileExtension", "Export Image"),

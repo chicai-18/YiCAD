@@ -23,6 +23,7 @@
 
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -31,7 +32,7 @@
 #include <QObject>
 #include <QVariant>
 
-#include "DmVector.h"
+#include "GePoint3d.h"
 #include "MTextEditCmdManager.h"
 
 class DmChar;
@@ -86,25 +87,26 @@ public:
     void detach();
 
     /// @brief 新建多行文字时初始化编辑框角点与首段落
-    void setCornersForNew(const DmVector& leftTop, const DmVector& rightBottom);
+    void setCornersForNew(const GePoint3d& leftTop, const GePoint3d& rightBottom);
 
     /// @brief 就地编辑已有文字时设置编辑框角点与初始点击位置
-    void setCornersForModify(const DmVector& leftTop, const DmVector& rightBottom, const DmVector& clickPt);
+    void setCornersForModify(const GePoint3d& leftTop, const GePoint3d& rightBottom,
+                             const std::optional<GePoint3d>& clickPt);
 
     /// @brief 对世界坐标点执行编辑框区域命中测试（边框按 10 逻辑像素容差）
-    Position hitTestPosition(const DmVector& worldPos) const;
+    Position hitTestPosition(const GePoint3d& worldPos) const;
 
     /// @brief 当前交互状态
     Status getStatus() const;
 
     /// @brief 编辑框左上角世界坐标
-    DmVector getLeftTop() const;
+    GePoint3d getLeftTop() const;
 
     /// @brief 编辑框右下角世界坐标
-    DmVector getRightBottom() const;
+    GePoint3d getRightBottom() const;
 
     /// @brief 当前光标基准位置（字符下部中心，世界坐标）
-    DmVector getCursorPos() const;
+    GePoint3d getCursorPos() const;
 
     /// @brief 光标当前是否处于可见闪烁相位
     bool isCursorVisible() const;
@@ -116,16 +118,16 @@ public:
     bool hasSelectedChar() const;
 
     /// @brief 当前选区的世界坐标矩形列表（每项为左下角与右上角）
-    const std::vector<std::pair<DmVector, DmVector>>& selectionRects() const;
+    const std::vector<std::pair<GePoint3d, GePoint3d>>& selectionRects() const;
 
     /// @brief 处理鼠标按下事件；若落在编辑框外或非左键则返回 false
-    bool handleMousePress(const DmVector& worldPos, Qt::MouseButton button);
+    bool handleMousePress(const GePoint3d& worldPos, Qt::MouseButton button);
 
     /// @brief 处理鼠标移动事件；若正在交互或命中框内/边缘则返回 true
-    bool handleMouseMove(const DmVector& worldPos);
+    bool handleMouseMove(const GePoint3d& worldPos);
 
     /// @brief 处理鼠标释放事件；若结束了框选或缩放则返回 true
-    bool handleMouseRelease(const DmVector& worldPos, Qt::MouseButton button);
+    bool handleMouseRelease(const GePoint3d& worldPos, Qt::MouseButton button);
 
     /// @brief 处理按键事件；被编辑器消费时返回 true 并 accept 事件
     bool handleKeyPress(QKeyEvent* e);
@@ -154,7 +156,7 @@ public:
     std::unique_ptr<DmChar> createChar(QString& charStr, const DmChar* preChar, const DmChar* postChar);
 
     /// @brief 设置编辑框右下角世界坐标
-    void setRightBottom(const DmVector& rightBottom);
+    void setRightBottom(const GePoint3d& rightBottom);
 
     /// @brief 通知编辑器编辑框边界已变化，需要刷新叠层
     void onBoundsChanged();
@@ -179,8 +181,8 @@ private:
     static QCursor createSvgCursor(const QString& svgPath, const QSize& size, const QPoint& hotSpot);
 
     double currentUnitsPerPixel() const;
-    void normalizeCorners(const DmVector& leftTop, const DmVector& rightBottom);
-    std::pair<DmVector, DmVector> computeCursorSegment() const;
+    void normalizeCorners(const GePoint3d& leftTop, const GePoint3d& rightBottom);
+    std::pair<GePoint3d, GePoint3d> computeCursorSegment() const;
     void rebuildOverlays();
     void notifyTextModified();
     void updateSelectRects();
@@ -189,9 +191,9 @@ private:
     void setCursorByPosition(Position pos);
 
     std::unique_ptr<DmChar> createChar(QString& charStr);
-    DmVector getCursorCenter() const;
+    GePoint3d getCursorCenter() const;
     void locateChar(bool needUndo = false);
-    void setEditCursorPos(const DmVector& worldPos, bool init = false);
+    void setEditCursorPos(const GePoint3d& worldPos, bool init = false);
     void setEditCursorPos(bool updateToOption = true);
     void setSelectBegin();
     void setSelectEnd();
@@ -204,8 +206,8 @@ private:
     void removeEditCursor(bool stopTimer);
     void removeSelectCover();
 
-    void resizing(const DmVector& worldPos);
-    void selecting(const DmVector& worldPos);
+    void resizing(const GePoint3d& worldPos);
+    void selecting(const GePoint3d& worldPos);
 
     void deleteSelected();
     void saveSelectedCharsToClipboard() const;
@@ -243,9 +245,9 @@ private:
     MTextEditContext* m_pContext = nullptr;                              ///< 编辑上下文（非持有）
     std::unique_ptr<MTextEditContext> m_matchContext;                    ///< 格式刷快照上下文
 
-    DmVector m_leftTop;                                                  ///< 编辑框左上角世界坐标
-    DmVector m_rightBottom;                                              ///< 编辑框右下角世界坐标
-    DmVector m_resizeStartRightBottom;                                   ///< 拖拽缩放起始右下角世界坐标
+    GePoint3d m_leftTop = GePoint3d::kOrigin;                            ///< 编辑框左上角世界坐标
+    GePoint3d m_rightBottom = GePoint3d::kOrigin;                        ///< 编辑框右下角世界坐标
+    GePoint3d m_resizeStartRightBottom = GePoint3d::kOrigin;             ///< 拖拽缩放起始右下角世界坐标
     double m_resizeStartWidth = 0.0;                                     ///< 拖拽缩放起始定义宽度
     double m_resizeStartHeight = 0.0;                                    ///< 拖拽缩放起始定义高度
 
@@ -256,7 +258,7 @@ private:
     bool m_cursorVisible = false;                                        ///< 当前光标闪烁可见状态
     QCursor m_matchCursor;                                               ///< 格式刷光标
 
-    DmVector m_currentCursorPos;                                         ///< 当前光标位置（下部中心）
+    GePoint3d m_currentCursorPos = GePoint3d::kOrigin;                   ///< 当前光标位置（下部中心）
     DmChar* m_cursorPreChar = nullptr;                                   ///< 光标前一字符
     DmChar* m_cursorPostChar = nullptr;                                  ///< 光标后一字符
 
@@ -265,7 +267,7 @@ private:
     DmChar* m_selectEndPreChar = nullptr;                                ///< 选区终点前一字符
     DmChar* m_selectEndPostChar = nullptr;                               ///< 选区终点后一字符
 
-    std::vector<std::pair<DmVector, DmVector>> m_selectRects;            ///< 当前选区遮罩矩形（左下、右上）
+    std::vector<std::pair<GePoint3d, GePoint3d>> m_selectRects;          ///< 当前选区遮罩矩形（左下、右上）
     MTextEditCmdManager m_cmdManager;                                    ///< 编辑器内部撤销管理器
 };
 

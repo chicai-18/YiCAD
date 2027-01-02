@@ -27,9 +27,14 @@
 #include <QStringList>
 
 #include "DimCommands.h"
+#include "DmDimAligned.h"
+#include "DmDimAngular.h"
+#include "DmDimDiametric.h"
+#include "DmDimLinear.h"
+#include "DmDimRadial.h"
 #include "DmDimension.h"
 #include "DmDocument.h"
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 #include "EntityTable.h"
 #include "IExtensionContext.h"
 #include "Transaction.h"
@@ -52,15 +57,17 @@ struct DimCommand
 };
 
 /// @brief 登记属性编辑命令 ext.dim.properties 的标注类型
-const DM::EntityType kDimensionTypes[] = {DM::EntityDimAligned, DM::EntityDimAngular, DM::EntityDimDiametric,
-                                          DM::EntityDimRadial, DM::EntityDimLinear};
+std::vector<Type> dimensionPropertyTypes()
+{
+    return {DmDimAligned::getClassTypeId(), DmDimAngular::getClassTypeId(), DmDimDiametric::getClassTypeId(),
+            DmDimRadial::getClassTypeId(), DmDimLinear::getClassTypeId()};
+}
 
 /// @brief 标注的属性编辑：修改标注文字（原 UIDialogFactory::requestModifyEntityDialog 的标注分支）；
 ///        上下文的 entity 为要修改的标注
 void editDimensionText(const CommandContext& ctx)
 {
-    if (!ctx.entity || std::find(std::begin(kDimensionTypes), std::end(kDimensionTypes),
-                                 ctx.entity->getEntityType()) == std::end(kDimensionTypes))
+    if (!ctx.entity || !ctx.entity->isDerivedFrom(DmDimension::getClassTypeId()))
     {
         return;
     }
@@ -90,7 +97,7 @@ void DimExtension::OnRegister(IExtensionContext& ctx)
 {
     // 本扩展的翻译包（src/extensions/dim/ts/ → <exe 目录>/resources/qm/dim_*.qm），
     // 必须早于下面的 translate() 调用。
-    DMSYSTEM->loadExtensionTranslation(QStringLiteral("dim"));
+    AppRuntimeService::instance().loadExtensionTranslation(QStringLiteral("dim"));
 
     // 别名取自原 keyconfig.xml 里"默认""拼音简写"两组的并集：扩展命令不在
     // keyconfig.xml 里，两组的别名同时生效；与内置命令重名的别名由内置命令优先。
@@ -158,7 +165,7 @@ void DimExtension::OnRegister(IExtensionContext& ctx)
     // 属性编辑（"修改实体属性"与选择层双击）：修改标注文字，不打断正在运行的命令
     ctx.registerInstantCommand(QStringLiteral("ext.dim.properties"), editDimensionText,
                                {.instantInterrupt = InstantInterrupt::KeepAll});
-    for (DM::EntityType type : kDimensionTypes)
+    for (Type type : dimensionPropertyTypes())
     {
         ctx.registerPropertyEditor(type, QStringLiteral("ext.dim.properties"));
     }

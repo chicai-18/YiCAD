@@ -31,7 +31,6 @@
 #include "CommandPreview.h"
 #include "ModifyCommands.h"
 #include "DmDocument.h"
-#include "GeInterop.h"
 #include "DmLayer.h"
 #include "DmProxyEntity.h"
 #include "EntityTable.h"
@@ -95,7 +94,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        const DmVector pos = toDmVector(snapper()->snapPoint(e));
+        const GePoint3d pos = snapper()->snapPoint(e);
         if (status() == SetEndPoint)
         {
             m_command.previewAt(m_basePoint, pos);
@@ -118,7 +117,7 @@ protected:
                 break;
             case SetBasePoint:
             case SetEndPoint:
-                onCoordinate(toDmVector(snapper()->snapPoint(e)));
+                onCoordinate(snapper()->snapPoint(e));
                 break;
             default:
                 break;
@@ -138,7 +137,7 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& pos) override
+    void onCoordinate(const GePoint3d& pos) override
     {
         switch (status())
         {
@@ -159,7 +158,7 @@ protected:
 
 private:
     CopyToLayerCommand& m_command;
-    DmVector m_basePoint;
+    GePoint3d m_basePoint = GePoint3d::kOrigin;
 };
 }  // namespace
 
@@ -176,7 +175,7 @@ bool CopyToLayerCommand::onSelectionReady()
     return true;
 }
 
-void CopyToLayerCommand::previewAt(const DmVector& basePoint, const DmVector& mouse)
+void CopyToLayerCommand::previewAt(const GePoint3d& basePoint, const GePoint3d& mouse)
 {
     Preview& preview = m_preview->entities();
     if (preview.isEmpty())
@@ -196,9 +195,9 @@ void CopyToLayerCommand::previewAt(const DmVector& basePoint, const DmVector& mo
     }
     else
     {
-        DmVector offset = mouse - m_previewPos;
+        const GeVector3d offset = mouse - m_previewPos;
         preview.move(offset);
-        m_previewPos.move(offset);
+        m_previewPos += offset;
     }
     m_preview->draw();
 }
@@ -208,7 +207,7 @@ void CopyToLayerCommand::clearPreview()
     m_preview->clear();
 }
 
-void CopyToLayerCommand::commitCopy(const DmVector& basePoint, const DmVector& endPoint)
+void CopyToLayerCommand::commitCopy(const GePoint3d& basePoint, const GePoint3d& endPoint)
 {
     // 复制选择的实体
     std::vector<DmEntity*> vec;
@@ -216,7 +215,7 @@ void CopyToLayerCommand::commitCopy(const DmVector& basePoint, const DmVector& e
     {
         selection()->remove(e);
         DmEntity* ent = e->clone();
-        ent->move(toGeVector3d(endPoint - basePoint));
+        ent->move(endPoint - basePoint);
         ent->setLayer(m_targetLayer->getName());
         ent->setPen(m_targetLayer->getPen());
         vec.emplace_back(ent);

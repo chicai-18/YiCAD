@@ -26,7 +26,6 @@
 #include "ui_UIDlgOptionsDrawing.h"
 
 class DmDocument;
-class DmVector;
 
 class UIDlgOptionsDrawing : public QDialog, public Ui::UIDlgOptionsDrawing
 {

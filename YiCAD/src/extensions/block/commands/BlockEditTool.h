@@ -108,7 +108,7 @@ public:
     ViewToolResult keyPressEvent(QKeyEvent* e) override;
     ViewToolResult keyReleaseEvent(QKeyEvent* e) override;
     /// @brief 命令行坐标被接受但不起作用（原先由块编辑 Action 接受）
-    ViewToolResult coordinateEvent(const DmVector& pos) override;
+    ViewToolResult coordinateEvent(const GePoint3d& pos) override;
     /// @brief 回到画布时刷新提示（模式没有被叠住时）
     void enterEvent() override;
 

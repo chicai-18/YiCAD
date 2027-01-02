@@ -23,6 +23,7 @@
 #include "EditExtension.h"
 #include "EntityTable.h"
 #include "ExtensionManager.h"
+#include "GuiDocumentView.h"
 #include "LineData.h"
 #include "Transaction.h"
 #include "UICommandBinder.h"
@@ -115,8 +116,11 @@ TEST(CommandBinderTest, 绑定切换按钮无回调递归并支持外部变更�
     UICommandBinder binder(dispatcher, &draftingSettings, &eventBus);
 
     DmDocument doc;
+    GuiDocumentView view(nullptr, Qt::WindowFlags(), &doc);
     docs.current = &doc;
-    const bool initialGrid = doc.isGridOn();
+    docs.currentView = &view;
+    docs.views = {&view};
+    const bool initialGrid = view.isGridOn();
 
     QToolButton orthoBtn;
     QToolButton gridBtn;
@@ -152,14 +156,16 @@ TEST(CommandBinderTest, 绑定切换按钮无回调递归并支持外部变更�
 
     // 点击网格按钮 & 外部派发 view.grid 均自动同步
     gridBtn.click();
-    EXPECT_EQ(doc.isGridOn(), !initialGrid);
+    EXPECT_EQ(view.isGridOn(), !initialGrid);
     EXPECT_EQ(gridBtn.isChecked(), !initialGrid);
     EXPECT_EQ(dispatcher.dispatch(QStringLiteral("view.grid")), DispatchStatus::Executed);
-    EXPECT_EQ(doc.isGridOn(), initialGrid);
+    EXPECT_EQ(view.isGridOn(), initialGrid);
     EXPECT_EQ(gridBtn.isChecked(), initialGrid);
 
     // 关闭文档：view.grid 自动禁用并取消勾选，restrict.toggle_orthogonal 仍可用
     docs.current = nullptr;
+    docs.currentView = nullptr;
+    docs.views.clear();
     eventBus.publish(ActiveDocumentChangedEvent{});
     EXPECT_FALSE(gridBtn.isEnabled());
     EXPECT_FALSE(gridBtn.isChecked());

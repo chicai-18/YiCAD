@@ -1007,15 +1007,15 @@ void MTextEdit_ContentPasteCmd::insertStringEntities(DmMTextParagraph* para, con
 }
 
 /// @brief 构造调整大小命令（自动读取编辑器原始右下角世界坐标）
-MTextEdit_ResizeCmd::MTextEdit_ResizeCmd(MTextEditor* editor, const DmVector& newRightBottom)
+MTextEdit_ResizeCmd::MTextEdit_ResizeCmd(MTextEditor* editor, const GePoint3d& newRightBottom)
     : m_editor(editor)
-    , m_originRightBottom(editor ? editor->getRightBottom() : DmVector(false))
+    , m_originRightBottom(editor ? editor->getRightBottom() : GePoint3d::kOrigin)
     , m_newRightBottom(newRightBottom)
 {
 }
 
 /// @brief 构造调整大小命令（显式指定起止右下角世界坐标）
-MTextEdit_ResizeCmd::MTextEdit_ResizeCmd(MTextEditor* editor, const DmVector& originRightBottom, const DmVector& newRightBottom)
+MTextEdit_ResizeCmd::MTextEdit_ResizeCmd(MTextEditor* editor, const GePoint3d& originRightBottom, const GePoint3d& newRightBottom)
     : m_editor(editor)
     , m_originRightBottom(originRightBottom)
     , m_newRightBottom(newRightBottom)

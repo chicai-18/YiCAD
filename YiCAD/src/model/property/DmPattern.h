@@ -42,10 +42,6 @@ public:
     DmPattern(const std::wstring& fileName);
     virtual ~DmPattern() = default;
 
-    /// @brief 获取实体类型
-    /// @return 实体类型枚举值
-    DM::EntityType getEntityType() const;
-
     /// @brief 获取图案名称
     /// @return 图案名称字符串
     std::wstring getPatternName() const;

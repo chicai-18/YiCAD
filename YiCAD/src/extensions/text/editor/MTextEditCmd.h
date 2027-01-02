@@ -32,7 +32,7 @@
 #include "DmColor.h"
 #include "DmEntityEnums.h"
 #include "DmMTextParagraph.h"
-#include "DmVector.h"
+#include "GePoint3d.h"
 #include "MTextEditUndoBase.h"
 
 class DmMText;
@@ -476,13 +476,13 @@ public:
     /// @brief 构造调整大小命令（自动从编辑器读取原始右下角世界坐标）
     /// @param editor 多行文字编辑器
     /// @param newRightBottom 新编辑框右下角世界坐标
-    MTextEdit_ResizeCmd(MTextEditor* editor, const DmVector& newRightBottom);
+    MTextEdit_ResizeCmd(MTextEditor* editor, const GePoint3d& newRightBottom);
 
     /// @brief 构造调整大小命令（显式指定起止右下角世界坐标）
     /// @param editor 多行文字编辑器
     /// @param originRightBottom 原始编辑框右下角世界坐标
     /// @param newRightBottom 新编辑框右下角世界坐标
-    MTextEdit_ResizeCmd(MTextEditor* editor, const DmVector& originRightBottom, const DmVector& newRightBottom);
+    MTextEdit_ResizeCmd(MTextEditor* editor, const GePoint3d& originRightBottom, const GePoint3d& newRightBottom);
 
     void execute() override;
     void undo() override;
@@ -491,8 +491,8 @@ public:
 
 protected:
     MTextEditor* m_editor;                  ///< 多行文字编辑器
-    DmVector m_originRightBottom;           ///< 原始的编辑框右下角世界坐标（不保存UI的宽高）
-    DmVector m_newRightBottom;              ///< 新编辑框右下角世界坐标
+    GePoint3d m_originRightBottom;          ///< 原始的编辑框右下角世界坐标（不保存UI的宽高）
+    GePoint3d m_newRightBottom;             ///< 新编辑框右下角世界坐标
 };
 
 /// @brief 改变文字样式

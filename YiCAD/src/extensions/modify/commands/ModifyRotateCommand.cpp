@@ -39,7 +39,6 @@
 #include "Math2d.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 namespace
 {
@@ -83,10 +82,10 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = toDmVector(snapper()->snapPoint(e));
-        if (status() == SetAngle && mouse.valid)
+        const GePoint3d mouse = snapper()->snapPoint(e);
+        if (status() == SetAngle)
         {
-            m_command.previewRotate(m_center, Math2d::correctAngle((mouse - m_center).angle()));
+            m_command.previewRotate(m_center, Math2d::correctAngle((mouse - m_center).angle2d()));
         }
     }
 
@@ -94,7 +93,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -103,26 +102,22 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& position) override
+    void onCoordinate(const GePoint3d& position) override
     {
-        if (!position.valid)
-        {
-            return;
-        }
         switch (status())
         {
         case SetCenterPoint:
             m_center = position;
-            view()->moveRelativeZero(toGePoint3d(m_center));
+            view()->moveRelativeZero(m_center);
             setStatus(SetAngle);
             break;
 
         case SetAngle:
         {
-            DmVector pos = position - m_center;
+            const GeVector3d pos = position - m_center;
             // 点与中心重合时角度未定义
             const double angle =
-                pos.squared() < DM_TOLERANCE2 ? ROTATE_ANGLE_UNDEFINED : Math2d::correctAngle(pos.angle());
+                pos.lengthSq() < DM_TOLERANCE2 ? ROTATE_ANGLE_UNDEFINED : Math2d::correctAngle(pos.angle2d());
             m_command.commitRotate(m_center, angle);
             break;
         }
@@ -155,7 +150,7 @@ protected:
 
 private:
     ModifyRotateCommand& m_command;
-    DmVector m_center;
+    GePoint3d m_center = GePoint3d::kOrigin;
 };
 }  // namespace
 
@@ -172,14 +167,14 @@ bool ModifyRotateCommand::onSelectionReady()
     return true;
 }
 
-void ModifyRotateCommand::previewRotate(const DmVector& center, double angle)
+void ModifyRotateCommand::previewRotate(const GePoint3d& center, double angle)
 {
     // 预览几何只生成一次，拖动只改变换（RENDER_PLAN.md 第 4.3.9 节）
     if (m_preview->entities().isEmpty())
     {
         m_preview->entities().addSelectionFromDocument();
     }
-    m_preview->entities().setTransform(GiTransform::rotation(angle, toGePoint3d(center)));
+    m_preview->entities().setTransform(GiTransform::rotation(angle, center));
     m_preview->draw();
 }
 
@@ -188,7 +183,7 @@ void ModifyRotateCommand::clearPreview()
     m_preview->clear();
 }
 
-void ModifyRotateCommand::commitRotate(const DmVector& center, double angle)
+void ModifyRotateCommand::commitRotate(const GePoint3d& center, double angle)
 {
     Transaction t(tr("Rotate").toStdString(), document());
     t.start();
@@ -199,8 +194,8 @@ void ModifyRotateCommand::commitRotate(const DmVector& center, double angle)
         {
             selection()->remove(e);
             entTable->startModify(e);
-            e->rotateAngle(toGePoint3d(center), angle);
-            if (e->getEntityType() == DM::EntityBlockReference)
+            e->rotateAngle(center, angle);
+            if (e->getTypeId() == DmBlockReference::getClassTypeId())
             {
                 static_cast<DmBlockReference*>(e)->update();
             }

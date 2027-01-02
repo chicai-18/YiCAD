@@ -85,7 +85,7 @@ struct DimensionDocumentFixture : ::testing::Test
         }
         for (DmEntity* sub : *group)
         {
-            if (sub && sub->getEntityType() == DM::EntityBlockReference)
+            if (sub && sub->getTypeId() == DmBlockReference::getClassTypeId())
             {
                 arrows.push_back(static_cast<DmBlockReference*>(sub));
             }

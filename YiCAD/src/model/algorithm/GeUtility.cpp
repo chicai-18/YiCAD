@@ -20,18 +20,19 @@
 
 #include "GeUtility.h"
 
+#include "DmArc.h"
+#include "DmCircle.h"
+#include "DmEllipse.h"
 #include "DmEntity.h"
-#include "Datamodel.h"
 
 bool GeUtility::isEntityArc(const DmEntity* e)
 {
-    switch (e->getEntityType())
+    if (!e)
     {
-    case DM::EntityArc:
-    case DM::EntityCircle:
-    case DM::EntityEllipse:
-        return true;
-    default:
         return false;
     }
+    const Type type = e->getTypeId();
+    return type == DmArc::getClassTypeId()
+        || type == DmCircle::getClassTypeId()
+        || type == DmEllipse::getClassTypeId();
 }

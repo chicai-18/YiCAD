@@ -26,12 +26,13 @@
 #include "TextConsts.h"
 
 #include <iostream>
+#include <QFileInfo>
 #include <QHash>
 #include <QSettings>
 
 #include "Debug.h"
 #include "DmFont.h"
-#include "DmSystem.h"
+#include "DmResourceLocator.h"
 #include "DmSettings.h"
 #include <qdebug.h>
 
@@ -118,7 +119,7 @@ void DmFontList::readAllFontFiles()
     }
 
     // 获得所有字体文件，解析shx文件头
-    QStringList list = DMSYSTEM->getFontFiles();
+    QStringList list = DmResourceLocator::fontFiles();
     QHash<QString, int> added; // used to remember added fonts (avoid duplication)
     for (int i = 0; i < list.size(); ++i)
     {
@@ -467,7 +468,7 @@ DmFont* DmFontList::requestFont(const QString& fileName, const bool getDefaultIf
     if (!m_bHasReadAll && nullptr == foundFont)
     {
         QString fileNameLower = fileName.toLower();
-        QStringList list = DMSYSTEM->getFontFiles();
+        QStringList list = DmResourceLocator::fontFiles();
         for (int i = 0; i < list.size(); ++i)
         {
             QFileInfo fi(list.at(i));

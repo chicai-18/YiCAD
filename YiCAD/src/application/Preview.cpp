@@ -25,7 +25,6 @@
 #include "IDocumentView.h"
 #include "Information.h"
 #include "DmSettings.h"
-#include "GeInterop.h"
 #include "SelectionSet.h"
 
 Preview::Preview(SelectionSet* selection, IDocumentView* view)
@@ -37,11 +36,6 @@ Preview::Preview(SelectionSet* selection, IDocumentView* view)
     {
         m_pPreviewContainer = m_pView->getPreviewContainer();
     }
-}
-
-DM::EntityType Preview::getEntityType() const
-{
-    return DM::EntityPreview;
 }
 
 void Preview::addCloneOf(DmEntity* entity)
@@ -118,15 +112,15 @@ bool Preview::isEmpty()
     return m_pPreviewContainer->isEmpty();
 }
 
-void Preview::move(DmVector offset)
+void Preview::move(const GeVector3d& offset)
 {
-    m_pPreviewContainer->move(toGeVector3d(offset));
+    m_pPreviewContainer->move(offset);
     specifyPreviewModified();
 }
 
-void Preview::moveRef(DmVector v1, DmVector v2)
+void Preview::moveRef(const GePoint3d& ref, const GeVector3d& offset)
 {
-    m_pPreviewContainer->moveRef(toGePoint3d(v1), toGeVector3d(v2));
+    m_pPreviewContainer->moveRef(ref, offset);
     specifyPreviewModified();
 }
 

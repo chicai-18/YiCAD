@@ -60,41 +60,6 @@ namespace DM
         VariableVoid
     };
 
-    /// @brief 实体类型
-    enum EntityType
-    {
-        EntityUnknown,              // Unknown
-        EntityAttribute,            // Attribute
-        EntityAttributeDefinition,  // AttributeDefinition
-        EntityBlock,                // Block (Group definition)
-        EntityBlockReference,       // BlockReference
-        EntityPoint,                // Point
-        EntityLine,                 // Line
-        EntityPolyline,             // Polyline
-        EntityArc,                  // Arc
-        EntityCircle,               // Circle
-        EntityEllipse,              // Ellipse
-        EntitySolid,                // Solid
-        EntityMText,                // Multi-line Text
-        EntityText,                 // Single-line Text
-        EntityDimAligned,           // Aligned Dimension
-        EntityDimLinear,            // Linear Dimension
-        EntityDimRadial,            // Radial Dimension
-        EntityDimDiametric,         // Diametric Dimension
-        EntityDimAngular,           // Angular Dimension
-        EntityDimLeader,            // Leader Dimension
-        EntityHatch,                // Hatch
-        EntityRegion,               // 区域
-        EntityImage,                // Image
-        EntitySpline,               // Spline
-        EntityPreview,              // Preview Container
-        EntityPattern,              // Line Type
-        EntityRay,
-        EntityXline,
-        EntityCustom,               ///< 自定义实体（DmCustomEntity，含代理实体 DmProxyEntity），具体类按 MetaType 区分
-    };
-
-
     // Entity ending. Used for returning which end of an entity is meant.
     enum Ending
     {

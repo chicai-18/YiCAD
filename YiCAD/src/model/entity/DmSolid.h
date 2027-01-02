@@ -40,7 +40,6 @@ public:
 	DmSolid(DmEntity* parent, const SolidData& d);
 
 	DmEntity* clone() const override;
-	DM::EntityType getEntityType() const override;
 	SolidData const& getData() const;
 	GePoint3d getCorner(int num) const;
 

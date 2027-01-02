@@ -85,7 +85,7 @@ inline void commitSplitReplacement(DmDocument* doc,
     Transaction t(txName, doc);
     t.start();
     EntityTable* table = doc->activeSpace();
-    if (!remaining.empty() && remaining.front() && target->getEntityType() == remaining.front()->getEntityType())
+    if (!remaining.empty() && remaining.front() && target->getTypeId() == remaining.front()->getTypeId())
     {
         // 关键时序：必须先 startModify 拍下旧几何快照，再调用 copyGeometryFrom，否则 Undo 失效
         table->startModify(target);

@@ -29,6 +29,8 @@
 #include <QCoreApplication>
 #include <QMouseEvent>
 
+#include "DmCircle.h"
+#include "DmArc.h"
 #include "BasePlaceTool.h"
 #include "CommandPreview.h"
 #include "DrawCommands.h"
@@ -44,7 +46,6 @@
 #include "Math2d.h"
 #include "PlaceCommand.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 /// @brief 两圆公切线命令；交互由 DrawLineTangent2Tool 驱动
 class DrawLineTangent2Command : public PlaceCommand
@@ -85,11 +86,11 @@ constexpr double DISTANCE_TOLERANCE = 1.0e-6;
 
 /// @brief 两个圆、圆弧或椭圆的公切线中最靠近 coord 的一条；没有时返回空
 /// @details 从原 ActionDrawLineTangent2::createTangent2 原样搬来
-DmLine* createTangent2(const DmVector& coord, DmEntity* circle1Entity, DmEntity* circle2Entity)
+DmLine* createTangent2(const GePoint3d& coord, DmEntity* circle1Entity, DmEntity* circle2Entity)
 {
     DmLine* ret = nullptr;
-    DmVector circleCenter1 = {};
-    DmVector circleCenter2 = {};
+    GePoint3d circleCenter1 = GePoint3d::kOrigin;
+    GePoint3d circleCenter2 = GePoint3d::kOrigin;
     double circleRadius1 = 0.0;
     double circleRadius2 = 0.0;
 
@@ -107,73 +108,71 @@ DmLine* createTangent2(const DmVector& coord, DmEntity* circle1Entity, DmEntity*
     std::vector<DmLine*> poss;
     LineData data;
 
-    if (circle1Entity->getEntityType() == DM::EntityEllipse)
+    if (circle1Entity->getTypeId() == DmEllipse::getClassTypeId())
     {
         // 将椭圆移到第二个位置, 统一处理
         std::swap(circle1Entity, circle2Entity);
     }
-    circleCenter1 = toDmVector(circle1Entity->getCenter());
+    circleCenter1 = circle1Entity->getCenter().value_or(GePoint3d::kOrigin);
     circleRadius1 = circle1Entity->getRadius();
-    circleCenter2 = toDmVector(circle2Entity->getCenter());
+    circleCenter2 = circle2Entity->getCenter().value_or(GePoint3d::kOrigin);
     circleRadius2 = circle2Entity->getRadius();
-    if (circle2Entity->getEntityType() != DM::EntityEllipse)
+    if (circle2Entity->getTypeId() != DmEllipse::getClassTypeId())
     {
         // 无椭圆情况: 两个都是圆
         // 创建所有可能的公切线
 
-        double startAngle = circleCenter1.angleTo(circleCenter2);
-        double dist1 = circleCenter1.distanceTo(circleCenter2);
+        const double startAngle = (circleCenter2 - circleCenter1).angle2d();
+        const double dist1 = circleCenter1.distanceTo(circleCenter2);
 
         if (dist1 > DISTANCE_TOLERANCE)
         {
             // 外公切线
-            double dist2 = circleRadius2 - circleRadius1;
+            const double dist2 = circleRadius2 - circleRadius1;
             if (dist1 > dist2)
             {
-                double endAngle = asin(dist2 / dist1);
-                double angt1 = startAngle + endAngle + M_PI_2;
-                double angt2 = startAngle - endAngle - M_PI_2;
-                DmVector offs1 = DmVector::polar(circleRadius1, angt1);
-                DmVector offs2 = DmVector::polar(circleRadius2, angt1);
+                const double endAngle = asin(dist2 / dist1);
+                const double angt1 = startAngle + endAngle + M_PI_2;
+                const double angt2 = startAngle - endAngle - M_PI_2;
+                GeVector3d offs1 = GeVector3d::polar(circleRadius1, angt1);
+                GeVector3d offs2 = GeVector3d::polar(circleRadius2, angt1);
 
                 poss.push_back(new DmLine{
-                    toGePoint3d(circleCenter1 + offs1),
-                    toGePoint3d(circleCenter2 + offs2)
+                    circleCenter1 + offs1,
+                    circleCenter2 + offs2
                 });
 
-                offs1.setPolar(circleRadius1, angt2);
-                offs2.setPolar(circleRadius2, angt2);
+                offs1 = GeVector3d::polar(circleRadius1, angt2);
+                offs2 = GeVector3d::polar(circleRadius2, angt2);
 
                 poss.push_back(new DmLine{
-                    toGePoint3d(circleCenter1 + offs1),
-                    toGePoint3d(circleCenter2 + offs2)
+                    circleCenter1 + offs1,
+                    circleCenter2 + offs2
                 });
             }
 
             // 内公切线
-            double dist3 = circleRadius2 + circleRadius1;
+            const double dist3 = circleRadius2 + circleRadius1;
             if (dist1 > dist3)
             {
-                double angle3 = asin(dist3 / dist1);
-                double angt3 = startAngle + angle3 + M_PI_2;
-                double angt4 = startAngle - angle3 - M_PI_2;
-                DmVector offs1 = {};
-                DmVector offs2 = {};
+                const double angle3 = asin(dist3 / dist1);
+                const double angt3 = startAngle + angle3 + M_PI_2;
+                const double angt4 = startAngle - angle3 - M_PI_2;
 
-                offs1.setPolar(circleRadius1, angt3);
-                offs2.setPolar(circleRadius2, angt3);
+                GeVector3d offs1 = GeVector3d::polar(circleRadius1, angt3);
+                GeVector3d offs2 = GeVector3d::polar(circleRadius2, angt3);
 
                 poss.push_back(new DmLine{
-                    toGePoint3d(circleCenter1 - offs1),
-                    toGePoint3d(circleCenter2 + offs2)
+                    circleCenter1 - offs1,
+                    circleCenter2 + offs2
                 });
 
-                offs1.setPolar(circleRadius1, angt4);
-                offs2.setPolar(circleRadius2, angt4);
+                offs1 = GeVector3d::polar(circleRadius1, angt4);
+                offs2 = GeVector3d::polar(circleRadius2, angt4);
 
                 poss.push_back(new DmLine{
-                    toGePoint3d(circleCenter1 - offs1),
-                    toGePoint3d(circleCenter2 + offs2)
+                    circleCenter1 - offs1,
+                    circleCenter2 + offs2
                 });
             }
         }
@@ -183,14 +182,14 @@ DmLine* createTangent2(const DmVector& coord, DmEntity* circle1Entity, DmEntity*
         // circle2Entity 是椭圆
         std::unique_ptr<DmEllipse> e2(
             static_cast<DmEllipse*>(circle2Entity->clone()));
-        DmVector m0(toDmVector(circle1Entity->getCenter()));
-        e2->move(toGeVector3d(-m0)); // 将 circle1Entity 中心移到原点
+        const GeVector3d m0 = circle1Entity->getCenter().value_or(GePoint3d::kOrigin).asVector();
+        e2->move(-m0); // 将 circle1Entity 中心移到原点
 
         double a = 0.0;
         double b = 0.0;
         double a0 = 0.0;
 
-        if (circle1Entity->getEntityType() != DM::EntityEllipse)
+        if (circle1Entity->getTypeId() != DmEllipse::getClassTypeId())
         {
             a = fabs(circle1Entity->getRadius());
             b = a;
@@ -211,15 +210,16 @@ DmLine* createTangent2(const DmVector& coord, DmEntity* circle1Entity, DmEntity*
                 return nullptr;
             }
         }
-        DmVector factor1(1.0 / a, 1.0 / b);
+        GeVector3d factor1(1.0 / a, 1.0 / b, 1.0);
         // 将 circle1Entity 缩放到单位圆
-        e2->scale(GePoint3d::kOrigin, GeVector3d(factor1.x, factor1.y, 1.0));
-        factor1.set(a, b);
+        e2->scale(GePoint3d::kOrigin, factor1);
+        factor1 = GeVector3d(a, b, 1.0);
         double a2 = e2->getAngle();
         e2->rotate(-a2);
         a = e2->getMajorP().x;
         b = a * e2->getRatio();
-        DmVector v(toDmVector(e2->getCenter()));
+        const GePoint3d e2Center = e2->getCenter().value_or(GePoint3d::kOrigin);
+        const GeVector3d v = e2Center.asVector();
 
         std::vector<double> m(0, 0.0);
         m.push_back(1.0 / (a * a));              // ma000
@@ -232,25 +232,26 @@ DmLine* createTangent2(const DmVector& coord, DmEntity* circle1Entity, DmEntity*
         m.push_back(a * a * b * b);              // mc1
 
         // 求解四次方程组, 获取公切线解集
-        auto vs0 = toDmVectorSolutions(Math2d::simultaneousQuadraticSolver(m));
+        const GeVectorSolutions vs0 = Math2d::simultaneousQuadraticSolver(m);
         if (vs0.getNumber() < 1)
         {
             return nullptr;
         }
-        for (DmVector vpec : vs0)
+        for (const GePoint3d& vpecPt : vs0)
         {
-            DmVector vpe2(toDmVector(e2->getCenter())
-                + DmVector(vpec.y / e2->getRatio(),
-                           vpec.x * e2->getRatio()));
+            GeVector3d vpec = vpecPt.asVector();
+            const GeVector3d vpe2 = e2Center.asVector()
+                + GeVector3d(vpec.y / e2->getRatio(),
+                             vpec.x * e2->getRatio(), 0.0);
             vpec.x *= -1.0;
-            DmVector vpe1(vpe2 - vpec
-                * (DmVector::dotP(vpec, vpe2) / vpec.squared()));
+            const GeVector3d vpe1 = vpe2 - vpec
+                * (vpec.dot2d(vpe2) / vpec.length2dSq());
 
-            DmLine* l = new DmLine{ toGePoint3d(vpe1), toGePoint3d(vpe2) };
+            DmLine* l = new DmLine{ GePoint3d(vpe1.x, vpe1.y, vpe1.z), GePoint3d(vpe2.x, vpe2.y, vpe2.z) };
             l->rotate(a2);
-            l->scale(GeVector3d(factor1.x, factor1.y, 1.0));
+            l->scale(factor1);
             l->rotate(a0);
-            l->move(toGeVector3d(m0));
+            l->move(m0);
             poss.push_back(l);
         }
     }
@@ -263,12 +264,11 @@ DmLine* createTangent2(const DmVector& coord, DmEntity* circle1Entity, DmEntity*
     double minDist = DM_MAXDOUBLE;
     double dist = 0.0;
     int idx = -1;
-    const GePoint3d coord3d = toGePoint3d(coord);
     for (size_t i = 0; i < poss.size(); ++i)
     {
         if (poss[i])
         {
-            poss[i]->getNearestPointOnEntity(coord3d, false, &dist);
+            poss[i]->getNearestPointOnEntity(coord, false, &dist);
             if (dist < minDist)
             {
                 minDist = dist;
@@ -342,7 +342,7 @@ protected:
         }
 
         DmEntity* en = snapper()->catchEntity(
-            e, EntityTypeList{DM::EntityArc, DM::EntityCircle, DM::EntityEllipse}, DM::ResolveAll);
+            e, EntityTypeList{DmArc::getClassTypeId(), DmCircle::getClassTypeId(), DmEllipse::getClassTypeId()}, DM::ResolveAll);
         if (!en || en == m_circle1)
         {
             return;
@@ -354,7 +354,7 @@ protected:
         m_circle2 = en;
         command().highlight()->add(m_circle2);
 
-        DmVector mouse(view()->toGraphX(e->pos().x()), view()->toGraphY(e->pos().y()));
+        const GePoint3d mouse(view()->toGraphX(e->pos().x()), view()->toGraphY(e->pos().y()), 0.0);
         std::unique_ptr<DmLine> tangent(createTangent2(mouse, m_circle1, m_circle2));
         if (!tangent)
         {
@@ -385,7 +385,7 @@ protected:
         {
         case SetCircle1:
             m_circle1 = snapper()->catchEntity(
-                e, EntityTypeList{DM::EntityArc, DM::EntityCircle, DM::EntityEllipse}, DM::ResolveAll);
+                e, EntityTypeList{DmArc::getClassTypeId(), DmCircle::getClassTypeId(), DmEllipse::getClassTypeId()}, DM::ResolveAll);
             if (!m_circle1)
             {
                 return;

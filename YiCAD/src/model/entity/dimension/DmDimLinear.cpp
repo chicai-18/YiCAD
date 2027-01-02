@@ -100,11 +100,6 @@ DmEntity* DmDimLinear::clone() const
 	return d;
 }
 
-DM::EntityType DmDimLinear::getEntityType() const
-{
-	return DM::EntityDimLinear;
-}
-
 DmDimLinearData DmDimLinear::getEData() const
 {
 	return edata;

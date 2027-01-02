@@ -59,7 +59,7 @@
 ///
 /// 已知限制（当前版本）：
 ///   - 仅支持单层对话历史（只查最近一轮 TurnRecord）
-///   - entity_type 映射基于 DM::EntityType 枚举的硬编码表
+///   - entity_type 映射基于 MetaType 类型注册表的类名映射
 ///   - 不支持跨轮引用（如"上上轮创建的线"）
 ///   - 不支持自然语言描述匹配（如"最长的线"）
 ///   - 所有选择模式均在此解析
@@ -74,6 +74,7 @@
 #include <QString>
 #include <QVector>
 #include "DmObjectId.h"
+#include "Type.h"
 
 class DmDocument;
 class DmEntity;
@@ -195,15 +196,15 @@ private:
 
     // ---- 类型过滤 ----
 
-    /// @brief 从 raw JSON 中提取 entity_type 提示（如 "line" → DM::EntityLine）
-    /// @return 如果 raw 中没有 entity_type 或无法识别，返回 EntityUnknown（不过滤）
-    static int entityTypeFromHint(const QJsonObject& raw);
+    /// @brief 从 raw JSON 中提取 entity_type 提示并映射为 MetaType 类型对象（如 "line" -> DmLine）
+    /// @return 如果 raw 中没有 entity_type 或无法识别，返回 Type::badType()（不过滤）
+    static Type entityTypeFromHint(const QJsonObject& raw);
 
-    /// @brief 将 DM::EntityType 枚举值转为人类可读字符串（如 EntityLine → "DmLine"）
-    static QString entityTypeName(int entityType);
+    /// @brief 返回实体的 MetaType 类型名（如 "DmLine"）
+    static QString entityTypeName(const DmEntity* e);
 
-    /// @brief 判断一个实体的 DM::EntityType 是否匹配给定的类型提示枚举值
-    static bool entityMatchesType(const DmEntity* e, int typeHint);
+    /// @brief 判断一个实体是否派生自给定的类型提示
+    static bool entityMatchesType(const DmEntity* e, Type typeHint);
 
     // ---- 工具 ----
 
@@ -215,7 +216,7 @@ private:
 
     /// @brief 按 entity_type 过滤实体列表
     static void filterByEntityType(QVector<ResolvedEntityRef>& entities,
-                                   int typeHint);
+                                   Type typeHint);
 
     DmDocument*          m_doc;       ///< 目标文档（非空）
     SelectionSet*        m_selection; ///< 目标文档的选择集（非空）

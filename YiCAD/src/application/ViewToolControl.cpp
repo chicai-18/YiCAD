@@ -295,7 +295,7 @@ ViewToolResult ViewToolControl::wheelEvent(QWheelEvent* e)
     return result;
 }
 
-ViewToolResult ViewToolControl::coordinateEvent(const DmVector& pos)
+ViewToolResult ViewToolControl::coordinateEvent(const GePoint3d& pos)
 {
     ViewToolResult result = dispatchBusiness([&](IViewTool* t) { return t->coordinateEvent(pos); });
     refreshCursor();

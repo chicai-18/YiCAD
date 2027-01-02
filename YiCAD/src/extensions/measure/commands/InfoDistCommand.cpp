@@ -22,6 +22,7 @@
 /// @brief 查询距离命令 ext.measure.dist，取代原 ActionInfoDist：两点间的距离、坐标差与极坐标
 
 #include <memory>
+#include <optional>
 
 #include <QCoreApplication>
 #include <QMouseEvent>
@@ -33,7 +34,8 @@
 #include "DmDocument.h"
 #include "DmLine.h"
 #include "DmUnits.h"
-#include "GeInterop.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 #include "HostUiService.h"
 #include "IDocumentView.h"
 #include "ISnapService.h"
@@ -48,16 +50,16 @@ class InfoDistCommand : public PlaceCommand
 
 public:
     /// @brief 在命令行输出两点间的距离
-    void report(const DmVector& p1, const DmVector& p2)
+    void report(const GePoint3d& p1, const GePoint3d& p2)
     {
         DmDocument* doc = document();
-        const DmVector dV = p2 - p1;
+        const GeVector3d dV = p2 - p1;
         QStringList dists;
-        for (double a : {dV.magnitude(), dV.x, dV.y})
+        for (double a : {dV.length(), dV.x, dV.y})
         {
             dists << DmUnits::formatLinear(a, doc->getUnit(), doc->getLinearFormat(), doc->getLinearPrecision());
         }
-        const QString angle = DmUnits::formatAngle(dV.angle(), doc->getAngleFormat(), doc->getAnglePrecision());
+        const QString angle = DmUnits::formatAngle(dV.angle2d(), doc->getAngleFormat(), doc->getAnglePrecision());
         HOSTUISERVICE->commandMessage(tr("Distance: %1 Cartesian: (%2 , %3), Polar: (%4<%5)")
                                              .arg(dists[0])
                                              .arg(dists[1])
@@ -108,13 +110,13 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = toDmVector(snapper()->snapPoint(e));
-        if (status() == SetPoint2 && m_point1.valid)
+        const GePoint3d mouse = snapper()->snapPoint(e);
+        if (status() == SetPoint2 && m_point1.has_value())
         {
             m_point2 = mouse;
             CommandPreview& preview = m_command.preview();
             preview.clear();
-            preview.entities().addEntity(new DmLine(nullptr, toGePoint3d(m_point1), toGePoint3d(m_point2)));
+            preview.entities().addEntity(new DmLine(nullptr, *m_point1, *m_point2));
             preview.draw();
         }
     }
@@ -123,7 +125,7 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            onCoordinate(toDmVector(snapper()->snapPoint(e)));
+            onCoordinate(snapper()->snapPoint(e));
         }
         else if (e->button() == Qt::RightButton)
         {
@@ -132,24 +134,24 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& mouse) override
+    void onCoordinate(const GePoint3d& mouse) override
     {
         switch (status())
         {
         case SetPoint1:
             m_point1 = mouse;
-            view()->moveRelativeZero(toGePoint3d(m_point1));
+            view()->moveRelativeZero(*m_point1);
             setStatus(SetPoint2);
             break;
         case SetPoint2:
-            if (m_point1.valid)
+            if (m_point1.has_value())
             {
                 m_point2 = mouse;
                 m_command.preview().clear();
-                view()->moveRelativeZero(toGePoint3d(m_point2));
-                if (m_point1.valid && m_point2.valid)
+                view()->moveRelativeZero(*m_point2);
+                if (m_point1.has_value() && m_point2.has_value())
                 {
-                    m_command.report(m_point1, m_point2);
+                    m_command.report(*m_point1, *m_point2);
                 }
                 setStatus(SetPoint1);
             }
@@ -161,8 +163,8 @@ protected:
 
 private:
     InfoDistCommand& m_command;
-    DmVector m_point1; ///< 第一个点
-    DmVector m_point2; ///< 第二个点
+    std::optional<GePoint3d> m_point1; ///< 第一个点
+    std::optional<GePoint3d> m_point2; ///< 第二个点
 };
 
 std::unique_ptr<BasePlaceTool> InfoDistCommand::createTool()

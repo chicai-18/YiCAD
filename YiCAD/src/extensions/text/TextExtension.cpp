@@ -31,7 +31,7 @@
 #include "DmDocument.h"
 #include "DmLayer.h"
 #include "DmMText.h"
-#include "DmSystem.h"
+#include "AppRuntimeService.h"
 #include "DrawMTextCommand.h"
 #include "DrawTextCommand.h"
 #include "ExclusiveCommandBus.h"
@@ -53,8 +53,8 @@ namespace
 /// @brief 上下文里要作用的多行文字；不是多行文字时返回空
 DmMText* mtextOf(const CommandContext& ctx)
 {
-    return ctx.entity && ctx.entity->getEntityType() == DM::EntityMText ? static_cast<DmMText*>(ctx.entity)
-                                                                          : nullptr;
+    return ctx.entity && ctx.entity->getTypeId() == DmMText::getClassTypeId() ? static_cast<DmMText*>(ctx.entity)
+                                                                              : nullptr;
 }
 
 /// @brief 选择变化的监听者（原 ActionSelectedChanged 的多行文字部分）：空闲态选中的实体都在
@@ -91,7 +91,7 @@ void onSelectionChanged(const SelectionChangedEvent& event)
             return;
         }
     }
-    if (!first || first->getEntityType() != DM::EntityMText)
+    if (!first || first->getTypeId() != DmMText::getClassTypeId())
     {
         return;
     }
@@ -109,7 +109,7 @@ void onSelectionChanged(const SelectionChangedEvent& event)
 void editTextProperties(const CommandContext& ctx)
 {
     // 按实体类型判断：属性定义也是 DmText，但它的属性对话框在块扩展
-    if (!ctx.entity || ctx.entity->getEntityType() != DM::EntityText)
+    if (!ctx.entity || ctx.entity->getTypeId() != DmText::getClassTypeId())
     {
         return;
     }
@@ -136,7 +136,7 @@ void openTextStyle(const CommandContext& ctx, QWidget* parent)
 void TextExtension::OnRegister(IExtensionContext& ctx)
 {
     // 本扩展的翻译包（src/extensions/text/ts/），必须早于下面的 translate() 调用。
-    DMSYSTEM->loadExtensionTranslation(QStringLiteral("text"));
+    AppRuntimeService::instance().loadExtensionTranslation(QStringLiteral("text"));
 
     auto text = [](const char* source) { return QCoreApplication::translate("TextExtension", source); };
     const QString drawText = text(QT_TRANSLATE_NOOP("TextExtension", "Single line text"));
@@ -170,7 +170,7 @@ void TextExtension::OnRegister(IExtensionContext& ctx)
                                      return mtext ? std::make_unique<DrawMTextCommand>(mtext, c.point) : nullptr;
                                  },
                                  {});
-    ctx.registerEntityEditor(DM::EntityMText, QStringLiteral("ext.text.edit_mtext"));
+    ctx.registerEntityEditor(DmMText::getClassTypeId(), QStringLiteral("ext.text.edit_mtext"));
 
     // 多行文字属性面板；上下文的 entity 为要修改的文字
     ctx.registerExclusiveCommand(QStringLiteral("ext.text.modify_mtext"),
@@ -184,8 +184,8 @@ void TextExtension::OnRegister(IExtensionContext& ctx)
     // 多行文字转到上面的属性面板（双击时先用就地编辑）
     ctx.registerInstantCommand(QStringLiteral("ext.text.properties"), editTextProperties,
                                {.instantInterrupt = InstantInterrupt::KeepAll});
-    ctx.registerPropertyEditor(DM::EntityText, QStringLiteral("ext.text.properties"));
-    ctx.registerPropertyEditor(DM::EntityMText, QStringLiteral("ext.text.modify_mtext"));
+    ctx.registerPropertyEditor(DmText::getClassTypeId(), QStringLiteral("ext.text.properties"));
+    ctx.registerPropertyEditor(DmMText::getClassTypeId(), QStringLiteral("ext.text.modify_mtext"));
 
     // 通过领域事件总线响应选区变化，不打断正在运行的命令
     ctx.onSelectionChanged(onSelectionChanged);

@@ -23,6 +23,8 @@
 
 #include "ModifyCopyCommand.h"
 
+#include <optional>
+
 #include <QMouseEvent>
 
 #include "BasePlaceTool.h"
@@ -41,7 +43,6 @@
 #include "ProxyPermissions.h"
 #include "SelectionSet.h"
 #include "Transaction.h"
-#include "GeInterop.h"
 
 namespace
 {
@@ -94,7 +95,7 @@ protected:
 
     void onMouseMove(QMouseEvent* e) override
     {
-        DmVector mouse = toDmVector(snapper()->snapPoint(e));
+        GePoint3d mouse = snapper()->snapPoint(e);
         switch (status())
         {
         case SetReferencePoint:
@@ -102,15 +103,15 @@ protected:
             break;
 
         case SetTargetPoint:
-            if (m_referencePoint.valid)
+            if (m_referencePoint.has_value())
             {
                 const bool shift = e->modifiers() & Qt::ShiftModifier;
                 if (shift)
                 {
-                    mouse = toDmVector(snapper()->snapToAngle(toGePoint3d(mouse), toGePoint3d(m_referencePoint), SNAP_ANGLE_THRESHOLD));
+                    mouse = snapper()->snapToAngle(mouse, *m_referencePoint, SNAP_ANGLE_THRESHOLD);
                 }
                 m_targetPoint = mouse;
-                m_command.previewCopy(m_referencePoint, m_targetPoint);
+                m_command.previewCopy(*m_referencePoint, m_targetPoint);
             }
             break;
 
@@ -123,10 +124,10 @@ protected:
     {
         if (e->button() == Qt::LeftButton)
         {
-            DmVector snapped = toDmVector(snapper()->snapPoint(e));
-            if ((e->modifiers() & Qt::ShiftModifier) && status() == SetTargetPoint)
+            GePoint3d snapped = snapper()->snapPoint(e);
+            if ((e->modifiers() & Qt::ShiftModifier) && status() == SetTargetPoint && m_referencePoint.has_value())
             {
-                snapped = toDmVector(snapper()->snapToAngle(toGePoint3d(snapped), toGePoint3d(m_referencePoint), SNAP_ANGLE_THRESHOLD));
+                snapped = snapper()->snapToAngle(snapped, *m_referencePoint, SNAP_ANGLE_THRESHOLD);
             }
             onCoordinate(snapped);
         }
@@ -137,20 +138,23 @@ protected:
         }
     }
 
-    void onCoordinate(const DmVector& pos) override
+    void onCoordinate(const GePoint3d& pos) override
     {
         switch (status())
         {
         case SetReferencePoint:
             m_referencePoint = pos;
-            view()->moveRelativeZero(toGePoint3d(m_referencePoint));
+            view()->moveRelativeZero(*m_referencePoint);
             setStatus(SetTargetPoint);
             break;
 
         case SetTargetPoint:
             m_targetPoint = pos;
-            view()->moveRelativeZero(toGePoint3d(m_targetPoint));
-            m_command.commitCopy(m_referencePoint, m_targetPoint);
+            view()->moveRelativeZero(m_targetPoint);
+            if (m_referencePoint.has_value())
+            {
+                m_command.commitCopy(*m_referencePoint, m_targetPoint);
+            }
             break;
 
         default:
@@ -170,8 +174,8 @@ protected:
 
 private:
     ModifyCopyCommand& m_command;
-    DmVector m_referencePoint;
-    DmVector m_targetPoint;
+    std::optional<GePoint3d> m_referencePoint;
+    GePoint3d m_targetPoint = GePoint3d::kOrigin;
 };
 }  // namespace
 
@@ -211,7 +215,7 @@ bool ModifyCopyCommand::setCopyCount(const QString& input)
     return false;
 }
 
-std::vector<DmEntity*> ModifyCopyCommand::cloneSelection(const DmVector& offset) const
+std::vector<DmEntity*> ModifyCopyCommand::cloneSelection(const GeVector3d& offset) const
 {
     // 复制再移动：代理要允许复制与变换（预览里也不出现不允许的代理）
     const std::vector<DmEntity*> selected =
@@ -222,8 +226,8 @@ std::vector<DmEntity*> ModifyCopyCommand::cloneSelection(const DmVector& offset)
         for (auto e : selected)
         {
             auto cloneEnt = e->clone();
-            cloneEnt->move(toGeVector3d(offset * num));
-            if (cloneEnt->getEntityType() == DM::EntityBlockReference)
+            cloneEnt->move(offset * num);
+            if (cloneEnt->getTypeId() == DmBlockReference::getClassTypeId())
             {
                 static_cast<DmBlockReference*>(cloneEnt)->update();
             }
@@ -233,7 +237,7 @@ std::vector<DmEntity*> ModifyCopyCommand::cloneSelection(const DmVector& offset)
     return addedEnts;
 }
 
-void ModifyCopyCommand::previewCopy(const DmVector& reference, const DmVector& target)
+void ModifyCopyCommand::previewCopy(const GePoint3d& reference, const GePoint3d& target)
 {
     if (m_copyCount == 1)
     {
@@ -242,7 +246,7 @@ void ModifyCopyCommand::previewCopy(const DmVector& reference, const DmVector& t
         {
             m_preview->entities().addSelectionFromDocument();
         }
-        m_preview->entities().setTransform(GiTransform::translation(toGeVector3d(target - reference)));
+        m_preview->entities().setTransform(GiTransform::translation(target - reference));
     }
     else
     {
@@ -261,7 +265,7 @@ void ModifyCopyCommand::clearPreview()
     m_preview->clear();
 }
 
-void ModifyCopyCommand::commitCopy(const DmVector& reference, const DmVector& target)
+void ModifyCopyCommand::commitCopy(const GePoint3d& reference, const GePoint3d& target)
 {
     int skipped = 0;
     DmProxyEntity::filterAllowed(selection()->entities(), DmProxyFlags::Cloning | DmProxyFlags::Transform, &skipped);

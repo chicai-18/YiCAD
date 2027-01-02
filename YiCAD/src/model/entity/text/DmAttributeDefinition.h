@@ -38,7 +38,6 @@ public:
 
 public:
 	virtual DmEntity* clone() const override;
-	virtual DM::EntityType getEntityType() const override;
 	AttributeDefinitionData& getAttributeDataRef();
 	AttributeDefinitionData getAttributeData() const;
 

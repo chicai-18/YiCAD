@@ -26,6 +26,7 @@
 
 #include <QTemporaryDir>
 
+#include "DmCustomEntity.h"
 #include "DmBlock.h"
 #include "DmBlockTable.h"
 #include "DmCustomEntityRegistry.h"
@@ -66,7 +67,7 @@ struct CustomEntityPersistence : ::testing::Test
     }
 
     /// @brief 在文档的"轮廓"图层上加一段管道：红色、线型比例 2
-    SamplePipeEntity* addPipe(DmDocument& doc, const std::vector<DmVector>& vertices, double diameter)
+    SamplePipeEntity* addPipe(DmDocument& doc, const std::vector<GePoint3d>& vertices, double diameter)
     {
         DmLayer* layer = doc.getLayerTable()->find(QStringLiteral("轮廓"));
         if (!layer)
@@ -89,7 +90,7 @@ struct CustomEntityPersistence : ::testing::Test
         int count = 0;
         for (DmEntity* e : table)
         {
-            if (e->getEntityType() == DM::EntityCustom)
+            if (e->isDerivedFrom(DmCustomEntity::getClassTypeId()))
             {
                 found = dynamic_cast<T*>(e);
                 ++count;
@@ -99,12 +100,6 @@ struct CustomEntityPersistence : ::testing::Test
         return found;
     }
 };
-
-void expectNear(const DmVector& got, const DmVector& expected)
-{
-    EXPECT_NEAR(got.x, expected.x, kTol);
-    EXPECT_NEAR(got.y, expected.y, kTol);
-}
 
 void expectNear(const GePoint3d& got, const GePoint3d& expected)
 {
@@ -119,7 +114,7 @@ TEST_F(CustomEntityPersistence, 类注册时读回原实体)
     ASSERT_TRUE(registration.registered);
 
     DmDocument original;
-    SamplePipeEntity* pipe = addPipe(original, {DmVector(0, 0), DmVector(10, 0), DmVector(10, 5)}, 1.5);
+    SamplePipeEntity* pipe = addPipe(original, {GePoint3d(0, 0), GePoint3d(10, 0), GePoint3d(10, 5)}, 1.5);
     const QString file = path(QStringLiteral("pipe.ycd"));
     ASSERT_NO_FATAL_FAILURE(exportTo(original, file));
 
@@ -152,7 +147,7 @@ TEST_F(CustomEntityPersistence, 类没注册时读成代理再存盘不丢扩展
     {
         SamplePipeRegistration registration;
         DmDocument original;
-        SamplePipeEntity* pipe = addPipe(original, {DmVector(0, 0), DmVector(10, 0)}, 2.0);
+        SamplePipeEntity* pipe = addPipe(original, {GePoint3d(0, 0), GePoint3d(10, 0)}, 2.0);
         originalGraphics = pipe->proxyGraphics();
         originalMin = pipe->getMin();
         originalMax = pipe->getMax();
@@ -187,7 +182,7 @@ TEST_F(CustomEntityPersistence, 类没注册时读成代理再存盘不丢扩展
     auto* back = onlyCustom<SamplePipeEntity>(*restored.modelSpace());
     ASSERT_NE(back, nullptr);
     ASSERT_EQ(back->vertices().size(), 2u);
-    expectNear(back->vertices()[1], DmVector(10, 0));
+    expectNear(back->vertices()[1], GePoint3d(10, 0));
     EXPECT_DOUBLE_EQ(back->diameter(), 2.0);
     EXPECT_EQ(back->getPen(false).getColor(), DmColor(255, 0, 0));
 }
@@ -199,7 +194,7 @@ TEST_F(CustomEntityPersistence, 代理被变换过扩展回来后原实体补上
     {
         SamplePipeRegistration registration;
         DmDocument original;
-        addPipe(original, {DmVector(0, 0), DmVector(10, 0)}, 2.0);
+        addPipe(original, {GePoint3d(0, 0), GePoint3d(10, 0)}, 2.0);
         ASSERT_NO_FATAL_FAILURE(exportTo(original, first));
     }
     {
@@ -224,8 +219,8 @@ TEST_F(CustomEntityPersistence, 代理被变换过扩展回来后原实体补上
     ASSERT_NE(back, nullptr);
     ASSERT_EQ(back->vertices().size(), 2u);
     // 先绕原点转 90°，再右移 100
-    expectNear(back->vertices()[0], DmVector(100, 0));
-    expectNear(back->vertices()[1], DmVector(100, 10));
+    expectNear(back->vertices()[0], GePoint3d(100, 0));
+    expectNear(back->vertices()[1], GePoint3d(100, 10));
 }
 
 TEST_F(CustomEntityPersistence, 代理不允许变换时移动不起作用)
@@ -234,7 +229,7 @@ TEST_F(CustomEntityPersistence, 代理不允许变换时移动不起作用)
     {
         SamplePipeRegistration registration(DmProxyFlags::Erase);
         DmDocument original;
-        addPipe(original, {DmVector(0, 0), DmVector(10, 0)}, 2.0);
+        addPipe(original, {GePoint3d(0, 0), GePoint3d(10, 0)}, 2.0);
         ASSERT_NO_FATAL_FAILURE(exportTo(original, file));
     }
     DmDocument proxies;
@@ -260,7 +255,7 @@ TEST_F(CustomEntityPersistence, 数据版本比程序新时读成代理)
     {
         ASSERT_TRUE(DmCustomEntityRegistry::instance().registerClass(newer));
         DmDocument original;
-        addPipe(original, {DmVector(0, 0), DmVector(10, 0)}, 2.0);
+        addPipe(original, {GePoint3d(0, 0), GePoint3d(10, 0)}, 2.0);
         ASSERT_NO_FATAL_FAILURE(exportTo(original, file));
         DmCustomEntityRegistry::instance().unregisterClass(newer.name);
     }
@@ -281,7 +276,7 @@ TEST_F(CustomEntityPersistence, 块定义里的自定义实体读回与读成代
         DmDocument original;
         auto* block = new DmBlock(&original, DmBlockData(QStringLiteral("管道块"), GePoint3d(0.0, 0.0, 0.0), false));
         original.getBlockTable()->add_direct(block);
-        auto* pipe = new SamplePipeEntity({DmVector(0, 0), DmVector(4, 0)}, 1.0);
+        auto* pipe = new SamplePipeEntity({GePoint3d(0, 0), GePoint3d(4, 0)}, 1.0);
         addTo(block->getEntityTable(), original, pipe, original.getLayerTable()->find(QStringLiteral("0")));
         addTo(block->getEntityTable(), original, new DmLine(GePoint3d(0.0, 1.0, 0.0), GePoint3d(4.0, 1.0, 0.0)),
               original.getLayerTable()->find(QStringLiteral("0")));

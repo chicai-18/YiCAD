@@ -100,11 +100,6 @@ DmEntity* DmDimDiametric::clone() const
 	return d;
 }
 
-DM::EntityType DmDimDiametric::getEntityType() const
-{
-	return DM::EntityDimDiametric;
-}
-
 DmDimDiametricData DmDimDiametric::getEData() const
 {
 	return edata;

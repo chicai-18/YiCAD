@@ -35,7 +35,6 @@
 #include "DmDocument.h"
 #include "DmPen.h"
 #include "Debug.h"
-#include "GeInterop.h"
 #include "Information.h"
 
 // 禁用所有捕捉模式
@@ -419,7 +418,7 @@ GePoint3d Snapper::snapPoint(const GePoint3d& coord, bool setSpot)
     drawSnapper();
     const GePoint3d snapCoord = m_pImpData->snapCoord.value_or(coord);
     const GeVector3d rel = snapCoord - docView->getRelativeZero();
-    HOSTUISERVICE->updateCoordinateWidget(toDmVector(snapCoord), toDmVector(rel));
+    HOSTUISERVICE->updateCoordinateWidget(snapCoord, rel);
     return coord;
 }
 
@@ -670,7 +669,7 @@ DmEntity* Snapper::catchEntity(const GePoint3d& pos, DM::ResolveLevel level)
     }
 }
 
-DmEntity* Snapper::catchEntity(const GePoint3d& pos, DM::EntityType enType, DM::ResolveLevel level)
+DmEntity* Snapper::catchEntity(const GePoint3d& pos, Type enType, DM::ResolveLevel level)
 {
     // 拾取耗时埋点，默认关闭，见 ScopedTimer.h
     YICAD_SCOPED_TIMER(yicad::counters::catchEntity());
@@ -693,7 +692,7 @@ DmEntity* Snapper::catchEntity(const GePoint3d& pos, DM::EntityType enType, DM::
     DmEntityGroup ec(false);
     for (auto en : ents)
     {
-        if (en && en->getEntityType() == enType)
+        if (en && !enType.isBad() && en->isDerivedFrom(enType))
         {
             ec.addEntity(en);
         }
@@ -722,7 +721,7 @@ DmEntity* Snapper::catchEntity(QMouseEvent* e, DM::ResolveLevel level)
     return catchEntity(GePoint3d(docView->toGraphX(e->pos().x()), docView->toGraphY(e->pos().y())), level);
 }
 
-DmEntity* Snapper::catchEntity(QMouseEvent* e, DM::EntityType enType, DM::ResolveLevel level)
+DmEntity* Snapper::catchEntity(QMouseEvent* e, Type enType, DM::ResolveLevel level)
 {
     return catchEntity(GePoint3d(docView->toGraphX(e->pos().x()), docView->toGraphY(e->pos().y())), enType, level);
 }

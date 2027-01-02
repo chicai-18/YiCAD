@@ -64,7 +64,6 @@ public:
 	~DmLeader();
 	DmEntity* clone() const override;
 
-	DM::EntityType getEntityType() const override;
 	void update() override;
 	/// @brief 加入文档：没指定的线型取文档的随层线型
 	void setDocument(DmDocument* pDoc) override;
