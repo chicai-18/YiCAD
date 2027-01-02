@@ -23,7 +23,7 @@
 
 #include "ui_UIMTextOptions.h"
 #include "DmEntityEnums.h"
-#include "DmMTextParagraph.h"
+#include "DmMTextParser.h"
 
 class DrawMTextCommand;
 class MTextEditContext;
@@ -84,8 +84,8 @@ private:
 	void initFonts();
 	QString justifyToTranslateString(EMTextMode mode);
 	EMTextMode translateStringToJustify(const QString& str);
-	QString alignmentToTranslateString(DmMTextParagraph::Alignment align);
-	DmMTextParagraph::Alignment translateStringToAlignment(const QString& str);
+	QString alignmentToTranslateString(DmMTextParagraphAlign align);
+	DmMTextParagraphAlign translateStringToAlignment(const QString& str);
 
 protected:
 	DrawMTextCommand* command = nullptr;          ///< 多行文字命令

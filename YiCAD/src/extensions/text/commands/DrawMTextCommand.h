@@ -112,6 +112,7 @@ private:
     std::optional<GePoint3d> m_clickPt;           ///< 就地编辑时双击的位置
     DmMText* m_pOriginText = nullptr;             ///< 原文字，仅就地编辑时有效
     DmMText* m_pEditingText = nullptr;            ///< 正在编辑的文字
+    double m_savedAngle = 0.0;                    ///< 就地编辑前保存的原旋转角（编辑期间临时放正）
     std::unique_ptr<MTextEditContext> m_context;  ///< 编辑上下文
     std::unique_ptr<MTextEditor> m_editor;        ///< 无控件主画布编辑器
     QPointer<QWidget> m_pOptionBack;              ///< 选项条的底板

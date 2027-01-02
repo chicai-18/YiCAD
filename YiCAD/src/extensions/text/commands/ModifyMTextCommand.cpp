@@ -142,14 +142,6 @@ void ModifyMTextCommand::closePanel()
     }
 }
 
-void ModifyMTextCommand::updateContentIfEmpty(DmMText* text)
-{
-    if (text->getContent().isEmpty())
-    {
-        text->updateContent();
-    }
-}
-
 void ModifyMTextCommand::setHeight(double height)
 {
     if (!m_pMText || m_pMText->getCharHeight() == height)
@@ -160,7 +152,7 @@ void ModifyMTextCommand::setHeight(double height)
     t.start();
     document()->activeSpace()->startModify(m_pMText);
     m_pMText->setCharHeight(height);
-    updateContentIfEmpty(m_pMText);
+    m_pMText->update();
     t.commit();
 }
 
@@ -179,7 +171,7 @@ void ModifyMTextCommand::setStyle(DmTextStyle* textStyle)
     t.start();
     document()->activeSpace()->startModify(m_pMText);
     m_pMText->setTextStyle(textStyle);
-    updateContentIfEmpty(m_pMText);
+    m_pMText->update();
     t.commit();
 }
 
@@ -198,7 +190,7 @@ void ModifyMTextCommand::setLineSpaceFatctor(double factor)
     t.start();
     document()->activeSpace()->startModify(m_pMText);
     m_pMText->setLineSpacingFactor(factor);
-    updateContentIfEmpty(m_pMText);
+    m_pMText->update();
     t.commit();
 }
 
@@ -217,7 +209,7 @@ void ModifyMTextCommand::setAngle(double angle)
     t.start();
     document()->activeSpace()->startModify(m_pMText);
     m_pMText->setAngle(angle);
-    updateContentIfEmpty(m_pMText);
+    m_pMText->update();
     t.commit();
 }
 
@@ -236,7 +228,7 @@ void ModifyMTextCommand::setLineSpace(double lineSpace)
     t.start();
     document()->activeSpace()->startModify(m_pMText);
     m_pMText->setLineSpace(lineSpace);
-    updateContentIfEmpty(m_pMText);
+    m_pMText->update();
     t.commit();
 }
 

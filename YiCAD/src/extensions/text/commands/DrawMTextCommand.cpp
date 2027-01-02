@@ -24,6 +24,7 @@
 #include "DrawMTextCommand.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include <QInputMethodEvent>
 #include <QKeyEvent>
@@ -312,17 +313,15 @@ DrawMTextCommand::DrawMTextCommand(DmMText* originText, const std::optional<GePo
     , m_pOriginText(originText)
 {
     m_pEditingText = static_cast<DmMText*>(originText->clone());
-    // 文字不正时放正后编辑，提交时再转回去，双击定位点同步旋转
-    const double angle = m_pEditingText->getDataConstPtr()->getAngle();
-    if (angle != 0.0)
+    // 文字不正时放正后编辑，提交时再恢复旋转角，双击定位点同步旋转
+    m_savedAngle = m_pEditingText->getAngle();
+    if (std::fabs(m_savedAngle) > DM_TOLERANCE)
     {
-        const GePoint3d pos = m_pEditingText->getDataConstPtr()->getPosition();
-        m_pEditingText->moveEntities(GePoint3d::kOrigin - pos);
-        m_pEditingText->rotateEntities(GePoint3d::kOrigin, -angle);
-        m_pEditingText->moveEntities(pos - GePoint3d::kOrigin);
+        const GePoint3d pos = m_pEditingText->getPosition();
+        m_pEditingText->setAngle(0.0);
         if (m_clickPt.has_value())
         {
-            m_clickPt = pos + (*m_clickPt - pos).rotateBy(-angle);
+            m_clickPt = pos + (*m_clickPt - pos).rotateBy(-m_savedAngle);
         }
     }
 }
@@ -432,22 +431,23 @@ void DrawMTextCommand::initDisplayDialogs()
     // 准备编辑文字实体（新建态或修改态）
     if (m_isModify)
     {
+        m_pEditingText->setDocument(document());
+        m_pEditingText->update();
         const GePoint3d pos = m_pEditingText->getPosition();
         m_pos = pos;
-        auto* mtextData = const_cast<MTextData*>(m_pEditingText->getDataConstPtr());
-        double defineHeight = mtextData->getDefineHeight();
+        double defineHeight = m_pEditingText->getHeight();
         const double minHeight = m_pEditingText->calculateHeight();
         if (defineHeight < minHeight)
         {
             // 定义高度比较小时用真实高度代替
             defineHeight = minHeight;
-            mtextData->setDefineHeight(defineHeight);
+            m_pEditingText->setHeight(defineHeight);
         }
-        double defineWidth = mtextData->getDefineWidth();
+        double defineWidth = m_pEditingText->getWidth();
         if (defineWidth == 0.0)
         {
             defineWidth = DEFAULT_DEFINE_WIDTH;
-            mtextData->setDefineWidth(defineWidth);
+            m_pEditingText->setWidth(defineWidth);
         }
         m_secPos = pos + GeVector3d(defineWidth, -defineHeight, 0.0);
     }
@@ -460,6 +460,7 @@ void DrawMTextCommand::initDisplayDialogs()
         const double defineWidth = bottomRight.x - topLeft.x;
         MTextData data(topLeft, defaultHeight, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                        LINE_HEIGHT_PER_CHAR_HEIGHT * defaultHeight, defineWidth, "", activeStyle, 0.0);
+        data.setDefineHeight(topLeft.y - bottomRight.y);
         m_pEditingText = new DmMText(nullptr, data);
         m_pEditingText->setDocument(document());
     }
@@ -489,7 +490,12 @@ void DrawMTextCommand::initDisplayDialogs()
 void DrawMTextCommand::commit()
 {
     preview().clear();
-    // 先解除编辑器、借用预览槽位与 HiddenSet，再旋转、update() 或删除 m_pEditingText
+    // 在解除编辑器之前同步编辑文档序列化内容回 m_pEditingText
+    if (m_editor && m_pEditingText)
+    {
+        m_editor->syncContentToMText();
+    }
+    // 先解除编辑器、借用预览槽位与 HiddenSet，再恢复角度、update() 或删除 m_pEditingText
     freeUI();
 
     if (!m_pEditingText)
@@ -498,14 +504,10 @@ void DrawMTextCommand::commit()
         return;
     }
 
-    // 文字不正时编辑前放正了，现在转回去
-    const double angle = m_pEditingText->getDataConstPtr()->getAngle();
-    if (angle != 0.0)
+    // 恢复就地编辑前临时放正的旋转角
+    if (std::fabs(m_savedAngle) > DM_TOLERANCE)
     {
-        const GePoint3d pos = m_pEditingText->getDataConstPtr()->getPosition();
-        m_pEditingText->moveEntities(GePoint3d::kOrigin - pos);
-        m_pEditingText->rotateEntities(GePoint3d::kOrigin, angle);
-        m_pEditingText->moveEntities(pos - GePoint3d::kOrigin);
+        m_pEditingText->setAngle(m_savedAngle);
     }
 
     if (!m_pEditingText->isEmptyText())
@@ -514,7 +516,6 @@ void DrawMTextCommand::commit()
         {
             DmTransaction t(tr("Create MText").toStdString(), document());
             t.start();
-            m_pEditingText->updateContent();
             m_pEditingText->update();
             document()->activeSpace()->add(m_pEditingText);
             t.commit();
@@ -525,7 +526,6 @@ void DrawMTextCommand::commit()
         {
             DmTransaction t(tr("Modify MText").toStdString(), document());
             t.start();
-            m_pEditingText->updateContent();
             const MTextData editedData = m_pEditingText->getData();
             t.modify(m_pOriginText);
             m_pOriginText->setData(editedData);

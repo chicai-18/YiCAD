@@ -1566,3 +1566,82 @@ TEST_F(ModifyFixture, ExplodeCommand分解块参照与含弧多段线并支持Un
     EXPECT_EQ(aliveAfterRedo, 4);
     EXPECT_EQ(doc.undoManager().verifyViolations(), 0u);
 }
+
+TEST_F(ModifyFixture, ExplodeCommand分解多行文字为保留样式宽因子与倾斜角的单行文字并支持UndoRedo)
+{
+    DmTextStyle* ts = doc.getTextStyleTable()->getActive();
+    ASSERT_NE(ts, nullptr);
+
+    constexpr double kAngle = 30.0 * 3.14159265358979323846 / 180.0;
+    constexpr double kSlash = -15.0 * 3.14159265358979323846 / 180.0;
+    const QString rich = QStringLiteral("AB{\\C1;\\H2x;\\W1.6;\\Q-15;\\LCD}EF");
+    MTextData mtd(GePoint3d(10.0, 20.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+                  2.5 * LINE_HEIGHT_PER_CHAR_HEIGHT, 120.0, rich, ts, kAngle);
+    auto* mtext = new DmMText(nullptr, mtd);
+    mtext->setDocument(&doc);
+    mtext->update();
+    ASSERT_TRUE(doc.activeSpace()->add_direct(mtext));
+
+    doc.undoManager().resetVerifyViolations();
+    selection.clear();
+    selection.add(mtext);
+    ASSERT_TRUE(start("ext.modify.explode"));
+    EXPECT_FALSE(bus.hasActiveCommand());
+
+    std::vector<DmText*> parts;
+    for (DmEntity* e : *doc.activeSpace())
+    {
+        if (!e->isErased() && e->getTypeId() == DmText::getClassTypeId())
+        {
+            parts.push_back(static_cast<DmText*>(e));
+        }
+    }
+    // 应按连续同样式段聚合为 3 个 DmText（"AB"、"%%uCD%%u"、"EF"），而非逐字拆碎为 6 个
+    ASSERT_EQ(parts.size(), 3u);
+    EXPECT_EQ(parts[0]->getText(), QStringLiteral("AB"));
+    EXPECT_NEAR(parts[0]->getHeight(), 2.5, 1.0e-6);
+    EXPECT_NEAR(parts[0]->getWidthFactor(), 1.0, 1.0e-6);
+    EXPECT_NEAR(parts[0]->getSlashAngle(), 0.0, 1.0e-6);
+    EXPECT_NEAR(parts[0]->getAngle(), kAngle, 1.0e-6);
+
+    EXPECT_EQ(parts[1]->getText(), QStringLiteral("%%uCD%%u"));
+    EXPECT_NEAR(parts[1]->getHeight(), 5.0, 1.0e-6);
+    EXPECT_NEAR(parts[1]->getWidthFactor(), 1.6, 1.0e-6);
+    EXPECT_NEAR(parts[1]->getSlashAngle(), kSlash, 1.0e-6);
+    EXPECT_NEAR(parts[1]->getAngle(), kAngle, 1.0e-6);
+    EXPECT_EQ(parts[1]->getPen(false).getColor(), DM::indexColors[1]);
+
+    EXPECT_EQ(parts[2]->getText(), QStringLiteral("EF"));
+    EXPECT_NEAR(parts[2]->getHeight(), 2.5, 1.0e-6);
+    EXPECT_NEAR(parts[2]->getWidthFactor(), 1.0, 1.0e-6);
+    EXPECT_NEAR(parts[2]->getSlashAngle(), 0.0, 1.0e-6);
+    EXPECT_NEAR(parts[2]->getAngle(), kAngle, 1.0e-6);
+
+    EXPECT_EQ(doc.undoManager().verifyViolations(), 0u);
+
+    doc.undo();
+    EXPECT_FALSE(mtext->isErased());
+    int aliveAfterUndo = 0;
+    for (DmEntity* e : *doc.activeSpace())
+    {
+        if (!e->isErased())
+        {
+            ++aliveAfterUndo;
+        }
+    }
+    EXPECT_EQ(aliveAfterUndo, 1);
+    EXPECT_EQ(doc.undoManager().verifyViolations(), 0u);
+
+    doc.redo();
+    EXPECT_TRUE(mtext->isErased());
+    int aliveAfterRedo = 0;
+    for (DmEntity* e : *doc.activeSpace())
+    {
+        if (!e->isErased())
+        {
+            ++aliveAfterRedo;
+        }
+    }
+    EXPECT_EQ(aliveAfterRedo, 3);
+    EXPECT_EQ(doc.undoManager().verifyViolations(), 0u);
+}

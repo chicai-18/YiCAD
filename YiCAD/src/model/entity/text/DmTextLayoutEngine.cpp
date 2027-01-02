@@ -1229,6 +1229,10 @@ DmTextLayout DmTextLayoutEngine::layoutMultiLine(const MTextData& data,
                 : 0.25 * baseHeight;
             emptyLine.lineHeightWithSpace = emptyLine.lineHeight * LINE_HEIGHT_PER_CHAR_HEIGHT * lineSpacingFactor;
             builtLines.push_back(std::move(emptyLine));
+            if (pi + 1 < ast.paragraphs.size())
+            {
+                ++globalSourceOffset;
+            }
             continue;
         }
 
@@ -1495,6 +1499,7 @@ DmTextLayout DmTextLayoutEngine::layoutMultiLine(const MTextData& data,
         lineMeta.bottomY = baselineY - bl.lineDescender;
         lineMeta.lineHeight = bl.lineHeight;
         lineMeta.lineHeightWithSpace = bl.lineHeightWithSpace;
+        lineMeta.startX = startX;
         lineMeta.width = lineVisualWidth;
         layout.linesMut().push_back(lineMeta);
 

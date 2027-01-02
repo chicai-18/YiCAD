@@ -16,7 +16,7 @@
  */
 
 /// @file MTextEditor.cpp
-/// @brief 无控件多行文字主画布就地编辑器核心实现
+/// @brief 无控件多行文字主画布就地编辑器核心实现（基于 MTextEditDocument 与 MTextPos）
 
 #include "MTextEditor.h"
 
@@ -38,18 +38,15 @@
 #include <QSvgRenderer>
 #include <QTimer>
 
-#include "DmChar.h"
-#include "DmCharTemplate.h"
 #include "DmColor.h"
-#include "DmEntityGroup.h"
-#include "DmFont.h"
-#include "DmFontList.h"
+#include "DmDocument.h"
+#include "DmFontManager.h"
+#include "DmLineTypeTable.h"
 #include "DmMText.h"
-#include "DmMTextLine.h"
-#include "DmMTextParagraph.h"
-#include "DmSolid.h"
+#include "DmTextStyle.h"
 #include "GuiOverlayPrimitive.h"
 #include "IDocumentView.h"
+#include "IDmFont.h"
 #include "MTextEditCmd.h"
 #include "MTextEditContext.h"
 #include "TextConsts.h"
@@ -60,8 +57,8 @@ namespace
 constexpr int kBlinkIntervalMs = 500;
 constexpr double kEdgeTolerancePx = 10.0;
 constexpr double kEdgeClampRatio = 0.25;
-constexpr double kEdgeEpsilon = 1e-5;
-constexpr double kResizeEpsilon = 1e-9;
+constexpr double kEdgeEpsilon = 1.0e-5;
+constexpr double kResizeEpsilon = 1.0e-9;
 
 const QColor kBackgroundColor(100, 100, 100, 80);
 const QColor kBorderColor(210, 210, 210, 200);
@@ -79,18 +76,28 @@ MTextEditor::MTextEditor(DmMText* mtext, IDocumentView* view, MTextEditContext* 
     if (m_pContext)
     {
         connect(m_pContext, &MTextEditContext::uiStyleChanged, this, &MTextEditor::slotTextStyleChanged);
-        connect(m_pContext, &MTextEditContext::uiFontFamilyChanged, this, &MTextEditor::slotFormatChanged);
-        connect(m_pContext, &MTextEditContext::uiColorChanged, this, &MTextEditor::slotFormatChanged);
-        connect(m_pContext, &MTextEditContext::uiCharHeightChanged, this, &MTextEditor::slotFormatChanged);
-        connect(m_pContext, &MTextEditContext::uiBoldChanged, this, &MTextEditor::slotFormatChanged);
-        connect(m_pContext, &MTextEditContext::uiItalicChanged, this, &MTextEditor::slotFormatChanged);
-        connect(m_pContext, &MTextEditContext::uiStrikethroughChanged, this, &MTextEditor::slotFormatChanged);
-        connect(m_pContext, &MTextEditContext::uiUnderlineChanged, this, &MTextEditor::slotFormatChanged);
-        connect(m_pContext, &MTextEditContext::uiOverlineChanged, this, &MTextEditor::slotFormatChanged);
+        connect(m_pContext, &MTextEditContext::uiFontFamilyChanged, this,
+                [this]() { applyFormatChange(MTextFmt_Font); });
+        connect(m_pContext, &MTextEditContext::uiColorChanged, this,
+                [this]() { applyFormatChange(MTextFmt_Color); });
+        connect(m_pContext, &MTextEditContext::uiCharHeightChanged, this,
+                [this]() { applyFormatChange(MTextFmt_Height); });
+        connect(m_pContext, &MTextEditContext::uiBoldChanged, this,
+                [this]() { applyFormatChange(MTextFmt_Bold); });
+        connect(m_pContext, &MTextEditContext::uiItalicChanged, this,
+                [this]() { applyFormatChange(MTextFmt_Italic); });
+        connect(m_pContext, &MTextEditContext::uiStrikethroughChanged, this,
+                [this]() { applyFormatChange(MTextFmt_Strikethrough); });
+        connect(m_pContext, &MTextEditContext::uiUnderlineChanged, this,
+                [this]() { applyFormatChange(MTextFmt_Underline); });
+        connect(m_pContext, &MTextEditContext::uiOverlineChanged, this,
+                [this]() { applyFormatChange(MTextFmt_Overline); });
+        connect(m_pContext, &MTextEditContext::uiObliqueChanged, this,
+                [this]() { applyFormatChange(MTextFmt_Oblique); });
+        connect(m_pContext, &MTextEditContext::uiWidthFactorChanged, this,
+                [this]() { applyFormatChange(MTextFmt_WidthFactor); });
         connect(m_pContext, &MTextEditContext::uiJustificationChanged, this, &MTextEditor::slotJustificationChanged);
         connect(m_pContext, &MTextEditContext::uiParaAlignmentChanged, this, &MTextEditor::slotParaAlignmentChanged);
-        connect(m_pContext, &MTextEditContext::uiObliqueChanged, this, &MTextEditor::slotFormatChanged);
-        connect(m_pContext, &MTextEditContext::uiWidthFactorChanged, this, &MTextEditor::slotFormatChanged);
         connect(m_pContext, &MTextEditContext::uiSymbolActivated, this, &MTextEditor::slotAddSymbol);
         connect(m_pContext, &MTextEditContext::uiMatching, this, &MTextEditor::slotMatch);
         connect(m_pContext, &MTextEditContext::uiUndo, this, &MTextEditor::slotUndo);
@@ -140,22 +147,20 @@ void MTextEditor::detach()
     }
     disconnect(&m_cmdManager, nullptr, this, nullptr);
 
-    // 必须在 m_pMText 析构或 update() 重建段落之前释放内部命令栈
+    // 必须在 m_pMText 析构之前释放内部命令栈
     m_cmdManager.clearRedo();
     m_cmdManager.clearUndo();
 
     m_selectRects.clear();
     m_matchContext.reset();
     m_cursorVisible = false;
+    m_cursorPos = {};
+    m_cursorAtWrappedEnd = false;
+    m_selAnchor = {};
+    m_selActive = {};
     m_pMText = nullptr;
     m_pView = nullptr;
     m_pContext = nullptr;
-    m_cursorPreChar = nullptr;
-    m_cursorPostChar = nullptr;
-    m_selectBeginPreChar = nullptr;
-    m_selectBeginPostChar = nullptr;
-    m_selectEndPreChar = nullptr;
-    m_selectEndPostChar = nullptr;
 }
 
 QCursor MTextEditor::createSvgCursor(const QString& svgPath, const QSize& size, const QPoint& hotSpot)
@@ -183,10 +188,20 @@ void MTextEditor::setCornersForNew(const GePoint3d& leftTop, const GePoint3d& ri
         return;
     }
     normalizeCorners(leftTop, rightBottom);
-    m_pMText->init(m_leftTop, m_rightBottom.x - m_leftTop.x, m_leftTop.y - m_rightBottom.y,
-                   m_pContext->getCurCharHeight());
-    notifyTextModified();
-    setEditCursorPos(m_leftTop, true);
+    m_pMText->setPosition(m_leftTop);
+    m_pMText->setWidth(m_rightBottom.x - m_leftTop.x);
+    m_pMText->setHeight(m_leftTop.y - m_rightBottom.y);
+    m_pMText->setCharHeight(m_pContext->getCurCharHeight());
+
+    m_doc.reset(m_pContext->getParaAlignment());
+    m_cursorPos = MTextPos{0, 0};
+    m_cursorAtWrappedEnd = false;
+    m_selAnchor = m_cursorPos;
+    m_selActive = m_cursorPos;
+
+    relayoutAndApplyPreview();
+    updateCursorGeometryAndContext(true);
+    drawEditCursorImmediately(true);
 }
 
 void MTextEditor::setCornersForModify(const GePoint3d& leftTop, const GePoint3d& rightBottom,
@@ -197,14 +212,56 @@ void MTextEditor::setCornersForModify(const GePoint3d& leftTop, const GePoint3d&
         return;
     }
     normalizeCorners(leftTop, rightBottom);
+    m_doc.loadFromMText(*m_pMText);
+    relayoutAndApplyPreview();
+
     if (clickPt.has_value())
     {
-        setEditCursorPos(*clickPt, true);
+        m_cursorPos = m_doc.hitTest(*clickPt, &m_cursorAtWrappedEnd);
     }
     else
     {
-        setEditCursorPos(true);
+        m_cursorPos = m_doc.endPos();
+        m_cursorAtWrappedEnd = false;
     }
+    m_selAnchor = m_cursorPos;
+    m_selActive = m_cursorPos;
+
+    updateCursorGeometryAndContext(true);
+    drawEditCursorImmediately(true);
+}
+
+void MTextEditor::setCursorAndSelection(MTextPos cursor, MTextPos selAnchor, MTextPos selActive)
+{
+    m_cursorPos = m_doc.clampPos(cursor);
+    m_selAnchor = m_doc.clampPos(selAnchor);
+    m_selActive = m_doc.clampPos(selActive);
+    m_cursorAtWrappedEnd = false;
+}
+
+QString MTextEditor::plainText() const
+{
+    return m_doc.plainText();
+}
+
+QString MTextEditor::serializedContent() const
+{
+    if (!m_pMText)
+    {
+        return QString();
+    }
+    return m_doc.serialize(m_pMText->getStyle(), m_pMText->getCharHeight());
+}
+
+void MTextEditor::syncContentToMText()
+{
+    if (!m_pMText)
+    {
+        return;
+    }
+    MTextData data = m_pMText->getData();
+    data.setTextString(serializedContent());
+    m_pMText->setData(data);
 }
 
 MTextEditor::Position MTextEditor::hitTestPosition(const GePoint3d& worldPos) const
@@ -275,30 +332,12 @@ bool MTextEditor::isMatching() const
 
 bool MTextEditor::hasSelectedChar() const
 {
-    return !m_selectRects.empty();
+    return m_selAnchor != m_selActive;
 }
 
 const std::vector<std::pair<GePoint3d, GePoint3d>>& MTextEditor::selectionRects() const
 {
     return m_selectRects;
-}
-
-void MTextEditor::getSelectionBounds(DmChar*& beginPre, DmChar*& beginPost,
-                                     DmChar*& endPre, DmChar*& endPost) const
-{
-    beginPre = m_selectBeginPreChar;
-    beginPost = m_selectBeginPostChar;
-    endPre = m_selectEndPreChar;
-    endPost = m_selectEndPostChar;
-}
-
-void MTextEditor::setSelectionBounds(DmChar* beginPre, DmChar* beginPost,
-                                     DmChar* endPre, DmChar* endPost)
-{
-    m_selectBeginPreChar = beginPre;
-    m_selectBeginPostChar = beginPost;
-    m_selectEndPreChar = endPre;
-    m_selectEndPostChar = endPost;
 }
 
 void MTextEditor::setRightBottom(const GePoint3d& rightBottom)
@@ -349,10 +388,13 @@ bool MTextEditor::handleMousePress(const GePoint3d& worldPos, Qt::MouseButton bu
     }
     if (pos == Position::Inside)
     {
-        removeSelectCover();
-        setEditCursorPos(worldPos, false);
-        setSelectBegin();
-        setSelectEnd();
+        clearSelection();
+        const MTextPos oldPos = m_cursorPos;
+        m_cursorPos = m_doc.hitTest(worldPos, &m_cursorAtWrappedEnd);
+        m_selAnchor = m_cursorPos;
+        m_selActive = m_cursorPos;
+        updateCursorGeometryAndContext(m_cursorPos != oldPos);
+        drawEditCursorImmediately(true);
         m_curStatus = Status::Selecting;
     }
     else
@@ -415,17 +457,16 @@ bool MTextEditor::handleMouseRelease(const GePoint3d& worldPos, Qt::MouseButton 
             if (std::abs(finalWidth - m_resizeStartWidth) > kResizeEpsilon)
             {
                 m_cmdManager.addAndExecuteCmd(
-                    new EntitySetParaCmd2<DmMText, double, const double>(
+                    new EntitySetParaCmd2<DmMText, double, double>(
                         &DmMText::setWidth, m_pMText, finalWidth, m_resizeStartWidth));
             }
             if (std::abs(finalHeight - m_resizeStartHeight) > kResizeEpsilon)
             {
                 m_cmdManager.addAndExecuteCmd(
-                    new EntitySetParaCmd2<DmMText, double, const double>(
+                    new EntitySetParaCmd2<DmMText, double, double>(
                         &DmMText::setHeight, m_pMText, finalHeight, m_resizeStartHeight));
             }
-            m_pMText->updateTextPosition();
-            notifyTextModified();
+            relayoutAndApplyPreview();
             updateSelectRects();
             updateCursorGeometryAndContext(false);
             rebuildOverlays();
@@ -440,13 +481,12 @@ bool MTextEditor::handleMouseRelease(const GePoint3d& worldPos, Qt::MouseButton 
         {
             m_cmdManager.start("Match text format");
             matchSelectedChars(m_matchContext.get());
-            m_pMText->updateTextPosition();
-            notifyTextModified();
+            relayoutAndApplyPreview();
             m_cmdManager.done();
         }
         if (!hasSelectedChar())
         {
-            removeSelectCover();
+            clearSelection();
         }
         drawCursorOrCoverBySelectStateImmediately();
         m_curStatus = Status::Normal;
@@ -595,60 +635,27 @@ void MTextEditor::insertTextAtCursor(const QString& str)
     {
         return;
     }
+    const MTextPos selStart = std::min(m_selAnchor, m_selActive);
+    const MTextPos selEnd = std::max(m_selAnchor, m_selActive);
+    const MTextPos repStart = hasSelectedChar() ? selStart : m_cursorPos;
+    const MTextPos repEnd = hasSelectedChar() ? selEnd : m_cursorPos;
+
+    MTextCharFormat fmt = currentContextFormat(m_pContext);
+    MTextDocFragment frag = MTextEditDocument::fragmentFromPlainText(str, fmt);
+    if (!frag.paragraphs.empty())
+    {
+        frag.paragraphs[0].align = m_doc.paragraphAlign(repStart.para);
+    }
+
     m_cmdManager.start((QStringLiteral("insert string: ") + str).toStdString());
-    if (hasSelectedChar())
-    {
-        deleteSelected();
-    }
-    else
-    {
-        locateChar();
-    }
-
-    std::vector<std::unique_ptr<DmChar>> insertChars;
-    for (const QChar ch : str)
-    {
-        QString charStr(ch);
-        if (auto c = createChar(charStr))
-        {
-            insertChars.emplace_back(std::move(c));
-        }
-    }
-
-    DmChar* lastC = nullptr;
-    if (!insertChars.empty())
-    {
-        DmMTextParagraph* para = m_pMText->getParagraph(m_cursorPreChar, m_cursorPostChar);
-        if (para)
-        {
-            int idx = 0;
-            para->locateCharIndex(m_cursorPreChar, m_cursorPostChar, idx);
-            lastC = insertChars.back().get();
-            auto* addCharsCmd = new MTextEdit_AddCharsCmd(m_pMText, para, std::move(insertChars), idx);
-            m_cmdManager.addAndExecuteCmd(addCharsCmd);
-        }
-        else
-        {
-            insertChars.clear();
-        }
-    }
-
-    m_pMText->updateTextPosition();
-
-    if (lastC)
-    {
-        const double nominalHeight = lastC->getNominalHeight();
-        m_currentCursorPos = lastC->getPosition() + GeVector3d(lastC->getWidth() + nominalHeight * CHARGAPFACTOR, 0.0, 0.0);
-        locateChar(true);
-        updateCursorGeometryAndContext(false);
-    }
-
-    setSelectBeginEndToNull(false);
-    setSelectBeginEndToNull(true);
+    m_cmdManager.addAndExecuteCmd(new MTextEdit_ReplaceRangeCmd(
+        &m_doc, this, repStart, repEnd, std::move(frag),
+        m_cursorPos, m_selAnchor, m_selActive));
     m_selectRects.clear();
-    drawEditCursorImmediately(true);
+    relayoutAndApplyPreview();
+    updateCursorGeometryAndContext(false);
     increaseHeightIfNotEnough();
-    notifyTextModified();
+    drawEditCursorImmediately(true);
     m_cmdManager.done();
 }
 
@@ -665,6 +672,36 @@ double MTextEditor::currentUnitsPerPixel() const
     return 1.0;
 }
 
+DmTypedId<DmLineType> MTextEditor::continuousLineTypeId() const
+{
+    auto tryDoc = [](DmDocument* doc) -> DmTypedId<DmLineType> {
+        if (doc && doc->getLineTypeTable())
+        {
+            return doc->getLineTypeTable()->continuousId();
+        }
+        return DmTypedId<DmLineType>{};
+    };
+    if (m_pMText)
+    {
+        if (const auto id = tryDoc(m_pMText->getDocument()); !id.isNull())
+        {
+            return id;
+        }
+        if (DmTextStyle* style = m_pMText->getStyle())
+        {
+            if (const auto id = tryDoc(style->getDocument()); !id.isNull())
+            {
+                return id;
+            }
+            if (const auto id = tryDoc(style->getId().document()); !id.isNull())
+            {
+                return id;
+            }
+        }
+    }
+    return DmTypedId<DmLineType>{};
+}
+
 void MTextEditor::normalizeCorners(const GePoint3d& leftTop, const GePoint3d& rightBottom)
 {
     m_leftTop = GePoint3d(std::min(leftTop.x, rightBottom.x), std::max(leftTop.y, rightBottom.y), 0.0);
@@ -673,7 +710,9 @@ void MTextEditor::normalizeCorners(const GePoint3d& leftTop, const GePoint3d& ri
 
 std::pair<GePoint3d, GePoint3d> MTextEditor::computeCursorSegment() const
 {
-    const double height = m_pContext ? m_pContext->getCurCharHeight() : 0.0;
+    const double height = m_currentCursorHeight > 0.0
+        ? m_currentCursorHeight
+        : (m_pContext ? m_pContext->getCurCharHeight() : DEFAULT_TEXT_HEIGHT);
     const double unitsPerPixel = currentUnitsPerPixel();
     GePoint3d cursorPos = m_currentCursorPos;
     if (std::abs(m_leftTop.x - cursorPos.x) < kEdgeEpsilon)
@@ -758,30 +797,22 @@ void MTextEditor::notifyTextModified()
     m_pView->redraw();
 }
 
-void MTextEditor::updateSelectRects()
+void MTextEditor::relayoutAndApplyPreview()
 {
-    m_selectRects.clear();
     if (!m_pMText)
     {
         return;
     }
-    std::unique_ptr<DmEntityGroup> cover(
-        m_pMText->getSelectedCover(m_selectBeginPreChar, m_selectBeginPostChar,
-                                   m_selectEndPreChar, m_selectEndPostChar));
-    if (!cover)
-    {
-        return;
-    }
-    for (DmEntity* ent : *cover)
-    {
-        auto* solid = dynamic_cast<DmSolid*>(ent);
-        if (!solid || solid->getData().getCornerSize() < 4)
-        {
-            continue;
-        }
-        // getSelectedCoverOfLine 顺序：0 左上、1 右上、2 右下、3 左下
-        m_selectRects.emplace_back(solid->getCorner(3), solid->getCorner(1));
-    }
+    DmTextLayout layout = m_doc.relayout(*m_pMText->getDataConstPtr(),
+                                         m_pMText->getStyle(),
+                                         continuousLineTypeId());
+    m_pMText->applyPreviewLayout(std::move(layout));
+    notifyTextModified();
+}
+
+void MTextEditor::updateSelectRects()
+{
+    m_selectRects = m_doc.selectionRects(m_selAnchor, m_selActive);
 }
 
 void MTextEditor::updateCursorGeometryAndContext(bool updateToOption)
@@ -790,71 +821,107 @@ void MTextEditor::updateCursorGeometryAndContext(bool updateToOption)
     {
         return;
     }
-    if (m_cursorPreChar == nullptr && m_cursorPostChar == nullptr)
-    {
-        DmMTextParagraph* lastPara = m_pMText->paraAt(m_pMText->size() - 1);
-        if (lastPara)
-        {
-            const GePoint3d startPos = lastPara->getStartPosition();
-            const double height = m_pContext->getCurCharHeight();
-            m_currentCursorPos = startPos + GeVector3d(0.0, -height, 0.0);
-        }
-    }
-    else
-    {
-        DmChar* theChar = nullptr;
-        if (m_cursorPreChar != nullptr)
-        {
-            theChar = m_cursorPreChar;
-            const double nominalHeight = theChar->getNominalHeight();
-            m_currentCursorPos = theChar->getPosition()
-                                 + GeVector3d(theChar->getWidth() + nominalHeight * CHARGAPFACTOR, 0.0, 0.0);
-        }
-        else
-        {
-            theChar = m_cursorPostChar;
-            const double nominalHeight = theChar->getNominalHeight();
-            m_currentCursorPos = theChar->getPosition() - GeVector3d(nominalHeight * CHARGAPFACTOR, 0.0, 0.0);
-        }
-        if (updateToOption)
-        {
-            updateCharFormatToContext(theChar);
-        }
-    }
+    const double fallbackH = m_pContext->getCurCharHeight() > 0.0
+        ? m_pContext->getCurCharHeight()
+        : m_pMText->getCharHeight();
+    const MTextEditDocument::CursorGeom geom = m_doc.cursorGeometry(m_cursorPos, fallbackH, m_cursorAtWrappedEnd);
+    m_currentCursorPos = geom.baselinePos;
+    m_currentCursorHeight = geom.height;
 
     if (updateToOption)
     {
+        if (const auto fmt = m_doc.formatAtCursor(m_cursorPos); fmt.has_value())
+        {
+            syncFormatToContext(*fmt);
+        }
+        m_pContext->setParaAlignment(m_doc.paragraphAlign(m_cursorPos.para));
+        m_pContext->setJustification(m_pMText->getJustification());
         m_pContext->emitDmToOption();
     }
 }
 
-void MTextEditor::updateCharFormatToContext(const DmChar* theChar)
+void MTextEditor::syncFormatToContext(const MTextCharFormat& fmt)
 {
-    if (!theChar || !m_pContext || !m_pMText)
+    if (!m_pContext || !m_pMText)
     {
         return;
     }
-    const double nominalHeight = theChar->getNominalHeight();
-    auto* para = theChar->ownerParagraph();
-    DmCharTemplate* charTempl = theChar->getCharTemplate();
-    bool isBold = false;
-    bool isItalic = false;
-    DmCharTemplateList* templList = charTempl->getOwner();
-    DmFont* f = templList->getFont();
-    const QString fontFamilyName = DMFONTLIST->getFontFamilyName(f, isBold, isItalic);
-
-    m_pContext->setCurFontFamilyName(fontFamilyName);
-    m_pContext->setIsBold(theChar->isBold());
-    m_pContext->setIsItalic(theChar->isItalic());
-    m_pContext->setHasOverline(theChar->getOverline() != nullptr);
-    m_pContext->setHasUnderline(theChar->getUnderline() != nullptr);
-    m_pContext->setHasStrikethrough(theChar->getStrikethrough() != nullptr);
-    m_pContext->setCurCharHeight(nominalHeight);
-    m_pContext->setCurColor(theChar->color());
-    m_pContext->setOblique(theChar->getSlashAngle());
-    m_pContext->setWidthFactor(theChar->getWidthFactor());
-    m_pContext->setParaAlignment(para->getAlignment());
+    m_pContext->setCurFontFamilyName(fmt.fontName);
+    m_pContext->setIsBold(fmt.bold);
+    m_pContext->setIsItalic(fmt.italic);
+    m_pContext->setHasOverline(fmt.overline);
+    m_pContext->setHasUnderline(fmt.underline);
+    m_pContext->setHasStrikethrough(fmt.strikethrough);
+    m_pContext->setCurCharHeight(fmt.height);
+    m_pContext->setCurColor(fmt.color);
+    m_pContext->setOblique(fmt.slashAngle);
+    m_pContext->setWidthFactor(fmt.widthFactor);
+    m_pContext->setParaAlignment(m_doc.paragraphAlign(m_cursorPos.para));
     m_pContext->setJustification(m_pMText->getJustification());
+}
+
+MTextCharFormat MTextEditor::currentContextFormat(const MTextEditContext* context) const
+{
+    MTextCharFormat fmt = MTextEditDocument::defaultCharFormat(
+        m_pMText ? m_pMText->getStyle() : nullptr,
+        m_pMText ? m_pMText->getCharHeight() : DEFAULT_TEXT_HEIGHT);
+    if (!context)
+    {
+        return fmt;
+    }
+
+    const QString fontName = context->getCurFontFamilyName();
+    if (!fontName.isEmpty())
+    {
+        fmt.fontName = fontName;
+        fmt.isShxFont = fontName.toLower().endsWith(QLatin1String(SHX_POST));
+        if (!fmt.isShxFont)
+        {
+            DmFontManager& fm = DmFontManager::instance();
+            if (IDmFont* shx = fm.requestFontByFile(fontName + QLatin1String(SHX_POST), 0, false);
+                shx && shx->isShx())
+            {
+                fmt.isShxFont = true;
+            }
+        }
+    }
+    fmt.bold = fmt.isShxFont ? false : context->getIsBold();
+    fmt.italic = fmt.isShxFont ? false : context->getIsItalic();
+    fmt.color = context->getCurColor();
+    if (fmt.color.isByLayer())
+    {
+        fmt.aciColorIndex = 256;
+    }
+    else if (fmt.color.isByBlock())
+    {
+        fmt.aciColorIndex = 0;
+    }
+    else
+    {
+        fmt.aciColorIndex.reset();
+    }
+    fmt.height = std::max(1.0e-9, context->getCurCharHeight());
+    fmt.widthFactor = std::max(1.0e-4, context->getWidthFactor());
+    fmt.slashAngle = context->getOblique();
+    fmt.underline = context->getHasUnderline();
+    fmt.strikethrough = context->getHasStrikethrough();
+    fmt.overline = context->getHasOverline();
+    return fmt;
+}
+
+void MTextEditor::applyFormatChange(std::uint32_t mask)
+{
+    if (!m_pMText || !m_pContext || !hasSelectedChar())
+    {
+        return;
+    }
+    const MTextCharFormat target = currentContextFormat(m_pContext);
+    m_cmdManager.start("Change text format");
+    m_cmdManager.addAndExecuteCmd(
+        new MTextEdit_FormatRangeCmd(&m_doc, m_selAnchor, m_selActive, target, mask));
+    relayoutAndApplyPreview();
+    drawCursorOrCoverBySelectStateImmediately();
+    m_cmdManager.done();
 }
 
 void MTextEditor::setCursorByPosition(Position pos)
@@ -882,150 +949,6 @@ void MTextEditor::setCursorByPosition(Position pos)
     else
     {
         m_pView->setCursor(Qt::ArrowCursor);
-    }
-}
-
-std::unique_ptr<DmChar> MTextEditor::createChar(QString& charStr)
-{
-    const double height = m_pContext->getCurCharHeight();
-    const DmTextStyle* style = m_pContext->getCurTextStyle();
-    const DmColor color = m_pContext->getCurColor();
-    const QString fontName = m_pContext->getCurFontFamilyName();
-    const bool isBold = m_pContext->getIsBold();
-    const bool isItalic = m_pContext->getIsItalic();
-    const double widthFactor = m_pContext->getWidthFactor();
-    const double slashAngle = m_pContext->getOblique();
-    const bool hasUnderline = m_pContext->getHasUnderline();
-    const bool hasStrikethrough = m_pContext->getHasStrikethrough();
-    const bool hasOverline = m_pContext->getHasOverline();
-    return DmMText::createChar(charStr, style, color, height, widthFactor, slashAngle, fontName,
-                               isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
-}
-
-std::unique_ptr<DmChar> MTextEditor::createChar(QString& charStr, const DmChar* preChar, const DmChar* postChar)
-{
-    const DmChar* theChar = preChar ? preChar : postChar;
-    if (!theChar)
-    {
-        return createChar(charStr);
-    }
-    const double height = theChar->getHeight();
-    const DmTextStyle* style = m_pContext->getCurTextStyle();
-    const DmColor color = theChar->color();
-    const QString fontName = m_pContext->getCurFontFamilyName();
-    const bool isBold = theChar->isBold();
-    const bool isItalic = theChar->isItalic();
-    const double widthFactor = theChar->getWidthFactor();
-    const double slashAngle = theChar->getSlashAngle();
-    const bool hasUnderline = theChar->hasUnderline();
-    const bool hasStrikethrough = theChar->hasStrikethrough();
-    const bool hasOverline = theChar->hasOverline();
-    return DmMText::createChar(charStr, style, color, height, widthFactor, slashAngle, fontName,
-                               isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
-}
-
-GePoint3d MTextEditor::getCursorCenter() const
-{
-    const double height = m_pContext ? m_pContext->getCurCharHeight() : 0.0;
-    return GePoint3d(m_currentCursorPos.x, m_currentCursorPos.y + height / 2.0, 0.0);
-}
-
-void MTextEditor::locateChar(bool needUndo)
-{
-    if (!m_pMText)
-    {
-        return;
-    }
-    const GePoint3d cursorCenter = getCursorCenter();
-    if (needUndo)
-    {
-        DmChar* tempPreChar = nullptr;
-        DmChar* tempPostChar = nullptr;
-        m_pMText->locateChar(cursorCenter, true, tempPreChar, tempPostChar);
-        m_cmdManager.addAndExecuteCmd(
-            new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPreChar>(this, tempPreChar, m_cursorPreChar));
-        m_cmdManager.addAndExecuteCmd(
-            new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPostChar>(this, tempPostChar, m_cursorPostChar));
-    }
-    else
-    {
-        m_pMText->locateChar(cursorCenter, true, m_cursorPreChar, m_cursorPostChar);
-    }
-}
-
-void MTextEditor::setEditCursorPos(const GePoint3d& worldPos, bool init)
-{
-    if (!m_pMText)
-    {
-        return;
-    }
-    DmChar* tempPreChar = nullptr;
-    DmChar* tempPostChar = nullptr;
-    m_pMText->locateChar(worldPos, true, tempPreChar, tempPostChar);
-    if (init)
-    {
-        m_cursorPreChar = tempPreChar;
-        m_cursorPostChar = tempPostChar;
-        setEditCursorPos(true);
-    }
-    else
-    {
-        const bool changed = (tempPreChar != m_cursorPreChar || tempPostChar != m_cursorPostChar);
-        m_cursorPreChar = tempPreChar;
-        m_cursorPostChar = tempPostChar;
-        setEditCursorPos(changed);
-    }
-}
-
-void MTextEditor::setEditCursorPos(bool updateToOption)
-{
-    updateCursorGeometryAndContext(updateToOption);
-    drawEditCursorImmediately(true);
-}
-
-void MTextEditor::setSelectBegin()
-{
-    m_selectBeginPreChar = m_cursorPreChar;
-    m_selectBeginPostChar = m_cursorPostChar;
-}
-
-void MTextEditor::setSelectEnd()
-{
-    m_selectEndPreChar = m_cursorPreChar;
-    m_selectEndPostChar = m_cursorPostChar;
-}
-
-void MTextEditor::setSelectBeginEndToNull(bool needUndo)
-{
-    if (needUndo)
-    {
-        m_cmdManager.addAndExecuteCmd(new MTextEdit_SetSelectBeginEndToNull_Cmd(m_pMText, this));
-    }
-    else
-    {
-        m_selectBeginPreChar = nullptr;
-        m_selectBeginPostChar = nullptr;
-        m_selectEndPreChar = nullptr;
-        m_selectEndPostChar = nullptr;
-    }
-}
-
-void MTextEditor::increaseHeightIfNotEnough()
-{
-    if (!m_pMText)
-    {
-        return;
-    }
-    const double defineHeight = m_pMText->getDataConstPtr()->getDefineHeight();
-    const double minHeight = m_pMText->calculateHeight();
-    if (defineHeight < minHeight)
-    {
-        const GePoint3d newRightBottom(m_rightBottom.x, m_leftTop.y - minHeight, 0.0);
-        m_cmdManager.addAndExecuteCmd(new MTextEdit_ResizeCmd(this, newRightBottom));
-
-        const double originHeight = m_pMText->getHeight();
-        m_cmdManager.addAndExecuteCmd(
-            new EntitySetParaCmd2<DmMText, double, const double>(&DmMText::setHeight, m_pMText, minHeight, originHeight));
     }
 }
 
@@ -1070,7 +993,8 @@ void MTextEditor::drawCursorOrCoverBySelectStateImmediately()
     }
     else
     {
-        setEditCursorPos(false);
+        updateCursorGeometryAndContext(false);
+        drawEditCursorImmediately(true);
     }
 }
 
@@ -1083,13 +1007,32 @@ void MTextEditor::removeEditCursor(bool stopTimer)
     m_cursorVisible = false;
 }
 
-void MTextEditor::removeSelectCover()
+void MTextEditor::clearSelection()
 {
     m_selectRects.clear();
-    m_selectBeginPreChar = nullptr;
-    m_selectBeginPostChar = nullptr;
-    m_selectEndPreChar = nullptr;
-    m_selectEndPostChar = nullptr;
+    m_selAnchor = m_cursorPos;
+    m_selActive = m_cursorPos;
+}
+
+void MTextEditor::increaseHeightIfNotEnough()
+{
+    if (!m_pMText)
+    {
+        return;
+    }
+    const double defineHeight = m_pMText->getDataConstPtr()->getDefineHeight();
+    const double minHeight = m_pMText->calculateHeight();
+    if (defineHeight < minHeight)
+    {
+        const GePoint3d newRightBottom(m_rightBottom.x, m_leftTop.y - minHeight, 0.0);
+        m_cmdManager.addAndExecuteCmd(new MTextEdit_ResizeCmd(this, newRightBottom));
+        m_cmdManager.addAndExecuteCmd(
+            new EntitySetParaCmd2<DmMText, double, double>(&DmMText::setHeight, m_pMText, minHeight, defineHeight));
+        if (!m_pMText->isJustifyAlignVTop())
+        {
+            relayoutAndApplyPreview();
+        }
+    }
 }
 
 void MTextEditor::resizing(const GePoint3d& worldPos)
@@ -1098,7 +1041,7 @@ void MTextEditor::resizing(const GePoint3d& worldPos)
     {
         return;
     }
-    const double minSize = std::max(1e-3, currentUnitsPerPixel());
+    const double minSize = std::max(1.0e-3, currentUnitsPerPixel());
     GePoint3d newRightBottom = m_rightBottom;
     if (m_lastPos == Position::Bottom || m_lastPos == Position::BottomRight)
     {
@@ -1111,8 +1054,7 @@ void MTextEditor::resizing(const GePoint3d& worldPos)
     m_rightBottom = newRightBottom;
     m_pMText->setWidth(m_rightBottom.x - m_leftTop.x);
     m_pMText->setHeight(m_leftTop.y - m_rightBottom.y);
-    m_pMText->updateTextPosition();
-    notifyTextModified();
+    relayoutAndApplyPreview();
     if (hasSelectedChar())
     {
         updateSelectRects();
@@ -1121,7 +1063,8 @@ void MTextEditor::resizing(const GePoint3d& worldPos)
     }
     else
     {
-        setEditCursorPos(false);
+        updateCursorGeometryAndContext(false);
+        drawEditCursorImmediately(true);
     }
 }
 
@@ -1131,80 +1074,41 @@ void MTextEditor::selecting(const GePoint3d& worldPos)
     {
         return;
     }
-    DmChar* preChar = nullptr;
-    DmChar* postChar = nullptr;
-    m_pMText->locateChar(worldPos, true, preChar, postChar, true);
-    m_selectEndPreChar = preChar;
-    m_selectEndPostChar = postChar;
-
+    m_selActive = m_doc.hitTest(worldPos, &m_cursorAtWrappedEnd);
+    m_cursorPos = m_selActive;
     drawSelectCoverImmediately();
     if (!hasSelectedChar())
     {
         return;
     }
-
-    DmChar* startChar = nullptr;
-    DmChar* endChar = nullptr;
-    m_pMText->getStartEndCharByPos(startChar, endChar,
-                                   m_selectBeginPreChar, m_selectBeginPostChar,
-                                   m_selectEndPreChar, m_selectEndPostChar);
-    if (!startChar || !endChar)
+    if (const auto fmt = m_doc.formatOfRangeStart(m_selAnchor, m_selActive); fmt.has_value())
     {
-        return;
+        syncFormatToContext(*fmt);
+        m_pContext->emitDmToOption();
     }
-    updateCharFormatToContext(startChar);
-    m_pContext->emitDmToOption();
 }
 
-void MTextEditor::deleteSelected()
+void MTextEditor::deleteSelectedIntoCurrentCmd()
 {
-    if (!hasSelectedChar() || !m_pMText)
+    if (!hasSelectedChar())
     {
         return;
     }
-
-    const DmChar* preCharBeginNew = nullptr;
-    const DmChar* postCharBeginNew = nullptr;
-    const DmChar* preCharEndNew = nullptr;
-    const DmChar* postCharEndNew = nullptr;
-    m_pMText->getOrderedPos(m_selectBeginPreChar, m_selectBeginPostChar,
-                            m_selectEndPreChar, m_selectEndPostChar,
-                            preCharBeginNew, postCharBeginNew, preCharEndNew, postCharEndNew);
-    const int charCount = m_pMText->getSelectCharCount(preCharBeginNew, postCharBeginNew, preCharEndNew, postCharEndNew);
-    int startIdx = -1;
-    m_pMText->locateCharIndex(preCharBeginNew, postCharBeginNew, startIdx);
-    if (startIdx < 0 || charCount <= 0)
-    {
-        removeSelectCover();
-        return;
-    }
-
-    setSelectBeginEndToNull(true);
-    m_cmdManager.addAndExecuteCmd(new MTextEdit_RemoveParasAndCharsCmd(m_pMText, startIdx, charCount));
-
-    DmChar* tempPreChar = nullptr;
-    DmChar* tempPostChar = nullptr;
-    m_pMText->locateByIndex(startIdx, tempPreChar, tempPostChar);
-    m_cmdManager.addAndExecuteCmd(
-        new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPreChar>(this, tempPreChar, m_cursorPreChar));
-    m_cmdManager.addAndExecuteCmd(
-        new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPostChar>(this, tempPostChar, m_cursorPostChar));
-
-    removeSelectCover();
+    const MTextPos selStart = std::min(m_selAnchor, m_selActive);
+    const MTextPos selEnd = std::max(m_selAnchor, m_selActive);
+    MTextDocFragment empty;
+    MTextEditParagraph p;
+    p.align = m_doc.paragraphAlign(selStart.para);
+    empty.paragraphs.push_back(std::move(p));
+    m_cmdManager.addAndExecuteCmd(new MTextEdit_ReplaceRangeCmd(
+        &m_doc, this, selStart, selEnd, std::move(empty),
+        m_cursorPos, m_selAnchor, m_selActive));
+    m_selectRects.clear();
 }
 
 void MTextEditor::saveSelectedCharsToClipboard() const
 {
-    if (!m_pMText)
-    {
-        return;
-    }
-    DmChar* startChar = nullptr;
-    DmChar* endChar = nullptr;
-    m_pMText->getStartEndCharByPos(startChar, endChar,
-                                   m_selectBeginPreChar, m_selectBeginPostChar,
-                                   m_selectEndPreChar, m_selectEndPostChar);
-    if (!startChar || !endChar)
+    if (!m_pMText || !hasSelectedChar())
     {
         return;
     }
@@ -1213,227 +1117,24 @@ void MTextEditor::saveSelectedCharsToClipboard() const
     {
         return;
     }
-    const QString content = m_pMText->getContentByRange(startChar, endChar);
+    const QString rich = m_doc.serializeRange(m_selAnchor, m_selActive,
+                                              m_pMText->getStyle(), m_pMText->getCharHeight());
+    const QString plain = m_doc.plainTextRange(m_selAnchor, m_selActive);
     auto* mimeData = new QMimeData();
-    mimeData->setData(CLIPBOARD_MTEXT_KEY, content.toUtf8());
+    mimeData->setData(CLIPBOARD_MTEXT_KEY, rich.toUtf8());
+    mimeData->setText(plain);
     clip->setMimeData(mimeData);
-}
-
-void MTextEditor::getSelectedParas(std::vector<DmMTextParagraph*>& paras) const
-{
-    if (!m_pMText)
-    {
-        return;
-    }
-    DmChar* startChar = nullptr;
-    DmChar* endChar = nullptr;
-    m_pMText->getStartEndCharByPos(startChar, endChar,
-                                   m_selectBeginPreChar, m_selectBeginPostChar,
-                                   m_selectEndPreChar, m_selectEndPostChar);
-    if (!startChar || !endChar)
-    {
-        return;
-    }
-
-    auto* startPara = startChar->ownerParagraph();
-    auto* endPara = endChar->ownerParagraph();
-    if (startPara == endPara)
-    {
-        paras.emplace_back(startPara);
-        return;
-    }
-
-    DmMTextParagraph* para = startPara;
-    while (para && para != endPara)
-    {
-        paras.emplace_back(para);
-        para = m_pMText->getPostParagraph(para);
-    }
-    if (para)
-    {
-        paras.emplace_back(para);
-    }
 }
 
 void MTextEditor::matchSelectedChars(const MTextEditContext* context)
 {
-    if (!context || !hasSelectedChar() || !m_pMText)
+    if (!context || !hasSelectedChar())
     {
         return;
     }
-
-    DmChar* startChar = nullptr;
-    DmChar* endChar = nullptr;
-    m_pMText->getStartEndCharByPos(startChar, endChar,
-                                   m_selectBeginPreChar, m_selectBeginPostChar,
-                                   m_selectEndPreChar, m_selectEndPostChar);
-    if (!startChar || !endChar)
-    {
-        return;
-    }
-
-    const double height = context->getCurCharHeight();
-    const DmTextStyle* style = context->getCurTextStyle();
-    const DmColor color = context->getCurColor();
-    const QString fontName = context->getCurFontFamilyName();
-    const bool isBold = context->getIsBold();
-    const bool isItalic = context->getIsItalic();
-    const double widthFactor = context->getWidthFactor();
-    const double slashAngle = context->getOblique();
-    const bool hasUnderline = context->getHasUnderline();
-    const bool hasStrikethrough = context->getHasStrikethrough();
-    const bool hasOverline = context->getHasOverline();
-
-    DmChar* oldCursorPreChar = m_cursorPreChar;
-    DmChar* oldCursorPostChar = m_cursorPostChar;
-    DmChar* oldSelectBeginPreChar = m_selectBeginPreChar;
-    DmChar* oldSelectBeginPostChar = m_selectBeginPostChar;
-    DmChar* oldSelectEndPreChar = m_selectEndPreChar;
-    DmChar* oldSelectEndPostChar = m_selectEndPostChar;
-
-    const std::initializer_list<DmChar**> refChars{
-        &m_cursorPreChar, &m_cursorPostChar,
-        &m_selectBeginPreChar, &m_selectBeginPostChar,
-        &m_selectEndPreChar, &m_selectEndPostChar
-    };
-    matchChars(startChar, endChar, refChars, style, color, height, widthFactor, slashAngle,
-               fontName, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
-
+    const MTextCharFormat target = currentContextFormat(context);
     m_cmdManager.addAndExecuteCmd(
-        new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPreChar>(this, m_cursorPreChar, oldCursorPreChar));
-    m_cmdManager.addAndExecuteCmd(
-        new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPostChar>(this, m_cursorPostChar, oldCursorPostChar));
-    m_cmdManager.addAndExecuteCmd(
-        new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_selectBeginPreChar>(this, m_selectBeginPreChar, oldSelectBeginPreChar));
-    m_cmdManager.addAndExecuteCmd(
-        new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_selectBeginPostChar>(this, m_selectBeginPostChar, oldSelectBeginPostChar));
-    m_cmdManager.addAndExecuteCmd(
-        new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_selectEndPreChar>(this, m_selectEndPreChar, oldSelectEndPreChar));
-    m_cmdManager.addAndExecuteCmd(
-        new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_selectEndPostChar>(this, m_selectEndPostChar, oldSelectEndPostChar));
-}
-
-bool MTextEditor::charShouldBeReplacedInMatching(DmChar* c, double widthFactor, double slashAngle,
-                                                 const QString& fontName, bool isBold, bool isItalic) const
-{
-    if (!c)
-    {
-        return false;
-    }
-    DmCharTemplateList* templList = c->getCharTemplate()->getOwner();
-    if (!templList)
-    {
-        return false;
-    }
-    DmFont* originFont = templList->getFont();
-    if (!originFont)
-    {
-        return false;
-    }
-
-    bool bold = isBold;
-    bool italic = isItalic;
-    DmFont* f = DMFONTLIST->requestFontCloset(fontName, bold, italic);
-    if (f != originFont)
-    {
-        return true;
-    }
-    return (widthFactor != c->getWidthFactor()) || (slashAngle != c->getSlashAngle());
-}
-
-void MTextEditor::matchChar(std::unordered_map<DmChar*, DmChar*>& originReplacedMap, DmChar* originChar,
-                            const DmTextStyle* style, const DmColor& color, double height,
-                            double widthFactor, double slashAngle, const QString& fontName,
-                            bool bold, bool italic, bool hasUnderline, bool hasStrikethrough, bool hasOverline)
-{
-    if (charShouldBeReplacedInMatching(originChar, widthFactor, slashAngle, fontName, bold, italic))
-    {
-        auto c = DmMText::createChar(originChar->getName(), style, color, height, widthFactor, slashAngle,
-                                     fontName, bold, italic, hasUnderline, hasStrikethrough, hasOverline);
-        DmChar* rawNew = c.get();
-        m_cmdManager.addAndExecuteCmd(new MTextEdit_ReplaceCharCmd(m_pMText, originChar, std::move(c)));
-        originReplacedMap.insert(std::make_pair(originChar, rawNew));
-        return;
-    }
-
-    const double originHeight = originChar->getNominalHeight();
-    if (originHeight != height && originHeight > 0.0)
-    {
-        m_cmdManager.addAndExecuteCmd(new MTextEdit_ModifyCharCmd(originChar, height / originHeight));
-    }
-    const DmColor originColor = originChar->color();
-    if (originColor != color)
-    {
-        m_cmdManager.addAndExecuteCmd(new MTextEdit_ModifyCharCmd(originChar, color));
-    }
-    if (originChar->hasUnderline() != hasUnderline)
-    {
-        m_cmdManager.addAndExecuteCmd(new MTextEdit_ModifyCharCmd(
-            originChar, hasUnderline ? MTextEdit_ModifyCharCmd::SubCmdType::AddUnderline
-                                     : MTextEdit_ModifyCharCmd::SubCmdType::RemoveUnderline));
-    }
-    if (originChar->hasStrikethrough() != hasStrikethrough)
-    {
-        m_cmdManager.addAndExecuteCmd(new MTextEdit_ModifyCharCmd(
-            originChar, hasStrikethrough ? MTextEdit_ModifyCharCmd::SubCmdType::AddStrikethrough
-                                         : MTextEdit_ModifyCharCmd::SubCmdType::RemoveStrikethrough));
-    }
-    if (originChar->hasOverline() != hasOverline)
-    {
-        m_cmdManager.addAndExecuteCmd(new MTextEdit_ModifyCharCmd(
-            originChar, hasOverline ? MTextEdit_ModifyCharCmd::SubCmdType::AddOverline
-                                    : MTextEdit_ModifyCharCmd::SubCmdType::RemoveOverline));
-    }
-}
-
-void MTextEditor::matchChars(DmChar* startChar, DmChar* endChar,
-                             const std::initializer_list<DmChar**>& refChars,
-                             const DmTextStyle* style, const DmColor& color, double height,
-                             double widthFactor, double slashAngle, const QString& fontName,
-                             bool isBold, bool isItalic, bool hasUnderline, bool hasStrikethrough, bool hasOverline)
-{
-    std::unordered_map<DmChar*, DmChar*> originReplacedMap;
-    if (startChar == endChar)
-    {
-        matchChar(originReplacedMap, startChar, style, color, height, widthFactor, slashAngle,
-                  fontName, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
-    }
-    else
-    {
-        matchChar(originReplacedMap, startChar, style, color, height, widthFactor, slashAngle,
-                  fontName, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
-        auto it = originReplacedMap.find(startChar);
-        DmChar* c = (it != originReplacedMap.end()) ? it->second : startChar;
-        c = DmMText::getPostChar(c, true, true);
-        while (c && c != endChar)
-        {
-            matchChar(originReplacedMap, c, style, color, height, widthFactor, slashAngle,
-                      fontName, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
-            auto it2 = originReplacedMap.find(c);
-            if (it2 != originReplacedMap.end())
-            {
-                c = it2->second;
-            }
-            c = DmMText::getPostChar(c, true, true);
-        }
-        if (c && c == endChar)
-        {
-            matchChar(originReplacedMap, c, style, color, height, widthFactor, slashAngle,
-                      fontName, isBold, isItalic, hasUnderline, hasStrikethrough, hasOverline);
-        }
-    }
-
-    for (DmChar** refChar : refChars)
-    {
-        if (*refChar)
-        {
-            auto it = originReplacedMap.find(*refChar);
-            if (it != originReplacedMap.end())
-            {
-                *refChar = it->second;
-            }
-        }
-    }
+        new MTextEdit_FormatRangeCmd(&m_doc, m_selAnchor, m_selActive, target, MTextFmt_All));
 }
 
 void MTextEditor::keyPressEvent_Undo()
@@ -1445,10 +1146,9 @@ void MTextEditor::keyPressEvent_Undo()
     {
         return;
     }
-    removeSelectCover();
+    m_selectRects.clear();
     m_cmdManager.undo();
-    m_pMText->updateTextPosition();
-    notifyTextModified();
+    relayoutAndApplyPreview();
     updateSelectRects();
     updateCursorGeometryAndContext(true);
     drawEditCursorImmediately(!hasSelectedChar());
@@ -1463,10 +1163,9 @@ void MTextEditor::keyPressEvent_Redo()
     {
         return;
     }
-    removeSelectCover();
+    m_selectRects.clear();
     m_cmdManager.redo();
-    m_pMText->updateTextPosition();
-    notifyTextModified();
+    relayoutAndApplyPreview();
     updateSelectRects();
     updateCursorGeometryAndContext(true);
     drawEditCursorImmediately(!hasSelectedChar());
@@ -1489,137 +1188,130 @@ void MTextEditor::keyPressEvent_Cut()
     }
     saveSelectedCharsToClipboard();
     m_cmdManager.start("cut");
-    deleteSelected();
+    deleteSelectedIntoCurrentCmd();
     m_cmdManager.done();
 
-    m_pMText->updateTextPosition();
-    notifyTextModified();
-    setEditCursorPos();
+    relayoutAndApplyPreview();
+    updateCursorGeometryAndContext(true);
+    drawEditCursorImmediately(true);
 }
 
 void MTextEditor::keyPressEvent_Paste()
 {
     QClipboard* clip = QApplication::clipboard();
-    if (!clip)
+    if (!clip || !m_pMText)
     {
         return;
     }
     const QMimeData* data = clip->mimeData();
-    QString content;
+    MTextDocFragment frag;
     if (data && data->hasFormat(CLIPBOARD_MTEXT_KEY))
     {
-        content = QString::fromUtf8(data->data(CLIPBOARD_MTEXT_KEY));
+        const QString content = QString::fromUtf8(data->data(CLIPBOARD_MTEXT_KEY));
+        if (content.isEmpty())
+        {
+            return;
+        }
+        frag = MTextEditDocument::fragmentFromMTextContent(
+            content, m_pMText->getStyle(), m_pMText->getCharHeight(),
+            m_doc.paragraphAlign(std::min(m_selAnchor, m_selActive).para));
     }
     else
     {
-        content = clip->text();
-    }
-    if (content.isEmpty())
-    {
-        return;
+        const QString content = clip->text();
+        if (content.isEmpty())
+        {
+            return;
+        }
+        frag = MTextEditDocument::fragmentFromPlainText(content, currentContextFormat(m_pContext));
+        if (!frag.paragraphs.empty())
+        {
+            frag.paragraphs[0].align = m_doc.paragraphAlign(std::min(m_selAnchor, m_selActive).para);
+        }
     }
 
+    const MTextPos repStart = hasSelectedChar() ? std::min(m_selAnchor, m_selActive) : m_cursorPos;
+    const MTextPos repEnd = hasSelectedChar() ? std::max(m_selAnchor, m_selActive) : m_cursorPos;
     m_cmdManager.start("paste");
-    if (hasSelectedChar())
-    {
-        deleteSelected();
-    }
-    else
-    {
-        removeSelectCover();
-    }
-    updateCursorGeometryAndContext(false);
-
-    auto* cmd = new MTextEdit_ContentPasteCmd(m_pMText, m_cursorPreChar, m_cursorPostChar, content, this);
-    m_cmdManager.addAndExecuteCmd(cmd);
-    DmChar* newPreChar = cmd->getNewPreChar();
-    DmChar* newPostChar = cmd->getNewPostChar();
-    if (newPreChar != m_cursorPreChar)
-    {
-        m_cmdManager.addAndExecuteCmd(
-            new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPreChar>(this, newPreChar, m_cursorPreChar));
-    }
-    if (newPostChar != m_cursorPostChar)
-    {
-        m_cmdManager.addAndExecuteCmd(
-            new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPostChar>(this, newPostChar, m_cursorPostChar));
-    }
-
-    m_pMText->updateTextPosition();
-    setEditCursorPos();
+    m_cmdManager.addAndExecuteCmd(new MTextEdit_ReplaceRangeCmd(
+        &m_doc, this, repStart, repEnd, std::move(frag),
+        m_cursorPos, m_selAnchor, m_selActive));
+    m_selectRects.clear();
+    relayoutAndApplyPreview();
+    updateCursorGeometryAndContext(true);
     increaseHeightIfNotEnough();
-    notifyTextModified();
+    drawEditCursorImmediately(true);
     m_cmdManager.done();
 }
 
 void MTextEditor::keyPressEvent_Enter()
 {
+    const MTextPos repStart = hasSelectedChar() ? std::min(m_selAnchor, m_selActive) : m_cursorPos;
+    const MTextPos repEnd = hasSelectedChar() ? std::max(m_selAnchor, m_selActive) : m_cursorPos;
+    const DmMTextParagraphAlign align = m_doc.paragraphAlign(repStart.para);
+
+    MTextDocFragment frag;
+    MTextEditParagraph p0;
+    p0.align = align;
+    MTextEditParagraph p1;
+    p1.align = align;
+    frag.paragraphs.push_back(std::move(p0));
+    frag.paragraphs.push_back(std::move(p1));
+
     m_cmdManager.start("enter");
-    deleteSelected();
-
-    auto* cmd = new MTextEdit_InsertLineFeedCmd(m_pMText, m_cursorPreChar, m_cursorPostChar, this);
-    m_cmdManager.addAndExecuteCmd(cmd);
-    DmMTextParagraph* afterPara = cmd->getAfterPara();
-    DmMTextLine* firstLine = afterPara ? afterPara->lineAt(0) : nullptr;
-    DmChar* nextPost = firstLine ? firstLine->charAt(0) : nullptr;
-
-    m_cmdManager.addAndExecuteCmd(
-        new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPreChar>(this, nullptr, m_cursorPreChar));
-    m_cmdManager.addAndExecuteCmd(
-        new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPostChar>(this, nextPost, m_cursorPostChar));
-
-    m_pMText->updateTextPosition();
-    setSelectBeginEndToNull(false);
-    setSelectBeginEndToNull(true);
+    m_cmdManager.addAndExecuteCmd(new MTextEdit_ReplaceRangeCmd(
+        &m_doc, this, repStart, repEnd, std::move(frag),
+        m_cursorPos, m_selAnchor, m_selActive));
     m_selectRects.clear();
-    setEditCursorPos();
+    relayoutAndApplyPreview();
+    updateCursorGeometryAndContext(true);
     increaseHeightIfNotEnough();
-    notifyTextModified();
+    drawEditCursorImmediately(true);
     m_cmdManager.done();
 }
 
 void MTextEditor::keyPressEvent_Left()
 {
-    removeSelectCover();
-    DmChar* newPreChar = nullptr;
-    DmChar* newPostChar = nullptr;
-    m_pMText->getPreviousChar(m_cursorPreChar, m_cursorPostChar, newPreChar, newPostChar);
-    m_cursorPreChar = newPreChar;
-    m_cursorPostChar = newPostChar;
-    setEditCursorPos();
+    clearSelection();
+    m_cursorPos = m_doc.moveLeft(m_cursorPos);
+    m_cursorAtWrappedEnd = false;
+    m_selAnchor = m_cursorPos;
+    m_selActive = m_cursorPos;
+    updateCursorGeometryAndContext(true);
+    drawEditCursorImmediately(true);
 }
 
 void MTextEditor::keyPressEvent_Right()
 {
-    removeSelectCover();
-    DmChar* newPreChar = nullptr;
-    DmChar* newPostChar = nullptr;
-    m_pMText->getPostChar(m_cursorPreChar, m_cursorPostChar, newPreChar, newPostChar);
-    m_cursorPreChar = newPreChar;
-    m_cursorPostChar = newPostChar;
-    setEditCursorPos();
+    clearSelection();
+    m_cursorPos = m_doc.moveRight(m_cursorPos);
+    m_cursorAtWrappedEnd = false;
+    m_selAnchor = m_cursorPos;
+    m_selActive = m_cursorPos;
+    updateCursorGeometryAndContext(true);
+    drawEditCursorImmediately(true);
 }
 
 void MTextEditor::keyPressEvent_Down()
 {
-    removeSelectCover();
-    DmChar* newPreChar = nullptr;
-    DmChar* newPostChar = nullptr;
-    m_pMText->getDownChar(m_cursorPreChar, m_cursorPostChar, newPreChar, newPostChar);
-    m_cursorPreChar = newPreChar;
-    m_cursorPostChar = newPostChar;
-    setEditCursorPos();
+    clearSelection();
+    m_cursorPos = m_doc.moveDown(m_cursorPos, m_currentCursorPos.x, m_cursorAtWrappedEnd);
+    m_cursorAtWrappedEnd = false;
+    m_selAnchor = m_cursorPos;
+    m_selActive = m_cursorPos;
+    updateCursorGeometryAndContext(true);
+    drawEditCursorImmediately(true);
 }
 
 void MTextEditor::keyPressEvent_Up()
 {
-    removeSelectCover();
-    DmChar* newPreChar = nullptr;
-    DmChar* newPostChar = nullptr;
-    m_pMText->getUpChar(m_cursorPreChar, m_cursorPostChar, newPreChar, newPostChar);
-    m_cursorPreChar = newPreChar;
-    m_cursorPostChar = newPostChar;
-    setEditCursorPos();
+    clearSelection();
+    m_cursorPos = m_doc.moveUp(m_cursorPos, m_currentCursorPos.x, m_cursorAtWrappedEnd);
+    m_cursorAtWrappedEnd = false;
+    m_selAnchor = m_cursorPos;
+    m_selActive = m_cursorPos;
+    updateCursorGeometryAndContext(true);
+    drawEditCursorImmediately(true);
 }
 
 void MTextEditor::keyPressEvent_Delete()
@@ -1627,51 +1319,32 @@ void MTextEditor::keyPressEvent_Delete()
     if (hasSelectedChar())
     {
         m_cmdManager.start("\"delete\" delete selected");
-        deleteSelected();
+        deleteSelectedIntoCurrentCmd();
         m_cmdManager.done();
     }
     else
     {
-        removeSelectCover();
-        DmChar* targetChar = m_cursorPostChar;
-        if (!targetChar && m_cursorPreChar)
+        const MTextPos next = m_doc.moveRight(m_cursorPos);
+        if (next == m_cursorPos)
         {
-            auto* curLine = m_cursorPreChar->ownerLine();
-            auto* curPara = curLine ? curLine->ownerParagraph() : nullptr;
-            if (curPara)
-            {
-                const int preIdx = curPara->indexOf(m_cursorPreChar);
-                if (preIdx >= 0)
-                {
-                    targetChar = curPara->getChar(preIdx + 1);
-                }
-            }
-        }
-        if (!targetChar)
-        {
+            clearSelection();
             rebuildOverlays();
             return;
         }
-        const int targetIdx = m_pMText->indexOf(targetChar);
-        if (targetIdx < 0)
-        {
-            rebuildOverlays();
-            return;
-        }
+        MTextDocFragment empty;
+        MTextEditParagraph p;
+        p.align = m_doc.paragraphAlign(m_cursorPos.para);
+        empty.paragraphs.push_back(std::move(p));
         m_cmdManager.start("delete");
-        m_cmdManager.addAndExecuteCmd(new MTextEdit_RemoveParasAndCharsCmd(m_pMText, targetIdx, 1));
-        DmChar* newPreChar = nullptr;
-        DmChar* newPostChar = nullptr;
-        m_pMText->locateByIndex(targetIdx, newPreChar, newPostChar);
-        m_cmdManager.addAndExecuteCmd(
-            new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPreChar>(this, newPreChar, m_cursorPreChar));
-        m_cmdManager.addAndExecuteCmd(
-            new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPostChar>(this, newPostChar, m_cursorPostChar));
+        m_cmdManager.addAndExecuteCmd(new MTextEdit_ReplaceRangeCmd(
+            &m_doc, this, m_cursorPos, next, std::move(empty),
+            m_cursorPos, m_selAnchor, m_selActive));
         m_cmdManager.done();
     }
-    m_pMText->updateTextPosition();
-    notifyTextModified();
-    setEditCursorPos();
+    m_selectRects.clear();
+    relayoutAndApplyPreview();
+    updateCursorGeometryAndContext(true);
+    drawEditCursorImmediately(true);
 }
 
 void MTextEditor::keyPressEvent_Backspace()
@@ -1679,144 +1352,32 @@ void MTextEditor::keyPressEvent_Backspace()
     if (hasSelectedChar())
     {
         m_cmdManager.start("\"backspace\" delete selected");
-        deleteSelected();
+        deleteSelectedIntoCurrentCmd();
         m_cmdManager.done();
     }
     else
     {
-        removeSelectCover();
-        DmChar* newPreChar = nullptr;
-        DmChar* newPostChar = nullptr;
-        bool postPreCharChanged = false;
-        DmChar* preChar = m_cursorPreChar;
-        DmChar* postChar = m_cursorPostChar;
-
-        if (!preChar && !postChar)
+        const MTextPos prev = m_doc.moveLeft(m_cursorPos);
+        if (prev == m_cursorPos)
         {
-            if (m_pMText->size() <= 1)
-            {
-                rebuildOverlays();
-                return;
-            }
-            m_cmdManager.start("backspace");
-            auto* lastPara = static_cast<DmMTextParagraph*>(m_pMText->last());
-            DmMTextParagraph* preLastPara = m_pMText->getPreParagraph(lastPara);
-            newPostChar = nullptr;
-            if (preLastPara->getCharsCount(true) == 1)
-            {
-                newPreChar = nullptr;
-                m_cmdManager.addAndExecuteCmd(new MTextEdit_RemoveParaCmd(m_pMText, m_pMText->size() - 2));
-            }
-            else
-            {
-                const int preCount = preLastPara->getCharsCount(true);
-                newPreChar = preCount >= 2 ? preLastPara->getChar(preCount - 2) : nullptr;
-                m_cmdManager.addAndExecuteCmd(new MTextEdit_RemoveParaCmd(m_pMText, m_pMText->size() - 1));
-                m_cmdManager.addAndExecuteCmd(new MTextEdit_RemoveNewLineCharCmd(m_pMText, m_pMText->last()));
-                postPreCharChanged = true;
-            }
-            if (postPreCharChanged)
-            {
-                m_cmdManager.addAndExecuteCmd(
-                    new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPreChar>(this, newPreChar, m_cursorPreChar));
-                m_cmdManager.addAndExecuteCmd(
-                    new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPostChar>(this, newPostChar, m_cursorPostChar));
-            }
-            m_cmdManager.done();
+            clearSelection();
+            rebuildOverlays();
+            return;
         }
-        else if (!preChar)
-        {
-            auto* curPara = postChar->ownerParagraph();
-            auto* curLine = postChar->ownerLine();
-            const bool isFirstLine = curPara->findLine(curLine) == 0;
-            const bool isFirstPara = m_pMText->findPara(curPara) == 0;
-            if (isFirstLine && isFirstPara)
-            {
-                rebuildOverlays();
-                return;
-            }
-            m_cmdManager.start("backspace");
-            if (isFirstLine)
-            {
-                DmMTextParagraph* prePara = m_pMText->getPreParagraph(curPara);
-                if (prePara->getCharsCount(true) == 1)
-                {
-                    newPostChar = postChar;
-                    newPreChar = preChar;
-                    m_cmdManager.addAndExecuteCmd(new MTextEdit_RemoveParaCmd(m_pMText, m_pMText->findPara(prePara)));
-                }
-                else
-                {
-                    m_cmdManager.addAndExecuteCmd(new MTextEdit_RemoveNewLineCharCmd(m_pMText, prePara));
-                    const int preRemain = prePara->getCharsCount(true);
-                    newPreChar = preRemain > 0 ? prePara->getChar(preRemain - 1) : nullptr;
-                    const int curCharCount = curPara->getCharsCount(true);
-                    if (curCharCount > 0)
-                    {
-                        m_cmdManager.addAndExecuteCmd(new MTextEdit_MoveCharsCmd(
-                            m_pMText, curPara, 0, curCharCount, prePara, prePara->getCharsCount(true)));
-                    }
-                    m_cmdManager.addAndExecuteCmd(new MTextEdit_RemoveParaCmd(m_pMText, m_pMText->findPara(curPara)));
-                    newPostChar = postChar;
-                    postPreCharChanged = true;
-                }
-            }
-            else
-            {
-                DmMTextLine* preLine = curPara->getPreLine(curLine);
-                const int removeIdx = curPara->indexOf(preLine->last());
-                m_cmdManager.addAndExecuteCmd(new MTextEdit_RemoveCharsCmd(m_pMText, curPara, removeIdx, 1));
-                const int newPreCharIdx = removeIdx - 1;
-                newPreChar = (newPreCharIdx >= 0) ? curPara->getChar(newPreCharIdx) : nullptr;
-                newPostChar = curPara->getChar(removeIdx);
-                postPreCharChanged = true;
-            }
-            if (postPreCharChanged)
-            {
-                m_cmdManager.addAndExecuteCmd(
-                    new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPreChar>(this, newPreChar, m_cursorPreChar));
-                m_cmdManager.addAndExecuteCmd(
-                    new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPostChar>(this, newPostChar, m_cursorPostChar));
-            }
-            m_cmdManager.done();
-        }
-        else
-        {
-            m_cmdManager.start("backspace");
-            auto* curPara = preChar->ownerParagraph();
-            auto* curLine = preChar->ownerLine();
-            const int curLineIdx = curPara->findLine(curLine);
-            const int preCharIdx = curLine->findChar(preChar);
-            if (preCharIdx == 0)
-            {
-                if (curLineIdx == 0)
-                {
-                    newPreChar = nullptr;
-                }
-                else
-                {
-                    DmMTextLine* prevLine = curPara->lineAt(curLineIdx - 1);
-                    newPreChar = static_cast<DmChar*>(prevLine->last());
-                }
-            }
-            else
-            {
-                newPreChar = curLine->charAt(preCharIdx - 1);
-            }
-            const int cIndex = curPara->indexOf(preChar);
-            m_cmdManager.addAndExecuteCmd(new MTextEdit_RemoveCharsCmd(m_pMText, curPara, cIndex, 1));
-            newPostChar = postChar;
-
-            m_cmdManager.addAndExecuteCmd(
-                new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPreChar>(this, newPreChar, m_cursorPreChar));
-            m_cmdManager.addAndExecuteCmd(
-                new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPostChar>(this, newPostChar, m_cursorPostChar));
-            m_cmdManager.done();
-        }
+        MTextDocFragment empty;
+        MTextEditParagraph p;
+        p.align = m_doc.paragraphAlign(prev.para);
+        empty.paragraphs.push_back(std::move(p));
+        m_cmdManager.start("backspace");
+        m_cmdManager.addAndExecuteCmd(new MTextEdit_ReplaceRangeCmd(
+            &m_doc, this, prev, m_cursorPos, std::move(empty),
+            m_cursorPos, m_selAnchor, m_selActive));
+        m_cmdManager.done();
     }
-    m_pMText->updateTextPosition();
-    notifyTextModified();
-    setEditCursorPos();
+    m_selectRects.clear();
+    relayoutAndApplyPreview();
+    updateCursorGeometryAndContext(true);
+    drawEditCursorImmediately(true);
 }
 
 void MTextEditor::keyPressEvent_Escape()
@@ -1826,7 +1387,8 @@ void MTextEditor::keyPressEvent_Escape()
         m_matchContext.reset();
         m_pContext->setIsMatching(false);
         m_pContext->emitDmToOption();
-        setEditCursorPos();
+        updateCursorGeometryAndContext(false);
+        drawEditCursorImmediately(true);
         m_curStatus = Status::Normal;
         setCursorByPosition(Position::Inside);
         return;
@@ -1854,46 +1416,21 @@ void MTextEditor::slotTimerTrigger()
     toggleCursorBlink();
 }
 
-void MTextEditor::slotFormatChanged()
-{
-    if (!m_pMText || !m_pContext || !hasSelectedChar())
-    {
-        return;
-    }
-    m_cmdManager.start("Change text format");
-    matchSelectedChars(m_pContext);
-    m_pMText->updateTextPosition();
-    notifyTextModified();
-    drawCursorOrCoverBySelectStateImmediately();
-    m_cmdManager.done();
-}
-
 void MTextEditor::slotTextStyleChanged()
 {
     if (!m_pMText || !m_pContext)
     {
         return;
     }
-    int idx = 0;
-    m_pMText->locateCharIndex(m_cursorPreChar, m_cursorPostChar, idx);
-    DmChar* oldPreChar = m_cursorPreChar;
-    DmChar* oldPostChar = m_cursorPostChar;
-
     m_cmdManager.start("Change text style");
-    m_cmdManager.addAndExecuteCmd(new MTextEdit_ChangeStyleCmd(m_pMText, m_pContext->getCurTextStyle()));
-    m_pMText->locateByIndex(idx, m_cursorPreChar, m_cursorPostChar);
-    m_cmdManager.addAndExecuteCmd(
-        new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPreChar>(this, m_cursorPreChar, oldPreChar));
-    m_cmdManager.addAndExecuteCmd(
-        new EntityChangeCmd<MTextEditor, DmChar*, &MTextEditor::m_cursorPostChar>(this, m_cursorPostChar, oldPostChar));
-
-    m_pMText->updateTextPosition();
-    setSelectBeginEndToNull(false);
-    setSelectBeginEndToNull(true);
+    m_cmdManager.addAndExecuteCmd(new MTextEdit_ChangeStyleCmd(
+        m_pMText, &m_doc, this, m_pContext->getCurTextStyle(),
+        m_cursorPos, m_selAnchor, m_selActive));
     m_selectRects.clear();
-    setEditCursorPos(true);
+    relayoutAndApplyPreview();
+    updateCursorGeometryAndContext(true);
     increaseHeightIfNotEnough();
-    notifyTextModified();
+    drawEditCursorImmediately(true);
     m_cmdManager.done();
 }
 
@@ -1905,15 +1442,15 @@ void MTextEditor::slotJustificationChanged()
     }
     m_cmdManager.start("Change text justification");
     m_cmdManager.addAndExecuteCmd(new MTextEdit_ModifyJustificationCmd(m_pMText, m_pContext->getJustification()));
-    m_pMText->updateTextPosition();
-    notifyTextModified();
+    relayoutAndApplyPreview();
     if (hasSelectedChar())
     {
         drawSelectCoverImmediately();
     }
     else
     {
-        setEditCursorPos();
+        updateCursorGeometryAndContext(false);
+        drawEditCursorImmediately(true);
     }
     m_cmdManager.done();
 }
@@ -1924,32 +1461,21 @@ void MTextEditor::slotParaAlignmentChanged()
     {
         return;
     }
-    std::vector<DmMTextParagraph*> paras;
-    const bool hasSelect = hasSelectedChar();
-    if (hasSelect)
-    {
-        getSelectedParas(paras);
-    }
-    else if (DmMTextParagraph* para = m_pMText->getParagraph(m_cursorPreChar, m_cursorPostChar))
-    {
-        paras.emplace_back(para);
-    }
-    if (paras.empty())
-    {
-        return;
-    }
+    const int p0 = hasSelectedChar() ? std::min(m_selAnchor.para, m_selActive.para) : m_cursorPos.para;
+    const int p1 = hasSelectedChar() ? std::max(m_selAnchor.para, m_selActive.para) : m_cursorPos.para;
 
     m_cmdManager.start("Change paragraphs alignment");
-    m_cmdManager.addAndExecuteCmd(new MTextEdit_ParasAlignCmd(m_pMText, paras, m_pContext->getParaAlignment()));
-    m_pMText->updateTextPosition();
-    notifyTextModified();
-    if (hasSelect)
+    m_cmdManager.addAndExecuteCmd(
+        new MTextEdit_SetParaAlignCmd(&m_doc, p0, p1, m_pContext->getParaAlignment()));
+    relayoutAndApplyPreview();
+    if (hasSelectedChar())
     {
         drawSelectCoverImmediately();
     }
     else
     {
-        setEditCursorPos();
+        updateCursorGeometryAndContext(false);
+        drawEditCursorImmediately(true);
     }
     m_cmdManager.done();
 }

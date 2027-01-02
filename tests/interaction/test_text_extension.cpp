@@ -20,22 +20,23 @@
 #include <QMouseEvent>
 
 #include "DmText.h"
-#include "DmChar.h"
 #include "DmLine.h"
 #include "DmMText.h"
-#include "DmMTextLine.h"
-#include "DmMTextParagraph.h"
+#include "DmMTextParser.h"
+#include "DmTextLayout.h"
 #include "DmTextStyleTable.h"
 #include "DrawMTextCommand.h"
 #include "ExtensionManager.h"
 #include "GuiDocumentView.h"
 #include "GuiPreviewWidget.h"
 #include "HiddenSet.h"
+#include "IDmFont.h"
 #include "LineData.h"
 #include "ModifyMTextCommand.h"
 #include "MTextData.h"
 #include "MTextEditCmd.h"
 #include "MTextEditContext.h"
+#include "MTextEditDocument.h"
 #include "MTextEditor.h"
 #include "TextExtension.h"
 #include "UIRibbonRegistry.h"
@@ -689,33 +690,22 @@ TEST_F(TextFixture, 多行文字双击编辑中段落拆分合并与内部UndoRe
         mcontrol.keyPressEvent(&e);
     };
 
-    // 1. locateChar(..., force=true) 在无尾换行符的行外定位不应产生 preChar == postChar
+    // 1. MTextEditDocument 命中测试：在无尾换行符的行外定位落在段尾
     DmMText* mtext = makeMText(QStringLiteral("ABCD"));
-    ASSERT_NE(mtext->first(), nullptr);
-    ASSERT_NE(mtext->first()->lineAt(0), nullptr);
+    ASSERT_EQ(mtext->layout().lines().size(), 1u);
     {
-        DmChar* pre = nullptr;
-        DmChar* post = nullptr;
-        mtext->first()->lineAt(0)->locateChar(GePoint3d(0.0, 100.0, 0.0), true, pre, post);
-        EXPECT_NE(pre, nullptr);
-        EXPECT_EQ(post, nullptr);
+        MTextEditDocument editDoc;
+        editDoc.loadFromMText(*mtext);
+        editDoc.relayout(*mtext->getDataConstPtr(), mtext->getStyle(), doc.getLineTypeTable()->continuousId());
+        const MTextPos hit = editDoc.hitTest(GePoint3d(1000.0, 100.0, 0.0));
+        EXPECT_EQ(hit.para, 0);
+        EXPECT_EQ(hit.offset, 4);
     }
 
     // 2. 光标移至段落中间（AB|CD）按回车拆分并提交，冲刷 DeferredDelete 无双重释放崩溃
     auto plainTextOf = [](const DmMText* mt)
     {
-        QString out;
-        for (const DmMTextParagraph* para : *mt)
-        {
-            for (const DmMTextLine* line : *para)
-            {
-                for (const DmChar* ch : *line)
-                {
-                    out.append(ch->isNewLine() ? QStringLiteral("\n") : ch->getName());
-                }
-            }
-        }
-        return out;
+        return DmMTextParser::parse(mt->getContent()).plainText();
     };
 
     DrawMTextCommand* cmd = startEdit(mtext, GePoint3d(1000.0, -1000.0));
@@ -730,7 +720,7 @@ TEST_F(TextFixture, 多行文字双击编辑中段落拆分合并与内部UndoRe
     EXPECT_FALSE(mbus.hasActiveCommand());
     EXPECT_FALSE(docView.hasBorrowedPreview());
     EXPECT_FALSE(docView.isTextInputActive());
-    EXPECT_EQ(mtext->size(), 2);
+    EXPECT_EQ(mtext->layout().lines().size(), 2u);
     EXPECT_TRUE(mtext->getContent().contains(QStringLiteral("\\P")));
     EXPECT_EQ(plainTextOf(mtext), QStringLiteral("AB\nCD"));
 
@@ -764,47 +754,54 @@ TEST_F(TextFixture, 多行文字双击编辑中段落拆分合并与内部UndoRe
     cmd->commitAndFinish();
     flushDeferred();
     EXPECT_FALSE(mbus.hasActiveCommand());
-    EXPECT_EQ(mtext->size(), 1);
+    EXPECT_EQ(mtext->layout().lines().size(), 1u);
     EXPECT_FALSE(mtext->getContent().contains(QStringLiteral("\\P")));
     EXPECT_EQ(plainTextOf(mtext), QStringLiteral("ABCD"));
 
-    // 5. 直接验证 MTextEdit_RemoveParasAndCharsCmd 同段含换行删除与跨段删除的 Undo/Redo/clear 无双重释放
+    // 5. 直接验证 MTextEdit_ReplaceRangeCmd 同段含换行删除与跨段删除的 Undo/Redo/clear 无双重释放
+    auto makeEmptyFrag = [](DmMTextParagraphAlign align)
     {
-        DmMText* tmp1 = makeMText(QStringLiteral("AB\\PCD"));
-        MTextEdit_RemoveParasAndCharsCmd rmSame(tmp1, 1, 2);  // 删除 'B' 与 '\n'
+        MTextDocFragment frag;
+        MTextEditParagraph p;
+        p.align = align;
+        frag.paragraphs.push_back(std::move(p));
+        return frag;
+    };
+    {
+        MTextEditDocument d1;
+        d1.loadFromContent(QStringLiteral("AB\\PCD"), style, 2.5);
+        MTextEdit_ReplaceRangeCmd rmSame(&d1, nullptr, MTextPos{0, 1}, MTextPos{1, 0},
+                                         makeEmptyFrag(d1.paragraphAlign(0))); // 删除 'B' 与 '\n'
         rmSame.execute();
-        tmp1->updateContent();
-        EXPECT_EQ(tmp1->getContent(), QStringLiteral("ACD"));
+        EXPECT_EQ(d1.plainText(), QStringLiteral("ACD"));
         rmSame.undo();
-        tmp1->updateContent();
-        EXPECT_EQ(tmp1->getContent(), QStringLiteral("AB\\PCD"));
+        EXPECT_EQ(d1.plainText(), QStringLiteral("AB\nCD"));
         rmSame.redo();
-        tmp1->updateContent();
-        EXPECT_EQ(tmp1->getContent(), QStringLiteral("ACD"));
+        EXPECT_EQ(d1.plainText(), QStringLiteral("ACD"));
         rmSame.clear();
     }
     {
-        DmMText* tmp2 = makeMText(QStringLiteral("AB\\PXY\\PCD"));
-        MTextEdit_RemoveParasAndCharsCmd rmCross(tmp2, 1, 6);  // 删除 "B\nXY\nC"
+        MTextEditDocument d2;
+        d2.loadFromContent(QStringLiteral("AB\\PXY\\PCD"), style, 2.5);
+        MTextEdit_ReplaceRangeCmd rmCross(&d2, nullptr, MTextPos{0, 1}, MTextPos{2, 1},
+                                          makeEmptyFrag(d2.paragraphAlign(0))); // 删除 "B\nXY\nC"
         rmCross.execute();
-        tmp2->updateContent();
-        EXPECT_EQ(tmp2->getContent(), QStringLiteral("AD"));
+        EXPECT_EQ(d2.plainText(), QStringLiteral("AD"));
         rmCross.undo();
-        tmp2->updateContent();
-        EXPECT_EQ(tmp2->getContent(), QStringLiteral("AB\\PXY\\PCD"));
+        EXPECT_EQ(d2.plainText(), QStringLiteral("AB\nXY\nCD"));
         rmCross.redo();
-        tmp2->updateContent();
-        EXPECT_EQ(tmp2->getContent(), QStringLiteral("AD"));
+        EXPECT_EQ(d2.plainText(), QStringLiteral("AD"));
         rmCross.clear();
     }
     {
         // undo 后清 Redo（!m_isExecuted 分支）也应安全无双重释放/泄漏
-        DmMText* tmp3 = makeMText(QStringLiteral("AB\\PXY\\PCD"));
-        MTextEdit_RemoveParasAndCharsCmd rmUndoClear(tmp3, 1, 6);
+        MTextEditDocument d3;
+        d3.loadFromContent(QStringLiteral("AB\\PXY\\PCD"), style, 2.5);
+        MTextEdit_ReplaceRangeCmd rmUndoClear(&d3, nullptr, MTextPos{0, 1}, MTextPos{2, 1},
+                                              makeEmptyFrag(d3.paragraphAlign(0)));
         rmUndoClear.execute();
         rmUndoClear.undo();
-        tmp3->updateContent();
-        EXPECT_EQ(tmp3->getContent(), QStringLiteral("AB\\PXY\\PCD"));
+        EXPECT_EQ(d3.plainText(), QStringLiteral("AB\nXY\nCD"));
         rmUndoClear.clear();
     }
 }
@@ -844,18 +841,7 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
 
     auto plainTextOf = [](const DmMText* mt)
     {
-        QString out;
-        for (const DmMTextParagraph* para : *mt)
-        {
-            for (const DmMTextLine* line : *para)
-            {
-                for (const DmChar* ch : *line)
-                {
-                    out.append(ch->isNewLine() ? QStringLiteral("\n") : ch->getName());
-                }
-            }
-        }
-        return out;
+        return DmMTextParser::parse(mt->getContent()).plainText();
     };
 
     auto startEdit = [&](DmMText* mtext, const GePoint3d& clickPt) -> DrawMTextCommand*
@@ -913,82 +899,60 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         }
     };
 
-    auto charEdgeWorld = [](const DmMTextLine* line, const DmChar* ch, bool afterChar)
+    auto charEdgeWorld = [](const DmMText* mt, std::size_t lineIdx, std::size_t colIdx, bool afterChar)
     {
-        const double worldX = afterChar ? (ch->getPosition().x + ch->getWidth() + ch->getNominalHeight() * 0.2)
-                                        : (ch->getPosition().x - ch->getNominalHeight() * 0.1);
-        const double worldY = line->getLeftTop().y - line->getHeightWithSpace() * 0.5;
+        const DmTextLayout& layout = mt->layout();
+        const DmLayoutLine& line = layout.lines().at(lineIdx);
+        const DmLayoutGlyph& g = layout.glyphs().at(line.firstGlyph + colIdx);
+        const GePoint3d pos = mt->getPosition();
+        const double worldX = pos.x + g.baselinePos.x + (afterChar ? (g.advance + 0.05) : -0.05);
+        const double worldY = pos.y + line.topY - line.lineHeight * 0.5;
         return GePoint3d(worldX, worldY);
     };
 
-    // 1. 直接验证 DmMText 选区边界与 getSelectedCover / getSelectCharCount 防护
+    // 1. 直接验证 MTextEditDocument 选区边界与 selectionRects / charCountBetween 防护
     {
         DmMText* mt = makeMText(QStringLiteral("AB\\PCD"));
-        ASSERT_EQ(mt->size(), 2);
-        DmMTextLine* line0 = mt->paraAt(0)->lineAt(0);
-        DmMTextLine* line1 = mt->paraAt(1)->lineAt(0);
-        ASSERT_NE(line0, nullptr);
-        ASSERT_NE(line1, nullptr);
-        DmChar* nl0 = line0->getLastChar(true);
-        DmChar* c1 = line1->charAt(0);
-        DmChar* d1 = line1->charAt(1);
-        ASSERT_NE(nl0, nullptr);
-        ASSERT_NE(c1, nullptr);
-        ASSERT_NE(d1, nullptr);
+        ASSERT_EQ(mt->layout().lines().size(), 2u);
+        MTextEditDocument editDoc;
+        editDoc.loadFromMText(*mt);
+        editDoc.relayout(*mt->getDataConstPtr(), mt->getStyle(), mdoc.getLineTypeTable()->continuousId());
 
-        // 半初始化 (non-null, nullptr) 返回 nullptr（原 YiCAD.exe.58908.dmp 崩溃场景）
-        std::unique_ptr<DmEntityGroup> halfCover(mt->getSelectedCover(nullptr, c1, nullptr, nullptr));
-        EXPECT_EQ(halfCover, nullptr);
+        // 零宽选区返回空
+        EXPECT_TRUE(editDoc.selectionRects(MTextPos{1, 0}, MTextPos{1, 0}).empty());
+        // 反向选区（从 'D' 前到 'C' 前）返回非空遮罩
+        EXPECT_EQ(editDoc.selectionRects(MTextPos{1, 1}, MTextPos{1, 0}).size(), 1u);
+        // 跨段越界坐标自动夹紧，不崩溃
+        EXPECT_GT(editDoc.charCountBetween(MTextPos{0, 0}, MTextPos{99, 99}), 0);
+        EXPECT_FALSE(editDoc.selectionRects(MTextPos{0, 0}, MTextPos{99, 99}).empty());
 
-        // 从第 2 段 'C'|'D' 向左反选到 |'C' 返回非空遮罩（原 reverse 误判崩溃路径）
-        std::unique_ptr<DmEntityGroup> revCover(mt->getSelectedCover(c1, d1, nullptr, c1));
-        EXPECT_NE(revCover, nullptr);
-
-        // 同缝隙跨换行 ('\n', nullptr) 与 (nullptr, 'C') 视为零宽选区，返回 nullptr
-        std::unique_ptr<DmEntityGroup> zeroCover(mt->getSelectedCover(nl0, nullptr, nullptr, c1));
-        EXPECT_EQ(zeroCover, nullptr);
-
-        // 拖至末尾空段落时 getSelectCharCount 为正且遮罩非空
-        // （注：splitContent 会丢弃以 \P 结尾的字符串，故从 "AB" 显式追加换行与末尾空段落）
-        DmMText* mtTrail = makeMText(QStringLiteral("AB"));
-        DmChar* aTrail = mtTrail->paraAt(0)->lineAt(0)->charAt(0);
-        ASSERT_NE(aTrail, nullptr);
-        DmMText* mtNlSrc = makeMText(QStringLiteral("X\\PY"));
-        ASSERT_EQ(mtNlSrc->size(), 2);
-        std::unique_ptr<DmChar> nlClone = mtNlSrc->paraAt(0)->lineAt(0)->getLastChar(true)->clone();
-        ASSERT_TRUE(mtTrail->paraAt(0)->appendLineFeed(std::move(nlClone)));
-        mtTrail->addPara(std::make_unique<DmMTextParagraph>(mtTrail));
-        mtTrail->updateTextPosition();
-        ASSERT_EQ(mtTrail->size(), 2);
-        EXPECT_GT(mtTrail->getSelectCharCount(nullptr, aTrail, nullptr, nullptr), 0);
-        std::unique_ptr<DmEntityGroup> trailCover(mtTrail->getSelectedCover(nullptr, aTrail, nullptr, nullptr));
-        EXPECT_NE(trailCover, nullptr);
+        // 末尾空段落选区遮罩非空且 charCountBetween 为正
+        MTextEditDocument trailDoc;
+        trailDoc.loadFromContent(QStringLiteral("AB\\P"), style, 2.5);
+        trailDoc.relayout(*mt->getDataConstPtr(), mt->getStyle(), mdoc.getLineTypeTable()->continuousId());
+        EXPECT_EQ(trailDoc.paragraphCount(), 2);
+        EXPECT_GT(trailDoc.charCountBetween(MTextPos{0, 0}, MTextPos{1, 0}), 0);
+        EXPECT_FALSE(trailDoc.selectionRects(MTextPos{0, 0}, MTextPos{1, 0}).empty());
     }
 
-    // 2. 精确复现 YiCAD.exe.58908.dmp：多段双击编辑 -> 单击第二段段首不拖动 -> Backspace 删换行 -> UI Undo/Redo/Undo
+    // 2. 多段双击编辑 -> 单击第二段段首不拖动 -> Backspace 删换行 -> UI Undo/Redo/Undo
     {
         DmMText* mt = makeMText(QStringLiteral("AB\\PCD"));
         DrawMTextCommand* cmd = startEdit(mt, GePoint3d(1000.0, -1000.0));
         ASSERT_NE(cmd, nullptr);
         ASSERT_NE(cmd->editor(), nullptr);
-        // 定位到第二段段首：光标从末尾 ("CD|") 左移两次到达 "|CD"，并在框内模拟无拖动单击
-        sendKey(Qt::Key_Left);
-        sendKey(Qt::Key_Left);
-        const GePoint3d pInsideGe = mt->getPosition() + GeVector3d(3.0, -5.0, 0.0);
-        const GePoint3d pInside(pInsideGe.x, pInsideGe.y, pInsideGe.z);
-        sendCanvasMouse(QEvent::MouseButtonPress, pInside, Qt::LeftButton);
-        sendCanvasMouse(QEvent::MouseButtonRelease, pInside, Qt::NoButton);
-
-        // 精准点击编辑框第二段 'C' 左侧，确保命中第二段段首后再 Backspace 合并两段
-        DmMTextLine* origLine1 = mt->paraAt(1)->lineAt(0);
-        const GePoint3d pStart2 = charEdgeWorld(origLine1, origLine1->charAt(0), false);
+        const GePoint3d pStart2 = charEdgeWorld(mt, 1, 0, false);
         sendCanvasMouse(QEvent::MouseButtonPress, pStart2, Qt::LeftButton);
         sendCanvasMouse(QEvent::MouseButtonRelease, pStart2, Qt::NoButton);
 
         sendKey(Qt::Key_Backspace);
+        EXPECT_EQ(cmd->editor()->plainText(), QStringLiteral("ABCD"));
         cmd->getContext()->emitUiUndo();
+        EXPECT_EQ(cmd->editor()->plainText(), QStringLiteral("AB\nCD"));
         cmd->getContext()->emitUiRedo();
+        EXPECT_EQ(cmd->editor()->plainText(), QStringLiteral("ABCD"));
         cmd->getContext()->emitUiUndo();
+        EXPECT_EQ(cmd->editor()->plainText(), QStringLiteral("AB\nCD"));
 
         cmd->commitAndFinish();
         flushDeferred();
@@ -996,14 +960,13 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         EXPECT_EQ(plainTextOf(mt), QStringLiteral("AB\nCD"));
     }
 
-    // 3. 单段文字单击不拖动 -> Backspace -> UI Undo 不崩溃（原 paraAt(-1) 空指针场景）
+    // 3. 单段文字单击不拖动 -> Backspace -> UI Undo 不崩溃
     {
         DmMText* mtSingle = makeMText(QStringLiteral("ABCD"));
         DrawMTextCommand* cmd = startEdit(mtSingle, GePoint3d(1000.0, -1000.0));
         ASSERT_NE(cmd, nullptr);
         ASSERT_NE(cmd->editor(), nullptr);
-        DmMTextLine* origLine0 = mtSingle->paraAt(0)->lineAt(0);
-        const GePoint3d pAfterD = charEdgeWorld(origLine0, origLine0->charAt(3), true);
+        const GePoint3d pAfterD = charEdgeWorld(mtSingle, 0, 3, true);
         sendCanvasMouse(QEvent::MouseButtonPress, pAfterD, Qt::LeftButton);
         sendCanvasMouse(QEvent::MouseButtonRelease, pAfterD, Qt::NoButton);
         sendKey(Qt::Key_Backspace);
@@ -1013,7 +976,7 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         EXPECT_EQ(plainTextOf(mtSingle), QStringLiteral("ABCD"));
     }
 
-    // 4. Delete 键删除换行与字符可撤销（不绕过 m_cmdManager 直接 delete 导致 Undo 悬空指针）
+    // 4. Delete 键删除换行与字符可撤销
     {
         DmMText* mtDel = makeMText(QStringLiteral("AB\\PCD"));
         DrawMTextCommand* cmd = startEdit(mtDel, GePoint3d(1000.0, -1000.0));
@@ -1066,7 +1029,7 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         EXPECT_EQ(plainTextOf(mtEmptyEnd), QStringLiteral("AB"));
     }
 
-    // 6. 拖动选区遮罩叠层、零宽清除、直接 Undo（removeSelectCover 清理）与跨段选区删除 -> 内部 Undo/Redo -> 提交 -> 文档级 Undo/Redo
+    // 6. 拖动选区遮罩叠层、零宽清除、直接 Undo 与跨段选区删除 -> 内部 Undo/Redo -> 提交 -> 文档级 Undo/Redo
     {
         DmMText* mtSel = makeMText(QStringLiteral("AB\\PCD"));
         mdoc.markSaved();
@@ -1074,10 +1037,8 @@ TEST_F(TextFixture, 多行文字单击编辑删换行后Undo不崩溃及Delete�
         ASSERT_NE(cmd, nullptr);
         MTextEditor* editor = cmd->editor();
         ASSERT_NE(editor, nullptr);
-        DmMTextLine* origLine0 = mtSel->paraAt(0)->lineAt(0);
-        DmMTextLine* origLine1 = mtSel->paraAt(1)->lineAt(0);
-        const GePoint3d pB = charEdgeWorld(origLine0, origLine0->charAt(1), false);
-        const GePoint3d pAfterC = charEdgeWorld(origLine1, origLine1->charAt(0), true);
+        const GePoint3d pB = charEdgeWorld(mtSel, 0, 1, false);
+        const GePoint3d pAfterC = charEdgeWorld(mtSel, 1, 0, true);
 
         // 先输入一次产生可撤销记录，再拖选验证选区遮罩与退回零宽清除
         sendKey(Qt::Key_Z, Qt::NoModifier, QStringLiteral("Z"));
@@ -1120,20 +1081,9 @@ TEST_F(TextFixture, MTextEditor_无控件插入删除换行与UndoRedo及预览�
     DmTextStyle* style = doc.getTextStyleTable()->getActive();
     ASSERT_NE(style, nullptr);
 
-    auto plainTextOf = [](const DmMText* mt)
+    auto plainTextOf = [](const MTextEditor& ed)
     {
-        QString out;
-        for (const DmMTextParagraph* para : *mt)
-        {
-            for (const DmMTextLine* line : *para)
-            {
-                for (const DmChar* ch : *line)
-                {
-                    out.append(ch->isNewLine() ? QStringLiteral("\n") : ch->getName());
-                }
-            }
-        }
-        return out;
+        return ed.plainText();
     };
 
     auto countItems = [&](GuiOverlayLayer layer, GuiOverlayKind kind, const QColor& color)
@@ -1189,7 +1139,7 @@ TEST_F(TextFixture, MTextEditor_无控件插入删除换行与UndoRedo及预览�
     sendKey(Qt::Key_B, Qt::NoModifier, QStringLiteral("B"));
     sendKey(Qt::Key_C, Qt::NoModifier, QStringLiteral("C"));
     sendKey(Qt::Key_D, Qt::NoModifier, QStringLiteral("D"));
-    EXPECT_EQ(plainTextOf(mtext.get()), QStringLiteral("ABCD"));
+    EXPECT_EQ(plainTextOf(editor), QStringLiteral("ABCD"));
     EXPECT_GT(view.specifyPreviewModifiedCount, previewBeforeBlink);
 
     const int previewBeforeMove = view.specifyPreviewModifiedCount;
@@ -1199,21 +1149,21 @@ TEST_F(TextFixture, MTextEditor_无控件插入删除换行与UndoRedo及预览�
 
     // 拆段、合并与 Delete 往返
     sendKey(Qt::Key_Return);
-    EXPECT_EQ(plainTextOf(mtext.get()), QStringLiteral("AB\nCD"));
+    EXPECT_EQ(plainTextOf(editor), QStringLiteral("AB\nCD"));
     sendKey(Qt::Key_Backspace);
-    EXPECT_EQ(plainTextOf(mtext.get()), QStringLiteral("ABCD"));
+    EXPECT_EQ(plainTextOf(editor), QStringLiteral("ABCD"));
     sendKey(Qt::Key_Delete);
-    EXPECT_EQ(plainTextOf(mtext.get()), QStringLiteral("ABD"));
+    EXPECT_EQ(plainTextOf(editor), QStringLiteral("ABD"));
 
     // 连续 Undo / Redo 同步恢复内容
     sendKey(Qt::Key_Z, Qt::ControlModifier);
-    EXPECT_EQ(plainTextOf(mtext.get()), QStringLiteral("ABCD"));
+    EXPECT_EQ(plainTextOf(editor), QStringLiteral("ABCD"));
     sendKey(Qt::Key_Z, Qt::ControlModifier);
-    EXPECT_EQ(plainTextOf(mtext.get()), QStringLiteral("AB\nCD"));
+    EXPECT_EQ(plainTextOf(editor), QStringLiteral("AB\nCD"));
     sendKey(Qt::Key_Y, Qt::ControlModifier);
-    EXPECT_EQ(plainTextOf(mtext.get()), QStringLiteral("ABCD"));
+    EXPECT_EQ(plainTextOf(editor), QStringLiteral("ABCD"));
     sendKey(Qt::Key_Y, Qt::ControlModifier);
-    EXPECT_EQ(plainTextOf(mtext.get()), QStringLiteral("ABD"));
+    EXPECT_EQ(plainTextOf(editor), QStringLiteral("ABD"));
 
     const int clearBeforeDetach = view.clearToolOverlaysCount;
     editor.detach();
@@ -1231,18 +1181,20 @@ TEST_F(TextFixture, MTextEditor_跨段选区叠层零宽清除与格式修改不
     auto mtext = std::make_unique<DmMText>(nullptr, data);
     mtext->setDocument(&doc);
     mtext->update();
-    ASSERT_EQ(mtext->size(), 2);
+    ASSERT_EQ(mtext->layout().lines().size(), 2u);
 
     MTextEditContext context;
     context.init(&doc);
     MTextEditor editor(mtext.get(), &view, &context);
     editor.setCornersForModify(GePoint3d(0.0, 0.0), GePoint3d(100.0, -40.0), std::nullopt);
 
-    auto charPoint = [](const DmMTextLine* line, const DmChar* ch, bool afterChar)
+    auto charPoint = [&](std::size_t lineIdx, std::size_t colIdx, bool afterChar)
     {
-        const double x = afterChar ? (ch->getPosition().x + ch->getWidth() + ch->getNominalHeight() * 0.2)
-                                   : (ch->getPosition().x - ch->getNominalHeight() * 0.1);
-        const double y = line->getLeftTop().y - line->getHeightWithSpace() * 0.5;
+        const DmTextLayout& layout = mtext->layout();
+        const DmLayoutLine& line = layout.lines().at(lineIdx);
+        const DmLayoutGlyph& g = layout.glyphs().at(line.firstGlyph + colIdx);
+        const double x = g.baselinePos.x + (afterChar ? (g.advance + 0.05) : -0.05);
+        const double y = line.topY - line.lineHeight * 0.5;
         return GePoint3d(x, y);
     };
 
@@ -1274,12 +1226,8 @@ TEST_F(TextFixture, MTextEditor_跨段选区叠层零宽清除与格式修改不
         return count;
     };
 
-    DmMTextLine* line0 = mtext->paraAt(0)->lineAt(0);
-    DmMTextLine* line1 = mtext->paraAt(1)->lineAt(0);
-    ASSERT_NE(line0, nullptr);
-    ASSERT_NE(line1, nullptr);
-    const GePoint3d pBeforeB = charPoint(line0, line0->charAt(1), false);
-    const GePoint3d pAfterC = charPoint(line1, line1->charAt(0), true);
+    const GePoint3d pBeforeB = charPoint(0, 1, false);
+    const GePoint3d pAfterC = charPoint(1, 0, true);
 
     // 1. 跨段拖选 "B\nC"：零预览重建，2 个半透明遮罩矩形，隐藏闪烁光标
     const int previewBeforeSelect = view.specifyPreviewModifiedCount;
@@ -1315,27 +1263,25 @@ TEST_F(TextFixture, MTextEditor_跨段选区叠层零宽清除与格式修改不
     context.emitUiUnderlineChanged();
     EXPECT_GT(view.specifyPreviewModifiedCount, previewBeforeFmt);
 
-    DmChar* chA = mtext->paraAt(0)->lineAt(0)->charAt(0);
-    DmChar* chB = mtext->paraAt(0)->lineAt(0)->charAt(1);
-    DmChar* chC = mtext->paraAt(1)->lineAt(0)->charAt(0);
-    DmChar* chD = mtext->paraAt(1)->lineAt(0)->charAt(1);
-    EXPECT_NE(chA->color(), red);
-    EXPECT_EQ(chB->color(), red);
-    EXPECT_EQ(chC->color(), red);
-    EXPECT_NE(chD->color(), red);
-    EXPECT_FALSE(chA->hasUnderline());
-    EXPECT_TRUE(chB->hasUnderline());
-    EXPECT_TRUE(chC->hasUnderline());
-    EXPECT_FALSE(chD->hasUnderline());
+    const auto& p0 = editor.document().paragraphs().at(0).chars;
+    const auto& p1 = editor.document().paragraphs().at(1).chars;
+    EXPECT_NE(p0.at(0).format.color, red);
+    EXPECT_EQ(p0.at(1).format.color, red);
+    EXPECT_EQ(p1.at(0).format.color, red);
+    EXPECT_NE(p1.at(1).format.color, red);
+    EXPECT_FALSE(p0.at(0).format.underline);
+    EXPECT_TRUE(p0.at(1).format.underline);
+    EXPECT_TRUE(p1.at(0).format.underline);
+    EXPECT_FALSE(p1.at(1).format.underline);
 
     context.emitUiUndo();
-    EXPECT_FALSE(chB->hasUnderline());
+    EXPECT_FALSE(editor.document().paragraphs().at(0).chars.at(1).format.underline);
     context.emitUiUndo();
-    EXPECT_NE(chB->color(), red);
+    EXPECT_NE(editor.document().paragraphs().at(0).chars.at(1).format.color, red);
     context.emitUiRedo();
-    EXPECT_EQ(chB->color(), red);
+    EXPECT_EQ(editor.document().paragraphs().at(0).chars.at(1).format.color, red);
     context.emitUiRedo();
-    EXPECT_TRUE(chB->hasUnderline());
+    EXPECT_TRUE(editor.document().paragraphs().at(0).chars.at(1).format.underline);
 
     // 4. 格式刷态按 Esc 只退出格式刷，不弹保存框
     int escCount = 0;
@@ -1465,7 +1411,7 @@ TEST_F(TextFixture, MTextEditor_边缘命中拖拽缩放与UndoRedo及IME输入�
     imeEvent.setCommitString(QStringLiteral("测试"));
     EXPECT_TRUE(shortEditor.handleInputMethodEvent(&imeEvent));
     EXPECT_TRUE(imeEvent.isAccepted());
-    shortText->updateContent();
+    shortEditor.syncContentToMText();
     EXPECT_TRUE(shortText->getContent().contains(QStringLiteral("测试")));
 
     const QVariant cursorRectVar = shortEditor.handleInputMethodQuery(Qt::ImCursorRectangle);
@@ -1477,7 +1423,7 @@ TEST_F(TextFixture, MTextEditor_边缘命中拖拽缩放与UndoRedo及IME输入�
     EXPECT_NEAR(cursorRect.x(), guiPos.x, 1.5);
 
     shortCtx.emitUiUndo();
-    shortText->updateContent();
+    shortEditor.syncContentToMText();
     EXPECT_FALSE(shortText->getContent().contains(QStringLiteral("测试")));
 }
 
@@ -1670,14 +1616,17 @@ TEST_F(TextFixture, 主画布编辑中缩放与中键平移后点击命中与格
         }
     };
 
-    DmMTextLine* line0 = mtext->paraAt(0)->lineAt(0);
-    ASSERT_NE(line0, nullptr);
+    ASSERT_EQ(mtext->layout().lines().size(), 1u);
+    const DmTextLayout& layout0 = mtext->layout();
+    const DmLayoutLine& line0 = layout0.lines().at(0);
     // 用字形真实垂直中线（不含下方行间距空白），避免单行文字落在底边 25% 缩放容差带内
-    const double lineMidY = line0->getLeftTop().y - mtext->getCharHeight() * 0.5;
-    const GePoint3d pBeforeB(line0->charAt(1)->getPosition().x - 0.4, lineMidY);
-    const GePoint3d pAfterB(line0->charAt(1)->getPosition().x + line0->charAt(1)->getWidth() + 0.4, lineMidY);
-    const GePoint3d pBeforeC(line0->charAt(2)->getPosition().x - 0.4, lineMidY);
-    const GePoint3d pAfterC(line0->charAt(2)->getPosition().x + line0->charAt(2)->getWidth() + 0.4, lineMidY);
+    const double lineMidY = line0.topY - mtext->getCharHeight() * 0.5;
+    const auto& g1 = layout0.glyphs().at(line0.firstGlyph + 1);
+    const auto& g2 = layout0.glyphs().at(line0.firstGlyph + 2);
+    const GePoint3d pBeforeB(g1.baselinePos.x - 0.05, lineMidY);
+    const GePoint3d pAfterB(g1.baselinePos.x + g1.advance + 0.05, lineMidY);
+    const GePoint3d pBeforeC(g2.baselinePos.x - 0.05, lineMidY);
+    const GePoint3d pAfterC(g2.baselinePos.x + g2.advance + 0.05, lineMidY);
 
     // 选中 'B' 设红色并开启格式刷（避开贴近左边界 x=0 的像素取整误差）
     const GePoint3d guiBeforeB = docView.toGui(GePoint3d(pBeforeB.x, pBeforeB.y, pBeforeB.z));
@@ -1713,9 +1662,12 @@ TEST_F(TextFixture, 主画布编辑中缩放与中键平移后点击命中与格
     EXPECT_FALSE(docView.isTextInputActive());
     EXPECT_FALSE(docView.hasBorrowedPreview());
     EXPECT_FALSE(docView.hasToolOverlays());
-    EXPECT_NE(mtext->paraAt(0)->lineAt(0)->charAt(0)->color(), red);
-    EXPECT_EQ(mtext->paraAt(0)->lineAt(0)->charAt(1)->color(), red);
-    EXPECT_EQ(mtext->paraAt(0)->lineAt(0)->charAt(2)->color(), red);
+    const auto& finalGlyphs = mtext->layout().glyphs();
+    const auto& finalRuns = mtext->layout().styleRuns();
+    ASSERT_GE(finalGlyphs.size(), 3u);
+    EXPECT_NE(finalRuns.at(finalGlyphs.at(0).styleRunIndex).color, red);
+    EXPECT_EQ(finalRuns.at(finalGlyphs.at(1).styleRunIndex).color, red);
+    EXPECT_EQ(finalRuns.at(finalGlyphs.at(2).styleRunIndex).color, red);
 }
 
 TEST_F(TextFixture, 旋转多行文字就地编辑与外部中断onEndRequested支持Yes和No)
@@ -1746,7 +1698,8 @@ TEST_F(TextFixture, 旋转多行文字就地编辑与外部中断onEndRequested�
     };
 
     // 1. 旋转 45° 文字进入编辑、插入字符并外部中断选择 No：不保存、角度与内容保持原样
-    DrawMTextCommand* cmd = startModify(GePoint3d(1000.0, -1000.0));
+    const GePoint3d endClickWorld = GePoint3d(10.0, 20.0, 0.0) + GeVector3d(100.0, 0.0, 0.0).rotateBy(kAngle);
+    DrawMTextCommand* cmd = startModify(endClickWorld);
     ASSERT_NE(cmd, nullptr);
     ASSERT_NE(cmd->editor(), nullptr);
     cmd->editor()->insertTextAtCursor(QStringLiteral("!"));
@@ -1768,7 +1721,7 @@ TEST_F(TextFixture, 旋转多行文字就地编辑与外部中断onEndRequested�
     EXPECT_EQ(mtext->getContent(), QStringLiteral("ROT"));
 
     // 2. 再次进入编辑并外部中断选择 Yes：提交修改且角度仍保持 45°
-    cmd = startModify(GePoint3d(1000.0, -1000.0));
+    cmd = startModify(endClickWorld);
     ASSERT_NE(cmd, nullptr);
     ASSERT_NE(cmd->editor(), nullptr);
     cmd->editor()->insertTextAtCursor(QStringLiteral("!"));
@@ -1788,4 +1741,80 @@ TEST_F(TextFixture, 旋转多行文字就地编辑与外部中断onEndRequested�
     EXPECT_TRUE(view.toolOverlays.empty());
     EXPECT_NEAR(mtext->getAngle(), kAngle, 1e-6);
     EXPECT_TRUE(mtext->getContent().contains(QStringLiteral("ROT!")));
+}
+
+TEST_F(TextFixture, MTextEditor_嵌套作用域与宽因子负倾斜角及中文IME多段混合编辑)
+{
+    DmTextStyle* style = doc.getTextStyleTable()->getActive();
+    ASSERT_NE(style, nullptr);
+    const QString nested = QStringLiteral("A{\\C1;\\W1.8;\\Q-30;B{\\c255;C}D}E");
+    MTextData data(GePoint3d(0.0, 0.0, 0.0), 4.0, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+                   LINE_HEIGHT_PER_CHAR_HEIGHT * 4.0, 80.0, nested, style, 0.0);
+    auto* mtext = new DmMText(nullptr, data);
+    mtext->setDocument(&doc);
+    mtext->update();
+    ASSERT_TRUE(doc.activeSpace()->add_direct(mtext));
+
+    // 验证多行文字已全线走 Slug Outline 字体路径
+    ASSERT_EQ(mtext->layout().glyphs().size(), 5u);
+    for (const DmLayoutGlyph& g : mtext->layout().glyphs())
+    {
+        ASSERT_NE(g.font, nullptr);
+        EXPECT_EQ(g.font->fontKind(), GiFontKind::Outline);
+    }
+
+    // 验证嵌套作用域宽因子 1.8 与负倾斜角 -30° 反映到实时排版矩阵
+    constexpr double kNegRad = -30.0 * 3.14159265358979323846 / 180.0;
+    const GiTransform& xfB = mtext->layout().glyphs().at(1).transform;
+    EXPECT_NEAR(xfB.a(), 4.0 * 1.8, 1.0e-9);
+    EXPECT_NEAR(xfB.c(), 4.0 * std::tan(kNegRad), 1.0e-9);
+    EXPECT_NEAR(xfB.d(), 4.0, 1.0e-9);
+    // 作用域结束后 'E' 恢复默认 widthFactor = 1.0 与 slashAngle = 0
+    const GiTransform& xfE = mtext->layout().glyphs().at(4).transform;
+    EXPECT_NEAR(xfE.a(), 4.0, 1.0e-9);
+    EXPECT_NEAR(xfE.c(), 0.0, 1.0e-9);
+
+    // 1. 就地编辑：加载嵌套内容 -> 修改选中 'E' 的宽因子与负倾斜角 -> Undo/Redo -> 插入中文 IME 多段 -> 提交
+    MTextEditContext context;
+    context.init(&doc);
+    MTextEditor editor(mtext, &view, &context);
+    editor.setCornersForModify(GePoint3d(0.0, 0.0), GePoint3d(80.0, -40.0), std::nullopt);
+    EXPECT_EQ(editor.plainText(), QStringLiteral("ABCDE"));
+
+    // 选中 'E' 并仅修改宽因子与倾斜角（不覆盖颜色）
+    editor.setCursorAndSelection(MTextPos{0, 5}, MTextPos{0, 4}, MTextPos{0, 5});
+    context.setWidthFactor(1.5);
+    context.emitUiWidthFactorChanged();
+    context.setOblique(-20.0 * 3.14159265358979323846 / 180.0);
+    context.emitUiObliqueChanged();
+    EXPECT_NEAR(editor.document().paragraphs().at(0).chars.at(4).format.widthFactor, 1.5, 1.0e-9);
+    EXPECT_NEAR(editor.document().paragraphs().at(0).chars.at(4).format.slashAngle,
+                -20.0 * 3.14159265358979323846 / 180.0, 1.0e-9);
+    EXPECT_EQ(mtext->layout().glyphs().at(4).transform.a(), 4.0 * 1.5);
+
+    context.emitUiUndo();
+    EXPECT_NEAR(editor.document().paragraphs().at(0).chars.at(4).format.slashAngle, 0.0, 1.0e-9);
+    context.emitUiRedo();
+    EXPECT_NEAR(editor.document().paragraphs().at(0).chars.at(4).format.slashAngle,
+                -20.0 * 3.14159265358979323846 / 180.0, 1.0e-9);
+
+    // 2. 在末尾换行后通过 IME 提交中文内容并撤销/重做
+    editor.setCursorAndSelection(MTextPos{0, 5}, MTextPos{0, 5}, MTextPos{0, 5});
+    QKeyEvent ret(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+    ASSERT_TRUE(editor.handleKeyPress(&ret));
+    QInputMethodEvent ime;
+    ime.setCommitString(QStringLiteral("中文测试"));
+    ASSERT_TRUE(editor.handleInputMethodEvent(&ime));
+    EXPECT_EQ(editor.plainText(), QStringLiteral("ABCDE\n中文测试"));
+
+    context.emitUiUndo();
+    EXPECT_EQ(editor.plainText(), QStringLiteral("ABCDE\n"));
+    context.emitUiRedo();
+    EXPECT_EQ(editor.plainText(), QStringLiteral("ABCDE\n中文测试"));
+
+    editor.syncContentToMText();
+    const DmMTextAst reparsed = DmMTextParser::parse(mtext->getContent());
+    EXPECT_EQ(reparsed.plainText(), QStringLiteral("ABCDE\n中文测试"));
+    ASSERT_EQ(reparsed.paragraphs.size(), 2u);
+    editor.detach();
 }

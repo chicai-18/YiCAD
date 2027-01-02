@@ -578,7 +578,7 @@ TEST(SpatialQueryTest, 交叉框选正确命中实心填充图案填充块参照
                                                        GePoint3d(tMin.x + (tMax.x - tMin.x) * 0.4, tMidY + 1.0, 0.0)), text));
         EXPECT_FALSE(hasHit(table->entitiesCrossingRect(GePoint3d(300.0, 50.0, 0.0), GePoint3d(320.0, 70.0, 0.0)), text));
     }
-    if (DMFONTLIST->requestFont(QStringLiteral("arial.ttf"), false))
+    if (DmFontManager::instance().requestFontByFile(QStringLiteral("arial.ttf"), 0, false))
     {
         auto* mtext = new DmMText(nullptr, MTextData(GePoint3d(400.0, 20.0, 0.0), 10.0,
                                                      EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,

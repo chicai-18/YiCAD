@@ -28,11 +28,10 @@
 #include <QString>
 
 #include "DmColor.h"
-#include "DmMTextParagraph.h"
+#include "DmMTextParser.h"
 #include "MTextData.h"
 
 class DmDocument;
-class DmFont;
 class DmTextStyle;
 
 /// @brief 多行文字编辑的上下文：当前的样式、字体、字高、颜色等编辑状态，在编辑框与选项条之间
@@ -136,11 +135,11 @@ public:
 
 	/// @brief 获取段落对齐方式
 	/// @return 段落对齐枚举
-	DmMTextParagraph::Alignment getParaAlignment() const;
+	DmMTextParagraphAlign getParaAlignment() const;
 
 	/// @brief 设置段落对齐方式
 	/// @param alignment 段落对齐枚举
-	void setParaAlignment(DmMTextParagraph::Alignment alignment);
+	void setParaAlignment(DmMTextParagraphAlign alignment);
 
 	/// @brief 获取对正方式
 	/// @return 对正方式枚举
@@ -319,7 +318,6 @@ private:
 
 	DmTextStyle* m_pCurTextStyle;          ///< 当前文字样式指针
 	QString m_strCurFontFamilyName;        ///< 字体（族）名
-	DmFont* m_curFont;                     ///< 当前字体指针
 	DmColor m_curColor;                    ///< 当前颜色
 	double m_dCurCharHeight;               ///< 当前文字高度
 	bool m_isBold;                         ///< 是否粗体
@@ -329,7 +327,7 @@ private:
 	bool m_hasOverline;                    ///< 是否有上划线
 	bool m_bIsMatching;                    ///< 是否正在使用格式刷
 	EMTextMode m_eJustification;           ///< 对正方式
-	DmMTextParagraph::Alignment m_eParaAlignment; ///< 段落对齐方式
+	DmMTextParagraphAlign m_eParaAlignment; ///< 段落对齐方式
 	double m_dOblique;                     ///< 倾斜角度（弧度角）
 	double m_dWidthFactor;                 ///< 宽度因子
 };

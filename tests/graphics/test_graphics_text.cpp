@@ -20,10 +20,12 @@
 #include "DmMText.h"
 #include "DmMTextLine.h"
 #include "DmMTextParagraph.h"
+#include "DmMTextParser.h"
 #include "DmObject.h"
 #include "DmPolyline.h"
 #include "DmSolid.h"
 #include "DmText.h"
+#include "DmTextLayout.h"
 #include "DmTextStyleTable.h"
 #include "GiTextDump.h"
 #include "IDmFont.h"
@@ -337,20 +339,63 @@ TEST(GiTextTest, 单行文字的宽度系数与倾斜角经字形变换表达)
 
 TEST(GiTextTest, 多行文字各段的字符连成字形串)
 {
-    if (!arial())
+    if (!DmFontManager::instance().requestFontByFile(QStringLiteral("arial.ttf"), 0, false))
     {
         GTEST_SKIP() << "系统没有 Arial 字体";
     }
     DmDocument doc;
-    DmMText text(nullptr, MTextData(GePoint3d::kOrigin, 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
+    DmMText text(nullptr, MTextData(GePoint3d(10.0, 20.0, 0.0), 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                                     2.5 * 1.6, 50.0, QStringLiteral("AB\\PCD"), doc.getTextStyleTable()->getActive(),
                                     0.0));
     text.setDocument(&doc);
     text.update();
+
     GlyphCollector collector;
     text.worldDraw(collector);
+    ASSERT_FALSE(collector.runs.empty());
     EXPECT_EQ(codesOf(collector.runs), QStringLiteral("ABCD"));
-    expectGlyphsMatchStrokes(text);
+    for (const GiGlyphRun& run : collector.runs)
+    {
+        ASSERT_NE(run.font, nullptr);
+        EXPECT_EQ(run.font->fontKind(), GiFontKind::Outline);
+        for (const GiGlyph& g : run.glyphs)
+        {
+            EXPECT_NE(run.font->glyphOutline(g.code), nullptr);
+        }
+    }
+
+    // 炸开 TrueType 多行文字仅输出闭合轮廓 DmPolyline，零 DmSolid（决策 D13）
+    std::vector<std::unique_ptr<DmEntity>> exploded;
+    text.explode(exploded);
+    ASSERT_FALSE(exploded.empty());
+    int solidCount = 0;
+    int polylineCount = 0;
+    for (const auto& part : exploded)
+    {
+        ASSERT_NE(part, nullptr);
+        if (part->getTypeId() == DmSolid::getClassTypeId())
+        {
+            ++solidCount;
+        }
+        else if (part->getTypeId() == DmPolyline::getClassTypeId())
+        {
+            ++polylineCount;
+            EXPECT_TRUE(static_cast<const DmPolyline*>(part.get())->isClosed());
+        }
+    }
+    EXPECT_EQ(solidCount, 0);
+    EXPECT_GT(polylineCount, 0);
+
+    // 零分配精确拾取与插入点端点捕捉（修复 B9）
+    const GePoint3d strokeSample = static_cast<const DmPolyline*>(exploded.front().get())->getVertexAt(0);
+    EXPECT_LE(text.getDistanceToPoint(strokeSample), 1.0e-3);
+    EXPECT_GT(text.getDistanceToPoint(text.getMax() + GeVector3d(10.0, 10.0, 0.0)), 1.0);
+    double epDist = 0.0;
+    const auto ep = text.getNearestEndpoint(GePoint3d(10.0, 20.0, 0.0), &epDist);
+    ASSERT_TRUE(ep.has_value());
+    EXPECT_NEAR(ep->x, 10.0, 1.0e-9);
+    EXPECT_NEAR(ep->y, 20.0, 1.0e-9);
+    EXPECT_NEAR(epDist, 0.0, 1.0e-9);
 }
 
 TEST(GiTextTest, 字符笔画惰性物化保持包围框装饰线克隆与拾取一致)
@@ -441,7 +486,15 @@ TEST(GiTextTest, 文字排版内部对象脱离DmEntity与DmObject且所有权�
     static_assert(!std::is_base_of_v<MetaType, DmMTextParagraph>);
     static_assert(!std::is_base_of_v<IGiDrawable, DmMTextParagraph>);
 
-    if (!arial())
+    static_assert(!std::is_polymorphic_v<DmTextLayout>);
+    static_assert(!std::is_polymorphic_v<DmLayoutGlyph>);
+    static_assert(!std::is_polymorphic_v<DmTextStyleRun>);
+    static_assert(!std::is_polymorphic_v<DmLayoutLine>);
+    static_assert(!std::is_base_of_v<DmEntity, DmTextLayout>);
+    static_assert(!std::is_base_of_v<DmObject, DmTextLayout>);
+    static_assert(!std::is_base_of_v<DmEntity, DmMTextAst>);
+
+    if (!DmFontManager::instance().requestFontByFile(QStringLiteral("arial.ttf"), 0, false))
     {
         GTEST_SKIP() << "系统没有 Arial 字体";
     }
@@ -449,55 +502,40 @@ TEST(GiTextTest, 文字排版内部对象脱离DmEntity与DmObject且所有权�
     DmTextStyle* style = doc.getTextStyleTable()->getActive();
     ASSERT_NE(style, nullptr);
 
-    // 验证多行文字强类型 owner* 链与克隆隔离
+    // 验证多行文字扁平排版缓存与克隆隔离
     DmMText mtext(nullptr, MTextData(GePoint3d::kOrigin, 2.5, EMTextVertMode::kTextTop, EMTextHorzMode::kTextLeft,
                                      2.5 * 1.6, 50.0, QStringLiteral("AB\\PCD"), style, 0.0));
     mtext.setDocument(&doc);
     mtext.update();
-    ASSERT_EQ(mtext.size(), 2);
+    ASSERT_EQ(mtext.layout().lines().size(), 2u);
+    ASSERT_EQ(mtext.layout().glyphs().size(), 4u);
+    EXPECT_EQ(mtext.layout().glyphs()[0].paragraphIndex, 0u);
+    EXPECT_EQ(mtext.layout().glyphs()[2].paragraphIndex, 1u);
 
-    DmMTextParagraph* para0 = mtext.paraAt(0);
-    ASSERT_NE(para0, nullptr);
-    DmMTextLine* line0 = para0->lineAt(0);
-    ASSERT_NE(line0, nullptr);
-    DmChar* ch0 = line0->charAt(0);
-    ASSERT_NE(ch0, nullptr);
-    EXPECT_EQ(para0->ownerMText(), &mtext);
-    EXPECT_EQ(para0->ownerDocument(), &doc);
-    EXPECT_EQ(line0->ownerParagraph(), para0);
-    EXPECT_EQ(line0->ownerDocument(), &doc);
-    EXPECT_EQ(ch0->ownerLine(), line0);
-    EXPECT_EQ(ch0->ownerParagraph(), para0);
-    EXPECT_EQ(ch0->ownerText(), nullptr);
-    EXPECT_EQ(ch0->ownerDocument(), &doc);
+    std::unique_ptr<DmEntity> mtextCopy(mtext.clone());
+    ASSERT_NE(mtextCopy, nullptr);
+    EXPECT_NE(mtextCopy.get(), &mtext);
+    auto* mtextCopyTyped = static_cast<DmMText*>(mtextCopy.get());
+    EXPECT_EQ(mtextCopyTyped->layout().glyphs().size(), mtext.layout().glyphs().size());
+    EXPECT_NE(mtextCopyTyped->layout().glyphs().data(), mtext.layout().glyphs().data());
 
-    // DmCharStyle 值属性读写
-    const DmColor red(255, 0, 0);
-    ch0->setColor(red);
-    ch0->setLineWeight(DM::Width18);
-    EXPECT_EQ(ch0->color(), red);
-    EXPECT_EQ(ch0->lineWeight(), DM::Width18);
-    EXPECT_EQ(ch0->style().color, red);
-    EXPECT_EQ(ch0->style().lineWeight, DM::Width18);
+    // 独立验证尚未在 S6 删除的 DmCharStyle 值属性读写
+    if (DmFont* font = arial())
+    {
+        if (DmCharTemplate* templ = font->findLetter(QStringLiteral("A")))
+        {
+            std::unique_ptr<DmChar> ch0(templ->generateChar(1.0, 0.0));
+            const DmColor red(255, 0, 0);
+            ch0->setColor(red);
+            ch0->setLineWeight(DM::Width18);
+            EXPECT_EQ(ch0->color(), red);
+            EXPECT_EQ(ch0->lineWeight(), DM::Width18);
+            EXPECT_EQ(ch0->style().color, red);
+            EXPECT_EQ(ch0->style().lineWeight, DM::Width18);
+        }
+    }
 
-    // 克隆段落与行时，子指针正确回绑到克隆对象且与原对象隔离
-    std::unique_ptr<DmMTextParagraph> clonedPara = para0->clone();
-    ASSERT_NE(clonedPara, nullptr);
-    EXPECT_EQ(clonedPara->ownerMText(), nullptr);
-    ASSERT_GE(clonedPara->size(), 1);
-    DmMTextLine* clonedLine = clonedPara->lineAt(0);
-    ASSERT_NE(clonedLine, nullptr);
-    EXPECT_EQ(clonedLine->ownerParagraph(), clonedPara.get());
-    DmChar* clonedCh = clonedLine->charAt(0);
-    ASSERT_NE(clonedCh, nullptr);
-    EXPECT_EQ(clonedCh->ownerLine(), clonedLine);
-    EXPECT_EQ(clonedCh->ownerParagraph(), clonedPara.get());
-    EXPECT_EQ(clonedCh->color(), red);
-    EXPECT_EQ(clonedCh->lineWeight(), DM::Width18);
-    EXPECT_NE(clonedCh, ch0);
-    EXPECT_NE(clonedLine, line0);
-
-    // 克隆单行文字时，字符独立且 ownerText/ownerDocument 指向新实体
+    // 克隆单行文字时，副本独立且 explode 一致
     DmText text(nullptr, TextData(GePoint3d(1.0, 2.0, 0.0), 2.0, ETextVertMode::kTextBase, ETextHorzMode::kTextLeft,
                                   QStringLiteral("Hi"), style, 0.0));
     text.setDocument(&doc);

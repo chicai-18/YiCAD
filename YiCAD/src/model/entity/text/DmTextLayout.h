@@ -118,6 +118,7 @@ struct DmLayoutLine
     double bottomY = 0.0;
     double lineHeight = 0.0;
     double lineHeightWithSpace = 0.0;
+    double startX = 0.0;
     double width = 0.0;
     GeBox3d bounds;
 };

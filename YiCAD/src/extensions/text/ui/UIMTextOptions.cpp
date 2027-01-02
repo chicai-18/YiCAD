@@ -22,11 +22,14 @@
 #include <QDoubleValidator>
 
 #include "UIMTextOptions.h"
+
+#include <set>
+
 #include "DrawMTextCommand.h"
 #include "MTextEditContext.h"
 #include "DmDocument.h"
-#include "DmFontList.h"
-#include "DmFont.h"
+#include "DmFontManager.h"
+#include "IDmFont.h"
 #include "Math2d.h"
 
 UIMTextOptions::UIMTextOptions(QWidget* parent, Qt::WindowFlags fl)
@@ -136,8 +139,8 @@ void UIMTextOptions::init()
 	connect(cboSymbol, SIGNAL(charActivated(QString)), this, SLOT(slotCboSymbolActivated(QString)));
 
 	// 倾斜角度及宽度系数
-	dsbOblique->setMinimum(0.0);	//仅对spinbox的按钮有效，手动输入无效
-	dsbOblique->setMaximum(90.0);
+	dsbOblique->setMinimum(-85.0);
+	dsbOblique->setMaximum(85.0);
 	connect(dsbOblique, SIGNAL(valueChanged(double)), this, SLOT(slotSpinBoxValueChanged(double)));
 	dsbWidthFactor->setMinimum(1e-10);
 	connect(dsbWidthFactor, SIGNAL(valueChanged(double)), this, SLOT(slotSpinBoxValueChanged(double)));
@@ -235,7 +238,20 @@ void UIMTextOptions::slotStyleChanged()
 	m_isChangingStyle = true;
 	if (dataPtr->isSystemFont)
 	{
-		cbFont->setCurrentText(dataPtr->sysFontFamily);
+		QString displayFamily = dataPtr->sysFontFamily;
+		if (IDmFont* sys = style->resolveSystemFont())
+		{
+			const DmFontDescriptor& desc = sys->descriptor();
+			if (!desc.localizedFamilyName.isEmpty())
+			{
+				displayFamily = desc.localizedFamilyName;
+			}
+			else if (!desc.familyName.isEmpty())
+			{
+				displayFamily = desc.familyName;
+			}
+		}
+		cbFont->setCurrentText(displayFamily);
 		btnBold->setEnabled(true);
 		btnBold->setChecked(dataPtr->isSysFontBold);
 		context->setIsBold(dataPtr->isSysFontBold);
@@ -423,7 +439,7 @@ void UIMTextOptions::slotParaAlignmentChanged(const QString& text)
 	{
 		return;
 	}
-	DmMTextParagraph::Alignment align = translateStringToAlignment(text);
+	DmMTextParagraphAlign align = translateStringToAlignment(text);
 	context->setParaAlignment(align);
 	context->emitUiParaAlignmentChanged();
 	//command->update(DrawMTextCommand::DataUpdateMode::UpdateToDMSelect);
@@ -454,7 +470,7 @@ void UIMTextOptions::slotSpinBoxValueChanged(double d)
 	}
 	if (sender() == dsbOblique)
 	{
-		if (d >= 0.0 && d < 90.0)
+		if (d >= -85.0 && d <= 85.0)
 		{
 			context->setOblique(Math2d::deg2rad(d));
 			context->emitUiObliqueChanged();
@@ -476,25 +492,30 @@ void UIMTextOptions::initFonts()
 	std::vector<std::pair<FontIconType, QString>> shxFonts;
 	std::vector<std::pair<FontIconType, QString>> sysFonts;
 	std::vector<std::pair<FontIconType, QString>> allFonts;
-	//初始化字体列表。读取所有字体文件的头
-	DMFONTLIST->readAllFontFiles();
-	//先添加shx字体
-	for (auto const& font : *DMFONTLIST)
+
+	DmFontManager& fm = DmFontManager::instance();
+	fm.initialize();
+	std::set<QString> seenShx;
+	std::set<QString> seenSys;
+	for (const DmFontDescriptor& desc : fm.availableFonts())
 	{
-		if (font->getFontType() == FontType::ShxBigFont)
+		if (desc.kind == DmFontKind::ShxAscii || desc.kind == DmFontKind::ShxUnifont)
 		{
-			continue;
+			if (!desc.fileName.isEmpty() && seenShx.insert(desc.fileName.toLower()).second)
+			{
+				shxFonts.emplace_back(FontIconType::Shx, desc.fileName);
+			}
 		}
-		if (font->getFontType() == FontType::ShxASCII || font->getFontType() == FontType::ShxUnifont)
+		else if (desc.kind == DmFontKind::TrueType)
 		{
-			shxFonts.emplace_back(std::make_pair(FontIconType::Shx, font->getFileName()));
+			const QString displayName = !desc.localizedFamilyName.isEmpty()
+				? desc.localizedFamilyName
+				: desc.familyName;
+			if (!displayName.isEmpty() && seenSys.insert(displayName.toLower()).second)
+			{
+				sysFonts.emplace_back(FontIconType::SystemFont, displayName);
+			}
 		}
-	}
-	//再添加系统字体族
-	for (auto kv : DMFONTLIST->getSysFontsMapConstRef())
-	{
-		QString family = kv.first;
-		sysFonts.emplace_back(std::make_pair(FontIconType::SystemFont, family));
 	}
 
 	allFonts.reserve(shxFonts.size() + sysFonts.size());
@@ -625,30 +646,30 @@ EMTextMode UIMTextOptions::translateStringToJustify(const QString& text)
 	return mode;
 }
 
-QString UIMTextOptions::alignmentToTranslateString(DmMTextParagraph::Alignment align)
+QString UIMTextOptions::alignmentToTranslateString(DmMTextParagraphAlign align)
 {
 	QString res = tr("Default");
-	if (align == DmMTextParagraph::Alignment::Default)
+	if (align == DmMTextParagraphAlign::Default)
 	{
 		res = tr("Default");
 	}
-	else if (align == DmMTextParagraph::Alignment::Left)
+	else if (align == DmMTextParagraphAlign::Left)
 	{
 		res = tr("Left");
 	}
-	else if (align == DmMTextParagraph::Alignment::Mid)
+	else if (align == DmMTextParagraphAlign::Center)
 	{
 		res = tr("Mid");
 	}
-	else if (align == DmMTextParagraph::Alignment::Right)
+	else if (align == DmMTextParagraphAlign::Right)
 	{
 		res = tr("Right");
 	}
-	else if (align == DmMTextParagraph::Alignment::Justify)
+	else if (align == DmMTextParagraphAlign::Justify)
 	{
 		res = tr("Justify");
 	}
-	else if (align == DmMTextParagraph::Alignment::Distribute)
+	else if (align == DmMTextParagraphAlign::Distribute)
 	{
 		res = tr("Distribute");
 	}
@@ -659,32 +680,32 @@ QString UIMTextOptions::alignmentToTranslateString(DmMTextParagraph::Alignment a
 	return res;
 }
 
-DmMTextParagraph::Alignment UIMTextOptions::translateStringToAlignment(const QString& text)
+DmMTextParagraphAlign UIMTextOptions::translateStringToAlignment(const QString& text)
 {
-	DmMTextParagraph::Alignment align = DmMTextParagraph::Alignment::Default;
+	DmMTextParagraphAlign align = DmMTextParagraphAlign::Default;
 	if (text == tr("Default"))
 	{
-		align = DmMTextParagraph::Alignment::Default;
+		align = DmMTextParagraphAlign::Default;
 	}
 	else if (text == tr("Left"))
 	{
-		align = DmMTextParagraph::Alignment::Left;
+		align = DmMTextParagraphAlign::Left;
 	}
 	else if (text == tr("Mid"))
 	{
-		align = DmMTextParagraph::Alignment::Mid;
+		align = DmMTextParagraphAlign::Center;
 	}
 	else if (text == tr("Right"))
 	{
-		align = DmMTextParagraph::Alignment::Right;
+		align = DmMTextParagraphAlign::Right;
 	}
 	else if (text == tr("Justify"))
 	{
-		align = DmMTextParagraph::Alignment::Justify;
+		align = DmMTextParagraphAlign::Justify;
 	}
 	else if (text == tr("Distribute"))
 	{
-		align = DmMTextParagraph::Alignment::Distribute;
+		align = DmMTextParagraphAlign::Distribute;
 	}
 	else
 	{

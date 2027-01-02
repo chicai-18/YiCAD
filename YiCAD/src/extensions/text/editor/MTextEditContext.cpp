@@ -24,10 +24,9 @@
 #include "MTextEditContext.h"
 
 #include "DmDocument.h"
-#include "DmFont.h"
-#include "DmFontList.h"
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
+#include "MTextEditDocument.h"
 #include "TextConsts.h"
 
 /// @brief 默认构造函数
@@ -35,7 +34,6 @@ MTextEditContext::MTextEditContext()
 	: m_pCurTextStyle(nullptr)
 	, m_dCurCharHeight(2.5)
 	, m_strCurFontFamilyName(DEFAULT_FONT_FAMILY_NAME)
-	, m_curFont(nullptr)
 	, m_isBold(false)
 	, m_isItalic(false)
 	, m_hasOverline(false)
@@ -43,7 +41,7 @@ MTextEditContext::MTextEditContext()
 	, m_hasStrikethrough(false)
 	, m_bIsMatching(false)
 	, m_curColor(DmColor::byLayer())
-	, m_eParaAlignment(DmMTextParagraph::Alignment::Default)
+	, m_eParaAlignment(DmMTextParagraphAlign::Default)
 	, m_eJustification(EMTextMode::kTextTopLeft)
 	, m_dWidthFactor(1.0)
 	, m_dOblique(0.0)
@@ -58,7 +56,6 @@ MTextEditContext::MTextEditContext(const MTextEditContext& context)
 	m_pCurTextStyle = context.m_pCurTextStyle;
 	m_dCurCharHeight = context.m_dCurCharHeight;
 	m_strCurFontFamilyName = context.m_strCurFontFamilyName;
-	m_curFont = context.m_curFont;
 	m_isBold = context.m_isBold;
 	m_isItalic = context.m_isItalic;
 	m_hasOverline = context.m_hasOverline;
@@ -77,43 +74,28 @@ MTextEditContext::MTextEditContext(const MTextEditContext& context)
 /// @param pDocument 文档指针
 void MTextEditContext::init(DmDocument* pDocument)
 {
-	auto style = pDocument->getTextStyleTable()->getActive();
-	auto styleData = style->getDataConstPtr();
+	if (!pDocument || !pDocument->getTextStyleTable())
+	{
+		return;
+	}
+	DmTextStyle* style = pDocument->getTextStyleTable()->getActive();
+	if (!style)
+	{
+		return;
+	}
+	const DmTextStyleData* styleData = style->getDataConstPtr();
+	const MTextCharFormat defFmt = MTextEditDocument::defaultCharFormat(style, styleData ? styleData->defaultHeight : DEFAULT_TEXT_HEIGHT);
 	setCurTextStyle(style);
-	setCurCharHeight(styleData->defaultHeight);
-	bool isSysFont = true;
-	if (styleData->isSystemFont && styleData->invalidSysFontFamily.isEmpty())
-	{
-		setCurFontFamilyName(styleData->sysFontFamily);
-		setIsBold(styleData->isSysFontBold);
-		setIsItalic(styleData->isSysFontItalic);
-		m_curFont = style->legacySysFont();
-		isSysFont = true;
-	}
-	else if (!styleData->isSystemFont && styleData->invalidAsciiFont.isEmpty() && !styleData->asciiFontFileName.isEmpty())
-	{
-		setCurFontFamilyName(styleData->asciiFontFileName);
-		setIsBold(false);
-		setIsItalic(false);
-		m_curFont = style->legacyAsciiFont();
-		isSysFont = false;
-	}
-	// 文字样式存在无效字体，采用默认的
-	else
-	{
-		auto font = DMFONTLIST->requestSysFont(DEFAULT_FONT_FAMILY_NAME, false, false);
-		setCurFontFamilyName(DEFAULT_FONT_FAMILY_NAME);
-		setIsBold(false);
-		setIsItalic(false);
-		m_curFont = font;
-		isSysFont = true;
-	}
+	setCurCharHeight(defFmt.height);
+	setCurFontFamilyName(defFmt.fontName);
+	setIsBold(defFmt.bold);
+	setIsItalic(defFmt.italic);
 	setCurColor(DmColor::byLayer());
 	setHasOverline(false);
 	setHasStrikethrough(false);
 	setHasUnderline(false);
-	setOblique(styleData->slashAngle);
-	setWidthFactor(styleData->widthFactor);
+	setOblique(defFmt.slashAngle);
+	setWidthFactor(defFmt.widthFactor);
 }
 
 /// @brief 获取当前文字样式
@@ -258,14 +240,14 @@ void MTextEditContext::setCurColor(const DmColor& color)
 
 /// @brief 获取段落对齐方式
 /// @return 段落对齐枚举
-DmMTextParagraph::Alignment MTextEditContext::getParaAlignment() const
+DmMTextParagraphAlign MTextEditContext::getParaAlignment() const
 {
 	return m_eParaAlignment;
 }
 
 /// @brief 设置段落对齐方式
 /// @param alignment 段落对齐枚举
-void MTextEditContext::setParaAlignment(DmMTextParagraph::Alignment alignment)
+void MTextEditContext::setParaAlignment(DmMTextParagraphAlign alignment)
 {
 	m_eParaAlignment = alignment;
 }

@@ -16,40 +16,36 @@
  */
 
 /// @file MTextEditor.h
-/// @brief 无控件的多行文字主画布就地编辑器核心
+/// @brief 无控件的多行文字主画布就地编辑器核心（基于 MTextEditDocument 与安全值坐标 MTextPos）
 
 #ifndef MTEXTEDITOR_H
 #define MTEXTEDITOR_H
 
-#include <initializer_list>
+#include <cstdint>
 #include <memory>
 #include <optional>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include <QCursor>
 #include <QObject>
+#include <QString>
 #include <QVariant>
 
 #include "GePoint3d.h"
 #include "MTextEditCmdManager.h"
+#include "MTextEditDocument.h"
 
-class DmChar;
-class DmColor;
 class DmMText;
-class DmMTextParagraph;
-class DmTextStyle;
 class IDocumentView;
 class MTextEditContext;
 class QInputMethodEvent;
 class QKeyEvent;
-class QSize;
 class QPoint;
-class QString;
+class QSize;
 class QTimer;
 
-/// @brief 脱离 QWidget 的多行文字就地编辑核心，经 IDocumentView 叠层图元绘制底板、边框、选区与光标
+/// @brief 脱离 QWidget 的多行文字就地编辑核心，经 IDocumentView 借用预览与四层叠层就地编辑
 class MTextEditor : public QObject
 {
     Q_OBJECT
@@ -86,12 +82,36 @@ public:
     /// @brief 解除与文字、视图、上下文及内部命令栈的绑定（幂等）
     void detach();
 
-    /// @brief 新建多行文字时初始化编辑框角点与首段落
+    /// @brief 新建多行文字时初始化编辑框角点与空段落
     void setCornersForNew(const GePoint3d& leftTop, const GePoint3d& rightBottom);
 
-    /// @brief 就地编辑已有文字时设置编辑框角点与初始点击位置
+    /// @brief 就地编辑已有文字时加载内容并设置编辑框角点与初始点击位置
     void setCornersForModify(const GePoint3d& leftTop, const GePoint3d& rightBottom,
                              const std::optional<GePoint3d>& clickPt);
+
+    /// @brief 只读访问编辑期富文本文档
+    const MTextEditDocument& document() const noexcept { return m_doc; }
+
+    /// @brief 当前光标逻辑坐标
+    MTextPos cursorPos() const noexcept { return m_cursorPos; }
+
+    /// @brief 当前选区锚点
+    MTextPos selectionAnchor() const noexcept { return m_selAnchor; }
+
+    /// @brief 当前选区活动点
+    MTextPos selectionActive() const noexcept { return m_selActive; }
+
+    /// @brief 对称设置光标与选区（供内部撤销命令调用）
+    void setCursorAndSelection(MTextPos cursor, MTextPos selAnchor, MTextPos selActive);
+
+    /// @brief 当前编辑文档纯文本（段落间以 '\n' 分隔）
+    QString plainText() const;
+
+    /// @brief 当前编辑文档序列化后的紧凑 MText 控制串
+    QString serializedContent() const;
+
+    /// @brief 将当前编辑文档序列化结果写回 m_pMText（提交前调用）
+    void syncContentToMText();
 
     /// @brief 对世界坐标点执行编辑框区域命中测试（边框按 10 逻辑像素容差）
     Position hitTestPosition(const GePoint3d& worldPos) const;
@@ -105,7 +125,7 @@ public:
     /// @brief 编辑框右下角世界坐标
     GePoint3d getRightBottom() const;
 
-    /// @brief 当前光标基准位置（字符下部中心，世界坐标）
+    /// @brief 当前光标基准位置（字符基线位置，世界坐标）
     GePoint3d getCursorPos() const;
 
     /// @brief 光标当前是否处于可见闪烁相位
@@ -144,17 +164,6 @@ public:
     /// @brief 翻转一次光标闪烁显示相位并仅刷新叠层（供定时器与单元测试复用）
     void toggleCursorBlink();
 
-    /// @brief 读取当前选区的 4 个字符缝隙端点
-    void getSelectionBounds(DmChar*& beginPre, DmChar*& beginPost,
-                            DmChar*& endPre, DmChar*& endPost) const;
-
-    /// @brief 写入当前选区的 4 个字符缝隙端点
-    void setSelectionBounds(DmChar* beginPre, DmChar* beginPost,
-                            DmChar* endPre, DmChar* endPost);
-
-    /// @brief 按前后字符格式创建新字符（例如换行符）
-    std::unique_ptr<DmChar> createChar(QString& charStr, const DmChar* preChar, const DmChar* postChar);
-
     /// @brief 设置编辑框右下角世界坐标
     void setRightBottom(const GePoint3d& rightBottom);
 
@@ -168,7 +177,6 @@ public slots:
 private slots:
     void slotTimerTrigger();
     void slotTextStyleChanged();
-    void slotFormatChanged();
     void slotJustificationChanged();
     void slotParaAlignmentChanged();
     void slotAddSymbol(const QString& symbol);
@@ -181,50 +189,32 @@ private:
     static QCursor createSvgCursor(const QString& svgPath, const QSize& size, const QPoint& hotSpot);
 
     double currentUnitsPerPixel() const;
+    DmTypedId<DmLineType> continuousLineTypeId() const;
     void normalizeCorners(const GePoint3d& leftTop, const GePoint3d& rightBottom);
     std::pair<GePoint3d, GePoint3d> computeCursorSegment() const;
     void rebuildOverlays();
     void notifyTextModified();
+    void relayoutAndApplyPreview();
     void updateSelectRects();
     void updateCursorGeometryAndContext(bool updateToOption);
-    void updateCharFormatToContext(const DmChar* theChar);
+    void syncFormatToContext(const MTextCharFormat& fmt);
+    MTextCharFormat currentContextFormat(const MTextEditContext* context) const;
+    void applyFormatChange(std::uint32_t mask);
     void setCursorByPosition(Position pos);
-
-    std::unique_ptr<DmChar> createChar(QString& charStr);
-    GePoint3d getCursorCenter() const;
-    void locateChar(bool needUndo = false);
-    void setEditCursorPos(const GePoint3d& worldPos, bool init = false);
-    void setEditCursorPos(bool updateToOption = true);
-    void setSelectBegin();
-    void setSelectEnd();
-    void setSelectBeginEndToNull(bool needUndo);
-    void increaseHeightIfNotEnough();
 
     void drawEditCursorImmediately(bool draw);
     void drawSelectCoverImmediately();
     void drawCursorOrCoverBySelectStateImmediately();
     void removeEditCursor(bool stopTimer);
-    void removeSelectCover();
+    void clearSelection();
+    void increaseHeightIfNotEnough();
 
     void resizing(const GePoint3d& worldPos);
     void selecting(const GePoint3d& worldPos);
 
-    void deleteSelected();
+    void deleteSelectedIntoCurrentCmd();
     void saveSelectedCharsToClipboard() const;
-    void getSelectedParas(std::vector<DmMTextParagraph*>& paras) const;
-
     void matchSelectedChars(const MTextEditContext* context);
-    bool charShouldBeReplacedInMatching(DmChar* c, double widthFactor, double slashAngle,
-                                        const QString& fontName, bool isBold, bool isItalic) const;
-    void matchChar(std::unordered_map<DmChar*, DmChar*>& originReplacedMap, DmChar* originChar,
-                   const DmTextStyle* style, const DmColor& color, double height,
-                   double widthFactor, double slashAngle, const QString& fontName,
-                   bool bold, bool italic, bool hasUnderline, bool hasStrikethrough, bool hasOverline);
-    void matchChars(DmChar* startChar, DmChar* endChar,
-                    const std::initializer_list<DmChar**>& refChars,
-                    const DmTextStyle* style, const DmColor& color, double height,
-                    double widthFactor, double slashAngle, const QString& fontName,
-                    bool isBold, bool isItalic, bool hasUnderline, bool hasStrikethrough, bool hasOverline);
 
     void keyPressEvent_Undo();
     void keyPressEvent_Redo();
@@ -245,6 +235,12 @@ private:
     MTextEditContext* m_pContext = nullptr;                              ///< 编辑上下文（非持有）
     std::unique_ptr<MTextEditContext> m_matchContext;                    ///< 格式刷快照上下文
 
+    MTextEditDocument m_doc;                                             ///< 编辑期纯值富文本文档
+    MTextPos m_cursorPos{0, 0};                                          ///< 光标安全值坐标
+    bool m_cursorAtWrappedEnd = false;                                   ///< 软换行边界偏好
+    MTextPos m_selAnchor{0, 0};                                          ///< 选区锚点
+    MTextPos m_selActive{0, 0};                                          ///< 选区活动点
+
     GePoint3d m_leftTop = GePoint3d::kOrigin;                            ///< 编辑框左上角世界坐标
     GePoint3d m_rightBottom = GePoint3d::kOrigin;                        ///< 编辑框右下角世界坐标
     GePoint3d m_resizeStartRightBottom = GePoint3d::kOrigin;             ///< 拖拽缩放起始右下角世界坐标
@@ -258,17 +254,11 @@ private:
     bool m_cursorVisible = false;                                        ///< 当前光标闪烁可见状态
     QCursor m_matchCursor;                                               ///< 格式刷光标
 
-    GePoint3d m_currentCursorPos = GePoint3d::kOrigin;                   ///< 当前光标位置（下部中心）
-    DmChar* m_cursorPreChar = nullptr;                                   ///< 光标前一字符
-    DmChar* m_cursorPostChar = nullptr;                                  ///< 光标后一字符
-
-    DmChar* m_selectBeginPreChar = nullptr;                              ///< 选区起点前一字符
-    DmChar* m_selectBeginPostChar = nullptr;                             ///< 选区起点后一字符
-    DmChar* m_selectEndPreChar = nullptr;                                ///< 选区终点前一字符
-    DmChar* m_selectEndPostChar = nullptr;                               ///< 选区终点后一字符
+    GePoint3d m_currentCursorPos = GePoint3d::kOrigin;                   ///< 当前光标基线位置（世界坐标）
+    double m_currentCursorHeight = DEFAULT_TEXT_HEIGHT;                  ///< 当前光标高度
 
     std::vector<std::pair<GePoint3d, GePoint3d>> m_selectRects;          ///< 当前选区遮罩矩形（左下、右上）
     MTextEditCmdManager m_cmdManager;                                    ///< 编辑器内部撤销管理器
 };
 
-#endif  // MTEXTEDITOR_H
+#endif // MTEXTEDITOR_H
