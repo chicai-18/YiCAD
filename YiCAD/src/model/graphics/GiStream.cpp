@@ -513,6 +513,7 @@ public:
 
     void ray(const GePoint3d& base, const GeVector3d& direction) override
     {
+        m_hasInfinite = true;
         m_out.op(GiOp::Ray);
         m_out.point(base);
         m_out.vector(direction);
@@ -520,10 +521,14 @@ public:
 
     void xline(const GePoint3d& base, const GeVector3d& direction) override
     {
+        m_hasInfinite = true;
         m_out.op(GiOp::Xline);
         m_out.point(base);
         m_out.vector(direction);
     }
+
+    /// @brief 录制过程中是否遇到射线或构造线
+    bool hasInfinite() const noexcept { return m_hasInfinite; }
 
     void draw(const IGiDrawable& drawable) override
     {
@@ -598,6 +603,7 @@ private:
     std::vector<GiStream::Reference>& m_refs;
     GiRegenType m_regenType;
     double m_deviation;
+    bool m_hasInfinite = false; ///< 录制过程中（含嵌套 draw）是否遇到射线或构造线
 };
 
 }  // namespace
@@ -1112,11 +1118,16 @@ void GiStream::remapReferences(
 // GiStreamRecorder、GiStreamDrawable
 // ---------------------------------------------------------------------------
 
-GiStream GiStreamRecorder::record(const IGiDrawable& drawable, GiRegenType regenType, double deviation)
+GiStream GiStreamRecorder::record(const IGiDrawable& drawable, GiRegenType regenType, double deviation,
+                                 bool* hasInfinite)
 {
     GiStream stream;
     StreamWriter writer(stream.m_bytes, stream.m_references, regenType, deviation);
     writer.recordDrawable(drawable);
+    if (hasInfinite)
+    {
+        *hasInfinite = writer.hasInfinite();
+    }
     return stream;
 }
 

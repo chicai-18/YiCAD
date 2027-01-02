@@ -30,10 +30,12 @@
 #include "DmLine.h"
 #include "DmLineType.h"
 #include "DmLineTypeTable.h"
+#include "DmRay.h"
 #include "DmSettings.h"
 #include "DmText.h"
 #include "DmTextStyle.h"
 #include "DmTextStyleTable.h"
+#include "DmXline.h"
 #include "EntityTable.h"
 #include "GiTransform.h"
 #include "GsDevice.h"
@@ -863,4 +865,194 @@ TEST(RenderIncrementalTest, 实体组直接作为GsModel根渲染非背景像素
         }
     }
     EXPECT_GT(redPixels, 20) << "DmEntityGroup 直接作为 GsModel 根应渲染出红色水平线";
+}
+
+TEST(RenderIncrementalTest, 空白文档射线与构造线预览及增量创建渲染)
+{
+    ScopedEnvVar gsVerify("YICAD_GS_VERIFY", "1");
+    ScopedEnvVar undoVerify("YICAD_UNDO_VERIFY", "1");
+
+    DmDocument doc;
+    doc.initDoc();
+    DmLayer* layer0 = doc.getLayerTable()->find(QStringLiteral("0"));
+    ASSERT_NE(layer0, nullptr);
+    const DmTypedId<DmLineType> contId = doc.getLineTypeTable()->continuousId();
+
+    GuiDocumentView view(nullptr, Qt::WindowFlags(), &doc);
+    view.setGridOn(false);
+    view.setBackground(QColor(0, 0, 0, 255));
+    view.setIsDrawCursor(false);
+    view.setDraftMode(true);
+    view.resize(200, 200);
+    view.setView(GePoint3d(0.0, 0.0, 0.0), 1.0);
+
+    auto countColor = [](const QImage& img, int x0, int y0, int x1, int y1,
+                         const std::function<bool(const QColor&)>& match)
+    {
+        int count = 0;
+        for (int y = y0; y < y1; ++y)
+        {
+            for (int x = x0; x < x1; ++x)
+            {
+                if (match(img.pixelColor(x, y)))
+                {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    };
+    const auto isRed = [](const QColor& c) { return c.red() > 100 && c.green() < 40 && c.blue() < 40; };
+    const auto isGreen = [](const QColor& c) { return c.green() > 100 && c.red() < 40 && c.blue() < 40; };
+
+    // 空白画布基线（含原点坐标轴标记），后续清空预览/撤销均与此逐像素比对
+    const QImage empty = view.grabFrame();
+    ASSERT_FALSE(empty.isNull());
+
+    // 1. 空白文档中预览射线（基点 (0,-30.5) 避开原点标记，+x 方向，红色）
+    {
+        DmEntityGroup* preview = view.getPreviewContainer();
+        auto* ray = new DmRay(nullptr, RayData(GePoint3d(0.0, -30.5, 0.0), GeVector3d(1.0, 0.0, 0.0)));
+        ray->setDocument(&doc);
+        ray->setLayer(layer0);
+        ray->setPen(DmPen(DmColor(255, 0, 0), DM::Width00, contId));
+        preview->addEntity(ray);
+        view.specifyPreviewModified();
+
+        const QImage img = view.grabFrame();
+        ASSERT_FALSE(img.isNull());
+        EXPECT_GT(countColor(img, 105, 110, 200, 150, isRed), 80) << "射线预览应在 +x 侧可见";
+        EXPECT_EQ(countColor(img, 0, 110, 95, 150, isRed), 0) << "射线预览不应延伸到 -x 侧";
+
+        preview->clear();
+        view.specifyPreviewModified();
+        const QImage cleared = view.grabFrame();
+        yicad_test::expectIdenticalImage(QStringLiteral("incremental_infinite_ray_cleared"), empty, cleared);
+    }
+
+    // 2. 空白文档中预览构造线（基点 (-30.5,0) 避开原点标记，y 方向，绿色）
+    {
+        DmEntityGroup* preview = view.getPreviewContainer();
+        auto* xline = new DmXline(nullptr, XLineData(GePoint3d(-30.5, 0.0, 0.0), GeVector3d(0.0, 1.0, 0.0)));
+        xline->setDocument(&doc);
+        xline->setLayer(layer0);
+        xline->setPen(DmPen(DmColor(0, 255, 0), DM::Width00, contId));
+        preview->addEntity(xline);
+        view.specifyPreviewModified();
+
+        const QImage img = view.grabFrame();
+        ASSERT_FALSE(img.isNull());
+        EXPECT_GT(countColor(img, 50, 0, 90, 95, isGreen), 80) << "构造线预览应在 +y 侧可见";
+        EXPECT_GT(countColor(img, 50, 105, 90, 200, isGreen), 80) << "构造线预览应在 -y 侧可见";
+
+        preview->clear();
+        view.specifyPreviewModified();
+        const QImage cleared = view.grabFrame();
+        yicad_test::expectIdenticalImage(QStringLiteral("incremental_infinite_xline_cleared"), empty, cleared);
+    }
+
+    // 3. 增量提交射线与构造线到空白文档，验证与整图重建一致以及撤销/重做
+    DmRay* docRay = nullptr;
+    DmXline* docXline = nullptr;
+    inTransaction(doc, [&]() {
+        docRay = new DmRay(nullptr, RayData(GePoint3d(0.0, -30.5, 0.0), GeVector3d(1.0, 0.0, 0.0)));
+        docRay->setDocument(&doc);
+        docRay->setLayer(layer0);
+        docRay->setPen(DmPen(DmColor(255, 0, 0), DM::Width00, contId));
+        doc.activeSpace()->add(docRay);
+
+        docXline = new DmXline(nullptr, XLineData(GePoint3d(-30.5, 0.0, 0.0), GeVector3d(0.0, 1.0, 0.0)));
+        docXline->setDocument(&doc);
+        docXline->setLayer(layer0);
+        docXline->setPen(DmPen(DmColor(0, 255, 0), DM::Width00, contId));
+        doc.activeSpace()->add(docXline);
+    });
+
+    const QImage created = view.grabFrame();
+    EXPECT_GT(countColor(created, 105, 110, 200, 150, isRed), 80);
+    EXPECT_EQ(countColor(created, 0, 110, 95, 150, isRed), 0);
+    EXPECT_GT(countColor(created, 50, 0, 90, 95, isGreen), 80);
+    EXPECT_GT(countColor(created, 50, 105, 90, 200, isGreen), 80);
+
+    view.graphicsModel()->invalidate();
+    const QImage rebuilt = view.grabFrame();
+    yicad_test::expectIdenticalImage(QStringLiteral("incremental_infinite_create"), rebuilt, created);
+    EXPECT_EQ(view.graphicsModel()->verifyMismatches(), 0u);
+    EXPECT_EQ(doc.undoManager().verifyViolations(), 0u);
+
+    doc.undo();
+    const QImage undone = view.grabFrame();
+    yicad_test::expectIdenticalImage(QStringLiteral("incremental_infinite_undo"), empty, undone);
+    EXPECT_EQ(view.graphicsModel()->verifyMismatches(), 0u);
+    EXPECT_EQ(doc.undoManager().verifyViolations(), 0u);
+
+    doc.redo();
+    const QImage redone = view.grabFrame();
+    yicad_test::expectIdenticalImage(QStringLiteral("incremental_infinite_redo"), created, redone);
+    EXPECT_EQ(view.graphicsModel()->verifyMismatches(), 0u);
+    EXPECT_EQ(doc.undoManager().verifyViolations(), 0u);
+}
+
+TEST(RenderIncrementalTest, 仅含有限包围框块参照时仍渲染块内无限线)
+{
+    DmDocument doc;
+    doc.initDoc();
+    DmLayer* layer0 = doc.getLayerTable()->find(QStringLiteral("0"));
+    ASSERT_NE(layer0, nullptr);
+    const DmTypedId<DmLineType> contId = doc.getLineTypeTable()->continuousId();
+
+    auto* blk = new DmBlock(&doc, DmBlockData(QStringLiteral("INF_BLK"), GePoint3d(0.0, 0.0, 0.0), false));
+    doc.getBlockTable()->add_direct(blk);
+    const DmTypedId<DmBlock> blkId(blk->getId());
+    ASSERT_TRUE(blkId.isValid());
+
+    // 偏移到世界 y = -30.5（经 1e-4 缩放后），避开原点坐标轴标记
+    auto* xline = new DmXline(nullptr, XLineData(GePoint3d(0.0, -3.05e5, 0.0), GeVector3d(1.0, 0.0, 0.0)));
+    xline->setDocument(&doc);
+    xline->setLayer(layer0);
+    xline->setPen(DmPen(DmColor(255, 0, 0), DM::Width00, contId));
+    ASSERT_TRUE(blk->getEntityTable().add_direct(xline));
+
+    auto* finiteLine = new DmLine(nullptr, GePoint3d(-10.0, -10.0, 0.0), GePoint3d(10.0, 10.0, 0.0));
+    finiteLine->setDocument(&doc);
+    finiteLine->setLayer(layer0);
+    finiteLine->setPen(DmPen(DmColor(0, 0, 255), DM::Width00, contId));
+    ASSERT_TRUE(blk->getEntityTable().add_direct(finiteLine));
+
+    // 极小缩放使块参照自身包围框（1e10 * 1e-4 = 1e6）落在有限分块而非全局分块 m_cells[0]
+    auto* ref = new DmBlockReference(
+        nullptr,
+        DmBlockReferenceData(QStringLiteral("INF_BLK"), GePoint3d(0.0, 0.0, 0.0),
+                             GeVector3d(1.0e-4, 1.0e-4, 1.0e-4), 0.0, 1, 1,
+                             GeVector3d(0.0, 0.0, 0.0), doc.getBlockTable(), DM::Update));
+    ref->setDocument(&doc);
+    ref->setLayer(layer0);
+    ref->setBlockId(blkId);
+    ref->setPen(DmPen(DmColor(255, 255, 255), DM::Width00, contId));
+    ref->update();
+    ASSERT_TRUE(doc.modelSpace()->add_direct(ref));
+
+    GuiDocumentView view(nullptr, Qt::WindowFlags(), &doc);
+    view.setGridOn(false);
+    view.setBackground(QColor(0, 0, 0, 255));
+    view.setIsDrawCursor(false);
+    view.setDraftMode(true);
+    view.resize(200, 200);
+    view.setView(GePoint3d(0.0, 0.0, 0.0), 1.0);
+
+    const QImage img = view.grabFrame();
+    ASSERT_FALSE(img.isNull());
+    int redPixels = 0;
+    for (int y = 110; y < 150; ++y)
+    {
+        for (int x = 0; x < img.width(); ++x)
+        {
+            const QColor c = img.pixelColor(x, y);
+            if (c.red() > 100 && c.green() < 40 && c.blue() < 40)
+            {
+                ++redPixels;
+            }
+        }
+    }
+    EXPECT_GT(redPixels, 180) << "即使 m_cells[0] 为空，块参照内的红色构造线也应渲染出来";
 }

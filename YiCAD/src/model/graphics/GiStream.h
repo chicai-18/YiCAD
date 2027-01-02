@@ -136,8 +136,9 @@ public:
     /// @brief 记录一个可绘制对象：先 setAttributes，再 worldDraw
     /// @param regenType 交给 worldDraw 的用途
     /// @param deviation 交给 worldDraw 的弦高容差
+    /// @param hasInfinite 可选输出：录制过程中（含嵌套绘制）是否出现射线或构造线
     static GiStream record(const IGiDrawable& drawable, GiRegenType regenType = GiRegenType::Display,
-                           double deviation = 0.0);
+                           double deviation = 0.0, bool* hasInfinite = nullptr);
 };
 
 /// @brief 把 GI 流当作可绘制对象：setAttributes 重放属性记录，worldDraw 重放图元

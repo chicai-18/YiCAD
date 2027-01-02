@@ -12,6 +12,8 @@
 #include "CircleData.h"
 #include "DmCircle.h"
 #include "DmLine.h"
+#include "DmRay.h"
+#include "DmXline.h"
 #include "DrawLineBisectorCommand.h"
 #include "DrawLineCommand.h"
 #include "DrawLinePolygonCommand.h"
@@ -339,6 +341,65 @@ TEST_F(DrawLineFixture, 射线在方向一步右键只退回状态)
         EXPECT_TRUE(bus.hasActiveCommand());
         EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify first point"));
         EXPECT_EQ(previewCount(), 0);
+        endCommand();
+    }
+}
+
+TEST_F(DrawLineFixture, 射线与构造线过滤零方向并支持连续创建与撤销)
+{
+    const std::pair<const char*, Type> cases[] = {
+        {"ext.draw.ray", DmRay::getClassTypeId()},
+        {"ext.draw.xline", DmXline::getClassTypeId()},
+    };
+    for (const auto& [id, expectedType] : cases)
+    {
+        SCOPED_TRACE(id);
+        ASSERT_TRUE(start(id));
+        typeCoordinate(0, 0);
+        EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify direction"));
+
+        // 与基点重合：不产生预览，也不提交退化实体
+        move(0, 0);
+        EXPECT_EQ(previewCount(), 0);
+        typeCoordinate(0, 0);
+        EXPECT_EQ(doc.activeSpace()->count(), 0);
+
+        // 有效方向：产生对应类型预览实体
+        move(10, 5);
+        ASSERT_EQ(previewCount(), 1);
+        EXPECT_EQ(view.getPreviewContainer()->first()->getTypeId(), expectedType);
+
+        // 提交第 1 个实体：保持在 Specify direction 可连续绘制，预览已清空
+        typeCoordinate(10, 5);
+        ASSERT_EQ(doc.activeSpace()->count(), 1);
+        EXPECT_EQ(previewCount(), 0);
+        EXPECT_EQ(ui.lastHint(), QStringLiteral("Specify direction"));
+        DmEntity* firstEnt = *doc.activeSpace()->begin();
+        ASSERT_NE(firstEnt, nullptr);
+        EXPECT_EQ(firstEnt->getTypeId(), expectedType);
+        if (expectedType == DmRay::getClassTypeId())
+        {
+            const RayData d = static_cast<DmRay*>(firstEnt)->getData();
+            EXPECT_EQ(d.basePoint(), GePoint3d(0, 0, 0));
+            EXPECT_EQ(d.direction(), GeVector3d(10, 5, 0));
+        }
+        else
+        {
+            const XLineData d = static_cast<DmXline*>(firstEnt)->getData();
+            EXPECT_EQ(d.basePoint(), GePoint3d(0, 0, 0));
+            EXPECT_EQ(d.direction(), GeVector3d(10, 5, 0));
+        }
+
+        // 连续提交第 2 个实体
+        typeCoordinate(0, 10);
+        EXPECT_EQ(doc.activeSpace()->count(), 2);
+
+        // 撤销正常回退
+        doc.undo();
+        EXPECT_EQ(doc.activeSpace()->count(), 1);
+        doc.undo();
+        EXPECT_EQ(doc.activeSpace()->count(), 0);
+
         endCommand();
     }
 }

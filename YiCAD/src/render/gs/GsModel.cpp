@@ -32,6 +32,7 @@
 #include <mutex>
 #include <thread>
 
+#include "Datamodel.h"
 #include "DmBlock.h"
 #include "DmChangeSet.h"
 #include "DmDocument.h"
@@ -57,7 +58,7 @@ namespace
 constexpr std::size_t kCellBudget = 64u * 1024u;  ///< 一个分块里节点的 GI 流总字节数的上限，超过就分裂（约 2 千条记录；改一个实体要重编所在分块，按基准图纸定）
 constexpr int kMaxDepth = 40;
 constexpr int kMaxExpandDepth = 32;                ///< 嵌套块展开的最大深度（防止块自己引用自己）
-constexpr double kHugeExtent = 1.0e15;             ///< 包围框比它还大（射线、构造线）的实体放进总是可见的分块
+constexpr double kHugeExtent = DM_MAXDOUBLE * 0.5; ///< 射线、构造线使用 DM_MINDOUBLE/DM_MAXDOUBLE，跨度超过此值即放进总是可见的分块
 constexpr std::uint32_t kVerifyBatch = 64;
 constexpr std::size_t kSparseStateUploads = 256;     ///< 对象状态的改动不超过这么多个时逐段上传，否则按范围
 constexpr std::size_t kMinParallelNodes = 256;       ///< 要记录的节点不少于这么多个时多线程记录（第 4.3.11 节）
@@ -87,8 +88,11 @@ std::vector<std::byte> asBytes(const std::vector<T>& v)
 bool validBounds(const GePoint3d& minCorner, const GePoint3d& maxCorner)
 {
     return std::isfinite(minCorner.x) && std::isfinite(minCorner.y)
-        && std::isfinite(maxCorner.x) && std::isfinite(maxCorner.y) && maxCorner.x >= minCorner.x
-        && maxCorner.y >= minCorner.y && maxCorner.x - minCorner.x < kHugeExtent
+        && std::isfinite(maxCorner.x) && std::isfinite(maxCorner.y)
+        && minCorner.x > DM_MINDOUBLE && maxCorner.x < DM_MAXDOUBLE
+        && minCorner.y > DM_MINDOUBLE && maxCorner.y < DM_MAXDOUBLE
+        && maxCorner.x >= minCorner.x && maxCorner.y >= minCorner.y
+        && maxCorner.x - minCorner.x < kHugeExtent
         && maxCorner.y - minCorner.y < kHugeExtent;
 }
 
@@ -1193,12 +1197,13 @@ void GsModel::recordNode(Node& node)
 {
     // 只读实体、只写节点：可以在多个线程上同时记录（内置实体的 worldDraw 是 const 且线程安全的，第 4.3.11 节）
     const DmEntity* e = node.entity;
-    node.stream = GiStreamRecorder::record(*e, GiRegenType::Display);
+    bool hasInfinite = false;
+    node.stream = GiStreamRecorder::record(*e, GiRegenType::Display, 0.0, &hasInfinite);
     node.revision = e->revision();
     node.weight = node.stream.byteSize();
     node.minCorner = e->getMin();
     node.maxCorner = e->getMax();
-    node.global = !validBounds(node.minCorner, node.maxCorner);
+    node.global = hasInfinite || !validBounds(node.minCorner, node.maxCorner);
 }
 
 void GsModel::refreshNode(Node& node)
@@ -3166,12 +3171,19 @@ void GsModel::collectVisible(const GePoint3d& minCorner, const GePoint3d& maxCor
         chunk.imagesEnd = static_cast<std::uint32_t>(out.images.size());
         out.chunks.push_back(chunk);
     };
-    // 无限线总是可见，最先画
-    if (m_infiniteCount > 0 && !m_cells.empty() && m_cells[0] && !m_cells[0]->instances.empty())
+    // 无限线总是可见，最先画；优先取全局分块 m_cells[0] 的实例，若仅有限包围框的块参照/自定义实体输出了无限线，则取首个已编译分块的顶层恒等实例
+    if (m_infiniteCount > 0)
     {
-        out.commands[static_cast<std::size_t>(GsClass::InfiniteLine)].push_back(
-            {6 * m_infiniteCount, 1, 0, m_cells[0]->instances.offset});
-        mark();
+        for (const auto& cell : m_cells)
+        {
+            if (cell && !cell->instances.empty())
+            {
+                out.commands[static_cast<std::size_t>(GsClass::InfiniteLine)].push_back(
+                    {6 * m_infiniteCount, 1, 0, cell->instances.offset});
+                mark();
+                break;
+            }
+        }
     }
 
     // 可见分块先粗后细：松散四叉树里浅层的分块装的是大对象（渐进绘制先画它们，第 4.3.10 节），总是可见的分块最先

@@ -131,7 +131,14 @@ protected:
         const GePoint3d mouse = snapper()->snapPoint(e);
         if (status() == SetDir)
         {
-            m_data.setDirection(mouse - m_data.getBasePoint());
+            const GeVector3d dir = mouse - m_data.getBasePoint();
+            if (dir.length2dSq() <= DM_TOLERANCE2)
+            {
+                m_command.preview().clear();
+                view()->redraw();
+                return;
+            }
+            m_data.setDirection(dir);
             m_command.previewLine(m_data);
         }
     }
@@ -149,6 +156,7 @@ protected:
             {
                 // 与原 Action 一致：只退回状态，不重新初始化捕捉器，保留基点
                 setStatus(SetBasePoint);
+                view()->redraw();
             }
             else
             {
@@ -167,9 +175,16 @@ protected:
             view()->moveRelativeZero(pos);
             break;
         case SetDir:
-            m_data.setDirection(pos - m_data.getBasePoint());
+        {
+            const GeVector3d dir = pos - m_data.getBasePoint();
+            if (dir.length2dSq() <= DM_TOLERANCE2)
+            {
+                return;
+            }
+            m_data.setDirection(dir);
             m_command.commitLine(m_data);
             break;
+        }
         default:
             break;
         }
