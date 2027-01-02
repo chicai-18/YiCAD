@@ -8,7 +8,7 @@
 
 `.demo` 导入通过 `ImportSession` 批量添加直线、圆和管道：全部解析成功后一次提交，任意记录失败则整体回滚。选择 **YiCAD Demo Drawing (*.demo)** 导出时，插件通过拥有型实体变体枚举输出当前文档中的真实直线、圆和管道数据。
 
-demo 固定声明 ABI v4，只通过常规 C++ SDK 的语义接口（`ImportSession`、`LayerData`、`EntityAttributes`、`ImportContainer`、`DocumentTransaction`、`EntityClass`）工作，不直接构造 ABI POD 或填写 ABI 元数据。管道的写法见 `DemoPipe.h`、`DemoPipe.cpp`：数据编码、`worldDraw`、包围框、变换、夹点、捕捉与炸开；插件不在时（例如图纸带到没装这个插件的电脑上），管道读成代理，按存盘时记下的图形显示，可以删除、变换、复制、改图层与颜色，数据原样保存。
+demo 固定声明 ABI v5，只通过常规 C++ SDK 的语义接口（`ImportSession`、`LayerData`、`EntityAttributes`、`ImportContainer`、`DocumentTransaction`、`EntityClass`）工作，不直接构造 ABI POD 或填写 ABI 元数据。管道的写法见 `DemoPipe.h`、`DemoPipe.cpp`：数据编码（三维折点）、`worldDraw`、三维包围框、三维变换、夹点、捕捉与炸开；插件不在时（例如图纸带到没装这个插件的电脑上），管道读成代理，按存盘时记下的图形显示，可以删除、变换、复制、改图层与颜色，数据原样保存。
 
 示例文件解析不依赖具体库。
 真实格式插件应自行链接 `libdxfrw` 等解析库，PluginSDK 不包含或传播这些依赖。

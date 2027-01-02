@@ -1,5 +1,5 @@
 /// @file PluginEntityClass.cpp
-/// @brief 插件实体类的实现
+/// @brief 插件实体类的实现（ABI v5）
 
 #include "PluginEntityClass.h"
 
@@ -8,7 +8,6 @@
 #include "PluginGi.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstring>
 
 namespace
@@ -41,13 +40,14 @@ YiCadResult YICAD_PLUGIN_CALL appendBytes(void* context, const uint8_t* data, ui
     }
 }
 
-/// @brief 点输出：追加到 std::vector<DmVector>，点必须有限
-YiCadResult YICAD_PLUGIN_CALL appendPoints(void* context, const YiCadPoint2d* points, uint32_t count) noexcept
+/// @brief 三维点输出：追加到 std::vector<GePoint3d>，坐标必须有限
+YiCadResult YICAD_PLUGIN_CALL appendPoints(void* context, const YiCadPoint3d* points, uint32_t count) noexcept
 {
     try
     {
-        auto* out = static_cast<std::vector<DmVector>*>(context);
-        if (out == nullptr || (points == nullptr && count != 0) || count > 1000000 - std::min<std::size_t>(out->size(), 1000000))
+        auto* out = static_cast<std::vector<GePoint3d>*>(context);
+        if (out == nullptr || (points == nullptr && count != 0) ||
+            count > 1000000 - std::min<std::size_t>(out->size(), 1000000))
         {
             return YICAD_FAILURE;
         }
@@ -57,7 +57,7 @@ YiCadResult YICAD_PLUGIN_CALL appendPoints(void* context, const YiCadPoint2d* po
             {
                 return YICAD_FAILURE;
             }
-            out->push_back(toDmVector(points[i]));
+            out->push_back(toGePoint3d(points[i]));
         }
         return YICAD_SUCCESS;
     }
@@ -69,12 +69,12 @@ YiCadResult YICAD_PLUGIN_CALL appendPoints(void* context, const YiCadPoint2d* po
 
 YiCadByteSink byteSink(std::string& out) noexcept
 {
-    return {static_cast<uint32_t>(sizeof(YiCadByteSink)), &out, &appendBytes};
+    return {static_cast<uint32_t>(sizeof(YiCadByteSink)), 0, &out, &appendBytes};
 }
 
-YiCadPointSink pointSink(std::vector<DmVector>& out) noexcept
+YiCadPointSink pointSink(std::vector<GePoint3d>& out) noexcept
 {
-    return {static_cast<uint32_t>(sizeof(YiCadPointSink)), &out, &appendPoints};
+    return {static_cast<uint32_t>(sizeof(YiCadPointSink)), 0, &out, &appendPoints};
 }
 
 /// @brief 调插件：返回值不是成功或抛异常都算失败
@@ -109,14 +109,14 @@ uint32_t snapModeOf(DmPluginEntityClass::SnapMode mode) noexcept
 
 } // namespace
 
-PluginEntityClass::PluginEntityClass(const QString& pluginId, const YiCadEntityClassV4& table, HostApi& host)
+PluginEntityClass::PluginEntityClass(const QString& pluginId, const YiCadEntityClass& table, HostApi& host)
     : m_pluginId(pluginId)
     , m_host(host)
 {
     // 插件给的结构可能比宿主的短：只复制它声明的部分，缺的函数为空
-    const std::size_t size = std::min<std::size_t>(table.structSize, sizeof(YiCadEntityClassV4));
+    const std::size_t size = std::min<std::size_t>(table.structSize, sizeof(YiCadEntityClass));
     std::memcpy(&m_table, &table, size);
-    m_table.structSize = static_cast<uint32_t>(sizeof(YiCadEntityClassV4));
+    m_table.structSize = static_cast<uint32_t>(sizeof(YiCadEntityClass));
     QString name;
     copyStringView(table.className, name);
     m_name = name;
@@ -182,7 +182,6 @@ void PluginEntityClass::destroyCache(void* cache)
         return;
     }
     const std::lock_guard<std::mutex> lock(m_cacheMutex);
-    // 不是这个类建的、或已在卸载时收回的缓存不交给插件
     if (!alive() || m_caches.erase(cache) == 0 || m_table.destroyCache == nullptr)
     {
         return;
@@ -209,32 +208,34 @@ bool PluginEntityClass::worldDraw(const std::string& data, void* cache, IGiWorld
     });
 }
 
-bool PluginEntityClass::extents(const std::string& data, void* cache, DmVector& minCorner, DmVector& maxCorner) const
+bool PluginEntityClass::extents(const std::string& data, void* cache, GeBox3d& outBounds) const
 {
-    YiCadExtents2d value{};
-    if (!alive() || !succeeded([&] { return m_table.getExtents(m_table.userData, viewOf(data), cache, &value); }) ||
-        !finitePoint(value.minPoint) || !finitePoint(value.maxPoint) || value.minPoint.x > value.maxPoint.x ||
-        value.minPoint.y > value.maxPoint.y)
+    YiCadExtents3d value{};
+    if (!alive() ||
+        !succeeded([&] { return m_table.getExtents(m_table.userData, viewOf(data), cache, &value); }) ||
+        !finitePoint(value.minPoint) || !finitePoint(value.maxPoint) ||
+        value.minPoint.x > value.maxPoint.x ||
+        value.minPoint.y > value.maxPoint.y ||
+        value.minPoint.z > value.maxPoint.z)
     {
         return false;
     }
-    minCorner = toDmVector(value.minPoint);
-    maxCorner = toDmVector(value.maxPoint);
+    outBounds = GeBox3d(toGePoint3d(value.minPoint), toGePoint3d(value.maxPoint));
     return true;
 }
 
-bool PluginEntityClass::transform(const std::string& data, void* cache, const GiTransform& transform,
+bool PluginEntityClass::transform(const std::string& data, void* cache, const GeMatrix3d& xform,
                                   std::string& out) const
 {
     out.clear();
-    const YiCadMatrix2d matrix = toAbiMatrix(transform);
+    const YiCadMatrix3d matrix = toAbiMatrix3d(xform);
     const YiCadByteSink sink = byteSink(out);
     return alive() &&
            succeeded([&] { return m_table.transform(m_table.userData, viewOf(data), cache, &matrix, &sink); }) &&
            !out.empty();
 }
 
-bool PluginEntityClass::grips(const std::string& data, void* cache, std::vector<DmVector>& out) const
+bool PluginEntityClass::grips(const std::string& data, void* cache, std::vector<GePoint3d>& out) const
 {
     out.clear();
     const YiCadPointSink sink = pointSink(out);
@@ -243,11 +244,11 @@ bool PluginEntityClass::grips(const std::string& data, void* cache, std::vector<
 }
 
 bool PluginEntityClass::moveGrips(const std::string& data, void* cache, std::span<const std::uint32_t> indices,
-                                  const DmVector& offset, std::string& out) const
+                                  const GeVector3d& offset, std::string& out) const
 {
     out.clear();
     const YiCadByteSink sink = byteSink(out);
-    const YiCadVector2d delta{offset.x, offset.y};
+    const YiCadVector3d delta = toAbiVector3d(offset);
     return alive() && m_table.moveGrips != nullptr && !indices.empty() &&
            succeeded([&] {
                return m_table.moveGrips(m_table.userData, viewOf(data), cache, indices.data(),
@@ -256,12 +257,12 @@ bool PluginEntityClass::moveGrips(const std::string& data, void* cache, std::spa
            !out.empty();
 }
 
-bool PluginEntityClass::snapPoints(const std::string& data, void* cache, SnapMode mode, const DmVector& pick,
-                                   std::vector<DmVector>& out) const
+bool PluginEntityClass::snapPoints(const std::string& data, void* cache, SnapMode mode, const GePoint3d& pick,
+                                   std::vector<GePoint3d>& out) const
 {
     out.clear();
     const YiCadPointSink sink = pointSink(out);
-    const YiCadPoint2d point{pick.x, pick.y};
+    const YiCadPoint3d point = toAbiPoint3d(pick);
     return alive() && m_table.getSnapPoints != nullptr &&
            succeeded([&] {
                return m_table.getSnapPoints(m_table.userData, viewOf(data), cache, snapModeOf(mode), point, &sink);
@@ -269,7 +270,7 @@ bool PluginEntityClass::snapPoints(const std::string& data, void* cache, SnapMod
 }
 
 bool PluginEntityClass::explode(const std::string& data, void* cache, const DmEntity& entity,
-                                std::vector<DmEntity*>& out) const
+                                std::vector<std::unique_ptr<DmEntity>>& out) const
 {
     if (!alive() || m_table.explode == nullptr)
     {

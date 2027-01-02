@@ -1,5 +1,5 @@
 /// @file PluginGi.cpp
-/// @brief 宿主 GI 表的实现：校验插件给的参数，转成宿主类型交给 IGiGeometry、IGiSubEntityTraits
+/// @brief 宿主 3D GI 表（ABI v5）的实现：O(1) 句柄安全校验、转成宿主类型交给 IGiGeometry / IGiSubEntityTraits
 
 #include "PluginGi.h"
 
@@ -22,7 +22,6 @@
 #include "PluginAbiConvert.h"
 #include "YiCadLog.h"
 
-#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -51,12 +50,7 @@ YiCadResult guarded(YiCadGiContextHandle ctx, Body&& body) noexcept
     }
 }
 
-bool finiteValue(double value) noexcept
-{
-    return std::isfinite(value) && std::abs(value) <= 1.0e150;
-}
-
-std::vector<DmVector> toPoints(const YiCadPoint2dArrayView& view)
+std::vector<DmVector> toPoints(const YiCadPoint3dArrayView& view)
 {
     std::vector<DmVector> points;
     points.reserve(view.count);
@@ -67,55 +61,20 @@ std::vector<DmVector> toPoints(const YiCadPoint2dArrayView& view)
     return points;
 }
 
-/// @brief 资源句柄是否为本文档相应表里的对象（插件交来的句柄不经核对不解引用）
-bool ownsResource(DmDocument* document, YiCadReadResourceKind kind, const void* handle)
+/// @brief O(1) 纯只读句柄解析：校验句柄属于当前文档、未删除且类型匹配（工作线程并发安全）
+template<typename T>
+const T* resolveResource(DmDocument* document, YiCadHandle handle) noexcept
 {
-    if (document == nullptr || handle == nullptr)
+    if (document == nullptr || handle == YICAD_NULL_HANDLE)
     {
-        return false;
+        return nullptr;
     }
-    switch (kind)
+    const DmObject* obj = document->findObject(DmHandle{handle});
+    if (obj == nullptr || obj->isErased())
     {
-    case YICAD_READ_LINE_TYPE:
-        for (auto* value : *document->getLineTypeTable())
-        {
-            if (value == handle)
-            {
-                return true;
-            }
-        }
-        return handle == document->getLineTypeTable()->getLineTypeByLayer() ||
-               handle == document->getLineTypeTable()->getLineTypeByBlock();
-    case YICAD_READ_LAYER:
-        for (auto* value : *document->getLayerTable())
-        {
-            if (value == handle)
-            {
-                return true;
-            }
-        }
-        return false;
-    case YICAD_READ_TEXT_STYLE:
-        for (auto* value : *document->getTextStyleTable())
-        {
-            if (value == handle)
-            {
-                return true;
-            }
-        }
-        return false;
-    case YICAD_READ_BLOCK:
-        for (auto* value : *document->getBlockTable())
-        {
-            if (value == handle)
-            {
-                return true;
-            }
-        }
-        return false;
-    default:
-        return false;
+        return nullptr;
     }
+    return dynamic_cast<const T*>(obj);
 }
 
 YiCadResult YICAD_PLUGIN_CALL setColor(YiCadGiContextHandle ctx, const YiCadColorData* color) noexcept
@@ -132,30 +91,35 @@ YiCadResult YICAD_PLUGIN_CALL setColor(YiCadGiContextHandle ctx, const YiCadColo
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL setLayer(YiCadGiContextHandle ctx, YiCadReadResourceHandle layer) noexcept
+YiCadResult YICAD_PLUGIN_CALL setLayer(YiCadGiContextHandle ctx, YiCadHandle layer) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
-        if (!ownsResource(c.document(), YICAD_READ_LAYER, layer))
+        const auto* layerObj = resolveResource<DmLayer>(c.document(), layer);
+        if (layerObj == nullptr)
         {
             return false;
         }
-        const auto* layerObj = static_cast<const DmLayer*>(layer);
         c.wd().traits().setLayer(DmTypedId<DmLayer>(layerObj->getId()));
         return true;
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL setLineType(YiCadGiContextHandle ctx, YiCadReadResourceHandle lineType) noexcept
+YiCadResult YICAD_PLUGIN_CALL setLineType(YiCadGiContextHandle ctx, YiCadHandle lineType) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
-        // 为空即随块（GI 的约定）
-        if (lineType != nullptr && !ownsResource(c.document(), YICAD_READ_LINE_TYPE, lineType))
+        // 0 即随块（GI 的约定）
+        if (lineType == YICAD_NULL_HANDLE)
+        {
+            c.lineTypeId = DmTypedId<DmLineType>{};
+            c.wd().traits().setLineType(c.lineTypeId);
+            return true;
+        }
+        const auto* lt = resolveResource<DmLineType>(c.document(), lineType);
+        if (lt == nullptr)
         {
             return false;
         }
-        c.lineTypeId = lineType
-            ? DmTypedId<DmLineType>(static_cast<const DmLineType*>(lineType)->getId())
-            : DmTypedId<DmLineType>{};
+        c.lineTypeId = DmTypedId<DmLineType>(lt->getId());
         c.wd().traits().setLineType(c.lineTypeId);
         return true;
     });
@@ -206,7 +170,7 @@ YiCadResult YICAD_PLUGIN_CALL setSelectionMarker(YiCadGiContextHandle ctx, int32
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL setFillPattern(YiCadGiContextHandle ctx, const YiCadHatchPatternLineV4* lines,
+YiCadResult YICAD_PLUGIN_CALL setFillPattern(YiCadGiContextHandle ctx, const YiCadHatchPatternLine* lines,
                                              uint32_t count) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
@@ -223,7 +187,7 @@ YiCadResult YICAD_PLUGIN_CALL setFillPattern(YiCadGiContextHandle ctx, const YiC
         pattern.lines.reserve(count);
         for (uint32_t i = 0; i < count; ++i)
         {
-            const YiCadHatchPatternLineV4& in = lines[i];
+            const YiCadHatchPatternLine& in = lines[i];
             if (!finitePoint(in.basePoint) || !finitePoint(in.direction) || !finitePoint(in.offset) ||
                 !validDoubleArray(in.dashes))
             {
@@ -232,7 +196,6 @@ YiCadResult YICAD_PLUGIN_CALL setFillPattern(YiCadGiContextHandle ctx, const YiC
             const DmVector direction = toDmVector(in.direction);
             const DmVector offset = toDmVector(in.offset);
             const double length = direction.magnitude();
-            // 线距为零（位移平行于方向）的一族线切不出来
             if (!(length > 0.0) || std::abs(direction.x * offset.y - direction.y * offset.x) <= 1.0e-12 * length)
             {
                 return false;
@@ -249,13 +212,13 @@ YiCadResult YICAD_PLUGIN_CALL setFillPattern(YiCadGiContextHandle ctx, const YiC
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL polyline(YiCadGiContextHandle ctx, const YiCadPoint2dArrayView* points,
+YiCadResult YICAD_PLUGIN_CALL polyline(YiCadGiContextHandle ctx, const YiCadPoint3dArrayView* points,
                                        const YiCadDoubleArrayView* bulges, const YiCadDoubleArrayView* widths,
                                        uint32_t flags) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
         constexpr uint32_t knownFlags = YICAD_GI_POLYLINE_CLOSED | YICAD_GI_POLYLINE_CONTINUOUS_LINETYPE;
-        if (points == nullptr || points->count < 2 || !validPointArray(*points) || (flags & ~knownFlags) != 0)
+        if (points == nullptr || points->count < 2 || !validPoint3dArray(*points) || (flags & ~knownFlags) != 0)
         {
             return false;
         }
@@ -301,7 +264,7 @@ YiCadResult YICAD_PLUGIN_CALL polyline(YiCadGiContextHandle ctx, const YiCadPoin
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL circle(YiCadGiContextHandle ctx, YiCadPoint2d center, double radius) noexcept
+YiCadResult YICAD_PLUGIN_CALL circle(YiCadGiContextHandle ctx, YiCadPoint3d center, double radius) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
         if (!finitePoint(center) || !finiteValue(radius) || radius <= 0.0)
@@ -316,7 +279,7 @@ YiCadResult YICAD_PLUGIN_CALL circle(YiCadGiContextHandle ctx, YiCadPoint2d cent
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL arc(YiCadGiContextHandle ctx, YiCadPoint2d center, double radius, double startAngle,
+YiCadResult YICAD_PLUGIN_CALL arc(YiCadGiContextHandle ctx, YiCadPoint3d center, double radius, double startAngle,
                                   double sweepAngle) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
@@ -333,7 +296,7 @@ YiCadResult YICAD_PLUGIN_CALL arc(YiCadGiContextHandle ctx, YiCadPoint2d center,
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL ellipseArc(YiCadGiContextHandle ctx, YiCadPoint2d center, YiCadVector2d majorAxis,
+YiCadResult YICAD_PLUGIN_CALL ellipseArc(YiCadGiContextHandle ctx, YiCadPoint3d center, YiCadVector3d majorAxis,
                                          double ratio, double startParameter, double endParameter) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
@@ -353,12 +316,12 @@ YiCadResult YICAD_PLUGIN_CALL ellipseArc(YiCadGiContextHandle ctx, YiCadPoint2d 
 }
 
 YiCadResult YICAD_PLUGIN_CALL nurbs(YiCadGiContextHandle ctx, uint32_t degree,
-                                    const YiCadPoint2dArrayView* controlPoints, const YiCadDoubleArrayView* knots,
+                                    const YiCadPoint3dArrayView* controlPoints, const YiCadDoubleArrayView* knots,
                                     uint32_t closed) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
         if (controlPoints == nullptr || knots == nullptr || degree < 1 || degree > 25 || closed > 1 ||
-            !validPointArray(*controlPoints) || !validDoubleArray(*knots) ||
+            !validPoint3dArray(*controlPoints) || !validDoubleArray(*knots) ||
             controlPoints->count < degree + 1 || knots->count != controlPoints->count + degree + 1)
         {
             return false;
@@ -387,7 +350,7 @@ YiCadResult YICAD_PLUGIN_CALL nurbs(YiCadGiContextHandle ctx, uint32_t degree,
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL fill(YiCadGiContextHandle ctx, const YiCadGiLoopV4* loops, uint32_t loopCount,
+YiCadResult YICAD_PLUGIN_CALL fill(YiCadGiContextHandle ctx, const YiCadGiLoop* loops, uint32_t loopCount,
                                    uint32_t fillRule) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
@@ -401,8 +364,8 @@ YiCadResult YICAD_PLUGIN_CALL fill(YiCadGiContextHandle ctx, const YiCadGiLoopV4
         std::size_t total = 0;
         for (uint32_t i = 0; i < loopCount; ++i)
         {
-            const YiCadGiLoopV4& loop = loops[i];
-            if (loop.points.count < 3 || !validPointArray(loop.points) || !validDoubleArray(loop.bulges) ||
+            const YiCadGiLoop& loop = loops[i];
+            if (loop.points.count < 3 || !validPoint3dArray(loop.points) || !validDoubleArray(loop.bulges) ||
                 (loop.bulges.count != 0 && loop.bulges.count != loop.points.count))
             {
                 return false;
@@ -422,11 +385,11 @@ YiCadResult YICAD_PLUGIN_CALL fill(YiCadGiContextHandle ctx, const YiCadGiLoopV4
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL triangles(YiCadGiContextHandle ctx, const YiCadPoint2dArrayView* vertices,
+YiCadResult YICAD_PLUGIN_CALL triangles(YiCadGiContextHandle ctx, const YiCadPoint3dArrayView* vertices,
                                         const uint32_t* indices, uint32_t indexCount) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
-        if (vertices == nullptr || !validPointArray(*vertices) || indexCount == 0 || indexCount % 3 != 0 ||
+        if (vertices == nullptr || !validPoint3dArray(*vertices) || indexCount == 0 || indexCount % 3 != 0 ||
             indices == nullptr || indexCount > 3000000)
         {
             return false;
@@ -447,12 +410,12 @@ YiCadResult YICAD_PLUGIN_CALL triangles(YiCadGiContextHandle ctx, const YiCadPoi
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL text(YiCadGiContextHandle ctx, YiCadStringView value, YiCadReadResourceHandle textStyle,
-                                   const YiCadTextPlacementV4* placement) noexcept
+YiCadResult YICAD_PLUGIN_CALL text(YiCadGiContextHandle ctx, YiCadStringView value, YiCadHandle textStyle,
+                                   const YiCadTextPlacement* placement) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
         QString string;
-        if (placement == nullptr || placement->structSize < YICAD_TEXT_PLACEMENT_V4_MIN_SIZE ||
+        if (placement == nullptr || placement->structSize < YICAD_TEXT_PLACEMENT_MIN_SIZE ||
             !copyStringView(value, string) || !finitePoint(placement->insertionPoint) ||
             !finitePoint(placement->alignmentPoint) || !finiteValue(placement->height) || placement->height <= 0.0 ||
             !finiteValue(placement->rotation) || !finiteValue(placement->widthFactor) ||
@@ -466,13 +429,13 @@ YiCadResult YICAD_PLUGIN_CALL text(YiCadGiContextHandle ctx, YiCadStringView val
         }
         DmDocument* document = c.document();
         DmTextStyle* style = nullptr;
-        if (textStyle != nullptr)
+        if (textStyle != YICAD_NULL_HANDLE)
         {
-            if (!ownsResource(document, YICAD_READ_TEXT_STYLE, textStyle))
+            style = const_cast<DmTextStyle*>(resolveResource<DmTextStyle>(document, textStyle));
+            if (style == nullptr)
             {
                 return false;
             }
-            style = const_cast<DmTextStyle*>(static_cast<const DmTextStyle*>(textStyle));
         }
         else if (document != nullptr)
         {
@@ -483,7 +446,6 @@ YiCadResult YICAD_PLUGIN_CALL text(YiCadGiContextHandle ctx, YiCadStringView val
                 style = table->getActive();
             }
         }
-        // 没有文档时没有文字样式，排不了版
         if (style == nullptr || string.isEmpty())
         {
             return style != nullptr;
@@ -492,7 +454,6 @@ YiCadResult YICAD_PLUGIN_CALL text(YiCadGiContextHandle ctx, YiCadStringView val
         {
             return true;
         }
-        // 由单行文字排版：它的 worldDraw 只输出字形，属性取当前的
         TextData data(toDmVector(placement->insertionPoint), placement->height,
                       static_cast<ETextVertMode>(placement->verticalAlignment),
                       static_cast<ETextHorzMode>(placement->horizontalAlignment), string, style, placement->rotation,
@@ -507,8 +468,8 @@ YiCadResult YICAD_PLUGIN_CALL text(YiCadGiContextHandle ctx, YiCadStringView val
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL image(YiCadGiContextHandle ctx, YiCadStringView path, YiCadPoint2d origin,
-                                    YiCadVector2d u, YiCadVector2d v, uint32_t widthPixels,
+YiCadResult YICAD_PLUGIN_CALL image(YiCadGiContextHandle ctx, YiCadStringView path, YiCadPoint3d origin,
+                                    YiCadVector3d u, YiCadVector3d v, uint32_t widthPixels,
                                     uint32_t heightPixels) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
@@ -534,7 +495,7 @@ YiCadResult YICAD_PLUGIN_CALL image(YiCadGiContextHandle ctx, YiCadStringView pa
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL point(YiCadGiContextHandle ctx, YiCadPoint2d position) noexcept
+YiCadResult YICAD_PLUGIN_CALL point(YiCadGiContextHandle ctx, YiCadPoint3d position) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
         if (!finitePoint(position))
@@ -549,7 +510,7 @@ YiCadResult YICAD_PLUGIN_CALL point(YiCadGiContextHandle ctx, YiCadPoint2d posit
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL ray(YiCadGiContextHandle ctx, YiCadPoint2d base, YiCadVector2d direction) noexcept
+YiCadResult YICAD_PLUGIN_CALL ray(YiCadGiContextHandle ctx, YiCadPoint3d base, YiCadVector3d direction) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
         if (!finitePoint(base) || !finitePoint(direction) || !(toDmVector(direction).magnitude() > 0.0))
@@ -564,7 +525,7 @@ YiCadResult YICAD_PLUGIN_CALL ray(YiCadGiContextHandle ctx, YiCadPoint2d base, Y
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL xline(YiCadGiContextHandle ctx, YiCadPoint2d base, YiCadVector2d direction) noexcept
+YiCadResult YICAD_PLUGIN_CALL xline(YiCadGiContextHandle ctx, YiCadPoint3d base, YiCadVector3d direction) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
         if (!finitePoint(base) || !finitePoint(direction) || !(toDmVector(direction).magnitude() > 0.0))
@@ -579,28 +540,28 @@ YiCadResult YICAD_PLUGIN_CALL xline(YiCadGiContextHandle ctx, YiCadPoint2d base,
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL drawBlock(YiCadGiContextHandle ctx, YiCadReadResourceHandle block,
-                                        const YiCadMatrix2d* transform) noexcept
+YiCadResult YICAD_PLUGIN_CALL drawBlock(YiCadGiContextHandle ctx, YiCadHandle block,
+                                        const YiCadMatrix3d* transform) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
-        if (transform == nullptr || !finiteMatrix(*transform) || !ownsResource(c.document(), YICAD_READ_BLOCK, block))
+        const auto* blockObj = resolveResource<DmBlock>(c.document(), block);
+        if (transform == nullptr || !finiteMatrix(*transform) || blockObj == nullptr)
         {
             return false;
         }
         if (c.consume(1))
         {
-            // 块里的随块属性取当前属性（插件设过的，没设过的是实体自己的）
             GiByBlockTraits byBlock;
             byBlock.color = c.color;
             byBlock.lineWeight = c.lineWeight;
             byBlock.lineTypeId = c.lineTypeId;
-            c.wd().geometry().drawShared(*static_cast<const DmBlock*>(block), toGiTransform(*transform), byBlock);
+            c.wd().geometry().drawShared(*blockObj, toGiTransform(*transform), byBlock);
         }
         return true;
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL pushTransform(YiCadGiContextHandle ctx, const YiCadMatrix2d* transform) noexcept
+YiCadResult YICAD_PLUGIN_CALL pushTransform(YiCadGiContextHandle ctx, const YiCadMatrix3d* transform) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
         if (transform == nullptr || !finiteMatrix(*transform) || c.transformDepth >= 1000)
@@ -616,7 +577,6 @@ YiCadResult YICAD_PLUGIN_CALL pushTransform(YiCadGiContextHandle ctx, const YiCa
 YiCadResult YICAD_PLUGIN_CALL popTransform(YiCadGiContextHandle ctx) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
-        // 只能弹出插件自己压入的
         if (c.transformDepth <= 0)
         {
             return false;
@@ -627,7 +587,7 @@ YiCadResult YICAD_PLUGIN_CALL popTransform(YiCadGiContextHandle ctx) noexcept
     });
 }
 
-YiCadResult YICAD_PLUGIN_CALL setScreenSpace(YiCadGiContextHandle ctx, const YiCadPoint2d* anchor) noexcept
+YiCadResult YICAD_PLUGIN_CALL setScreenSpace(YiCadGiContextHandle ctx, const YiCadPoint3d* anchor) noexcept
 {
     return guarded(ctx, [&](PluginGiContext& c) {
         if (anchor != nullptr && !finitePoint(*anchor))
@@ -647,8 +607,8 @@ YiCadResult YICAD_PLUGIN_CALL setScreenSpace(YiCadGiContextHandle ctx, const YiC
     });
 }
 
-YiCadReadResourceHandle YICAD_PLUGIN_CALL findResource(YiCadGiContextHandle ctx, YiCadReadResourceKind kind,
-                                                       YiCadStringView name) noexcept
+YiCadHandle YICAD_PLUGIN_CALL findResource(YiCadGiContextHandle ctx, YiCadReadResourceKind kind,
+                                           YiCadStringView name) noexcept
 {
     try
     {
@@ -656,7 +616,7 @@ YiCadReadResourceHandle YICAD_PLUGIN_CALL findResource(YiCadGiContextHandle ctx,
         QString value;
         if (c == nullptr || c->document() == nullptr || !copyStringView(name, value) || value.isEmpty())
         {
-            return nullptr;
+            return YICAD_NULL_HANDLE;
         }
         DmDocument* document = c->document();
         switch (kind)
@@ -666,38 +626,51 @@ YiCadReadResourceHandle YICAD_PLUGIN_CALL findResource(YiCadGiContextHandle ctx,
             DmLineTypeTable* table = document->getLineTypeTable();
             if (DmLineType* lineType = table->find(value))
             {
-                return lineType;
+                return lineType->handle().value;
             }
-            // 随层、随块是两条保留记录：按名字认（名字来自插件的输入，同读文件时的做法）
             if (value.compare(QStringLiteral("ByLayer"), Qt::CaseInsensitive) == 0)
             {
-                return table->getLineTypeByLayer();
+                return table->byLayerId().handle().value;
             }
             if (value.compare(QStringLiteral("ByBlock"), Qt::CaseInsensitive) == 0)
             {
-                return table->getLineTypeByBlock();
+                return table->byBlockId().handle().value;
             }
-            return nullptr;
+            return YICAD_NULL_HANDLE;
         }
         case YICAD_READ_LAYER:
-            return document->getLayerTable()->find(value);
+        {
+            DmLayer* layer = document->getLayerTable()->find(value);
+            return layer ? layer->handle().value : YICAD_NULL_HANDLE;
+        }
         case YICAD_READ_TEXT_STYLE:
-            return document->getTextStyleTable()->find(value);
+        {
+            DmTextStyle* style = document->getTextStyleTable()->find(value);
+            return style ? style->handle().value : YICAD_NULL_HANDLE;
+        }
         case YICAD_READ_BLOCK:
-            return document->getBlockTable()->find(value);
+        {
+            DmBlock* block = document->getBlockTable()->find(value);
+            return block ? block->handle().value : YICAD_NULL_HANDLE;
+        }
+        case YICAD_READ_LAYOUT:
+        {
+            DmLayout* layout = document->findLayout(value);
+            return layout ? layout->handle().value : YICAD_NULL_HANDLE;
+        }
         default:
-            return nullptr;
+            return YICAD_NULL_HANDLE;
         }
     }
     catch (...)
     {
-        return nullptr;
+        return YICAD_NULL_HANDLE;
     }
 }
 
-const YiCadGiApiV4 kGiApi{
-    static_cast<uint32_t>(sizeof(YiCadGiApiV4)),
-    YICAD_PLUGIN_ABI_V4,
+const YiCadGiApi kGiApi{
+    static_cast<uint32_t>(sizeof(YiCadGiApi)),
+    YICAD_PLUGIN_ABI_V5,
     &setColor,
     &setLayer,
     &setLineType,
@@ -747,7 +720,6 @@ PluginGiContext::PluginGiContext(IGiWorldDraw& wd, const DmEntity* entity, const
 
 PluginGiContext::~PluginGiContext()
 {
-    // 插件没弹出的变换替它弹出，交给接收方的输出保持成对
     try
     {
         while (transformDepth > 0)
@@ -783,7 +755,7 @@ bool PluginGiContext::consume(std::size_t count)
     return true;
 }
 
-const YiCadGiApiV4& pluginGiApi() noexcept
+const YiCadGiApi& pluginGiApi() noexcept
 {
     return kGiApi;
 }

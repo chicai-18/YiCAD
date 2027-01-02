@@ -60,15 +60,17 @@ private:
     static bool isExportableBlock(const yicad::plugin::BlockData& block);
 
     std::vector<yicad::plugin::BlockData> exportableBlocks() const;
+    std::vector<yicad::plugin::BlockData> extraPaperSpaceBlocks() const;
     /// @brief 写之前扫一遍自定义实体：CLASSES 段要在实体之前写出
     void collectClasses();
     void collectClasses(yicad::plugin::EntityIterator entities);
-    void writeEntities(yicad::plugin::EntityIterator entities);
+    void writeEntities(yicad::plugin::EntityIterator entities, DRW::Space space = DRW::ModelSpace);
     void writeCustomEntity(
         const yicad::plugin::CustomEntityData& entity,
-        const yicad::plugin::EntityIterator& entities);
+        const yicad::plugin::EntityIterator& entities,
+        DRW::Space space);
     /// @brief 把自定义实体写成它的图形（基本实体）
-    void writeGraphics(const yicad::plugin::EntityIterator& entities);
+    void writeGraphics(const yicad::plugin::EntityIterator& entities, DRW::Space space);
     void setFailed(bool ok) noexcept;
 
     yicad::plugin::Document m_document;

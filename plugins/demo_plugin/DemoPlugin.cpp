@@ -250,8 +250,7 @@ private:
         }
 
         auto layerData = yicad::plugin::LayerData("Demo Import");
-        layerData.setColor(
-            {YICAD_COLOR_RGB, 0, 80, 160, 240, 0});
+        layerData.setColor(yicad::plugin::makeColorRgb(80, 160, 240));
 
         yicad::plugin::ImportResource layer;
         yicad::plugin::ImportContainer modelSpace;
@@ -267,12 +266,12 @@ private:
         const auto imported = readEntities(input,
             [&](double x1, double y1, double x2, double y2) {
                 return modelSpace.createLine(
-                    {x1, y1}, {x2, y2}, attributes) ==
+                    {x1, y1, 0.0}, {x2, y2, 0.0}, attributes) ==
                     YICAD_IMPORT_SUCCESS;
             },
             [&](double centerX, double centerY, double radius) {
                 return modelSpace.createCircle(
-                    {centerX, centerY}, radius, attributes) ==
+                    {centerX, centerY, 0.0}, radius, attributes) ==
                     YICAD_IMPORT_SUCCESS;
             },
             [&](const demo::PipeData& pipe) {
@@ -383,7 +382,7 @@ private:
             return;
         }
         demo::PipeData pipe;
-        pipe.vertices = {{0.0, 0.0}, {100.0, 0.0}, {100.0, 60.0}};
+        pipe.vertices = {{0.0, 0.0, 0.0}, {100.0, 0.0, 0.0}, {100.0, 60.0, 0.0}};
         pipe.diameter = 10.0;
         const yicad::plugin::CustomEntityData entity(
             demo::PipeClass::ClassName, demo::PipeClass::Version, demo::PipeClass::encodeData(pipe));
@@ -453,7 +452,7 @@ DemoPlugin g_plugin;
 YICAD_PLUGIN_EXPORT uint32_t YICAD_PLUGIN_CALL
 yicad_plugin_get_abi_version(void)
 {
-    return YICAD_PLUGIN_ABI_V4;
+    return YICAD_PLUGIN_ABI_V5;
 }
 
 YICAD_PLUGIN_EXPORT YiCadResult YICAD_PLUGIN_CALL

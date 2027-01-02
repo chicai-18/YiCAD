@@ -114,7 +114,7 @@ DxfPlugin g_plugin;
 YICAD_PLUGIN_EXPORT uint32_t YICAD_PLUGIN_CALL
 yicad_plugin_get_abi_version(void)
 {
-    return YICAD_PLUGIN_ABI_V4;
+    return YICAD_PLUGIN_ABI_V5;
 }
 
 YICAD_PLUGIN_EXPORT YiCadResult YICAD_PLUGIN_CALL

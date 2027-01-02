@@ -1,5 +1,5 @@
 /// @file PluginEntityClass.h
-/// @brief 插件登记的实体类：把 DmPluginEntityClass 的调用转成插件的 C 函数（RENDER_PLAN.md 第 4.8.3 节）
+/// @brief 插件登记的实体类：把 DmPluginEntityClass 的调用转成插件的 ABI v5 C 函数
 
 #ifndef PLUGIN_ENTITY_CLASS_H
 #define PLUGIN_ENTITY_CLASS_H
@@ -17,7 +17,7 @@
 
 class HostApi;
 
-/// @brief 插件登记的一个实体类，见文件说明
+/// @brief 插件登记的一个三维实体类
 /// @details 插件的函数表在登记时复制一份；每次调用都隔离插件抛出的异常（失败时返回 false）。
 ///          插件 shutdown 之前插件运行时调用 detach()：收回这个类建的全部实例缓存，之后 alive() 为假，
 ///          留在撤销栈、剪贴板里的插件实体不再调用插件（只画记下的 GI 流）
@@ -27,7 +27,7 @@ public:
     /// @param pluginId 登记它的插件
     /// @param table 插件的函数表（已校验）；复制一份
     /// @param host 炸开时开临时导入会话用
-    PluginEntityClass(const QString& pluginId, const YiCadEntityClassV4& table, HostApi& host);
+    PluginEntityClass(const QString& pluginId, const YiCadEntityClass& table, HostApi& host);
     ~PluginEntityClass() override;
 
     PluginEntityClass(const PluginEntityClass&) = delete;
@@ -50,22 +50,22 @@ public:
     void destroyCache(void* cache) override;
 
     bool worldDraw(const std::string& data, void* cache, IGiWorldDraw& wd, const DmEntity* entity) const override;
-    bool extents(const std::string& data, void* cache, DmVector& minCorner, DmVector& maxCorner) const override;
-    bool transform(const std::string& data, void* cache, const GiTransform& transform,
+    bool extents(const std::string& data, void* cache, GeBox3d& outBounds) const override;
+    bool transform(const std::string& data, void* cache, const GeMatrix3d& xform,
                    std::string& out) const override;
 
     bool hasGrips() const override { return m_table.getGrips != nullptr && m_table.moveGrips != nullptr; }
-    bool grips(const std::string& data, void* cache, std::vector<DmVector>& out) const override;
+    bool grips(const std::string& data, void* cache, std::vector<GePoint3d>& out) const override;
     bool moveGrips(const std::string& data, void* cache, std::span<const std::uint32_t> indices,
-                   const DmVector& offset, std::string& out) const override;
+                   const GeVector3d& offset, std::string& out) const override;
 
     bool hasSnapPoints() const override { return m_table.getSnapPoints != nullptr; }
-    bool snapPoints(const std::string& data, void* cache, SnapMode mode, const DmVector& pick,
-                    std::vector<DmVector>& out) const override;
+    bool snapPoints(const std::string& data, void* cache, SnapMode mode, const GePoint3d& pick,
+                    std::vector<GePoint3d>& out) const override;
 
     bool hasExplode() const override { return m_table.explode != nullptr; }
     bool explode(const std::string& data, void* cache, const DmEntity& entity,
-                 std::vector<DmEntity*>& out) const override;
+                 std::vector<std::unique_ptr<DmEntity>>& out) const override;
 
     bool hasUpgrade() const override { return m_table.upgrade != nullptr; }
     bool upgrade(std::uint32_t fromVersion, const std::string& data, std::string& out) const override;
@@ -77,7 +77,7 @@ private:
     QString m_pluginId;
     QString m_name;
     std::string m_nameUtf8;                 ///< 类名，日志用
-    YiCadEntityClassV4 m_table{};           ///< 插件的函数表
+    YiCadEntityClass m_table{};             ///< 插件的函数表
     HostApi& m_host;
     std::atomic<bool> m_alive{true};
     std::mutex m_cacheMutex;                ///< 保护 m_caches

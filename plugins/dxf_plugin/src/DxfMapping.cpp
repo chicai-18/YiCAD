@@ -63,20 +63,20 @@ YiCadColorData tableColor(int value) noexcept
     value = std::abs(value);
     if (value >= 1 && value <= 255)
     {
-        return {YICAD_COLOR_ACI, static_cast<uint32_t>(value), 0, 0, 0, 0};
+        return yicad::plugin::makeColorAci(static_cast<uint8_t>(value));
     }
-    return {YICAD_COLOR_BY_LAYER, 0, 0, 0, 0, 0};
+    return yicad::plugin::makeColorByLayer();
 }
 
 YiCadColorData styleColor(int value) noexcept
 {
     if (value == DRW::ColorByBlock)
     {
-        return {YICAD_COLOR_BY_BLOCK, 0, 0, 0, 0, 0};
+        return yicad::plugin::makeColorByBlock();
     }
     if (value == DRW::ColorByLayer)
     {
-        return {YICAD_COLOR_BY_LAYER, 0, 0, 0, 0, 0};
+        return yicad::plugin::makeColorByLayer();
     }
     return tableColor(value);
 }
@@ -159,35 +159,129 @@ bool isInternalArrowBlock(const std::string& blockName)
     return names.find(resourceKey(blockName)) != names.end();
 }
 
-YiCadPoint2d point(const DRW_Coord& value) noexcept
+YiCadPoint3d point(const DRW_Coord& value) noexcept
+{
+    return {value.x, value.y, value.z};
+}
+
+YiCadVector3d vector(const DRW_Coord& value) noexcept
+{
+    return {value.x, value.y, value.z};
+}
+
+YiCadPoint2d point2d(const DRW_Coord& value) noexcept
 {
     return {value.x, value.y};
 }
 
-YiCadVector2d vector(const DRW_Coord& value) noexcept
+YiCadVector2d vector2d(const DRW_Coord& value) noexcept
 {
     return {value.x, value.y};
+}
+
+namespace
+{
+
+double dot3(YiCadVector3d a, YiCadVector3d b) noexcept
+{
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+YiCadVector3d cross3(YiCadVector3d a, YiCadVector3d b) noexcept
+{
+    return {
+        a.y * b.z - a.z * b.y,
+        a.z * b.x - a.x * b.z,
+        a.x * b.y - a.y * b.x};
+}
+
+YiCadVector3d normalize3(YiCadVector3d v, YiCadVector3d fallback) noexcept
+{
+    const double len = std::sqrt(dot3(v, v));
+    if (!std::isfinite(len) || len <= 1.0e-12)
+    {
+        return fallback;
+    }
+    return {v.x / len, v.y / len, v.z / len};
+}
+
+/// @brief 按 AutoCAD Arbitrary Axis Algorithm 计算 OCS 正交基 (xAxis, yAxis)。
+void ocsBasis(YiCadVector3d normal, YiCadVector3d& xAxis, YiCadVector3d& yAxis) noexcept
+{
+    const YiCadVector3d n = normalizeNormal(normal);
+    constexpr double kThreshold = 1.0 / 64.0;
+    const YiCadVector3d ref = (std::fabs(n.x) < kThreshold && std::fabs(n.y) < kThreshold)
+        ? YiCadVector3d{0.0, 1.0, 0.0}
+        : YiCadVector3d{0.0, 0.0, 1.0};
+    xAxis = normalize3(cross3(ref, n), {1.0, 0.0, 0.0});
+    yAxis = normalize3(cross3(n, xAxis), {0.0, 1.0, 0.0});
+}
+
+} // namespace
+
+YiCadVector3d normalizeNormal(const DRW_Coord& value) noexcept
+{
+    return normalizeNormal(YiCadVector3d{value.x, value.y, value.z});
+}
+
+YiCadVector3d normalizeNormal(YiCadVector3d value) noexcept
+{
+    return normalize3(value, {0.0, 0.0, 1.0});
+}
+
+bool isDefaultNormal(YiCadVector3d normal) noexcept
+{
+    return std::fabs(normal.x) <= 1.0e-12 &&
+           std::fabs(normal.y) <= 1.0e-12 &&
+           std::fabs(normal.z - 1.0) <= 1.0e-12;
+}
+
+YiCadPoint3d ocsToWcsPoint(YiCadVector3d normal, YiCadPoint3d value) noexcept
+{
+    const YiCadVector3d n = normalizeNormal(normal);
+    if (isDefaultNormal(n))
+    {
+        return value;
+    }
+    YiCadVector3d xAxis{};
+    YiCadVector3d yAxis{};
+    ocsBasis(n, xAxis, yAxis);
+    return {
+        xAxis.x * value.x + yAxis.x * value.y + n.x * value.z,
+        xAxis.y * value.x + yAxis.y * value.y + n.y * value.z,
+        xAxis.z * value.x + yAxis.z * value.y + n.z * value.z};
+}
+
+YiCadPoint3d wcsToOcsPoint(YiCadVector3d normal, YiCadPoint3d value) noexcept
+{
+    const YiCadVector3d n = normalizeNormal(normal);
+    if (isDefaultNormal(n))
+    {
+        return value;
+    }
+    YiCadVector3d xAxis{};
+    YiCadVector3d yAxis{};
+    ocsBasis(n, xAxis, yAxis);
+    const YiCadVector3d p{value.x, value.y, value.z};
+    return {dot3(p, xAxis), dot3(p, yAxis), dot3(p, n)};
 }
 
 YiCadColorData color(int aci, int color24) noexcept
 {
     if (color24 >= 0)
     {
-        return {
-            YICAD_COLOR_RGB,
-            0,
+        return yicad::plugin::makeColorRgb(
             static_cast<uint8_t>((color24 >> 16) & 0xff),
             static_cast<uint8_t>((color24 >> 8) & 0xff),
-            static_cast<uint8_t>(color24 & 0xff),
-            0};
+            static_cast<uint8_t>(color24 & 0xff));
     }
     if (aci == DRW::ColorByBlock)
     {
-        return {YICAD_COLOR_BY_BLOCK, 0, 0, 0, 0, 0};
+        return yicad::plugin::makeColorByBlock();
     }
     if (aci == DRW::ColorByLayer)
     {
-        return {YICAD_COLOR_BY_LAYER, 0, 0, 0, 0, 0};
+        return yicad::plugin::makeColorByLayer();
     }
     return tableColor(aci);
 }
@@ -331,7 +425,7 @@ yicad::plugin::DimensionStyleData toDimensionStyle(
             styleColor(value.dimclrd),
             styleColor(value.dimclre),
             styleColor(value.dimclrt),
-            {YICAD_COLOR_BY_LAYER, 0, 0, 0, 0, 0})
+            yicad::plugin::makeColorByLayer())
         .setLineWidths(
             DRW_LW_Conv::lineWidth2dxfInt(
                 DRW_LW_Conv::dxfInt2lineWidth(value.dimlwd)),
@@ -384,8 +478,13 @@ yicad::plugin::TextData toText(
     const ResourceMap& lineTypes,
     const ResourceMap& textStyles)
 {
+    const YiCadVector3d normal = normalizeNormal(value.extPoint);
+    auto attributes = toAttributes(value, layers, lineTypes);
+    attributes.setNormal(normal).setElevation(value.basePoint.z);
     yicad::plugin::TextData result(value.text);
-    result.setPlacement(point(value.basePoint), point(value.secPoint))
+    result.setPlacement(
+            ocsToWcsPoint(normal, point(value.basePoint)),
+            ocsToWcsPoint(normal, point(value.secPoint)))
         .setMetrics(
             value.height,
             value.angle / DegreesPerRadian,
@@ -396,7 +495,7 @@ yicad::plugin::TextData toText(
                 std::clamp(static_cast<int>(value.alignH), 0, 5)),
             static_cast<YiCadTextVerticalAlignment>(
                 std::clamp(static_cast<int>(value.alignV), 0, 3)))
-        .setAttributes(toAttributes(value, layers, lineTypes));
+        .setAttributes(std::move(attributes));
     if (const auto* style = findResource(textStyles, value.style))
     {
         result.setStyle(*style);
@@ -410,17 +509,20 @@ yicad::plugin::InsertData toInsert(
     const ResourceMap& layers,
     const ResourceMap& lineTypes)
 {
+    const YiCadVector3d normal = normalizeNormal(value.extPoint);
+    auto attributes = toAttributes(value, layers, lineTypes);
+    attributes.setNormal(normal).setElevation(value.basePoint.z);
     return yicad::plugin::InsertData(block)
         .setPlacement(
-            point(value.basePoint),
-            {value.xscale, value.yscale, 1.0},
+            ocsToWcsPoint(normal, point(value.basePoint)),
+            {value.xscale, value.yscale, value.zscale},
             value.angle)
         .setArray(
             static_cast<uint32_t>(std::max(1, value.colcount)),
             static_cast<uint32_t>(std::max(1, value.rowcount)),
             value.colspace,
             value.rowspace)
-        .setAttributes(toAttributes(value, layers, lineTypes));
+        .setAttributes(std::move(attributes));
 }
 
 yicad::plugin::SolidData toSolid(
@@ -428,22 +530,26 @@ yicad::plugin::SolidData toSolid(
     const ResourceMap& layers,
     const ResourceMap& lineTypes)
 {
-    std::vector<YiCadPoint2d> corners{
-        point(value.basePoint),
-        point(value.secPoint),
+    const YiCadVector3d normal = normalizeNormal(value.extPoint);
+    auto attributes = toAttributes(value, layers, lineTypes);
+    attributes.setNormal(normal).setElevation(value.basePoint.z);
+    std::vector<YiCadPoint3d> corners{
+        ocsToWcsPoint(normal, point(value.basePoint)),
+        ocsToWcsPoint(normal, point(value.secPoint)),
     };
     if (value.thirdPoint.x == value.fourPoint.x &&
-        value.thirdPoint.y == value.fourPoint.y)
+        value.thirdPoint.y == value.fourPoint.y &&
+        value.thirdPoint.z == value.fourPoint.z)
     {
-        corners.push_back(point(value.thirdPoint));
+        corners.push_back(ocsToWcsPoint(normal, point(value.thirdPoint)));
     }
     else
     {
-        corners.push_back(point(value.fourPoint));
-        corners.push_back(point(value.thirdPoint));
+        corners.push_back(ocsToWcsPoint(normal, point(value.fourPoint)));
+        corners.push_back(ocsToWcsPoint(normal, point(value.thirdPoint)));
     }
     return yicad::plugin::SolidData(std::move(corners))
-        .setAttributes(toAttributes(value, layers, lineTypes));
+        .setAttributes(std::move(attributes));
 }
 
 namespace
@@ -454,6 +560,16 @@ constexpr double ExportPi = 3.14159265358979323846;
 DRW_Coord coord(YiCadPoint2d value, double z = 0.0) noexcept
 {
     return {value.x, value.y, z};
+}
+
+DRW_Coord coord(YiCadPoint3d value) noexcept
+{
+    return {value.x, value.y, value.z};
+}
+
+DRW_Coord coordVec(YiCadVector3d value) noexcept
+{
+    return {value.x, value.y, value.z};
 }
 
 std::string nameOr(
@@ -500,7 +616,8 @@ void setColor(DRW_Entity& target, YiCadColorData value) noexcept
 template<typename Entity>
 Entity& setAttributes(
     Entity& target,
-    const yicad::plugin::EntityAttributes& attributes)
+    const yicad::plugin::EntityAttributes& attributes,
+    DRW::Space space = DRW::ModelSpace)
 {
     const auto& data = attributes.abiData();
     target.layer = nameOr(attributes.layerName(), "0");
@@ -508,6 +625,7 @@ Entity& setAttributes(
     target.lWeight = DRW_LW_Conv::dxfInt2lineWidth(data.lineWidth);
     target.ltypeScale = data.lineTypeScale;
     target.visible = data.visible != 0;
+    target.space = space;
     setColor(target, data.color);
     return target;
 }
@@ -571,12 +689,14 @@ std::string dimpost(const yicad::plugin::DimensionStyleData& value)
     return value.prefix() + "<>" + value.suffix();
 }
 
-DRW_Text textEntity(const yicad::plugin::TextData& value)
+DRW_Text textEntity(const yicad::plugin::TextData& value, DRW::Space space = DRW::ModelSpace)
 {
     DRW_Text result;
-    setAttributes(result, value.attributes());
-    result.basePoint = coord(value.insertionPoint());
-    result.secPoint = coord(value.alignmentPoint());
+    setAttributes(result, value.attributes(), space);
+    const YiCadVector3d normal = normalizeNormal(value.attributes().abiData().normal);
+    result.basePoint = coord(wcsToOcsPoint(normal, value.insertionPoint()));
+    result.secPoint = coord(wcsToOcsPoint(normal, value.alignmentPoint()));
+    result.extPoint = coordVec(normal);
     result.text = value.text();
     result.height = value.height();
     result.angle = degrees(value.rotation());
@@ -592,15 +712,17 @@ DRW_Text textEntity(const yicad::plugin::TextData& value)
 
 void fillCommonDimension(
     DRW_Dimension& target,
-    const yicad::plugin::DimensionData& value)
+    const yicad::plugin::DimensionData& value,
+    DRW::Space space = DRW::ModelSpace)
 {
-    setAttributes(target, value.attributes());
+    setAttributes(target, value.attributes(), space);
+    const YiCadVector3d normal = normalizeNormal(value.attributes().abiData().normal);
     target.setStyle(nameOr(value.styleName(), "STANDARD"));
     target.setText(value.textOverride());
-    target.setTextPoint(coord(value.textPosition()));
+    target.setTextPoint(coord(wcsToOcsPoint(normal, value.textPosition())));
     target.setDir(degrees(value.textRotation()));
     target.setTextLineFactor(value.lineSpacingFactor());
-    target.setExtrusion({0.0, 0.0, 1.0});
+    target.setExtrusion(coordVec(normal));
 }
 
 std::shared_ptr<DRW_Entity> hatchLine(
@@ -785,88 +907,106 @@ DRW_Block toDxf(const yicad::plugin::BlockData& value)
     return result;
 }
 
-void applyAttributes(DRW_Entity& target, const yicad::plugin::EntityAttributes& attributes)
+void applyAttributes(
+    DRW_Entity& target,
+    const yicad::plugin::EntityAttributes& attributes,
+    DRW::Space space)
 {
-    setAttributes(target, attributes);
+    setAttributes(target, attributes, space);
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::PointData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::PointData& value, DRW::Space space)
 {
     DRW_Point data;
-    setAttributes(data, value.attributes);
+    setAttributes(data, value.attributes, space);
     data.basePoint = coord(value.position);
     return writer.writePoint(&data);
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::LineData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::LineData& value, DRW::Space space)
 {
     DRW_Line data;
-    setAttributes(data, value.attributes);
+    setAttributes(data, value.attributes, space);
     data.basePoint = coord(value.startPoint);
     data.secPoint = coord(value.endPoint);
     return writer.writeLine(&data);
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::RayData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::RayData& value, DRW::Space space)
 {
     DRW_Ray data;
-    setAttributes(data, value.attributes);
+    setAttributes(data, value.attributes, space);
     data.basePoint = coord(value.basePoint);
-    data.secPoint = coord(value.direction);
+    data.secPoint = coordVec(value.direction);
     return writer.writeRay(&data);
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::XLineData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::XLineData& value, DRW::Space space)
 {
     DRW_Xline data;
-    setAttributes(data, value.attributes);
+    setAttributes(data, value.attributes, space);
     data.basePoint = coord(value.basePoint);
-    data.secPoint = coord(value.direction);
+    data.secPoint = coordVec(value.direction);
     return writer.writeXline(&data);
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::ArcData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::ArcData& value, DRW::Space space)
 {
     DRW_Arc data;
-    setAttributes(data, value.attributes);
-    data.basePoint = coord(value.center);
+    setAttributes(data, value.attributes, space);
+    const YiCadVector3d normal = normalizeNormal(value.attributes.abiData().normal);
+    data.basePoint = coord(wcsToOcsPoint(normal, value.center));
+    data.extPoint = coordVec(normal);
     data.radious = value.radius;
     data.staangle = value.startAngle;
     data.endangle = value.endAngle;
     return writer.writeArc(&data);
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::CircleData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::CircleData& value, DRW::Space space)
 {
     DRW_Circle data;
-    setAttributes(data, value.attributes);
-    data.basePoint = coord(value.center);
+    setAttributes(data, value.attributes, space);
+    const YiCadVector3d normal = normalizeNormal(value.attributes.abiData().normal);
+    data.basePoint = coord(wcsToOcsPoint(normal, value.center));
+    data.extPoint = coordVec(normal);
     data.radious = value.radius;
     return writer.writeCircle(&data);
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::EllipseData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::EllipseData& value, DRW::Space space)
 {
     DRW_Ellipse data;
-    setAttributes(data, value.attributes);
+    setAttributes(data, value.attributes, space);
+    const YiCadVector3d normal = normalizeNormal(value.attributes.abiData().normal);
     data.basePoint = coord(value.center);
-    data.secPoint = coord(value.majorAxis);
+    data.secPoint = coordVec(value.majorAxis);
+    data.extPoint = coordVec(normal);
     data.ratio = value.minorToMajorRatio;
     data.staparam = value.closed ? 0.0 : value.startParameter;
     data.endparam = value.closed ? 2.0 * ExportPi : value.endParameter;
     return writer.writeEllipse(&data);
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::PolylineData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::PolylineData& value, DRW::Space space)
 {
     DRW_LWPolyline data;
-    setAttributes(data, value.attributes());
+    setAttributes(data, value.attributes(), space);
+    const YiCadVector3d normal = normalizeNormal(value.attributes().abiData().normal);
+    data.extPoint = coordVec(normal);
+    data.elevation = value.attributes().abiData().elevation;
     data.flags = value.closed() ? 1 : 0;
+    const bool useElevation = std::fabs(data.elevation) > 1.0e-12;
     for (const auto& source : value.vertices())
     {
+        const YiCadPoint3d ocs = wcsToOcsPoint(normal, source.position);
+        if (!useElevation && isDefaultNormal(normal) && std::fabs(ocs.z) > 1.0e-12)
+        {
+            data.elevation = ocs.z;
+        }
         DRW_Vertex2D vertex;
-        vertex.x = source.position.x;
-        vertex.y = source.position.y;
+        vertex.x = ocs.x;
+        vertex.y = ocs.y;
         vertex.stawidth = source.startWidth;
         vertex.endwidth = source.endWidth;
         vertex.bulge = source.bulge;
@@ -875,7 +1015,7 @@ bool writeEntity(dxfRW& writer, const yicad::plugin::PolylineData& value)
     return writer.writeLWPolyline(&data);
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::SplineData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::SplineData& value, DRW::Space space)
 {
     if (value.definition() == YICAD_SPLINE_FIT_POINTS)
     {
@@ -883,8 +1023,8 @@ bool writeEntity(dxfRW& writer, const yicad::plugin::SplineData& value)
     }
 
     DRW_Spline data;
-    setAttributes(data, value.attributes());
-    data.normalVec = {0.0, 0.0, 1.0};
+    setAttributes(data, value.attributes(), space);
+    data.normalVec = coordVec(normalizeNormal(value.attributes().abiData().normal));
     data.flags = (value.closed() ? 1 : 0) |
         (value.periodic() ? 2 : 0) |
         (value.rational() ? 4 : 0);
@@ -901,35 +1041,39 @@ bool writeEntity(dxfRW& writer, const yicad::plugin::SplineData& value)
     return writer.writeSpline(&data);
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::SolidData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::SolidData& value, DRW::Space space)
 {
     if (value.corners().size() < 3)
     {
         return true;
     }
     DRW_Solid data;
-    setAttributes(data, value.attributes());
-    data.basePoint = coord(value.corners()[0]);
-    data.secPoint = coord(value.corners()[1]);
-    data.thirdPoint = coord(value.corners().size() == 3
-        ? value.corners()[2] : value.corners()[3]);
-    data.fourPoint = coord(value.corners().size() == 3
-        ? value.corners()[2] : value.corners()[2]);
+    setAttributes(data, value.attributes(), space);
+    const YiCadVector3d normal = normalizeNormal(value.attributes().abiData().normal);
+    data.extPoint = coordVec(normal);
+    data.basePoint = coord(wcsToOcsPoint(normal, value.corners()[0]));
+    data.secPoint = coord(wcsToOcsPoint(normal, value.corners()[1]));
+    data.thirdPoint = coord(wcsToOcsPoint(normal, value.corners().size() == 3
+        ? value.corners()[2] : value.corners()[3]));
+    data.fourPoint = coord(wcsToOcsPoint(normal, value.corners().size() == 3
+        ? value.corners()[2] : value.corners()[2]));
     return writer.writeSolid(&data);
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::TextData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::TextData& value, DRW::Space space)
 {
-    auto data = textEntity(value);
+    auto data = textEntity(value, space);
     return writer.writeText(&data);
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::MTextData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::MTextData& value, DRW::Space space)
 {
     DRW_MText data;
-    setAttributes(data, value.attributes());
+    setAttributes(data, value.attributes(), space);
+    const YiCadVector3d normal = normalizeNormal(value.attributes().abiData().normal);
     data.basePoint = coord(value.insertionPoint());
-    data.secPoint = coord(value.direction());
+    data.secPoint = coordVec(value.direction());
+    data.extPoint = coordVec(normal);
     data.text = value.contents();
     data.height = value.characterHeight();
     data.widthscale = value.rectangleWidth();
@@ -938,13 +1082,16 @@ bool writeEntity(dxfRW& writer, const yicad::plugin::MTextData& value)
     // libdxfrw 复用 DRW_Text 字段写入 MTEXT 的组码 72 和 73。
     data.alignH = static_cast<DRW_Text::HAlign>(1);
     data.alignV = static_cast<DRW_Text::VAlign>(1);
-    data.angle = degrees(std::atan2(value.direction().y, value.direction().x));
+    const YiCadPoint3d ocsDir = wcsToOcsPoint(normal,
+        {value.direction().x, value.direction().y, value.direction().z});
+    data.angle = degrees(std::atan2(ocsDir.y, ocsDir.x));
     data.style = nameOr(value.textStyleName(), "STANDARD");
     return writer.writeMText(&data);
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::DimensionData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::DimensionData& value, DRW::Space space)
 {
+    const YiCadVector3d normal = normalizeNormal(value.attributes().abiData().normal);
     std::unique_ptr<DRW_Dimension> data;
     switch (value.kind())
     {
@@ -976,7 +1123,7 @@ bool writeEntity(dxfRW& writer, const yicad::plugin::DimensionData& value)
         result->setFirstLine2(coord(value.line1End()));
         result->setSecondLine1(coord(value.line2Start()));
         result->setSecondLine2(coord(value.line2End()));
-        result->setDimPoint(coord(value.arcPoint()));
+        result->setDimPoint(coord(wcsToOcsPoint(normal, value.arcPoint())));
         data = std::move(result);
         break;
     }
@@ -1004,18 +1151,19 @@ bool writeEntity(dxfRW& writer, const yicad::plugin::DimensionData& value)
         return true;
     }
 
-    fillCommonDimension(*data, value);
+    fillCommonDimension(*data, value, space);
     return writer.writeDimension(data.get());
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::LeaderData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::LeaderData& value, DRW::Space space)
 {
     if (value.vertices().size() < 2)
     {
         return true;
     }
     DRW_Leader data;
-    setAttributes(data, value.attributes());
+    setAttributes(data, value.attributes(), space);
+    data.extrusionPoint = coordVec(normalizeNormal(value.attributes().abiData().normal));
     data.style = nameOr(value.styleName(), "STANDARD");
     data.arrow = value.hasArrow() ? 1 : 0;
     for (const auto& pointValue : value.vertices())
@@ -1027,10 +1175,12 @@ bool writeEntity(dxfRW& writer, const yicad::plugin::LeaderData& value)
     return writer.writeLeader(&data);
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::HatchData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::HatchData& value, DRW::Space space)
 {
     DRW_Hatch data;
-    setAttributes(data, value.attributes());
+    setAttributes(data, value.attributes(), space);
+    data.extPoint = coordVec(normalizeNormal(value.attributes().abiData().normal));
+    data.basePoint.z = value.attributes().abiData().elevation;
     data.name = value.solid() || value.patternName().empty()
         ? "SOLID" : value.patternName();
     data.solid = value.solid() ? 1 : 0;
@@ -1051,16 +1201,18 @@ bool writeEntity(dxfRW& writer, const yicad::plugin::HatchData& value)
     return writer.writeHatch(&data);
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::InsertData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::InsertData& value, DRW::Space space)
 {
     if (value.blockName().empty())
     {
         return true;
     }
     DRW_Insert data;
-    setAttributes(data, value.attributes());
+    setAttributes(data, value.attributes(), space);
+    const YiCadVector3d normal = normalizeNormal(value.attributes().abiData().normal);
     data.name = value.blockName();
-    data.basePoint = coord(value.insertionPoint());
+    data.basePoint = coord(wcsToOcsPoint(normal, value.insertionPoint()));
+    data.extPoint = coordVec(normal);
     data.xscale = value.scale().x;
     data.yscale = value.scale().y;
     data.zscale = value.scale().z;
@@ -1074,27 +1226,28 @@ bool writeEntity(dxfRW& writer, const yicad::plugin::InsertData& value)
 
 bool writeEntity(
     dxfRW&,
-    const yicad::plugin::AttributeDefinitionData&)
+    const yicad::plugin::AttributeDefinitionData&,
+    DRW::Space)
 {
     return true;
 }
 
-bool writeEntity(dxfRW&, const yicad::plugin::AttributeData&)
+bool writeEntity(dxfRW&, const yicad::plugin::AttributeData&, DRW::Space)
 {
     return true;
 }
 
-bool writeEntity(dxfRW& writer, const yicad::plugin::ImageData& value)
+bool writeEntity(dxfRW& writer, const yicad::plugin::ImageData& value, DRW::Space space)
 {
     if (value.path().empty() || !value.clipBoundary().empty())
     {
         return true;
     }
     DRW_Image data;
-    setAttributes(data, value.attributes());
+    setAttributes(data, value.attributes(), space);
     data.basePoint = coord(value.insertionPoint());
-    data.secPoint = coord(value.uVector());
-    data.vVector = coord(value.vVector());
+    data.secPoint = coordVec(value.uVector());
+    data.vVector = coordVec(value.vVector());
     data.sizeu = value.size().x;
     data.sizev = value.size().y;
     data.brightness = value.brightness();
@@ -1105,8 +1258,14 @@ bool writeEntity(dxfRW& writer, const yicad::plugin::ImageData& value)
     {
         definition->u = value.size().x;
         definition->v = value.size().y;
-        definition->up = std::hypot(value.uVector().x, value.uVector().y);
-        definition->vp = std::hypot(value.vVector().x, value.vVector().y);
+        definition->up = std::sqrt(
+            value.uVector().x * value.uVector().x +
+            value.uVector().y * value.uVector().y +
+            value.uVector().z * value.uVector().z);
+        definition->vp = std::sqrt(
+            value.vVector().x * value.vVector().x +
+            value.vVector().y * value.vVector().y +
+            value.vVector().z * value.vVector().z);
         definition->loaded = 1;
         definition->resolution = 0;
     }

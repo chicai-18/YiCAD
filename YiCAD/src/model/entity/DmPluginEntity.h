@@ -67,33 +67,33 @@ public:
     /// @brief 画实体
     /// @param entity 被画的实体：插件按名字找线型、块、文字样式用它的文档，块里的随块属性初值取它的画笔；可为空
     virtual bool worldDraw(const std::string& data, void* cache, IGiWorldDraw& wd, const DmEntity* entity) const = 0;
-    /// @brief 包围框
-    virtual bool extents(const std::string& data, void* cache, DmVector& minCorner, DmVector& maxCorner) const = 0;
-    /// @brief 按仿射变换改动，out 为改动后的数据
-    virtual bool transform(const std::string& data, void* cache, const GiTransform& transform,
+    /// @brief 三维包围框
+    virtual bool extents(const std::string& data, void* cache, GeBox3d& outBounds) const = 0;
+    /// @brief 按三维仿射变换矩阵改动，out 为改动后的数据
+    virtual bool transform(const std::string& data, void* cache, const GeMatrix3d& xform,
                            std::string& out) const = 0;
 
     /// @brief 插件是否提供夹点
     virtual bool hasGrips() const = 0;
-    /// @brief 夹点位置
-    virtual bool grips(const std::string& data, void* cache, std::vector<DmVector>& out) const = 0;
+    /// @brief 三维夹点位置
+    virtual bool grips(const std::string& data, void* cache, std::vector<GePoint3d>& out) const = 0;
     /// @brief 移动夹点，out 为改动后的数据
     /// @param indices grips() 交出的夹点的序号
     virtual bool moveGrips(const std::string& data, void* cache, std::span<const std::uint32_t> indices,
-                           const DmVector& offset, std::string& out) const = 0;
+                           const GeVector3d& offset, std::string& out) const = 0;
 
     /// @brief 插件是否提供捕捉点
     virtual bool hasSnapPoints() const = 0;
     /// @brief 拾取点 pick 附近某种捕捉点的候选
-    virtual bool snapPoints(const std::string& data, void* cache, SnapMode mode, const DmVector& pick,
-                            std::vector<DmVector>& out) const = 0;
+    virtual bool snapPoints(const std::string& data, void* cache, SnapMode mode, const GePoint3d& pick,
+                            std::vector<GePoint3d>& out) const = 0;
 
     /// @brief 插件是否提供炸开
     virtual bool hasExplode() const = 0;
-    /// @brief 炸开成基本实体；新建的实体交给调用方持有
+    /// @brief 炸开成基本实体；新建实体以独占所有权追加到 out
     /// @param entity 被炸开的实体：插件没给属性的部分取它的图层与画笔，建出的实体归它的文档
     virtual bool explode(const std::string& data, void* cache, const DmEntity& entity,
-                         std::vector<DmEntity*>& out) const = 0;
+                         std::vector<std::unique_ptr<DmEntity>>& out) const = 0;
 
     /// @brief 插件是否提供数据升级
     virtual bool hasUpgrade() const = 0;
@@ -184,8 +184,6 @@ protected:
 private:
     /// @brief 插件在、有数据，可以调用插件（读盘时按类建出、尚未读入数据的实体不调用）
     bool callable() const { return m_class && m_class->alive() && !m_data.empty(); }
-    /// @brief 按变换改动数据
-    void applyTransform(const GiTransform& transform);
     /// @brief 插件给的某种捕捉点里离 coord 最近的；没有时返回无效点
     DmVector nearestSnap(DmPluginEntityClass::SnapMode mode, const DmVector& coord, double* dist) const;
     /// @brief 换实例缓存

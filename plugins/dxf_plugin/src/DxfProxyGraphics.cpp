@@ -98,6 +98,13 @@ void putPoint(std::vector<uint8_t>& out, YiCadPoint2d p, double z = 0.0)
     putF64(out, z);
 }
 
+void putPoint(std::vector<uint8_t>& out, YiCadPoint3d p)
+{
+    putF64(out, p.x);
+    putF64(out, p.y);
+    putF64(out, p.z);
+}
+
 void putNormal(std::vector<uint8_t>& out)
 {
     putPoint(out, {0.0, 0.0}, 1.0);
@@ -406,7 +413,7 @@ void ProxyGraphicsWriter::applyAttributes(const yicad::plugin::EntityAttributes&
     }
 }
 
-void ProxyGraphicsWriter::polyline(const std::vector<YiCadPoint2d>& points, uint32_t type)
+void ProxyGraphicsWriter::polyline(const std::vector<YiCadPoint3d>& points, uint32_t type)
 {
     if (points.empty())
     {
@@ -421,7 +428,7 @@ void ProxyGraphicsWriter::polyline(const std::vector<YiCadPoint2d>& points, uint
     command(type, payload);
 }
 
-void ProxyGraphicsWriter::circle(YiCadPoint2d center, double radius)
+void ProxyGraphicsWriter::circle(YiCadPoint3d center, double radius)
 {
     std::vector<uint8_t> payload;
     putPoint(payload, center);
@@ -430,13 +437,13 @@ void ProxyGraphicsWriter::circle(YiCadPoint2d center, double radius)
     command(CmdCircle, payload);
 }
 
-void ProxyGraphicsWriter::arc(YiCadPoint2d center, double radius, double startAngle, double sweep)
+void ProxyGraphicsWriter::arc(YiCadPoint3d center, double radius, double startAngle, double sweep)
 {
     std::vector<uint8_t> payload;
     putPoint(payload, center);
     putF64(payload, radius);
     putNormal(payload);
-    putPoint(payload, {std::cos(startAngle), std::sin(startAngle)});
+    putPoint(payload, YiCadPoint2d{std::cos(startAngle), std::sin(startAngle)});
     putF64(payload, sweep);
     putU32(payload, 0);  // 弧的类型：只画弧
     command(CmdArc, payload);
@@ -506,7 +513,10 @@ void ProxyGraphicsWriter::add(const yicad::plugin::EntityData& entity)
             applyAttributes(value.attributes);
             std::vector<uint8_t> payload;
             putPoint(payload, value.basePoint);
-            putPoint(payload, {value.basePoint.x + value.direction.x, value.basePoint.y + value.direction.y});
+            putPoint(payload, YiCadPoint3d{
+                value.basePoint.x + value.direction.x,
+                value.basePoint.y + value.direction.y,
+                value.basePoint.z + value.direction.z});
             command(std::is_same_v<T, RayData> ? CmdRay : CmdXLine, payload);
         }
         else if constexpr (std::is_same_v<T, ArcData>)
@@ -522,15 +532,23 @@ void ProxyGraphicsWriter::add(const yicad::plugin::EntityData& entity)
         else if constexpr (std::is_same_v<T, EllipseData>)
         {
             applyAttributes(value.attributes);
-            std::vector<YiCadPoint2d> points;
+            std::vector<YiCadPoint2d> points2d;
+            const YiCadPoint2d c2{value.center.x, value.center.y};
+            const YiCadVector2d m2{value.majorAxis.x, value.majorAxis.y};
             if (value.closed)
             {
-                sampleEllipse(value.center, value.majorAxis, value.minorToMajorRatio, 0.0, TwoPi, points);
+                sampleEllipse(c2, m2, value.minorToMajorRatio, 0.0, TwoPi, points2d);
             }
             else
             {
-                sampleEllipse(value.center, value.majorAxis, value.minorToMajorRatio, value.startParameter,
-                    value.endParameter, points);
+                sampleEllipse(c2, m2, value.minorToMajorRatio, value.startParameter,
+                    value.endParameter, points2d);
+            }
+            std::vector<YiCadPoint3d> points;
+            points.reserve(points2d.size());
+            for (const auto& p : points2d)
+            {
+                points.push_back({p.x, p.y, value.center.z});
             }
             polyline(points, CmdPolyline);
         }
@@ -541,7 +559,7 @@ void ProxyGraphicsWriter::add(const yicad::plugin::EntityData& entity)
             const auto& vertices = value.vertices();
             const std::size_t n = vertices.size();
             const std::size_t segments = value.closed() ? n : (n == 0 ? 0 : n - 1);
-            std::vector<YiCadPoint2d> run;
+            std::vector<YiCadPoint3d> run;
             auto flush = [&]() {
                 if (run.size() >= 2)
                 {
@@ -569,8 +587,9 @@ void ProxyGraphicsWriter::add(const yicad::plugin::EntityData& entity)
                 flush();
                 YiCadPoint2d center{};
                 double radius = 0.0, start = 0.0, sweep = 0.0;
-                bulgeArc(a.position, b.position, a.bulge, center, radius, start, sweep);
-                arc(center, radius, start, sweep);
+                bulgeArc({a.position.x, a.position.y}, {b.position.x, b.position.y},
+                    a.bulge, center, radius, start, sweep);
+                arc({center.x, center.y, a.position.z}, radius, start, sweep);
             }
             flush();
         }
@@ -584,7 +603,7 @@ void ProxyGraphicsWriter::add(const yicad::plugin::EntityData& entity)
         {
             applyAttributes(value.attributes());
             const auto& c = value.corners();
-            std::vector<YiCadPoint2d> polygon;
+            std::vector<YiCadPoint3d> polygon;
             if (c.size() == 4)
             {
                 // SOLID 的四个角按"Z"字排：1、2、4、3 才是边界的顺序
@@ -633,7 +652,7 @@ void ProxyGraphicsWriter::add(const yicad::plugin::EntityData& entity)
             std::vector<uint8_t> payload;
             putPoint(payload, value.insertionPoint());
             putNormal(payload);
-            putPoint(payload, {std::cos(value.rotation()), std::sin(value.rotation())});
+            putPoint(payload, YiCadPoint2d{std::cos(value.rotation()), std::sin(value.rotation())});
             putF64(payload, value.height());
             putF64(payload, value.widthFactor() > 0.0 ? value.widthFactor() : 1.0);
             putF64(payload, value.obliqueAngle());
@@ -1250,13 +1269,13 @@ YiCadColorData aciColor(uint32_t aci)
 {
     if (aci == AciByBlock)
     {
-        return {YICAD_COLOR_BY_BLOCK, 0, 0, 0, 0, 0};
+        return yicad::plugin::makeColorByBlock();
     }
     if (aci >= 1 && aci <= 255)
     {
-        return {YICAD_COLOR_ACI, aci, 0, 0, 0, 0};
+        return yicad::plugin::makeColorAci(static_cast<uint8_t>(aci));
     }
-    return {YICAD_COLOR_BY_LAYER, 0, 0, 0, 0, 0};
+    return yicad::plugin::makeColorByLayer();
 }
 
 } // namespace
@@ -1631,17 +1650,19 @@ bool readProxyGraphics(
             switch (raw >> 24)
             {
             case 0xC1:
-                sink.attributes.color = {YICAD_COLOR_BY_BLOCK, 0, 0, 0, 0, 0};
+                sink.attributes.color = yicad::plugin::makeColorByBlock();
                 break;
             case 0xC2:
-                sink.attributes.color = {YICAD_COLOR_RGB, 0, static_cast<uint8_t>(raw >> 16),
-                    static_cast<uint8_t>(raw >> 8), static_cast<uint8_t>(raw), 0};
+                sink.attributes.color = yicad::plugin::makeColorRgb(
+                    static_cast<uint8_t>(raw >> 16),
+                    static_cast<uint8_t>(raw >> 8),
+                    static_cast<uint8_t>(raw));
                 break;
             case 0xC3:
                 sink.attributes.color = aciColor(raw & 0xFF);
                 break;
             default:
-                sink.attributes.color = {YICAD_COLOR_BY_LAYER, 0, 0, 0, 0, 0};
+                sink.attributes.color = yicad::plugin::makeColorByLayer();
                 break;
             }
             break;

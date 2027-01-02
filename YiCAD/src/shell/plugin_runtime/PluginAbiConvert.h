@@ -1,5 +1,5 @@
 /// @file PluginAbiConvert.h
-/// @brief 插件 ABI 的值与宿主类型之间的转换与校验，HostApi、插件实体类（PluginEntityClass）与 GI 表（PluginGi）共用
+/// @brief 插件 ABI v5 的值与宿主类型之间的转换与校验，HostApi、插件实体类（PluginEntityClass）与 GI 表（PluginGi）共用
 
 #ifndef PLUGIN_ABI_CONVERT_H
 #define PLUGIN_ABI_CONVERT_H
@@ -9,6 +9,11 @@
 #include "Datamodel.h"
 #include "DmColor.h"
 #include "DmVector.h"
+#include "GeBox3d.h"
+#include "GeInterop.h"
+#include "GeMatrix3d.h"
+#include "GePoint3d.h"
+#include "GeVector3d.h"
 #include "GiTransform.h"
 
 #include <QByteArray>
@@ -100,10 +105,10 @@ inline bool validLineWidth(int32_t width) noexcept
     }
 }
 
-/// @brief ABI 颜色转宿主颜色；ACI 换成 RGB
-inline bool toDmColor(const YiCadColorData& source, DmColor& color)
+/// @brief 8 字节 ABI 颜色转宿主 8 字节 DmColor；ACI 换成 RGB
+inline bool toDmColor(const YiCadColorData& source, DmColor& color) noexcept
 {
-    if (source.reserved != 0)
+    if (source.reserved[0] != 0 || source.reserved[1] != 0)
     {
         return false;
     }
@@ -123,41 +128,124 @@ inline bool toDmColor(const YiCadColorData& source, DmColor& color)
         color = DM::indexColors[source.aci];
         return true;
     case YICAD_COLOR_RGB:
-        color = DmColor(source.red, source.green, source.blue);
+        color = DmColor(source.red, source.green, source.blue, source.alpha);
         return true;
     default:
         return false;
     }
 }
 
-inline bool finitePoint(const YiCadPoint3d& point) noexcept
+/// @brief 宿主 8 字节 DmColor 转 8 字节 ABI 颜色（随层、随块、RGB+Alpha）
+inline YiCadColorData readColor(const DmColor& value) noexcept
+{
+    if (value.isByLayer())
+    {
+        return {0, 0, 0, 255, YICAD_COLOR_BY_LAYER, 0, {0, 0}};
+    }
+    if (value.isByBlock())
+    {
+        return {0, 0, 0, 255, YICAD_COLOR_BY_BLOCK, 0, {0, 0}};
+    }
+    return {
+        static_cast<uint8_t>(value.red()),
+        static_cast<uint8_t>(value.green()),
+        static_cast<uint8_t>(value.blue()),
+        static_cast<uint8_t>(value.alpha()),
+        YICAD_COLOR_RGB,
+        0,
+        {0, 0}};
+}
+
+inline bool finiteValue(double value) noexcept
 {
     constexpr double limit = 1.0e150;
-    return std::isfinite(point.x) && std::abs(point.x) <= limit &&
-           std::isfinite(point.y) && std::abs(point.y) <= limit &&
-           std::isfinite(point.z) && std::abs(point.z) <= limit;
+    return std::isfinite(value) && std::abs(value) <= limit;
+}
+
+inline bool finitePoint(const YiCadPoint3d& point) noexcept
+{
+    return finiteValue(point.x) && finiteValue(point.y) && finiteValue(point.z);
 }
 
 inline bool finitePoint(const YiCadPoint2d& point) noexcept
 {
-    constexpr double limit = 1.0e150;
-    return std::isfinite(point.x) && std::abs(point.x) <= limit &&
-           std::isfinite(point.y) && std::abs(point.y) <= limit;
+    return finiteValue(point.x) && finiteValue(point.y);
 }
 
-inline DmVector toDmVector(const YiCadPoint3d& point)
+inline GePoint3d toGePoint3d(const YiCadPoint3d& point) noexcept
+{
+    return GePoint3d(point.x, point.y, point.z);
+}
+
+inline GeVector3d toGeVector3d(const YiCadVector3d& vector) noexcept
+{
+    return GeVector3d(vector.x, vector.y, vector.z);
+}
+
+inline DmVector toDmVector(const YiCadPoint3d& point) noexcept
 {
     return DmVector(point.x, point.y, point.z);
 }
 
-inline DmVector toDmVector(const YiCadPoint2d& point)
+inline DmVector toDmVector(const YiCadPoint2d& point) noexcept
 {
     return DmVector(point.x, point.y);
+}
+
+inline YiCadPoint3d toAbiPoint3d(const GePoint3d& point) noexcept
+{
+    return {point.x, point.y, point.z};
+}
+
+inline YiCadPoint3d toAbiPoint3d(const DmVector& point) noexcept
+{
+    return {point.x, point.y, point.z};
+}
+
+inline YiCadVector3d toAbiVector3d(const GeVector3d& vector) noexcept
+{
+    return {vector.x, vector.y, vector.z};
+}
+
+inline YiCadPoint2d readPoint2d(const DmVector& value) noexcept
+{
+    return {value.x, value.y};
+}
+
+inline YiCadPoint3d readPoint(const GePoint3d& value) noexcept
+{
+    return {value.x, value.y, value.z};
+}
+
+inline YiCadPoint3d readPoint(const DmVector& value) noexcept
+{
+    return {value.x, value.y, value.z};
+}
+
+inline YiCadVector3d readVector(const GeVector3d& value) noexcept
+{
+    return {value.x, value.y, value.z};
 }
 
 inline bool validPointArray(const YiCadPoint2dArrayView& points) noexcept
 {
     if (!validFixedArrayView<YiCadPoint2d>(points))
+    {
+        return false;
+    }
+    for (uint32_t index = 0; index < points.count; ++index)
+    {
+        if (!finitePoint(points.data[index]))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+inline bool validPoint3dArray(const YiCadPoint3dArrayView& points) noexcept
+{
+    if (!validFixedArrayView<YiCadPoint3d>(points))
     {
         return false;
     }
@@ -179,8 +267,7 @@ inline bool validDoubleArray(const YiCadDoubleArrayView& values) noexcept
     }
     for (uint32_t index = 0; index < values.count; ++index)
     {
-        if (!std::isfinite(values.data[index]) ||
-            std::abs(values.data[index]) > 1.0e150)
+        if (!finiteValue(values.data[index]))
         {
             return false;
         }
@@ -188,26 +275,53 @@ inline bool validDoubleArray(const YiCadDoubleArrayView& values) noexcept
     return true;
 }
 
-/// @brief 矩阵的系数都有限
-inline bool finiteMatrix(const YiCadMatrix2d& m) noexcept
+/// @brief 4×4 矩阵的系数都有限
+inline bool finiteMatrix(const YiCadMatrix3d& matrix) noexcept
 {
-    return std::isfinite(m.a) && std::isfinite(m.b) && std::isfinite(m.c) &&
-           std::isfinite(m.d) && std::isfinite(m.tx) && std::isfinite(m.ty);
+    for (int i = 0; i < 16; ++i)
+    {
+        if (!finiteValue(matrix.m[i]))
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
-inline GiTransform toGiTransform(const YiCadMatrix2d& m)
+inline GeMatrix3d toGeMatrix3d(const YiCadMatrix3d& matrix) noexcept
 {
-    return GiTransform(m.a, m.b, m.c, m.d, m.tx, m.ty);
+    GeMatrix3d result;
+    for (int r = 0; r < 4; ++r)
+    {
+        for (int c = 0; c < 4; ++c)
+        {
+            result.entry[r][c] = matrix.m[r * 4 + c];
+        }
+    }
+    return result;
 }
 
-inline YiCadMatrix2d toAbiMatrix(const GiTransform& t) noexcept
+inline YiCadMatrix3d toAbiMatrix3d(const GeMatrix3d& matrix) noexcept
 {
-    return {t.a(), t.b(), t.c(), t.d(), t.tx(), t.ty()};
+    YiCadMatrix3d result{};
+    for (int r = 0; r < 4; ++r)
+    {
+        for (int c = 0; c < 4; ++c)
+        {
+            result.m[r * 4 + c] = matrix.entry[r][c];
+        }
+    }
+    return result;
 }
 
-inline YiCadPoint2d readPoint(const DmVector& value) noexcept
+inline GiTransform toGiTransform(const YiCadMatrix3d& matrix) noexcept
 {
-    return {value.x, value.y};
+    return GiTransform::fromGeMatrix3d(toGeMatrix3d(matrix));
+}
+
+inline YiCadMatrix3d toAbiMatrix3d(const GiTransform& transform) noexcept
+{
+    return toAbiMatrix3d(transform.toGeMatrix3d());
 }
 
 /// @brief 把 QString 转成 UTF-8 存进 scratch，交出指向它的视图
@@ -217,23 +331,6 @@ inline YiCadStringView readString(const QString& value, std::string& scratch)
     scratch.assign(bytes.constData(), static_cast<std::size_t>(bytes.size()));
     return {scratch.empty() ? nullptr : scratch.data(),
         static_cast<uint32_t>(scratch.size())};
-}
-
-/// @brief 宿主颜色转 ABI 颜色（随层、随块、RGB）
-inline YiCadColorData readColor(const DmColor& value) noexcept
-{
-    if (value.isByLayer())
-    {
-        return {YICAD_COLOR_BY_LAYER, 0, 0, 0, 0, 0};
-    }
-    if (value.isByBlock())
-    {
-        return {YICAD_COLOR_BY_BLOCK, 0, 0, 0, 0, 0};
-    }
-    return {YICAD_COLOR_RGB, 0,
-        static_cast<uint8_t>(value.red()),
-        static_cast<uint8_t>(value.green()),
-        static_cast<uint8_t>(value.blue()), 0};
 }
 
 } // namespace plugin_abi

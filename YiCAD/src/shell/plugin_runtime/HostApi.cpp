@@ -10,7 +10,9 @@
 #include "DmColor.h"
 #include "DmCustomEntity.h"
 #include "DmCustomEntityRegistry.h"
+#include "DmDictionary.h"
 #include "DmGiExplode.h"
+#include "DmLayout.h"
 #include "DmPluginEntity.h"
 #include "DmProxyEntity.h"
 #include "DmDimensionStyle.h"
@@ -184,6 +186,157 @@ bool validVertexArray(const YiCadVertex2dArrayView& vertices) noexcept
     return validFixedArrayView<YiCadVertex2d>(vertices);
 }
 
+bool validVertex3dArray(const YiCadVertex3dArrayView& vertices) noexcept
+{
+    return validFixedArrayView<YiCadVertex3d>(vertices);
+}
+
+YiCadHandle readHandle(const DmObject* object) noexcept
+{
+    return object == nullptr ? YICAD_NULL_HANDLE : object->handle().value;
+}
+
+/// @brief 通过 64 位持久句柄在文档内 O(1) 解析未逻辑删除的目标类型对象
+template<typename T>
+T* resolveLiveObject(DmDocument* document, YiCadHandle handle) noexcept
+{
+    if (document == nullptr || handle == YICAD_NULL_HANDLE)
+    {
+        return nullptr;
+    }
+    DmObject* object = document->findObject(DmHandle{handle});
+    if (object == nullptr || object->isErased())
+    {
+        return nullptr;
+    }
+    return dynamic_cast<T*>(object);
+}
+
+/// @brief 判断导入/只读容器对应的 OCS 实体法向量是否合法并归一化
+bool normalizeOcsNormal(const YiCadVector3d& input, GeVector3d& normalized) noexcept
+{
+    if (!finitePoint(input))
+    {
+        return false;
+    }
+    const GeVector3d raw = toGeVector3d(input);
+    const double len = raw.length();
+    if (!std::isfinite(len) || len <= DM_TOLERANCE)
+    {
+        return false;
+    }
+    normalized = raw / len;
+    return true;
+}
+
+/// @brief 读取实体的 OCS 法向量与高程（覆盖全部 12 类平面 OCS 实体）
+void readOcsPlacement(const DmEntity* entity, YiCadVector3d& normal, double& elevation) noexcept
+{
+    normal = {0.0, 0.0, 1.0};
+    elevation = 0.0;
+    if (entity == nullptr)
+    {
+        return;
+    }
+    if (const auto* value = dynamic_cast<const DmCircle*>(entity))
+    {
+        const auto& d = value->getData();
+        normal = readVector(d.normal());
+        elevation = d.elevation();
+    }
+    else if (const auto* value = dynamic_cast<const DmArc*>(entity))
+    {
+        const auto& d = value->getDataConstRef();
+        normal = readVector(d.normal());
+        elevation = d.elevation();
+    }
+    else if (const auto* value = dynamic_cast<const DmEllipse*>(entity))
+    {
+        const auto d = value->getData();
+        normal = readVector(d.normal());
+        elevation = d.elevation();
+    }
+    else if (const auto* value = dynamic_cast<const DmPolyline*>(entity))
+    {
+        const auto& d = value->getDataConstRef();
+        normal = readVector(d.normal());
+        elevation = d.elevation();
+    }
+    else if (const auto* value = dynamic_cast<const DmSolid*>(entity))
+    {
+        const auto& d = value->getData();
+        normal = readVector(d.normal());
+        elevation = d.elevation();
+    }
+    else if (const auto* value = dynamic_cast<const DmMText*>(entity))
+    {
+        if (const auto* d = value->getDataConstPtr())
+        {
+            normal = readVector(d->normal());
+            elevation = d->elevation();
+        }
+    }
+    else if (const auto* value = dynamic_cast<const DmText*>(entity))
+    {
+        if (const auto* d = value->getDataConstPtr())
+        {
+            normal = readVector(d->normal());
+            elevation = d->elevation();
+        }
+    }
+    else if (const auto* value = dynamic_cast<const DmBlockReference*>(entity))
+    {
+        normal = readVector(value->normal());
+        elevation = value->elevation();
+    }
+    else if (const auto* value = dynamic_cast<const DmDimension*>(entity))
+    {
+        normal = readVector(value->normal());
+        elevation = value->elevation();
+    }
+    else if (const auto* value = dynamic_cast<const DmLeader*>(entity))
+    {
+        normal = readVector(value->normal());
+        elevation = value->elevation();
+    }
+    else if (const auto* value = dynamic_cast<const DmHatch*>(entity))
+    {
+        const auto d = value->getData();
+        normal = readVector(d.normal());
+        elevation = d.elevation();
+    }
+    else if (const auto* value = dynamic_cast<const DmImage*>(entity))
+    {
+        const auto d = value->getData();
+        normal = readVector(d.normal());
+        elevation = d.elevation();
+    }
+}
+
+/// @brief 在文档所有实体表中查找给定实体的所属表（仅用于低频事务修改）
+EntityTable* findOwningEntityTable(DmDocument* document, const DmEntity* entity) noexcept
+{
+    if (document == nullptr || entity == nullptr)
+    {
+        return nullptr;
+    }
+    EntityTable* found = nullptr;
+    const DmObjectId id = entity->getId();
+    document->forEachEntityTable([&](EntityTable& table) {
+        if (found == nullptr && table.find(id) == entity)
+        {
+            found = &table;
+        }
+    });
+    return found;
+}
+
+/// @brief 判断块定义是否为只读枚举允许输出图片的空间块
+bool isSpaceOrNullBlock(const DmBlock* block) noexcept
+{
+    return block == nullptr || block->isSpaceBlock();
+}
+
 /// @brief 只读枚举交给插件的一等实体（自定义实体另算）
 /// @param allowImage 图片只在模型空间里交出（块里的图片 v3 起就不导出）
 bool exportableEntity(DmEntity* entity, bool allowImage)
@@ -301,21 +454,24 @@ void readAttributes(DmEntity* entity, YiCadEntityAttributes& output) noexcept
 {
     output = {};
     output.structSize = static_cast<uint32_t>(sizeof(output));
-    output.color.method = YICAD_COLOR_BY_LAYER;
+    output.color = {0, 0, 0, 255, YICAD_COLOR_BY_LAYER, 0, {0, 0}};
     output.lineWidth = -1;
     output.lineTypeScale = 1.0;
     output.visible = entity != nullptr && entity->isVisible() ? 1U : 0U;
     output.normal.z = 1.0;
+    output.elevation = 0.0;
     if (entity == nullptr)
     {
         return;
     }
-    output.layer = entity->getLayer(false);
+    output.handle = entity->handle().value;
+    output.layer = readHandle(entity->getLayer(false));
     const auto pen = entity->getPen(false);
-    output.lineType = pen.getLineType();
+    output.lineType = readHandle(pen.getLineType());
     output.color = readColor(pen.getColor());
     output.lineWidth = static_cast<int32_t>(pen.getWidth());
     output.lineTypeScale = entity->getLineTypeScale();
+    readOcsPlacement(entity, output.normal, output.elevation);
 }
 
 } // namespace
@@ -333,31 +489,23 @@ struct HostApi::TransactionRecord
 
 struct HostApi::EntityIteratorRecord
 {
-    struct EntitySnapshot
-    {
-        YiCadEntityType type = YICAD_ENTITY_UNKNOWN;
-        YiCadLineData line{};
-        YiCadCircleData circle{};
-    };
-
-    std::vector<EntitySnapshot> entities;
     std::vector<DmEntity*> readEntities;
     std::vector<std::unique_ptr<DmEntity>> ownedEntities;   ///< entityGraphics 做成的基本实体，readEntities 里指向它们
     DmDocument* document = nullptr;                         ///< 所属文档
     const DmBlock* ownerBlock = nullptr;                    ///< 枚举的块；为空是模型空间
     std::string customData;                                 ///< 当前自定义实体的数据字节
     std::vector<std::string> strings;
-    std::vector<YiCadPoint2d> points;
-    std::vector<YiCadPoint2d> secondaryPoints;
-    std::vector<YiCadVertex2d> vertices;
+    std::vector<YiCadPoint3d> points;
+    std::vector<YiCadPoint3d> secondaryPoints;
+    std::vector<YiCadVertex3d> vertices;
     std::vector<double> doubles;
     std::vector<double> secondaryDoubles;
-    std::vector<std::vector<YiCadHatchEdgeDataV3>> hatchEdges;
+    std::vector<std::vector<YiCadHatchEdgeData>> hatchEdges;
     std::vector<std::vector<std::vector<YiCadPoint2d>>> hatchControlPoints;
     std::vector<std::vector<std::vector<double>>> hatchKnots;
-    std::vector<YiCadHatchLoopDataV3> hatchLoops;
+    std::vector<YiCadHatchLoopData> hatchLoops;
     YiCadEntityAttributes attributes{};
-    YiCadTextDataV3 textData{};
+    YiCadTextData textData{};
     std::size_t nextIndex = 0;
     std::size_t currentIndex = 0;
     bool hasCurrent = false;
@@ -369,7 +517,7 @@ struct HostApi::ImportSessionRecord
     {
         DmDocument* document = nullptr;
         DmBlock* block = nullptr;
-        bool modelSpace = false;
+        bool isSpace = false;
         bool active = false;
         /// @brief 收集的容器：建的实体不进文档，留在 collected 里（炸开会话的模型空间、代理图形容器）
         bool collecting = false;
@@ -381,6 +529,7 @@ struct HostApi::ImportSessionRecord
     struct ResourceRecord
     {
         void* object = nullptr;
+        YiCadHandle handle = YICAD_NULL_HANDLE;
         ContainerRecord* container = nullptr;
         int kind = 0;
         bool active = false;
@@ -404,10 +553,11 @@ struct HostApi::ImportSessionRecord
     std::vector<std::pair<EntityTable*, DmEntity*>> bulkAddedEntities;
     std::vector<std::function<void()>> bulkRollbacks;
     ContainerRecord modelSpace;
+    ContainerRecord paperSpace;
     std::vector<std::unique_ptr<ContainerRecord>> containers;
     std::vector<std::unique_ptr<ResourceRecord>> resources;
     std::unordered_map<const void*, ContainerRecord*> containerIndex;
-    std::unordered_map<const void*, ResourceRecord*> resourceIndex;
+    std::unordered_map<YiCadHandle, ResourceRecord*> resourceIndex;
     std::unordered_map<const DmBlock*, ResourceRecord*> blockResources;
 
     /// @brief 注册容器记录并维护 O(1) 索引
@@ -419,25 +569,21 @@ struct HostApi::ImportSessionRecord
         return raw;
     }
 
-    /// @brief 注册资源记录并维护 O(1) 索引
+    /// @brief 注册资源记录并维护 O(1) 64 位句柄索引
     ResourceRecord* registerResource(std::unique_ptr<ResourceRecord> resource)
     {
         auto* raw = resource.get();
         resources.push_back(std::move(resource));
-        resourceIndex.emplace(raw, raw);
+        if (raw->handle != YICAD_NULL_HANDLE)
+        {
+            resourceIndex.insert_or_assign(raw->handle, raw);
+        }
         if (raw->kind == ImportResourceBlock && raw->object != nullptr)
         {
             blockResources.emplace(static_cast<const DmBlock*>(raw->object), raw);
         }
         return raw;
     }
-};
-
-struct HostApi::EntityHandleRecord
-{
-    DmDocument* document = nullptr;
-    const DmBlock* owner = nullptr;     ///< 所在的块定义；为空是模型空间
-    DmObjectId id;
 };
 
 struct HostApi::EventSubscriptionRecord
@@ -460,8 +606,8 @@ HostApi::HostApi(
     : m_context(context)
     , m_registry(registry)
     , m_importApi{
-          YICAD_IMPORT_API_V4_SIZE,
-          YICAD_PLUGIN_ABI_V4,
+          YICAD_IMPORT_API_V5_SIZE,
+          YICAD_PLUGIN_ABI_V5,
           &HostApi::beginImport,
           &HostApi::commitImport,
           &HostApi::rollbackImport,
@@ -472,6 +618,8 @@ HostApi::HostApi(
           &HostApi::createTextStyle,
           &HostApi::createDimensionStyle,
           &HostApi::getModelSpace,
+          &HostApi::getPaperSpace,
+          &HostApi::getOrCreateLayoutSpace,
           &HostApi::createPoint,
           &HostApi::createLine,
           &HostApi::createRay,
@@ -496,8 +644,8 @@ HostApi::HostApi(
           &HostApi::createCustomEntity,
           &HostApi::beginProxyGraphics}
     , m_readApi{
-          YICAD_READ_API_V4_SIZE,
-          YICAD_PLUGIN_ABI_V4,
+          YICAD_READ_API_V5_SIZE,
+          YICAD_PLUGIN_ABI_V5,
           &HostApi::readDocumentSettings,
           &HostApi::readResourceCount,
           &HostApi::readResourceAt,
@@ -506,14 +654,18 @@ HostApi::HostApi(
           &HostApi::readBlockCount,
           &HostApi::readBlockAt,
           &HostApi::readBlockData,
+          &HostApi::readLayoutCount,
+          &HostApi::readLayoutAt,
+          &HostApi::readLayoutData,
+          &HostApi::readActiveLayout,
           &HostApi::readEntities,
           &HostApi::readEntityNext,
           &HostApi::readEntityData,
           &HostApi::entityIteratorDestroy,
           &HostApi::readEntityGraphics}
     , m_entityApi{
-          static_cast<uint32_t>(sizeof(YiCadEntityApiV4)),
-          YICAD_PLUGIN_ABI_V4,
+          YICAD_ENTITY_API_V5_SIZE,
+          YICAD_PLUGIN_ABI_V5,
           &HostApi::registerEntityClass,
           &HostApi::transactionCreateCustomEntity,
           &HostApi::transactionSetCustomEntityData}
@@ -539,11 +691,6 @@ HostApi::HostApi(
           &HostApi::documentBeginTransaction,
           &HostApi::documentCommitTransaction,
           &HostApi::documentRollbackTransaction,
-          &HostApi::documentCreateEntityIterator,
-          &HostApi::entityIteratorNext,
-          &HostApi::entityIteratorGetLine,
-          &HostApi::entityIteratorGetCircle,
-          &HostApi::entityIteratorDestroy,
           &m_importApi,
           &m_readApi,
           &m_entityApi,
@@ -1095,120 +1242,6 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::documentRollbackTransaction(
     }
 }
 
-YiCadEntityIteratorHandle YICAD_PLUGIN_CALL
-HostApi::documentCreateEntityIterator(
-    YiCadDocumentHandle documentHandle) noexcept
-{
-    try
-    {
-        auto* instance = activeInstance();
-        auto* document = instance == nullptr
-            ? nullptr
-            : instance->resolveDocument(documentHandle);
-        auto* table = document == nullptr ? nullptr : document->activeSpace();
-        if (table == nullptr)
-        {
-            return nullptr;
-        }
-
-        auto record = std::make_unique<EntityIteratorRecord>();
-        record->entities.reserve(static_cast<std::size_t>(table->count()));
-        for (auto* entity : *table)
-        {
-            EntityIteratorRecord::EntitySnapshot snapshot;
-            if (auto* line = dynamic_cast<DmLine*>(entity))
-            {
-                const auto start = line->getStartpoint();
-                const auto end = line->getEndpoint();
-                snapshot.type = YICAD_ENTITY_LINE;
-                snapshot.line = {start.x, start.y, end.x, end.y};
-            }
-            else if (auto* circle = dynamic_cast<DmCircle*>(entity))
-            {
-                const auto center = circle->getCenter();
-                snapshot.type = YICAD_ENTITY_CIRCLE;
-                snapshot.circle = {
-                    center.x, center.y, circle->getRadius()};
-            }
-            record->entities.push_back(snapshot);
-        }
-
-        auto* handle = record.get();
-        instance->m_entityIterators.push_back(std::move(record));
-        return static_cast<void*>(handle);
-    }
-    catch (...)
-    {
-        return nullptr;
-    }
-}
-
-YiCadResult YICAD_PLUGIN_CALL HostApi::entityIteratorNext(
-    YiCadEntityIteratorHandle iteratorHandle,
-    YiCadEntityType* entityType) noexcept
-{
-    auto* instance = activeInstance();
-    auto* iterator = instance == nullptr
-        ? nullptr
-        : instance->resolveEntityIterator(iteratorHandle);
-    if (iterator == nullptr || entityType == nullptr ||
-        iterator->nextIndex >= iterator->entities.size())
-    {
-        if (iterator != nullptr)
-        {
-            iterator->hasCurrent = false;
-        }
-        return YICAD_FAILURE;
-    }
-
-    iterator->currentIndex = iterator->nextIndex++;
-    iterator->hasCurrent = true;
-    *entityType = iterator->entities[iterator->currentIndex].type;
-    return YICAD_SUCCESS;
-}
-
-YiCadResult YICAD_PLUGIN_CALL HostApi::entityIteratorGetLine(
-    YiCadEntityIteratorHandle iteratorHandle,
-    YiCadLineData* line) noexcept
-{
-    auto* instance = activeInstance();
-    auto* iterator = instance == nullptr
-        ? nullptr
-        : instance->resolveEntityIterator(iteratorHandle);
-    if (iterator == nullptr || line == nullptr || !iterator->hasCurrent)
-    {
-        return YICAD_FAILURE;
-    }
-    const auto& current = iterator->entities[iterator->currentIndex];
-    if (current.type != YICAD_ENTITY_LINE)
-    {
-        return YICAD_FAILURE;
-    }
-    *line = current.line;
-    return YICAD_SUCCESS;
-}
-
-YiCadResult YICAD_PLUGIN_CALL HostApi::entityIteratorGetCircle(
-    YiCadEntityIteratorHandle iteratorHandle,
-    YiCadCircleData* circle) noexcept
-{
-    auto* instance = activeInstance();
-    auto* iterator = instance == nullptr
-        ? nullptr
-        : instance->resolveEntityIterator(iteratorHandle);
-    if (iterator == nullptr || circle == nullptr || !iterator->hasCurrent)
-    {
-        return YICAD_FAILURE;
-    }
-    const auto& current = iterator->entities[iterator->currentIndex];
-    if (current.type != YICAD_ENTITY_CIRCLE)
-    {
-        return YICAD_FAILURE;
-    }
-    *circle = current.circle;
-    return YICAD_SUCCESS;
-}
-
 void YICAD_PLUGIN_CALL HostApi::entityIteratorDestroy(
     YiCadEntityIteratorHandle iteratorHandle) noexcept
 {
@@ -1293,12 +1326,16 @@ uint32_t YICAD_PLUGIN_CALL HostApi::readResourceCount(
     }
     case YICAD_READ_DIMENSION_STYLE:
         return document->getDimStyleTable()->count();
+    case YICAD_READ_BLOCK:
+        return document->getBlockTable()->count();
+    case YICAD_READ_LAYOUT:
+        return document->getLayoutTable() == nullptr ? 0U : document->getLayoutTable()->count();
     default:
         return 0;
     }
 }
 
-YiCadReadResourceHandle YICAD_PLUGIN_CALL HostApi::readResourceAt(
+YiCadHandle YICAD_PLUGIN_CALL HostApi::readResourceAt(
     YiCadDocumentHandle documentHandle,
     YiCadReadResourceKind kind,
     uint32_t index) noexcept
@@ -1308,18 +1345,18 @@ YiCadReadResourceHandle YICAD_PLUGIN_CALL HostApi::readResourceAt(
         ? nullptr : instance->resolveDocument(documentHandle);
     if (document == nullptr)
     {
-        return nullptr;
+        return YICAD_NULL_HANDLE;
     }
-    auto at = [index](auto* table) -> YiCadReadResourceHandle {
+    auto at = [index](auto* table) -> YiCadHandle {
         uint32_t current = 0;
         for (auto* value : *table)
         {
             if (current++ == index)
             {
-                return value;
+                return readHandle(value);
             }
         }
-        return nullptr;
+        return YICAD_NULL_HANDLE;
     };
     switch (kind)
     {
@@ -1327,22 +1364,35 @@ YiCadReadResourceHandle YICAD_PLUGIN_CALL HostApi::readResourceAt(
     case YICAD_READ_LAYER: return at(document->getLayerTable());
     case YICAD_READ_TEXT_STYLE: return at(document->getTextStyleTable());
     case YICAD_READ_DIMENSION_STYLE: return at(document->getDimStyleTable());
-    default: return nullptr;
+    case YICAD_READ_BLOCK: return at(document->getBlockTable());
+    case YICAD_READ_LAYOUT:
+    {
+        const auto layouts = document->layouts();
+        return index < layouts.size() ? readHandle(layouts[index]) : YICAD_NULL_HANDLE;
+    }
+    default: return YICAD_NULL_HANDLE;
     }
 }
 
 YiCadResult YICAD_PLUGIN_CALL HostApi::readResourceName(
-    YiCadReadResourceHandle resource,
+    YiCadDocumentHandle documentHandle,
+    YiCadHandle resource,
     YiCadStringView* output) noexcept
 {
     try
     {
         auto* instance = activeInstance();
-        if (instance == nullptr || resource == nullptr || output == nullptr)
+        auto* document = instance == nullptr
+            ? nullptr : instance->resolveDocument(documentHandle);
+        if (document == nullptr || resource == YICAD_NULL_HANDLE || output == nullptr)
         {
             return YICAD_FAILURE;
         }
-        const auto* object = static_cast<const DmObject*>(resource);
+        const auto* object = resolveLiveObject<DmObject>(document, resource);
+        if (object == nullptr)
+        {
+            return YICAD_FAILURE;
+        }
         QString name;
         if (const auto* value = dynamic_cast<const DmLineType*>(object))
         {
@@ -1364,6 +1414,10 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readResourceName(
         {
             name = value->getName();
         }
+        else if (const auto* value = dynamic_cast<const DmLayout*>(object))
+        {
+            name = value->name();
+        }
         else
         {
             return YICAD_FAILURE;
@@ -1379,25 +1433,29 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readResourceName(
 }
 
 YiCadResult YICAD_PLUGIN_CALL HostApi::readResourceData(
-    YiCadReadResourceHandle resource,
+    YiCadDocumentHandle documentHandle,
+    YiCadHandle resource,
     YiCadReadResourceKind kind,
     void* output) noexcept
 {
     try
     {
         auto* instance = activeInstance();
-        if (instance == nullptr || resource == nullptr || output == nullptr)
+        auto* document = instance == nullptr
+            ? nullptr : instance->resolveDocument(documentHandle);
+        if (document == nullptr || resource == YICAD_NULL_HANDLE || output == nullptr)
         {
             return YICAD_FAILURE;
         }
         instance->m_readStringsScratch.resize(3);
         if (kind == YICAD_READ_LINE_TYPE)
         {
-            auto* value = const_cast<DmLineType*>(
-                static_cast<const DmLineType*>(resource));
-            auto* data = static_cast<YiCadLineTypeDataV3*>(output);
+            auto* value = resolveLiveObject<DmLineType>(document, resource);
+            if (value == nullptr) return YICAD_FAILURE;
+            auto* data = static_cast<YiCadLineTypeData*>(output);
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
+            data->handle = value->handle().value;
             data->name = readString(value->getLineTypeName(),
                 instance->m_readStringsScratch[0]);
             data->description = readString(value->getLineTypeDesp(),
@@ -1409,10 +1467,12 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readResourceData(
         }
         if (kind == YICAD_READ_LAYER)
         {
-            const auto* value = static_cast<const DmLayer*>(resource);
-            auto* data = static_cast<YiCadLayerDataV3*>(output);
+            const auto* value = resolveLiveObject<DmLayer>(document, resource);
+            if (value == nullptr) return YICAD_FAILURE;
+            auto* data = static_cast<YiCadLayerData*>(output);
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
+            data->handle = value->handle().value;
             data->name = readString(value->getName(),
                 instance->m_readStringsScratch[0]);
             data->frozen = value->isFrozen() ? 1U : 0U;
@@ -1420,17 +1480,19 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readResourceData(
             data->plottable = value->isPrint() ? 1U : 0U;
             const auto pen = value->getPen();
             data->color = readColor(pen.getColor());
-            data->lineType = pen.getLineType();
+            data->lineType = readHandle(pen.getLineType());
             data->lineWidth = static_cast<int32_t>(pen.getWidth());
             return YICAD_SUCCESS;
         }
         if (kind == YICAD_READ_TEXT_STYLE)
         {
-            const auto* value = static_cast<const DmTextStyle*>(resource);
+            const auto* value = resolveLiveObject<DmTextStyle>(document, resource);
+            if (value == nullptr) return YICAD_FAILURE;
             const auto source = value->getData();
-            auto* data = static_cast<YiCadTextStyleDataV3*>(output);
+            auto* data = static_cast<YiCadTextStyleData*>(output);
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
+            data->handle = value->handle().value;
             data->name = readString(source.name,
                 instance->m_readStringsScratch[0]);
             const auto font = source.pAsciiFont != nullptr
@@ -1452,16 +1514,18 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readResourceData(
         }
         if (kind == YICAD_READ_DIMENSION_STYLE)
         {
-            const auto* value = static_cast<const DmDimensionStyle*>(resource);
+            const auto* value = resolveLiveObject<DmDimensionStyle>(document, resource);
+            if (value == nullptr) return YICAD_FAILURE;
             const auto& source = value->getDataConstRef();
-            auto* data = static_cast<YiCadDimensionStyleDataV3*>(output);
+            auto* data = static_cast<YiCadDimensionStyleData*>(output);
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
+            data->handle = value->handle().value;
             data->name = readString(value->getName(),
                 instance->m_readStringsScratch[0]);
-            data->textStyle = source.textStyle();
-            data->dimLineType = source.dimLineType();
-            data->extensionLineType = source.boundLineType();
+            data->textStyle = readHandle(source.textStyle());
+            data->dimLineType = readHandle(source.dimLineType());
+            data->extensionLineType = readHandle(source.boundLineType());
             data->dimLineColor = readColor(source.dimLineColor());
             data->extensionLineColor = readColor(source.boundLineColor());
             data->textColor = readColor(source.textColor());
@@ -1505,6 +1569,16 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readResourceData(
             data->suppressAngularTrailingZeros = source.resetAnglePostfix();
             return YICAD_SUCCESS;
         }
+        if (kind == YICAD_READ_BLOCK)
+        {
+            return readBlockData(documentHandle, resource,
+                static_cast<YiCadBlockData*>(output));
+        }
+        if (kind == YICAD_READ_LAYOUT)
+        {
+            return readLayoutData(documentHandle, resource,
+                static_cast<YiCadLayoutData*>(output));
+        }
         return YICAD_FAILURE;
     }
     catch (...)
@@ -1522,7 +1596,7 @@ uint32_t YICAD_PLUGIN_CALL HostApi::readBlockCount(
     return document == nullptr ? 0U : document->getBlockTable()->count();
 }
 
-YiCadReadResourceHandle YICAD_PLUGIN_CALL HostApi::readBlockAt(
+YiCadHandle YICAD_PLUGIN_CALL HostApi::readBlockAt(
     YiCadDocumentHandle documentHandle,
     uint32_t index) noexcept
 {
@@ -1531,27 +1605,30 @@ YiCadReadResourceHandle YICAD_PLUGIN_CALL HostApi::readBlockAt(
         ? nullptr : instance->resolveDocument(documentHandle);
     if (document == nullptr)
     {
-        return nullptr;
+        return YICAD_NULL_HANDLE;
     }
     uint32_t current = 0;
     for (auto* block : *document->getBlockTable())
     {
         if (current++ == index)
         {
-            return block;
+            return readHandle(block);
         }
     }
-    return nullptr;
+    return YICAD_NULL_HANDLE;
 }
 
 YiCadResult YICAD_PLUGIN_CALL HostApi::readBlockData(
-    YiCadReadResourceHandle blockHandle,
-    YiCadBlockDataV3* output) noexcept
+    YiCadDocumentHandle documentHandle,
+    YiCadHandle blockHandle,
+    YiCadBlockData* output) noexcept
 {
     try
     {
         auto* instance = activeInstance();
-        const auto* block = static_cast<const DmBlock*>(blockHandle);
+        auto* document = instance == nullptr
+            ? nullptr : instance->resolveDocument(documentHandle);
+        const auto* block = resolveLiveObject<DmBlock>(document, blockHandle);
         if (instance == nullptr || block == nullptr || output == nullptr)
         {
             return YICAD_FAILURE;
@@ -1559,9 +1636,12 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readBlockData(
         instance->m_readStringsScratch.resize(3);
         *output = {};
         output->structSize = static_cast<uint32_t>(sizeof(*output));
+        output->handle = block->handle().value;
         output->name = readString(block->getName(),
             instance->m_readStringsScratch[0]);
         output->basePoint = readPoint(block->getBasePoint());
+        output->kind = static_cast<YiCadBlockKind>(block->kind());
+        output->layoutHandle = readHandle(block->layoutId().get());
         output->externalReferencePath = readString(block->getPath(),
             instance->m_readStringsScratch[1]);
         output->flags = block->hasAttributeDefinitions()
@@ -1574,9 +1654,88 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readBlockData(
     }
 }
 
+uint32_t YICAD_PLUGIN_CALL HostApi::readLayoutCount(
+    YiCadDocumentHandle documentHandle) noexcept
+{
+    auto* instance = activeInstance();
+    auto* document = instance == nullptr
+        ? nullptr : instance->resolveDocument(documentHandle);
+    if (document == nullptr || document->getLayoutTable() == nullptr)
+    {
+        return 0U;
+    }
+    return document->getLayoutTable()->count();
+}
+
+YiCadHandle YICAD_PLUGIN_CALL HostApi::readLayoutAt(
+    YiCadDocumentHandle documentHandle,
+    uint32_t index) noexcept
+{
+    auto* instance = activeInstance();
+    auto* document = instance == nullptr
+        ? nullptr : instance->resolveDocument(documentHandle);
+    if (document == nullptr)
+    {
+        return YICAD_NULL_HANDLE;
+    }
+    const auto layouts = document->layouts();
+    return index < layouts.size() ? readHandle(layouts[index]) : YICAD_NULL_HANDLE;
+}
+
+YiCadResult YICAD_PLUGIN_CALL HostApi::readLayoutData(
+    YiCadDocumentHandle documentHandle,
+    YiCadHandle layoutHandle,
+    YiCadLayoutData* output) noexcept
+{
+    try
+    {
+        auto* instance = activeInstance();
+        auto* document = instance == nullptr
+            ? nullptr : instance->resolveDocument(documentHandle);
+        const auto* layout = resolveLiveObject<DmLayout>(document, layoutHandle);
+        if (instance == nullptr || layout == nullptr || output == nullptr)
+        {
+            return YICAD_FAILURE;
+        }
+        const auto& src = layout->data();
+        instance->m_readStringsScratch.resize(2);
+        *output = {};
+        output->structSize = static_cast<uint32_t>(sizeof(*output));
+        output->tabOrder = src.tabOrder;
+        output->handle = layout->handle().value;
+        output->blockHandle = readHandle(src.blockId.get());
+        output->name = readString(src.name, instance->m_readStringsScratch[0]);
+        output->mediaName = readString(src.mediaName, instance->m_readStringsScratch[1]);
+        output->isModelLayout = src.isModelLayout ? 1U : 0U;
+        output->isReserved = layout->isReserved() ? 1U : 0U;
+        output->paperWidth = src.paperWidth;
+        output->paperHeight = src.paperHeight;
+        output->marginLeft = src.marginLeft;
+        output->marginBottom = src.marginBottom;
+        output->marginRight = src.marginRight;
+        output->marginTop = src.marginTop;
+        output->limMin = readPoint(src.limMin);
+        output->limMax = readPoint(src.limMax);
+        return YICAD_SUCCESS;
+    }
+    catch (...)
+    {
+        return YICAD_FAILURE;
+    }
+}
+
+YiCadHandle YICAD_PLUGIN_CALL HostApi::readActiveLayout(
+    YiCadDocumentHandle documentHandle) noexcept
+{
+    auto* instance = activeInstance();
+    auto* document = instance == nullptr
+        ? nullptr : instance->resolveDocument(documentHandle);
+    return document == nullptr ? YICAD_NULL_HANDLE : readHandle(document->activeLayout());
+}
+
 YiCadEntityIteratorHandle YICAD_PLUGIN_CALL HostApi::readEntities(
     YiCadDocumentHandle documentHandle,
-    YiCadReadResourceHandle blockHandle) noexcept
+    YiCadHandle spaceOrBlock) noexcept
 {
     try
     {
@@ -1587,41 +1746,45 @@ YiCadEntityIteratorHandle YICAD_PLUGIN_CALL HostApi::readEntities(
         {
             return nullptr;
         }
-        auto record = std::make_unique<EntityIteratorRecord>();
-        auto exportable = [&](DmEntity* entity) {
-            return exportableEntity(entity, blockHandle == nullptr);
-        };
-        record->document = document;
-        auto append = [&](auto& table) {
-            for (auto* entity : table)
-            {
-                // v4：自定义实体（插件的、扩展的与代理）原样交出，插件按类名、数据与代理图形写出
-                // （RENDER_PLAN.md 第 4.8.3 节，第 8.4 步）
-                if (entity->getEntityType() == DM::EntityCustom || exportable(entity))
-                {
-                    record->readEntities.push_back(entity);
-                }
-            }
-        };
-        if (blockHandle == nullptr)
+        DmBlock* block = nullptr;
+        if (spaceOrBlock == YICAD_NULL_HANDLE)
         {
-            append(*document->modelSpace());
+            block = document->getBlockTable()->modelSpaceBlock();
         }
         else
         {
-            auto* block = const_cast<DmBlock*>(
-                static_cast<const DmBlock*>(blockHandle));
-            bool found = false;
-            for (auto* value : *document->getBlockTable())
+            DmObject* object = resolveLiveObject<DmObject>(document, spaceOrBlock);
+            if (auto* blk = dynamic_cast<DmBlock*>(object))
             {
-                found = found || value == block;
+                block = blk;
             }
-            if (!found)
+            else if (auto* layout = dynamic_cast<DmLayout*>(object))
+            {
+                block = layout->block();
+            }
+            else
             {
                 return nullptr;
             }
-            record->ownerBlock = block;
-            append(block->getEntityTable());
+        }
+        if (block == nullptr)
+        {
+            return nullptr;
+        }
+        auto record = std::make_unique<EntityIteratorRecord>();
+        const bool allowImage = isSpaceOrNullBlock(block);
+        auto exportable = [&](DmEntity* entity) {
+            return exportableEntity(entity, allowImage);
+        };
+        record->document = document;
+        record->ownerBlock = block->isModelSpace() ? nullptr : block;
+        for (auto* entity : block->getEntityTable())
+        {
+            // 自定义实体（插件的、扩展的与代理）原样交出，插件按类名、数据与代理图形写出
+            if (entity->getEntityType() == DM::EntityCustom || exportable(entity))
+            {
+                record->readEntities.push_back(entity);
+            }
         }
         auto* handle = record.get();
         instance->m_entityIterators.push_back(std::move(record));
@@ -1700,7 +1863,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
         iterator->secondaryDoubles.clear();
         readAttributes(entity, iterator->attributes);
 
-        auto fillText = [&](DmText* source, YiCadTextDataV3& data) {
+        auto fillText = [&](DmText* source, YiCadTextData& data) {
             data = {};
             data.structSize = static_cast<uint32_t>(sizeof(data));
             data.attributes = &iterator->attributes;
@@ -1715,13 +1878,13 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
                 source->getHAlign());
             data.verticalAlignment = static_cast<YiCadTextVerticalAlignment>(
                 source->getVAlign());
-            data.textStyle = source->getStyle();
+            data.textStyle = readHandle(source->getStyle());
         };
 
         if (entity->getEntityType() == DM::EntityCustom)
         {
             const auto* custom = static_cast<const DmCustomEntity*>(entity);
-            auto* data = static_cast<YiCadCustomEntityDataV4*>(output);
+            auto* data = static_cast<YiCadCustomEntityData*>(output);
             iterator->customData = custom->dataBytes();
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
@@ -1731,15 +1894,14 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
             data->proxyFlags = static_cast<uint32_t>(custom->proxyFlags());
             data->data = {reinterpret_cast<const uint8_t*>(iterator->customData.data()),
                 static_cast<uint32_t>(iterator->customData.size())};
-            data->transform = toAbiMatrix(custom->accumulatedTransform());
+            data->transform = toAbiMatrix3d(custom->accumulatedTransform());
             data->isProxy = custom->isProxy() ? 1U : 0U;
-            data->entity = iterator->document == nullptr ? nullptr
-                : instance->entityHandleFor(iterator->document, iterator->ownerBlock, entity);
+            data->entityHandle = entity->handle().value;
             return YICAD_SUCCESS;
         }
         if (auto* value = dynamic_cast<DmAttributeDefinition*>(entity))
         {
-            auto* data = static_cast<YiCadAttributeDefinitionDataV3*>(output);
+            auto* data = static_cast<YiCadAttributeDefinitionData*>(output);
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
             fillText(value, iterator->textData);
@@ -1751,66 +1913,80 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
         }
         if (auto* value = dynamic_cast<DmAttribute*>(entity))
         {
-            auto* data = static_cast<YiCadAttributeDataV3*>(output);
+            auto* data = static_cast<YiCadAttributeData*>(output);
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
             fillText(value, iterator->textData);
             data->text = &iterator->textData;
-            data->insert = value->ownerInsert();
+            data->insert = readHandle(value->ownerInsert());
             data->tag = readString(value->getTag(), iterator->strings[1]);
             data->value = iterator->textData.text;
             return YICAD_SUCCESS;
         }
         if (auto* value = dynamic_cast<DmPoint*>(entity))
         {
-            auto* data = static_cast<YiCadPointDataV3*>(output);
-            *data = {static_cast<uint32_t>(sizeof(*data)),
-                &iterator->attributes, readPoint(value->getPos())};
+            auto* data = static_cast<YiCadPointData*>(output);
+            *data = {};
+            data->structSize = static_cast<uint32_t>(sizeof(*data));
+            data->attributes = &iterator->attributes;
+            data->position = readPoint(value->getPos());
             return YICAD_SUCCESS;
         }
         if (auto* value = dynamic_cast<DmLine*>(entity))
         {
-            auto* data = static_cast<YiCadLineDataV3*>(output);
-            *data = {static_cast<uint32_t>(sizeof(*data)),
-                &iterator->attributes, readPoint(value->getStartpoint()),
-                readPoint(value->getEndpoint())};
+            auto* data = static_cast<YiCadLineData*>(output);
+            *data = {};
+            data->structSize = static_cast<uint32_t>(sizeof(*data));
+            data->attributes = &iterator->attributes;
+            data->startPoint = readPoint(value->getStartpoint());
+            data->endPoint = readPoint(value->getEndpoint());
             return YICAD_SUCCESS;
         }
         if (auto* value = dynamic_cast<DmRay*>(entity))
         {
-            auto* data = static_cast<YiCadRayDataV3*>(output);
-            *data = {static_cast<uint32_t>(sizeof(*data)),
-                &iterator->attributes, readPoint(value->getBasePoint()),
-                readPoint(value->getDirecion())};
+            auto* data = static_cast<YiCadRayData*>(output);
+            *data = {};
+            data->structSize = static_cast<uint32_t>(sizeof(*data));
+            data->attributes = &iterator->attributes;
+            data->basePoint = readPoint(value->getBasePoint());
+            data->direction = readPoint(value->getDirecion());
             return YICAD_SUCCESS;
         }
         if (auto* value = dynamic_cast<DmXline*>(entity))
         {
-            auto* data = static_cast<YiCadXLineDataV3*>(output);
-            *data = {static_cast<uint32_t>(sizeof(*data)),
-                &iterator->attributes, readPoint(value->getBasePoint()),
-                readPoint(value->getDirecion())};
+            auto* data = static_cast<YiCadXLineData*>(output);
+            *data = {};
+            data->structSize = static_cast<uint32_t>(sizeof(*data));
+            data->attributes = &iterator->attributes;
+            data->basePoint = readPoint(value->getBasePoint());
+            data->direction = readPoint(value->getDirecion());
             return YICAD_SUCCESS;
         }
         if (auto* value = dynamic_cast<DmArc*>(entity))
         {
-            auto* data = static_cast<YiCadArcDataV3*>(output);
-            *data = {static_cast<uint32_t>(sizeof(*data)),
-                &iterator->attributes, readPoint(value->getCenter()),
-                value->getRadius(), value->getStartAngle(), value->getEndAngle()};
+            auto* data = static_cast<YiCadArcData*>(output);
+            *data = {};
+            data->structSize = static_cast<uint32_t>(sizeof(*data));
+            data->attributes = &iterator->attributes;
+            data->center = readPoint(value->getCenter());
+            data->radius = value->getRadius();
+            data->startAngle = value->getStartAngle();
+            data->endAngle = value->getEndAngle();
             return YICAD_SUCCESS;
         }
         if (auto* value = dynamic_cast<DmCircle*>(entity))
         {
-            auto* data = static_cast<YiCadCircleDataV3*>(output);
-            *data = {static_cast<uint32_t>(sizeof(*data)),
-                &iterator->attributes, readPoint(value->getCenter()),
-                value->getRadius()};
+            auto* data = static_cast<YiCadCircleData*>(output);
+            *data = {};
+            data->structSize = static_cast<uint32_t>(sizeof(*data));
+            data->attributes = &iterator->attributes;
+            data->center = readPoint(value->getCenter());
+            data->radius = value->getRadius();
             return YICAD_SUCCESS;
         }
         if (auto* value = dynamic_cast<DmEllipse*>(entity))
         {
-            auto* data = static_cast<YiCadEllipseDataV3*>(output);
+            auto* data = static_cast<YiCadEllipseData*>(output);
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
             data->attributes = &iterator->attributes;
@@ -1824,9 +2000,9 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
         }
         if (auto* value = dynamic_cast<DmPolyline*>(entity))
         {
-            auto* data = static_cast<YiCadPolylineDataV3*>(output);
-            const auto source = value->getData();
-            const auto points = source.getVertexs();
+            auto* data = static_cast<YiCadPolylineData*>(output);
+            const auto& source = value->getDataConstRef();
+            const auto& points = source.vertices();
             const auto bulges = source.getBulges();
             const auto widths = source.getLineWeights();
             iterator->vertices.reserve(points.size());
@@ -1848,7 +2024,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
         }
         if (auto* value = dynamic_cast<DmSpline*>(entity))
         {
-            auto* data = static_cast<YiCadSplineDataV3*>(output);
+            auto* data = static_cast<YiCadSplineData*>(output);
             for (const auto& point : value->getControlPoints())
                 iterator->points.push_back(readPoint(point));
             for (const auto& point : value->getFitPoints())
@@ -1871,7 +2047,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
         }
         if (auto* value = dynamic_cast<DmSolid*>(entity))
         {
-            auto* data = static_cast<YiCadSolidDataV3*>(output);
+            auto* data = static_cast<YiCadSolidData*>(output);
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
             data->attributes = &iterator->attributes;
@@ -1883,32 +2059,38 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
         }
         if (auto* value = dynamic_cast<DmMText*>(entity))
         {
-            auto* data = static_cast<YiCadMTextDataV3*>(output);
+            auto* data = static_cast<YiCadMTextData*>(output);
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
             data->attributes = &iterator->attributes;
             data->contents = readString(value->getContent(), iterator->strings[0]);
             data->insertionPoint = readPoint(value->getPosition());
-            data->direction = {std::cos(value->getAngle()), std::sin(value->getAngle())};
+            const GeVector3d normal = value->getDataConstPtr() != nullptr
+                ? value->getDataConstPtr()->normal()
+                : GeVector3d::kZAxis;
+            GeVector3d ocsX, ocsY, ocsZ;
+            GeVector3d::arbitraryAxisBasis(normal, ocsX, ocsY, ocsZ);
+            const double angle = value->getAngle();
+            data->direction = readVector(ocsX * std::cos(angle) + ocsY * std::sin(angle));
             data->characterHeight = value->getCharHeight();
             data->rectangleWidth = value->getWidth();
             data->lineSpacingFactor = value->getLineSpacingFactor();
             data->attachment = static_cast<YiCadMTextAttachment>(value->getJustification()) + 1;
-            data->textStyle = value->getStyle();
+            data->textStyle = readHandle(value->getStyle());
             return YICAD_SUCCESS;
         }
         if (auto* value = dynamic_cast<DmText*>(entity))
         {
-            fillText(value, *static_cast<YiCadTextDataV3*>(output));
+            fillText(value, *static_cast<YiCadTextData*>(output));
             return YICAD_SUCCESS;
         }
         if (auto* value = dynamic_cast<DmBlockReference*>(entity))
         {
-            auto* data = static_cast<YiCadInsertDataV3*>(output);
+            auto* data = static_cast<YiCadInsertData*>(output);
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
             data->attributes = &iterator->attributes;
-            data->block = value->getBlockForInsert();
+            data->block = readHandle(value->getBlockForInsert());
             data->insertionPoint = readPoint(value->getInsertionPoint());
             const auto scale = value->getScale();
             data->scale = {scale.x, scale.y, scale.z};
@@ -1922,7 +2104,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
         }
         if (auto* value = dynamic_cast<DmLeader*>(entity))
         {
-            auto* data = static_cast<YiCadLeaderDataV3*>(output);
+            auto* data = static_cast<YiCadLeaderData*>(output);
             const auto source = value->getData();
             for (const auto& point : source.vertextes)
                 iterator->points.push_back(readPoint(point));
@@ -1932,16 +2114,16 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
             data->vertices = {iterator->points.data(),
                 static_cast<uint32_t>(iterator->points.size())};
             data->hasArrow = source.vertextes.empty() ? 0U : 1U;
-            data->dimensionStyle = source.dimStyle();
+            data->dimensionStyle = readHandle(source.dimStyle());
             return YICAD_SUCCESS;
         }
         if (auto* value = dynamic_cast<DmDimension*>(entity))
         {
-            auto* data = static_cast<YiCadDimensionDataV3*>(output);
+            auto* data = static_cast<YiCadDimensionData*>(output);
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
             data->attributes = &iterator->attributes;
-            data->dimensionStyle = value->getStyle();
+            data->dimensionStyle = readHandle(value->getStyle());
             data->textOverride = readString(value->getLabel(), iterator->strings[0]);
             data->definitionPoint = readPoint(value->getDefinitionPoint());
             data->textPosition = readPoint(value->getMiddleOfText());
@@ -1993,7 +2175,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
         }
         if (auto* value = dynamic_cast<DmHatch*>(entity))
         {
-            auto* data = static_cast<YiCadHatchDataV3*>(output);
+            auto* data = static_cast<YiCadHatchData*>(output);
             const auto region = value->getBoundary();
             if (region == nullptr)
             {
@@ -2006,6 +2188,8 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
             boundaries.insert(boundaries.end(), holes.begin(), holes.end());
             iterator->hatchEdges.clear();
             iterator->hatchLoops.clear();
+            iterator->hatchControlPoints.clear();
+            iterator->hatchKnots.clear();
             iterator->hatchEdges.resize(boundaries.size());
             iterator->hatchControlPoints.resize(boundaries.size());
             iterator->hatchKnots.resize(boundaries.size());
@@ -2019,18 +2203,18 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
                 auto& edges = iterator->hatchEdges[loopIndex];
                 for (auto* edgeEntity : *boundaries[loopIndex])
                 {
-                    YiCadHatchEdgeDataV3 edge{};
+                    YiCadHatchEdgeData edge{};
                     edge.structSize = static_cast<uint32_t>(sizeof(edge));
                     if (auto* line = dynamic_cast<DmLine*>(edgeEntity))
                     {
                         edge.type = YICAD_HATCH_EDGE_LINE;
-                        edge.startPoint = readPoint(line->getStartpoint());
-                        edge.endPoint = readPoint(line->getEndpoint());
+                        edge.startPoint = readPoint2d(line->getStartpoint());
+                        edge.endPoint = readPoint2d(line->getEndpoint());
                     }
                     else if (auto* arc = dynamic_cast<DmArc*>(edgeEntity))
                     {
                         edge.type = YICAD_HATCH_EDGE_CIRCULAR_ARC;
-                        edge.center = readPoint(arc->getCenter());
+                        edge.center = readPoint2d(arc->getCenter());
                         edge.radius = arc->getRadius();
                         edge.startParameter = arc->getStartAngle();
                         edge.endParameter = arc->getEndAngle();
@@ -2039,8 +2223,8 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
                     else if (auto* ellipse = dynamic_cast<DmEllipse*>(edgeEntity))
                     {
                         edge.type = YICAD_HATCH_EDGE_ELLIPTIC_ARC;
-                        edge.center = readPoint(ellipse->getCenter());
-                        edge.majorAxis = readPoint(ellipse->getMajorP());
+                        edge.center = readPoint2d(ellipse->getCenter());
+                        edge.majorAxis = readPoint2d(ellipse->getMajorP());
                         edge.minorToMajorRatio = ellipse->getRatio();
                         edge.startParameter = ellipse->getStartParam();
                         edge.endParameter = ellipse->getEndParam();
@@ -2057,7 +2241,7 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
                         points.emplace_back();
                         knots.push_back(spline->getKnots());
                         for (const auto& point : spline->getControlPoints())
-                            points.back().push_back(readPoint(point));
+                            points.back().push_back(readPoint2d(point));
                         edge.controlPoints = {points.back().data(),
                             static_cast<uint32_t>(points.back().size())};
                         edge.knots = {knots.back().data(),
@@ -2069,14 +2253,14 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
                     }
                     edges.push_back(edge);
                 }
-                YiCadHatchLoopDataV3 loop{};
+                YiCadHatchLoopData loop{};
                 loop.structSize = static_cast<uint32_t>(sizeof(loop));
                 loop.kind = YICAD_HATCH_LOOP_EDGES;
                 loop.role = loopIndex == 0
                     ? YICAD_HATCH_LOOP_OUTER : YICAD_HATCH_LOOP_HOLE;
                 loop.outerLoopIndex = loopIndex == 0 ? UINT32_MAX : 0U;
                 loop.edges = {edges.data(), static_cast<uint32_t>(edges.size()),
-                    static_cast<uint32_t>(sizeof(YiCadHatchEdgeDataV3))};
+                    static_cast<uint32_t>(sizeof(YiCadHatchEdgeData))};
                 iterator->hatchLoops[loopIndex] = loop;
             }
             *data = {};
@@ -2088,12 +2272,12 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::readEntityData(
             data->patternAngle = value->getAngle();
             data->loops = {iterator->hatchLoops.data(),
                 static_cast<uint32_t>(iterator->hatchLoops.size()),
-                static_cast<uint32_t>(sizeof(YiCadHatchLoopDataV3))};
+                static_cast<uint32_t>(sizeof(YiCadHatchLoopData))};
             return YICAD_SUCCESS;
         }
         if (auto* value = dynamic_cast<DmImage*>(entity))
         {
-            auto* data = static_cast<YiCadImageDataV3*>(output);
+            auto* data = static_cast<YiCadImageData*>(output);
             *data = {};
             data->structSize = static_cast<uint32_t>(sizeof(*data));
             data->attributes = &iterator->attributes;
@@ -2164,9 +2348,17 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginImport(
 
         record = std::make_unique<ImportSessionRecord>();
         record->document = document;
+        if (auto* blockTable = document->getBlockTable())
+        {
+            record->modelSpace.block = blockTable->modelSpaceBlock();
+            record->paperSpace.block = blockTable->paperSpaceBlock();
+        }
         record->modelSpace.document = document;
-        record->modelSpace.modelSpace = true;
+        record->modelSpace.isSpace = true;
         record->modelSpace.active = true;
+        record->paperSpace.document = document;
+        record->paperSpace.isSpace = true;
+        record->paperSpace.active = (record->paperSpace.block != nullptr);
         record->savepoint = undoMgr.createSavepoint();
         record->bulkFileImport = (document == instance->m_bulkFileImportDocument);
         if (record->bulkFileImport)
@@ -2441,19 +2633,15 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::setDocumentSettings(
             "炸开会话不能修改文档设置");
     }
     QString codePage;
-    // v4 追加的 CELTSCALE：结构没覆盖它时按 1
-    const bool hasCurrentScale = hasStructField(settings == nullptr ? 0 : settings->structSize,
-        offsetof(YiCadDocumentSettings, currentEntityLineTypeScale),
-        sizeof(double));
-    const double currentScale = hasCurrentScale ? settings->currentEntityLineTypeScale : 1.0;
     if (settings == nullptr ||
         !validStructPrefix(
-            settings->structSize, YICAD_DOCUMENT_SETTINGS_V3_MIN_SIZE) ||
+            settings->structSize, YICAD_DOCUMENT_SETTINGS_MIN_SIZE) ||
         settings->insertionUnits < 0 || settings->insertionUnits > 20 ||
         (settings->measurement != 0 && settings->measurement != 1) ||
         !std::isfinite(settings->globalLineTypeScale) ||
         settings->globalLineTypeScale <= 0.0 ||
-        !std::isfinite(currentScale) || currentScale <= 0.0 ||
+        !std::isfinite(settings->currentEntityLineTypeScale) ||
+        settings->currentEntityLineTypeScale <= 0.0 ||
         !copyStringView(settings->sourceCodePage, codePage))
     {
         return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_ARGUMENT,
@@ -2466,7 +2654,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::setDocumentSettings(
         variables.insert("$INSUNITS", DmVariable(settings->insertionUnits, 70));
         variables.insert("$MEASUREMENT", DmVariable(settings->measurement, 70));
         variables.insert("$LTSCALE", DmVariable(settings->globalLineTypeScale, 40));
-        variables.insert("$CELTSCALE", DmVariable(currentScale, 40));
+        variables.insert("$CELTSCALE", DmVariable(settings->currentEntityLineTypeScale, 40));
         variables.insert("$DWGCODEPAGE", DmVariable(codePage, 3));
         if (session->bulkFileImport)
         {
@@ -2528,13 +2716,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::setDocumentSettings(
 
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLineType(
     YiCadImportSessionHandle sessionHandle,
-    const YiCadLineTypeDataV3* input,
+    const YiCadLineTypeData* input,
     YiCadResourceConflictPolicy conflictPolicy,
-    YiCadImportResourceHandle* resource) noexcept
+    YiCadHandle* resource) noexcept
 {
     if (resource != nullptr)
     {
-        *resource = nullptr;
+        *resource = YICAD_NULL_HANDLE;
     }
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -2549,7 +2737,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLineType(
     QString description;
     if (session == nullptr || input == nullptr || resource == nullptr ||
         !validStructPrefix(
-            input->structSize, YICAD_LINE_TYPE_DATA_V3_MIN_SIZE) ||
+            input->structSize, YICAD_LINE_TYPE_DATA_MIN_SIZE) ||
         !validConflictPolicy(conflictPolicy) ||
         !copyStringView(input->name, name) || name.isEmpty() ||
         !copyStringView(input->description, description))
@@ -2574,12 +2762,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLineType(
     {
         auto resourceRecord =
             std::make_unique<ImportSessionRecord::ResourceRecord>();
-        const auto publishResource = [&](void* object, int kind) {
+        const auto publishResource = [&](DmObject* object, int kind) -> YiCadHandle {
             resourceRecord->object = object;
+            resourceRecord->handle = readHandle(object);
             resourceRecord->kind = kind;
             resourceRecord->active = true;
-            auto* handle = session->registerResource(std::move(resourceRecord));
-            return static_cast<void*>(handle);
+            auto* rec = session->registerResource(std::move(resourceRecord));
+            return rec->handle;
         };
         std::vector<double> elements;
         elements.reserve(input->elements.count);
@@ -2701,13 +2890,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLineType(
 
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLayer(
     YiCadImportSessionHandle sessionHandle,
-    const YiCadLayerDataV3* input,
+    const YiCadLayerData* input,
     YiCadResourceConflictPolicy conflictPolicy,
-    YiCadImportResourceHandle* resource) noexcept
+    YiCadHandle* resource) noexcept
 {
     if (resource != nullptr)
     {
-        *resource = nullptr;
+        *resource = YICAD_NULL_HANDLE;
     }
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -2721,7 +2910,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLayer(
     QString name;
     DmColor color;
     if (session == nullptr || input == nullptr || resource == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_LAYER_DATA_V3_MIN_SIZE) ||
+        !validStructPrefix(input->structSize, YICAD_LAYER_DATA_MIN_SIZE) ||
         !validConflictPolicy(conflictPolicy) ||
         !copyStringView(input->name, name) || name.isEmpty() ||
         !toDmColor(input->color, color) ||
@@ -2733,7 +2922,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLayer(
                   "图层参数无效");
     }
 
-    auto* lineType = input->lineType == nullptr
+    auto* lineType = input->lineType == YICAD_NULL_HANDLE
         ? session->document->getLineTypeTable()->find(LineType::Continuous)
         : static_cast<DmLineType*>(instance->resolveImportResource(
               session, input->lineType, ImportResourceLineType));
@@ -2747,12 +2936,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLayer(
     {
         auto resourceRecord =
             std::make_unique<ImportSessionRecord::ResourceRecord>();
-        const auto publishResource = [&](void* object, int kind) {
+        const auto publishResource = [&](DmObject* object, int kind) -> YiCadHandle {
             resourceRecord->object = object;
+            resourceRecord->handle = readHandle(object);
             resourceRecord->kind = kind;
             resourceRecord->active = true;
-            auto* handle = session->registerResource(std::move(resourceRecord));
-            return static_cast<void*>(handle);
+            auto* rec = session->registerResource(std::move(resourceRecord));
+            return rec->handle;
         };
         auto* table = session->document->getLayerTable();
         auto* existing = table->find(name);
@@ -2837,13 +3027,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLayer(
 
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createTextStyle(
     YiCadImportSessionHandle sessionHandle,
-    const YiCadTextStyleDataV3* input,
+    const YiCadTextStyleData* input,
     YiCadResourceConflictPolicy conflictPolicy,
-    YiCadImportResourceHandle* resource) noexcept
+    YiCadHandle* resource) noexcept
 {
     if (resource != nullptr)
     {
-        *resource = nullptr;
+        *resource = YICAD_NULL_HANDLE;
     }
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -2863,7 +3053,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createTextStyle(
         YICAD_TEXT_GENERATION_VERTICAL;
     if (session == nullptr || input == nullptr || resource == nullptr ||
         !validStructPrefix(
-            input->structSize, YICAD_TEXT_STYLE_DATA_V3_MIN_SIZE) ||
+            input->structSize, YICAD_TEXT_STYLE_DATA_MIN_SIZE) ||
         !validConflictPolicy(conflictPolicy) ||
         !copyStringView(input->name, name) || name.isEmpty() ||
         !copyStringView(input->fontFile, fontFile) || fontFile.isEmpty() ||
@@ -2882,12 +3072,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createTextStyle(
     {
         auto resourceRecord =
             std::make_unique<ImportSessionRecord::ResourceRecord>();
-        const auto publishResource = [&](void* object, int kind) {
+        const auto publishResource = [&](DmObject* object, int kind) -> YiCadHandle {
             resourceRecord->object = object;
+            resourceRecord->handle = readHandle(object);
             resourceRecord->kind = kind;
             resourceRecord->active = true;
-            auto* handle = session->registerResource(std::move(resourceRecord));
-            return static_cast<void*>(handle);
+            auto* rec = session->registerResource(std::move(resourceRecord));
+            return rec->handle;
         };
         DmTextStyleData desired;
         desired.name = name;
@@ -3058,13 +3249,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createTextStyle(
 
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimensionStyle(
     YiCadImportSessionHandle sessionHandle,
-    const YiCadDimensionStyleDataV3* input,
+    const YiCadDimensionStyleData* input,
     YiCadResourceConflictPolicy conflictPolicy,
-    YiCadImportResourceHandle* resource) noexcept
+    YiCadHandle* resource) noexcept
 {
     if (resource != nullptr)
     {
-        *resource = nullptr;
+        *resource = YICAD_NULL_HANDLE;
     }
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -3084,7 +3275,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimensionStyle(
     DmColor textFillColor;
     if (session == nullptr || input == nullptr || resource == nullptr ||
         !validStructPrefix(
-            input->structSize, YICAD_DIMENSION_STYLE_DATA_V3_MIN_SIZE) ||
+            input->structSize, YICAD_DIMENSION_STYLE_DATA_MIN_SIZE) ||
         !validConflictPolicy(conflictPolicy) ||
         !copyStringView(input->name, name) || name.isEmpty() ||
         !copyStringView(input->prefix, prefix) ||
@@ -3161,12 +3352,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimensionStyle(
     {
         auto resourceRecord =
             std::make_unique<ImportSessionRecord::ResourceRecord>();
-        const auto publishResource = [&](void* object, int kind) {
+        const auto publishResource = [&](DmObject* object, int kind) -> YiCadHandle {
             resourceRecord->object = object;
+            resourceRecord->handle = readHandle(object);
             resourceRecord->kind = kind;
             resourceRecord->active = true;
-            auto* handle = session->registerResource(std::move(resourceRecord));
-            return static_cast<void*>(handle);
+            auto* rec = session->registerResource(std::move(resourceRecord));
+            return rec->handle;
         };
         DmDimensionStyleData desired;
         desired.name = name;
@@ -3357,10 +3549,269 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::getModelSpace(
     return YICAD_IMPORT_SUCCESS;
 }
 
+YiCadImportResult YICAD_PLUGIN_CALL HostApi::getPaperSpace(
+    YiCadImportSessionHandle sessionHandle,
+    YiCadImportContainerHandle* container) noexcept
+{
+    if (container != nullptr)
+    {
+        *container = nullptr;
+    }
+    auto* instance = activeInstance();
+    auto* session = instance == nullptr
+        ? nullptr
+        : instance->resolveImportSession(sessionHandle);
+    if (session == nullptr)
+    {
+        return instance == nullptr ? YICAD_IMPORT_ERROR_INVALID_HANDLE
+            : instance->setImportError(YICAD_IMPORT_ERROR_INVALID_HANDLE,
+                  "导入会话句柄无效或已过期");
+    }
+    if (session->explodeOnly)
+    {
+        return instance->setImportError(YICAD_IMPORT_ERROR_UNSUPPORTED,
+            "炸开会话不支持图纸空间容器");
+    }
+    if (container == nullptr)
+    {
+        return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_ARGUMENT,
+            "图纸空间输出参数为空");
+    }
+    if (session->paperSpace.block == nullptr)
+    {
+        return instance->setImportError(YICAD_IMPORT_ERROR_RESOURCE_NOT_FOUND,
+            "文档默认图纸空间块不可用");
+    }
+    *container = static_cast<void*>(&session->paperSpace);
+    instance->clearImportError();
+    return YICAD_IMPORT_SUCCESS;
+}
+
+YiCadImportResult YICAD_PLUGIN_CALL HostApi::getOrCreateLayoutSpace(
+    YiCadImportSessionHandle sessionHandle,
+    const YiCadLayoutData* data,
+    YiCadHandle* layoutHandle,
+    YiCadImportContainerHandle* container) noexcept
+{
+    if (layoutHandle != nullptr) *layoutHandle = YICAD_NULL_HANDLE;
+    if (container != nullptr) *container = nullptr;
+    auto* instance = activeInstance();
+    auto* session = instance == nullptr
+        ? nullptr
+        : instance->resolveImportSession(sessionHandle);
+    if (session == nullptr)
+    {
+        return instance == nullptr ? YICAD_IMPORT_ERROR_INVALID_HANDLE
+            : instance->setImportError(YICAD_IMPORT_ERROR_INVALID_HANDLE,
+                  "导入会话句柄无效或已过期");
+    }
+    if (session->explodeOnly)
+    {
+        return instance->setImportError(YICAD_IMPORT_ERROR_UNSUPPORTED,
+            "炸开会话不能获取或创建布局空间");
+    }
+    QString rawName;
+    QString mediaName;
+    if (data == nullptr || layoutHandle == nullptr || container == nullptr ||
+        !validStructPrefix(data->structSize, YICAD_LAYOUT_DATA_MIN_SIZE) ||
+        !copyStringView(data->name, rawName) ||
+        !copyStringView(data->mediaName, mediaName) ||
+        data->isModelLayout > 1)
+    {
+        return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_ARGUMENT,
+            "布局参数无效");
+    }
+    const QString name = rawName.trimmed();
+    if (name.isEmpty())
+    {
+        return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_ARGUMENT,
+            "布局名称不能为空");
+    }
+
+    auto ensureContainer = [&](DmBlock* block) -> ImportSessionRecord::ContainerRecord* {
+        if (block == session->modelSpace.block)
+        {
+            return &session->modelSpace;
+        }
+        if (block == session->paperSpace.block)
+        {
+            return &session->paperSpace;
+        }
+        for (const auto& existing : session->containers)
+        {
+            if (existing->active && existing->isSpace && existing->block == block)
+            {
+                return existing.get();
+            }
+        }
+        auto record = std::make_unique<ImportSessionRecord::ContainerRecord>();
+        record->document = session->document;
+        record->block = block;
+        record->isSpace = true;
+        record->active = true;
+        return session->registerContainer(std::move(record));
+    };
+
+    try
+    {
+        DmDocument* document = session->document;
+        DmLayout* layout = document->findLayout(name);
+        if (layout != nullptr)
+        {
+            if (data->isModelLayout != 0 && !layout->isModelLayout())
+            {
+                return instance->setImportError(YICAD_IMPORT_ERROR_NAME_CONFLICT,
+                    "同名布局不是模型空间布局");
+            }
+            DmBlock* block = layout->block();
+            if (block == nullptr)
+            {
+                return instance->setImportError(YICAD_IMPORT_ERROR_RESOURCE_NOT_FOUND,
+                    "布局关联的空间块不存在");
+            }
+            *layoutHandle = layout->handle().value;
+            *container = static_cast<void*>(ensureContainer(block));
+            instance->clearImportError();
+            return YICAD_IMPORT_SUCCESS;
+        }
+        if (data->isModelLayout != 0)
+        {
+            return instance->setImportError(YICAD_IMPORT_ERROR_UNSUPPORTED,
+                "不支持新建额外的模型空间布局");
+        }
+
+        auto applyOptionalMetadata = [&](DmLayoutData& target) {
+            if (!mediaName.isEmpty())
+            {
+                target.mediaName = mediaName;
+            }
+            if (std::isfinite(data->paperWidth) && data->paperWidth > 0.0 &&
+                std::isfinite(data->paperHeight) && data->paperHeight > 0.0)
+            {
+                target.paperWidth = data->paperWidth;
+                target.paperHeight = data->paperHeight;
+            }
+            if (std::isfinite(data->marginLeft) && data->marginLeft >= 0.0 &&
+                std::isfinite(data->marginBottom) && data->marginBottom >= 0.0 &&
+                std::isfinite(data->marginRight) && data->marginRight >= 0.0 &&
+                std::isfinite(data->marginTop) && data->marginTop >= 0.0)
+            {
+                target.marginLeft = data->marginLeft;
+                target.marginBottom = data->marginBottom;
+                target.marginRight = data->marginRight;
+                target.marginTop = data->marginTop;
+            }
+            if (finitePoint(data->limMin) && finitePoint(data->limMax) &&
+                (data->limMax.x > data->limMin.x || data->limMax.y > data->limMin.y))
+            {
+                target.limMin = toGePoint3d(data->limMin);
+                target.limMax = toGePoint3d(data->limMax);
+            }
+        };
+
+        if (session->bulkFileImport)
+        {
+            auto* blockTable = document->getBlockTable();
+            auto* layoutTable = document->getLayoutTable();
+            auto* layoutDict = document->layoutDictionary();
+            if (blockTable == nullptr || layoutTable == nullptr || layoutDict == nullptr)
+            {
+                return instance->setImportError(YICAD_IMPORT_ERROR_TRANSACTION_FAILED,
+                    "文档布局或字典表不可用");
+            }
+            int nextOrder = 1;
+            for (DmLayout* existing : *layoutTable)
+            {
+                if (existing != nullptr)
+                {
+                    nextOrder = std::max(nextOrder, existing->tabOrder() + 1);
+                }
+            }
+
+            DmBlockData blockData(blockTable->newPaperSpaceName(), DmVector(0.0, 0.0), false);
+            blockData.kind = DmBlockKind::PaperSpace;
+            blockData.visibleInBlockList = false;
+            auto spaceBlock = std::make_unique<DmBlock>(document, blockData);
+            DmBlock* rawBlock = spaceBlock.get();
+            if (!blockTable->add_direct(rawBlock))
+            {
+                return instance->setImportError(YICAD_IMPORT_ERROR_TRANSACTION_FAILED,
+                    "无法添加新图纸空间块");
+            }
+            spaceBlock.release();
+            session->bulkRollbacks.push_back([blockTable, rawBlock]() {
+                blockTable->remove_direct(rawBlock);
+            });
+
+            DmLayoutData layoutData;
+            layoutData.name = name;
+            layoutData.blockId = DmTypedId<DmBlock>(rawBlock->getId());
+            layoutData.tabOrder = data->tabOrder > 0 ? data->tabOrder : nextOrder;
+            layoutData.isModelLayout = false;
+            applyOptionalMetadata(layoutData);
+            auto newLayout = std::make_unique<DmLayout>(layoutData);
+            newLayout->setDocument(document);
+            DmLayout* rawLayout = newLayout.get();
+            if (!layoutTable->add_direct(rawLayout))
+            {
+                return instance->setImportError(YICAD_IMPORT_ERROR_TRANSACTION_FAILED,
+                    "无法添加新布局对象");
+            }
+            newLayout.release();
+            session->bulkRollbacks.push_back([layoutTable, rawLayout]() {
+                layoutTable->remove_direct(rawLayout);
+            });
+
+            rawBlock->setLayoutId(DmTypedId<DmLayout>(rawLayout->getId()));
+            layoutDict->setAt(name, rawLayout->getId());
+            session->bulkRollbacks.push_back([layoutDict, name]() {
+                layoutDict->remove(name);
+            });
+
+            *layoutHandle = rawLayout->handle().value;
+            *container = static_cast<void*>(ensureContainer(rawBlock));
+            instance->clearImportError();
+            return YICAD_IMPORT_SUCCESS;
+        }
+
+        layout = document->createLayout(name);
+        if (layout == nullptr || layout->block() == nullptr)
+        {
+            return instance->setImportError(YICAD_IMPORT_ERROR_TRANSACTION_FAILED,
+                "创建布局失败");
+        }
+        DmLayoutData updated = layout->data();
+        if (data->tabOrder > 0)
+        {
+            updated.tabOrder = data->tabOrder;
+        }
+        applyOptionalMetadata(updated);
+        if (auto* layoutTable = document->getLayoutTable())
+        {
+            layoutTable->startModify(layout);
+            layout->setData(updated);
+        }
+        *layoutHandle = layout->handle().value;
+        *container = static_cast<void*>(ensureContainer(layout->block()));
+        instance->clearImportError();
+        return YICAD_IMPORT_SUCCESS;
+    }
+    catch (const std::bad_alloc&)
+    {
+        return instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_MEMORY,
+            "创建布局时内存不足");
+    }
+    catch (...)
+    {
+        return instance->setImportError(YICAD_IMPORT_ERROR_TRANSACTION_FAILED,
+            "创建布局失败");
+    }
+}
+
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createPoint(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle container,
-    const YiCadPointDataV3* input) noexcept
+    const YiCadPointData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -3373,7 +3824,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createPoint(
                   "导入会话句柄无效或已过期");
     }
     if (input == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_POINT_DATA_V3_MIN_SIZE) ||
+        !validStructPrefix(input->structSize, YICAD_POINT_DATA_MIN_SIZE) ||
         !finitePoint(input->position))
     {
         return instance == nullptr ? YICAD_IMPORT_ERROR_INVALID_ARGUMENT
@@ -3400,7 +3851,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createPoint(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLine(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle container,
-    const YiCadLineDataV3* input) noexcept
+    const YiCadLineData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -3413,7 +3864,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLine(
                   "导入会话句柄无效或已过期");
     }
     if (input == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_LINE_DATA_V3_MIN_SIZE))
+        !validStructPrefix(input->structSize, YICAD_LINE_DATA_MIN_SIZE))
     {
         return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_ARGUMENT,
             "线段结构为空或被截短");
@@ -3448,7 +3899,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLine(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createRay(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle container,
-    const YiCadRayDataV3* input) noexcept
+    const YiCadRayData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -3461,7 +3912,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createRay(
                   "导入会话句柄无效或已过期");
     }
     if (input == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_RAY_DATA_V3_MIN_SIZE) ||
+        !validStructPrefix(input->structSize, YICAD_RAY_DATA_MIN_SIZE) ||
         !finitePoint(input->basePoint) || !finitePoint(input->direction) ||
         !std::isfinite(toDmVector(input->direction).magnitude()) ||
         toDmVector(input->direction).magnitude() <= DM_TOLERANCE)
@@ -3491,7 +3942,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createRay(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createXLine(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle container,
-    const YiCadXLineDataV3* input) noexcept
+    const YiCadXLineData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -3504,7 +3955,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createXLine(
                   "导入会话句柄无效或已过期");
     }
     if (input == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_XLINE_DATA_V3_MIN_SIZE) ||
+        !validStructPrefix(input->structSize, YICAD_XLINE_DATA_MIN_SIZE) ||
         !finitePoint(input->basePoint) || !finitePoint(input->direction) ||
         !std::isfinite(toDmVector(input->direction).magnitude()) ||
         toDmVector(input->direction).magnitude() <= DM_TOLERANCE)
@@ -3534,7 +3985,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createXLine(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createArc(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle container,
-    const YiCadArcDataV3* input) noexcept
+    const YiCadArcData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -3547,7 +3998,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createArc(
                   "导入会话句柄无效或已过期");
     }
     if (input == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_ARC_DATA_V3_MIN_SIZE) ||
+        !validStructPrefix(input->structSize, YICAD_ARC_DATA_MIN_SIZE) ||
         !finitePoint(input->center) || !std::isfinite(input->radius) ||
         !std::isfinite(input->startAngle) || !std::isfinite(input->endAngle) ||
         input->radius <= DM_TOLERANCE || input->radius > 1.0e150 ||
@@ -3560,9 +4011,9 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createArc(
     YiCadEntityAttributes attributes{};
     const auto attributesResult = instance->normalizeImportEntityAttributes(
         session, input->attributes, attributes);
-    const auto normal = toDmVector(attributes.normal);
+    GeVector3d normal;
     if (attributesResult != YICAD_IMPORT_SUCCESS ||
-        normal.magnitude() <= DM_TOLERANCE)
+        !normalizeOcsNormal(attributes.normal, normal))
     {
         return attributesResult != YICAD_IMPORT_SUCCESS
             ? attributesResult
@@ -3571,10 +4022,12 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createArc(
     }
     try
     {
+        ArcData arcData(toDmVector(input->center),
+            toDmVector(normal), input->radius,
+            input->startAngle, input->endAngle);
+        arcData.setElevation(attributes.elevation);
         return instance->addImportEntity(session, container, &attributes,
-            new DmArc(nullptr, ArcData(toDmVector(input->center),
-                normal.normalize(), input->radius,
-                input->startAngle, input->endAngle)));
+            new DmArc(nullptr, arcData));
     }
     catch (const std::bad_alloc&)
     {
@@ -3591,7 +4044,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createArc(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createCircle(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle container,
-    const YiCadCircleDataV3* input) noexcept
+    const YiCadCircleData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -3604,7 +4057,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createCircle(
                   "导入会话句柄无效或已过期");
     }
     if (input == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_CIRCLE_DATA_V3_MIN_SIZE) ||
+        !validStructPrefix(input->structSize, YICAD_CIRCLE_DATA_MIN_SIZE) ||
         !finitePoint(input->center) || !std::isfinite(input->radius) ||
         input->radius <= DM_TOLERANCE || input->radius > 1.0e150)
     {
@@ -3612,11 +4065,25 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createCircle(
             : instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
                   "圆心或半径无效");
     }
+    YiCadEntityAttributes attributes{};
+    const auto attributesResult = instance->normalizeImportEntityAttributes(
+        session, input->attributes, attributes);
+    GeVector3d normal;
+    if (attributesResult != YICAD_IMPORT_SUCCESS ||
+        !normalizeOcsNormal(attributes.normal, normal))
+    {
+        return attributesResult != YICAD_IMPORT_SUCCESS
+            ? attributesResult
+            : instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
+                  "圆法向量无效");
+    }
     try
     {
-        return instance->addImportEntity(session, container, input->attributes,
-            new DmCircle(nullptr,
-                CircleData(toDmVector(input->center), input->radius)));
+        CircleData circleData(toDmVector(input->center), input->radius);
+        circleData.setNormal(normal);
+        circleData.setElevation(attributes.elevation);
+        return instance->addImportEntity(session, container, &attributes,
+            new DmCircle(nullptr, circleData));
     }
     catch (const std::bad_alloc&)
     {
@@ -3633,7 +4100,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createCircle(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createEllipse(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle container,
-    const YiCadEllipseDataV3* input) noexcept
+    const YiCadEllipseData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -3646,7 +4113,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createEllipse(
                   "导入会话句柄无效或已过期");
     }
     if (input == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_ELLIPSE_DATA_V3_MIN_SIZE))
+        !validStructPrefix(input->structSize, YICAD_ELLIPSE_DATA_MIN_SIZE))
     {
         return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_ARGUMENT,
             "椭圆结构为空或被截短");
@@ -3669,10 +4136,9 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createEllipse(
     YiCadEntityAttributes attributes{};
     const auto attributesResult = instance->normalizeImportEntityAttributes(
         session, input->attributes, attributes);
-    const auto normal = toDmVector(attributes.normal);
+    GeVector3d normal;
     if (attributesResult != YICAD_IMPORT_SUCCESS ||
-        !std::isfinite(normal.magnitude()) ||
-        normal.magnitude() <= DM_TOLERANCE)
+        !normalizeOcsNormal(attributes.normal, normal))
     {
         return attributesResult != YICAD_IMPORT_SUCCESS
             ? attributesResult
@@ -3681,11 +4147,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createEllipse(
     }
     try
     {
+        EllipseData ellipseData(toDmVector(input->center),
+            majorAxis, toDmVector(normal), input->minorToMajorRatio,
+            input->closed != 0, input->startParameter,
+            input->endParameter);
+        ellipseData.setElevation(attributes.elevation);
         return instance->addImportEntity(session, container, &attributes,
-            new DmEllipse(nullptr, EllipseData(toDmVector(input->center),
-                majorAxis, normal.normalize(), input->minorToMajorRatio,
-                input->closed != 0, input->startParameter,
-                input->endParameter)));
+            new DmEllipse(nullptr, ellipseData));
     }
     catch (const std::bad_alloc&)
     {
@@ -3702,7 +4170,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createEllipse(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createPolyline(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle container,
-    const YiCadPolylineDataV3* input) noexcept
+    const YiCadPolylineData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -3716,13 +4184,25 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createPolyline(
     }
     if (input == nullptr ||
         !validStructPrefix(
-            input->structSize, YICAD_POLYLINE_DATA_V3_MIN_SIZE) ||
-        !validVertexArray(input->vertices) || input->vertices.count < 2 ||
+            input->structSize, YICAD_POLYLINE_DATA_MIN_SIZE) ||
+        !validVertex3dArray(input->vertices) || input->vertices.count < 2 ||
         input->closed > 1)
     {
         return instance == nullptr ? YICAD_IMPORT_ERROR_INVALID_ARGUMENT
             : instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
-                  "二维多段线顶点数组或标志无效");
+                  "多段线顶点数组或标志无效");
+    }
+    YiCadEntityAttributes attributes{};
+    const auto attributesResult = instance->normalizeImportEntityAttributes(
+        session, input->attributes, attributes);
+    GeVector3d normal;
+    if (attributesResult != YICAD_IMPORT_SUCCESS ||
+        !normalizeOcsNormal(attributes.normal, normal))
+    {
+        return attributesResult != YICAD_IMPORT_SUCCESS
+            ? attributesResult
+            : instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
+                  "多段线法向量无效");
     }
     try
     {
@@ -3747,9 +4227,9 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createPolyline(
                 std::abs(vertex.bulge) > 1.0e12)
             {
                 return instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
-                    "二维多段线顶点包含无效坐标、宽度或凸度");
+                    "多段线顶点包含无效坐标、宽度或凸度");
             }
-            vertices.emplace_back(vertex.position.x, vertex.position.y);
+            vertices.push_back(toDmVector(vertex.position));
             if (index < segmentCount)
             {
                 bulges.push_back(vertex.bulge);
@@ -3764,35 +4244,37 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createPolyline(
             if (!std::isfinite(length) || length <= DM_TOLERANCE)
             {
                 return instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
-                    "二维多段线包含零长度或超出范围的线段");
+                    "多段线包含零长度或超出范围的线段");
             }
         }
         PolylineData data(vertices, bulges, widths, input->closed != 0);
+        data.setNormal(normal);
+        data.setElevation(attributes.elevation);
         auto entity = std::make_unique<DmPolyline>(nullptr, data);
         if (!entity->isValid())
         {
             return instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
-                "二维多段线段数量与顶点数据不一致");
+                "多段线段数量与顶点数据不一致");
         }
-        return instance->addImportEntity(session, container, input->attributes,
+        return instance->addImportEntity(session, container, &attributes,
             entity.release());
     }
     catch (const std::bad_alloc&)
     {
         return instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_MEMORY,
-            "创建二维多段线时内存不足");
+            "创建多段线时内存不足");
     }
     catch (...)
     {
         return instance->setImportError(YICAD_IMPORT_ERROR_TRANSACTION_FAILED,
-            "创建二维多段线失败");
+            "创建多段线失败");
     }
 }
 
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createSpline(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle container,
-    const YiCadSplineDataV3* input) noexcept
+    const YiCadSplineData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -3805,15 +4287,15 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createSpline(
                   "导入会话句柄无效或已过期");
     }
     if (input == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_SPLINE_DATA_V3_MIN_SIZE) ||
+        !validStructPrefix(input->structSize, YICAD_SPLINE_DATA_MIN_SIZE) ||
         (input->definition != YICAD_SPLINE_CONTROL_POINTS &&
          input->definition != YICAD_SPLINE_FIT_POINTS) ||
         input->degree < 1 || input->degree > 25 || input->closed > 1 ||
         input->rational > 1 || input->periodic > 1 ||
-        !validPointArray(input->controlPoints) ||
+        !validPoint3dArray(input->controlPoints) ||
         !validDoubleArray(input->knots) ||
         !validDoubleArray(input->weights) ||
-        !validPointArray(input->fitPoints))
+        !validPoint3dArray(input->fitPoints))
     {
         return instance == nullptr ? YICAD_IMPORT_ERROR_INVALID_ARGUMENT
             : instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
@@ -3827,7 +4309,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createSpline(
     }
     try
     {
-        auto toPoints = [](const YiCadPoint2dArrayView& source) {
+        auto toPoints = [](const YiCadPoint3dArrayView& source) {
             std::vector<DmVector> result;
             result.reserve(source.count);
             for (uint32_t index = 0; index < source.count; ++index)
@@ -3909,7 +4391,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createSpline(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createSolid(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle container,
-    const YiCadSolidDataV3* input) noexcept
+    const YiCadSolidData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -3922,11 +4404,23 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createSolid(
                   "导入会话句柄无效或已过期");
     }
     if (input == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_SOLID_DATA_V3_MIN_SIZE) ||
+        !validStructPrefix(input->structSize, YICAD_SOLID_DATA_MIN_SIZE) ||
         (input->cornerCount != 3 && input->cornerCount != 4))
     {
         return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_ARGUMENT,
             "实体填充必须包含三个或四个顶点");
+    }
+    YiCadEntityAttributes attributes{};
+    const auto attributesResult = instance->normalizeImportEntityAttributes(
+        session, input->attributes, attributes);
+    GeVector3d normal;
+    if (attributesResult != YICAD_IMPORT_SUCCESS ||
+        !normalizeOcsNormal(attributes.normal, normal))
+    {
+        return attributesResult != YICAD_IMPORT_SUCCESS
+            ? attributesResult
+            : instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
+                  "实体填充法向量无效");
     }
     try
     {
@@ -3942,8 +4436,11 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createSolid(
             }
             corners.push_back(toDmVector(input->corners[index]));
         }
-        auto entity = std::make_unique<DmSolid>(nullptr, SolidData(corners));
-        return instance->addImportEntity(session, container, input->attributes,
+        SolidData solidData(corners);
+        solidData.setNormal(normal);
+        solidData.setElevation(attributes.elevation);
+        auto entity = std::make_unique<DmSolid>(nullptr, solidData);
+        return instance->addImportEntity(session, container, &attributes,
             entity.release());
     }
     catch (const std::bad_alloc&)
@@ -3961,12 +4458,13 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createSolid(
 
 YiCadImportResult HostApi::buildImportTextData(
     ImportSessionRecord* session,
-    const YiCadTextDataV3& input,
+    const YiCadTextData& input,
     const QString& value,
+    const YiCadEntityAttributes* fallbackAttributes,
     TextData& output) noexcept
 {
     if (session == nullptr ||
-        !validStructPrefix(input.structSize, YICAD_TEXT_DATA_V3_MIN_SIZE) ||
+        !validStructPrefix(input.structSize, YICAD_TEXT_DATA_MIN_SIZE) ||
         !finitePoint(input.insertionPoint) ||
         !finitePoint(input.alignmentPoint) ||
         !std::isfinite(input.height) || input.height <= DM_TOLERANCE ||
@@ -3982,7 +4480,7 @@ YiCadImportResult HostApi::buildImportTextData(
             "文字位置、尺寸、角度或对齐方式无效");
     }
 
-    auto* style = input.textStyle == nullptr
+    auto* style = input.textStyle == YICAD_NULL_HANDLE
         ? session->document->getTextStyleTable()->getActive()
         : static_cast<DmTextStyle*>(resolveImportResource(
               session, input.textStyle, ImportResourceTextStyle));
@@ -3999,13 +4497,34 @@ YiCadImportResult HostApi::buildImportTextData(
     output.setAlignment(toDmVector(input.alignmentPoint));
     output.setWidthFactor(input.widthFactor);
     output.setSlashAngle(input.obliqueAngle);
+
+    const YiCadEntityAttributes* attrs = input.attributes != nullptr
+        ? input.attributes
+        : fallbackAttributes;
+    if (attrs != nullptr)
+    {
+        YiCadEntityAttributes normalized{};
+        const auto attrResult = normalizeImportEntityAttributes(session, attrs, normalized);
+        if (attrResult != YICAD_IMPORT_SUCCESS)
+        {
+            return attrResult;
+        }
+        GeVector3d normal;
+        if (!normalizeOcsNormal(normalized.normal, normal))
+        {
+            return setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
+                "文字法向量无效");
+        }
+        output.setNormal(normal);
+        output.setElevation(normalized.elevation);
+    }
     return YICAD_IMPORT_SUCCESS;
 }
 
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createText(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle container,
-    const YiCadTextDataV3* input) noexcept
+    const YiCadTextData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -4019,7 +4538,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createText(
                   "导入会话句柄无效或已过期");
     }
     if (input == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_TEXT_DATA_V3_MIN_SIZE) ||
+        !validStructPrefix(input->structSize, YICAD_TEXT_DATA_MIN_SIZE) ||
         !copyStringView(input->text, value) ||
         value.isEmpty())
     {
@@ -4030,7 +4549,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createText(
     {
         TextData textData;
         const auto result = instance->buildImportTextData(
-            session, *input, value, textData);
+            session, *input, value, input->attributes, textData);
         if (result != YICAD_IMPORT_SUCCESS)
         {
             return result;
@@ -4053,7 +4572,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createText(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createMText(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle container,
-    const YiCadMTextDataV3* input) noexcept
+    const YiCadMTextData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -4067,7 +4586,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createMText(
                   "导入会话句柄无效或已过期");
     }
     if (input == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_MTEXT_DATA_V3_MIN_SIZE) ||
+        !validStructPrefix(input->structSize, YICAD_MTEXT_DATA_MIN_SIZE) ||
         !copyStringView(input->contents, contents) || contents.isEmpty() ||
         !finitePoint(input->insertionPoint) ||
         !finitePoint(input->direction) ||
@@ -4088,7 +4607,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createMText(
     {
         DmColor backgroundColor;
         if (!validStructPrefix(input->background->structSize,
-                YICAD_MTEXT_BACKGROUND_DATA_V3_MIN_SIZE) ||
+                YICAD_MTEXT_BACKGROUND_DATA_MIN_SIZE) ||
             input->background->useDrawingBackgroundColor > 1 ||
             !toDmColor(input->background->color, backgroundColor) ||
             !std::isfinite(input->background->borderScaleFactor) ||
@@ -4101,7 +4620,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createMText(
             "YiCAD 当前多行文字模型不支持背景填充");
     }
 
-    auto* style = input->textStyle == nullptr
+    auto* style = input->textStyle == YICAD_NULL_HANDLE
         ? session->document->getTextStyleTable()->getActive()
         : static_cast<DmTextStyle*>(instance->resolveImportResource(
               session, input->textStyle, ImportResourceTextStyle));
@@ -4111,10 +4630,27 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createMText(
             "多行文字引用的文字样式句柄无效");
     }
 
+    YiCadEntityAttributes attributes{};
+    const auto attributesResult = instance->normalizeImportEntityAttributes(
+        session, input->attributes, attributes);
+    GeVector3d normal;
+    if (attributesResult != YICAD_IMPORT_SUCCESS ||
+        !normalizeOcsNormal(attributes.normal, normal))
+    {
+        return attributesResult != YICAD_IMPORT_SUCCESS
+            ? attributesResult
+            : instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
+                  "多行文字法向量无效");
+    }
+
     try
     {
-        const auto angle = std::atan2(
-            input->direction.y, input->direction.x);
+        GeVector3d ocsX, ocsY, ocsZ;
+        GeVector3d::arbitraryAxisBasis(normal, ocsX, ocsY, ocsZ);
+        const GeVector3d dir = toGeVector3d(input->direction);
+        const double dx = dir.dot(ocsX);
+        const double dy = dir.dot(ocsY);
+        const auto angle = std::hypot(dx, dy) > DM_TOLERANCE ? std::atan2(dy, dx) : 0.0;
         const auto attachment = input->attachment - 1;
         const auto horizontal = attachment % 3;
         const auto vertical = attachment / 3;
@@ -4129,7 +4665,9 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createMText(
             EUpdateMode::NoUpdate);
         textData.setLineSpacingFactor(input->lineSpacingFactor);
         textData.setJustification(static_cast<EMTextMode>(attachment));
-        return instance->addImportEntity(session, container, input->attributes,
+        textData.setNormal(normal);
+        textData.setElevation(attributes.elevation);
+        return instance->addImportEntity(session, container, &attributes,
             new DmMText(nullptr, textData));
     }
     catch (const std::bad_alloc&)
@@ -4146,11 +4684,11 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createMText(
 
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginBlock(
     YiCadImportSessionHandle sessionHandle,
-    const YiCadBlockDataV3* input,
-    YiCadImportResourceHandle* blockHandle,
+    const YiCadBlockData* input,
+    YiCadHandle* blockHandle,
     YiCadImportContainerHandle* containerHandle) noexcept
 {
-    if (blockHandle != nullptr) *blockHandle = nullptr;
+    if (blockHandle != nullptr) *blockHandle = YICAD_NULL_HANDLE;
     if (containerHandle != nullptr) *containerHandle = nullptr;
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -4172,7 +4710,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginBlock(
     }
     if (input == nullptr || blockHandle == nullptr ||
         containerHandle == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_BLOCK_DATA_V3_MIN_SIZE) ||
+        !validStructPrefix(input->structSize, YICAD_BLOCK_DATA_MIN_SIZE) ||
         !copyStringView(input->name, name) || name.isEmpty() ||
         !finitePoint(input->basePoint) ||
         !copyStringView(input->description, description) ||
@@ -4221,19 +4759,16 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginBlock(
         auto resource = std::make_unique<ImportSessionRecord::ResourceRecord>();
         container->document = session->document;
         container->block = block.get();
+        container->isSpace = false;
         container->active = true;
-        resource->object = block.get();
-        resource->kind = ImportResourceBlock;
-        resource->active = true;
-        resource->finalized = false;
+        DmBlock* rawBlock = block.get();
         if (session->bulkFileImport)
         {
-            // DmBlockTable::add_direct 在无文档或无有效句柄时会分配句柄，这里显式绑定以保持语义清晰
-            if (!block->getId().isValid())
+            if (!rawBlock->getId().isValid())
             {
-                session->document->handleTable().bindNew(session->document, block.get());
+                session->document->handleTable().bindNew(session->document, rawBlock);
             }
-            DmBlock* rawBlock = block.release();
+            block.release();
             table->add_direct(rawBlock);
             session->bulkRollbacks.push_back([table, rawBlock]() {
                 table->remove_direct(rawBlock);
@@ -4241,16 +4776,21 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginBlock(
         }
         else
         {
-            if (!table->add(block.get()))
+            if (!table->add(rawBlock))
             {
                 return instance->setImportError(YICAD_IMPORT_ERROR_NAME_CONFLICT,
                     "块定义无法加入文档块表");
             }
             block.release();
         }
+        resource->object = rawBlock;
+        resource->handle = readHandle(rawBlock);
+        resource->kind = ImportResourceBlock;
+        resource->active = true;
+        resource->finalized = false;
         auto* containerPtr = session->registerContainer(std::move(container));
         auto* resourcePtr = session->registerResource(std::move(resource));
-        *blockHandle = static_cast<void*>(resourcePtr);
+        *blockHandle = resourcePtr->handle;
         *containerHandle = static_cast<void*>(containerPtr);
         instance->clearImportError();
         return YICAD_IMPORT_SUCCESS;
@@ -4283,10 +4823,10 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::endBlock(
     }
     auto* container = static_cast<ImportSessionRecord::ContainerRecord*>(
         instance->resolveImportContainer(session, containerHandle));
-    if (container == nullptr || container->modelSpace || container->block == nullptr)
+    if (container == nullptr || container->isSpace || container->block == nullptr)
     {
         return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_HANDLE,
-            "块容器句柄无效、已结束或不是块定义");
+            "块容器句柄无效、已结束或不是普通块定义");
     }
     if (const auto it = session->blockResources.find(container->block);
         it != session->blockResources.end() && it->second->active)
@@ -4302,10 +4842,10 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::endBlock(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createInsert(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle containerHandle,
-    const YiCadInsertDataV3* input,
-    YiCadImportResourceHandle* insertHandle) noexcept
+    const YiCadInsertData* input,
+    YiCadHandle* insertHandle) noexcept
 {
-    if (insertHandle != nullptr) *insertHandle = nullptr;
+    if (insertHandle != nullptr) *insertHandle = YICAD_NULL_HANDLE;
     auto* instance = activeInstance();
     auto* session = instance == nullptr
         ? nullptr
@@ -4317,23 +4857,31 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createInsert(
                   "导入会话句柄无效或已过期");
     }
     if (input == nullptr || insertHandle == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_INSERT_DATA_V3_MIN_SIZE) ||
+        !validStructPrefix(input->structSize, YICAD_INSERT_DATA_MIN_SIZE) ||
         !finitePoint(input->insertionPoint) || !finitePoint(input->scale) ||
         !std::isfinite(input->rotation) ||
         !std::isfinite(input->columnSpacing) ||
         !std::isfinite(input->rowSpacing) ||
         std::abs(input->scale.x) <= 1.0e-6 ||
         std::abs(input->scale.y) <= 1.0e-6 ||
+        std::abs(input->scale.z) <= 1.0e-6 ||
         input->columnCount == 0 || input->rowCount == 0 ||
         input->columnCount > 100000 || input->rowCount > 100000)
     {
         return instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
             "块引用位置、比例、旋转或阵列参数无效");
     }
-    if (std::abs(input->scale.z - 1.0) > DM_TOLERANCE)
+    YiCadEntityAttributes attributes{};
+    const auto attributesResult = instance->normalizeImportEntityAttributes(
+        session, input->attributes, attributes);
+    GeVector3d normal;
+    if (attributesResult != YICAD_IMPORT_SUCCESS ||
+        !normalizeOcsNormal(attributes.normal, normal))
     {
-        return instance->setImportError(YICAD_IMPORT_ERROR_UNSUPPORTED,
-            "YiCAD 二维块引用不支持非 1 的 Z 轴比例");
+        return attributesResult != YICAD_IMPORT_SUCCESS
+            ? attributesResult
+            : instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
+                  "块引用法向量无效");
     }
     auto* targetContainer = static_cast<ImportSessionRecord::ContainerRecord*>(
         instance->resolveImportContainer(session, containerHandle));
@@ -4361,26 +4909,29 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createInsert(
         auto entity = std::make_unique<DmBlockReference>(nullptr,
             DmBlockReferenceData(block->getName(),
                 toDmVector(input->insertionPoint),
-                DmVector(input->scale.x, input->scale.y), input->rotation,
+                toDmVector(input->scale), input->rotation,
                 static_cast<int>(input->columnCount),
                 static_cast<int>(input->rowCount),
                 DmVector(input->columnSpacing, input->rowSpacing),
                 session->document->getBlockTable(), DM::NoUpdate));
         entity->setBlock(block);
+        entity->setNormal(normal);
+        entity->setElevation(attributes.elevation);
         auto resource = std::make_unique<ImportSessionRecord::ResourceRecord>();
         auto* rawEntity = entity.release();
-        resource->object = rawEntity;
-        resource->container = targetContainer;
-        resource->kind = ImportResourceInsert;
-        resource->active = true;
         const auto result = instance->addImportEntity(
-            session, containerHandle, input->attributes, rawEntity);
+            session, containerHandle, &attributes, rawEntity);
         if (result != YICAD_IMPORT_SUCCESS)
         {
             return result;
         }
+        resource->object = rawEntity;
+        resource->handle = readHandle(rawEntity);
+        resource->container = targetContainer;
+        resource->kind = ImportResourceInsert;
+        resource->active = true;
         auto* resourcePtr = session->registerResource(std::move(resource));
-        *insertHandle = static_cast<void*>(resourcePtr);
+        *insertHandle = resourcePtr->handle;
         instance->clearImportError();
         return YICAD_IMPORT_SUCCESS;
     }
@@ -4399,7 +4950,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createInsert(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createAttributeDefinition(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle containerHandle,
-    const YiCadAttributeDefinitionDataV3* input) noexcept
+    const YiCadAttributeDefinitionData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -4416,7 +4967,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createAttributeDefinition(
     }
     if (input == nullptr ||
         !validStructPrefix(input->structSize,
-            YICAD_ATTRIBUTE_DEFINITION_DATA_V3_MIN_SIZE) ||
+            YICAD_ATTRIBUTE_DEFINITION_DATA_MIN_SIZE) ||
         input->text == nullptr ||
         !copyStringView(input->tag, tag) || tag.trimmed().isEmpty() ||
         !copyStringView(input->prompt, prompt) ||
@@ -4444,7 +4995,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createAttributeDefinition(
     }
     auto* container = static_cast<ImportSessionRecord::ContainerRecord*>(
         instance->resolveImportContainer(session, containerHandle));
-    if (container == nullptr || container->modelSpace || container->block == nullptr)
+    if (container == nullptr || container->isSpace || container->block == nullptr)
     {
         return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_HANDLE,
             "属性定义只能添加到活动块定义容器");
@@ -4463,7 +5014,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createAttributeDefinition(
     {
         TextData textData;
         const auto result = instance->buildImportTextData(
-            session, *input->text, defaultValue, textData);
+            session, *input->text, defaultValue, input->text->attributes, textData);
         if (result != YICAD_IMPORT_SUCCESS)
         {
             return result;
@@ -4488,7 +5039,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createAttributeDefinition(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createAttribute(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle containerHandle,
-    const YiCadAttributeDataV3* input) noexcept
+    const YiCadAttributeData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -4504,7 +5055,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createAttribute(
     }
     if (input == nullptr ||
         !validStructPrefix(
-            input->structSize, YICAD_ATTRIBUTE_DATA_V3_MIN_SIZE) ||
+            input->structSize, YICAD_ATTRIBUTE_DATA_MIN_SIZE) ||
         input->text == nullptr ||
         !copyStringView(input->tag, tag) || tag.trimmed().isEmpty() ||
         !copyStringView(input->value, value))
@@ -4580,7 +5131,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createAttribute(
     {
         TextData textData;
         auto result = instance->buildImportTextData(
-            session, *input->text, value, textData);
+            session, *input->text, value, input->text->attributes, textData);
         if (result != YICAD_IMPORT_SUCCESS)
         {
             return result;
@@ -4596,10 +5147,10 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createAttribute(
         attribute->update();
         insert->addAttributes({attribute.get()});
         attribute.release();
-        auto* table = container->modelSpace
-            ? session->document->modelSpace()
-            : &container->block->getEntityTable();
-        table->notifyEntityModified(insert);
+        if (container->block != nullptr)
+        {
+            container->block->getEntityTable().notifyEntityModified(insert);
+        }
         instance->clearImportError();
         return YICAD_IMPORT_SUCCESS;
     }
@@ -4618,7 +5169,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createAttribute(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimension(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle container,
-    const YiCadDimensionDataV3* input) noexcept
+    const YiCadDimensionData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -4632,7 +5183,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimension(
     }
     if (input == nullptr ||
         !validStructPrefix(
-            input->structSize, YICAD_DIMENSION_DATA_V3_MIN_SIZE))
+            input->structSize, YICAD_DIMENSION_DATA_MIN_SIZE))
     {
         return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_ARGUMENT,
             "标注结构为空或被截短");
@@ -4650,7 +5201,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimension(
     }
 
     QString textOverride;
-    const YiCadPoint2d points[] = {
+    const YiCadPoint3d points[] = {
         input->definitionPoint, input->textPosition,
         input->extensionPoint1, input->extensionPoint2,
         input->line1Start, input->line1End,
@@ -4658,7 +5209,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimension(
         input->arcPoint, input->featurePoint};
     if (!copyStringView(input->textOverride, textOverride) ||
         !std::all_of(std::begin(points), std::end(points),
-            [](const YiCadPoint2d& point) { return finitePoint(point); }) ||
+            [](const YiCadPoint3d& point) { return finitePoint(point); }) ||
         !std::isfinite(input->textRotation) ||
         !std::isfinite(input->lineSpacingFactor) ||
         input->lineSpacingFactor <= 0.0 ||
@@ -4668,7 +5219,20 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimension(
             "标注点、文字参数或引线长度无效");
     }
 
-    auto* style = input->dimensionStyle == nullptr
+    YiCadEntityAttributes attributes{};
+    const auto attributesResult = instance->normalizeImportEntityAttributes(
+        session, input->attributes, attributes);
+    GeVector3d normal;
+    if (attributesResult != YICAD_IMPORT_SUCCESS ||
+        !normalizeOcsNormal(attributes.normal, normal))
+    {
+        return attributesResult != YICAD_IMPORT_SUCCESS
+            ? attributesResult
+            : instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
+                  "标注法向量无效");
+    }
+
+    auto* style = input->dimensionStyle == YICAD_NULL_HANDLE
         ? session->document->getDimStyleTable()->getActive()
         : static_cast<DmDimensionStyle*>(instance->resolveImportResource(
               session, input->dimensionStyle, ImportResourceDimensionStyle));
@@ -4678,8 +5242,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimension(
             "标注引用的标注样式句柄无效");
     }
 
-    auto nonZeroSegment = [](const YiCadPoint2d& first,
-                             const YiCadPoint2d& second) {
+    auto nonZeroSegment = [](const YiCadPoint3d& first,
+                             const YiCadPoint3d& second) {
         return toDmVector(first).distanceTo(toDmVector(second)) > DM_TOLERANCE;
     };
     try
@@ -4688,7 +5252,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimension(
             toDmVector(input->textPosition), EMTextVertMode::kTextVertMid,
             EMTextHorzMode::kTextCenter, input->lineSpacingFactor,
             textOverride, input->textRotation, style);
-        std::unique_ptr<DmEntity> entity;
+        std::unique_ptr<DmDimension> entity;
         switch (input->kind)
         {
         case YICAD_DIMENSION_LINEAR:
@@ -4755,8 +5319,10 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimension(
         default:
             break;
         }
+        entity->setNormal(normal);
+        entity->setElevation(attributes.elevation);
         return instance->addImportEntity(session, container,
-            input->attributes, entity.release());
+            &attributes, entity.release());
     }
     catch (const std::bad_alloc&)
     {
@@ -4773,7 +5339,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createDimension(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLeader(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle containerHandle,
-    const YiCadLeaderDataV3* input) noexcept
+    const YiCadLeaderData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -4786,8 +5352,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLeader(
                   "导入会话句柄无效或已过期");
     }
     if (input == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_LEADER_DATA_V3_MIN_SIZE) ||
-        !validPointArray(input->vertices) || input->vertices.count < 2 ||
+        !validStructPrefix(input->structSize, YICAD_LEADER_DATA_MIN_SIZE) ||
+        !validPoint3dArray(input->vertices) || input->vertices.count < 2 ||
         input->hasArrow > 1)
     {
         return instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
@@ -4802,7 +5368,19 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLeader(
                 "引线包含零长度线段");
         }
     }
-    auto* style = input->dimensionStyle == nullptr
+    YiCadEntityAttributes attributes{};
+    const auto attributesResult = instance->normalizeImportEntityAttributes(
+        session, input->attributes, attributes);
+    GeVector3d normal;
+    if (attributesResult != YICAD_IMPORT_SUCCESS ||
+        !normalizeOcsNormal(attributes.normal, normal))
+    {
+        return attributesResult != YICAD_IMPORT_SUCCESS
+            ? attributesResult
+            : instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
+                  "引线法向量无效");
+    }
+    auto* style = input->dimensionStyle == YICAD_NULL_HANDLE
         ? session->document->getDimStyleTable()->getActive()
         : static_cast<DmDimensionStyle*>(instance->resolveImportResource(
               session, input->dimensionStyle, ImportResourceDimensionStyle));
@@ -4833,8 +5411,10 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLeader(
             leaderData.setLeaderArrow(DM::ArrowType::None);
         }
         auto leader = std::make_unique<DmLeader>(nullptr, leaderData);
+        leader->setNormal(normal);
+        leader->setElevation(attributes.elevation);
         auto result = instance->applyImportEntityAttributes(
-            session, container, input->attributes, leader.get());
+            session, container, &attributes, leader.get());
         if (result != YICAD_IMPORT_SUCCESS)
         {
             return result;
@@ -4845,7 +5425,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLeader(
         {
             QString value;
             if (!validStructPrefix(
-                    input->text->structSize, YICAD_TEXT_DATA_V3_MIN_SIZE) ||
+                    input->text->structSize, YICAD_TEXT_DATA_MIN_SIZE) ||
                 !copyStringView(input->text->text, value))
             {
                 return instance->setImportError(
@@ -4854,14 +5434,16 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLeader(
             }
             TextData textData;
             result = instance->buildImportTextData(
-                session, *input->text, value, textData);
+                session, *input->text, value, &attributes, textData);
             if (result != YICAD_IMPORT_SUCCESS)
             {
                 return result;
             }
             textEntity = std::make_unique<DmText>(nullptr, textData);
             result = instance->applyImportEntityAttributes(
-                session, container, input->text->attributes, textEntity.get());
+                session, container,
+                input->text->attributes != nullptr ? input->text->attributes : &attributes,
+                textEntity.get());
             if (result != YICAD_IMPORT_SUCCESS)
             {
                 return result;
@@ -4896,7 +5478,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createLeader(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle containerHandle,
-    const YiCadHatchDataV3* input) noexcept
+    const YiCadHatchData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -4910,14 +5492,14 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
     }
     QString patternName;
     if (input == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_HATCH_DATA_V3_MIN_SIZE) ||
+        !validStructPrefix(input->structSize, YICAD_HATCH_DATA_MIN_SIZE) ||
         input->solid > 1 ||
         !copyStringView(input->patternName, patternName) ||
         !std::isfinite(input->patternScale) || input->patternScale <= 0.0 ||
         !std::isfinite(input->patternAngle) ||
         input->loops.count == 0 || input->loops.count > 100000 ||
-        !validExtensibleArrayView<YiCadHatchLoopDataV3>(
-            input->loops, YICAD_HATCH_LOOP_DATA_V3_MIN_SIZE))
+        !validExtensibleArrayView<YiCadHatchLoopData>(
+            input->loops, YICAD_HATCH_LOOP_DATA_MIN_SIZE))
     {
         return instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
             "填充图案参数或边界环数组无效");
@@ -4937,6 +5519,19 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
             "导入容器句柄无效或已过期");
     }
 
+    YiCadEntityAttributes attributes{};
+    const auto attributesResult = instance->normalizeImportEntityAttributes(
+        session, input->attributes, attributes);
+    GeVector3d normal;
+    if (attributesResult != YICAD_IMPORT_SUCCESS ||
+        !normalizeOcsNormal(attributes.normal, normal))
+    {
+        return attributesResult != YICAD_IMPORT_SUCCESS
+            ? attributesResult
+            : instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
+                  "填充法向量无效");
+    }
+
     struct BuiltLoop
     {
         DmEntityGroupPtr boundary;
@@ -4947,7 +5542,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
     {
         std::vector<BuiltLoop> builtLoops;
         builtLoops.reserve(input->loops.count);
-        std::vector<const YiCadHatchLoopDataV3*> sourceLoops;
+        std::vector<const YiCadHatchLoopData*> sourceLoops;
         sourceLoops.reserve(input->loops.count);
         std::vector<uint32_t> outerIndexes;
 
@@ -4955,7 +5550,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
              loopIndex < input->loops.count; ++loopIndex)
         {
             const auto* loopInput =
-                extensibleArrayElement<YiCadHatchLoopDataV3>(
+                extensibleArrayElement<YiCadHatchLoopData>(
                     input->loops, loopIndex);
             if (loopInput == nullptr)
             {
@@ -4965,7 +5560,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
             }
             const auto& loop = *loopInput;
             if (!validStructPrefix(
-                    loop.structSize, YICAD_HATCH_LOOP_DATA_V3_MIN_SIZE) ||
+                    loop.structSize, YICAD_HATCH_LOOP_DATA_MIN_SIZE) ||
                 loop.structSize > input->loops.byteStride ||
                 (loop.role != YICAD_HATCH_LOOP_OUTER &&
                  loop.role != YICAD_HATCH_LOOP_HOLE) ||
@@ -5060,8 +5655,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
             {
                 if (loop.polylineVertices.count != 0 ||
                     loop.edges.count == 0 || loop.edges.count > 1000000 ||
-                    !validExtensibleArrayView<YiCadHatchEdgeDataV3>(
-                        loop.edges, YICAD_HATCH_EDGE_DATA_V3_MIN_SIZE))
+                    !validExtensibleArrayView<YiCadHatchEdgeData>(
+                        loop.edges, YICAD_HATCH_EDGE_DATA_MIN_SIZE))
                 {
                     return instance->setImportError(
                         YICAD_IMPORT_ERROR_OUT_OF_RANGE,
@@ -5073,7 +5668,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                      edgeIndex < loop.edges.count; ++edgeIndex)
                 {
                     const auto* sourceInput =
-                        extensibleArrayElement<YiCadHatchEdgeDataV3>(
+                        extensibleArrayElement<YiCadHatchEdgeData>(
                             loop.edges, edgeIndex);
                     if (sourceInput == nullptr)
                     {
@@ -5083,7 +5678,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                     }
                     const auto& source = *sourceInput;
                     if (!validStructPrefix(source.structSize,
-                            YICAD_HATCH_EDGE_DATA_V3_MIN_SIZE) ||
+                            YICAD_HATCH_EDGE_DATA_MIN_SIZE) ||
                         source.structSize > loop.edges.byteStride)
                     {
                         return instance->setImportError(
@@ -5313,14 +5908,18 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
                     holes.push_back(loop.boundary);
                 }
             }
-            auto region = std::make_shared<DmRegion>(nullptr,
-                RegionData(builtLoops[outerIndex].boundary, holes));
+            RegionData regionData(builtLoops[outerIndex].boundary, holes);
+            regionData.setNormal(normal);
+            regionData.setElevation(attributes.elevation);
+            auto region = std::make_shared<DmRegion>(nullptr, regionData);
             HatchData hatchData(input->solid != 0, input->patternScale,
                 input->patternAngle, effectivePattern.toStdWString());
             hatchData.setBoundary(region);
+            hatchData.setNormal(normal);
+            hatchData.setElevation(attributes.elevation);
             auto hatch = std::make_unique<DmHatch>(nullptr, hatchData);
             auto result = instance->applyImportEntityAttributes(
-                session, targetContainer, input->attributes, hatch.get());
+                session, targetContainer, &attributes, hatch.get());
             if (result != YICAD_IMPORT_SUCCESS)
             {
                 return result;
@@ -5351,7 +5950,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createHatch(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createImage(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle container,
-    const YiCadImageDataV3* input) noexcept
+    const YiCadImageData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr
@@ -5365,7 +5964,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createImage(
     }
     QString path;
     if (input == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_IMAGE_DATA_V3_MIN_SIZE) ||
+        !validStructPrefix(input->structSize, YICAD_IMAGE_DATA_MIN_SIZE) ||
         !copyStringView(input->path, path) || path.isEmpty() ||
         !finitePoint(input->insertionPoint) ||
         !finitePoint(input->uVector) || !finitePoint(input->vVector) ||
@@ -5373,8 +5972,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createImage(
         input->size.y <= 0.0 ||
         toDmVector(input->uVector).magnitude() <= DM_TOLERANCE ||
         toDmVector(input->vVector).magnitude() <= DM_TOLERANCE ||
-        std::abs(input->uVector.x * input->vVector.y -
-            input->uVector.y * input->vVector.x) <= DM_TOLERANCE ||
+        toGeVector3d(input->uVector).cross(toGeVector3d(input->vVector)).length() <= DM_TOLERANCE ||
         input->brightness < 0 || input->brightness > 100 ||
         input->contrast < 0 || input->contrast > 100 ||
         input->fade < 0 || input->fade > 100 ||
@@ -5388,16 +5986,31 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createImage(
         return instance->setImportError(YICAD_IMPORT_ERROR_UNSUPPORTED,
             "YiCAD 当前图像模型不支持裁剪边界");
     }
+    YiCadEntityAttributes attributes{};
+    const auto attributesResult = instance->normalizeImportEntityAttributes(
+        session, input->attributes, attributes);
+    GeVector3d normal;
+    if (attributesResult != YICAD_IMPORT_SUCCESS ||
+        !normalizeOcsNormal(attributes.normal, normal))
+    {
+        return attributesResult != YICAD_IMPORT_SUCCESS
+            ? attributesResult
+            : instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
+                  "图像法向量无效");
+    }
     try
     {
         const bool missing = !QFileInfo(path).isFile();
+        ImageData imageData(0,
+            toDmVector(input->insertionPoint),
+            toDmVector(input->uVector), toDmVector(input->vVector),
+            toDmVector(input->size), path.toStdString(),
+            input->brightness, input->contrast, input->fade);
+        imageData.setNormal(normal);
+        imageData.setElevation(attributes.elevation);
         auto result = instance->addImportEntity(session, container,
-            input->attributes,
-            new DmImage(nullptr, ImageData(0,
-                toDmVector(input->insertionPoint),
-                toDmVector(input->uVector), toDmVector(input->vVector),
-                toDmVector(input->size), path.toStdString(),
-                input->brightness, input->contrast, input->fade)));
+            &attributes,
+            new DmImage(nullptr, imageData));
         if (result == YICAD_IMPORT_SUCCESS && missing)
         {
             instance->setImportError(YICAD_IMPORT_SUCCESS,
@@ -5418,12 +6031,12 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createImage(
 }
 
 // ---------------------------------------------------------------------------
-// v4：自定义实体（RENDER_PLAN.md 第 4.8.3 节）
+// v5：自定义实体（RENDER_PLAN.md 第 4.8.3 节）
 // ---------------------------------------------------------------------------
 
 YiCadResult YICAD_PLUGIN_CALL HostApi::registerEntityClass(
     const char* pluginId,
-    const YiCadEntityClassV4* table) noexcept
+    const YiCadEntityClass* table) noexcept
 {
     try
     {
@@ -5432,8 +6045,8 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::registerEntityClass(
         QString name;
         if (instance == nullptr || !copyUtf8(pluginId, plugin) || plugin.isEmpty() ||
             table == nullptr ||
-            !validStructPrefix(table->structSize, YICAD_ENTITY_CLASS_V4_MIN_SIZE) ||
-            table->abiVersion != YICAD_PLUGIN_ABI_V4 ||
+            !validStructPrefix(table->structSize, YICAD_ENTITY_CLASS_MIN_SIZE) ||
+            table->abiVersion != YICAD_PLUGIN_ABI_V5 ||
             !copyStringView(table->className, name) ||
             !name.startsWith(plugin + QLatin1Char('.')) ||
             name.size() <= plugin.size() + 1 ||
@@ -5457,12 +6070,12 @@ YiCadResult YICAD_PLUGIN_CALL HostApi::registerEntityClass(
 
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::transactionCreateCustomEntity(
     YiCadTransactionHandle transactionHandle,
-    const YiCadCustomEntityDataV4* input,
-    YiCadEntityHandle* entityHandle) noexcept
+    const YiCadCustomEntityData* input,
+    YiCadHandle* entityHandle) noexcept
 {
     if (entityHandle != nullptr)
     {
-        *entityHandle = nullptr;
+        *entityHandle = YICAD_NULL_HANDLE;
     }
     auto* instance = activeInstance();
     auto* record = instance == nullptr ? nullptr : instance->resolveTransaction(transactionHandle);
@@ -5474,7 +6087,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::transactionCreateCustomEntity(
     }
     QString className;
     if (input == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_CUSTOM_ENTITY_DATA_V4_MIN_SIZE) ||
+        !validStructPrefix(input->structSize, YICAD_CUSTOM_ENTITY_DATA_MIN_SIZE) ||
         !copyStringView(input->className, className) || className.isEmpty() ||
         !validByteView(input->data) || input->data.size == 0 ||
         !finiteMatrix(input->transform) || input->proxyGraphics != nullptr)
@@ -5485,8 +6098,8 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::transactionCreateCustomEntity(
     const YiCadEntityAttributes* attributes = input->attributes;
     DmColor color = DmColor::byLayer();
     if (attributes != nullptr &&
-        (!validStructPrefix(attributes->structSize, YICAD_ENTITY_ATTRIBUTES_V3_MIN_SIZE) ||
-         attributes->layer != nullptr || attributes->lineType != nullptr ||
+        (!validStructPrefix(attributes->structSize, YICAD_ENTITY_ATTRIBUTES_MIN_SIZE) ||
+         attributes->layer != YICAD_NULL_HANDLE || attributes->lineType != YICAD_NULL_HANDLE ||
          !validLineWidth(attributes->lineWidth) || !std::isfinite(attributes->lineTypeScale) ||
          attributes->lineTypeScale <= 0.0 || attributes->visible > 1 ||
          !toDmColor(attributes->color, color)))
@@ -5509,7 +6122,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::transactionCreateCustomEntity(
             return instance->setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
                 "数据版本与实体类的当前版本不同");
         }
-        // 同 v3 的约定：属性为空时取当前图层、随层、标准线宽 -1、线型比例 1
+        // 属性为空时取当前图层、随层、标准线宽 -1、线型比例 1
         entity->setDocument(document);
         entity->setLayer(document->getLayerTable()->getActive());
         entity->setPen(DmPen(color,
@@ -5529,7 +6142,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::transactionCreateCustomEntity(
         entity.release();
         if (entityHandle != nullptr)
         {
-            *entityHandle = instance->entityHandleFor(document, table->ownerBlock(), raw);
+            *entityHandle = raw->handle().value;
         }
         instance->clearImportError();
         return YICAD_IMPORT_SUCCESS;
@@ -5548,7 +6161,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::transactionCreateCustomEntity(
 
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::transactionSetCustomEntityData(
     YiCadTransactionHandle transactionHandle,
-    YiCadEntityHandle entityHandle,
+    YiCadHandle entityHandle,
     YiCadByteView data) noexcept
 {
     auto* instance = activeInstance();
@@ -5564,10 +6177,9 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::transactionSetCustomEntityData(
         return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_ARGUMENT,
             "自定义实体的数据无效");
     }
-    DmDocument* document = nullptr;
-    EntityTable* table = nullptr;
-    DmEntity* entity = instance->resolveEntityHandle(entityHandle, &document, &table);
-    if (entity == nullptr || document != record->document ||
+    DmEntity* entity = resolveLiveObject<DmEntity>(record->document, entityHandle);
+    EntityTable* table = findOwningEntityTable(record->document, entity);
+    if (entity == nullptr || table == nullptr ||
         entity->getEntityType() != DM::EntityCustom)
     {
         return instance->setImportError(YICAD_IMPORT_ERROR_INVALID_HANDLE,
@@ -5652,7 +6264,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::beginProxyGraphics(
 YiCadImportResult YICAD_PLUGIN_CALL HostApi::createCustomEntity(
     YiCadImportSessionHandle sessionHandle,
     YiCadImportContainerHandle containerHandle,
-    const YiCadCustomEntityDataV4* input) noexcept
+    const YiCadCustomEntityData* input) noexcept
 {
     auto* instance = activeInstance();
     auto* session = instance == nullptr ? nullptr : instance->resolveImportSession(sessionHandle);
@@ -5664,7 +6276,7 @@ YiCadImportResult YICAD_PLUGIN_CALL HostApi::createCustomEntity(
     }
     QString className;
     if (input == nullptr ||
-        !validStructPrefix(input->structSize, YICAD_CUSTOM_ENTITY_DATA_V4_MIN_SIZE) ||
+        !validStructPrefix(input->structSize, YICAD_CUSTOM_ENTITY_DATA_MIN_SIZE) ||
         !copyStringView(input->className, className) || className.isEmpty() ||
         !validByteView(input->data) || !finiteMatrix(input->transform) ||
         (input->proxyFlags & ~YICAD_PROXY_ALL) != 0)
@@ -5800,7 +6412,7 @@ YiCadEntityIteratorHandle YICAD_PLUGIN_CALL HostApi::readEntityGraphics(
 bool HostApi::runExplodeSession(
     const DmEntity& entity,
     const std::function<YiCadResult(YiCadImportSessionHandle, YiCadImportContainerHandle)>& explode,
-    std::vector<DmEntity*>& out) noexcept
+    std::vector<std::unique_ptr<DmEntity>>& out) noexcept
 {
     out.clear();
     DmDocument* document = entity.getDocument();
@@ -5816,7 +6428,7 @@ bool HostApi::runExplodeSession(
         record->explodeOnly = true;
         record->explodeSource = &entity;
         record->modelSpace.document = document;
-        record->modelSpace.modelSpace = true;
+        record->modelSpace.isSpace = true;
         record->modelSpace.active = true;
         record->modelSpace.collecting = true;
         record->active = true;
@@ -5832,23 +6444,17 @@ bool HostApi::runExplodeSession(
         {
             return false;
         }
-        out.reserve(collected.size());
-        for (auto& part : collected)
-        {
-            out.push_back(part.release());
-        }
+        out = std::move(collected);
         return true;
     }
     catch (...)
     {
-        for (DmEntity* part : out)
-        {
-            delete part;
-        }
         out.clear();
         if (raw != nullptr)
         {
             releaseImportSession(raw);
+            m_importSessions.erase(std::remove_if(m_importSessions.begin(), m_importSessions.end(),
+                [raw](const auto& item) { return item.get() == raw; }), m_importSessions.end());
         }
         return false;
     }
@@ -5865,9 +6471,9 @@ void HostApi::insertImportEntity(
         container->collected.push_back(std::move(entity));
         return;
     }
-    auto* table = container->modelSpace
-        ? session->document->modelSpace()
-        : &container->block->getEntityTable();
+    auto* table = container->block != nullptr
+        ? &container->block->getEntityTable()
+        : session->document->modelSpace();
     if (session->bulkFileImport)
     {
         DmEntity* raw = entity.get();
@@ -5881,83 +6487,6 @@ void HostApi::insertImportEntity(
     }
     table->add(entity.get());
     entity.release();
-}
-
-YiCadEntityHandle HostApi::entityHandleFor(
-    DmDocument* document,
-    const DmBlock* owner,
-    DmEntity* entity)
-{
-    const DmObjectId id = entity->getId();
-    for (const auto& record : m_entityHandles)
-    {
-        if (record->document == document && record->owner == owner && record->id == id)
-        {
-            return static_cast<void*>(record.get());
-        }
-    }
-    auto record = std::make_unique<EntityHandleRecord>();
-    record->document = document;
-    record->owner = owner;
-    record->id = id;
-    auto* handle = record.get();
-    m_entityHandles.push_back(std::move(record));
-    return static_cast<void*>(handle);
-}
-
-DmEntity* HostApi::resolveEntityHandle(
-    YiCadEntityHandle handle,
-    DmDocument** document,
-    EntityTable** table) const noexcept
-{
-    try
-    {
-        for (const auto& record : m_entityHandles)
-        {
-            if (static_cast<const void*>(record.get()) != handle)
-            {
-                continue;
-            }
-            if (!m_context.isDocumentOpen(record->document))
-            {
-                return nullptr;
-            }
-            EntityTable* owner = nullptr;
-            if (record->owner == nullptr)
-            {
-                owner = record->document->modelSpace();
-            }
-            else
-            {
-                for (auto* block : *record->document->getBlockTable())
-                {
-                    if (block == record->owner)
-                    {
-                        owner = &block->getEntityTable();
-                        break;
-                    }
-                }
-            }
-            DmEntity* entity = owner == nullptr ? nullptr : owner->find(record->id);
-            if (entity != nullptr)
-            {
-                if (document != nullptr)
-                {
-                    *document = record->document;
-                }
-                if (table != nullptr)
-                {
-                    *table = owner;
-                }
-            }
-            return entity;
-        }
-        return nullptr;
-    }
-    catch (...)
-    {
-        return nullptr;
-    }
 }
 
 YiCadDocumentHandle HostApi::handleForDocument(DmDocument* document)
@@ -6122,23 +6651,23 @@ void HostApi::rollbackImportSession(ImportSessionRecord* record) noexcept
         if (record->bulkFileImport)
         {
             EntityTable* modelTable = record->document->modelSpace();
-            if (modelTable != nullptr)
+            const bool clearedModel = modelTable != nullptr && record->initialModelEntityCount == 0;
+            if (clearedModel)
             {
-                if (record->initialModelEntityCount == 0)
+                modelTable->clear_direct();
+            }
+            for (auto it = record->bulkAddedEntities.rbegin();
+                 it != record->bulkAddedEntities.rend(); ++it)
+            {
+                if (it->first == nullptr || it->second == nullptr)
                 {
-                    modelTable->clear_direct();
+                    continue;
                 }
-                else
+                if (clearedModel && it->first == modelTable)
                 {
-                    for (auto it = record->bulkAddedEntities.rbegin();
-                         it != record->bulkAddedEntities.rend(); ++it)
-                    {
-                        if (it->first == modelTable && it->second != nullptr)
-                        {
-                            modelTable->remove_direct(it->second);
-                        }
-                    }
+                    continue;
                 }
+                it->first->remove_direct(it->second);
             }
             for (auto it = record->bulkRollbacks.rbegin();
                  it != record->bulkRollbacks.rend(); ++it)
@@ -6165,7 +6694,12 @@ void HostApi::releaseImportSession(ImportSessionRecord* record) noexcept
     record->active = false;
     record->modelSpace.active = false;
     record->modelSpace.document = nullptr;
+    record->modelSpace.block = nullptr;
     record->modelSpace.collected.clear();
+    record->paperSpace.active = false;
+    record->paperSpace.document = nullptr;
+    record->paperSpace.block = nullptr;
+    record->paperSpace.collected.clear();
     for (auto& container : record->containers)
     {
         container->active = false;
@@ -6197,10 +6731,10 @@ void HostApi::releaseImportSession(ImportSessionRecord* record) noexcept
 
 void* HostApi::resolveImportResource(
     ImportSessionRecord* session,
-    YiCadImportResourceHandle handle,
+    YiCadHandle handle,
     int expectedKind) const noexcept
 {
-    if (session == nullptr || !session->active || handle == nullptr)
+    if (session == nullptr || !session->active || handle == YICAD_NULL_HANDLE)
     {
         return nullptr;
     }
@@ -6221,18 +6755,23 @@ void* HostApi::resolveImportContainer(
     {
         return nullptr;
     }
-    if (session->modelSpace.active && session->modelSpace.modelSpace &&
+    if (session->modelSpace.active && session->modelSpace.isSpace &&
         session->modelSpace.document == session->document &&
         static_cast<const void*>(&session->modelSpace) == handle)
     {
         return &session->modelSpace;
     }
+    if (session->paperSpace.active && session->paperSpace.isSpace &&
+        session->paperSpace.document == session->document &&
+        static_cast<const void*>(&session->paperSpace) == handle)
+    {
+        return &session->paperSpace;
+    }
     const auto it = session->containerIndex.find(handle);
     if (it != session->containerIndex.end())
     {
         auto* container = it->second;
-        if (container->active && !container->modelSpace &&
-            container->document == session->document &&
+        if (container->active && container->document == session->document &&
             (container->block != nullptr || container->collecting))
         {
             return container;
@@ -6247,12 +6786,13 @@ YiCadImportResult HostApi::normalizeImportEntityAttributes(
     YiCadEntityAttributes& output) noexcept
 {
     output = {};
-    output.structSize = YICAD_ENTITY_ATTRIBUTES_V3_MIN_SIZE;
-    output.color.method = YICAD_COLOR_BY_LAYER;
+    output.structSize = static_cast<uint32_t>(sizeof(output));
+    output.color = {0, 0, 0, 255, YICAD_COLOR_BY_LAYER, 0, {0, 0}};
     output.lineWidth = -1;
     output.lineTypeScale = 1.0;
     output.visible = 1;
     output.normal.z = 1.0;
+    output.elevation = 0.0;
 
     if (session == nullptr)
     {
@@ -6264,14 +6804,21 @@ YiCadImportResult HostApi::normalizeImportEntityAttributes(
         return YICAD_IMPORT_SUCCESS;
     }
     if (!validStructPrefix(
-            input->structSize, YICAD_ENTITY_ATTRIBUTES_V3_MIN_SIZE) ||
+            input->structSize, YICAD_ENTITY_ATTRIBUTES_MIN_SIZE) ||
         !validLineWidth(input->lineWidth) ||
         !std::isfinite(input->lineTypeScale) ||
         input->lineTypeScale <= 0.0 || input->visible > 1 ||
-        !finitePoint(input->normal))
+        !finitePoint(input->normal) || !finiteValue(input->elevation))
     {
         return setImportError(YICAD_IMPORT_ERROR_INVALID_ARGUMENT,
             "实体公共属性包含无效字段");
+    }
+
+    GeVector3d normal;
+    if (!normalizeOcsNormal(input->normal, normal))
+    {
+        return setImportError(YICAD_IMPORT_ERROR_OUT_OF_RANGE,
+            "实体法向量不能为零向量");
     }
 
     DmColor color;
@@ -6281,13 +6828,15 @@ YiCadImportResult HostApi::normalizeImportEntityAttributes(
             "实体颜色字段无效");
     }
 
+    output.handle = YICAD_NULL_HANDLE;
     output.layer = input->layer;
     output.lineType = input->lineType;
     output.color = input->color;
     output.lineWidth = input->lineWidth;
     output.lineTypeScale = input->lineTypeScale;
     output.visible = input->visible;
-    output.normal = input->normal;
+    output.normal = readVector(normal);
+    output.elevation = input->elevation;
     return YICAD_IMPORT_SUCCESS;
 }
 
@@ -6343,14 +6892,6 @@ YiCadImportResult HostApi::applyImportEntityAttributes(
         return normalized;
     }
 
-    const auto normal = toDmVector(attributes.normal);
-    if (std::abs(normal.x) > DM_TOLERANCE ||
-        std::abs(normal.y) > DM_TOLERANCE || normal.z <= DM_TOLERANCE)
-    {
-        return setImportError(YICAD_IMPORT_ERROR_UNSUPPORTED,
-            "二维实体仅支持正 Z 轴法向量");
-    }
-
     DmColor color;
     if (!toDmColor(attributes.color, color))
     {
@@ -6360,7 +6901,7 @@ YiCadImportResult HostApi::applyImportEntityAttributes(
 
     // 没给图层：一般取当前图层；炸开取被炸开的实体的图层；代理图形取外层（为空）
     DmLayer* layer = nullptr;
-    if (attributes.layer != nullptr)
+    if (attributes.layer != YICAD_NULL_HANDLE)
     {
         layer = static_cast<DmLayer*>(resolveImportResource(
             session, attributes.layer, ImportResourceLayer));
@@ -6379,7 +6920,7 @@ YiCadImportResult HostApi::applyImportEntityAttributes(
         layer = session->document->getLayerTable()->getActive();
     }
     // 没给线型即随层（本文档线型表里的 ByLayer 保留记录）；代理图形里即随块
-    auto* lineType = attributes.lineType != nullptr
+    auto* lineType = attributes.lineType != YICAD_NULL_HANDLE
         ? static_cast<DmLineType*>(resolveImportResource(
               session, attributes.lineType, ImportResourceLineType))
         : proxyGraphics

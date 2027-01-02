@@ -61,6 +61,13 @@ libdxfrw 编译为静态库，只链接进 `YiCadDxfPlugin.dll`，不单独部�
   `std::from_chars`（浮点数失败时回退 `std::strtod`），并复用行缓冲、延迟
   `rawData` 拷贝（`m_rawInStrData`），消除逐值构造 `std::istringstream` 与逐行堆分配。
 
+2027-01-02，模型架构重构步骤 S11（三维几何与 OCS 法向往返）：
+
+- `src/libdxfrw.cpp`：新增本地辅助函数 `writeExtrusionIfNonDefault()`，在 R13+ 且
+  法向偏离默认 `(0, 0, 1)`（容差 `1e-12`）时为 `writeCircle`、`writeArc`、
+  `writeEllipse`、`writeTrace`、`writeSolid`、`writeLWPolyline`、`writeLeader` 与
+  `writeInsert` 写出组码 `210`/`220`/`230`；默认法向不写出，保持二维导出字节不变。
+
 ## 已撤销的修改
 
 2026-07-11 曾为构建 `YiCadLibdxfrw220` Windows DLL 新增 `src/yicad_libdxfrw_export.h`，

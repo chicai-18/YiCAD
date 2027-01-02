@@ -93,7 +93,7 @@ struct ParsedCustomEntity
     bool yicad = false;
     uint32_t version = 0;
     std::vector<uint8_t> data;
-    YiCadMatrix2d transform{1.0, 0.0, 0.0, 1.0, 0.0, 0.0};
+    YiCadMatrix3d transform = yicad::plugin::identityMatrix3d();
     // 别的程序的类：子类段起的全部组码
     GroupCodes subclassRecords;
     // ACAD_PROXY_ENTITY 记录
@@ -108,8 +108,8 @@ bool parseCustomEntity(const DRW_UnknownEntity& entity, ParsedCustomEntity& out)
 
 /// @brief 代理图形的组码：160 字节数、310 十六进制块（每块至多 127 字节）
 GroupCodes graphicsCodes(std::span<const uint8_t> graphics);
-/// @brief YiCAD 类的子类段
-GroupCodes yicadDataCodes(uint32_t version, std::span<const uint8_t> data, const YiCadMatrix2d& transform);
+/// @brief YiCAD 类的子类段（三维矩阵以 40..45 存 2D 兼容项，非纯 2D 时附加 46..51）
+GroupCodes yicadDataCodes(uint32_t version, std::span<const uint8_t> data, const YiCadMatrix3d& transform);
 
 } // namespace dxf
 

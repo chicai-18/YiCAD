@@ -63,6 +63,11 @@ void DxfExporter::collectClasses()
     m_classes.clear();
     m_appIds.clear();
     collectClasses(m_document.entities());
+    collectClasses(m_document.paperSpaceEntities());
+    for (const auto& block : extraPaperSpaceBlocks())
+    {
+        collectClasses(m_document.entities(block));
+    }
     for (const auto& block : exportableBlocks())
     {
         collectClasses(m_document.entities(block));
@@ -244,6 +249,10 @@ void DxfExporter::writeBlockRecords()
         m_failed = true;
         return;
     }
+    for (const auto& block : extraPaperSpaceBlocks())
+    {
+        setFailed(m_writer->writeBlockRecord(block.name()));
+    }
     for (const auto& block : exportableBlocks())
     {
         setFailed(m_writer->writeBlockRecord(block.name()));
@@ -257,25 +266,45 @@ void DxfExporter::writeBlocks()
         m_failed = true;
         return;
     }
+    for (const auto& block : extraPaperSpaceBlocks())
+    {
+        auto data = dxf::toDxf(block);
+        setFailed(m_writer->writeBlock(&data));
+        writeEntities(m_document.entities(block), DRW::PaperSpace);
+    }
     for (const auto& block : exportableBlocks())
     {
         auto data = dxf::toDxf(block);
         setFailed(m_writer->writeBlock(&data));
-        writeEntities(m_document.entities(block));
+        writeEntities(m_document.entities(block), DRW::ModelSpace);
     }
 }
 
 void DxfExporter::writeEntities()
 {
-    writeEntities(m_document.entities());
+    writeEntities(m_document.entities(), DRW::ModelSpace);
+    writeEntities(m_document.paperSpaceEntities(), DRW::PaperSpace);
 }
 
 bool DxfExporter::isExportableBlock(const yicad::plugin::BlockData& block)
 {
     const auto name = upper(block.name());
-    return !name.empty() && name.front() != '*' &&
-           name != "*MODEL_SPACE" && name != "*PAPER_SPACE" &&
+    return block.kind() == YICAD_BLOCK_KIND_NORMAL &&
+           !name.empty() && name.front() != '*' &&
            !dxf::isInternalArrowBlock(name);
+}
+
+std::vector<yicad::plugin::BlockData> DxfExporter::extraPaperSpaceBlocks() const
+{
+    std::vector<yicad::plugin::BlockData> result;
+    for (auto block : m_document.blocks())
+    {
+        if (block.isPaperSpace() && upper(block.name()) != "*PAPER_SPACE")
+        {
+            result.push_back(std::move(block));
+        }
+    }
+    return result;
 }
 
 std::vector<yicad::plugin::BlockData> DxfExporter::exportableBlocks() const
@@ -291,7 +320,7 @@ std::vector<yicad::plugin::BlockData> DxfExporter::exportableBlocks() const
     return result;
 }
 
-void DxfExporter::writeEntities(yicad::plugin::EntityIterator entities)
+void DxfExporter::writeEntities(yicad::plugin::EntityIterator entities, DRW::Space space)
 {
     if (m_writer == nullptr)
     {
@@ -306,17 +335,17 @@ void DxfExporter::writeEntities(yicad::plugin::EntityIterator entities)
             using T = std::decay_t<decltype(entity)>;
             if constexpr (std::is_same_v<T, yicad::plugin::CustomEntityData>)
             {
-                writeCustomEntity(entity, entities);
+                writeCustomEntity(entity, entities, space);
             }
             else
             {
-                setFailed(dxf::writeEntity(*m_writer, entity));
+                setFailed(dxf::writeEntity(*m_writer, entity, space));
             }
         }, value);
     }
 }
 
-void DxfExporter::writeGraphics(const yicad::plugin::EntityIterator& entities)
+void DxfExporter::writeGraphics(const yicad::plugin::EntityIterator& entities, DRW::Space space)
 {
     auto graphics = entities.graphics();
     yicad::plugin::EntityData part;
@@ -326,7 +355,7 @@ void DxfExporter::writeGraphics(const yicad::plugin::EntityIterator& entities)
             using T = std::decay_t<decltype(entity)>;
             if constexpr (!std::is_same_v<T, yicad::plugin::CustomEntityData>)
             {
-                setFailed(dxf::writeEntity(*m_writer, entity));
+                setFailed(dxf::writeEntity(*m_writer, entity, space));
             }
         }, part);
     }
@@ -334,7 +363,8 @@ void DxfExporter::writeGraphics(const yicad::plugin::EntityIterator& entities)
 
 void DxfExporter::writeCustomEntity(
     const yicad::plugin::CustomEntityData& entity,
-    const yicad::plugin::EntityIterator& entities)
+    const yicad::plugin::EntityIterator& entities,
+    DRW::Space space)
 {
     dxf::ForeignEntityData foreign;
     const bool isForeign = dxf::decodeForeign(entity.data(), foreign);
@@ -343,7 +373,7 @@ void DxfExporter::writeCustomEntity(
         // 原数据是 DWG 二进制的 ACAD_PROXY_ENTITY：AcDbProxyEntity 的写法随 DXF 版本变，
         // 本机 AutoCAD 2026 不认 2013 版文件里照别的版本写的，整张图纸打不开（2026-10-05 核对）。
         // 没有真实样本核对 2013 版的写法，写成它的图形；原数据仍在 YiCAD 的代理里
-        writeGraphics(entities);
+        writeGraphics(entities, space);
         ++m_proxiesAsGraphics;
         return;
     }
@@ -353,7 +383,7 @@ void DxfExporter::writeCustomEntity(
         return;
     }
     DRW_Point common;
-    dxf::applyAttributes(common, entity.attributes());
+    dxf::applyAttributes(common, entity.attributes(), space);
 
     // 代理图形：宿主把实体的图形做成基本实体交来，编码成 AutoCAD 的格式
     auto encodeGraphics = [&]() {
@@ -369,7 +399,7 @@ void DxfExporter::writeCustomEntity(
 
     dxf::GroupCodes records;
     const auto& m = entity.transform();
-    const bool transformed = !(m.a == 1.0 && m.b == 0.0 && m.c == 0.0 && m.d == 1.0 && m.tx == 0.0 && m.ty == 0.0);
+    const bool transformed = !yicad::plugin::isIdentityMatrix(m);
     if (isForeign)
     {
         // 别的程序的实体：子类段原样写回；没变换过时代理图形也用原来的

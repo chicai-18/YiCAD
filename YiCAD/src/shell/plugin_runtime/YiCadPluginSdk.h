@@ -3,6 +3,7 @@
 
 #include "YiCadPluginAbi.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -74,6 +75,7 @@ class SolidData;
 class TextData;
 class MTextData;
 class BlockData;
+class LayoutData;
 class InsertData;
 class AttributeDefinitionData;
 class AttributeData;
@@ -81,6 +83,31 @@ class DimensionData;
 class LeaderData;
 class HatchData;
 class ImageData;
+
+/** @brief 构造 RGBA 颜色（alpha 默认 255 不透明）。 */
+inline YiCadColorData makeColorRgb(
+    uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) noexcept
+{
+    return {r, g, b, a, YICAD_COLOR_RGB, 0, {0, 0}};
+}
+
+/** @brief 构造随层颜色（alpha=255）。 */
+inline YiCadColorData makeColorByLayer() noexcept
+{
+    return {0, 0, 0, 255, YICAD_COLOR_BY_LAYER, 0, {0, 0}};
+}
+
+/** @brief 构造随块颜色（alpha=255）。 */
+inline YiCadColorData makeColorByBlock() noexcept
+{
+    return {0, 0, 0, 255, YICAD_COLOR_BY_BLOCK, 0, {0, 0}};
+}
+
+/** @brief 构造 ACI 索引颜色（alpha=255，宿主导入时转为 RGB）。 */
+inline YiCadColorData makeColorAci(uint8_t aci) noexcept
+{
+    return {0, 0, 0, 255, YICAD_COLOR_ACI, aci, {0, 0}};
+}
 
 namespace detail
 {
@@ -107,7 +134,11 @@ auto arrayView(const std::vector<Value>& values) noexcept
         YiCadDoubleArrayView,
         std::conditional_t<std::is_same_v<Value, YiCadPoint2d>,
             YiCadPoint2dArrayView,
-            YiCadVertex2dArrayView>>;
+            std::conditional_t<std::is_same_v<Value, YiCadPoint3d>,
+                YiCadPoint3dArrayView,
+                std::conditional_t<std::is_same_v<Value, YiCadVertex2d>,
+                    YiCadVertex2dArrayView,
+                    YiCadVertex3dArrayView>>>>;
     if (!fitsAbiCount(values.size()))
     {
         return View{};
@@ -130,22 +161,12 @@ inline std::string copyString(YiCadStringView value)
         : std::string(value.data, value.size);
 }
 
-/// @brief 判断宿主函数表是否为受支持的 ABI 版本（v4 或 v5）且覆盖必需字段
+/// @brief 判断宿主函数表是否为 ABI v5 且覆盖必需字段（不向后兼容 v4）
 inline bool isSupportedHostApi(const YiCadHostApi* api) noexcept
 {
-    if (api == nullptr)
-    {
-        return false;
-    }
-    if (api->abiVersion == YICAD_PLUGIN_ABI_V4)
-    {
-        return api->structSize >= YICAD_HOST_API_V4_SIZE;
-    }
-    if (api->abiVersion == YICAD_PLUGIN_ABI_V5)
-    {
-        return api->structSize >= YICAD_HOST_API_V5_SIZE;
-    }
-    return false;
+    return api != nullptr &&
+           api->abiVersion == YICAD_PLUGIN_ABI_V5 &&
+           api->structSize >= YICAD_HOST_API_V5_SIZE;
 }
 
 template<typename Data>
@@ -160,21 +181,22 @@ Data initializeImportData() noexcept = delete;
         return data;                                                   \
     }
 
-YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadLineTypeDataV3)
-YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadPointDataV3)
-YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadLineDataV3)
-YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadArcDataV3)
-YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadCircleDataV3)
-YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadEllipseDataV3)
-YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadPolylineDataV3)
-YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadSplineDataV3)
-YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadSolidDataV3)
-YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadBlockDataV3)
-YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadAttributeDefinitionDataV3)
-YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadAttributeDataV3)
-YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadLeaderDataV3)
-YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadHatchEdgeDataV3)
-YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadImageDataV3)
+YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadLineTypeData)
+YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadPointData)
+YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadLineData)
+YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadArcData)
+YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadCircleData)
+YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadEllipseData)
+YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadPolylineData)
+YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadSplineData)
+YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadSolidData)
+YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadBlockData)
+YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadLayoutData)
+YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadAttributeDefinitionData)
+YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadAttributeData)
+YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadLeaderData)
+YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadHatchEdgeData)
+YICAD_SDK_DEFINE_ZERO_IMPORT_DATA(YiCadImageData)
 
 #undef YICAD_SDK_DEFINE_ZERO_IMPORT_DATA
 
@@ -190,36 +212,36 @@ initializeImportData<YiCadDocumentSettings>() noexcept
 }
 
 template<>
-inline YiCadLayerDataV3 initializeImportData<YiCadLayerDataV3>() noexcept
+inline YiCadLayerData initializeImportData<YiCadLayerData>() noexcept
 {
-    YiCadLayerDataV3 data{};
+    YiCadLayerData data{};
     data.structSize = static_cast<uint32_t>(sizeof(data));
     data.plottable = 1;
-    data.color.method = YICAD_COLOR_BY_LAYER;
+    data.color = makeColorByLayer();
     data.lineWidth = -1;
     return data;
 }
 
 template<>
-inline YiCadTextStyleDataV3
-initializeImportData<YiCadTextStyleDataV3>() noexcept
+inline YiCadTextStyleData
+initializeImportData<YiCadTextStyleData>() noexcept
 {
-    YiCadTextStyleDataV3 data{};
+    YiCadTextStyleData data{};
     data.structSize = static_cast<uint32_t>(sizeof(data));
     data.widthFactor = 1.0;
     return data;
 }
 
 template<>
-inline YiCadDimensionStyleDataV3
-initializeImportData<YiCadDimensionStyleDataV3>() noexcept
+inline YiCadDimensionStyleData
+initializeImportData<YiCadDimensionStyleData>() noexcept
 {
-    YiCadDimensionStyleDataV3 data{};
+    YiCadDimensionStyleData data{};
     data.structSize = static_cast<uint32_t>(sizeof(data));
-    data.dimLineColor.method = YICAD_COLOR_BY_LAYER;
-    data.extensionLineColor.method = YICAD_COLOR_BY_LAYER;
-    data.textColor.method = YICAD_COLOR_BY_LAYER;
-    data.textFillColor.method = YICAD_COLOR_BY_LAYER;
+    data.dimLineColor = makeColorByLayer();
+    data.extensionLineColor = makeColorByLayer();
+    data.textColor = makeColorByLayer();
+    data.textFillColor = makeColorByLayer();
     data.dimLineWidth = -1;
     data.extensionLineWidth = -1;
     data.fractionHeightScale = 1.0;
@@ -233,36 +255,37 @@ initializeImportData<YiCadEntityAttributes>() noexcept
 {
     YiCadEntityAttributes data{};
     data.structSize = static_cast<uint32_t>(sizeof(data));
-    data.color.method = YICAD_COLOR_BY_LAYER;
+    data.color = makeColorByLayer();
     data.lineWidth = -1;
     data.lineTypeScale = 1.0;
     data.visible = 1;
     data.normal.z = 1.0;
+    data.elevation = 0.0;
     return data;
 }
 
 template<>
-inline YiCadRayDataV3 initializeImportData<YiCadRayDataV3>() noexcept
+inline YiCadRayData initializeImportData<YiCadRayData>() noexcept
 {
-    YiCadRayDataV3 data{};
+    YiCadRayData data{};
     data.structSize = static_cast<uint32_t>(sizeof(data));
     data.direction.x = 1.0;
     return data;
 }
 
 template<>
-inline YiCadXLineDataV3 initializeImportData<YiCadXLineDataV3>() noexcept
+inline YiCadXLineData initializeImportData<YiCadXLineData>() noexcept
 {
-    YiCadXLineDataV3 data{};
+    YiCadXLineData data{};
     data.structSize = static_cast<uint32_t>(sizeof(data));
     data.direction.x = 1.0;
     return data;
 }
 
 template<>
-inline YiCadTextDataV3 initializeImportData<YiCadTextDataV3>() noexcept
+inline YiCadTextData initializeImportData<YiCadTextData>() noexcept
 {
-    YiCadTextDataV3 data{};
+    YiCadTextData data{};
     data.structSize = static_cast<uint32_t>(sizeof(data));
     data.widthFactor = 1.0;
     return data;
@@ -274,15 +297,15 @@ initializeImportData<YiCadMTextBackgroundData>() noexcept
 {
     YiCadMTextBackgroundData data{};
     data.structSize = static_cast<uint32_t>(sizeof(data));
-    data.color.method = YICAD_COLOR_BY_LAYER;
+    data.color = makeColorByLayer();
     data.borderScaleFactor = 1.0;
     return data;
 }
 
 template<>
-inline YiCadMTextDataV3 initializeImportData<YiCadMTextDataV3>() noexcept
+inline YiCadMTextData initializeImportData<YiCadMTextData>() noexcept
 {
-    YiCadMTextDataV3 data{};
+    YiCadMTextData data{};
     data.structSize = static_cast<uint32_t>(sizeof(data));
     data.direction.x = 1.0;
     data.lineSpacingFactor = 1.0;
@@ -291,9 +314,9 @@ inline YiCadMTextDataV3 initializeImportData<YiCadMTextDataV3>() noexcept
 }
 
 template<>
-inline YiCadInsertDataV3 initializeImportData<YiCadInsertDataV3>() noexcept
+inline YiCadInsertData initializeImportData<YiCadInsertData>() noexcept
 {
-    YiCadInsertDataV3 data{};
+    YiCadInsertData data{};
     data.structSize = static_cast<uint32_t>(sizeof(data));
     data.scale.x = 1.0;
     data.scale.y = 1.0;
@@ -304,29 +327,29 @@ inline YiCadInsertDataV3 initializeImportData<YiCadInsertDataV3>() noexcept
 }
 
 template<>
-inline YiCadDimensionDataV3
-initializeImportData<YiCadDimensionDataV3>() noexcept
+inline YiCadDimensionData
+initializeImportData<YiCadDimensionData>() noexcept
 {
-    YiCadDimensionDataV3 data{};
+    YiCadDimensionData data{};
     data.structSize = static_cast<uint32_t>(sizeof(data));
     data.lineSpacingFactor = 1.0;
     return data;
 }
 
 template<>
-inline YiCadHatchLoopDataV3
-initializeImportData<YiCadHatchLoopDataV3>() noexcept
+inline YiCadHatchLoopData
+initializeImportData<YiCadHatchLoopData>() noexcept
 {
-    YiCadHatchLoopDataV3 data{};
+    YiCadHatchLoopData data{};
     data.structSize = static_cast<uint32_t>(sizeof(data));
     data.outerLoopIndex = UINT32_MAX;
     return data;
 }
 
 template<>
-inline YiCadHatchDataV3 initializeImportData<YiCadHatchDataV3>() noexcept
+inline YiCadHatchData initializeImportData<YiCadHatchData>() noexcept
 {
-    YiCadHatchDataV3 data{};
+    YiCadHatchData data{};
     data.structSize = static_cast<uint32_t>(sizeof(data));
     data.patternScale = 1.0;
     return data;
@@ -349,7 +372,7 @@ Data makeImportData() noexcept
 /// @brief 从 SDK 持有的连续容器生成填充边数组 ABI 视图。
 /// @return 元素数超过 ABI 可表示范围时返回空视图。
 inline YiCadHatchEdgeArrayView makeHatchEdgeArrayView(
-    std::span<const YiCadHatchEdgeDataV3> edges) noexcept
+    std::span<const YiCadHatchEdgeData> edges) noexcept
 {
     if (edges.size() > std::numeric_limits<uint32_t>::max())
     {
@@ -358,13 +381,13 @@ inline YiCadHatchEdgeArrayView makeHatchEdgeArrayView(
     return {
         edges.empty() ? nullptr : edges.data(),
         static_cast<uint32_t>(edges.size()),
-        static_cast<uint32_t>(sizeof(YiCadHatchEdgeDataV3))};
+        static_cast<uint32_t>(sizeof(YiCadHatchEdgeData))};
 }
 
 /// @brief 从 SDK 持有的连续容器生成填充环数组 ABI 视图。
 /// @return 元素数超过 ABI 可表示范围时返回空视图。
 inline YiCadHatchLoopArrayView makeHatchLoopArrayView(
-    std::span<const YiCadHatchLoopDataV3> loops) noexcept
+    std::span<const YiCadHatchLoopData> loops) noexcept
 {
     if (loops.size() > std::numeric_limits<uint32_t>::max())
     {
@@ -373,13 +396,13 @@ inline YiCadHatchLoopArrayView makeHatchLoopArrayView(
     return {
         loops.empty() ? nullptr : loops.data(),
         static_cast<uint32_t>(loops.size()),
-        static_cast<uint32_t>(sizeof(YiCadHatchLoopDataV3))};
+        static_cast<uint32_t>(sizeof(YiCadHatchLoopData))};
 }
 
 namespace detail
 {
 
-/// @brief 判断导入子表字段是否同时满足版本和可访问字节数要求。
+/// @brief 判断导入子表字段是否同时满足 ABI v5 版本要求。
 inline bool hasImportField(
     const YiCadImportApi* api,
     std::size_t offset,
@@ -387,7 +410,7 @@ inline bool hasImportField(
 {
     (void)offset;
     (void)size;
-    return api != nullptr && api->abiVersion == YICAD_PLUGIN_ABI_V4;
+    return api != nullptr && api->abiVersion == YICAD_PLUGIN_ABI_V5;
 }
 
 struct ImportState
@@ -414,8 +437,8 @@ YiCadImportResult callImport(Callable&& callable) noexcept
      (api)->field != nullptr)
 
 /**
- * @brief 导入会话内的非拥有资源句柄包装。
- * @note 资源由宿主持有，只在创建它的活动会话内有效；插件不得释放或跨回调缓存。
+ * @brief 导入会话内的 64 位资源句柄包装。
+ * @note 句柄只在创建它的活动会话内有效。
  */
 class ImportResource
 {
@@ -424,17 +447,20 @@ public:
 
     explicit operator bool() const noexcept
     {
-        return nativeHandle() != nullptr;
+        return nativeHandle() != YICAD_NULL_HANDLE;
     }
 
-    /// @brief 返回仅供填充 ABI POD 输入结构使用的句柄。
-    /// @return 会话已结束或资源为空时返回 nullptr。
-    YiCadImportResourceHandle nativeHandle() const noexcept
+    /// @brief 返回仅供填充 ABI POD 输入结构使用的 64 位持久句柄。
+    /// @return 会话已结束或资源为空时返回 YICAD_NULL_HANDLE。
+    YiCadHandle nativeHandle() const noexcept
     {
         return m_state != nullptr && m_state->session != nullptr
             ? m_handle
-            : nullptr;
+            : YICAD_NULL_HANDLE;
     }
+
+    /// @brief 同 nativeHandle()。
+    YiCadHandle handle() const noexcept { return nativeHandle(); }
 
 private:
     friend class ImportSession;
@@ -442,14 +468,14 @@ private:
 
     ImportResource(
         std::shared_ptr<detail::ImportState> state,
-        YiCadImportResourceHandle handle) noexcept
+        YiCadHandle handle) noexcept
         : m_state(std::move(state)),
           m_handle(handle)
     {
     }
 
     std::shared_ptr<detail::ImportState> m_state;
-    YiCadImportResourceHandle m_handle = nullptr;
+    YiCadHandle m_handle = YICAD_NULL_HANDLE;
 };
 
 /**
@@ -478,7 +504,7 @@ public:
         return *this;
     }
 
-    /// @brief 设置固定布局 ABI 颜色值。
+    /// @brief 设置固定布局 8 字节 ABI 颜色值。
     EntityAttributes& setColor(const YiCadColorData& color) noexcept
     {
         m_data.color = color;
@@ -506,13 +532,23 @@ public:
         return *this;
     }
 
-    /// @brief 设置实体法向量。
+    /// @brief 设置 OCS 法向量。
     EntityAttributes& setNormal(YiCadVector3d normal) noexcept
     {
         m_data.normal = normal;
         return *this;
     }
 
+    /// @brief 设置 OCS 高程。
+    EntityAttributes& setElevation(double elevation) noexcept
+    {
+        m_data.elevation = elevation;
+        return *this;
+    }
+
+    YiCadHandle handle() const noexcept { return m_data.handle; }
+    YiCadVector3d normal() const noexcept { return m_data.normal; }
+    double elevation() const noexcept { return m_data.elevation; }
     const YiCadEntityAttributes& abiData() const noexcept { return m_data; }
     const std::string& layerName() const noexcept { return m_layerName; }
     const std::string& lineTypeName() const noexcept { return m_lineTypeName; }
@@ -550,13 +586,13 @@ private:
     std::string m_lineTypeName;
 };
 
-struct PointData { YiCadPoint2d position{}; EntityAttributes attributes; };
-struct LineData { YiCadPoint2d startPoint{}; YiCadPoint2d endPoint{}; EntityAttributes attributes; };
-struct RayData { YiCadPoint2d basePoint{}; YiCadVector2d direction{}; EntityAttributes attributes; };
-struct XLineData { YiCadPoint2d basePoint{}; YiCadVector2d direction{}; EntityAttributes attributes; };
-struct ArcData { YiCadPoint2d center{}; double radius = 0.0; double startAngle = 0.0; double endAngle = 0.0; EntityAttributes attributes; };
-struct CircleData { YiCadPoint2d center{}; double radius = 0.0; EntityAttributes attributes; };
-struct EllipseData { YiCadPoint2d center{}; YiCadVector2d majorAxis{}; double minorToMajorRatio = 0.0; double startParameter = 0.0; double endParameter = 0.0; bool closed = false; EntityAttributes attributes; };
+struct PointData { YiCadPoint3d position{}; EntityAttributes attributes; };
+struct LineData { YiCadPoint3d startPoint{}; YiCadPoint3d endPoint{}; EntityAttributes attributes; };
+struct RayData { YiCadPoint3d basePoint{}; YiCadVector3d direction{}; EntityAttributes attributes; };
+struct XLineData { YiCadPoint3d basePoint{}; YiCadVector3d direction{}; EntityAttributes attributes; };
+struct ArcData { YiCadPoint3d center{}; double radius = 0.0; double startAngle = 0.0; double endAngle = 0.0; EntityAttributes attributes; };
+struct CircleData { YiCadPoint3d center{}; double radius = 0.0; EntityAttributes attributes; };
+struct EllipseData { YiCadPoint3d center{}; YiCadVector3d majorAxis{}; double minorToMajorRatio = 0.0; double startParameter = 0.0; double endParameter = 0.0; bool closed = false; EntityAttributes attributes; };
 
 /** @brief 插件侧拥有字符串的文档设置。 */
 class DocumentSettings
@@ -655,7 +691,7 @@ public:
 private:
     friend class ImportSession;
 
-    YiCadImportResult makeAbi(YiCadLineTypeDataV3& data) const noexcept
+    YiCadImportResult makeAbi(YiCadLineTypeData& data) const noexcept
     {
         if (!detail::validString(m_name, true) ||
             !detail::validString(m_description, false) ||
@@ -663,7 +699,7 @@ private:
         {
             return YICAD_IMPORT_ERROR_INVALID_ARGUMENT;
         }
-        data = makeImportData<YiCadLineTypeDataV3>();
+        data = makeImportData<YiCadLineTypeData>();
         data.name = detail::stringView(m_name);
         data.description = detail::stringView(m_description);
         data.elements = detail::arrayView(m_elements);
@@ -709,13 +745,13 @@ public:
 private:
     friend class ImportSession;
 
-    YiCadImportResult makeAbi(YiCadLayerDataV3& data) const noexcept
+    YiCadImportResult makeAbi(YiCadLayerData& data) const noexcept
     {
         if (!detail::validString(m_name, true))
         {
             return YICAD_IMPORT_ERROR_INVALID_ARGUMENT;
         }
-        data = makeImportData<YiCadLayerDataV3>();
+        data = makeImportData<YiCadLayerData>();
         data.name = detail::stringView(m_name);
         data.frozen = m_frozen ? 1U : 0U;
         data.locked = m_locked ? 1U : 0U;
@@ -730,7 +766,7 @@ private:
     bool m_frozen = false;
     bool m_locked = false;
     bool m_plottable = true;
-    YiCadColorData m_color{YICAD_COLOR_BY_LAYER, 0, 0, 0, 0, 0};
+    YiCadColorData m_color = makeColorByLayer();
     ImportResource m_lineType;
     std::string m_lineTypeName;
     int32_t m_lineWidth = -1;
@@ -772,7 +808,7 @@ public:
 private:
     friend class ImportSession;
 
-    YiCadImportResult makeAbi(YiCadTextStyleDataV3& data) const noexcept
+    YiCadImportResult makeAbi(YiCadTextStyleData& data) const noexcept
     {
         if (!detail::validString(m_name, true) ||
             !detail::validString(m_fontFile, false) ||
@@ -780,7 +816,7 @@ private:
         {
             return YICAD_IMPORT_ERROR_INVALID_ARGUMENT;
         }
-        data = makeImportData<YiCadTextStyleDataV3>();
+        data = makeImportData<YiCadTextStyleData>();
         data.name = detail::stringView(m_name);
         data.fontFile = detail::stringView(m_fontFile);
         data.bigFontFile = detail::stringView(m_bigFontFile);
@@ -806,7 +842,7 @@ class DimensionStyleData
 public:
     explicit DimensionStyleData(std::string name = {}) : m_name(std::move(name)) {}
     const std::string& name() const noexcept { return m_name; }
-    const YiCadDimensionStyleDataV3& abiData() const noexcept { return m_data; }
+    const YiCadDimensionStyleData& abiData() const noexcept { return m_data; }
     DimensionStyleData& setResourceNames(std::string textStyle,
         std::string dimLineType, std::string extensionLineType)
     {
@@ -820,7 +856,7 @@ public:
     const std::string& extensionLineTypeName() const noexcept { return m_extensionLineTypeName; }
     const std::string& prefix() const noexcept { return m_prefix; }
     const std::string& suffix() const noexcept { return m_suffix; }
-    static DimensionStyleData fromAbi(const YiCadDimensionStyleDataV3& data)
+    static DimensionStyleData fromAbi(const YiCadDimensionStyleData& data)
     {
         DimensionStyleData result(detail::copyString(data.name));
         result.m_data = data;
@@ -911,7 +947,7 @@ public:
 private:
     friend class ImportSession;
 
-    YiCadImportResult makeAbi(YiCadDimensionStyleDataV3& data) const noexcept
+    YiCadImportResult makeAbi(YiCadDimensionStyleData& data) const noexcept
     {
         if (!detail::validString(m_name, true) ||
             !detail::validString(m_prefix, false) ||
@@ -938,14 +974,14 @@ private:
     ImportResource m_textStyle;
     ImportResource m_dimLineType;
     ImportResource m_extensionLineType;
-    YiCadDimensionStyleDataV3 m_data = makeImportData<YiCadDimensionStyleDataV3>();
+    YiCadDimensionStyleData m_data = makeImportData<YiCadDimensionStyleData>();
 };
 
-/** @brief 插件侧拥有顶点数组的二维多段线输入。 */
+/** @brief 插件侧拥有顶点数组的三维多段线输入。 */
 class PolylineData
 {
 public:
-    explicit PolylineData(std::vector<YiCadVertex2d> vertices = {})
+    explicit PolylineData(std::vector<YiCadVertex3d> vertices = {})
         : m_vertices(std::move(vertices)) {}
 
     PolylineData& setClosed(bool value) noexcept { m_closed = value; return *this; }
@@ -953,44 +989,44 @@ public:
     {
         m_attributes = std::move(value); return *this;
     }
-    const std::vector<YiCadVertex2d>& vertices() const noexcept { return m_vertices; }
+    const std::vector<YiCadVertex3d>& vertices() const noexcept { return m_vertices; }
     bool closed() const noexcept { return m_closed; }
     const EntityAttributes& attributes() const noexcept { return m_attributes; }
 
 private:
     friend class ImportContainer;
 
-    YiCadImportResult makeAbi(YiCadPolylineDataV3& data) const noexcept
+    YiCadImportResult makeAbi(YiCadPolylineData& data) const noexcept
     {
         if (m_vertices.empty() || !detail::fitsAbiCount(m_vertices.size()))
         {
             return YICAD_IMPORT_ERROR_INVALID_ARGUMENT;
         }
-        data = makeImportData<YiCadPolylineDataV3>();
+        data = makeImportData<YiCadPolylineData>();
         data.attributes = &m_attributes.m_data;
         data.vertices = detail::arrayView(m_vertices);
         data.closed = m_closed ? 1U : 0U;
         return YICAD_IMPORT_SUCCESS;
     }
 
-    std::vector<YiCadVertex2d> m_vertices;
+    std::vector<YiCadVertex3d> m_vertices;
     EntityAttributes m_attributes;
     bool m_closed = false;
 };
 
-/** @brief 插件侧拥有控制点、拟合点、节点和权重数组的样条输入。 */
+/** @brief 插件侧拥有控制点、拟合点、节点和权重数组的三维样条输入。 */
 class SplineData
 {
 public:
     SplineData& setControlPoints(uint32_t degree,
-        std::vector<YiCadPoint2d> points, std::vector<double> knots,
+        std::vector<YiCadPoint3d> points, std::vector<double> knots,
         std::vector<double> weights = {})
     {
         m_definition = YICAD_SPLINE_CONTROL_POINTS; m_degree = degree;
         m_controlPoints = std::move(points); m_knots = std::move(knots);
         m_weights = std::move(weights); m_fitPoints.clear(); return *this;
     }
-    SplineData& setFitPoints(uint32_t degree, std::vector<YiCadPoint2d> points)
+    SplineData& setFitPoints(uint32_t degree, std::vector<YiCadPoint3d> points)
     {
         m_definition = YICAD_SPLINE_FIT_POINTS; m_degree = degree;
         m_fitPoints = std::move(points); m_controlPoints.clear();
@@ -1008,8 +1044,8 @@ public:
     bool closed() const noexcept { return m_closed; }
     bool rational() const noexcept { return m_rational; }
     bool periodic() const noexcept { return m_periodic; }
-    const std::vector<YiCadPoint2d>& controlPoints() const noexcept { return m_controlPoints; }
-    const std::vector<YiCadPoint2d>& fitPoints() const noexcept { return m_fitPoints; }
+    const std::vector<YiCadPoint3d>& controlPoints() const noexcept { return m_controlPoints; }
+    const std::vector<YiCadPoint3d>& fitPoints() const noexcept { return m_fitPoints; }
     const std::vector<double>& knots() const noexcept { return m_knots; }
     const std::vector<double>& weights() const noexcept { return m_weights; }
     const EntityAttributes& attributes() const noexcept { return m_attributes; }
@@ -1017,7 +1053,7 @@ public:
 private:
     friend class ImportContainer;
 
-    YiCadImportResult makeAbi(YiCadSplineDataV3& data) const noexcept
+    YiCadImportResult makeAbi(YiCadSplineData& data) const noexcept
     {
         if (!detail::fitsAbiCount(m_controlPoints.size()) ||
             !detail::fitsAbiCount(m_fitPoints.size()) ||
@@ -1031,7 +1067,7 @@ private:
         {
             return YICAD_IMPORT_ERROR_INVALID_ARGUMENT;
         }
-        data = makeImportData<YiCadSplineDataV3>();
+        data = makeImportData<YiCadSplineData>();
         data.attributes = &m_attributes.m_data;
         data.definition = m_definition; data.degree = m_degree;
         data.closed = m_closed ? 1U : 0U;
@@ -1049,18 +1085,18 @@ private:
     bool m_closed = false;
     bool m_rational = false;
     bool m_periodic = false;
-    std::vector<YiCadPoint2d> m_controlPoints;
+    std::vector<YiCadPoint3d> m_controlPoints;
     std::vector<double> m_knots;
     std::vector<double> m_weights;
-    std::vector<YiCadPoint2d> m_fitPoints;
+    std::vector<YiCadPoint3d> m_fitPoints;
     EntityAttributes m_attributes;
 };
 
-/** @brief 插件侧拥有三个或四个顶点的二维实体填充。 */
+/** @brief 插件侧拥有三个或四个顶点的三维实体填充。 */
 class SolidData
 {
 public:
-    explicit SolidData(std::vector<YiCadPoint2d> corners = {})
+    explicit SolidData(std::vector<YiCadPoint3d> corners = {})
         : m_corners(std::move(corners))
     {
     }
@@ -1071,7 +1107,7 @@ public:
         return *this;
     }
 
-    const std::vector<YiCadPoint2d>& corners() const noexcept
+    const std::vector<YiCadPoint3d>& corners() const noexcept
     {
         return m_corners;
     }
@@ -1080,13 +1116,13 @@ public:
 private:
     friend class ImportContainer;
 
-    YiCadImportResult makeAbi(YiCadSolidDataV3& data) const noexcept
+    YiCadImportResult makeAbi(YiCadSolidData& data) const noexcept
     {
         if (m_corners.size() != 3 && m_corners.size() != 4)
         {
             return YICAD_IMPORT_ERROR_INVALID_ARGUMENT;
         }
-        data = makeImportData<YiCadSolidDataV3>();
+        data = makeImportData<YiCadSolidData>();
         data.attributes = &m_attributes.m_data;
         data.cornerCount = static_cast<uint32_t>(m_corners.size());
         for (std::size_t index = 0; index < m_corners.size(); ++index)
@@ -1096,18 +1132,18 @@ private:
         return YICAD_IMPORT_SUCCESS;
     }
 
-    std::vector<YiCadPoint2d> m_corners;
+    std::vector<YiCadPoint3d> m_corners;
     EntityAttributes m_attributes;
 };
 
-/** @brief 插件侧拥有 UTF-8 内容的单行文字输入。 */
+/** @brief 插件侧拥有 UTF-8 内容的三维单行文字输入。 */
 class TextData
 {
 public:
     explicit TextData(std::string text = {}) : m_text(std::move(text)) {}
 
-    TextData& setPlacement(YiCadPoint2d insertionPoint,
-        YiCadPoint2d alignmentPoint = {}) noexcept
+    TextData& setPlacement(YiCadPoint3d insertionPoint,
+        YiCadPoint3d alignmentPoint = {}) noexcept
     {
         m_insertionPoint = insertionPoint; m_alignmentPoint = alignmentPoint;
         return *this;
@@ -1137,8 +1173,8 @@ public:
         m_attributes = std::move(value); return *this;
     }
     const std::string& text() const noexcept { return m_text; }
-    YiCadPoint2d insertionPoint() const noexcept { return m_insertionPoint; }
-    YiCadPoint2d alignmentPoint() const noexcept { return m_alignmentPoint; }
+    YiCadPoint3d insertionPoint() const noexcept { return m_insertionPoint; }
+    YiCadPoint3d alignmentPoint() const noexcept { return m_alignmentPoint; }
     double height() const noexcept { return m_height; }
     double rotation() const noexcept { return m_rotation; }
     double widthFactor() const noexcept { return m_widthFactor; }
@@ -1154,13 +1190,13 @@ private:
     friend class AttributeData;
     friend class LeaderData;
 
-    YiCadImportResult makeAbi(YiCadTextDataV3& data) const noexcept
+    YiCadImportResult makeAbi(YiCadTextData& data) const noexcept
     {
         if (!detail::validString(m_text, true))
         {
             return YICAD_IMPORT_ERROR_INVALID_ARGUMENT;
         }
-        data = makeImportData<YiCadTextDataV3>();
+        data = makeImportData<YiCadTextData>();
         data.attributes = &m_attributes.m_data;
         data.text = detail::stringView(m_text);
         data.insertionPoint = m_insertionPoint;
@@ -1174,8 +1210,8 @@ private:
     }
 
     std::string m_text;
-    YiCadPoint2d m_insertionPoint{};
-    YiCadPoint2d m_alignmentPoint{};
+    YiCadPoint3d m_insertionPoint{};
+    YiCadPoint3d m_alignmentPoint{};
     double m_height = 0.0;
     double m_rotation = 0.0;
     double m_widthFactor = 1.0;
@@ -1187,14 +1223,14 @@ private:
     EntityAttributes m_attributes;
 };
 
-/** @brief 插件侧拥有 UTF-8 格式串和可选背景的多行文字输入。 */
+/** @brief 插件侧拥有 UTF-8 格式串和可选背景的三维多行文字输入。 */
 class MTextData
 {
 public:
     explicit MTextData(std::string contents = {}) : m_contents(std::move(contents)) {}
 
-    MTextData& setPlacement(YiCadPoint2d insertionPoint,
-        YiCadVector2d direction = {1.0, 0.0}) noexcept
+    MTextData& setPlacement(YiCadPoint3d insertionPoint,
+        YiCadVector3d direction = {1.0, 0.0, 0.0}) noexcept
     {
         m_insertionPoint = insertionPoint; m_direction = direction; return *this;
     }
@@ -1228,8 +1264,8 @@ public:
     }
     MTextData& clearBackground() noexcept { m_background.reset(); return *this; }
     const std::string& contents() const noexcept { return m_contents; }
-    YiCadPoint2d insertionPoint() const noexcept { return m_insertionPoint; }
-    YiCadVector2d direction() const noexcept { return m_direction; }
+    YiCadPoint3d insertionPoint() const noexcept { return m_insertionPoint; }
+    YiCadVector3d direction() const noexcept { return m_direction; }
     double characterHeight() const noexcept { return m_characterHeight; }
     double rectangleWidth() const noexcept { return m_rectangleWidth; }
     double lineSpacingFactor() const noexcept { return m_lineSpacingFactor; }
@@ -1240,13 +1276,13 @@ public:
 private:
     friend class ImportContainer;
 
-    YiCadImportResult makeAbi(YiCadMTextDataV3& data) const noexcept
+    YiCadImportResult makeAbi(YiCadMTextData& data) const noexcept
     {
         if (!detail::validString(m_contents, true))
         {
             return YICAD_IMPORT_ERROR_INVALID_ARGUMENT;
         }
-        data = makeImportData<YiCadMTextDataV3>();
+        data = makeImportData<YiCadMTextData>();
         data.attributes = &m_attributes.m_data;
         data.contents = detail::stringView(m_contents);
         data.insertionPoint = m_insertionPoint; data.direction = m_direction;
@@ -1260,8 +1296,8 @@ private:
     }
 
     std::string m_contents;
-    YiCadPoint2d m_insertionPoint{};
-    YiCadVector2d m_direction{1.0, 0.0};
+    YiCadPoint3d m_insertionPoint{};
+    YiCadVector3d m_direction{1.0, 0.0, 0.0};
     double m_characterHeight = 0.0;
     double m_rectangleWidth = 0.0;
     double m_lineSpacingFactor = 1.0;
@@ -1272,14 +1308,16 @@ private:
     std::optional<YiCadMTextBackgroundData> m_background;
 };
 
-/** @brief 插件侧拥有块名称、说明和外部引用路径的块定义。 */
+/** @brief 插件侧拥有块名称、说明、空间种类和外部引用路径的块定义。 */
 class BlockData
 {
 public:
     explicit BlockData(std::string name = {}) : m_name(std::move(name)) {}
 
-    BlockData& setBasePoint(YiCadPoint2d value) noexcept { m_basePoint = value; return *this; }
+    BlockData& setBasePoint(YiCadPoint3d value) noexcept { m_basePoint = value; return *this; }
     BlockData& setFlags(uint32_t value) noexcept { m_flags = value; return *this; }
+    BlockData& setKind(YiCadBlockKind value) noexcept { m_kind = value; return *this; }
+    BlockData& setLayoutHandle(YiCadHandle value) noexcept { m_layoutHandle = value; return *this; }
     BlockData& setDescription(std::string value)
     {
         m_description = std::move(value); return *this;
@@ -1289,8 +1327,14 @@ public:
         m_externalReferencePath = std::move(value); return *this;
     }
     const std::string& name() const noexcept { return m_name; }
-    YiCadPoint2d basePoint() const noexcept { return m_basePoint; }
+    YiCadPoint3d basePoint() const noexcept { return m_basePoint; }
     uint32_t flags() const noexcept { return m_flags; }
+    YiCadBlockKind kind() const noexcept { return m_kind; }
+    bool isSpaceBlock() const noexcept { return m_kind != YICAD_BLOCK_KIND_NORMAL; }
+    bool isModelSpace() const noexcept { return m_kind == YICAD_BLOCK_KIND_MODEL_SPACE; }
+    bool isPaperSpace() const noexcept { return m_kind == YICAD_BLOCK_KIND_PAPER_SPACE; }
+    YiCadHandle handle() const noexcept { return m_readHandle; }
+    YiCadHandle layoutHandle() const noexcept { return m_layoutHandle; }
     const std::string& description() const noexcept { return m_description; }
     const std::string& externalReferencePath() const noexcept { return m_externalReferencePath; }
 
@@ -1298,7 +1342,7 @@ private:
     friend class ImportSession;
     friend class Document;
 
-    YiCadImportResult makeAbi(YiCadBlockDataV3& data) const noexcept
+    YiCadImportResult makeAbi(YiCadBlockData& data) const noexcept
     {
         if (!detail::validString(m_name, true) ||
             !detail::validString(m_description, false) ||
@@ -1306,29 +1350,141 @@ private:
         {
             return YICAD_IMPORT_ERROR_INVALID_ARGUMENT;
         }
-        data = makeImportData<YiCadBlockDataV3>();
+        data = makeImportData<YiCadBlockData>();
         data.name = detail::stringView(m_name); data.basePoint = m_basePoint;
-        data.flags = m_flags; data.description = detail::stringView(m_description);
+        data.flags = m_flags;
+        data.kind = m_kind;
+        data.layoutHandle = m_layoutHandle;
+        data.description = detail::stringView(m_description);
         data.externalReferencePath = detail::stringView(m_externalReferencePath);
         return YICAD_IMPORT_SUCCESS;
     }
 
     std::string m_name;
-    YiCadPoint2d m_basePoint{};
+    YiCadPoint3d m_basePoint{};
     uint32_t m_flags = 0;
+    YiCadBlockKind m_kind = YICAD_BLOCK_KIND_NORMAL;
+    YiCadHandle m_layoutHandle = YICAD_NULL_HANDLE;
     std::string m_description;
     std::string m_externalReferencePath;
-    YiCadReadResourceHandle m_readHandle = nullptr;
+    YiCadHandle m_readHandle = YICAD_NULL_HANDLE;
 };
 
-/** @brief 插件侧保存块引用资源与变换参数的块引用输入。 */
+/** @brief 插件侧拥有名称与打印元数据的布局定义。 */
+class LayoutData
+{
+public:
+    explicit LayoutData(std::string name = {}) : m_name(std::move(name)) {}
+
+    LayoutData& setTabOrder(int32_t value) noexcept { m_tabOrder = value; return *this; }
+    LayoutData& setMediaName(std::string value) { m_mediaName = std::move(value); return *this; }
+    LayoutData& setIsModelLayout(bool value) noexcept { m_isModelLayout = value; return *this; }
+    LayoutData& setPaperSize(double width, double height) noexcept
+    {
+        m_paperWidth = width; m_paperHeight = height; return *this;
+    }
+    LayoutData& setMargins(double left, double bottom, double right, double top) noexcept
+    {
+        m_marginLeft = left; m_marginBottom = bottom;
+        m_marginRight = right; m_marginTop = top; return *this;
+    }
+    LayoutData& setLimits(YiCadPoint3d limMin, YiCadPoint3d limMax) noexcept
+    {
+        m_limMin = limMin; m_limMax = limMax; return *this;
+    }
+
+    const std::string& name() const noexcept { return m_name; }
+    const std::string& mediaName() const noexcept { return m_mediaName; }
+    int32_t tabOrder() const noexcept { return m_tabOrder; }
+    bool isModelLayout() const noexcept { return m_isModelLayout; }
+    bool isPaperLayout() const noexcept { return !m_isModelLayout; }
+    bool isReserved() const noexcept { return m_isReserved; }
+    YiCadHandle handle() const noexcept { return m_handle; }
+    YiCadHandle blockHandle() const noexcept { return m_blockHandle; }
+    double paperWidth() const noexcept { return m_paperWidth; }
+    double paperHeight() const noexcept { return m_paperHeight; }
+    double marginLeft() const noexcept { return m_marginLeft; }
+    double marginBottom() const noexcept { return m_marginBottom; }
+    double marginRight() const noexcept { return m_marginRight; }
+    double marginTop() const noexcept { return m_marginTop; }
+    YiCadPoint3d limMin() const noexcept { return m_limMin; }
+    YiCadPoint3d limMax() const noexcept { return m_limMax; }
+
+    static LayoutData fromAbi(const YiCadLayoutData& data)
+    {
+        LayoutData result(detail::copyString(data.name));
+        result.m_tabOrder = data.tabOrder;
+        result.m_handle = data.handle;
+        result.m_blockHandle = data.blockHandle;
+        result.m_mediaName = detail::copyString(data.mediaName);
+        result.m_isModelLayout = data.isModelLayout != 0;
+        result.m_isReserved = data.isReserved != 0;
+        result.m_paperWidth = data.paperWidth;
+        result.m_paperHeight = data.paperHeight;
+        result.m_marginLeft = data.marginLeft;
+        result.m_marginBottom = data.marginBottom;
+        result.m_marginRight = data.marginRight;
+        result.m_marginTop = data.marginTop;
+        result.m_limMin = data.limMin;
+        result.m_limMax = data.limMax;
+        return result;
+    }
+
+private:
+    friend class ImportSession;
+    friend class Document;
+
+    YiCadImportResult makeAbi(YiCadLayoutData& data) const noexcept
+    {
+        if (!detail::validString(m_name, true) ||
+            !detail::validString(m_mediaName, false))
+        {
+            return YICAD_IMPORT_ERROR_INVALID_ARGUMENT;
+        }
+        data = makeImportData<YiCadLayoutData>();
+        data.tabOrder = m_tabOrder;
+        data.handle = m_handle;
+        data.blockHandle = m_blockHandle;
+        data.name = detail::stringView(m_name);
+        data.mediaName = detail::stringView(m_mediaName);
+        data.isModelLayout = m_isModelLayout ? 1U : 0U;
+        data.isReserved = m_isReserved ? 1U : 0U;
+        data.paperWidth = m_paperWidth;
+        data.paperHeight = m_paperHeight;
+        data.marginLeft = m_marginLeft;
+        data.marginBottom = m_marginBottom;
+        data.marginRight = m_marginRight;
+        data.marginTop = m_marginTop;
+        data.limMin = m_limMin;
+        data.limMax = m_limMax;
+        return YICAD_IMPORT_SUCCESS;
+    }
+
+    std::string m_name;
+    std::string m_mediaName;
+    int32_t m_tabOrder = 0;
+    YiCadHandle m_handle = YICAD_NULL_HANDLE;
+    YiCadHandle m_blockHandle = YICAD_NULL_HANDLE;
+    bool m_isModelLayout = false;
+    bool m_isReserved = false;
+    double m_paperWidth = 297.0;
+    double m_paperHeight = 210.0;
+    double m_marginLeft = 10.0;
+    double m_marginBottom = 10.0;
+    double m_marginRight = 10.0;
+    double m_marginTop = 10.0;
+    YiCadPoint3d m_limMin{};
+    YiCadPoint3d m_limMax{297.0, 210.0, 0.0};
+};
+
+/** @brief 插件侧保存块引用资源与三维变换参数的块引用输入。 */
 class InsertData
 {
 public:
     explicit InsertData(const ImportResource& block = {}) : m_block(block) {}
     explicit InsertData(std::string blockName) : m_blockName(std::move(blockName)) {}
 
-    InsertData& setPlacement(YiCadPoint2d point, YiCadVector3d scale = {1.0, 1.0, 1.0},
+    InsertData& setPlacement(YiCadPoint3d point, YiCadVector3d scale = {1.0, 1.0, 1.0},
         double rotation = 0.0) noexcept
     {
         m_insertionPoint = point; m_scale = scale; m_rotation = rotation; return *this;
@@ -1344,7 +1500,7 @@ public:
         m_attributes = std::move(value); return *this;
     }
     const std::string& blockName() const noexcept { return m_blockName; }
-    YiCadPoint2d insertionPoint() const noexcept { return m_insertionPoint; }
+    YiCadPoint3d insertionPoint() const noexcept { return m_insertionPoint; }
     YiCadVector3d scale() const noexcept { return m_scale; }
     double rotation() const noexcept { return m_rotation; }
     uint32_t columnCount() const noexcept { return m_columnCount; }
@@ -1356,14 +1512,14 @@ public:
 private:
     friend class ImportContainer;
 
-    YiCadImportResult makeAbi(YiCadInsertDataV3& data) const noexcept
+    YiCadImportResult makeAbi(YiCadInsertData& data) const noexcept
     {
         const auto block = m_block.nativeHandle();
-        if (block == nullptr)
+        if (block == YICAD_NULL_HANDLE)
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        data = makeImportData<YiCadInsertDataV3>();
+        data = makeImportData<YiCadInsertData>();
         data.attributes = &m_attributes.m_data; data.block = block;
         data.insertionPoint = m_insertionPoint; data.scale = m_scale;
         data.rotation = m_rotation; data.columnCount = m_columnCount;
@@ -1374,7 +1530,7 @@ private:
     ImportResource m_block;
     std::string m_blockName;
     EntityAttributes m_attributes;
-    YiCadPoint2d m_insertionPoint{};
+    YiCadPoint3d m_insertionPoint{};
     YiCadVector3d m_scale{1.0, 1.0, 1.0};
     double m_rotation = 0.0;
     uint32_t m_columnCount = 1;
@@ -1411,8 +1567,8 @@ public:
 private:
     friend class ImportContainer;
 
-    YiCadImportResult makeAbi(YiCadAttributeDefinitionDataV3& data,
-        YiCadTextDataV3& text) const noexcept
+    YiCadImportResult makeAbi(YiCadAttributeDefinitionData& data,
+        YiCadTextData& text) const noexcept
     {
         auto result = m_text.makeAbi(text);
         if (result != YICAD_IMPORT_SUCCESS)
@@ -1425,7 +1581,7 @@ private:
         {
             return YICAD_IMPORT_ERROR_INVALID_ARGUMENT;
         }
-        data = makeImportData<YiCadAttributeDefinitionDataV3>();
+        data = makeImportData<YiCadAttributeDefinitionData>();
         data.text = &text; data.tag = detail::stringView(m_tag);
         data.prompt = detail::stringView(m_prompt);
         data.defaultValue = detail::stringView(m_defaultValue);
@@ -1457,8 +1613,8 @@ public:
 private:
     friend class ImportContainer;
 
-    YiCadImportResult makeAbi(YiCadAttributeDataV3& data,
-        YiCadTextDataV3& text) const noexcept
+    YiCadImportResult makeAbi(YiCadAttributeData& data,
+        YiCadTextData& text) const noexcept
     {
         auto result = m_text.makeAbi(text);
         if (result != YICAD_IMPORT_SUCCESS)
@@ -1466,7 +1622,7 @@ private:
             return result;
         }
         const auto insert = m_insert.nativeHandle();
-        if (insert == nullptr)
+        if (insert == YICAD_NULL_HANDLE)
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
@@ -1475,7 +1631,7 @@ private:
         {
             return YICAD_IMPORT_ERROR_INVALID_ARGUMENT;
         }
-        data = makeImportData<YiCadAttributeDataV3>();
+        data = makeImportData<YiCadAttributeData>();
         data.text = &text; data.insert = insert;
         data.tag = detail::stringView(m_tag); data.value = detail::stringView(m_value);
         data.flags = m_flags; return YICAD_IMPORT_SUCCESS;
@@ -1488,7 +1644,7 @@ private:
     uint32_t m_flags = 0;
 };
 
-/** @brief 插件侧拥有文字覆盖并保留全部定义点的语义标注输入。 */
+/** @brief 插件侧拥有文字覆盖并保留全部三维定义点的语义标注输入。 */
 class DimensionData
 {
 public:
@@ -1503,28 +1659,28 @@ public:
     {
         m_dimensionStyleName = std::move(value); return *this;
     }
-    DimensionData& setText(std::string overrideText, YiCadPoint2d position,
+    DimensionData& setText(std::string overrideText, YiCadPoint3d position,
         double rotation = 0.0, double lineSpacingFactor = 1.0)
     {
         m_textOverride = std::move(overrideText); m_textPosition = position;
         m_textRotation = rotation; m_lineSpacingFactor = lineSpacingFactor;
         return *this;
     }
-    DimensionData& setDefinitionPoints(YiCadPoint2d definitionPoint,
-        YiCadPoint2d extensionPoint1, YiCadPoint2d extensionPoint2) noexcept
+    DimensionData& setDefinitionPoints(YiCadPoint3d definitionPoint,
+        YiCadPoint3d extensionPoint1, YiCadPoint3d extensionPoint2) noexcept
     {
         m_definitionPoint = definitionPoint; m_extensionPoint1 = extensionPoint1;
         m_extensionPoint2 = extensionPoint2; return *this;
     }
-    DimensionData& setAngularLines(YiCadPoint2d line1Start, YiCadPoint2d line1End,
-        YiCadPoint2d line2Start, YiCadPoint2d line2End,
-        YiCadPoint2d arcPoint) noexcept
+    DimensionData& setAngularLines(YiCadPoint3d line1Start, YiCadPoint3d line1End,
+        YiCadPoint3d line2Start, YiCadPoint3d line2End,
+        YiCadPoint3d arcPoint) noexcept
     {
         m_line1Start = line1Start; m_line1End = line1End;
         m_line2Start = line2Start; m_line2End = line2End;
         m_arcPoint = arcPoint; return *this;
     }
-    DimensionData& setFeaturePoint(YiCadPoint2d value,
+    DimensionData& setFeaturePoint(YiCadPoint3d value,
         double leaderLength = 0.0) noexcept
     {
         m_featurePoint = value; m_leaderLength = leaderLength; return *this;
@@ -1536,31 +1692,31 @@ public:
     YiCadDimensionKind kind() const noexcept { return m_kind; }
     const std::string& styleName() const noexcept { return m_dimensionStyleName; }
     const std::string& textOverride() const noexcept { return m_textOverride; }
-    YiCadPoint2d definitionPoint() const noexcept { return m_definitionPoint; }
-    YiCadPoint2d textPosition() const noexcept { return m_textPosition; }
+    YiCadPoint3d definitionPoint() const noexcept { return m_definitionPoint; }
+    YiCadPoint3d textPosition() const noexcept { return m_textPosition; }
     double textRotation() const noexcept { return m_textRotation; }
     double lineSpacingFactor() const noexcept { return m_lineSpacingFactor; }
-    YiCadPoint2d extensionPoint1() const noexcept { return m_extensionPoint1; }
-    YiCadPoint2d extensionPoint2() const noexcept { return m_extensionPoint2; }
-    YiCadPoint2d line1Start() const noexcept { return m_line1Start; }
-    YiCadPoint2d line1End() const noexcept { return m_line1End; }
-    YiCadPoint2d line2Start() const noexcept { return m_line2Start; }
-    YiCadPoint2d line2End() const noexcept { return m_line2End; }
-    YiCadPoint2d arcPoint() const noexcept { return m_arcPoint; }
-    YiCadPoint2d featurePoint() const noexcept { return m_featurePoint; }
+    YiCadPoint3d extensionPoint1() const noexcept { return m_extensionPoint1; }
+    YiCadPoint3d extensionPoint2() const noexcept { return m_extensionPoint2; }
+    YiCadPoint3d line1Start() const noexcept { return m_line1Start; }
+    YiCadPoint3d line1End() const noexcept { return m_line1End; }
+    YiCadPoint3d line2Start() const noexcept { return m_line2Start; }
+    YiCadPoint3d line2End() const noexcept { return m_line2End; }
+    YiCadPoint3d arcPoint() const noexcept { return m_arcPoint; }
+    YiCadPoint3d featurePoint() const noexcept { return m_featurePoint; }
     double leaderLength() const noexcept { return m_leaderLength; }
     const EntityAttributes& attributes() const noexcept { return m_attributes; }
 
 private:
     friend class ImportContainer;
 
-    YiCadImportResult makeAbi(YiCadDimensionDataV3& data) const noexcept
+    YiCadImportResult makeAbi(YiCadDimensionData& data) const noexcept
     {
         if (!detail::validString(m_textOverride, false))
         {
             return YICAD_IMPORT_ERROR_INVALID_ARGUMENT;
         }
-        data = makeImportData<YiCadDimensionDataV3>();
+        data = makeImportData<YiCadDimensionData>();
         data.attributes = &m_attributes.m_data; data.kind = m_kind;
         data.dimensionStyle = m_dimensionStyle.nativeHandle();
         data.textOverride = detail::stringView(m_textOverride);
@@ -1579,27 +1735,27 @@ private:
     ImportResource m_dimensionStyle;
     std::string m_dimensionStyleName;
     std::string m_textOverride;
-    YiCadPoint2d m_definitionPoint{};
-    YiCadPoint2d m_textPosition{};
+    YiCadPoint3d m_definitionPoint{};
+    YiCadPoint3d m_textPosition{};
     double m_textRotation = 0.0;
     double m_lineSpacingFactor = 1.0;
-    YiCadPoint2d m_extensionPoint1{};
-    YiCadPoint2d m_extensionPoint2{};
-    YiCadPoint2d m_line1Start{};
-    YiCadPoint2d m_line1End{};
-    YiCadPoint2d m_line2Start{};
-    YiCadPoint2d m_line2End{};
-    YiCadPoint2d m_arcPoint{};
-    YiCadPoint2d m_featurePoint{};
+    YiCadPoint3d m_extensionPoint1{};
+    YiCadPoint3d m_extensionPoint2{};
+    YiCadPoint3d m_line1Start{};
+    YiCadPoint3d m_line1End{};
+    YiCadPoint3d m_line2Start{};
+    YiCadPoint3d m_line2End{};
+    YiCadPoint3d m_arcPoint{};
+    YiCadPoint3d m_featurePoint{};
     double m_leaderLength = 0.0;
     EntityAttributes m_attributes;
 };
 
-/** @brief 插件侧拥有顶点数组和可选文字的引线输入。 */
+/** @brief 插件侧拥有三维顶点数组和可选文字的引线输入。 */
 class LeaderData
 {
 public:
-    explicit LeaderData(std::vector<YiCadPoint2d> vertices = {})
+    explicit LeaderData(std::vector<YiCadPoint3d> vertices = {})
         : m_vertices(std::move(vertices)) {}
 
     LeaderData& setArrow(bool value) noexcept { m_hasArrow = value; return *this; }
@@ -1620,7 +1776,7 @@ public:
     {
         m_attributes = std::move(value); return *this;
     }
-    const std::vector<YiCadPoint2d>& vertices() const noexcept { return m_vertices; }
+    const std::vector<YiCadPoint3d>& vertices() const noexcept { return m_vertices; }
     bool hasArrow() const noexcept { return m_hasArrow; }
     const std::string& styleName() const noexcept { return m_dimensionStyleName; }
     const std::optional<TextData>& text() const noexcept { return m_text; }
@@ -1629,8 +1785,8 @@ public:
 private:
     friend class ImportContainer;
 
-    YiCadImportResult makeAbi(YiCadLeaderDataV3& data,
-        YiCadTextDataV3& text) const noexcept
+    YiCadImportResult makeAbi(YiCadLeaderData& data,
+        YiCadTextData& text) const noexcept
     {
         if (m_vertices.size() < 2 || !detail::fitsAbiCount(m_vertices.size()))
         {
@@ -1644,7 +1800,7 @@ private:
                 return result;
             }
         }
-        data = makeImportData<YiCadLeaderDataV3>();
+        data = makeImportData<YiCadLeaderData>();
         data.attributes = &m_attributes.m_data;
         data.vertices = detail::arrayView(m_vertices);
         data.hasArrow = m_hasArrow ? 1U : 0U;
@@ -1652,7 +1808,7 @@ private:
         data.text = m_text ? &text : nullptr; return YICAD_IMPORT_SUCCESS;
     }
 
-    std::vector<YiCadPoint2d> m_vertices;
+    std::vector<YiCadPoint3d> m_vertices;
     bool m_hasArrow = false;
     ImportResource m_dimensionStyle;
     std::string m_dimensionStyleName;
@@ -1721,7 +1877,7 @@ public:
     private:
         friend class HatchData;
 
-        YiCadImportResult makeAbi(YiCadHatchEdgeDataV3& data) const noexcept
+        YiCadImportResult makeAbi(YiCadHatchEdgeData& data) const noexcept
         {
             if (!detail::fitsAbiCount(m_controlPoints.size()) ||
                 !detail::fitsAbiCount(m_knots.size()) ||
@@ -1733,7 +1889,7 @@ public:
             {
                 return YICAD_IMPORT_ERROR_INVALID_ARGUMENT;
             }
-            data = makeImportData<YiCadHatchEdgeDataV3>();
+            data = makeImportData<YiCadHatchEdgeData>();
             data.type = m_type; data.startPoint = m_startPoint;
             data.endPoint = m_endPoint; data.center = m_center;
             data.majorAxis = m_majorAxis; data.radius = m_radius;
@@ -1819,11 +1975,11 @@ private:
 
     struct Scratch
     {
-        std::vector<std::vector<YiCadHatchEdgeDataV3>> edges;
-        std::vector<YiCadHatchLoopDataV3> loops;
+        std::vector<std::vector<YiCadHatchEdgeData>> edges;
+        std::vector<YiCadHatchLoopData> loops;
     };
 
-    YiCadImportResult makeAbi(YiCadHatchDataV3& data, Scratch& scratch) const
+    YiCadImportResult makeAbi(YiCadHatchData& data, Scratch& scratch) const
     {
         if (!detail::validString(m_patternName, !m_solid) || m_loops.empty() ||
             !detail::fitsAbiCount(m_loops.size()))
@@ -1860,14 +2016,14 @@ private:
                     }
                 }
             }
-            auto loop = makeImportData<YiCadHatchLoopDataV3>();
+            auto loop = makeImportData<YiCadHatchLoopData>();
             loop.kind = source.kind; loop.role = source.role;
             loop.outerLoopIndex = source.outerLoopIndex;
             loop.polylineVertices = detail::arrayView(source.vertices);
             loop.edges = makeHatchEdgeArrayView(scratch.edges[index]);
             scratch.loops[index] = loop;
         }
-        data = makeImportData<YiCadHatchDataV3>();
+        data = makeImportData<YiCadHatchData>();
         data.attributes = &m_attributes.m_data;
         data.solid = m_solid ? 1U : 0U;
         data.patternName = detail::stringView(m_patternName);
@@ -1890,8 +2046,8 @@ class ImageData
 public:
     explicit ImageData(std::string path = {}) : m_path(std::move(path)) {}
 
-    ImageData& setGeometry(YiCadPoint2d insertionPoint, YiCadVector2d uVector,
-        YiCadVector2d vVector, YiCadVector2d size) noexcept
+    ImageData& setGeometry(YiCadPoint3d insertionPoint, YiCadVector3d uVector,
+        YiCadVector3d vVector, YiCadVector2d size) noexcept
     {
         m_insertionPoint = insertionPoint; m_uVector = uVector;
         m_vVector = vVector; m_size = size; return *this;
@@ -1909,9 +2065,9 @@ public:
         m_attributes = std::move(value); return *this;
     }
     const std::string& path() const noexcept { return m_path; }
-    YiCadPoint2d insertionPoint() const noexcept { return m_insertionPoint; }
-    YiCadVector2d uVector() const noexcept { return m_uVector; }
-    YiCadVector2d vVector() const noexcept { return m_vVector; }
+    YiCadPoint3d insertionPoint() const noexcept { return m_insertionPoint; }
+    YiCadVector3d uVector() const noexcept { return m_uVector; }
+    YiCadVector3d vVector() const noexcept { return m_vVector; }
     YiCadVector2d size() const noexcept { return m_size; }
     int32_t brightness() const noexcept { return m_brightness; }
     int32_t contrast() const noexcept { return m_contrast; }
@@ -1922,14 +2078,14 @@ public:
 private:
     friend class ImportContainer;
 
-    YiCadImportResult makeAbi(YiCadImageDataV3& data) const noexcept
+    YiCadImportResult makeAbi(YiCadImageData& data) const noexcept
     {
         if (!detail::validString(m_path, true) ||
             !detail::fitsAbiCount(m_clipBoundary.size()))
         {
             return YICAD_IMPORT_ERROR_INVALID_ARGUMENT;
         }
-        data = makeImportData<YiCadImageDataV3>();
+        data = makeImportData<YiCadImageData>();
         data.attributes = &m_attributes.m_data; data.path = detail::stringView(m_path);
         data.insertionPoint = m_insertionPoint; data.uVector = m_uVector;
         data.vVector = m_vVector; data.size = m_size;
@@ -1939,9 +2095,9 @@ private:
     }
 
     std::string m_path;
-    YiCadPoint2d m_insertionPoint{};
-    YiCadVector2d m_uVector{};
-    YiCadVector2d m_vVector{};
+    YiCadPoint3d m_insertionPoint{};
+    YiCadVector3d m_uVector{};
+    YiCadVector3d m_vVector{};
     YiCadVector2d m_size{};
     int32_t m_brightness = 0;
     int32_t m_contrast = 0;
@@ -1951,42 +2107,81 @@ private:
 };
 
 /* ==========================================================================
- * v4：自定义实体（RENDER_PLAN.md 第 4.8.3 节、第 8.2 步）
+ * ABI v5：三维矩阵与自定义实体工具
  * ========================================================================== */
 
-/** @brief 恒等变换。 */
-inline YiCadMatrix2d identityMatrix() noexcept
+/** @brief 4×4 恒等变换矩阵（行主序，列向量右乘）。 */
+inline YiCadMatrix3d identityMatrix3d() noexcept
 {
-    return {1.0, 0.0, 0.0, 1.0, 0.0, 0.0};
+    return {{
+        1.0, 0.0, 0.0, 0.0,
+        0.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+        0.0, 0.0, 0.0, 1.0
+    }};
 }
 
-/** @brief 变换一个点：x' = a·x + c·y + tx，y' = b·x + d·y + ty。 */
-inline YiCadPoint2d transformPoint(const YiCadMatrix2d& m, YiCadPoint2d p) noexcept
+/** @brief 变换三维点：p' = M * [p, 1]^T。 */
+inline YiCadPoint3d transformPoint(const YiCadMatrix3d& m, YiCadPoint3d p) noexcept
 {
-    return {m.a * p.x + m.c * p.y + m.tx, m.b * p.x + m.d * p.y + m.ty};
+    return {
+        m.m[0] * p.x + m.m[1] * p.y + m.m[2] * p.z + m.m[3],
+        m.m[4] * p.x + m.m[5] * p.y + m.m[6] * p.z + m.m[7],
+        m.m[8] * p.x + m.m[9] * p.y + m.m[10] * p.z + m.m[11]};
 }
 
-/** @brief 变换一个向量（不含平移）。 */
-inline YiCadVector2d transformVector(const YiCadMatrix2d& m, YiCadVector2d v) noexcept
+/** @brief 变换三维向量（不含平移）。 */
+inline YiCadVector3d transformVector(const YiCadMatrix3d& m, YiCadVector3d v) noexcept
 {
-    return {m.a * v.x + m.c * v.y, m.b * v.x + m.d * v.y};
+    return {
+        m.m[0] * v.x + m.m[1] * v.y + m.m[2] * v.z,
+        m.m[4] * v.x + m.m[5] * v.y + m.m[6] * v.z,
+        m.m[8] * v.x + m.m[9] * v.y + m.m[10] * v.z};
 }
 
-/** @brief 线性部分的行列式；小于 0 表示含镜像。 */
-inline double matrixDeterminant(const YiCadMatrix2d& m) noexcept
+/** @brief 左上 3×3 线性部分的行列式；小于 0 表示含镜像。 */
+inline double matrixDeterminant3x3(const YiCadMatrix3d& m) noexcept
 {
-    return m.a * m.d - m.b * m.c;
+    return m.m[0] * (m.m[5] * m.m[10] - m.m[6] * m.m[9]) -
+           m.m[1] * (m.m[4] * m.m[10] - m.m[6] * m.m[8]) +
+           m.m[2] * (m.m[4] * m.m[9] - m.m[5] * m.m[8]);
 }
 
-/** @brief 合成：先做 second，再做 first。 */
-inline YiCadMatrix2d composeMatrix(const YiCadMatrix2d& first, const YiCadMatrix2d& second) noexcept
+/** @brief 矩阵合成：先做 second，再做 first（first * second）。 */
+inline YiCadMatrix3d composeMatrix(
+    const YiCadMatrix3d& first, const YiCadMatrix3d& second) noexcept
 {
-    return {first.a * second.a + first.c * second.b,
-        first.b * second.a + first.d * second.b,
-        first.a * second.c + first.c * second.d,
-        first.b * second.c + first.d * second.d,
-        first.a * second.tx + first.c * second.ty + first.tx,
-        first.b * second.tx + first.d * second.ty + first.ty};
+    YiCadMatrix3d out{};
+    for (int r = 0; r < 4; ++r)
+    {
+        for (int c = 0; c < 4; ++c)
+        {
+            double sum = 0.0;
+            for (int k = 0; k < 4; ++k)
+            {
+                sum += first.m[r * 4 + k] * second.m[k * 4 + c];
+            }
+            out.m[r * 4 + c] = sum;
+        }
+    }
+    return out;
+}
+
+/** @brief 判断矩阵是否在给定容差内为单位矩阵。 */
+inline bool isIdentityMatrix(const YiCadMatrix3d& m, double tol = 1.0e-12) noexcept
+{
+    for (int r = 0; r < 4; ++r)
+    {
+        for (int c = 0; c < 4; ++c)
+        {
+            const double expected = (r == c) ? 1.0 : 0.0;
+            if (std::abs(m.m[r * 4 + c] - expected) > tol)
+            {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 /**
@@ -2022,6 +2217,7 @@ public:
     }
 
     ByteWriter& point(YiCadPoint2d value) { return f64(value.x).f64(value.y); }
+    ByteWriter& point3d(YiCadPoint3d value) { return f64(value.x).f64(value.y).f64(value.z); }
 
     ByteWriter& string(std::string_view value)
     {
@@ -2084,6 +2280,13 @@ public:
         return {x, f64()};
     }
 
+    YiCadPoint3d point3d()
+    {
+        const double x = f64();
+        const double y = f64();
+        return {x, y, f64()};
+    }
+
     std::string string()
     {
         const uint32_t size = u32();
@@ -2109,18 +2312,19 @@ private:
     std::size_t m_offset = 0;
 };
 
-/** @brief 宿主持有的文档实体引用（非拥有）；所属文档打开且实体仍在文档里时有效。 */
+/** @brief 文档内实体的 64 位持久对象句柄包装。 */
 class EntityRef
 {
 public:
     EntityRef() noexcept = default;
-    explicit EntityRef(YiCadEntityHandle handle) noexcept : m_handle(handle) {}
+    explicit EntityRef(YiCadHandle handle) noexcept : m_handle(handle) {}
 
-    explicit operator bool() const noexcept { return m_handle != nullptr; }
-    YiCadEntityHandle nativeHandle() const noexcept { return m_handle; }
+    explicit operator bool() const noexcept { return m_handle != YICAD_NULL_HANDLE; }
+    YiCadHandle nativeHandle() const noexcept { return m_handle; }
+    YiCadHandle handle() const noexcept { return m_handle; }
 
 private:
-    YiCadEntityHandle m_handle = nullptr;
+    YiCadHandle m_handle = YICAD_NULL_HANDLE;
 };
 
 /**
@@ -2144,11 +2348,11 @@ public:
     const std::vector<uint8_t>& data() const noexcept { return m_data; }
     /// @brief 代理权限（YICAD_PROXY_*）：导入时类不在、读成代理用；输出为实体当前的
     uint32_t proxyFlags() const noexcept { return m_proxyFlags; }
-    /// @brief 代理累计的变换；不是代理时为恒等
-    const YiCadMatrix2d& transform() const noexcept { return m_transform; }
+    /// @brief 代理累计的三维变换；不是代理时为恒等
+    const YiCadMatrix3d& transform() const noexcept { return m_transform; }
     /// @brief 输出：是否代理（类不在，或数据读不了）
     bool isProxy() const noexcept { return m_isProxy; }
-    /// @brief 输出：实体引用，可交给 DocumentTransaction::setCustomEntityData
+    /// @brief 输出：实体 64 位句柄引用，可交给 DocumentTransaction::setCustomEntityData
     const EntityRef& entity() const noexcept { return m_entity; }
     const EntityAttributes& attributes() const noexcept { return m_attributes; }
 
@@ -2168,7 +2372,7 @@ public:
         m_proxyFlags = value;
         return *this;
     }
-    CustomEntityData& setTransform(const YiCadMatrix2d& value) noexcept
+    CustomEntityData& setTransform(const YiCadMatrix3d& value) noexcept
     {
         m_transform = value;
         return *this;
@@ -2180,21 +2384,21 @@ public:
     }
 
     /// @brief 从只读枚举的 ABI 输出转成拥有型值
-    static CustomEntityData fromAbi(const YiCadCustomEntityDataV4& data, EntityAttributes attributes)
+    static CustomEntityData fromAbi(const YiCadCustomEntityData& data, EntityAttributes attributes)
     {
         CustomEntityData result(detail::copyString(data.className), data.classVersion,
             std::vector<uint8_t>(data.data.data, data.data.data + data.data.size));
         result.m_proxyFlags = data.proxyFlags;
         result.m_transform = data.transform;
         result.m_isProxy = data.isProxy != 0;
-        result.m_entity = EntityRef(data.entity);
+        result.m_entity = EntityRef(data.entityHandle);
         result.m_attributes = std::move(attributes);
         return result;
     }
 
     /// @brief 生成 ABI 输入；只在本对象与 proxyGraphics 存活、未修改期间有效
     YiCadImportResult makeAbi(
-        YiCadCustomEntityDataV4& data,
+        YiCadCustomEntityData& data,
         YiCadImportContainerHandle proxyGraphics) const noexcept
     {
         if (!detail::validString(m_className, true) || !detail::fitsAbiCount(m_data.size()))
@@ -2218,7 +2422,7 @@ private:
     uint32_t m_classVersion = 0;
     std::vector<uint8_t> m_data;
     uint32_t m_proxyFlags = 0;
-    YiCadMatrix2d m_transform = identityMatrix();
+    YiCadMatrix3d m_transform = identityMatrix3d();
     bool m_isProxy = false;
     EntityRef m_entity;
     EntityAttributes m_attributes;
@@ -2253,25 +2457,25 @@ public:
      * @note SDK 在调用期间生成 ABI POD 和公共属性指针。
      */
     YiCadImportResult createPoint(
-        YiCadPoint2d position,
+        YiCadPoint3d position,
         const EntityAttributes& attributes = {}) const noexcept
     {
-        auto data = makeImportData<YiCadPointDataV3>();
+        auto data = makeImportData<YiCadPointData>();
         data.attributes = &attributes.m_data;
         data.position = position;
         return createPoint(data);
     }
 
     /**
-     * @brief 使用语义参数向容器添加线段实体。
+     * @brief 使用语义参数向容器添加三维线段实体。
      * @note SDK 在调用期间生成 ABI POD 和公共属性指针。
      */
     YiCadImportResult createLine(
-        YiCadPoint2d startPoint,
-        YiCadPoint2d endPoint,
+        YiCadPoint3d startPoint,
+        YiCadPoint3d endPoint,
         const EntityAttributes& attributes = {}) const noexcept
     {
-        auto data = makeImportData<YiCadLineDataV3>();
+        auto data = makeImportData<YiCadLineData>();
         data.attributes = &attributes.m_data;
         data.startPoint = startPoint;
         data.endPoint = endPoint;
@@ -2283,48 +2487,48 @@ public:
      * @note SDK 在调用期间生成 ABI POD 和公共属性指针。
      */
     YiCadImportResult createCircle(
-        YiCadPoint2d center,
+        YiCadPoint3d center,
         double radius,
         const EntityAttributes& attributes = {}) const noexcept
     {
-        auto data = makeImportData<YiCadCircleDataV3>();
+        auto data = makeImportData<YiCadCircleData>();
         data.attributes = &attributes.m_data;
         data.center = center;
         data.radius = radius;
         return createCircle(data);
     }
 
-    YiCadImportResult createRay(YiCadPoint2d basePoint, YiCadVector2d direction,
+    YiCadImportResult createRay(YiCadPoint3d basePoint, YiCadVector3d direction,
         const EntityAttributes& attributes = {}) const noexcept
     {
-        auto data = makeImportData<YiCadRayDataV3>();
+        auto data = makeImportData<YiCadRayData>();
         data.attributes = &attributes.m_data; data.basePoint = basePoint;
         data.direction = direction; return createRay(data);
     }
 
-    YiCadImportResult createXLine(YiCadPoint2d basePoint, YiCadVector2d direction,
+    YiCadImportResult createXLine(YiCadPoint3d basePoint, YiCadVector3d direction,
         const EntityAttributes& attributes = {}) const noexcept
     {
-        auto data = makeImportData<YiCadXLineDataV3>();
+        auto data = makeImportData<YiCadXLineData>();
         data.attributes = &attributes.m_data; data.basePoint = basePoint;
         data.direction = direction; return createXLine(data);
     }
 
-    YiCadImportResult createArc(YiCadPoint2d center, double radius,
+    YiCadImportResult createArc(YiCadPoint3d center, double radius,
         double startAngle, double endAngle,
         const EntityAttributes& attributes = {}) const noexcept
     {
-        auto data = makeImportData<YiCadArcDataV3>();
+        auto data = makeImportData<YiCadArcData>();
         data.attributes = &attributes.m_data; data.center = center;
         data.radius = radius; data.startAngle = startAngle; data.endAngle = endAngle;
         return createArc(data);
     }
 
-    YiCadImportResult createEllipse(YiCadPoint2d center, YiCadVector2d majorAxis,
+    YiCadImportResult createEllipse(YiCadPoint3d center, YiCadVector3d majorAxis,
         double minorToMajorRatio, double startParameter, double endParameter,
         bool closed, const EntityAttributes& attributes = {}) const noexcept
     {
-        auto data = makeImportData<YiCadEllipseDataV3>();
+        auto data = makeImportData<YiCadEllipseData>();
         data.attributes = &attributes.m_data; data.center = center;
         data.majorAxis = majorAxis; data.minorToMajorRatio = minorToMajorRatio;
         data.startParameter = startParameter; data.endParameter = endParameter;
@@ -2337,7 +2541,7 @@ public:
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        YiCadPolylineDataV3 data{};
+        YiCadPolylineData data{};
         const auto result = value.makeAbi(data);
         return result == YICAD_IMPORT_SUCCESS ? createPolyline(data) : result;
     }
@@ -2348,7 +2552,7 @@ public:
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        YiCadSplineDataV3 data{};
+        YiCadSplineData data{};
         const auto result = value.makeAbi(data);
         return result == YICAD_IMPORT_SUCCESS ? createSpline(data) : result;
     }
@@ -2359,7 +2563,7 @@ public:
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        YiCadTextDataV3 data{};
+        YiCadTextData data{};
         const auto result = value.makeAbi(data);
         return result == YICAD_IMPORT_SUCCESS ? createText(data) : result;
     }
@@ -2370,7 +2574,7 @@ public:
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        YiCadMTextDataV3 data{};
+        YiCadMTextData data{};
         const auto result = value.makeAbi(data);
         return result == YICAD_IMPORT_SUCCESS ? createMText(data) : result;
     }
@@ -2382,8 +2586,8 @@ public:
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        YiCadAttributeDefinitionDataV3 data{};
-        YiCadTextDataV3 text{};
+        YiCadAttributeDefinitionData data{};
+        YiCadTextData text{};
         const auto result = value.makeAbi(data, text);
         return result == YICAD_IMPORT_SUCCESS
             ? createAttributeDefinition(data) : result;
@@ -2395,8 +2599,8 @@ public:
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        YiCadAttributeDataV3 data{};
-        YiCadTextDataV3 text{};
+        YiCadAttributeData data{};
+        YiCadTextData text{};
         const auto result = value.makeAbi(data, text);
         return result == YICAD_IMPORT_SUCCESS ? createAttribute(data) : result;
     }
@@ -2407,7 +2611,7 @@ public:
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        YiCadDimensionDataV3 data{};
+        YiCadDimensionData data{};
         const auto result = value.makeAbi(data);
         return result == YICAD_IMPORT_SUCCESS ? createDimension(data) : result;
     }
@@ -2418,8 +2622,8 @@ public:
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        YiCadLeaderDataV3 data{};
-        YiCadTextDataV3 text{};
+        YiCadLeaderData data{};
+        YiCadTextData text{};
         const auto result = value.makeAbi(data, text);
         return result == YICAD_IMPORT_SUCCESS ? createLeader(data) : result;
     }
@@ -2432,7 +2636,7 @@ public:
         }
         try
         {
-            YiCadHatchDataV3 data{};
+            YiCadHatchData data{};
             HatchData::Scratch scratch;
             const auto result = value.makeAbi(data, scratch);
             return result == YICAD_IMPORT_SUCCESS ? createHatch(data) : result;
@@ -2449,13 +2653,13 @@ public:
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        YiCadImageDataV3 data{};
+        YiCadImageData data{};
         const auto result = value.makeAbi(data);
         return result == YICAD_IMPORT_SUCCESS ? createImage(data) : result;
     }
 
     /**
-     * @brief v4：创建自定义实体；类登记了且读得了数据时建原实体，否则建代理实体。
+     * @brief v5：创建自定义实体；类登记了且读得了数据时建原实体，否则建代理实体。
      * @param proxyGraphics ImportSession::beginProxyGraphics 收集的代理图形，可为空；用后失效。
      */
     YiCadImportResult createCustomEntity(
@@ -2471,7 +2675,7 @@ public:
         {
             return YICAD_IMPORT_ERROR_UNSUPPORTED;
         }
-        YiCadCustomEntityDataV4 data{};
+        YiCadCustomEntityData data{};
         const auto result = value.makeAbi(data,
             proxyGraphics != nullptr ? proxyGraphics->m_handle : nullptr);
         if (result != YICAD_IMPORT_SUCCESS)
@@ -2498,7 +2702,7 @@ public:
     }
 
     /// @brief 使用底层 ABI POD 向容器添加点实体。
-    YiCadImportResult createPoint(const YiCadPointDataV3& data) const noexcept
+    YiCadImportResult createPoint(const YiCadPointData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createPoint),
             sizeof(((YiCadImportApi*)nullptr)->createPoint),
@@ -2509,7 +2713,7 @@ public:
     }
 
     /// @brief 使用底层 ABI POD 向容器添加线段实体。
-    YiCadImportResult createLine(const YiCadLineDataV3& data) const noexcept
+    YiCadImportResult createLine(const YiCadLineData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createLine),
             sizeof(((YiCadImportApi*)nullptr)->createLine),
@@ -2520,7 +2724,7 @@ public:
     }
 
     /// @brief 向容器添加射线实体。
-    YiCadImportResult createRay(const YiCadRayDataV3& data) const noexcept
+    YiCadImportResult createRay(const YiCadRayData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createRay),
             sizeof(((YiCadImportApi*)nullptr)->createRay),
@@ -2531,7 +2735,7 @@ public:
     }
 
     /// @brief 向容器添加无限长线实体。
-    YiCadImportResult createXLine(const YiCadXLineDataV3& data) const noexcept
+    YiCadImportResult createXLine(const YiCadXLineData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createXLine),
             sizeof(((YiCadImportApi*)nullptr)->createXLine),
@@ -2542,7 +2746,7 @@ public:
     }
 
     /// @brief 向容器添加圆弧实体。
-    YiCadImportResult createArc(const YiCadArcDataV3& data) const noexcept
+    YiCadImportResult createArc(const YiCadArcData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createArc),
             sizeof(((YiCadImportApi*)nullptr)->createArc),
@@ -2553,7 +2757,7 @@ public:
     }
 
     /// @brief 使用底层 ABI POD 向容器添加圆实体。
-    YiCadImportResult createCircle(const YiCadCircleDataV3& data) const noexcept
+    YiCadImportResult createCircle(const YiCadCircleData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createCircle),
             sizeof(((YiCadImportApi*)nullptr)->createCircle),
@@ -2565,7 +2769,7 @@ public:
 
     /// @brief 向容器添加椭圆或椭圆弧实体。
     YiCadImportResult createEllipse(
-        const YiCadEllipseDataV3& data) const noexcept
+        const YiCadEllipseData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createEllipse),
             sizeof(((YiCadImportApi*)nullptr)->createEllipse),
@@ -2575,9 +2779,9 @@ public:
                 : nullptr);
     }
 
-    /// @brief 向容器添加二维多段线实体。
+    /// @brief 向容器添加多段线实体。
     YiCadImportResult createPolyline(
-        const YiCadPolylineDataV3& data) const noexcept
+        const YiCadPolylineData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createPolyline),
             sizeof(((YiCadImportApi*)nullptr)->createPolyline),
@@ -2589,7 +2793,7 @@ public:
 
     /// @brief 向容器添加非有理、非周期样条实体。
     YiCadImportResult createSpline(
-        const YiCadSplineDataV3& data) const noexcept
+        const YiCadSplineData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createSpline),
             sizeof(((YiCadImportApi*)nullptr)->createSpline),
@@ -2599,21 +2803,21 @@ public:
                 : nullptr);
     }
 
-    /// @brief 创建三点或四点二维实体填充。
+    /// @brief 创建三点或四点实体填充。
     YiCadImportResult createSolid(const SolidData& value) const noexcept
     {
         if (!*this)
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        YiCadSolidDataV3 data{};
+        YiCadSolidData data{};
         const auto result = value.makeAbi(data);
         return result == YICAD_IMPORT_SUCCESS ? createSolid(data) : result;
     }
 
-    /// @brief 使用底层 ABI POD 创建三点或四点二维实体填充。
+    /// @brief 使用底层 ABI POD 创建三点或四点实体填充。
     YiCadImportResult createSolid(
-        const YiCadSolidDataV3& data) const noexcept
+        const YiCadSolidData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createSolid),
             sizeof(((YiCadImportApi*)nullptr)->createSolid),
@@ -2624,7 +2828,7 @@ public:
     }
 
     /// @brief 向容器添加单行文字实体。
-    YiCadImportResult createText(const YiCadTextDataV3& data) const noexcept
+    YiCadImportResult createText(const YiCadTextData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createText),
             sizeof(((YiCadImportApi*)nullptr)->createText),
@@ -2635,7 +2839,7 @@ public:
     }
 
     /// @brief 向容器添加多行文字实体。
-    YiCadImportResult createMText(const YiCadMTextDataV3& data) const noexcept
+    YiCadImportResult createMText(const YiCadMTextData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createMText),
             sizeof(((YiCadImportApi*)nullptr)->createMText),
@@ -2647,7 +2851,7 @@ public:
 
     /// @brief 向容器添加属性定义实体。
     YiCadImportResult createAttributeDefinition(
-        const YiCadAttributeDefinitionDataV3& data) const noexcept
+        const YiCadAttributeDefinitionData& data) const noexcept
     {
         return createEntity(data,
             offsetof(YiCadImportApi, createAttributeDefinition),
@@ -2660,7 +2864,7 @@ public:
 
     /// @brief 向容器添加块引用属性实体。
     YiCadImportResult createAttribute(
-        const YiCadAttributeDataV3& data) const noexcept
+        const YiCadAttributeData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createAttribute),
             sizeof(((YiCadImportApi*)nullptr)->createAttribute),
@@ -2672,7 +2876,7 @@ public:
 
     /// @brief 向容器添加语义标注实体。
     YiCadImportResult createDimension(
-        const YiCadDimensionDataV3& data) const noexcept
+        const YiCadDimensionData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createDimension),
             sizeof(((YiCadImportApi*)nullptr)->createDimension),
@@ -2684,7 +2888,7 @@ public:
 
     /// @brief 向容器添加引线实体。
     YiCadImportResult createLeader(
-        const YiCadLeaderDataV3& data) const noexcept
+        const YiCadLeaderData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createLeader),
             sizeof(((YiCadImportApi*)nullptr)->createLeader),
@@ -2695,7 +2899,7 @@ public:
     }
 
     /// @brief 向容器添加填充实体。
-    YiCadImportResult createHatch(const YiCadHatchDataV3& data) const noexcept
+    YiCadImportResult createHatch(const YiCadHatchData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createHatch),
             sizeof(((YiCadImportApi*)nullptr)->createHatch),
@@ -2706,7 +2910,7 @@ public:
     }
 
     /// @brief 向容器添加图像引用实体。
-    YiCadImportResult createImage(const YiCadImageDataV3& data) const noexcept
+    YiCadImportResult createImage(const YiCadImageData& data) const noexcept
     {
         return createEntity(data, offsetof(YiCadImportApi, createImage),
             sizeof(((YiCadImportApi*)nullptr)->createImage),
@@ -2716,7 +2920,7 @@ public:
                 : nullptr);
     }
 
-    /// @brief 创建块引用，并返回可供属性值引用的非拥有资源包装。
+    /// @brief 创建块引用，并返回可供属性值引用的 64 位资源包装。
     YiCadImportResult createInsert(
         const InsertData& value,
         ImportResource& insert) const noexcept
@@ -2726,14 +2930,14 @@ public:
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        YiCadInsertDataV3 data{};
+        YiCadInsertData data{};
         const auto result = value.makeAbi(data);
         return result == YICAD_IMPORT_SUCCESS ? createInsert(data, insert) : result;
     }
 
     /// @brief 使用底层 ABI POD 创建块引用。
     YiCadImportResult createInsert(
-        const YiCadInsertDataV3& data,
+        const YiCadInsertData& data,
         ImportResource& insert) const noexcept
     {
         insert = {};
@@ -2746,12 +2950,12 @@ public:
         {
             return YICAD_IMPORT_ERROR_UNSUPPORTED;
         }
-        YiCadImportResourceHandle handle = nullptr;
+        YiCadHandle handle = YICAD_NULL_HANDLE;
         const auto result = detail::callImport([&]() {
             return api->createInsert(
                 m_state->session, m_handle, &data, &handle);
         });
-        if (result == YICAD_IMPORT_SUCCESS && handle != nullptr)
+        if (result == YICAD_IMPORT_SUCCESS && handle != YICAD_NULL_HANDLE)
         {
             insert = ImportResource(m_state, handle);
         }
@@ -2941,7 +3145,7 @@ public:
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        YiCadLineTypeDataV3 data{};
+        YiCadLineTypeData data{};
         const auto result = value.makeAbi(data);
         return result == YICAD_IMPORT_SUCCESS
             ? createLineType(data, conflictPolicy, resource) : result;
@@ -2949,7 +3153,7 @@ public:
 
     /// @brief 使用底层 ABI POD 创建或解析简单线型资源。
     YiCadImportResult createLineType(
-        const YiCadLineTypeDataV3& data,
+        const YiCadLineTypeData& data,
         YiCadResourceConflictPolicy conflictPolicy,
         ImportResource& resource) const noexcept
     {
@@ -2973,7 +3177,7 @@ public:
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        YiCadLayerDataV3 data{};
+        YiCadLayerData data{};
         const auto result = value.makeAbi(data);
         return result == YICAD_IMPORT_SUCCESS
             ? createLayer(data, conflictPolicy, resource) : result;
@@ -2981,7 +3185,7 @@ public:
 
     /// @brief 使用底层 ABI POD 创建或解析图层资源。
     YiCadImportResult createLayer(
-        const YiCadLayerDataV3& data,
+        const YiCadLayerData& data,
         YiCadResourceConflictPolicy conflictPolicy,
         ImportResource& resource) const noexcept
     {
@@ -3005,7 +3209,7 @@ public:
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        YiCadTextStyleDataV3 data{};
+        YiCadTextStyleData data{};
         const auto result = value.makeAbi(data);
         return result == YICAD_IMPORT_SUCCESS
             ? createTextStyle(data, conflictPolicy, resource) : result;
@@ -3013,7 +3217,7 @@ public:
 
     /// @brief 使用底层 ABI POD 创建或解析文字样式资源。
     YiCadImportResult createTextStyle(
-        const YiCadTextStyleDataV3& data,
+        const YiCadTextStyleData& data,
         YiCadResourceConflictPolicy conflictPolicy,
         ImportResource& resource) const noexcept
     {
@@ -3037,7 +3241,7 @@ public:
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        YiCadDimensionStyleDataV3 data{};
+        YiCadDimensionStyleData data{};
         const auto result = value.makeAbi(data);
         return result == YICAD_IMPORT_SUCCESS
             ? createDimensionStyle(data, conflictPolicy, resource) : result;
@@ -3045,7 +3249,7 @@ public:
 
     /// @brief 使用底层 ABI POD 创建或解析标注样式资源。
     YiCadImportResult createDimensionStyle(
-        const YiCadDimensionStyleDataV3& data,
+        const YiCadDimensionStyleData& data,
         YiCadResourceConflictPolicy conflictPolicy,
         ImportResource& resource) const noexcept
     {
@@ -3082,6 +3286,67 @@ public:
         return result;
     }
 
+    /// @brief 获取文档默认图纸空间容器（*Paper_Space）。
+    YiCadImportResult paperSpace(ImportContainer& container) const noexcept
+    {
+        container = {};
+        if (!*this)
+        {
+            return YICAD_IMPORT_ERROR_INVALID_HANDLE;
+        }
+        const auto* api = m_state->api;
+        if (!YICAD_SDK_HAS_IMPORT_FUNCTION(api, getPaperSpace))
+        {
+            return YICAD_IMPORT_ERROR_UNSUPPORTED;
+        }
+        YiCadImportContainerHandle handle = nullptr;
+        const auto result = detail::callImport([&]() {
+            return api->getPaperSpace(m_state->session, &handle);
+        });
+        if (result == YICAD_IMPORT_SUCCESS && handle != nullptr)
+        {
+            container = ImportContainer(m_state, handle);
+        }
+        return result;
+    }
+
+    /// @brief 获取或创建指定布局及其关联空间块容器。
+    YiCadImportResult getOrCreateLayoutSpace(
+        const LayoutData& value,
+        YiCadHandle& layoutHandle,
+        ImportContainer& container) const noexcept
+    {
+        layoutHandle = YICAD_NULL_HANDLE;
+        container = {};
+        if (!*this)
+        {
+            return YICAD_IMPORT_ERROR_INVALID_HANDLE;
+        }
+        YiCadLayoutData data{};
+        const auto prep = value.makeAbi(data);
+        if (prep != YICAD_IMPORT_SUCCESS)
+        {
+            return prep;
+        }
+        const auto* api = m_state->api;
+        if (!YICAD_SDK_HAS_IMPORT_FUNCTION(api, getOrCreateLayoutSpace))
+        {
+            return YICAD_IMPORT_ERROR_UNSUPPORTED;
+        }
+        YiCadHandle handle = YICAD_NULL_HANDLE;
+        YiCadImportContainerHandle containerHandle = nullptr;
+        const auto result = detail::callImport([&]() {
+            return api->getOrCreateLayoutSpace(
+                m_state->session, &data, &handle, &containerHandle);
+        });
+        if (result == YICAD_IMPORT_SUCCESS && containerHandle != nullptr)
+        {
+            layoutHandle = handle;
+            container = ImportContainer(m_state, containerHandle);
+        }
+        return result;
+    }
+
     /// @brief 开始块定义并返回块资源与活动块容器。
     YiCadImportResult beginBlock(
         const BlockData& value,
@@ -3094,14 +3359,14 @@ public:
         {
             return YICAD_IMPORT_ERROR_INVALID_HANDLE;
         }
-        YiCadBlockDataV3 data{};
+        YiCadBlockData data{};
         const auto result = value.makeAbi(data);
         return result == YICAD_IMPORT_SUCCESS
             ? beginBlock(data, block, container) : result;
     }
 
     /**
-     * @brief v4：开始收集一个代理的图形：之后在 graphics 里建的实体不进文档，交给
+     * @brief v5：开始收集一个代理的图形：之后在 graphics 里建的实体不进文档，交给
      * ImportContainer::createCustomEntity 后成为代理显示的图形。
      * @note 属性为空、图层为空、线型为空、颜色与线宽随块，表示沿用自定义实体自己的属性。
      */
@@ -3130,7 +3395,7 @@ public:
 
     /// @brief 使用底层 ABI POD 开始块定义。
     YiCadImportResult beginBlock(
-        const YiCadBlockDataV3& data,
+        const YiCadBlockData& data,
         ImportResource& block,
         ImportContainer& container) const noexcept
     {
@@ -3145,13 +3410,13 @@ public:
         {
             return YICAD_IMPORT_ERROR_UNSUPPORTED;
         }
-        YiCadImportResourceHandle blockHandle = nullptr;
+        YiCadHandle blockHandle = YICAD_NULL_HANDLE;
         YiCadImportContainerHandle containerHandle = nullptr;
         const auto result = detail::callImport([&]() {
             return api->beginBlock(m_state->session, &data,
                 &blockHandle, &containerHandle);
         });
-        if (result == YICAD_IMPORT_SUCCESS && blockHandle != nullptr &&
+        if (result == YICAD_IMPORT_SUCCESS && blockHandle != YICAD_NULL_HANDLE &&
             containerHandle != nullptr)
         {
             block = ImportResource(m_state, blockHandle);
@@ -3189,12 +3454,12 @@ private:
         {
             return YICAD_IMPORT_ERROR_UNSUPPORTED;
         }
-        YiCadImportResourceHandle handle = nullptr;
+        YiCadHandle handle = YICAD_NULL_HANDLE;
         const auto result = detail::callImport([&]() {
             return function(
                 m_state->session, &data, conflictPolicy, &handle);
         });
-        if (result == YICAD_IMPORT_SUCCESS && handle != nullptr)
+        if (result == YICAD_IMPORT_SUCCESS && handle != YICAD_NULL_HANDLE)
         {
             resource = ImportResource(m_state, handle);
         }
@@ -3275,8 +3540,8 @@ public:
     }
 
     /**
-     * @brief v4：在模型空间新建一个自定义实体（类必须已登记，数据为当前版本）。
-     * @param[out] entity 成功时为新实体的引用。
+     * @brief v5：在模型空间新建一个自定义实体（类必须已登记，数据为当前版本）。
+     * @param[out] entity 成功时为新实体的 64 位持久句柄引用。
      * @note 属性的图层、线型不能引用导入资源：取当前图层、随层。
      */
     YiCadImportResult createCustomEntity(
@@ -3289,13 +3554,13 @@ public:
         {
             return YICAD_IMPORT_ERROR_UNSUPPORTED;
         }
-        YiCadCustomEntityDataV4 data{};
+        YiCadCustomEntityData data{};
         const auto result = value.makeAbi(data, nullptr);
         if (result != YICAD_IMPORT_SUCCESS)
         {
             return result;
         }
-        YiCadEntityHandle handle = nullptr;
+        YiCadHandle handle = YICAD_NULL_HANDLE;
         const auto created = detail::callImport([&]() {
             return api->createCustomEntity(m_handle, &data, &handle);
         });
@@ -3306,7 +3571,7 @@ public:
         return created;
     }
 
-    /// @brief v4：换一个自定义实体的数据（当前数据版本），可撤销。
+    /// @brief v5：换一个自定义实体的数据（当前数据版本），可撤销。
     YiCadImportResult setCustomEntityData(
         const EntityRef& entity,
         std::span<const uint8_t> data) const noexcept
@@ -3330,11 +3595,11 @@ public:
 private:
     friend class Document;
 
-    const YiCadEntityApiV4* entityApi() const noexcept
+    const YiCadEntityApi* entityApi() const noexcept
     {
         return detail::isSupportedHostApi(m_api) &&
                    m_api->entityApi != nullptr &&
-                   m_api->entityApi->abiVersion == YICAD_PLUGIN_ABI_V4
+                   m_api->entityApi->abiVersion == YICAD_PLUGIN_ABI_V5
             ? m_api->entityApi
             : nullptr;
     }
@@ -3361,9 +3626,11 @@ public:
 
     EntityIterator(EntityIterator&& other) noexcept
         : m_api(other.m_api),
+          m_docHandle(other.m_docHandle),
           m_handle(other.m_handle)
     {
         other.m_api = nullptr;
+        other.m_docHandle = nullptr;
         other.m_handle = nullptr;
     }
 
@@ -3373,8 +3640,10 @@ public:
         {
             reset();
             m_api = other.m_api;
+            m_docHandle = other.m_docHandle;
             m_handle = other.m_handle;
             other.m_api = nullptr;
+            other.m_docHandle = nullptr;
             other.m_handle = nullptr;
         }
         return *this;
@@ -3406,21 +3675,21 @@ public:
         }
         auto attributes = [&](const YiCadEntityAttributes* source) {
             return EntityAttributes::fromAbi(source,
-                resourceName(source == nullptr ? nullptr : source->layer),
-                resourceName(source == nullptr ? nullptr : source->lineType));
+                resourceName(source == nullptr ? YICAD_NULL_HANDLE : source->layer),
+                resourceName(source == nullptr ? YICAD_NULL_HANDLE : source->lineType));
         };
         switch (type)
         {
         case YICAD_ENTITY_POINT:
         {
-            YiCadPointDataV3 data{};
+            YiCadPointData data{};
             if (!readCurrent(data)) return false;
             value = PointData{data.position, attributes(data.attributes)};
             return true;
         }
         case YICAD_ENTITY_LINE:
         {
-            YiCadLineDataV3 data{};
+            YiCadLineData data{};
             if (!readCurrent(data)) return false;
             value = LineData{data.startPoint, data.endPoint,
                 attributes(data.attributes)};
@@ -3429,7 +3698,7 @@ public:
         case YICAD_ENTITY_RAY:
         case YICAD_ENTITY_XLINE:
         {
-            YiCadRayDataV3 data{};
+            YiCadRayData data{};
             if (!readCurrent(data)) return false;
             if (type == YICAD_ENTITY_RAY)
                 value = RayData{data.basePoint, data.direction, attributes(data.attributes)};
@@ -3439,7 +3708,7 @@ public:
         }
         case YICAD_ENTITY_ARC:
         {
-            YiCadArcDataV3 data{};
+            YiCadArcData data{};
             if (!readCurrent(data)) return false;
             value = ArcData{data.center, data.radius, data.startAngle,
                 data.endAngle, attributes(data.attributes)};
@@ -3447,14 +3716,14 @@ public:
         }
         case YICAD_ENTITY_CIRCLE:
         {
-            YiCadCircleDataV3 data{};
+            YiCadCircleData data{};
             if (!readCurrent(data)) return false;
             value = CircleData{data.center, data.radius, attributes(data.attributes)};
             return true;
         }
         case YICAD_ENTITY_ELLIPSE:
         {
-            YiCadEllipseDataV3 data{};
+            YiCadEllipseData data{};
             if (!readCurrent(data)) return false;
             value = EllipseData{data.center, data.majorAxis,
                 data.minorToMajorRatio, data.startParameter, data.endParameter,
@@ -3463,9 +3732,9 @@ public:
         }
         case YICAD_ENTITY_POLYLINE:
         {
-            YiCadPolylineDataV3 data{};
+            YiCadPolylineData data{};
             if (!readCurrent(data)) return false;
-            std::vector<YiCadVertex2d> vertices(data.vertices.data,
+            std::vector<YiCadVertex3d> vertices(data.vertices.data,
                 data.vertices.data + data.vertices.count);
             PolylineData result(std::move(vertices));
             result.setClosed(data.closed != 0).setAttributes(attributes(data.attributes));
@@ -3474,16 +3743,16 @@ public:
         }
         case YICAD_ENTITY_SPLINE:
         {
-            YiCadSplineDataV3 data{};
+            YiCadSplineData data{};
             if (!readCurrent(data)) return false;
             SplineData result;
             if (data.definition == YICAD_SPLINE_FIT_POINTS)
                 result.setFitPoints(data.degree,
-                    std::vector<YiCadPoint2d>(data.fitPoints.data,
+                    std::vector<YiCadPoint3d>(data.fitPoints.data,
                         data.fitPoints.data + data.fitPoints.count));
             else
                 result.setControlPoints(data.degree,
-                    std::vector<YiCadPoint2d>(data.controlPoints.data,
+                    std::vector<YiCadPoint3d>(data.controlPoints.data,
                         data.controlPoints.data + data.controlPoints.count),
                     std::vector<double>(data.knots.data,
                         data.knots.data + data.knots.count),
@@ -3496,9 +3765,9 @@ public:
         }
         case YICAD_ENTITY_SOLID:
         {
-            YiCadSolidDataV3 data{};
+            YiCadSolidData data{};
             if (!readCurrent(data)) return false;
-            SolidData result(std::vector<YiCadPoint2d>(
+            SolidData result(std::vector<YiCadPoint3d>(
                 data.corners, data.corners + data.cornerCount));
             result.setAttributes(attributes(data.attributes));
             value = std::move(result);
@@ -3506,7 +3775,7 @@ public:
         }
         case YICAD_ENTITY_TEXT:
         {
-            YiCadTextDataV3 data{};
+            YiCadTextData data{};
             if (!readCurrent(data)) return false;
             auto result = textValue(data, attributes(data.attributes));
             result.setStyleName(resourceName(data.textStyle));
@@ -3515,7 +3784,7 @@ public:
         }
         case YICAD_ENTITY_MTEXT:
         {
-            YiCadMTextDataV3 data{};
+            YiCadMTextData data{};
             if (!readCurrent(data)) return false;
             MTextData result(detail::copyString(data.contents));
             result.setPlacement(data.insertionPoint, data.direction)
@@ -3531,7 +3800,7 @@ public:
         }
         case YICAD_ENTITY_INSERT:
         {
-            YiCadInsertDataV3 data{};
+            YiCadInsertData data{};
             if (!readCurrent(data)) return false;
             InsertData result(resourceName(data.block));
             result.setPlacement(data.insertionPoint, data.scale, data.rotation)
@@ -3543,7 +3812,7 @@ public:
         }
         case YICAD_ENTITY_ATTRIBUTE_DEFINITION:
         {
-            YiCadAttributeDefinitionDataV3 data{};
+            YiCadAttributeDefinitionData data{};
             if (!readCurrent(data) || data.text == nullptr) return false;
             AttributeDefinitionData result(
                 textValue(*data.text, attributes(data.text->attributes)),
@@ -3556,7 +3825,7 @@ public:
         }
         case YICAD_ENTITY_ATTRIBUTE:
         {
-            YiCadAttributeDataV3 data{};
+            YiCadAttributeData data{};
             if (!readCurrent(data) || data.text == nullptr) return false;
             AttributeData result(
                 textValue(*data.text, attributes(data.text->attributes)), {},
@@ -3567,7 +3836,7 @@ public:
         }
         case YICAD_ENTITY_DIMENSION:
         {
-            YiCadDimensionDataV3 data{};
+            YiCadDimensionData data{};
             if (!readCurrent(data)) return false;
             DimensionData result(data.kind);
             result.setText(detail::copyString(data.textOverride), data.textPosition,
@@ -3584,9 +3853,9 @@ public:
         }
         case YICAD_ENTITY_LEADER:
         {
-            YiCadLeaderDataV3 data{};
+            YiCadLeaderData data{};
             if (!readCurrent(data)) return false;
-            LeaderData result(std::vector<YiCadPoint2d>(data.vertices.data,
+            LeaderData result(std::vector<YiCadPoint3d>(data.vertices.data,
                 data.vertices.data + data.vertices.count));
             result.setArrow(data.hasArrow != 0).setAttributes(attributes(data.attributes));
             result.setStyleName(resourceName(data.dimensionStyle));
@@ -3597,7 +3866,7 @@ public:
         }
         case YICAD_ENTITY_HATCH:
         {
-            YiCadHatchDataV3 data{};
+            YiCadHatchData data{};
             if (!readCurrent(data)) return false;
             HatchData result;
             if (data.solid != 0) result.setSolid();
@@ -3605,7 +3874,7 @@ public:
                 data.patternScale, data.patternAngle);
             for (uint32_t loopIndex = 0; loopIndex < data.loops.count; ++loopIndex)
             {
-                const auto* loop = reinterpret_cast<const YiCadHatchLoopDataV3*>(
+                const auto* loop = reinterpret_cast<const YiCadHatchLoopData*>(
                     reinterpret_cast<const std::byte*>(data.loops.data) +
                     static_cast<std::size_t>(loopIndex) * data.loops.byteStride);
                 if (loop->kind == YICAD_HATCH_LOOP_POLYLINE)
@@ -3622,7 +3891,7 @@ public:
                 for (uint32_t edgeIndex = 0; edgeIndex < loop->edges.count;
                      ++edgeIndex)
                 {
-                    const auto* edge = reinterpret_cast<const YiCadHatchEdgeDataV3*>(
+                    const auto* edge = reinterpret_cast<const YiCadHatchEdgeData*>(
                         reinterpret_cast<const std::byte*>(loop->edges.data) +
                         static_cast<std::size_t>(edgeIndex) * loop->edges.byteStride);
                     switch (edge->type)
@@ -3665,7 +3934,7 @@ public:
         }
         case YICAD_ENTITY_IMAGE:
         {
-            YiCadImageDataV3 data{};
+            YiCadImageData data{};
             if (!readCurrent(data)) return false;
             ImageData result(detail::copyString(data.path));
             result.setGeometry(data.insertionPoint, data.uVector, data.vVector, data.size)
@@ -3679,7 +3948,7 @@ public:
         }
         case YICAD_ENTITY_CUSTOM:
         {
-            YiCadCustomEntityDataV4 data{};
+            YiCadCustomEntityData data{};
             if (!readCurrent(data)) return false;
             value = CustomEntityData::fromAbi(data, attributes(data.attributes));
             return true;
@@ -3690,39 +3959,19 @@ public:
     }
 
     /**
-     * @brief v4：当前自定义实体的图形，做成基本实体逐个枚举（写进别的格式的代理图形用）。
+     * @brief v5：当前自定义实体的图形，做成基本实体逐个枚举（写进别的格式的代理图形用）。
      * @return 当前项不是自定义实体时返回空迭代器。块展开成内容，实心填充为填充，
      * 图案填充为线与点，文字为笔画，样条为多段线；属性是解析后的。
      */
     EntityIterator graphics() const noexcept
     {
         if (m_api == nullptr || m_api->readApi == nullptr || m_handle == nullptr ||
-            m_api->readApi->structSize < YICAD_READ_API_V4_SIZE ||
+            m_api->readApi->structSize < YICAD_READ_API_V5_SIZE ||
             m_api->readApi->entityGraphics == nullptr)
         {
             return {};
         }
-        return EntityIterator(m_api, m_api->readApi->entityGraphics(m_handle));
-    }
-
-    bool next(YiCadEntityType& type) noexcept
-    {
-        return m_api && m_handle && m_api->entityIteratorNext &&
-               m_api->entityIteratorNext(m_handle, &type) == YICAD_SUCCESS;
-    }
-
-    bool line(YiCadLineData& data) const noexcept
-    {
-        return m_api && m_handle && m_api->entityIteratorGetLine &&
-               m_api->entityIteratorGetLine(m_handle, &data) ==
-                   YICAD_SUCCESS;
-    }
-
-    bool circle(YiCadCircleData& data) const noexcept
-    {
-        return m_api && m_handle && m_api->entityIteratorGetCircle &&
-               m_api->entityIteratorGetCircle(m_handle, &data) ==
-                   YICAD_SUCCESS;
+        return EntityIterator(m_api, m_docHandle, m_api->readApi->entityGraphics(m_handle));
     }
 
 private:
@@ -3730,8 +3979,10 @@ private:
 
     EntityIterator(
         const YiCadHostApi* api,
+        YiCadDocumentHandle docHandle,
         YiCadEntityIteratorHandle handle) noexcept
         : m_api(api),
+          m_docHandle(docHandle),
           m_handle(handle)
     {
     }
@@ -3743,16 +3994,16 @@ private:
                m_api->readApi->entityData(m_handle, &data) == YICAD_SUCCESS;
     }
 
-    std::string resourceName(YiCadReadResourceHandle resource) const
+    std::string resourceName(YiCadHandle resource) const
     {
         YiCadStringView name{};
-        return resource != nullptr && m_api != nullptr && m_api->readApi != nullptr &&
-               m_api->readApi->resourceName(resource, &name) == YICAD_SUCCESS
+        return resource != YICAD_NULL_HANDLE && m_api != nullptr && m_api->readApi != nullptr &&
+               m_api->readApi->resourceName(m_docHandle, resource, &name) == YICAD_SUCCESS
             ? detail::copyString(name) : std::string{};
     }
 
     static TextData textValue(
-        const YiCadTextDataV3& data,
+        const YiCadTextData& data,
         EntityAttributes attributes)
     {
         TextData result(detail::copyString(data.text));
@@ -3776,6 +4027,7 @@ private:
     }
 
     const YiCadHostApi* m_api = nullptr;
+    YiCadDocumentHandle m_docHandle = nullptr;
     YiCadEntityIteratorHandle m_handle = nullptr;
 };
 
@@ -3852,7 +4104,7 @@ public:
             m_api, m_api->documentBeginTransaction(m_handle, name));
     }
 
-    /// @brief 创建与文档后续修改无关的只读实体数据快照。
+    /// @brief 创建与文档后续修改无关的模型空间只读实体数据快照。
     EntityIterator entities() const noexcept
     {
         if (!*this || m_api->readApi == nullptr ||
@@ -3861,19 +4113,83 @@ public:
             return {};
         }
         return EntityIterator(
-            m_api, m_api->readApi->entities(m_handle, nullptr));
+            m_api, m_handle, m_api->readApi->entities(m_handle, YICAD_NULL_HANDLE));
     }
 
-    /// @brief 枚举指定块定义中的一等实体。
+    /// @brief 枚举指定块定义（或空间块）中的一等实体。
     EntityIterator entities(const BlockData& block) const noexcept
     {
-        if (!*this || block.m_readHandle == nullptr ||
+        if (!*this || block.m_readHandle == YICAD_NULL_HANDLE ||
             m_api->readApi == nullptr || m_api->readApi->entities == nullptr)
         {
             return {};
         }
         return EntityIterator(
-            m_api, m_api->readApi->entities(m_handle, block.m_readHandle));
+            m_api, m_handle, m_api->readApi->entities(m_handle, block.m_readHandle));
+    }
+
+    /// @brief 枚举指定布局关联空间中的一等实体。
+    EntityIterator entities(const LayoutData& layout) const noexcept
+    {
+        if (!*this || layout.m_handle == YICAD_NULL_HANDLE ||
+            m_api->readApi == nullptr || m_api->readApi->entities == nullptr)
+        {
+            return {};
+        }
+        return EntityIterator(
+            m_api, m_handle, m_api->readApi->entities(m_handle, layout.m_handle));
+    }
+
+    /// @brief 枚举默认图纸空间（优先 *Paper_Space）中的一等实体。
+    EntityIterator paperSpaceEntities() const noexcept
+    {
+        if (!*this || m_api->readApi == nullptr ||
+            m_api->readApi->entities == nullptr)
+        {
+            return {};
+        }
+        const auto allBlocks = blocks();
+        auto equalsIgnoreCase = [](std::string_view a, std::string_view b) noexcept {
+            if (a.size() != b.size())
+            {
+                return false;
+            }
+            for (std::size_t i = 0; i < a.size(); ++i)
+            {
+                const unsigned char ca = static_cast<unsigned char>(a[i]);
+                const unsigned char cb = static_cast<unsigned char>(b[i]);
+                const unsigned char la = (ca >= 'A' && ca <= 'Z') ? static_cast<unsigned char>(ca + 32) : ca;
+                const unsigned char lb = (cb >= 'A' && cb <= 'Z') ? static_cast<unsigned char>(cb + 32) : cb;
+                if (la != lb)
+                {
+                    return false;
+                }
+            }
+            return true;
+        };
+        YiCadHandle fallback = YICAD_NULL_HANDLE;
+        for (const auto& block : allBlocks)
+        {
+            if (!block.isPaperSpace())
+            {
+                continue;
+            }
+            if (equalsIgnoreCase(block.name(), "*PAPER_SPACE"))
+            {
+                return EntityIterator(
+                    m_api, m_handle, m_api->readApi->entities(m_handle, block.m_readHandle));
+            }
+            if (fallback == YICAD_NULL_HANDLE)
+            {
+                fallback = block.m_readHandle;
+            }
+        }
+        if (fallback == YICAD_NULL_HANDLE)
+        {
+            return {};
+        }
+        return EntityIterator(
+            m_api, m_handle, m_api->readApi->entities(m_handle, fallback));
     }
 
     DocumentSettings settings() const
@@ -3895,9 +4211,9 @@ public:
     std::vector<LineTypeData> lineTypes() const
     {
         std::vector<LineTypeData> result;
-        forEachResource(YICAD_READ_LINE_TYPE, [&](const void* handle) {
-            YiCadLineTypeDataV3 data{};
-            if (m_api->readApi->resourceData(handle, YICAD_READ_LINE_TYPE,
+        forEachResource(YICAD_READ_LINE_TYPE, [&](YiCadHandle handle) {
+            YiCadLineTypeData data{};
+            if (m_api->readApi->resourceData(m_handle, handle, YICAD_READ_LINE_TYPE,
                     &data) == YICAD_SUCCESS)
             {
                 LineTypeData value(detail::copyString(data.name));
@@ -3914,9 +4230,9 @@ public:
     std::vector<LayerData> layers() const
     {
         std::vector<LayerData> result;
-        forEachResource(YICAD_READ_LAYER, [&](const void* handle) {
-            YiCadLayerDataV3 data{};
-            if (m_api->readApi->resourceData(handle, YICAD_READ_LAYER,
+        forEachResource(YICAD_READ_LAYER, [&](YiCadHandle handle) {
+            YiCadLayerData data{};
+            if (m_api->readApi->resourceData(m_handle, handle, YICAD_READ_LAYER,
                     &data) == YICAD_SUCCESS)
             {
                 LayerData value(detail::copyString(data.name));
@@ -3933,9 +4249,9 @@ public:
     std::vector<TextStyleData> textStyles() const
     {
         std::vector<TextStyleData> result;
-        forEachResource(YICAD_READ_TEXT_STYLE, [&](const void* handle) {
-            YiCadTextStyleDataV3 data{};
-            if (m_api->readApi->resourceData(handle, YICAD_READ_TEXT_STYLE,
+        forEachResource(YICAD_READ_TEXT_STYLE, [&](YiCadHandle handle) {
+            YiCadTextStyleData data{};
+            if (m_api->readApi->resourceData(m_handle, handle, YICAD_READ_TEXT_STYLE,
                     &data) == YICAD_SUCCESS)
             {
                 TextStyleData value(detail::copyString(data.name));
@@ -3953,9 +4269,9 @@ public:
     std::vector<DimensionStyleData> dimensionStyles() const
     {
         std::vector<DimensionStyleData> result;
-        forEachResource(YICAD_READ_DIMENSION_STYLE, [&](const void* handle) {
-            YiCadDimensionStyleDataV3 data{};
-            if (m_api->readApi->resourceData(handle,
+        forEachResource(YICAD_READ_DIMENSION_STYLE, [&](YiCadHandle handle) {
+            YiCadDimensionStyleData data{};
+            if (m_api->readApi->resourceData(m_handle, handle,
                     YICAD_READ_DIMENSION_STYLE, &data) == YICAD_SUCCESS)
             {
                 auto value = DimensionStyleData::fromAbi(data);
@@ -3980,12 +4296,14 @@ public:
         for (uint32_t index = 0; index < count; ++index)
         {
             const auto handle = m_api->readApi->blockAt(m_handle, index);
-            YiCadBlockDataV3 data{};
-            if (handle != nullptr &&
-                m_api->readApi->blockData(handle, &data) == YICAD_SUCCESS)
+            YiCadBlockData data{};
+            if (handle != YICAD_NULL_HANDLE &&
+                m_api->readApi->blockData(m_handle, handle, &data) == YICAD_SUCCESS)
             {
                 BlockData value(detail::copyString(data.name));
                 value.setBasePoint(data.basePoint).setFlags(data.flags)
+                    .setKind(data.kind)
+                    .setLayoutHandle(data.layoutHandle)
                     .setDescription(detail::copyString(data.description))
                     .setExternalReferencePath(
                         detail::copyString(data.externalReferencePath));
@@ -3994,6 +4312,41 @@ public:
             }
         }
         return result;
+    }
+
+    std::vector<LayoutData> layouts() const
+    {
+        std::vector<LayoutData> result;
+        if (!*this || m_api->readApi == nullptr ||
+            m_api->readApi->layoutCount == nullptr ||
+            m_api->readApi->layoutAt == nullptr ||
+            m_api->readApi->layoutData == nullptr)
+        {
+            return result;
+        }
+        const auto count = m_api->readApi->layoutCount(m_handle);
+        result.reserve(count);
+        for (uint32_t index = 0; index < count; ++index)
+        {
+            const auto handle = m_api->readApi->layoutAt(m_handle, index);
+            YiCadLayoutData data{};
+            if (handle != YICAD_NULL_HANDLE &&
+                m_api->readApi->layoutData(m_handle, handle, &data) == YICAD_SUCCESS)
+            {
+                result.push_back(LayoutData::fromAbi(data));
+            }
+        }
+        return result;
+    }
+
+    YiCadHandle activeLayoutHandle() const noexcept
+    {
+        if (!*this || m_api->readApi == nullptr ||
+            m_api->readApi->activeLayout == nullptr)
+        {
+            return YICAD_NULL_HANDLE;
+        }
+        return m_api->readApi->activeLayout(m_handle);
     }
 
     /// @brief 开始一个导入会话。
@@ -4063,18 +4416,18 @@ private:
         for (uint32_t index = 0; index < count; ++index)
         {
             const auto handle = m_api->readApi->resourceAt(m_handle, kind, index);
-            if (handle != nullptr)
+            if (handle != YICAD_NULL_HANDLE)
             {
                 callback(handle);
             }
         }
     }
 
-    std::string readResourceName(YiCadReadResourceHandle handle) const
+    std::string readResourceName(YiCadHandle handle) const
     {
         YiCadStringView value{};
-        return handle != nullptr && m_api->readApi->resourceName(handle, &value) ==
-                   YICAD_SUCCESS
+        return handle != YICAD_NULL_HANDLE &&
+                   m_api->readApi->resourceName(m_handle, handle, &value) == YICAD_SUCCESS
             ? detail::copyString(value) : std::string{};
     }
 
@@ -4098,7 +4451,7 @@ private:
         }
 
         const auto* importApi = m_api->importApi;
-        return importApi->abiVersion == YICAD_PLUGIN_ABI_V4 &&
+        return importApi->abiVersion == YICAD_PLUGIN_ABI_V5 &&
                importApi->beginImport != nullptr &&
                importApi->commitImport != nullptr &&
                importApi->rollbackImport != nullptr
@@ -4110,17 +4463,17 @@ private:
     YiCadDocumentHandle m_handle = nullptr;
 };
 
-/** @brief GI 填充的一个闭合环：顶点与每段凸度（为空或与顶点等长）。 */
+/** @brief GI 填充的一个闭合环：三维顶点与每段凸度（为空或与顶点等长）。 */
 struct GiLoop
 {
-    std::vector<YiCadPoint2d> points;
+    std::vector<YiCadPoint3d> points;
     std::vector<double> bulges;
 };
 
-/** @brief 一行文字的位置：插入点、字高，其余取默认（左对齐、基线、不旋转、宽度系数 1）。 */
-inline YiCadTextPlacementV4 makeTextPlacement(YiCadPoint2d insertionPoint, double height) noexcept
+/** @brief 一行文字的位置：三维插入点、字高，其余取默认（左对齐、基线、不旋转、宽度系数 1）。 */
+inline YiCadTextPlacement makeTextPlacement(YiCadPoint3d insertionPoint, double height) noexcept
 {
-    YiCadTextPlacementV4 placement{};
+    YiCadTextPlacement placement{};
     placement.structSize = static_cast<uint32_t>(sizeof(placement));
     placement.insertionPoint = insertionPoint;
     placement.alignmentPoint = insertionPoint;
@@ -4132,14 +4485,14 @@ inline YiCadTextPlacementV4 makeTextPlacement(YiCadPoint2d insertionPoint, doubl
 }
 
 /**
- * @brief worldDraw 收到的 GI：宿主 GI 表（YiCadGiApiV4）的 C++ 包装，只在本次 worldDraw 期间有效。
+ * @brief worldDraw 收到的 GI：宿主 GI 表（YiCadGiApi）的 C++ 包装，只在本次 worldDraw 期间有效。
  * @note 各函数返回宿主是否接受（参数无效时宿主忽略该图元）；资源句柄由 lineType、layer、
- * textStyle、block 按名字在实体所属文档里找，找不到为空。
+ * textStyle、block 按名字在实体所属文档里找，找不到返回 YICAD_NULL_HANDLE。
  */
 class Gi
 {
 public:
-    Gi(const YiCadGiApiV4* api, YiCadGiContextHandle ctx) noexcept
+    Gi(const YiCadGiApi* api, YiCadGiContextHandle ctx) noexcept
         : m_api(api),
           m_ctx(ctx)
     {
@@ -4148,19 +4501,19 @@ public:
     explicit operator bool() const noexcept
     {
         return m_api != nullptr && m_ctx != nullptr &&
-               m_api->abiVersion == YICAD_PLUGIN_ABI_V4;
+               m_api->abiVersion == YICAD_PLUGIN_ABI_V5;
     }
 
     bool setColor(const YiCadColorData& color) const noexcept
     {
         return *this && m_api->setColor(m_ctx, &color) == YICAD_SUCCESS;
     }
-    bool setLayer(YiCadReadResourceHandle layer) const noexcept
+    bool setLayer(YiCadHandle layer) const noexcept
     {
         return *this && m_api->setLayer(m_ctx, layer) == YICAD_SUCCESS;
     }
-    /// @brief 线型；为空即随块
-    bool setLineType(YiCadReadResourceHandle lineType) const noexcept
+    /// @brief 线型；YICAD_NULL_HANDLE 即随块
+    bool setLineType(YiCadHandle lineType) const noexcept
     {
         return *this && m_api->setLineType(m_ctx, lineType) == YICAD_SUCCESS;
     }
@@ -4181,7 +4534,7 @@ public:
         return *this && m_api->setSelectionMarker(m_ctx, marker) == YICAD_SUCCESS;
     }
     /// @brief 之后的 fill 按这些图案线填；为空时恢复实心
-    bool setFillPattern(std::span<const YiCadHatchPatternLineV4> lines) const noexcept
+    bool setFillPattern(std::span<const YiCadHatchPatternLine> lines) const noexcept
     {
         return *this && detail::fitsAbiCount(lines.size()) &&
                m_api->setFillPattern(m_ctx, lines.empty() ? nullptr : lines.data(),
@@ -4189,10 +4542,10 @@ public:
     }
 
     /**
-     * @brief 多段线；bulges 为空或每段一个，widths 为空或每段两个（起止宽度）。
+     * @brief 三维多段线；bulges 为空或每段一个，widths 为空或每段两个（起止宽度）。
      * @param flags YICAD_GI_POLYLINE_*。
      */
-    bool polyline(std::span<const YiCadPoint2d> points,
+    bool polyline(std::span<const YiCadPoint3d> points,
         std::span<const double> bulges = {},
         std::span<const double> widths = {},
         uint32_t flags = 0) const noexcept
@@ -4202,35 +4555,35 @@ public:
         {
             return false;
         }
-        const YiCadPoint2dArrayView pointView{points.data(), static_cast<uint32_t>(points.size())};
+        const YiCadPoint3dArrayView pointView{points.data(), static_cast<uint32_t>(points.size())};
         const YiCadDoubleArrayView bulgeView{bulges.data(), static_cast<uint32_t>(bulges.size())};
         const YiCadDoubleArrayView widthView{widths.data(), static_cast<uint32_t>(widths.size())};
         return m_api->polyline(m_ctx, &pointView, bulges.empty() ? nullptr : &bulgeView,
                    widths.empty() ? nullptr : &widthView, flags) == YICAD_SUCCESS;
     }
-    bool circle(YiCadPoint2d center, double radius) const noexcept
+    bool circle(YiCadPoint3d center, double radius) const noexcept
     {
         return *this && m_api->circle(m_ctx, center, radius) == YICAD_SUCCESS;
     }
     /// @brief 圆弧，从 startAngle 起转过 sweepAngle（弧度，正为逆时针）
-    bool arc(YiCadPoint2d center, double radius, double startAngle, double sweepAngle) const noexcept
+    bool arc(YiCadPoint3d center, double radius, double startAngle, double sweepAngle) const noexcept
     {
         return *this && m_api->arc(m_ctx, center, radius, startAngle, sweepAngle) == YICAD_SUCCESS;
     }
-    bool ellipseArc(YiCadPoint2d center, YiCadVector2d majorAxis, double ratio,
+    bool ellipseArc(YiCadPoint3d center, YiCadVector3d majorAxis, double ratio,
         double startParameter, double endParameter) const noexcept
     {
         return *this && m_api->ellipseArc(m_ctx, center, majorAxis, ratio,
                    startParameter, endParameter) == YICAD_SUCCESS;
     }
-    bool nurbs(uint32_t degree, std::span<const YiCadPoint2d> controlPoints,
+    bool nurbs(uint32_t degree, std::span<const YiCadPoint3d> controlPoints,
         std::span<const double> knots, bool closed = false) const noexcept
     {
         if (!*this || !detail::fitsAbiCount(controlPoints.size()) || !detail::fitsAbiCount(knots.size()))
         {
             return false;
         }
-        const YiCadPoint2dArrayView pointView{controlPoints.data(),
+        const YiCadPoint3dArrayView pointView{controlPoints.data(),
             static_cast<uint32_t>(controlPoints.size())};
         const YiCadDoubleArrayView knotView{knots.data(), static_cast<uint32_t>(knots.size())};
         return m_api->nurbs(m_ctx, degree, &pointView, &knotView, closed ? 1U : 0U) == YICAD_SUCCESS;
@@ -4242,7 +4595,7 @@ public:
         {
             return false;
         }
-        std::vector<YiCadGiLoopV4> views;
+        std::vector<YiCadGiLoop> views;
         views.reserve(loops.size());
         for (const auto& loop : loops)
         {
@@ -4256,19 +4609,19 @@ public:
         return m_api->fill(m_ctx, views.data(), static_cast<uint32_t>(views.size()), fillRule) ==
                YICAD_SUCCESS;
     }
-    bool triangles(std::span<const YiCadPoint2d> vertices, std::span<const uint32_t> indices) const noexcept
+    bool triangles(std::span<const YiCadPoint3d> vertices, std::span<const uint32_t> indices) const noexcept
     {
         if (!*this || !detail::fitsAbiCount(vertices.size()) || !detail::fitsAbiCount(indices.size()))
         {
             return false;
         }
-        const YiCadPoint2dArrayView view{vertices.data(), static_cast<uint32_t>(vertices.size())};
+        const YiCadPoint3dArrayView view{vertices.data(), static_cast<uint32_t>(vertices.size())};
         return m_api->triangles(m_ctx, &view, indices.data(),
                    static_cast<uint32_t>(indices.size())) == YICAD_SUCCESS;
     }
-    /// @brief 单行文字；textStyle 为空时用 Standard
-    bool text(std::string_view value, YiCadReadResourceHandle textStyle,
-        const YiCadTextPlacementV4& placement) const noexcept
+    /// @brief 单行文字；textStyle 为 YICAD_NULL_HANDLE 时用 Standard
+    bool text(std::string_view value, YiCadHandle textStyle,
+        const YiCadTextPlacement& placement) const noexcept
     {
         if (!*this || !detail::fitsAbiCount(value.size()))
         {
@@ -4278,7 +4631,7 @@ public:
             static_cast<uint32_t>(value.size())};
         return m_api->text(m_ctx, view, textStyle, &placement) == YICAD_SUCCESS;
     }
-    bool image(std::string_view path, YiCadPoint2d origin, YiCadVector2d u, YiCadVector2d v,
+    bool image(std::string_view path, YiCadPoint3d origin, YiCadVector3d u, YiCadVector3d v,
         uint32_t widthPixels, uint32_t heightPixels) const noexcept
     {
         if (!*this || !detail::fitsAbiCount(path.size()))
@@ -4288,24 +4641,24 @@ public:
         const YiCadStringView view{path.data(), static_cast<uint32_t>(path.size())};
         return m_api->image(m_ctx, view, origin, u, v, widthPixels, heightPixels) == YICAD_SUCCESS;
     }
-    bool point(YiCadPoint2d position) const noexcept
+    bool point(YiCadPoint3d position) const noexcept
     {
         return *this && m_api->point(m_ctx, position) == YICAD_SUCCESS;
     }
-    bool ray(YiCadPoint2d base, YiCadVector2d direction) const noexcept
+    bool ray(YiCadPoint3d base, YiCadVector3d direction) const noexcept
     {
         return *this && m_api->ray(m_ctx, base, direction) == YICAD_SUCCESS;
     }
-    bool xline(YiCadPoint2d base, YiCadVector2d direction) const noexcept
+    bool xline(YiCadPoint3d base, YiCadVector3d direction) const noexcept
     {
         return *this && m_api->xline(m_ctx, base, direction) == YICAD_SUCCESS;
     }
     /// @brief 画一个块定义；块里的随块属性取当前属性
-    bool drawBlock(YiCadReadResourceHandle block, const YiCadMatrix2d& transform) const noexcept
+    bool drawBlock(YiCadHandle block, const YiCadMatrix3d& transform) const noexcept
     {
         return *this && m_api->drawBlock(m_ctx, block, &transform) == YICAD_SUCCESS;
     }
-    bool pushTransform(const YiCadMatrix2d& transform) const noexcept
+    bool pushTransform(const YiCadMatrix3d& transform) const noexcept
     {
         return *this && m_api->pushTransform(m_ctx, &transform) == YICAD_SUCCESS;
     }
@@ -4313,41 +4666,41 @@ public:
     {
         return *this && m_api->popTransform(m_ctx) == YICAD_SUCCESS;
     }
-    /// @brief 非空：之后的图元以像素为单位、锚定在该点；为空：恢复世界单位
-    bool setScreenSpace(const YiCadPoint2d* anchor) const noexcept
+    /// @brief 非空：之后的图元以像素为单位、锚定在该三维点；为空：恢复世界单位
+    bool setScreenSpace(const YiCadPoint3d* anchor) const noexcept
     {
         return *this && m_api->setScreenSpace(m_ctx, anchor) == YICAD_SUCCESS;
     }
 
-    YiCadReadResourceHandle lineType(std::string_view name) const noexcept
+    YiCadHandle lineType(std::string_view name) const noexcept
     {
         return find(YICAD_READ_LINE_TYPE, name);
     }
-    YiCadReadResourceHandle layer(std::string_view name) const noexcept
+    YiCadHandle layer(std::string_view name) const noexcept
     {
         return find(YICAD_READ_LAYER, name);
     }
-    YiCadReadResourceHandle textStyle(std::string_view name) const noexcept
+    YiCadHandle textStyle(std::string_view name) const noexcept
     {
         return find(YICAD_READ_TEXT_STYLE, name);
     }
-    YiCadReadResourceHandle block(std::string_view name) const noexcept
+    YiCadHandle block(std::string_view name) const noexcept
     {
         return find(YICAD_READ_BLOCK, name);
     }
 
 private:
-    YiCadReadResourceHandle find(YiCadReadResourceKind kind, std::string_view name) const noexcept
+    YiCadHandle find(YiCadReadResourceKind kind, std::string_view name) const noexcept
     {
         if (!*this || !detail::fitsAbiCount(name.size()))
         {
-            return nullptr;
+            return YICAD_NULL_HANDLE;
         }
         return m_api->findResource(m_ctx, kind,
             {name.empty() ? nullptr : name.data(), static_cast<uint32_t>(name.size())});
     }
 
-    const YiCadGiApiV4* m_api = nullptr;
+    const YiCadGiApi* m_api = nullptr;
     YiCadGiContextHandle m_ctx = nullptr;
 };
 
@@ -4394,26 +4747,26 @@ public:
     virtual std::vector<uint8_t> encode(const Data& data) const = 0;
     /// @brief 画实体
     virtual void worldDraw(const Data& data, const Gi& gi) const = 0;
-    /// @brief 包围框
-    virtual YiCadExtents2d extents(const Data& data) const = 0;
-    /// @brief 按仿射变换改动（移动、旋转、缩放、镜像，可能非等比）
-    virtual void transform(Data& data, const YiCadMatrix2d& matrix) const = 0;
+    /// @brief 三维包围框
+    virtual YiCadExtents3d extents(const Data& data) const = 0;
+    /// @brief 按三维仿射变换改动（移动、旋转、缩放、镜像，可能非等比）
+    virtual void transform(Data& data, const YiCadMatrix3d& matrix) const = 0;
 
-    /// @brief 夹点位置（与 moveGrips 一起覆盖）
-    virtual std::vector<YiCadPoint2d> grips(const Data& data) const
+    /// @brief 三维夹点位置（与 moveGrips 一起覆盖）
+    virtual std::vector<YiCadPoint3d> grips(const Data& data) const
     {
         (void)data;
         return {};
     }
-    /// @brief 拖动 indices 这几个夹点 offset
-    virtual void moveGrips(Data& data, std::span<const uint32_t> indices, YiCadVector2d offset) const
+    /// @brief 拖动 indices 这几个夹点三维位移 offset
+    virtual void moveGrips(Data& data, std::span<const uint32_t> indices, YiCadVector3d offset) const
     {
         (void)data;
         (void)indices;
         (void)offset;
     }
-    /// @brief 拾取点附近某种捕捉点（YICAD_SNAP_*）的候选
-    virtual std::vector<YiCadPoint2d> snapPoints(const Data& data, uint32_t snapMode, YiCadPoint2d pick) const
+    /// @brief 拾取点附近某种捕捉点（YICAD_SNAP_*）的三维候选
+    virtual std::vector<YiCadPoint3d> snapPoints(const Data& data, uint32_t snapMode, YiCadPoint3d pick) const
     {
         (void)data;
         (void)snapMode;
@@ -4450,7 +4803,7 @@ private:
 namespace detail
 {
 
-/// @brief 为实体类 Class 生成 YiCadEntityClassV4 的各个函数，userData 是 Class 的实例
+/// @brief 为实体类 Class 生成 YiCadEntityClass 的各个函数，userData 是 Class 的实例
 template<typename Class>
 struct EntityClassTrampolines
 {
@@ -4494,7 +4847,7 @@ struct EntityClassTrampolines
             : YICAD_FAILURE;
     }
 
-    static YiCadResult addPoints(const YiCadPointSink* out, const std::vector<YiCadPoint2d>& points) noexcept
+    static YiCadResult addPoints(const YiCadPointSink* out, const std::vector<YiCadPoint3d>& points) noexcept
     {
         if (out == nullptr || out->add == nullptr || !fitsAbiCount(points.size()))
         {
@@ -4505,7 +4858,7 @@ struct EntityClassTrampolines
     }
 
     static YiCadResult YICAD_PLUGIN_CALL worldDraw(void* userData, YiCadByteView data, void* cache,
-        const YiCadGiApiV4* gi, YiCadGiContextHandle ctx) noexcept
+        const YiCadGiApi* gi, YiCadGiContextHandle ctx) noexcept
     {
         return invokeNoexcept<YiCadResult>([&]() {
             const Gi wrapper(gi, ctx);
@@ -4515,7 +4868,7 @@ struct EntityClassTrampolines
     }
 
     static YiCadResult YICAD_PLUGIN_CALL getExtents(void* userData, YiCadByteView data, void* cache,
-        YiCadExtents2d* extents) noexcept
+        YiCadExtents3d* extents) noexcept
     {
         return invokeNoexcept<YiCadResult>([&]() {
             if (extents == nullptr)
@@ -4528,7 +4881,7 @@ struct EntityClassTrampolines
     }
 
     static YiCadResult YICAD_PLUGIN_CALL transform(void* userData, YiCadByteView data, void* cache,
-        const YiCadMatrix2d* matrix, const YiCadByteSink* out) noexcept
+        const YiCadMatrix3d* matrix, const YiCadByteSink* out) noexcept
     {
         return invokeNoexcept<YiCadResult>([&]() {
             if (matrix == nullptr)
@@ -4545,14 +4898,14 @@ struct EntityClassTrampolines
         const YiCadPointSink* out) noexcept
     {
         return invokeNoexcept<YiCadResult>([&]() {
-            std::vector<YiCadPoint2d> points;
+            std::vector<YiCadPoint3d> points;
             withData(userData, data, cache, [&](const Data& value) { points = self(userData).grips(value); });
             return addPoints(out, points);
         }, YICAD_FAILURE);
     }
 
     static YiCadResult YICAD_PLUGIN_CALL moveGrips(void* userData, YiCadByteView data, void* cache,
-        const uint32_t* indices, uint32_t count, YiCadVector2d offset, const YiCadByteSink* out) noexcept
+        const uint32_t* indices, uint32_t count, YiCadVector3d offset, const YiCadByteSink* out) noexcept
     {
         return invokeNoexcept<YiCadResult>([&]() {
             if (indices == nullptr && count != 0)
@@ -4566,10 +4919,10 @@ struct EntityClassTrampolines
     }
 
     static YiCadResult YICAD_PLUGIN_CALL getSnapPoints(void* userData, YiCadByteView data, void* cache,
-        uint32_t snapMode, YiCadPoint2d pick, const YiCadPointSink* out) noexcept
+        uint32_t snapMode, YiCadPoint3d pick, const YiCadPointSink* out) noexcept
     {
         return invokeNoexcept<YiCadResult>([&]() {
-            std::vector<YiCadPoint2d> points;
+            std::vector<YiCadPoint3d> points;
             withData(userData, data, cache,
                 [&](const Data& value) { points = self(userData).snapPoints(value, snapMode, pick); });
             return addPoints(out, points);
@@ -4619,11 +4972,11 @@ struct EntityClassTrampolines
     }
 
     /// @brief 生成函数表：可选函数只在派生类覆盖了时提供
-    static YiCadEntityClassV4 table(const Class& entityClass, const EntityClassInfo& info) noexcept
+    static YiCadEntityClass table(const Class& entityClass, const EntityClassInfo& info) noexcept
     {
-        YiCadEntityClassV4 result{};
+        YiCadEntityClass result{};
         result.structSize = static_cast<uint32_t>(sizeof(result));
-        result.abiVersion = YICAD_PLUGIN_ABI_V4;
+        result.abiVersion = YICAD_PLUGIN_ABI_V5;
         result.className = stringView(info.className);
         result.classVersion = info.classVersion;
         result.proxyFlags = info.proxyFlags;
@@ -4833,7 +5186,7 @@ public:
     }
 
     /**
-     * @brief v4：在 init 里登记一个实体类。
+     * @brief v5：在 init 里登记一个实体类。
      * @param entityClass 派生自 EntityClass<Data> 的实例，要存活到 shutdown。
      * @return 宿主接受时为真；提交（与插件的其他注册项一起）时还会检查类名是否重名。
      */
@@ -4846,13 +5199,14 @@ public:
         static_assert(std::is_base_of_v<EntityClass<typename Class::DataType>, Class>,
             "实体类必须派生自 yicad::plugin::EntityClass<Data>");
         if (pluginId == nullptr || !isCompatible() || m_api->entityApi == nullptr ||
+            m_api->entityApi->abiVersion != YICAD_PLUGIN_ABI_V5 ||
             m_api->entityApi->registerEntityClass == nullptr ||
             !detail::validString(info.className, true))
         {
             return false;
         }
         entityClass.m_hostApi = m_api;
-        const YiCadEntityClassV4 table =
+        const YiCadEntityClass table =
             detail::EntityClassTrampolines<Class>::table(entityClass, info);
         return invokeNoexcept<bool>([&]() {
             return m_api->entityApi->registerEntityClass(pluginId, &table) == YICAD_SUCCESS;

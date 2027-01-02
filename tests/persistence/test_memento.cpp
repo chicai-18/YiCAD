@@ -126,30 +126,32 @@ public:
     void* createCache(const std::string&) override { return nullptr; }
     void destroyCache(void*) override {}
     bool worldDraw(const std::string&, void*, IGiWorldDraw&, const DmEntity*) const override { return true; }
-    bool extents(const std::string&, void*, DmVector& minC, DmVector& maxC) const override
+    bool extents(const std::string&, void*, GeBox3d& outBounds) const override
     {
-        minC = DmVector(0.0, 0.0);
-        maxC = DmVector(1.0, 1.0);
+        outBounds = GeBox3d(GePoint3d(0.0, 0.0, 0.0), GePoint3d(1.0, 1.0, 0.0));
         return true;
     }
-    bool transform(const std::string& data, void*, const GiTransform&, std::string& out) const override
+    bool transform(const std::string& data, void*, const GeMatrix3d&, std::string& out) const override
     {
         out = data;
         return true;
     }
     bool hasGrips() const override { return false; }
-    bool grips(const std::string&, void*, std::vector<DmVector>&) const override { return false; }
-    bool moveGrips(const std::string&, void*, std::span<const std::uint32_t>, const DmVector&, std::string&) const override
+    bool grips(const std::string&, void*, std::vector<GePoint3d>&) const override { return false; }
+    bool moveGrips(const std::string&, void*, std::span<const std::uint32_t>, const GeVector3d&, std::string&) const override
     {
         return false;
     }
     bool hasSnapPoints() const override { return false; }
-    bool snapPoints(const std::string&, void*, SnapMode, const DmVector&, std::vector<DmVector>&) const override
+    bool snapPoints(const std::string&, void*, SnapMode, const GePoint3d&, std::vector<GePoint3d>&) const override
     {
         return false;
     }
     bool hasExplode() const override { return false; }
-    bool explode(const std::string&, void*, const DmEntity&, std::vector<DmEntity*>&) const override { return false; }
+    bool explode(const std::string&, void*, const DmEntity&, std::vector<std::unique_ptr<DmEntity>>&) const override
+    {
+        return false;
+    }
     bool hasUpgrade() const override { return false; }
     bool upgrade(std::uint32_t, const std::string&, std::string&) const override { return false; }
 };

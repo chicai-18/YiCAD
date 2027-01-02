@@ -57,9 +57,9 @@ public:
 private:
     void applyAttributes(const yicad::plugin::EntityAttributes& attributes);
     void command(uint32_t type, const std::vector<uint8_t>& payload);
-    void polyline(const std::vector<YiCadPoint2d>& points, uint32_t type);
-    void circle(YiCadPoint2d center, double radius);
-    void arc(YiCadPoint2d center, double radius, double startAngle, double sweep);
+    void polyline(const std::vector<YiCadPoint3d>& points, uint32_t type);
+    void circle(YiCadPoint3d center, double radius);
+    void arc(YiCadPoint3d center, double radius, double startAngle, double sweep);
     void setFill(bool on);
     void shell(const std::vector<std::vector<YiCadPoint2d>>& loops, const std::vector<bool>& holes);
 

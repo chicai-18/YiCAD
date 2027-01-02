@@ -240,12 +240,18 @@ bool parseCustomEntity(const DRW_UnknownEntity& entity, ParsedCustomEntity& out)
             {
             case 90: out.version = static_cast<uint32_t>(std::strtoul(text.c_str(), nullptr, 10)); break;
             case 310: dataHex += text; break;
-            case 40: parseDouble(text, out.transform.a); break;
-            case 41: parseDouble(text, out.transform.b); break;
-            case 42: parseDouble(text, out.transform.c); break;
-            case 43: parseDouble(text, out.transform.d); break;
-            case 44: parseDouble(text, out.transform.tx); break;
-            case 45: parseDouble(text, out.transform.ty); break;
+            case 40: parseDouble(text, out.transform.m[0]); break;
+            case 41: parseDouble(text, out.transform.m[4]); break;
+            case 42: parseDouble(text, out.transform.m[1]); break;
+            case 43: parseDouble(text, out.transform.m[5]); break;
+            case 44: parseDouble(text, out.transform.m[3]); break;
+            case 45: parseDouble(text, out.transform.m[7]); break;
+            case 46: parseDouble(text, out.transform.m[2]); break;
+            case 47: parseDouble(text, out.transform.m[6]); break;
+            case 48: parseDouble(text, out.transform.m[8]); break;
+            case 49: parseDouble(text, out.transform.m[9]); break;
+            case 50: parseDouble(text, out.transform.m[10]); break;
+            case 51: parseDouble(text, out.transform.m[11]); break;
             default: break;
             }
             continue;
@@ -279,7 +285,7 @@ GroupCodes graphicsCodes(std::span<const uint8_t> graphics)
     return codes;
 }
 
-GroupCodes yicadDataCodes(uint32_t version, std::span<const uint8_t> data, const YiCadMatrix2d& transform)
+GroupCodes yicadDataCodes(uint32_t version, std::span<const uint8_t> data, const YiCadMatrix3d& transform)
 {
     GroupCodes codes;
     codes.emplace_back(100, YiCadSubclassMarker);
@@ -289,16 +295,30 @@ GroupCodes yicadDataCodes(uint32_t version, std::span<const uint8_t> data, const
     {
         codes.emplace_back(310, toHex(data.subspan(offset, std::min<std::size_t>(127, data.size() - offset))));
     }
-    const bool identity = transform.a == 1.0 && transform.b == 0.0 && transform.c == 0.0 && transform.d == 1.0 &&
-                          transform.tx == 0.0 && transform.ty == 0.0;
-    if (!identity)
+    if (!yicad::plugin::isIdentityMatrix(transform))
     {
-        codes.emplace_back(40, formatDouble(transform.a));
-        codes.emplace_back(41, formatDouble(transform.b));
-        codes.emplace_back(42, formatDouble(transform.c));
-        codes.emplace_back(43, formatDouble(transform.d));
-        codes.emplace_back(44, formatDouble(transform.tx));
-        codes.emplace_back(45, formatDouble(transform.ty));
+        codes.emplace_back(40, formatDouble(transform.m[0]));
+        codes.emplace_back(41, formatDouble(transform.m[4]));
+        codes.emplace_back(42, formatDouble(transform.m[1]));
+        codes.emplace_back(43, formatDouble(transform.m[5]));
+        codes.emplace_back(44, formatDouble(transform.m[3]));
+        codes.emplace_back(45, formatDouble(transform.m[7]));
+        const bool has3d =
+            std::fabs(transform.m[2]) > 1.0e-12 ||
+            std::fabs(transform.m[6]) > 1.0e-12 ||
+            std::fabs(transform.m[8]) > 1.0e-12 ||
+            std::fabs(transform.m[9]) > 1.0e-12 ||
+            std::fabs(transform.m[10] - 1.0) > 1.0e-12 ||
+            std::fabs(transform.m[11]) > 1.0e-12;
+        if (has3d)
+        {
+            codes.emplace_back(46, formatDouble(transform.m[2]));
+            codes.emplace_back(47, formatDouble(transform.m[6]));
+            codes.emplace_back(48, formatDouble(transform.m[8]));
+            codes.emplace_back(49, formatDouble(transform.m[9]));
+            codes.emplace_back(50, formatDouble(transform.m[10]));
+            codes.emplace_back(51, formatDouble(transform.m[11]));
+        }
     }
     return codes;
 }

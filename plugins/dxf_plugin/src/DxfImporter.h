@@ -82,7 +82,7 @@ private:
     {
         std::string blockName;
         yicad::plugin::ImportContainer container;
-        YiCadPoint2d insertionPoint{};
+        YiCadPoint3d insertionPoint{};
         YiCadVector3d scale{1.0, 1.0, 1.0};
         double rotation = 0.0;
         uint32_t columnCount = 1;
@@ -94,10 +94,11 @@ private:
 
     struct PendingImage
     {
+        yicad::plugin::ImportContainer container;
         uint32_t definitionHandle = 0;
-        YiCadPoint2d insertionPoint{};
-        YiCadVector2d uVector{};
-        YiCadVector2d vVector{};
+        YiCadPoint3d insertionPoint{};
+        YiCadVector3d uVector{};
+        YiCadVector3d vVector{};
         YiCadVector2d size{};
         int32_t brightness = 50;
         int32_t contrast = 50;
@@ -105,6 +106,7 @@ private:
         yicad::plugin::EntityAttributes attributes;
     };
 
+    yicad::plugin::ImportContainer targetContainer(const DRW_Entity& source) const noexcept;
     bool accepts(const DRW_Entity& source) const noexcept;
     void setFailed(YiCadImportResult result) noexcept;
     yicad::plugin::ImportResource ensureLineType(const std::string& name);
@@ -120,6 +122,7 @@ private:
     yicad::plugin::Document m_document;
     yicad::plugin::ImportSession m_session;
     yicad::plugin::ImportContainer m_modelSpace;
+    yicad::plugin::ImportContainer m_paperSpace;
     yicad::plugin::ImportContainer m_currentContainer;
     dxf::ResourceMap m_lineTypes;
     dxf::ResourceMap m_layers;
@@ -138,6 +141,7 @@ private:
     std::vector<PendingImage> m_pendingImages;
     std::string m_currentBlock;
     bool m_inBlock = false;
+    bool m_inSpaceBlock = false;
     bool m_skipBlock = false;
     bool m_failed = false;
 };

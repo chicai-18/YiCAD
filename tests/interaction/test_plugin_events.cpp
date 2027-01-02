@@ -16,7 +16,7 @@
  */
 
 /// @file test_plugin_events.cpp
-/// @brief 外部 C ABI 插件只读领域事件投影（ABI v5，保持 v4 兼容）单元测试
+/// @brief 外部 C ABI 插件只读领域事件投影（纯 ABI v5，不兼容 v4）单元测试
 
 #include <gtest/gtest.h>
 
@@ -210,12 +210,14 @@ void addLineEntity(DmDocument& doc, double x2)
 
 } // namespace
 
-TEST(PluginEventsTest, AbiV4与V5布局与兼容约束)
+TEST(PluginEventsTest, AbiV5布局与拒绝V4约束)
 {
-    EXPECT_EQ(YICAD_PLUGIN_ABI_MIN_VERSION, YICAD_PLUGIN_ABI_V4);
+    EXPECT_EQ(YICAD_PLUGIN_ABI_MIN_VERSION, YICAD_PLUGIN_ABI_V5);
     EXPECT_EQ(YICAD_PLUGIN_ABI_MAX_VERSION, YICAD_PLUGIN_ABI_V5);
     EXPECT_EQ(YICAD_PLUGIN_ABI_VERSION, YICAD_PLUGIN_ABI_V5);
-    EXPECT_EQ(YICAD_HOST_API_V5_SIZE, YICAD_HOST_API_V4_SIZE + sizeof(void*));
+    EXPECT_EQ(sizeof(YiCadColorData), 8u);
+    EXPECT_EQ(alignof(YiCadColorData), 1u);
+    EXPECT_EQ(sizeof(YiCadHandle), 8u);
     EXPECT_EQ(sizeof(YiCadHostApi), YICAD_HOST_API_V5_SIZE);
     EXPECT_EQ(sizeof(YiCadEventApiV5), YICAD_EVENT_API_V5_SIZE);
 
@@ -229,13 +231,12 @@ TEST(PluginEventsTest, AbiV4与V5布局与兼容约束)
     EXPECT_EQ(raw->structSize, YICAD_HOST_API_V5_SIZE);
     ASSERT_NE(raw->eventApi, nullptr);
 
-    // 模拟 v4 宿主表视图：SDK 保持兼容，但不暴露 eventApi
+    // 模拟 v4 宿主表视图：纯 ABI v5 SDK 必须拒绝
     YiCadHostApi v4View = *raw;
-    v4View.structSize = YICAD_HOST_API_V4_SIZE;
     v4View.abiVersion = YICAD_PLUGIN_ABI_V4;
     v4View.eventApi = nullptr;
     yicad::plugin::Host v4Host(&v4View);
-    EXPECT_TRUE(static_cast<bool>(v4Host));
+    EXPECT_FALSE(static_cast<bool>(v4Host));
     EXPECT_FALSE(v4Host.hasEventApi());
     yicad::plugin::EventSubscription sub;
     EXPECT_EQ(
@@ -588,7 +589,7 @@ TEST(PluginEventsTest, 回调重入拦截关图卸载与自退订异常安全)
     tabs.setDocumentCloseGuard({});
 }
 
-TEST(PluginEventsTest, 真实V4与V5插件共存加载与卸载自动退订)
+TEST(PluginEventsTest, 真实V5插件加载与卸载自动退订)
 {
     EventTestHostContext ctx;
     PluginRegistry registry;

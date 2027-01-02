@@ -24,12 +24,35 @@ namespace
 constexpr double Pi = 3.14159265358979323846;
 constexpr double DegreesPerRadian = 57.2957795130823208768;
 
-bool nonZero(YiCadVector2d value) noexcept
+bool nonZero(YiCadVector3d value) noexcept
 {
-    return std::hypot(value.x, value.y) > 1.0e-9;
+    return std::sqrt(value.x * value.x + value.y * value.y + value.z * value.z) > 1.0e-9;
 }
 
-std::vector<YiCadVertex2d> vertices(const DRW_LWPolyline& source)
+std::vector<YiCadVertex3d> vertices3d(const DRW_LWPolyline& source, YiCadVector3d normal)
+{
+    std::vector<YiCadVertex3d> result;
+    result.reserve(source.vertlist.size());
+    for (const auto& vertex : source.vertlist)
+    {
+        if (vertex == nullptr)
+        {
+            continue;
+        }
+        const auto startWidth =
+            vertex->stawidth != 0.0 ? vertex->stawidth : source.width;
+        const auto endWidth =
+            vertex->endwidth != 0.0 ? vertex->endwidth : source.width;
+        result.push_back({
+            dxf::ocsToWcsPoint(normal, {vertex->x, vertex->y, source.elevation}),
+            std::max(0.0, startWidth),
+            std::max(0.0, endWidth),
+            vertex->bulge});
+    }
+    return result;
+}
+
+std::vector<YiCadVertex2d> vertices2d(const DRW_LWPolyline& source)
 {
     std::vector<YiCadVertex2d> result;
     result.reserve(source.vertlist.size());
@@ -52,9 +75,9 @@ std::vector<YiCadVertex2d> vertices(const DRW_LWPolyline& source)
     return result;
 }
 
-std::vector<YiCadVertex2d> vertices(const DRW_Polyline& source)
+std::vector<YiCadVertex3d> vertices3d(const DRW_Polyline& source, YiCadVector3d normal)
 {
-    std::vector<YiCadVertex2d> result;
+    std::vector<YiCadVertex3d> result;
     result.reserve(source.vertlist.size());
     for (const auto& vertex : source.vertlist)
     {
@@ -66,8 +89,9 @@ std::vector<YiCadVertex2d> vertices(const DRW_Polyline& source)
             vertex->stawidth != 0.0 ? vertex->stawidth : source.defstawidth;
         const auto endWidth =
             vertex->endwidth != 0.0 ? vertex->endwidth : source.defendwidth;
+        const double z = vertex->basePoint.z != 0.0 ? vertex->basePoint.z : source.basePoint.z;
         result.push_back({
-            dxf::point(vertex->basePoint),
+            dxf::ocsToWcsPoint(normal, {vertex->basePoint.x, vertex->basePoint.y, z}),
             std::max(0.0, startWidth),
             std::max(0.0, endWidth),
             vertex->bulge});
@@ -81,6 +105,8 @@ yicad::plugin::DimensionData commonDimension(
     const yicad::plugin::ImportResource& style,
     yicad::plugin::EntityAttributes attributes)
 {
+    const YiCadVector3d normal = dxf::normalizeNormal(source.getExtrusion());
+    attributes.setNormal(normal);
     auto text = source.getText();
     if (text == "<>")
     {
@@ -90,7 +116,7 @@ yicad::plugin::DimensionData commonDimension(
         .setStyle(style)
         .setText(
             std::move(text),
-            dxf::point(source.getTextPoint()),
+            dxf::ocsToWcsPoint(normal, dxf::point(source.getTextPoint())),
             source.getDir() / DegreesPerRadian,
             source.getTextLineFactor())
         .setAttributes(std::move(attributes));
@@ -104,14 +130,14 @@ yicad::plugin::HatchData::Edge hatchEdge(const DRW_Entity& source)
     {
         const auto& line = static_cast<const DRW_Line&>(source);
         return yicad::plugin::HatchData::Edge::line(
-            dxf::point(line.basePoint),
-            dxf::point(line.secPoint));
+            dxf::point2d(line.basePoint),
+            dxf::point2d(line.secPoint));
     }
     case DRW::ARC:
     {
         const auto& arc = static_cast<const DRW_Arc&>(source);
         return yicad::plugin::HatchData::Edge::circularArc(
-            dxf::point(arc.basePoint),
+            dxf::point2d(arc.basePoint),
             arc.radious,
             arc.staangle,
             arc.endangle,
@@ -121,8 +147,8 @@ yicad::plugin::HatchData::Edge hatchEdge(const DRW_Entity& source)
     {
         const auto& ellipse = static_cast<const DRW_Ellipse&>(source);
         return yicad::plugin::HatchData::Edge::ellipticArc(
-            dxf::point(ellipse.basePoint),
-            dxf::vector(ellipse.secPoint),
+            dxf::point2d(ellipse.basePoint),
+            dxf::vector2d(ellipse.secPoint),
             ellipse.ratio,
             ellipse.staparam,
             ellipse.endparam,
@@ -137,7 +163,7 @@ yicad::plugin::HatchData::Edge hatchEdge(const DRW_Entity& source)
         {
             if (point != nullptr)
             {
-                controlPoints.push_back(dxf::point(*point));
+                controlPoints.push_back(dxf::point2d(*point));
             }
         }
         return yicad::plugin::HatchData::Edge::spline(
@@ -182,7 +208,8 @@ bool DxfImporter::read(const char* path)
 
     m_session = m_document.beginImport();
     if (!m_session ||
-        m_session.modelSpace(m_modelSpace) != YICAD_IMPORT_SUCCESS)
+        m_session.modelSpace(m_modelSpace) != YICAD_IMPORT_SUCCESS ||
+        m_session.paperSpace(m_paperSpace) != YICAD_IMPORT_SUCCESS)
     {
         return false;
     }
@@ -192,7 +219,8 @@ bool DxfImporter::read(const char* path)
     ensureLineType("ByBlock");
     dxfRW file(path);
     m_reader = &file;
-    const bool readOk = file.read(this, true);
+    // 禁用 libdxfrw 的近似 applyExtrusion，改为在插件侧按 AutoCAD 精确 Arbitrary Axis 算法转换 OCS。
+    const bool readOk = file.read(this, false);
     m_reader = nullptr;
     if (!readOk || m_failed ||
         !resolvePendingInserts() || !resolvePendingImages())
@@ -337,12 +365,64 @@ void DxfImporter::addDimStyle(const DRW_Dimstyle& source)
 void DxfImporter::addBlock(const DRW_Block& source)
 {
     m_inBlock = true;
+    m_inSpaceBlock = false;
     m_currentBlock = dxf::resourceKey(source.name);
+    if (m_currentBlock == "*MODEL_SPACE")
+    {
+        m_inSpaceBlock = true;
+        m_skipBlock = false;
+        m_currentContainer = m_modelSpace;
+        return;
+    }
+    if (m_currentBlock == "*PAPER_SPACE")
+    {
+        m_inSpaceBlock = true;
+        m_skipBlock = false;
+        m_currentContainer = m_paperSpace;
+        return;
+    }
+    if (m_currentBlock.rfind("*PAPER_SPACE", 0) == 0)
+    {
+        const std::string suffix = m_currentBlock.substr(12);
+        bool allDigits = !suffix.empty();
+        for (const char ch : suffix)
+        {
+            if (ch < '0' || ch > '9')
+            {
+                allDigits = false;
+                break;
+            }
+        }
+        std::string layoutName;
+        if (allDigits)
+        {
+            const int index = std::atoi(suffix.c_str());
+            layoutName = "Layout" + std::to_string(index + 2);
+        }
+        else
+        {
+            layoutName = "Layout_" + suffix;
+        }
+        YiCadHandle layoutHandle = YICAD_NULL_HANDLE;
+        yicad::plugin::ImportContainer container;
+        const auto result = m_session.getOrCreateLayoutSpace(
+            yicad::plugin::LayoutData(layoutName), layoutHandle, container);
+        setFailed(result);
+        if (result == YICAD_IMPORT_SUCCESS)
+        {
+            m_inSpaceBlock = true;
+            m_skipBlock = false;
+            m_currentContainer = container;
+        }
+        else
+        {
+            m_skipBlock = true;
+            m_currentContainer = {};
+        }
+        return;
+    }
     m_skipBlock = source.name.empty() ||
-        m_currentBlock == "*MODEL_SPACE" ||
-        m_currentBlock == "*PAPER_SPACE" ||
         m_currentBlock.rfind("*MODEL_SPACE", 0) == 0 ||
-        m_currentBlock.rfind("*PAPER_SPACE", 0) == 0 ||
         dxf::isInternalArrowBlock(m_currentBlock);
     if (m_skipBlock)
     {
@@ -371,7 +451,7 @@ void DxfImporter::endBlock()
     {
         return;
     }
-    if (!m_skipBlock)
+    if (!m_skipBlock && !m_inSpaceBlock)
     {
         setFailed(m_currentContainer.endBlock());
         if (!m_failed)
@@ -382,6 +462,7 @@ void DxfImporter::endBlock()
     m_currentContainer = m_modelSpace;
     m_currentBlock.clear();
     m_inBlock = false;
+    m_inSpaceBlock = false;
     m_skipBlock = false;
 }
 
@@ -389,7 +470,7 @@ void DxfImporter::addPoint(const DRW_Point& source)
 {
     if (accepts(source))
     {
-        setFailed(m_currentContainer.createPoint(
+        setFailed(targetContainer(source).createPoint(
             dxf::point(source.basePoint),
             dxf::toAttributes(source, m_layers, m_lineTypes)));
     }
@@ -399,7 +480,7 @@ void DxfImporter::addLine(const DRW_Line& source)
 {
     if (accepts(source))
     {
-        setFailed(m_currentContainer.createLine(
+        setFailed(targetContainer(source).createLine(
             dxf::point(source.basePoint),
             dxf::point(source.secPoint),
             dxf::toAttributes(source, m_layers, m_lineTypes)));
@@ -411,7 +492,7 @@ void DxfImporter::addRay(const DRW_Ray& source)
     const auto direction = dxf::vector(source.secPoint);
     if (accepts(source) && nonZero(direction))
     {
-        setFailed(m_currentContainer.createRay(
+        setFailed(targetContainer(source).createRay(
             dxf::point(source.basePoint),
             direction,
             dxf::toAttributes(source, m_layers, m_lineTypes)));
@@ -423,7 +504,7 @@ void DxfImporter::addXline(const DRW_Xline& source)
     const auto direction = dxf::vector(source.secPoint);
     if (accepts(source) && nonZero(direction))
     {
-        setFailed(m_currentContainer.createXLine(
+        setFailed(targetContainer(source).createXLine(
             dxf::point(source.basePoint),
             direction,
             dxf::toAttributes(source, m_layers, m_lineTypes)));
@@ -434,12 +515,16 @@ void DxfImporter::addArc(const DRW_Arc& source)
 {
     if (accepts(source) && source.radious > 0.0)
     {
-        setFailed(m_currentContainer.createArc(
-            dxf::point(source.basePoint),
+        const YiCadVector3d normal = dxf::normalizeNormal(source.extPoint);
+        auto attributes = dxf::toAttributes(source, m_layers, m_lineTypes);
+        attributes.setNormal(normal).setElevation(source.basePoint.z);
+        // 保留原始 OCS 起止角，避免 (0,0,-1) 法向被 libdxfrw 与宿主双重翻转。
+        setFailed(targetContainer(source).createArc(
+            dxf::ocsToWcsPoint(normal, dxf::point(source.basePoint)),
             source.radious,
             source.staangle,
             source.endangle,
-            dxf::toAttributes(source, m_layers, m_lineTypes)));
+            attributes));
     }
 }
 
@@ -447,10 +532,13 @@ void DxfImporter::addCircle(const DRW_Circle& source)
 {
     if (accepts(source) && source.radious > 0.0)
     {
-        setFailed(m_currentContainer.createCircle(
-            dxf::point(source.basePoint),
+        const YiCadVector3d normal = dxf::normalizeNormal(source.extPoint);
+        auto attributes = dxf::toAttributes(source, m_layers, m_lineTypes);
+        attributes.setNormal(normal).setElevation(source.basePoint.z);
+        setFailed(targetContainer(source).createCircle(
+            dxf::ocsToWcsPoint(normal, dxf::point(source.basePoint)),
             source.radious,
-            dxf::toAttributes(source, m_layers, m_lineTypes)));
+            attributes));
     }
 }
 
@@ -463,14 +551,16 @@ void DxfImporter::addEllipse(const DRW_Ellipse& source)
         return;
     }
     const auto span = std::abs(source.endparam - source.staparam);
-    setFailed(m_currentContainer.createEllipse(
+    auto attributes = dxf::toAttributes(source, m_layers, m_lineTypes);
+    attributes.setNormal(dxf::normalizeNormal(source.extPoint));
+    setFailed(targetContainer(source).createEllipse(
         dxf::point(source.basePoint),
         majorAxis,
         source.ratio,
         source.staparam,
         source.endparam,
         std::abs(span - 2.0 * Pi) < 1.0e-8,
-        dxf::toAttributes(source, m_layers, m_lineTypes)));
+        attributes));
 }
 
 void DxfImporter::addLWPolyline(const DRW_LWPolyline& source)
@@ -479,16 +569,18 @@ void DxfImporter::addLWPolyline(const DRW_LWPolyline& source)
     {
         return;
     }
-    auto points = vertices(source);
+    const YiCadVector3d normal = dxf::normalizeNormal(source.extPoint);
+    auto points = vertices3d(source, normal);
     if (points.size() < 2)
     {
         return;
     }
+    auto attributes = dxf::toAttributes(source, m_layers, m_lineTypes);
+    attributes.setNormal(normal).setElevation(source.elevation);
     auto data = yicad::plugin::PolylineData(std::move(points))
         .setClosed((source.flags & 1) != 0)
-        .setAttributes(dxf::toAttributes(
-            source, m_layers, m_lineTypes));
-    setFailed(m_currentContainer.createPolyline(data));
+        .setAttributes(std::move(attributes));
+    setFailed(targetContainer(source).createPolyline(data));
 }
 
 void DxfImporter::addPolyline(const DRW_Polyline& source)
@@ -497,16 +589,18 @@ void DxfImporter::addPolyline(const DRW_Polyline& source)
     {
         return;
     }
-    auto points = vertices(source);
+    const YiCadVector3d normal = dxf::normalizeNormal(source.extPoint);
+    auto points = vertices3d(source, normal);
     if (points.size() < 2)
     {
         return;
     }
+    auto attributes = dxf::toAttributes(source, m_layers, m_lineTypes);
+    attributes.setNormal(normal).setElevation(source.basePoint.z);
     auto data = yicad::plugin::PolylineData(std::move(points))
         .setClosed((source.flags & 1) != 0)
-        .setAttributes(dxf::toAttributes(
-            source, m_layers, m_lineTypes));
-    setFailed(m_currentContainer.createPolyline(data));
+        .setAttributes(std::move(attributes));
+    setFailed(targetContainer(source).createPolyline(data));
 }
 
 void DxfImporter::addSpline(const DRW_Spline* source)
@@ -521,7 +615,7 @@ void DxfImporter::addSpline(const DRW_Spline* source)
     yicad::plugin::SplineData data;
     if (!source->controllist.empty())
     {
-        std::vector<YiCadPoint2d> points;
+        std::vector<YiCadPoint3d> points;
         points.reserve(source->controllist.size());
         for (const auto& value : source->controllist)
         {
@@ -547,7 +641,7 @@ void DxfImporter::addSpline(const DRW_Spline* source)
         {
             return;
         }
-        std::vector<YiCadPoint2d> points;
+        std::vector<YiCadPoint3d> points;
         points.reserve(source->fitlist.size());
         for (const auto& value : source->fitlist)
         {
@@ -562,17 +656,18 @@ void DxfImporter::addSpline(const DRW_Spline* source)
         }
         data.setFitPoints(3, std::move(points));
     }
+    auto attributes = dxf::toAttributes(*source, m_layers, m_lineTypes);
+    attributes.setNormal(dxf::normalizeNormal(source->normalVec));
     data.setClosed((source->flags & 1) != 0)
-        .setAttributes(dxf::toAttributes(
-            *source, m_layers, m_lineTypes));
-    setFailed(m_currentContainer.createSpline(data));
+        .setAttributes(std::move(attributes));
+    setFailed(targetContainer(*source).createSpline(data));
 }
 
 void DxfImporter::addTrace(const DRW_Trace& source)
 {
     if (accepts(source))
     {
-        setFailed(m_currentContainer.createSolid(
+        setFailed(targetContainer(source).createSolid(
             dxf::toSolid(source, m_layers, m_lineTypes)));
     }
 }
@@ -589,7 +684,7 @@ void DxfImporter::addText(const DRW_Text& source)
         return;
     }
     ensureTextStyle(source.style);
-    setFailed(m_currentContainer.createText(
+    setFailed(targetContainer(source).createText(
         dxf::toText(
             source, m_layers, m_lineTypes, m_textStyles)));
 }
@@ -601,12 +696,17 @@ void DxfImporter::addMText(const DRW_MText& source)
         return;
     }
     const auto style = ensureTextStyle(source.style);
+    const YiCadVector3d normal = dxf::normalizeNormal(source.extPoint);
     auto direction = dxf::vector(source.secPoint);
     if (!nonZero(direction))
     {
         const auto angle = source.angle / DegreesPerRadian;
-        direction = {std::cos(angle), std::sin(angle)};
+        const YiCadPoint3d wcsDir = dxf::ocsToWcsPoint(
+            normal, {std::cos(angle), std::sin(angle), 0.0});
+        direction = {wcsDir.x, wcsDir.y, wcsDir.z};
     }
+    auto attributes = dxf::toAttributes(source, m_layers, m_lineTypes);
+    attributes.setNormal(normal);
     auto data = yicad::plugin::MTextData(source.text)
         .setPlacement(dxf::point(source.basePoint), direction)
         .setLayout(
@@ -615,13 +715,12 @@ void DxfImporter::addMText(const DRW_MText& source)
             source.interlin > 0.0 ? source.interlin : 1.0,
             static_cast<YiCadMTextAttachment>(
                 std::clamp(source.textgen, 1, 9)))
-        .setAttributes(dxf::toAttributes(
-            source, m_layers, m_lineTypes));
+        .setAttributes(std::move(attributes));
     if (style)
     {
         data.setStyle(style);
     }
-    setFailed(m_currentContainer.createMText(data));
+    setFailed(targetContainer(source).createMText(data));
 }
 
 void DxfImporter::addInsert(const DRW_Insert& source)
@@ -638,9 +737,10 @@ void DxfImporter::addInsert(const DRW_Insert& source)
     {
         return;
     }
-    pending.container = m_currentContainer;
-    pending.insertionPoint = dxf::point(source.basePoint);
-    pending.scale = {source.xscale, source.yscale, 1.0};
+    const YiCadVector3d normal = dxf::normalizeNormal(source.extPoint);
+    pending.container = targetContainer(source);
+    pending.insertionPoint = dxf::ocsToWcsPoint(normal, dxf::point(source.basePoint));
+    pending.scale = {source.xscale, source.yscale, source.zscale};
     pending.rotation = source.angle;
     pending.columnCount =
         static_cast<uint32_t>(std::max(1, source.colcount));
@@ -650,6 +750,7 @@ void DxfImporter::addInsert(const DRW_Insert& source)
     pending.rowSpacing = source.rowspace;
     pending.attributes =
         dxf::toAttributes(source, m_layers, m_lineTypes);
+    pending.attributes.setNormal(normal).setElevation(source.basePoint.z);
 
     const auto block = m_blocks.find(pending.blockName);
     if (block == m_blocks.end() ||
@@ -676,7 +777,7 @@ void DxfImporter::addDimAlign(const DRW_DimAligned* source)
             dxf::point(source->getDimPoint()),
             dxf::point(source->getDef1Point()),
             dxf::point(source->getDef2Point()));
-    setFailed(m_currentContainer.createDimension(data));
+    setFailed(targetContainer(*source).createDimension(data));
 }
 
 void DxfImporter::addDimLinear(const DRW_DimLinear* source)
@@ -694,7 +795,7 @@ void DxfImporter::addDimLinear(const DRW_DimLinear* source)
             dxf::point(source->getDimPoint()),
             dxf::point(source->getDef1Point()),
             dxf::point(source->getDef2Point()));
-    setFailed(m_currentContainer.createDimension(data));
+    setFailed(targetContainer(*source).createDimension(data));
 }
 
 void DxfImporter::addDimRadial(const DRW_DimRadial* source)
@@ -713,7 +814,7 @@ void DxfImporter::addDimRadial(const DRW_DimRadial* source)
         .setFeaturePoint(
             dxf::point(source->getDiameterPoint()),
             source->getLeaderLength());
-    setFailed(m_currentContainer.createDimension(data));
+    setFailed(targetContainer(*source).createDimension(data));
 }
 
 void DxfImporter::addDimDiametric(const DRW_DimDiametric* source)
@@ -732,7 +833,7 @@ void DxfImporter::addDimDiametric(const DRW_DimDiametric* source)
         .setFeaturePoint(
             dxf::point(source->getDiameter1Point()),
             source->getLeaderLength());
-    setFailed(m_currentContainer.createDimension(data));
+    setFailed(targetContainer(*source).createDimension(data));
 }
 
 void DxfImporter::addDimAngular(const DRW_DimAngular* source)
@@ -741,6 +842,7 @@ void DxfImporter::addDimAngular(const DRW_DimAngular* source)
     {
         return;
     }
+    const YiCadVector3d normal = dxf::normalizeNormal(source->getExtrusion());
     auto data = commonDimension(
         YICAD_DIMENSION_ANGULAR,
         *source,
@@ -751,8 +853,8 @@ void DxfImporter::addDimAngular(const DRW_DimAngular* source)
             dxf::point(source->getFirstLine2()),
             dxf::point(source->getSecondLine1()),
             dxf::point(source->getSecondLine2()),
-            dxf::point(source->getDimPoint()));
-    setFailed(m_currentContainer.createDimension(data));
+            dxf::ocsToWcsPoint(normal, dxf::point(source->getDimPoint())));
+    setFailed(targetContainer(*source).createDimension(data));
 }
 
 void DxfImporter::addDimAngular3P(const DRW_DimAngular3p* source)
@@ -773,7 +875,7 @@ void DxfImporter::addDimAngular3P(const DRW_DimAngular3p* source)
             vertex,
             dxf::point(source->getSecondLine()),
             dxf::point(source->getDimPoint()));
-    setFailed(m_currentContainer.createDimension(data));
+    setFailed(targetContainer(*source).createDimension(data));
 }
 
 void DxfImporter::addLeader(const DRW_Leader* source)
@@ -782,7 +884,7 @@ void DxfImporter::addLeader(const DRW_Leader* source)
     {
         return;
     }
-    std::vector<YiCadPoint2d> points;
+    std::vector<YiCadPoint3d> points;
     points.reserve(source->vertexlist.size());
     for (const auto& point : source->vertexlist)
     {
@@ -795,12 +897,13 @@ void DxfImporter::addLeader(const DRW_Leader* source)
     {
         return;
     }
+    auto attributes = dxf::toAttributes(*source, m_layers, m_lineTypes);
+    attributes.setNormal(dxf::normalizeNormal(source->extrusionPoint));
     auto data = yicad::plugin::LeaderData(std::move(points))
         .setArrow(source->arrow != 0)
         .setStyle(ensureDimensionStyle(source->style))
-        .setAttributes(dxf::toAttributes(
-            *source, m_layers, m_lineTypes));
-    setFailed(m_currentContainer.createLeader(data));
+        .setAttributes(std::move(attributes));
+    setFailed(targetContainer(*source).createLeader(data));
 }
 
 void DxfImporter::addHatch(const DRW_Hatch* source)
@@ -821,8 +924,10 @@ void DxfImporter::addHatch(const DRW_Hatch* source)
             source->scale > 0.0 ? source->scale : 1.0,
             source->angle / DegreesPerRadian);
     }
-    data.setAttributes(
-        dxf::toAttributes(*source, m_layers, m_lineTypes));
+    auto attributes = dxf::toAttributes(*source, m_layers, m_lineTypes);
+    attributes.setNormal(dxf::normalizeNormal(source->extPoint))
+        .setElevation(source->basePoint.z);
+    data.setAttributes(std::move(attributes));
 
     uint32_t lastOuter = UINT32_MAX;
     uint32_t loopIndex = 0;
@@ -844,7 +949,7 @@ void DxfImporter::addHatch(const DRW_Hatch* source)
         {
             const auto& polyline = static_cast<const DRW_LWPolyline&>(
                 *loop->objlist.front());
-            auto points = vertices(polyline);
+            auto points = vertices2d(polyline);
             if (points.size() >= 3)
             {
                 data.addPolylineLoop(
@@ -882,7 +987,7 @@ void DxfImporter::addHatch(const DRW_Hatch* source)
     }
     if (loopIndex != 0)
     {
-        setFailed(m_currentContainer.createHatch(data));
+        setFailed(targetContainer(*source).createHatch(data));
     }
 }
 
@@ -894,6 +999,7 @@ void DxfImporter::addImage(const DRW_Image* source)
         return;
     }
     PendingImage image;
+    image.container = targetContainer(*source);
     image.definitionHandle = source->ref;
     image.insertionPoint = dxf::point(source->basePoint);
     image.uVector = dxf::vector(source->secPoint);
@@ -915,10 +1021,31 @@ void DxfImporter::linkImage(const DRW_ImageDef* source)
     }
 }
 
+yicad::plugin::ImportContainer DxfImporter::targetContainer(const DRW_Entity& source) const noexcept
+{
+    if (m_inBlock)
+    {
+        return m_currentContainer;
+    }
+    if (source.space == DRW::PaperSpace)
+    {
+        return m_paperSpace;
+    }
+    return m_modelSpace;
+}
+
 bool DxfImporter::accepts(const DRW_Entity& source) const noexcept
 {
-    return !m_failed && !m_skipBlock && m_currentContainer &&
-        (m_inBlock || source.space == DRW::ModelSpace);
+    if (m_failed || m_skipBlock)
+    {
+        return false;
+    }
+    if (m_inBlock)
+    {
+        return static_cast<bool>(m_currentContainer);
+    }
+    return (source.space == DRW::ModelSpace || source.space == DRW::PaperSpace) &&
+           static_cast<bool>(targetContainer(source));
 }
 
 void DxfImporter::setFailed(YiCadImportResult result) noexcept
@@ -1058,7 +1185,7 @@ bool DxfImporter::resolvePendingImages()
                 pending.contrast,
                 pending.fade)
             .setAttributes(pending.attributes);
-        const auto result = m_modelSpace.createImage(data);
+        const auto result = pending.container.createImage(data);
         setFailed(result);
         if (result != YICAD_IMPORT_SUCCESS)
         {
@@ -1086,12 +1213,19 @@ void DxfImporter::addClass(const DRW_Class& source)
 
 void DxfImporter::addUnknownEntity(const DRW_UnknownEntity& source)
 {
-    if (m_failed || m_skipBlock || !m_currentContainer)
+    if (m_failed || m_skipBlock)
     {
         return;
     }
     dxf::ParsedCustomEntity parsed;
-    if (!dxf::parseCustomEntity(source, parsed) || (parsed.paperSpace && !m_inBlock))
+    if (!dxf::parseCustomEntity(source, parsed))
+    {
+        return;
+    }
+    const auto destination = m_inBlock
+        ? m_currentContainer
+        : (parsed.paperSpace ? m_paperSpace : m_modelSpace);
+    if (!destination)
     {
         return;
     }
@@ -1171,7 +1305,7 @@ void DxfImporter::addUnknownEntity(const DRW_UnknownEntity& source)
     entity.setProxyFlags(info.proxyFlags)
         .setTransform(parsed.transform)
         .setAttributes(dxf::toAttributes(common, m_layers, m_lineTypes));
-    setFailed(m_currentContainer.createCustomEntity(entity, hasGraphics ? &graphics : nullptr));
+    setFailed(destination.createCustomEntity(entity, hasGraphics ? &graphics : nullptr));
 }
 
 void DxfImporter::createProxyShape(const dxf::ProxyShape& shape, const yicad::plugin::ImportContainer& graphics)
@@ -1179,7 +1313,7 @@ void DxfImporter::createProxyShape(const dxf::ProxyShape& shape, const yicad::pl
     // 代理图形里没给的属性沿用自定义实体自己的：颜色、线宽随块，图层、线型为空
     yicad::plugin::EntityAttributes attributes;
     const auto& given = shape.attributes;
-    attributes.setColor(given.hasColor ? given.color : YiCadColorData{YICAD_COLOR_BY_BLOCK, 0, 0, 0, 0, 0});
+    attributes.setColor(given.hasColor ? given.color : yicad::plugin::makeColorByBlock());
     attributes.setLineWidth(given.hasLineWeight ? given.lineWeight : -2);
     attributes.setLineTypeScale(given.lineTypeScale);
     if (given.hasLayer)
@@ -1194,29 +1328,35 @@ void DxfImporter::createProxyShape(const dxf::ProxyShape& shape, const yicad::pl
         attributes.setLineType(ensureLineType(given.lineType));
     }
     YiCadImportResult result = YICAD_IMPORT_SUCCESS;
+    const YiCadPoint3d center3d{shape.center.x, shape.center.y, 0.0};
+    const YiCadVector3d majorAxis3d{shape.majorAxis.x, shape.majorAxis.y, 0.0};
     switch (shape.kind)
     {
     case dxf::ProxyShape::Kind::Circle:
-        result = graphics.createCircle(shape.center, shape.radius, attributes);
+        result = graphics.createCircle(center3d, shape.radius, attributes);
         break;
     case dxf::ProxyShape::Kind::Arc:
-        result = graphics.createArc(shape.center, shape.radius, shape.startAngle, shape.endAngle, attributes);
+        result = graphics.createArc(center3d, shape.radius, shape.startAngle, shape.endAngle, attributes);
         break;
     case dxf::ProxyShape::Kind::Polyline:
         if (shape.points.size() == 1)
         {
-            result = graphics.createPoint(shape.points.front(), attributes);
+            result = graphics.createPoint({shape.points.front().x, shape.points.front().y, 0.0}, attributes);
         }
         else if (shape.points.size() == 2 && !shape.closed && shape.bulges.empty())
         {
-            result = graphics.createLine(shape.points[0], shape.points[1], attributes);
+            result = graphics.createLine(
+                {shape.points[0].x, shape.points[0].y, 0.0},
+                {shape.points[1].x, shape.points[1].y, 0.0},
+                attributes);
         }
         else if (shape.points.size() >= 2)
         {
-            std::vector<YiCadVertex2d> vertices;
+            std::vector<YiCadVertex3d> vertices;
             for (std::size_t i = 0; i < shape.points.size(); ++i)
             {
-                vertices.push_back({shape.points[i], 0.0, 0.0, i < shape.bulges.size() ? shape.bulges[i] : 0.0});
+                vertices.push_back({{shape.points[i].x, shape.points[i].y, 0.0}, 0.0, 0.0,
+                    i < shape.bulges.size() ? shape.bulges[i] : 0.0});
             }
             result = graphics.createPolyline(
                 yicad::plugin::PolylineData(std::move(vertices)).setClosed(shape.closed).setAttributes(attributes));
@@ -1250,7 +1390,24 @@ void DxfImporter::createProxyShape(const dxf::ProxyShape& shape, const yicad::pl
     {
         // 边界顺序换成 SOLID 的"Z"字顺序：1、2、4、3
         const auto& p = shape.points;
-        yicad::plugin::SolidData solid(p.size() == 4 ? std::vector<YiCadPoint2d>{p[0], p[1], p[3], p[2]} : p);
+        std::vector<YiCadPoint3d> corners;
+        if (p.size() == 4)
+        {
+            corners = {
+                {p[0].x, p[0].y, 0.0},
+                {p[1].x, p[1].y, 0.0},
+                {p[3].x, p[3].y, 0.0},
+                {p[2].x, p[2].y, 0.0}};
+        }
+        else
+        {
+            corners.reserve(p.size());
+            for (const auto& pt : p)
+            {
+                corners.push_back({pt.x, pt.y, 0.0});
+            }
+        }
+        yicad::plugin::SolidData solid(std::move(corners));
         solid.setAttributes(attributes);
         result = graphics.createSolid(solid);
         break;
@@ -1262,7 +1419,7 @@ void DxfImporter::createProxyShape(const dxf::ProxyShape& shape, const yicad::pl
             break;
         }
         yicad::plugin::TextData text(shape.text);
-        text.setPlacement(shape.center, shape.center)
+        text.setPlacement(center3d, center3d)
             .setMetrics(shape.height, shape.rotation, shape.widthFactor, shape.obliqueAngle)
             .setAttributes(attributes);
         if (!shape.font.empty())
@@ -1277,16 +1434,16 @@ void DxfImporter::createProxyShape(const dxf::ProxyShape& shape, const yicad::pl
         break;
     }
     case dxf::ProxyShape::Kind::Ray:
-        result = graphics.createRay(shape.center, shape.majorAxis, attributes);
+        result = graphics.createRay(center3d, majorAxis3d, attributes);
         break;
     case dxf::ProxyShape::Kind::XLine:
-        result = graphics.createXLine(shape.center, shape.majorAxis, attributes);
+        result = graphics.createXLine(center3d, majorAxis3d, attributes);
         break;
     case dxf::ProxyShape::Kind::Ellipse:
     {
         const bool closed = std::fabs(shape.endAngle - shape.startAngle - 2.0 * Pi) < 1.0e-9 ||
                             std::fabs(shape.endAngle - shape.startAngle) < 1.0e-12;
-        result = graphics.createEllipse(shape.center, shape.majorAxis, shape.ratio,
+        result = graphics.createEllipse(center3d, majorAxis3d, shape.ratio,
             closed ? 0.0 : shape.startAngle, closed ? 2.0 * Pi : shape.endAngle, closed, attributes);
         break;
     }

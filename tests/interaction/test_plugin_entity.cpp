@@ -16,24 +16,29 @@
  */
 
 /// @file test_plugin_entity.cpp
-/// @brief 插件自定义实体（ABI v4，RENDER_PLAN.md 第 8 阶段）
+/// @brief 插件自定义实体与 ABI v5 三维几何 / 64 位句柄 / 8 字节颜色 / OCS / 多布局测试
 ///
 /// 加载构建出来的 demo 插件（plugins/demo_plugin，实体类"管道" com.yicad.demo.Pipe）与 DXF 插件，走与程序相同的
 /// 插件运行时：插件登记实体类；插件命令在事务里新建、修改管道，可撤销；插件实体的图形记成 GI 流；夹点、捕捉、
 /// 变换、炸开交给插件；原生格式存读，插件不在或数据版本比插件新时读成代理；插件卸载后留下的实体不再调用插件；
-/// 只读枚举交出自定义实体与实体句柄（开放多段线不中断枚举）；DXF 往返；单次 worldDraw 的输出上限。
+/// 只读枚举交出自定义实体与 64 位实体句柄（开放多段线不中断枚举）；DXF 三维/OCS/多布局往返；单次 worldDraw 的输出上限。
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <map>
 #include <span>
 #include <vector>
 
+#include <QFile>
 #include <QTemporaryDir>
 
+#include "DmArc.h"
+#include "DmCircle.h"
 #include "DmCustomEntityRegistry.h"
 #include "DmDocument.h"
 #include "DmHatch.h"
+#include "DmLayout.h"
 #include "DmLine.h"
 #include "DmPluginEntity.h"
 #include "DmPolyline.h"
@@ -41,6 +46,7 @@
 #include "DmText.h"
 #include "EntityTable.h"
 #include "FilterOcdIO.h"
+#include "GeMatrix3d.h"
 #include "GiStream.h"
 #include "IGiDrawable.h"
 #include "IGiGeometry.h"
@@ -76,8 +82,8 @@ Pipe decodePipe(const std::string& bytes)
     const uint32_t count = reader.u32();
     for (uint32_t i = 0; i < count; ++i)
     {
-        const YiCadPoint2d p = reader.point();
-        pipe.vertices.emplace_back(p.x, p.y);
+        const YiCadPoint3d p = reader.point3d();
+        pipe.vertices.emplace_back(p.x, p.y, p.z);
     }
     pipe.diameter = reader.f64();
     return pipe;
@@ -89,7 +95,7 @@ std::string encodePipe(const Pipe& pipe)
     writer.u32(static_cast<uint32_t>(pipe.vertices.size()));
     for (const DmVector& v : pipe.vertices)
     {
-        writer.point({v.x, v.y});
+        writer.point3d({v.x, v.y, v.z});
     }
     writer.f64(pipe.diameter);
     const auto& bytes = writer.bytes();
@@ -520,12 +526,270 @@ TEST(PluginGiTest, 单次worldDraw的输出超过上限后丢弃)
     CountingDraw draw;
     {
         PluginGiContext context(draw, nullptr, "test.Limit");
-        const YiCadGiApiV4& gi = pluginGiApi();
-        std::vector<YiCadPoint2d> many(PluginGiContext::kMaxElements, YiCadPoint2d{1.0, 2.0});
-        const YiCadPoint2dArrayView view{many.data(), static_cast<uint32_t>(many.size())};
+        const YiCadGiApi& gi = pluginGiApi();
+        std::vector<YiCadPoint3d> many(PluginGiContext::kMaxElements, YiCadPoint3d{1.0, 2.0, 3.0});
+        const YiCadPoint3dArrayView view{many.data(), static_cast<uint32_t>(many.size())};
         EXPECT_EQ(gi.polyline(&context, &view, nullptr, nullptr, 0), YICAD_SUCCESS);
-        EXPECT_EQ(gi.point(&context, {0.0, 0.0}), YICAD_SUCCESS) << "超过上限：接受但丢弃";
-        EXPECT_EQ(gi.circle(&context, {0.0, 0.0}, -1.0), YICAD_FAILURE) << "参数无效";
+        EXPECT_EQ(gi.point(&context, {0.0, 0.0, 0.0}), YICAD_SUCCESS) << "超过上限：接受但丢弃";
+        EXPECT_EQ(gi.circle(&context, {0.0, 0.0, 0.0}, -1.0), YICAD_FAILURE) << "参数无效";
     }
     EXPECT_EQ(draw.primitives, 1);
+}
+
+TEST_F(PluginEntityTest, 句柄64位与DmObject一致及非法句柄拒绝)
+{
+    DmPluginEntity* pipe = addPipe();
+    ASSERT_NE(pipe, nullptr);
+    ASSERT_TRUE(pipe->handle().isValid());
+
+    yicad::plugin::Host host(runtime.host().api());
+    const auto docHandle = runtime.host().documentHandle(&doc);
+    const auto document = host.document(docHandle);
+    ASSERT_TRUE(document);
+
+    auto entities = document.entities();
+    yicad::plugin::EntityData value;
+    ASSERT_TRUE(entities.next(value));
+    const auto* custom = std::get_if<yicad::plugin::CustomEntityData>(&value);
+    ASSERT_NE(custom, nullptr);
+    EXPECT_EQ(custom->entity().handle(), pipe->handle().value);
+    EXPECT_EQ(custom->attributes().abiData().handle, pipe->handle().value);
+
+    // 非法句柄与空句柄必须被只读接口拒绝
+    const auto* readApi = runtime.host().api()->readApi;
+    ASSERT_NE(readApi, nullptr);
+    YiCadStringView name{};
+    EXPECT_EQ(readApi->resourceName(docHandle, YICAD_NULL_HANDLE, &name), YICAD_FAILURE);
+    EXPECT_EQ(readApi->resourceName(docHandle, UINT64_C(0xDEADBEEFCAFEBABE), &name), YICAD_FAILURE);
+    EXPECT_EQ(readApi->entities(docHandle, UINT64_C(0xDEADBEEFCAFEBABE)), nullptr);
+}
+
+TEST_F(PluginEntityTest, 颜色8字节布局与Alpha通道及保留位校验)
+{
+    EXPECT_EQ(sizeof(YiCadColorData), 8u);
+    EXPECT_EQ(alignof(YiCadColorData), 1u);
+
+    yicad::plugin::Host host(runtime.host().api());
+    const auto document = host.document(runtime.host().documentHandle(&doc));
+    ASSERT_TRUE(document);
+    auto session = document.beginImport();
+    ASSERT_TRUE(session);
+
+    yicad::plugin::ImportContainer modelSpace;
+    ASSERT_EQ(session.modelSpace(modelSpace), YICAD_IMPORT_SUCCESS);
+
+    // 有效 RGB+Alpha、ByLayer、ByBlock、ACI
+    yicad::plugin::EntityAttributes attrs;
+    attrs.setColor(yicad::plugin::makeColorRgb(12, 34, 56, 128));
+    ASSERT_EQ(modelSpace.createLine({0.0, 0.0, 0.0}, {10.0, 0.0, 0.0}, attrs), YICAD_IMPORT_SUCCESS);
+    attrs.setColor(yicad::plugin::makeColorByLayer());
+    ASSERT_EQ(modelSpace.createLine({0.0, 1.0, 0.0}, {10.0, 1.0, 0.0}, attrs), YICAD_IMPORT_SUCCESS);
+    attrs.setColor(yicad::plugin::makeColorByBlock());
+    ASSERT_EQ(modelSpace.createLine({0.0, 2.0, 0.0}, {10.0, 2.0, 0.0}, attrs), YICAD_IMPORT_SUCCESS);
+    attrs.setColor(yicad::plugin::makeColorAci(5));
+    ASSERT_EQ(modelSpace.createLine({0.0, 3.0, 0.0}, {10.0, 3.0, 0.0}, attrs), YICAD_IMPORT_SUCCESS);
+
+    // 非零 reserved 必须被拒绝
+    YiCadColorData badColor = yicad::plugin::makeColorRgb(10, 20, 30, 255);
+    badColor.reserved[0] = 1;
+    attrs.setColor(badColor);
+    EXPECT_NE(modelSpace.createLine({0.0, 4.0, 0.0}, {10.0, 4.0, 0.0}, attrs), YICAD_IMPORT_SUCCESS);
+
+    ASSERT_EQ(session.commit(), YICAD_IMPORT_SUCCESS);
+
+    auto entities = document.entities();
+    yicad::plugin::EntityData val;
+    ASSERT_TRUE(entities.next(val));
+    const auto* l0 = std::get_if<yicad::plugin::LineData>(&val);
+    ASSERT_NE(l0, nullptr);
+    EXPECT_EQ(l0->attributes.abiData().color.method, YICAD_COLOR_RGB);
+    EXPECT_EQ(l0->attributes.abiData().color.red, 12);
+    EXPECT_EQ(l0->attributes.abiData().color.green, 34);
+    EXPECT_EQ(l0->attributes.abiData().color.blue, 56);
+    EXPECT_EQ(l0->attributes.abiData().color.alpha, 128);
+}
+
+TEST_F(PluginEntityTest, DemoPipe三维变换与包围框)
+{
+    DmPluginEntity* pipe = addPipe();
+    ASSERT_NE(pipe, nullptr);
+
+    // Z 平移 25
+    pipe->transformBy(GeMatrix3d::translation(GeVector3d(0.0, 0.0, 25.0)));
+    Pipe afterMove = decodePipe(pipe->data());
+    EXPECT_NEAR(afterMove.vertices[0].z, 25.0, 1e-9);
+    EXPECT_NEAR(afterMove.vertices[2].z, 25.0, 1e-9);
+    EXPECT_NEAR(afterMove.diameter, 10.0, 1e-9);
+    EXPECT_NEAR(pipe->getMin().z, 20.0, 1e-9);
+    EXPECT_NEAR(pipe->getMax().z, 30.0, 1e-9);
+
+    // 绕 X 轴旋转 90°：Y=60 变为 Z=60，管径应保持 10 不变
+    pipe->transformBy(GeMatrix3d::translation(GeVector3d(0.0, 0.0, -25.0)));
+    constexpr double kHalfPi = 3.14159265358979323846 * 0.5;
+    pipe->transformBy(GeMatrix3d::rotation(kHalfPi, GeVector3d(1.0, 0.0, 0.0)));
+    Pipe afterRot = decodePipe(pipe->data());
+    EXPECT_NEAR(afterRot.diameter, 10.0, 1e-9);
+    EXPECT_NEAR(afterRot.vertices[2].x, 100.0, 1e-9);
+    EXPECT_NEAR(afterRot.vertices[2].y, 0.0, 1e-9);
+    EXPECT_NEAR(afterRot.vertices[2].z, 60.0, 1e-9);
+    EXPECT_NEAR(pipe->getMin().z, -5.0, 1e-9);
+    EXPECT_NEAR(pipe->getMax().z, 65.0, 1e-9);
+}
+
+TEST_F(PluginEntityTest, DXF三维坐标与OCS法向往返)
+{
+    yicad::plugin::Host host(runtime.host().api());
+    const auto document = host.document(runtime.host().documentHandle(&doc));
+    ASSERT_TRUE(document);
+    auto session = document.beginImport();
+    ASSERT_TRUE(session);
+    yicad::plugin::ImportContainer modelSpace;
+    ASSERT_EQ(session.modelSpace(modelSpace), YICAD_IMPORT_SUCCESS);
+
+    // 1. 三维直线
+    ASSERT_EQ(modelSpace.createLine({1.0, 2.0, 3.0}, {4.0, 5.0, 6.0}), YICAD_IMPORT_SUCCESS);
+
+    // 2. 倾斜圆 (normal = 0, 1, 0)
+    yicad::plugin::EntityAttributes tiltedAttrs;
+    tiltedAttrs.setNormal({0.0, 1.0, 0.0});
+    ASSERT_EQ(modelSpace.createCircle({10.0, 20.0, 30.0}, 5.0, tiltedAttrs), YICAD_IMPORT_SUCCESS);
+
+    // 3. 翻转法向圆弧 (normal = 0, 0, -1)，验证起止角不双重翻转
+    yicad::plugin::EntityAttributes flippedAttrs;
+    flippedAttrs.setNormal({0.0, 0.0, -1.0});
+    constexpr double kStartAngle = 0.25;
+    constexpr double kEndAngle = 1.75;
+    ASSERT_EQ(modelSpace.createArc({5.0, -6.0, 7.0}, 8.0, kStartAngle, kEndAngle, flippedAttrs),
+              YICAD_IMPORT_SUCCESS);
+
+    // 4. 倾斜带标高 LWPOLYLINE
+    yicad::plugin::EntityAttributes polyAttrs;
+    polyAttrs.setNormal({0.0, 1.0, 0.0}).setElevation(4.0);
+    yicad::plugin::PolylineData poly({
+        {{0.0, 4.0, 0.0}, 0.0, 0.0, 0.0},
+        {{10.0, 4.0, 0.0}, 0.0, 0.0, 0.0},
+        {{10.0, 4.0, 5.0}, 0.0, 0.0, 0.0}});
+    poly.setAttributes(polyAttrs);
+    ASSERT_EQ(modelSpace.createPolyline(poly), YICAD_IMPORT_SUCCESS);
+    ASSERT_EQ(session.commit(), YICAD_IMPORT_SUCCESS);
+
+    const QString file = dir.filePath(QStringLiteral("ocs3d.dxf"));
+    ASSERT_TRUE(runtime.exportFile(doc, file));
+
+    DmDocument reread;
+    runtime.openDocument(reread);
+    ASSERT_TRUE(runtime.importFile(reread, file));
+
+    const auto rereadDoc = host.document(runtime.host().documentHandle(&reread));
+    ASSERT_TRUE(rereadDoc);
+    auto iter = rereadDoc.entities();
+    yicad::plugin::EntityData val;
+
+    ASSERT_TRUE(iter.next(val));
+    const auto* line = std::get_if<yicad::plugin::LineData>(&val);
+    ASSERT_NE(line, nullptr);
+    EXPECT_NEAR(line->startPoint.z, 3.0, 1e-6);
+    EXPECT_NEAR(line->endPoint.z, 6.0, 1e-6);
+
+    ASSERT_TRUE(iter.next(val));
+    const auto* circle = std::get_if<yicad::plugin::CircleData>(&val);
+    ASSERT_NE(circle, nullptr);
+    EXPECT_NEAR(circle->center.x, 10.0, 1e-6);
+    EXPECT_NEAR(circle->center.y, 20.0, 1e-6);
+    EXPECT_NEAR(circle->center.z, 30.0, 1e-6);
+    EXPECT_NEAR(circle->attributes.abiData().normal.y, 1.0, 1e-6);
+
+    ASSERT_TRUE(iter.next(val));
+    const auto* arc = std::get_if<yicad::plugin::ArcData>(&val);
+    ASSERT_NE(arc, nullptr);
+    EXPECT_NEAR(arc->center.x, 5.0, 1e-6);
+    EXPECT_NEAR(arc->center.y, -6.0, 1e-6);
+    EXPECT_NEAR(arc->center.z, 7.0, 1e-6);
+    EXPECT_NEAR(arc->attributes.abiData().normal.z, -1.0, 1e-6);
+    EXPECT_NEAR(arc->startAngle, kStartAngle, 1e-6);
+    EXPECT_NEAR(arc->endAngle, kEndAngle, 1e-6);
+
+    ASSERT_TRUE(iter.next(val));
+    const auto* pl = std::get_if<yicad::plugin::PolylineData>(&val);
+    ASSERT_NE(pl, nullptr);
+    EXPECT_NEAR(pl->attributes().abiData().normal.y, 1.0, 1e-6);
+    EXPECT_NEAR(pl->attributes().abiData().elevation, 4.0, 1e-6);
+    ASSERT_EQ(pl->vertices().size(), 3u);
+    EXPECT_NEAR(pl->vertices()[0].position.y, 4.0, 1e-6);
+    EXPECT_NEAR(pl->vertices()[2].position.z, 5.0, 1e-6);
+    EXPECT_FALSE(iter.next(val));
+}
+
+TEST_F(PluginEntityTest, 多布局Space块读写与DXF往返)
+{
+    yicad::plugin::Host host(runtime.host().api());
+    const auto document = host.document(runtime.host().documentHandle(&doc));
+    ASSERT_TRUE(document);
+
+    auto session = document.beginImport();
+    ASSERT_TRUE(session);
+    yicad::plugin::ImportContainer modelSpace;
+    yicad::plugin::ImportContainer paperSpace;
+    yicad::plugin::ImportContainer layout2Space;
+    YiCadHandle layout2Handle = YICAD_NULL_HANDLE;
+    ASSERT_EQ(session.modelSpace(modelSpace), YICAD_IMPORT_SUCCESS);
+    ASSERT_EQ(session.paperSpace(paperSpace), YICAD_IMPORT_SUCCESS);
+    ASSERT_EQ(session.getOrCreateLayoutSpace(
+        yicad::plugin::LayoutData("Layout2"), layout2Handle, layout2Space),
+        YICAD_IMPORT_SUCCESS);
+    EXPECT_NE(layout2Handle, YICAD_NULL_HANDLE);
+
+    ASSERT_EQ(modelSpace.createLine({0.0, 0.0, 0.0}, {10.0, 0.0, 0.0}), YICAD_IMPORT_SUCCESS);
+    ASSERT_EQ(paperSpace.createLine({0.0, 0.0, 0.0}, {20.0, 0.0, 0.0}), YICAD_IMPORT_SUCCESS);
+    ASSERT_EQ(layout2Space.createLine({0.0, 0.0, 0.0}, {30.0, 0.0, 0.0}), YICAD_IMPORT_SUCCESS);
+    ASSERT_EQ(session.commit(), YICAD_IMPORT_SUCCESS);
+
+    // 校验 ReadApi 多布局与空间块分类
+    const auto layouts = document.layouts();
+    EXPECT_GE(layouts.size(), 3u);
+    EXPECT_NE(document.activeLayoutHandle(), YICAD_NULL_HANDLE);
+
+    auto countEntities = [](yicad::plugin::EntityIterator it) {
+        int n = 0;
+        yicad::plugin::EntityData v;
+        while (it.next(v))
+        {
+            ++n;
+        }
+        return n;
+    };
+    EXPECT_EQ(countEntities(document.entities()), 1);
+    EXPECT_EQ(countEntities(document.paperSpaceEntities()), 1);
+    bool foundLayout2 = false;
+    for (const auto& layout : layouts)
+    {
+        if (layout.name() == "Layout2")
+        {
+            foundLayout2 = true;
+            EXPECT_EQ(countEntities(document.entities(layout)), 1);
+        }
+    }
+    EXPECT_TRUE(foundLayout2);
+
+    // DXF 往返验证多布局实体均保留
+    const QString file = dir.filePath(QStringLiteral("multi_layout.dxf"));
+    ASSERT_TRUE(runtime.exportFile(doc, file));
+
+    DmDocument reread;
+    runtime.openDocument(reread);
+    ASSERT_TRUE(runtime.importFile(reread, file));
+    const auto rereadDoc = host.document(runtime.host().documentHandle(&reread));
+    ASSERT_TRUE(rereadDoc);
+    EXPECT_EQ(countEntities(rereadDoc.entities()), 1);
+    EXPECT_EQ(countEntities(rereadDoc.paperSpaceEntities()), 1);
+    bool foundRereadLayout2 = false;
+    for (const auto& layout : rereadDoc.layouts())
+    {
+        if (layout.name() == "Layout2")
+        {
+            foundRereadLayout2 = true;
+            EXPECT_EQ(countEntities(rereadDoc.entities(layout)), 1);
+        }
+    }
+    EXPECT_TRUE(foundRereadLayout2);
 }

@@ -1,5 +1,5 @@
 /// @file PluginGi.h
-/// @brief 宿主的 GI 表（YiCadGiApiV4）：插件实体的 worldDraw 经它把图元交给 IGiWorldDraw（RENDER_PLAN.md 第 4.8.3 节）
+/// @brief 宿主的 GI 表（YiCadGiApi，ABI v5）：插件实体的 worldDraw 经它把三维图元交给 IGiWorldDraw
 
 #ifndef PLUGIN_GI_H
 #define PLUGIN_GI_H
@@ -23,7 +23,7 @@ class IGiWorldDraw;
 class PluginGiContext
 {
 public:
-    /// @brief 单次 worldDraw 输出的点与图元的上限（RENDER_PLAN.md 第 4.8.3 节"健壮性"）
+    /// @brief 单次 worldDraw 输出的点与图元的上限
     static constexpr std::size_t kMaxElements = 1000000;
 
     /// @param wd 接收方
@@ -55,7 +55,7 @@ private:
     bool m_truncated = false;
 };
 
-/// @brief 宿主的 GI 表，生命周期为整个进程
-const YiCadGiApiV4& pluginGiApi() noexcept;
+/// @brief 宿主的 GI 表（ABI v5），生命周期为整个进程
+const YiCadGiApi& pluginGiApi() noexcept;
 
 #endif // PLUGIN_GI_H

@@ -8,7 +8,7 @@
  */
 
 /// @file DemoPipe.h
-/// @brief 示例实体"管道"：插件自定义实体的写法（ABI v4，RENDER_PLAN.md 第 8.4 步）
+/// @brief 示例实体"管道"：插件自定义实体的写法（ABI v5，三维几何）
 
 #ifndef YICAD_DEMO_PIPE_H
 #define YICAD_DEMO_PIPE_H
@@ -22,10 +22,10 @@
 namespace demo
 {
 
-/// @brief 管道的数据：一串折点与管径
+/// @brief 管道的数据：一串三维折点与管径
 struct PipeData
 {
-    std::vector<YiCadPoint2d> vertices;
+    std::vector<YiCadPoint3d> vertices;
     double diameter = 1.0;
 };
 
@@ -40,7 +40,7 @@ public:
     static constexpr const char* ClassName = "com.yicad.demo.Pipe";
     static constexpr uint32_t Version = 1;
 
-    /// @brief 编码：折点数、折点、管径（小端序）
+    /// @brief 编码：折点数、三维折点、管径（小端序）
     static std::vector<uint8_t> encodeData(const PipeData& data);
     /// @brief 解码；数据不完整、多余、折点少于 2 个或管径不为正时抛异常
     static PipeData decodeData(std::span<const uint8_t> bytes);
@@ -48,13 +48,13 @@ public:
     PipeData decode(std::span<const uint8_t> bytes) const override { return decodeData(bytes); }
     std::vector<uint8_t> encode(const PipeData& data) const override { return encodeData(data); }
     void worldDraw(const PipeData& data, const yicad::plugin::Gi& gi) const override;
-    YiCadExtents2d extents(const PipeData& data) const override;
-    void transform(PipeData& data, const YiCadMatrix2d& matrix) const override;
+    YiCadExtents3d extents(const PipeData& data) const override;
+    void transform(PipeData& data, const YiCadMatrix3d& matrix) const override;
 
-    std::vector<YiCadPoint2d> grips(const PipeData& data) const override;
-    void moveGrips(PipeData& data, std::span<const uint32_t> indices, YiCadVector2d offset) const override;
-    std::vector<YiCadPoint2d> snapPoints(const PipeData& data, uint32_t snapMode,
-        YiCadPoint2d pick) const override;
+    std::vector<YiCadPoint3d> grips(const PipeData& data) const override;
+    void moveGrips(PipeData& data, std::span<const uint32_t> indices, YiCadVector3d offset) const override;
+    std::vector<YiCadPoint3d> snapPoints(const PipeData& data, uint32_t snapMode,
+        YiCadPoint3d pick) const override;
     bool explode(const PipeData& data, const yicad::plugin::ImportContainer& out) const override;
 };
 

@@ -216,28 +216,13 @@ GiStream DmPluginEntity::proxyGraphics() const
 
 void DmPluginEntity::calculateBorders()
 {
-    DmVector minCorner;
-    DmVector maxCorner;
-    if (callable() && m_class->extents(m_data, m_cache, minCorner, maxCorner))
+    GeBox3d bounds;
+    if (callable() && m_class->extents(m_data, m_cache, bounds))
     {
-        m_bounds.reset();
-        if (minCorner.valid && maxCorner.valid)
-        {
-            m_bounds = GeBox3d(toGePoint3d(minCorner), toGePoint3d(maxCorner));
-        }
+        m_bounds = bounds;
         return;
     }
     DmCustomEntity::calculateBorders();
-}
-
-void DmPluginEntity::applyTransform(const GiTransform& transform)
-{
-    std::string out;
-    if (callable() && m_class->transform(m_data, m_cache, transform, out))
-    {
-        m_data = std::move(out);
-    }
-    update();
 }
 
 bool DmPluginEntity::transformBy(const GeMatrix3d& xform)
@@ -251,7 +236,7 @@ bool DmPluginEntity::transformBy(const GeMatrix3d& xform)
         return false;
     }
     std::string out;
-    if (!m_class->transform(m_data, m_cache, GiTransform::fromGeMatrix3d(xform), out))
+    if (!m_class->transform(m_data, m_cache, xform, out))
     {
         return false;
     }
@@ -263,12 +248,12 @@ bool DmPluginEntity::transformBy(const GeMatrix3d& xform)
 DmVectorSolutions DmPluginEntity::getRefPoints() const
 {
     DmVectorSolutions points;
-    std::vector<DmVector> grips;
+    std::vector<GePoint3d> grips;
     if (callable() && m_class->hasGrips() && m_class->grips(m_data, m_cache, grips))
     {
-        for (const DmVector& p : grips)
+        for (const GePoint3d& p : grips)
         {
-            points.push_back(p);
+            points.push_back(toDmVector(p));
         }
     }
     return points;
@@ -276,16 +261,17 @@ DmVectorSolutions DmPluginEntity::getRefPoints() const
 
 void DmPluginEntity::moveRef(const DmVector& ref, const DmVector& offset)
 {
-    std::vector<DmVector> grips;
+    std::vector<GePoint3d> grips;
     if (!callable() || !m_class->hasGrips() || !m_class->grips(m_data, m_cache, grips))
     {
         return;
     }
+    const GePoint3d refPt = toGePoint3d(ref);
     // 重合的夹点一起拖（同 AutoCAD 拖动重合夹点）
     std::vector<std::uint32_t> indices;
     for (std::size_t i = 0; i < grips.size(); ++i)
     {
-        if (grips[i].distanceTo(ref) < kGripTolerance)
+        if (grips[i].distanceTo(refPt) < kGripTolerance)
         {
             indices.push_back(static_cast<std::uint32_t>(i));
         }
@@ -295,7 +281,7 @@ void DmPluginEntity::moveRef(const DmVector& ref, const DmVector& offset)
         return;
     }
     std::string out;
-    if (m_class->moveGrips(m_data, m_cache, indices, offset, out))
+    if (m_class->moveGrips(m_data, m_cache, indices, toGeVector3d(offset), out))
     {
         m_data = std::move(out);
     }
@@ -304,18 +290,20 @@ void DmPluginEntity::moveRef(const DmVector& ref, const DmVector& offset)
 
 DmVector DmPluginEntity::nearestSnap(DmPluginEntityClass::SnapMode mode, const DmVector& coord, double* dist) const
 {
-    std::vector<DmVector> candidates;
+    std::vector<GePoint3d> candidates;
     double best = DM_MAXDOUBLE;
     DmVector result(false);
-    if (m_class->snapPoints(m_data, m_cache, mode, coord, candidates))
+    const GePoint3d pickPt = toGePoint3d(coord);
+    if (m_class->snapPoints(m_data, m_cache, mode, pickPt, candidates))
     {
-        for (const DmVector& p : candidates)
+        for (const GePoint3d& p : candidates)
         {
-            const double d = p.distanceTo(coord);
+            const DmVector candidate = toDmVector(p);
+            const double d = candidate.distanceTo(coord);
             if (d < best)
             {
                 best = d;
-                result = p;
+                result = candidate;
             }
         }
     }
@@ -371,23 +359,18 @@ void DmPluginEntity::explode(std::vector<std::unique_ptr<DmEntity>>& out) const
 {
     if (callable() && m_class->hasExplode())
     {
-        std::vector<DmEntity*> raw;
-        if (m_class->explode(m_data, m_cache, *this, raw))
+        std::vector<std::unique_ptr<DmEntity>> parts;
+        if (m_class->explode(m_data, m_cache, *this, parts))
         {
-            out.reserve(out.size() + raw.size());
-            for (DmEntity* e : raw)
+            out.reserve(out.size() + parts.size());
+            for (auto& part : parts)
             {
-                if (e)
+                if (part)
                 {
-                    out.emplace_back(e);
+                    out.push_back(std::move(part));
                 }
             }
             return;
-        }
-        // 插件炸开失败：丢掉做了一半的结果，按 GI 流炸开（炸开命令会删掉原实体，不能交出空结果）
-        for (DmEntity* e : raw)
-        {
-            delete e;
         }
     }
     DmCustomEntity::explode(out);
@@ -441,7 +424,7 @@ void DmPluginEntity::applyStoredTransform(const GiTransform& transform)
 {
     // 代理被变换过：一次交给插件；之后 postLoadFinalize 会 update()。实例缓存还是换数据之前的，不给插件
     std::string out;
-    if (!transform.isIdentity() && callable() && m_class->transform(m_data, nullptr, transform, out))
+    if (!transform.isIdentity() && callable() && m_class->transform(m_data, nullptr, transform.toGeMatrix3d(), out))
     {
         m_data = std::move(out);
     }

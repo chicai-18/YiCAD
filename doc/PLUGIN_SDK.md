@@ -1,8 +1,7 @@
 # YiCAD 插件 SDK
 
-YiCAD 插件 SDK 当前支持 `YICAD_PLUGIN_ABI_V4` 与 `YICAD_PLUGIN_ABI_V5`（v4 布局与约定见
-`PLUGIN_ABI_V4_REFERENCE.md`；v5 在 `YiCadHostApi` 尾部追加只读领域事件子表
-`YiCadEventApiV5`，完全保持 v4 二进制与源码向后兼容）。
+YiCAD 插件 SDK 当前仅支持 `YICAD_PLUGIN_ABI_V5`（不向后兼容 v4 及更早版本；完整布局与约定见
+`PLUGIN_ABI_V5_REFERENCE.md`）。
 插件包含 `YiCadPluginSdk.h`，实现三个 C linkage 入口，并在初始化期间通过 `Host`
 注册命令、文件过滤器、实体类或只读领域事件回调。插件业务代码应使用 C++ SDK，不直接读取底层函数表。
 
@@ -14,13 +13,13 @@ YiCAD 插件 SDK 当前支持 `YICAD_PLUGIN_ABI_V4` 与 `YICAD_PLUGIN_ABI_V5`（
 YICAD_PLUGIN_EXPORT uint32_t YICAD_PLUGIN_CALL
 yicad_plugin_get_abi_version()
 {
-    return YICAD_PLUGIN_ABI_V5; // 若不需事件子表也可继续返回 YICAD_PLUGIN_ABI_V4
+    return YICAD_PLUGIN_ABI_V5;
 }
 ```
 
-`yicad_plugin_init` 接收 `YiCadHostApi` 和 `YiCadPluginApi`。当前宿主支持 v4 与 v5
-（按插件声明版本协商对应视图），插件应填写稳定的 UTF-8 `pluginId`、`pluginName` 和
-`pluginVersion`。这些字符串至少保持有效到 `yicad_plugin_shutdown` 返回。
+`yicad_plugin_init` 接收 `YiCadHostApi` 和 `YiCadPluginApi`。当前宿主仅接受 `YICAD_PLUGIN_ABI_V5`，
+插件应填写稳定的 UTF-8 `pluginId`、`pluginName` 和 `pluginVersion`。这些字符串至少保持有效到
+`yicad_plugin_shutdown` 返回。
 
 ## 导入
 
@@ -31,7 +30,14 @@ yicad_plugin_get_abi_version()
 
 支持点、线、射线、无限长线、圆弧、圆、椭圆、多段线、样条、三点/四点
 实体填充、单行文字、多行文字、块、块引用、属性、五类标注、引线、填充、图像和
-自定义实体（v4）。`createSolid(const SolidData&)` 用于创建 `DmSolid`。
+自定义实体。所有几何坐标均为三维（`YiCadPoint3d`/`YiCadVector3d`/`YiCadVertex3d`），
+颜色为 8 字节 RGBA（推荐使用 `makeColorRgb`/`makeColorByLayer`/`makeColorByBlock`/`makeColorAci`），
+对象句柄为 64 位 `YiCadHandle`（`0` 表示空）。`HatchData` 轮廓环保持二维 OCS 坐标，
+法向与标高通过 `EntityAttributes::setNormal`/`setElevation` 传递。`createSolid(const SolidData&)`
+用于创建 `DmSolid`。
+
+多布局导入通过 `ImportSession::paperSpace()` 获取默认图纸空间（`*Paper_Space`），
+或通过 `ImportSession::getOrCreateLayoutSpace(layout, handle, container)` 获取/创建指定布局空间。
 
 `createCustomEntity(const CustomEntityData&)` 按类名、数据版本与字节建自定义实体：类登记了且
 读得了数据时建原实体，否则建代理实体，保留数据，按 `setProxyFlags` 的权限放行操作。代理显示的
@@ -51,8 +57,12 @@ std::vector<LayerData> layers() const;
 std::vector<TextStyleData> textStyles() const;
 std::vector<DimensionStyleData> dimensionStyles() const;
 std::vector<BlockData> blocks() const;
+std::vector<LayoutData> layouts() const;
+YiCadHandle activeLayoutHandle() const noexcept;
 EntityIterator entities() const noexcept;
+EntityIterator paperSpaceEntities() const noexcept;
 EntityIterator entities(const BlockData& block) const noexcept;
+EntityIterator entities(const LayoutData& layout) const noexcept;
 ```
 
 `EntityIterator::next(EntityData&)` 把当前实体转换为拥有型 `std::variant`。
@@ -78,9 +88,9 @@ public:
     PipeData decode(std::span<const uint8_t> bytes) const override;     // 读不了时抛异常
     std::vector<uint8_t> encode(const PipeData& data) const override;
     void worldDraw(const PipeData& data, const yicad::plugin::Gi& gi) const override;
-    YiCadExtents2d extents(const PipeData& data) const override;
-    void transform(PipeData& data, const YiCadMatrix2d& matrix) const override;
-    // 可选：grips 与 moveGrips（一起覆盖）、snapPoints、explode、upgrade
+    YiCadExtents3d extents(const PipeData& data) const override;
+    void transform(PipeData& data, const YiCadMatrix3d& matrix) const override;
+    // 可选：grips 与 moveGrips（一起覆盖，三维点/位移）、snapPoints、explode、upgrade
 };
 ```
 

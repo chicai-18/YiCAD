@@ -40,14 +40,14 @@ public:
         const DmDocument* document) const noexcept = 0;
 };
 
-/// @brief 将 YiCAD 内部注册与文档能力适配为稳定的 C ABI 函数表。
+/// @brief 将 YiCAD 内部注册与文档能力适配为 ABI v5 C 函数表。
 /// @note ABI 回调只允许从创建 HostApi 的 UI 线程调用。
 class HostApi
 {
 public:
     /// @param context 宿主上下文，必须比本对象活得久
     /// @param registry 插件注册表，必须比本对象活得久
-    /// @param eventBus 可选的应用级领域事件总线；为空时 ABI v5 事件子表返回 YICAD_EVENT_ERROR_UNAVAILABLE
+    /// @param eventBus 可选的应用级领域事件总线；为空时事件子表返回 YICAD_EVENT_ERROR_UNAVAILABLE
     HostApi(
         PluginHostContext& context,
         PluginRegistry& registry,
@@ -95,45 +95,32 @@ public:
     };
 
     /// @brief 绑定或替换用于 ABI v5 插件事件投影的应用级事件总线；析构前可置空
-    /// @param eventBus 目标事件总线，为空时停止投影并拒绝新订阅
     void setEventBus(AppEventBus* eventBus) noexcept;
 
     /// @brief 当前是否正处于外部插件事件回调派发中
-    /// @return 处于回调中返回 true
     bool isDispatchingEvent() const noexcept;
 
     /// @brief 检查当前是否允许关闭指定文档（回调执行期间禁止关闭文档）
-    /// @param document 拟关闭文档（可选，仅用于错误信息语义）
-    /// @return 允许关闭返回 YICAD_EVENT_SUCCESS，否则返回 YICAD_EVENT_ERROR_REENTRANT_FORBIDDEN
     YiCadEventResult checkDocumentCloseAllowed(
         const DmDocument* document = nullptr) noexcept;
 
     /// @brief 检查当前是否允许卸载插件（回调执行期间禁止卸载插件）
-    /// @param pluginId 拟卸载插件 ID（可选，仅用于错误信息语义）
-    /// @return 允许卸载返回 YICAD_EVENT_SUCCESS，否则返回 YICAD_EVENT_ERROR_REENTRANT_FORBIDDEN
     YiCadEventResult checkPluginUnloadAllowed(
         const QString& pluginId = {}) noexcept;
 
     /// @brief 校验当前注册事务中暂存的事件订阅均归属于指定插件 ID
-    /// @param pluginId 本次提交的插件 ID
-    /// @return 一致或无暂存订阅返回 true
     bool validateStagedPluginEvents(const QString& pluginId) const noexcept;
 
     /// @brief 在插件注册事务提交成功后激活该插件暂存的事件订阅
-    /// @param pluginId 已提交的插件 ID
     void commitStagedPluginEvents(const QString& pluginId) noexcept;
 
     /// @brief 在插件初始化失败或注册事务回滚时丢弃全部未提交的事件订阅
     void rollbackStagedPluginEvents() noexcept;
 
     /// @brief 在插件卸载前强制自动退订该插件全部事件订阅并阻止后续重订阅
-    /// @param pluginId 待卸载插件 ID
-    /// @return 成功返回 YICAD_EVENT_SUCCESS；回调重入期间返回 YICAD_EVENT_ERROR_REENTRANT_FORBIDDEN
     YiCadEventResult detachPluginEvents(const QString& pluginId) noexcept;
 
-    /// @brief 查询当前有效（含已激活或全部指定插件）的事件订阅数量，供诊断与单测校验
-    /// @param pluginId 为空时统计全部插件；非空时仅统计指定插件
-    /// @return 有效订阅数量
+    /// @brief 查询当前有效的事件订阅数量
     std::size_t activeEventSubscriptionCount(
         const QString& pluginId = {}) const noexcept;
 
@@ -143,22 +130,20 @@ public:
     /// @brief 在插件卸载或宿主退出前回滚并失效全部活动导入会话。
     void rollbackAllImports() noexcept;
 
-    /// @brief 插件实体的炸开（YiCadEntityClassV4::explode）：开一个只收集、不进文档的临时导入会话交给 explode
+    /// @brief 插件实体的炸开（YiCadEntityClass::explode）：开一个只收集、不进文档的临时导入会话
     /// @param entity 被炸开的实体：实体属性为空时取它的图层与画笔，建出的实体归它的文档
     /// @param explode 收到会话与容器，用导入函数在里面建基本实体
-    /// @param out explode 成功时为建出的实体，调用方持有
-    /// @return explode 返回成功时为真；失败时 out 为空
+    /// @param out explode 成功时以独占所有权返回建出的实体
     bool runExplodeSession(
         const DmEntity& entity,
         const std::function<YiCadResult(YiCadImportSessionHandle, YiCadImportContainerHandle)>& explode,
-        std::vector<DmEntity*>& out) noexcept;
+        std::vector<std::unique_ptr<DmEntity>>& out) noexcept;
 
 private:
     struct DocumentHandleRecord;
     struct TransactionRecord;
     struct EntityIteratorRecord;
     struct ImportSessionRecord;
-    struct EntityHandleRecord;
     struct EventSubscriptionRecord;
 
     static HostApi* activeInstance() noexcept;
@@ -213,43 +198,49 @@ private:
         YiCadTransactionHandle transaction) noexcept;
     static YiCadResult YICAD_PLUGIN_CALL documentRollbackTransaction(
         YiCadTransactionHandle transaction) noexcept;
-    static YiCadEntityIteratorHandle YICAD_PLUGIN_CALL
-    documentCreateEntityIterator(YiCadDocumentHandle document) noexcept;
-    static YiCadResult YICAD_PLUGIN_CALL entityIteratorNext(
-        YiCadEntityIteratorHandle iterator,
-        YiCadEntityType* entityType) noexcept;
-    static YiCadResult YICAD_PLUGIN_CALL entityIteratorGetLine(
-        YiCadEntityIteratorHandle iterator,
-        YiCadLineData* line) noexcept;
-    static YiCadResult YICAD_PLUGIN_CALL entityIteratorGetCircle(
-        YiCadEntityIteratorHandle iterator,
-        YiCadCircleData* circle) noexcept;
-    static void YICAD_PLUGIN_CALL entityIteratorDestroy(
-        YiCadEntityIteratorHandle iterator) noexcept;
+
+    // ---- 只读枚举子表（YiCadReadApi） ----
     static YiCadResult YICAD_PLUGIN_CALL readDocumentSettings(
         YiCadDocumentHandle document, YiCadDocumentSettings* output) noexcept;
     static uint32_t YICAD_PLUGIN_CALL readResourceCount(
         YiCadDocumentHandle document, YiCadReadResourceKind kind) noexcept;
-    static YiCadReadResourceHandle YICAD_PLUGIN_CALL readResourceAt(
+    static YiCadHandle YICAD_PLUGIN_CALL readResourceAt(
         YiCadDocumentHandle document, YiCadReadResourceKind kind,
         uint32_t index) noexcept;
     static YiCadResult YICAD_PLUGIN_CALL readResourceData(
-        YiCadReadResourceHandle resource, YiCadReadResourceKind kind,
-        void* output) noexcept;
+        YiCadDocumentHandle document, YiCadHandle resource,
+        YiCadReadResourceKind kind, void* output) noexcept;
     static YiCadResult YICAD_PLUGIN_CALL readResourceName(
-        YiCadReadResourceHandle resource, YiCadStringView* output) noexcept;
+        YiCadDocumentHandle document, YiCadHandle resource,
+        YiCadStringView* output) noexcept;
     static uint32_t YICAD_PLUGIN_CALL readBlockCount(
         YiCadDocumentHandle document) noexcept;
-    static YiCadReadResourceHandle YICAD_PLUGIN_CALL readBlockAt(
+    static YiCadHandle YICAD_PLUGIN_CALL readBlockAt(
         YiCadDocumentHandle document, uint32_t index) noexcept;
     static YiCadResult YICAD_PLUGIN_CALL readBlockData(
-        YiCadReadResourceHandle block, YiCadBlockDataV3* output) noexcept;
+        YiCadDocumentHandle document, YiCadHandle block,
+        YiCadBlockData* output) noexcept;
+    static uint32_t YICAD_PLUGIN_CALL readLayoutCount(
+        YiCadDocumentHandle document) noexcept;
+    static YiCadHandle YICAD_PLUGIN_CALL readLayoutAt(
+        YiCadDocumentHandle document, uint32_t index) noexcept;
+    static YiCadResult YICAD_PLUGIN_CALL readLayoutData(
+        YiCadDocumentHandle document, YiCadHandle layout,
+        YiCadLayoutData* output) noexcept;
+    static YiCadHandle YICAD_PLUGIN_CALL readActiveLayout(
+        YiCadDocumentHandle document) noexcept;
     static YiCadEntityIteratorHandle YICAD_PLUGIN_CALL readEntities(
-        YiCadDocumentHandle document, YiCadReadResourceHandle block) noexcept;
+        YiCadDocumentHandle document, YiCadHandle spaceOrBlock) noexcept;
     static YiCadResult YICAD_PLUGIN_CALL readEntityNext(
         YiCadEntityIteratorHandle iterator, YiCadEntityType* type) noexcept;
     static YiCadResult YICAD_PLUGIN_CALL readEntityData(
         YiCadEntityIteratorHandle iterator, void* output) noexcept;
+    static void YICAD_PLUGIN_CALL entityIteratorDestroy(
+        YiCadEntityIteratorHandle iterator) noexcept;
+    static YiCadEntityIteratorHandle YICAD_PLUGIN_CALL readEntityGraphics(
+        YiCadEntityIteratorHandle iterator) noexcept;
+
+    // ---- 导入子表（YiCadImportApi） ----
     static YiCadImportResult YICAD_PLUGIN_CALL beginImport(
         YiCadDocumentHandle document,
         YiCadImportSessionHandle* session) noexcept;
@@ -265,79 +256,87 @@ private:
         const YiCadDocumentSettings* settings) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createLineType(
         YiCadImportSessionHandle session,
-        const YiCadLineTypeDataV3* data,
+        const YiCadLineTypeData* data,
         YiCadResourceConflictPolicy conflictPolicy,
-        YiCadImportResourceHandle* resource) noexcept;
+        YiCadHandle* resource) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createLayer(
         YiCadImportSessionHandle session,
-        const YiCadLayerDataV3* data,
+        const YiCadLayerData* data,
         YiCadResourceConflictPolicy conflictPolicy,
-        YiCadImportResourceHandle* resource) noexcept;
+        YiCadHandle* resource) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createTextStyle(
         YiCadImportSessionHandle session,
-        const YiCadTextStyleDataV3* data,
+        const YiCadTextStyleData* data,
         YiCadResourceConflictPolicy conflictPolicy,
-        YiCadImportResourceHandle* resource) noexcept;
+        YiCadHandle* resource) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createDimensionStyle(
         YiCadImportSessionHandle session,
-        const YiCadDimensionStyleDataV3* data,
+        const YiCadDimensionStyleData* data,
         YiCadResourceConflictPolicy conflictPolicy,
-        YiCadImportResourceHandle* resource) noexcept;
+        YiCadHandle* resource) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL getModelSpace(
         YiCadImportSessionHandle session,
+        YiCadImportContainerHandle* container) noexcept;
+    static YiCadImportResult YICAD_PLUGIN_CALL getPaperSpace(
+        YiCadImportSessionHandle session,
+        YiCadImportContainerHandle* container) noexcept;
+    static YiCadImportResult YICAD_PLUGIN_CALL getOrCreateLayoutSpace(
+        YiCadImportSessionHandle session,
+        const YiCadLayoutData* data,
+        YiCadHandle* layoutHandle,
         YiCadImportContainerHandle* container) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createPoint(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadPointDataV3* data) noexcept;
+        const YiCadPointData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createLine(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadLineDataV3* data) noexcept;
+        const YiCadLineData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createRay(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadRayDataV3* data) noexcept;
+        const YiCadRayData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createXLine(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadXLineDataV3* data) noexcept;
+        const YiCadXLineData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createArc(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadArcDataV3* data) noexcept;
+        const YiCadArcData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createCircle(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadCircleDataV3* data) noexcept;
+        const YiCadCircleData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createEllipse(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadEllipseDataV3* data) noexcept;
+        const YiCadEllipseData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createPolyline(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadPolylineDataV3* data) noexcept;
+        const YiCadPolylineData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createSpline(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadSplineDataV3* data) noexcept;
+        const YiCadSplineData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createSolid(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadSolidDataV3* data) noexcept;
+        const YiCadSolidData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createText(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadTextDataV3* data) noexcept;
+        const YiCadTextData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createMText(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadMTextDataV3* data) noexcept;
+        const YiCadMTextData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL beginBlock(
         YiCadImportSessionHandle session,
-        const YiCadBlockDataV3* data,
-        YiCadImportResourceHandle* block,
+        const YiCadBlockData* data,
+        YiCadHandle* block,
         YiCadImportContainerHandle* container) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL endBlock(
         YiCadImportSessionHandle session,
@@ -345,52 +344,54 @@ private:
     static YiCadImportResult YICAD_PLUGIN_CALL createInsert(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadInsertDataV3* data,
-        YiCadImportResourceHandle* insert) noexcept;
+        const YiCadInsertData* data,
+        YiCadHandle* insert) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createAttributeDefinition(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadAttributeDefinitionDataV3* data) noexcept;
+        const YiCadAttributeDefinitionData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createAttribute(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadAttributeDataV3* data) noexcept;
+        const YiCadAttributeData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createDimension(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadDimensionDataV3* data) noexcept;
+        const YiCadDimensionData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createLeader(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadLeaderDataV3* data) noexcept;
+        const YiCadLeaderData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createHatch(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadHatchDataV3* data) noexcept;
+        const YiCadHatchData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createImage(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadImageDataV3* data) noexcept;
+        const YiCadImageData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL createCustomEntity(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle container,
-        const YiCadCustomEntityDataV4* data) noexcept;
+        const YiCadCustomEntityData* data) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL beginProxyGraphics(
         YiCadImportSessionHandle session,
         YiCadImportContainerHandle* graphics) noexcept;
-    static YiCadEntityIteratorHandle YICAD_PLUGIN_CALL readEntityGraphics(
-        YiCadEntityIteratorHandle iterator) noexcept;
+
+    // ---- 自定义实体子表（YiCadEntityApi） ----
     static YiCadResult YICAD_PLUGIN_CALL registerEntityClass(
         const char* pluginId,
-        const YiCadEntityClassV4* entityClass) noexcept;
+        const YiCadEntityClass* entityClass) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL transactionCreateCustomEntity(
         YiCadTransactionHandle transaction,
-        const YiCadCustomEntityDataV4* data,
-        YiCadEntityHandle* entity) noexcept;
+        const YiCadCustomEntityData* data,
+        YiCadHandle* entityHandle) noexcept;
     static YiCadImportResult YICAD_PLUGIN_CALL transactionSetCustomEntityData(
         YiCadTransactionHandle transaction,
-        YiCadEntityHandle entity,
+        YiCadHandle entityHandle,
         YiCadByteView data) noexcept;
+
+    // ---- 事件子表（YiCadEventApiV5） ----
     static YiCadEventResult YICAD_PLUGIN_CALL subscribeEvents(
         const char* pluginId,
         const YiCadEventSubscriptionV5* subscription,
@@ -410,12 +411,10 @@ private:
     EntityIteratorRecord* resolveEntityIterator(
         YiCadEntityIteratorHandle handle) const noexcept;
     bool hasActiveTransaction(const DmDocument* document) const noexcept;
-    /// @brief 判断结构声明的可访问范围是否完整覆盖指定字段。
     static bool hasStructField(
         uint32_t structSize,
         std::size_t fieldOffset,
         std::size_t fieldSize) noexcept;
-    /// @brief 判断结构声明的可访问范围是否覆盖当前版本必需前缀。
     static bool validStructPrefix(
         uint32_t structSize,
         std::size_t requiredSize) noexcept;
@@ -427,22 +426,21 @@ private:
     void releaseImportSession(ImportSessionRecord* record) noexcept;
     void* resolveImportResource(
         ImportSessionRecord* session,
-        YiCadImportResourceHandle handle,
+        YiCadHandle handle,
         int expectedKind) const noexcept;
     void* resolveImportContainer(
         ImportSessionRecord* session,
         YiCadImportContainerHandle handle) const noexcept;
     YiCadImportResult buildImportTextData(
         ImportSessionRecord* session,
-        const YiCadTextDataV3& input,
+        const YiCadTextData& input,
         const QString& value,
+        const YiCadEntityAttributes* fallbackAttributes,
         class TextData& output) noexcept;
     YiCadImportResult normalizeImportEntityAttributes(
         ImportSessionRecord* session,
         const YiCadEntityAttributes* input,
         YiCadEntityAttributes& output) noexcept;
-    /// @brief 按实体公共属性设置实体
-    /// @param container 实体要放进的容器：收集代理图形的容器与炸开会话里，属性为空的部分另有含义（见 ABI）
     YiCadImportResult applyImportEntityAttributes(
         ImportSessionRecord* session,
         const void* container,
@@ -455,21 +453,10 @@ private:
         YiCadImportContainerHandle container,
         const YiCadEntityAttributes* attributes,
         DmEntity* entity) noexcept;
-    /// @brief 把建好的实体放进容器：收集的容器留着，否则加进模型空间或块（导入事务记下撤销）
     void insertImportEntity(
         ImportSessionRecord* session,
         void* container,
         std::unique_ptr<DmEntity> entity);
-    /// @brief 实体句柄：同一文档、同一容器里同一实体交出同一个句柄
-    YiCadEntityHandle entityHandleFor(
-        DmDocument* document,
-        const DmBlock* owner,
-        DmEntity* entity);
-    /// @brief 解析实体句柄；文档已关闭、实体已不在时返回空
-    DmEntity* resolveEntityHandle(
-        YiCadEntityHandle handle,
-        DmDocument** document,
-        EntityTable** table) const noexcept;
     YiCadImportResult setImportError(
         YiCadImportResult result,
         const char* message) noexcept;
@@ -496,7 +483,7 @@ private:
     PluginRegistry& m_registry;
     YiCadImportApi m_importApi;
     YiCadReadApi m_readApi;
-    YiCadEntityApiV4 m_entityApi;
+    YiCadEntityApi m_entityApi;
     YiCadEventApiV5 m_eventApi;
     YiCadHostApi m_api;
     AppEventBus* m_eventBus = nullptr;
@@ -511,7 +498,6 @@ private:
     std::vector<std::unique_ptr<TransactionRecord>> m_transactions;
     std::vector<std::unique_ptr<EntityIteratorRecord>> m_entityIterators;
     std::vector<std::unique_ptr<ImportSessionRecord>> m_importSessions;
-    std::vector<std::unique_ptr<EntityHandleRecord>> m_entityHandles;
     DmDocument* m_bulkFileImportDocument = nullptr;
     std::string m_importLastError;
     std::vector<std::string> m_readStringsScratch;

@@ -1,5 +1,9 @@
 # YiCAD 插件 ABI v4 参考
 
+> [!WARNING]
+> **已归档 / 已取代**：自 S11 起，YiCAD 已切换至纯 `YICAD_PLUGIN_ABI_V5`（不向后兼容 v4）。
+> 最新布局与接口约定请参阅 [PLUGIN_ABI_V5_REFERENCE.md](PLUGIN_ABI_V5_REFERENCE.md)。本文件仅作为历史参考保留。
+
 `YiCadPluginAbi.h` 是 ABI v4 的布局真值。当前最低、最高和当前版本均为
 `YICAD_PLUGIN_ABI_V4`，宿主与插件不进行旧版本协商或能力降级；v3 插件不再加载。
 

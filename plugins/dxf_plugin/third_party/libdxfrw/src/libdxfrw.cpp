@@ -666,6 +666,29 @@ bool dxfRW::writeXline(DRW_Xline *ent) {
     return true;
 }
 
+namespace
+{
+/// @brief 仅在 R13+ 且法向偏离默认 +Z 轴时写出组码 210/220/230，保持二维导出字节不变。
+void writeExtrusionIfNonDefault(
+    dxfWriter* writer,
+    DRW::Version version,
+    const DRW_Coord& ext)
+{
+    if (version <= DRW::AC1009)
+    {
+        return;
+    }
+    if (std::fabs(ext.x) > 1.0e-12 ||
+        std::fabs(ext.y) > 1.0e-12 ||
+        std::fabs(ext.z - 1.0) > 1.0e-12)
+    {
+        writer->writeDouble(210, ext.x);
+        writer->writeDouble(220, ext.y);
+        writer->writeDouble(230, ext.z);
+    }
+}
+} // namespace
+
 bool dxfRW::writeCircle(DRW_Circle *ent) {
     writer->writeString(0, "CIRCLE");
     writeEntity(ent);
@@ -678,6 +701,7 @@ bool dxfRW::writeCircle(DRW_Circle *ent) {
         writer->writeDouble(30, ent->basePoint.z);
     }
     writer->writeDouble(40, ent->radious);
+    writeExtrusionIfNonDefault(writer, version, ent->extPoint); // YiCAD 2027-01-02: 非默认法向时写出 210/220/230
     return true;
 }
 
@@ -698,6 +722,7 @@ bool dxfRW::writeArc(DRW_Arc *ent) {
     }
     writer->writeDouble(50, ent->staangle*ARAD);
     writer->writeDouble(51, ent->endangle*ARAD);
+    writeExtrusionIfNonDefault(writer, version, ent->extPoint); // YiCAD 2027-01-02: 非默认法向时写出 210/220/230
     return true;
 }
 
@@ -719,6 +744,7 @@ bool dxfRW::writeEllipse(DRW_Ellipse *ent){
         writer->writeDouble(40, ent->ratio);
         writer->writeDouble(41, ent->staparam);
         writer->writeDouble(42, ent->endparam);
+        writeExtrusionIfNonDefault(writer, version, ent->extPoint); // YiCAD 2027-01-02: 非默认法向时写出 210/220/230
     } else {
         DRW_Polyline pol;
         //RLZ: copy properties
@@ -746,6 +772,7 @@ bool dxfRW::writeTrace(DRW_Trace *ent){
     writer->writeDouble(13, ent->fourPoint.x);
     writer->writeDouble(23, ent->fourPoint.y);
     writer->writeDouble(33, ent->fourPoint.z);
+    writeExtrusionIfNonDefault(writer, version, ent->extPoint); // YiCAD 2027-01-02: 非默认法向时写出 210/220/230
     return true;
 }
 
@@ -767,6 +794,7 @@ bool dxfRW::writeSolid(DRW_Solid *ent){
     writer->writeDouble(13, ent->fourPoint.x);
     writer->writeDouble(23, ent->fourPoint.y);
     writer->writeDouble(33, ent->fourPoint.z);
+    writeExtrusionIfNonDefault(writer, version, ent->extPoint); // YiCAD 2027-01-02: 非默认法向时写出 210/220/230
     return true;
 }
 
@@ -818,6 +846,7 @@ bool dxfRW::writeLWPolyline(DRW_LWPolyline *ent){
             if (v->bulge != 0)
                 writer->writeDouble(42, v->bulge);
         }
+        writeExtrusionIfNonDefault(writer, version, ent->extPoint); // YiCAD 2027-01-02: 非默认法向时写出 210/220/230
     } else {
         //RLZ: TODO convert lwpolyline in polyline (not exist in acad 12)
     }
@@ -1063,6 +1092,7 @@ bool dxfRW::writeLeader(DRW_Leader *ent){
             writer->writeDouble(20, vert->y);
             writer->writeDouble(30, vert->z);
         }
+        writeExtrusionIfNonDefault(writer, version, ent->extrusionPoint); // YiCAD 2027-01-02: 非默认法向时写出 210/220/230
     } else  {
         //RLZ: todo not supported by acad 12 saved as unnamed block
     }
@@ -1207,6 +1237,7 @@ bool dxfRW::writeInsert(DRW_Insert *ent){
     writer->writeInt16(71, ent->rowcount);
     writer->writeDouble(44, ent->colspace);
     writer->writeDouble(45, ent->rowspace);
+    writeExtrusionIfNonDefault(writer, version, ent->extPoint); // YiCAD 2027-01-02: 非默认法向时写出 210/220/230
     return true;
 }
 

@@ -12,7 +12,7 @@ namespace
 constexpr std::uint32_t PluginApiCapacity =
     static_cast<std::uint32_t>(sizeof(YiCadPluginApi));
 constexpr std::uint32_t PluginApiRequiredSize =
-    YICAD_PLUGIN_API_V1_SIZE;
+    YICAD_PLUGIN_API_MIN_SIZE;
 
 void setError(
     PluginManagerRecord& record,
@@ -216,13 +216,12 @@ void PluginManager::loadManifest(
                 QStringLiteral("宿主 API 当前不可用"));
             return;
         }
-        if (host->abiVersion < YICAD_PLUGIN_ABI_MIN_VERSION ||
-            host->abiVersion > YICAD_PLUGIN_ABI_MAX_VERSION ||
-            (host->abiVersion == YICAD_PLUGIN_ABI_V4 &&
-             host->structSize < YICAD_HOST_API_V4_SIZE) ||
-            (host->abiVersion == YICAD_PLUGIN_ABI_V5 &&
-             (host->structSize < YICAD_HOST_API_V5_SIZE ||
-              host->eventApi == nullptr)))
+        if (host->abiVersion != YICAD_PLUGIN_ABI_V5 ||
+            host->structSize < YICAD_HOST_API_V5_SIZE ||
+            host->importApi == nullptr ||
+            host->readApi == nullptr ||
+            host->entityApi == nullptr ||
+            host->eventApi == nullptr)
         {
             setError(
                 record,
@@ -258,41 +257,20 @@ void PluginManager::loadManifest(
             return;
         }
 
-        if (record.pluginAbiVersion < YICAD_PLUGIN_ABI_MIN_VERSION ||
-            record.pluginAbiVersion > YICAD_PLUGIN_ABI_MAX_VERSION ||
-            record.pluginAbiVersion > host->abiVersion)
+        if (record.pluginAbiVersion != YICAD_PLUGIN_ABI_V5)
         {
             setError(
                 record,
                 PluginManagerErrorCode::AbiVersionMismatch,
-                QStringLiteral("插件 ABI 版本 %1 不受当前宿主支持（支持 v%2-v%3）")
+                QStringLiteral("插件 ABI 版本 %1 不受当前宿主支持（仅支持 v%2）")
                     .arg(record.pluginAbiVersion)
-                    .arg(YICAD_PLUGIN_ABI_MIN_VERSION)
-                    .arg(host->abiVersion));
+                    .arg(YICAD_PLUGIN_ABI_V5));
             return;
         }
-        // 按插件声明的 ABI 版本提供对应视图：v4 插件看到冻结的 v4 布局，v5 插件获得 eventApi
         plugin->hostApi = {};
-        if (record.pluginAbiVersion == YICAD_PLUGIN_ABI_V4)
-        {
-            std::memcpy(
-                &plugin->hostApi,
-                host,
-                YICAD_HOST_API_V4_SIZE);
-            plugin->hostApi.structSize = YICAD_HOST_API_V4_SIZE;
-            plugin->hostApi.abiVersion = YICAD_PLUGIN_ABI_V4;
-            plugin->hostApi.eventApi = nullptr;
-        }
-        else
-        {
-            std::memcpy(
-                &plugin->hostApi,
-                host,
-                YICAD_HOST_API_V5_SIZE);
-            plugin->hostApi.structSize = YICAD_HOST_API_V5_SIZE;
-            plugin->hostApi.abiVersion = YICAD_PLUGIN_ABI_V5;
-            plugin->hostApi.eventApi = host->eventApi;
-        }
+        std::memcpy(&plugin->hostApi, host, YICAD_HOST_API_V5_SIZE);
+        plugin->hostApi.structSize = YICAD_HOST_API_V5_SIZE;
+        plugin->hostApi.abiVersion = YICAD_PLUGIN_ABI_V5;
 
         if (!m_registry.beginRegistration())
         {
